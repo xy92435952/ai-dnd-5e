@@ -378,7 +378,7 @@ async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='
     return results
 
 
-async def advance_banishments(db, *, session, combat):
+async def advance_banishments(db, *, session, combat, at_turn_start=True):
     """For a committed turn transition, not GET. Repeated calls are idempotent."""
     _assert_session(session, combat)
     ledger = _ledger(combat)
@@ -402,7 +402,7 @@ async def advance_banishments(db, *, session, combat):
     results = []
     for cast_id, caster_id, reason in ending:
         results.extend(await end_banishments_for_caster(db, session=session, combat=combat,
-            caster_id=caster_id, reason=reason, at_turn_start=True, cast_ids={cast_id}))
+            caster_id=caster_id, reason=reason, at_turn_start=at_turn_start, cast_ids={cast_id}))
     return results
 
 
@@ -445,21 +445,20 @@ async def retry_banishment_returns(db, *, session, combat, at_turn_start=False):
 
 
 async def finish_combat_banishments(db, *, session, combat):
-    """Explicit combat-end simplification: end unfinished spells; never fake a minute.
+    """Settle effects already ended, without treating encounter exit as dispel.
 
-    A false return requires keeping the combat until a pending placement is solved.
-    Call this BEFORE deleting a combat, in the same command transaction.
+    Live casts are handed to the world by leave_combat_clock. A pending combat
+    placement/consequence still keeps its original battlefield and command.
+    Call this BEFORE closing/deleting a combat, in the same transaction.
     """
     _assert_session(session, combat)
     ledger = _ledger(combat)
     if not ledger['casts']:
         return True
-    for caster_id in dict.fromkeys(c['caster_id'] for c in ledger['casts'].values()):
-        await end_banishments_for_caster(db, session=session, combat=combat,
-            caster_id=caster_id, reason='combat_end')
+    await advance_banishments(db, session=session, combat=combat, at_turn_start=False)
     await retry_banishment_returns(db, session=session, combat=combat)
     ledger = _ledger(combat)
-    finished = not any(r['status'] in {'active', 'return_pending'}
+    finished = not any(r['status'] == 'return_pending'
         for c in ledger['casts'].values() if not c.get('world_record_id') for r in c['targets'].values())
     if finished:
         from services.banishment_world_service import archive_departed_marker, sync_presence

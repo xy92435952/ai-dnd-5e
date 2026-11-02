@@ -108,6 +108,7 @@ async def test_no_free_space_survives_reload_and_later_retries(db_session, fight
     session, hero, combat, _ = fighter_battle
     await begin(db_session, fighter_battle, enemy_caster=True)
     combat.entity_positions = {f'occupier-{x}-{y}': {'x': x, 'y': y} for x in range(20) for y in range(12)}
+    await end_banishments_for_caster(db_session, session=session, combat=combat, caster_id='target')
     assert not await finish_combat_banishments(db_session, session=session, combat=combat)
     await db_session.commit()
     for obj in (combat, session, hero):

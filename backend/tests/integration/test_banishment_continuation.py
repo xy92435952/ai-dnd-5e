@@ -1,7 +1,7 @@
 """World lifecycle kernel after an explicit, server-side combat handoff.
 
-The production combat-exit integration remains separately gated. These fixtures
-call the trusted handoff directly, then exercise real DB/HTTP world commands.
+The shared clock closure transfers ownership; explicit handoff remains idempotent.
+These fixtures then exercise real DB/HTTP world commands.
 """
 from copy import deepcopy
 from uuid import uuid4
@@ -30,7 +30,7 @@ async def stage(db, battle, *, native='material', character=False, final=0, remo
     combat.turn_states = {hero.id: {'action_used': True}} if final else {}
     await leave_combat_clock(db, session, combat)
     assert world_tick(session) == final
-    moved = await handoff_banishments(db, session, combat, final_round_elapsed=final)
+    moved = list(records(session)['casts'])
     assert len(moved) == 1
     assert await handoff_banishments(db, session, combat, final_round_elapsed=final) == []
     await db.delete(combat)

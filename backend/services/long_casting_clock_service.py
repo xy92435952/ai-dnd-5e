@@ -211,6 +211,9 @@ async def leave_combat_clock(db, session, combat):
         return 0
     if clock and (clock.combat_id != str(combat.id) or clock.round_number != int(combat.round_number or 1)):
         raise HTTPException(409, '结束战斗前需要同步实际轮次。')
+    from services.combat_banishment_return_hazard_service import has_unfinished_returns
+    if has_unfinished_returns(combat):
+        raise HTTPException(409, '请先完成原战斗的返场后果，再结束战斗。')
     from services.long_casting_counterspell_service import close_counterspell_windows
     await close_counterspell_windows(db, session, combat)
     from services.instant_counterspell_service import close_windows
@@ -247,13 +250,9 @@ async def leave_combat_clock(db, session, combat):
     write_gameplay_state(session, state)
     from services.construct_body_service import retain_construct_touch_scene
     await retain_construct_touch_scene(db, session, combat)
-    # Imported effects must not remain assigned to an encounter whose clock is
-    # now closed. Legacy exit callers do not all run the usual spell cleanup.
-    from services.combat_banishment_service import LEDGER_KEY
-    if any(cast.get('world_origin_record_id') and not cast.get('world_record_id')
-            and any(target['status'] in {'active', 'return_pending'} for target in cast['targets'].values())
-            for cast in ((combat.grid_data or {}).get(LEDGER_KEY) or {}).get('casts', {}).values()):
-        from services.banishment_continuation_service import handoff_banishments, advance_world_banishment_clock
-        await handoff_banishments(db, session, combat, final_round_elapsed=final_elapsed)
-        await advance_world_banishment_clock(db, session)
+    # Every real exit shares the same ownership transfer, including older exits
+    # which retain a closed CombatState. No cast can remain timed by that state.
+    from services.banishment_continuation_service import handoff_banishments, advance_world_banishment_clock
+    await handoff_banishments(db, session, combat, final_round_elapsed=final_elapsed)
+    await advance_world_banishment_clock(db, session)
     return final_elapsed

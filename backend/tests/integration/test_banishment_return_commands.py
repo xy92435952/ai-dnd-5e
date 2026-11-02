@@ -18,7 +18,7 @@ from tests.integration.test_banishment_return_hazards import (
 pytestmark = pytest.mark.integration
 
 
-async def setup(db, battle, kind, mode='hazard'):
+async def setup(db, battle, kind, mode='hazard', *, keep_concentration=False):
     session, hero, ward, combat, headers, url = battle
     hero.concentration = 'Banishment'
     ward.class_resources = {**ward.class_resources, 'native_plane': 'astral'}
@@ -29,6 +29,10 @@ async def setup(db, battle, kind, mode='hazard'):
             actor_id=hero.id, actor_name=hero.name, target_id=ward.id, target_name=ward.name, is_ranged=False)}}
     await begin_banishment(db, session=session, combat=combat, caster_id=hero.id,
         target_ids=[ward.id], spell_level=4, cast_id='command-return')
+    if kind == 'end' and not keep_concentration:
+        # Encounter exit no longer dispels a live effect. Exercise the original
+        # exit/Ready/hazard recovery against an actually lost concentration.
+        hero.concentration = None
     await db.commit()
     body = {'request_id': str(uuid4()), 'combat_id': combat.id}
     if kind == 'concentration':
@@ -122,7 +126,7 @@ async def test_return_command_initial_commit_fault_preserves_intent(client, db_s
         await client.post(url+endpoint, headers=headers, json=body)
     await db_session.refresh(hero)
     await db_session.refresh(ward)
-    assert (hero.concentration is None) is after_commit and ward.hp_current == 60
+    assert (hero.concentration is None) is (after_commit or kind == 'end') and ward.hp_current == 60
     monkeypatch.setattr(module, 'commit_revisioned', original)
     retry = await client.post(url+endpoint, headers=headers, json=body)
     assert retry.status_code == 200 and retry.json()['reaction_prompt'], retry.text
@@ -166,7 +170,7 @@ async def test_end_recovers_old_queued_arrival_without_erasing_historical_turn(
         client, db_session, turn_hazard_battle, combat_server_dice):
     from services.combat_concentration_end_service import end_concentration_for_character
     session, hero, ward, combat, _, _ = turn_hazard_battle
-    url, headers, endpoint, body = await setup(db_session, turn_hazard_battle, 'end')
+    url, headers, endpoint, body = await setup(db_session, turn_hazard_battle, 'end', keep_concentration=True)
     await end_concentration_for_character(db_session, session, hero)
     await db_session.commit()
     await db_session.refresh(combat)
@@ -388,6 +392,7 @@ async def test_partial_return_placement_wait_keeps_earlier_dice_after_turn_chang
         'class_resources': {'native_plane': 'astral'}}]}
     await begin_banishment(db_session, session=session, combat=combat, caster_id=hero.id,
         target_ids=[ward.id, 'enemy'], spell_level=5, cast_id='two-returns')
+    hero.concentration = None
     combat.entity_positions = {f'occupied-{x}-{y}': {'x': x, 'y': y}
         for x in range(20) for y in range(12) if (x, y) != (1, 2)}
     await db_session.commit()

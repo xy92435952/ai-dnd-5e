@@ -80,12 +80,15 @@ async def test_world_npc_absence_and_return_survive_http_end_and_reload(client, 
     await db_session.refresh(session)
     enemy = session.game_state['enemies'][0]
     npc = read_gameplay_state(session).world.entities['sentinel']
-    away = native == 'astral' and mature
+    away = not mature or native == 'astral'
     assert enemy['hp_current'] == 1000 and npc.state['hp_current'] == 1000 and npc.state['life_state'] == 'alive'
     assert npc.location_id == (None if away else 'mine') and npc.state['present'] is (not away)
-    assert 'banishment' not in enemy['class_resources']
+    assert ('banishment' in enemy['class_resources']) is (not mature)
     assert present_in_scene(enemy, session) is (not away)
-    if away:
+    if not mature:
+        assert enemy['class_resources']['banishment']['status'] == 'active'
+        assert npc.state['banishment_status'] == 'active'
+    elif away:
         assert npc.state['current_plane'] == 'astral' and npc.state['departed']
         assert enemy['class_resources']['world_presence'] == {'status': 'departed', 'reason': 'banishment'}
     else:
@@ -273,9 +276,9 @@ async def test_world_end_commit_fault_and_replay(client, db_session, fighter_bat
     assert done.status_code == 200 and done.json()['combat_over'], done.text
     await db_session.refresh(session)
     npc = read_gameplay_state(session).world.entities['sentinel']
-    assert npc.location_id == (None if mature else 'mine')
+    assert npc.location_id is None
     assert npc.state['hp_current'] == 1000 and not npc.state['dead']
-    assert 'banishment' not in session.game_state['enemies'][0]['class_resources']
+    assert ('banishment' in session.game_state['enemies'][0]['class_resources']) is (not mature)
 
 
 async def test_departed_world_npc_cannot_be_recreated_in_the_next_encounter(client, db_session, fighter_battle):

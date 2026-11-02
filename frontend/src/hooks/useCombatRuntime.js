@@ -122,7 +122,11 @@ export function useCombatRuntime({
     setSelectedTarget(null)
     clearAoePreview()
     setError('')
-    if (!['objective_success', 'objective_failed'].includes(outcome)) navigate?.(`/adventure/${sessionId}`)
+    // A snapshot can confirm the battlefield is gone before the original
+    // command receipt arrives. Keep its recovery control mounted across reload.
+    if (!hasUnconfirmedReturnCommand(sessionId) && !['objective_success', 'objective_failed'].includes(outcome)) {
+      navigate?.(`/adventure/${sessionId}`)
+    }
   }, [
     aiTimer,
     clearAoePreview,

@@ -145,6 +145,21 @@ describe('useCombatRuntime', () => {
     expect(captures.flowArgs.canDriveAiTurnsNow()).toBe(true)
   })
 
+  it.each(['end', 'concentration'])('keeps %s recovery available when reload or WS sees a deleted combat', kind => {
+    const navigate = vi.fn()
+    const key = `combat-return-command:${kind}:sess-1:party`
+    sessionStorage.setItem(key, JSON.stringify({body: {request_id: 'original', combat_id: 'old-combat'}}))
+    const {page} = renderRuntime({navigate})
+    captures.flowArgs.onCombatEnded('ended')
+    expect(page.setCombat).toHaveBeenCalledWith(null)
+    expect(page.setCombatOver).toHaveBeenCalledWith('ended')
+    expect(navigate).not.toHaveBeenCalled()
+    expect(JSON.parse(sessionStorage.getItem(key)).body.request_id).toBe('original')
+    sessionStorage.removeItem(key)
+    captures.flowArgs.onCombatEnded('ended')
+    expect(navigate).toHaveBeenCalledWith('/adventure/sess-1')
+  })
+
   it('allows the pending attack maneuver choice while blocking unrelated actions', () => {
     captures.flowOverrides = { attackNeedsRecovery: true, reactionNeedsRecovery: true }
     const { result, page } = renderRuntime()
@@ -271,7 +286,7 @@ describe('useCombatRuntime', () => {
         page,
         targeting,
         log,
-        navigate: vi.fn(),
+        navigate: overrides.navigate || vi.fn(),
         revisionSync,
       })),
     }

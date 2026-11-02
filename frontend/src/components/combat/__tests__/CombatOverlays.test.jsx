@@ -102,7 +102,7 @@ describe('CombatOverlays', () => {
     const dialog = screen.getByRole('dialog', { name: '强制结束战斗' })
     expect(dialog).toHaveClass('combat-force-end-confirm')
     expect(dialog).toHaveAttribute('aria-modal', 'true')
-    expect(screen.getByText('这会立即结束当前战斗并返回冒险场景。')).toHaveAttribute(
+    expect(screen.getByText('结束遭遇后返回冒险场景。仍在持续的放逐会继续计时；已有返场后果须先处理。')).toHaveAttribute(
       'id',
       'combat-force-end-confirm-desc',
     )

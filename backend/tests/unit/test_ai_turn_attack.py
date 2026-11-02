@@ -14,6 +14,7 @@ def _patch_revision_commit(patch_revisioned_commit_for_fake_db):
 
 class FakeCombat:
     def __init__(self):
+        self.id = 'combat-1'
         self.turn_states = {
             "ally-1": {
                 "action_used": False,

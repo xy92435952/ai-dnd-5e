@@ -195,7 +195,7 @@ export default function CombatOverlays({
           <div className="combat-force-end-confirm-panel">
             <h2 id="combat-force-end-confirm-title">强制结束战斗</h2>
             <p id="combat-force-end-confirm-desc">
-              这会立即结束当前战斗并返回冒险场景。
+              结束遭遇后返回冒险场景。仍在持续的放逐会继续计时；已有返场后果须先处理。
             </p>
             <div className="combat-force-end-confirm-actions" role="group" aria-label="强制结束战斗操作">
               <button

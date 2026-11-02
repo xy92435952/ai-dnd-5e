@@ -150,6 +150,7 @@ async def test_full_board_keeps_durable_return_then_retries_without_permanence(b
         target['class_resources'] = {'native_plane': 'astral'}
     await cast(battle)
     combat.entity_positions = {f'occupier-{x}-{y}': {'x': x, 'y': y} for y in range(12) for x in range(20)}
+    await end(battle)
     assert not await finish_combat_banishments(db, session=session, combat=combat)
     record = combat.grid_data[LEDGER_KEY]['casts']['cast']['targets']['target']
     assert record['status'] == 'return_pending' and record['full_duration'] is False

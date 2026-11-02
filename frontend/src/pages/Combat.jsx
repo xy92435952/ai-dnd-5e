@@ -363,7 +363,8 @@ export default function Combat() {
       <div className="combat-loading-shell">
         {error
           ? <p className="combat-loading-error" role="status">{error}</p>
-          : <p className="combat-loading-text animate-pulse" role="status">加载战斗...</p>}
+          : <p className="combat-loading-text animate-pulse" role="status">{combatOver && returnNeedsRecovery
+            ? '战斗已结束，请确认上次操作结果后继续冒险。' : '加载战斗...'}</p>}
         {error && <>
           <p className="combat-loading-hint">恢复连接后会读取服务器保存的进度。</p>
           <button type="button" className="btn-primary" disabled={reconnecting}
