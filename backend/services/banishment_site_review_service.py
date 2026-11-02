@@ -25,17 +25,18 @@ async def review_site(db, session, request, *, user_id):
     if len(request.occupants) != len(identities) or {item.id for item in request.occupants} != set(identities):
         raise HTTPException(422, '必须逐一复核当前已知生物，不可增加、遗漏或重复。')
     blocked = {(point['x'], point['y']) for point in view['blocked']}
-    occupied, positions = set(), deepcopy(internal['fixed'])
+    occupied, positions, outside = set(), deepcopy(internal['fixed']), []
     for item in request.occupants:
         point = item.position
         if point is None:
+            outside.append(identities[item.id])
             continue  # Host explicitly confirms outside this old battlefield, not dead/departed.
         xy = (point.x, point.y)
         if point.x >= view['width'] or point.y >= view['height'] or xy in blocked or xy in occupied:
             raise HTTPException(422, '站位必须在原场地可用格内，生物之间不能重叠。')
         occupied.add(xy)
         positions[identities[item.id]] = point.model_dump()
-    geometry = {**deepcopy(internal['geometry']), 'valid': True, 'positions': positions}
+    geometry = {**deepcopy(internal['geometry']), 'valid': True, 'positions': positions, 'outside': outside}
     # This is limited return-site evidence, not a movement or general touch grant.
     # Discard superseded global touch proofs, then install the reviewed geometry.
     from services.gameplay_domain import invalidate_physical_scene

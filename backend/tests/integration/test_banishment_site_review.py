@@ -86,7 +86,8 @@ async def test_unknown_site_can_be_reviewed_without_damage_then_returns_at_origi
     assert 'site_reviews' not in public.text and 'before_geometry' not in public.text and payload['token'] not in public.text
 
 
-async def test_full_site_can_stay_full_then_confirm_occupant_outside_without_changing_terrain(client, db_session, fighter_battle):
+@pytest.mark.parametrize('legacy', [False, True])
+async def test_full_site_can_stay_full_then_confirm_occupant_outside_without_changing_terrain(client, db_session, fighter_battle, legacy):
     session, hero, _, _ = fighter_battle
     key, target, identity = await setup(db_session, fighter_battle)
     ledger = deepcopy(session.game_state[LEDGER])
@@ -103,6 +104,18 @@ async def test_full_site_can_stay_full_then_confirm_occupant_outside_without_cha
     assert (await review(client, fighter_battle, second)).json()['status'] == 'reviewed'
     # Old replay does not reinstall the earlier full-board occupancy.
     assert (await review(client, fighter_battle, first)).json()['status'] == 'no_space'
+    if legacy:
+        from services.world_banishment_return_service import save_journal
+        await db_session.refresh(session)
+        ledger = deepcopy(session.game_state[LEDGER])
+        ledger['casts'][key]['arena'].pop('outside')
+        session.game_state = {**session.game_state, LEDGER: ledger}
+        saved = journal(session)
+        for old in saved['site_reviews'].values():
+            old['before_geometry'].pop('outside', None)
+            old['after_geometry'].pop('outside', None)
+        save_journal(session, saved)
+        await db_session.commit()
     assert (await return_target(client, fighter_battle, identity)).json()['status'] == 'completed'
     await db_session.refresh(session)
     row_after = records(session)['casts'][key]

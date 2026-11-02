@@ -193,17 +193,27 @@ def invalidate_banishment_geometry(session):
         _save(session, ledger)
 
 
-def _geometry(session, row):
+def _geometry(session, row, *, ledger=None, actors=None):
     from services.gameplay_domain import read_gameplay_state
+    from services.banishment_return_geometry_service import (
+        merge_return_terrain, planar_frame, complete_scene_occupancy,
+    )
     physical = read_gameplay_state(session).world.physical_scene
     if session.combat_active and scope(session) == row['scope']:
         # A new battlefield must explicitly take ownership before placement.
         return {**row['arena'], 'valid': False}, None
     if physical and {'scene': physical.scene, 'location_id': physical.location_id, 'plane': physical.plane} == row['scope']:
-        return {'valid': bool(physical.width and physical.height), 'width': physical.width,
+        geometry = {'valid': bool(physical.width and physical.height), 'width': physical.width,
             'height': physical.height, 'positions': {key: point.model_dump() for key, point in physical.positions.items()},
-            'grid_data': dict(physical.grid_data)}, physical
-    return row['arena'], None
+            'grid_data': merge_return_terrain(row['arena']['grid_data'], physical.grid_data)}
+        geometry['valid'] = (geometry['valid'] and planar_frame(geometry, row)
+            and all(geometry[name] == row['arena'].get(name) for name in ('width', 'height'))
+            and ledger is not None and actors is not None
+            and complete_scene_occupancy(session, row, geometry, ledger, actors))
+        return geometry, physical
+    geometry = deepcopy(row['arena'])
+    geometry['valid'] = bool(geometry.get('valid') and planar_frame(geometry, row))
+    return geometry, None
 
 
 def _finish_world_target(session, ledger, row, actors, target_id, target, *, mature, allow_hazard=False):
@@ -223,7 +233,7 @@ def _finish_world_target(session, ledger, row, actors, target_id, target, *, mat
         sync_presence(session, source, cast_id, actor, target)
         archive_departed_marker(actor, source, cast_id)
         return
-    geometry, physical = _geometry(session, row)
+    geometry, physical = _geometry(session, row, ledger=ledger, actors=actors)
     point = None
     reason = 'unknown_geometry'
     if geometry.get('valid'):
@@ -234,7 +244,10 @@ def _finish_world_target(session, ledger, row, actors, target_id, target, *, mat
         reason = 'no_space'
         if point is not None:
             from services.combat_hazard_service import describe_movement_hazard
-            if not allow_hazard and describe_movement_hazard(geometry['grid_data'], point):
+            from services.banishment_return_geometry_service import complete_scene_occupancy
+            if row['scope'] == scope(session) and not complete_scene_occupancy(session, row, geometry, ledger, actors):
+                reason, point = 'unknown_geometry', None
+            elif not allow_hazard and describe_movement_hazard(geometry['grid_data'], point):
                 # The next integration layer must drain the original hazard via
                 # a durable command; never silently waive it in a clock helper.
                 reason, point = 'return_consequences', None

@@ -195,7 +195,8 @@ async def test_unresolved_placement_keeps_durable_reason_and_never_matures_on_re
     await tick(db_session, session, 12)
     assert records(session)['casts'][key]['phase'] == 'return_pending'
     ledger = deepcopy(session.game_state[LEDGER])
-    ledger['casts'][key]['arena'] = {'valid': True, 'width': 20, 'height': 12, 'positions': {}, 'grid_data': {}}
+    ledger['casts'][key]['arena'] = {'valid': True, 'width': 20, 'height': 12,
+        'positions': {hero.id: {'x': 5, 'y': 5}}, 'grid_data': {}}
     session.game_state = {**session.game_state, LEDGER: ledger}
     await advance_world_banishments(db_session, session)
     final = records(session)['casts'][key]['cast']['targets'][target]
@@ -284,13 +285,13 @@ async def test_other_scene_combat_wrap_and_final_partial_round_age_world_source_
     assert session.game_state == before
 
 
-async def test_physical_scene_uses_actual_occupied_cells_and_bounds(db_session, fighter_battle):
+async def test_physical_scene_uses_actual_occupied_cells_in_original_frame(db_session, fighter_battle):
     from schemas.physical_damage import PhysicalScene
     session, hero, _, _ = fighter_battle
     key, _, target = await stage(db_session, fighter_battle)
     state = read_gameplay_state(session)
     state.world.physical_scene = PhysicalScene(scene='Mine entrance', location_id='mine', plane='material',
-        width=8, height=7, positions={hero.id: {'x': 6, 'y': 5}}, grid_data={'5_4': 'wall'})
+        width=20, height=12, positions={hero.id: {'x': 6, 'y': 5}}, grid_data={'5_4': 'wall'})
     write_gameplay_state(session, state)
     await tick(db_session, session, 10)
     row = records(session)['casts'][key]['cast']['targets'][target]

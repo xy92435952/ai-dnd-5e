@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from services.banishment_continuation_service import records, _world_actors, _geometry, scope
 from services.banishment_world_service import present_in_scene
 from services.combat_core_spell_service import field
-from services.combat_tactical_service import terrain_kind
+from services.banishment_return_geometry_service import blocked_cell, merge_return_terrain
 from services.gameplay_domain import read_gameplay_state
 
 UNKNOWN = '当前场景仍有无法完整核实的占位信息，请等待可靠的场景位置更新；原返场记录会保留。'
@@ -19,10 +19,6 @@ UNKNOWN = '当前场景仍有无法完整核实的占位信息，请等待可靠
 
 def opaque(identity):
     return sha256(str(identity).encode()).hexdigest()
-
-
-def blocked_cell(cell):
-    return terrain_kind(cell) in {'wall', 'blocking', 'blocker', 'total_cover'} or isinstance(cell, dict) and cell.get('blocks_movement')
 
 
 def host_allowed(session, user_id):
@@ -47,23 +43,14 @@ async def site_snapshot(db, session, identity, *, user_id):
     actors, _ = await _world_actors(db, session, ledger, readonly=True)
     if target_id not in actors or isinstance(actors[target_id], dict) and not _visible_npc(session, ledger, target_id, user_id, row):
         raise HTTPException(403, '当前没有可复核的返场信息。')
-    current, physical = _geometry(session, row)
+    current, physical = _geometry(session, row, ledger=ledger, actors=actors)
     # The original frame and obstacles/hazards cannot be erased by attestation.
     geometry = deepcopy(row['arena'])
     if physical:
         if current.get('width') and current.get('height') and any(current[name] != geometry.get(name) for name in ('width', 'height')):
             raise HTTPException(409, '现有场地与原返场范围不一致，请取得可靠的位置更新；不能扩大或缩小原场地。')
         geometry['positions'].update(deepcopy(current['positions']))
-        from services.combat_hazard_service import describe_movement_hazard
-        for tile, value in current['grid_data'].items():
-            old = geometry['grid_data'].get(tile)
-            parts = tile.split('_')
-            hazard = len(parts) == 2 and all(part.isdigit() for part in parts) and describe_movement_hazard(
-                {tile: old}, {'x': int(parts[0]), 'y': int(parts[1])})
-            if hazard and blocked_cell(value):
-                geometry['grid_data'][tile] = {**(old if isinstance(old, dict) else {'terrain': old}), 'blocks_movement': True}
-            elif not blocked_cell(old) and not hazard:
-                geometry['grid_data'][tile] = deepcopy(value)
+        geometry['grid_data'] = merge_return_terrain(geometry['grid_data'], current['grid_data'])
     width, height = geometry.get('width'), geometry.get('height')
     if type(width) is not int or type(height) is not int or not (1 <= width <= 40 and 1 <= height <= 40):
         raise HTTPException(409, '原场地边界缺失，不能猜测或扩大返场范围。')

@@ -190,7 +190,7 @@ async def execute_return(db, session, request, *, user_id):
     actor = actors[target_id]
     row = ledger['casts'][key]
     target = row['cast']['targets'][target_id]
-    geometry, _ = _geometry(session, row)
+    geometry, _ = _geometry(session, row, ledger=ledger, actors=actors)
     _finish_world_target(session, ledger, row, actors, target_id, target, mature=False, allow_hazard=True)
     _save(session, ledger)
     save_target(session, key, target_id, actor)
