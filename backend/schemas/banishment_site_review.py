@@ -1,0 +1,48 @@
+"""Host attestation of occupancy, never client-authored terrain or return points."""
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class SitePoint(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    x: int = Field(ge=0, le=39)
+    y: int = Field(ge=0, le=39)
+
+
+class SiteOccupant(BaseModel):
+    id: str
+    name: str
+    previous_position: SitePoint | None = None
+
+
+class SiteReviewView(BaseModel):
+    return_id: str
+    token: str
+    width: int
+    height: int
+    origin: SitePoint
+    blocked: list[SitePoint]
+    occupants: list[SiteOccupant]
+    session_revision: int
+
+
+class SitePlacement(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    id: str = Field(min_length=1, max_length=100)
+    position: SitePoint | None
+    confirmed: Literal[True]
+
+
+class SiteReviewCommand(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    return_id: str = Field(min_length=1, max_length=100)
+    request_id: str = Field(min_length=1, max_length=128)
+    token: str = Field(min_length=64, max_length=64)
+    occupants: list[SitePlacement] = Field(max_length=300)
+
+
+class SiteReviewResult(BaseModel):
+    return_id: str
+    message: str
+    status: Literal['reviewed', 'no_space']
+    session_revision: int

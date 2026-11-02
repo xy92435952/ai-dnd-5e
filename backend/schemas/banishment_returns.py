@@ -18,6 +18,7 @@ class WorldReturnEntry(BaseModel):
     description: str
     can_resolve: bool
     disabled_reason: str | None = None
+    can_review_site: bool = False
 
 
 class WorldBanishmentConcentration(BaseModel):

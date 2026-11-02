@@ -16,6 +16,7 @@ REASONS = {
     'no_space': '原位置附近没有可用空格。腾出位置后可重新检查。',
     'unknown_geometry': '原地点的站位尚未确认。取得可靠的场景位置后可重新检查。',
     'return_consequences': '返场落点存在危险，确认后结算原落点的后果。',
+    'reviewed_geometry': '主持者已复核原地点的占位，可以检查并确认返场。',
 }
 
 
@@ -102,12 +103,14 @@ async def return_view(db, session, user_id, *, character_id=None):
                 continue
             allowed = await _can_resolve(db, session, actor, row, target_id, user_id)
             status = 'resolving' if pending else 'active' if target['status'] == 'active' else 'waiting'
+            from services.banishment_site_roster_service import reviewable
             entries.append({'id': identity, 'name': field(actor, 'name', '待返场者'),
                 'kind': 'npc' if isinstance(actor, dict) else 'character', 'status': status,
                 'description': ('法术仍在持续，结束后才会尝试返回。' if status == 'active' else
                     '原返场后果已保存，请完成当前探索选择。' if pending else
                     REASONS.get(target.get('world_return_reason'), '法术已结束，可以重新检查返场条件。')),
                 'can_resolve': allowed and status == 'waiting' and not session.combat_active and not blocked_reason,
+                'can_review_site': not blocked_reason and reviewable(session, row, target, user_id),
                 'disabled_reason': ('战斗中请先处理战场返场。' if session.combat_active else
                     blocked_reason if allowed else '由该角色当前控制者处理；NPC由当前队伍主持者处理。')})
     return {'entries': entries, 'concentrations': concentrations, 'session_revision': int(session.session_revision or 0)}

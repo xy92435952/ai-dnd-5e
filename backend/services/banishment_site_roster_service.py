@@ -1,0 +1,134 @@
+"""Resolve all known occupants without publishing private NPCs or raw IDs.
+
+Unknown/hidden occupants prevent host reconstruction: a public roster cannot
+certify their positions. Authored/current geometry can still resolve normally.
+"""
+from copy import deepcopy
+from hashlib import sha256
+import json
+from fastapi import HTTPException
+
+from services.banishment_continuation_service import records, _world_actors, _geometry, scope
+from services.banishment_world_service import present_in_scene
+from services.combat_core_spell_service import field
+from services.combat_tactical_service import terrain_kind
+from services.gameplay_domain import read_gameplay_state
+
+UNKNOWN = '当前场景仍有无法完整核实的占位信息，请等待可靠的场景位置更新；原返场记录会保留。'
+
+
+def opaque(identity):
+    return sha256(str(identity).encode()).hexdigest()
+
+
+def blocked_cell(cell):
+    return terrain_kind(cell) in {'wall', 'blocking', 'blocker', 'total_cover'} or isinstance(cell, dict) and cell.get('blocks_movement')
+
+
+def host_allowed(session, user_id):
+    return user_id == (session.host_user_id if session.is_multiplayer else session.user_id)
+
+
+def reviewable(session, row, target, user_id):
+    return bool(host_allowed(session, user_id) and not session.combat_active and row['scope'] == scope(session)
+        and row['phase'] == 'return_pending' and target.get('world_return_reason') in {'unknown_geometry', 'no_space'})
+
+
+async def site_snapshot(db, session, identity, *, user_id):
+    from services.world_banishment_return_service import locate, _visible_npc
+    from services.adjudication_service import assert_no_pending_adjudication
+    if not host_allowed(session, user_id):
+        raise HTTPException(403, '只有当前主持者可以复核返场现场。')
+    key, row, target_id, target = locate(session, identity)
+    if not reviewable(session, row, target, user_id):
+        raise HTTPException(409, '请在原地点处理仍待复核的返场；当前记录已改变。')
+    assert_no_pending_adjudication(session)
+    ledger = records(session)
+    actors, _ = await _world_actors(db, session, ledger, readonly=True)
+    if target_id not in actors or isinstance(actors[target_id], dict) and not _visible_npc(session, ledger, target_id, user_id, row):
+        raise HTTPException(403, '当前没有可复核的返场信息。')
+    current, physical = _geometry(session, row)
+    # The original frame and obstacles/hazards cannot be erased by attestation.
+    geometry = deepcopy(row['arena'])
+    if physical:
+        if current.get('width') and current.get('height') and any(current[name] != geometry.get(name) for name in ('width', 'height')):
+            raise HTTPException(409, '现有场地与原返场范围不一致，请取得可靠的位置更新；不能扩大或缩小原场地。')
+        geometry['positions'].update(deepcopy(current['positions']))
+        from services.combat_hazard_service import describe_movement_hazard
+        for tile, value in current['grid_data'].items():
+            old = geometry['grid_data'].get(tile)
+            parts = tile.split('_')
+            hazard = len(parts) == 2 and all(part.isdigit() for part in parts) and describe_movement_hazard(
+                {tile: old}, {'x': int(parts[0]), 'y': int(parts[1])})
+            if hazard and blocked_cell(value):
+                geometry['grid_data'][tile] = {**(old if isinstance(old, dict) else {'terrain': old}), 'blocks_movement': True}
+            elif not blocked_cell(old) and not hazard:
+                geometry['grid_data'][tile] = deepcopy(value)
+    width, height = geometry.get('width'), geometry.get('height')
+    if type(width) is not int or type(height) is not int or not (1 <= width <= 40 and 1 <= height <= 40):
+        raise HTTPException(409, '原场地边界缺失，不能猜测或扩大返场范围。')
+    world = read_gameplay_state(session).world
+    aliases = {actor_id: (entry.get('world_entity_id') or actor_id) for actor_id, entry in ledger['actors'].items()}
+    # Other retained actors also have explicit world identities.
+    from services.stoneskin_presence_service import explicit_world_npc_id
+    state = read_gameplay_state(session)
+    enemies = list((session.game_state or {}).get('enemies') or [])
+    for actor_id, actor in actors.items():
+        if isinstance(actor, dict):
+            aliases[actor_id] = explicit_world_npc_id(state, actor, enemies) or aliases.get(actor_id, actor_id)
+    names, absent = {}, set()
+    for actor_id, actor in actors.items():
+        canonical = aliases.get(actor_id, actor_id)
+        if not present_in_scene(actor, session):
+            absent.add(canonical)
+            continue
+        npc = world.entities.get(canonical) if isinstance(actor, dict) else None
+        if npc and (npc.location_id != row['scope']['location_id'] or npc.state.get('present') is False or npc.state.get('departed')):
+            absent.add(canonical)
+            continue
+        if npc and (npc.visibility.scope != 'party' or npc.state.get('hidden') is True):
+            raise HTTPException(409, UNKNOWN)
+        names[canonical] = field(actor, 'name', '已知生物')
+    for entity_id, entity in world.entities.items():
+        if entity.kind != 'npc' or entity.location_id != row['scope']['location_id'] or entity_id in absent:
+            continue
+        if entity.state.get('present') is False or entity.state.get('departed') or entity.state.get('current_plane', row['scope']['plane']) != row['scope']['plane']:
+            absent.add(entity_id)
+            continue
+        if entity.visibility.scope != 'party' or entity.state.get('hidden') is True:
+            raise HTTPException(409, UNKNOWN)
+        names.setdefault(entity_id, entity.name)
+    old, fixed = {}, {}
+    for identity_key, point in geometry.get('positions', {}).items():
+        canonical = aliases.get(identity_key, identity_key)
+        if canonical in absent:
+            continue
+        if not isinstance(point, dict) or any(type(point.get(axis)) is not int for axis in ('x', 'y')) or point.get('z', 0) != 0:
+            raise HTTPException(409, UNKNOWN)
+        point = {'x': point['x'], 'y': point['y']}
+        if canonical in names:
+            if not (0 <= point['x'] < width and 0 <= point['y'] < height):
+                point = None  # No in-board hint; host must explicitly attest again.
+            if canonical in old and old[canonical] != point:
+                raise HTTPException(409, UNKNOWN)
+            old[canonical] = point
+        else:
+            entity = world.entities.get(canonical)
+            if not entity or entity.kind != 'object' or entity.visibility.scope != 'party' or entity.state.get('hidden') is True:
+                raise HTTPException(409, UNKNOWN)
+            fixed[canonical] = point
+    if len(names) > 300:
+        raise HTTPException(409, '当前场景超出有限复核范围，请使用可靠的场景位置更新。')
+    occupants = [{'id': opaque(actor_id), 'name': name, 'previous_position': old.get(actor_id)} for actor_id, name in sorted(names.items())]
+    blocked = [{'x': x, 'y': y} for y in range(height) for x in range(width)
+        if blocked_cell(geometry.get('grid_data', {}).get(f'{x}_{y}')) or {'x': x, 'y': y} in fixed.values()]
+    origin = target['origin']
+    if not (0 <= origin['x'] < width and 0 <= origin['y'] < height) or origin.get('z', 0) != 0:
+        raise HTTPException(409, '原返场起点不在这片场地内，不能移动起点或猜测高度。')
+    token = sha256(json.dumps([key, target, row, geometry, current, occupants, fixed,
+        int(session.session_revision or 0), scope(session), user_id], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    public = {'return_id': identity, 'token': token, 'width': width, 'height': height,
+        'origin': {'x': origin['x'], 'y': origin['y']}, 'blocked': blocked,
+        'occupants': occupants, 'session_revision': int(session.session_revision or 0)}
+    return public, {'key': key, 'row': row, 'geometry': geometry, 'physical': physical,
+        'names': names, 'fixed': fixed, 'aliases': aliases}

@@ -9460,6 +9460,214 @@
         "title": "SetStartReadyRequest",
         "type": "object"
       },
+      "SiteOccupant": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "previous_position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SitePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "SiteOccupant",
+        "type": "object"
+      },
+      "SitePlacement": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed": {
+            "const": true,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SitePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "position",
+          "confirmed"
+        ],
+        "title": "SitePlacement",
+        "type": "object"
+      },
+      "SitePoint": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "maximum": 39.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "maximum": 39.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "SitePoint",
+        "type": "object"
+      },
+      "SiteReviewCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "occupants": {
+            "items": {
+              "$ref": "#/components/schemas/SitePlacement"
+            },
+            "maxItems": 300,
+            "title": "Occupants",
+            "type": "array"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "return_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Return Id",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "return_id",
+          "request_id",
+          "token",
+          "occupants"
+        ],
+        "title": "SiteReviewCommand",
+        "type": "object"
+      },
+      "SiteReviewResult": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "return_id": {
+            "title": "Return Id",
+            "type": "string"
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "reviewed",
+              "no_space"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "return_id",
+          "message",
+          "status",
+          "session_revision"
+        ],
+        "title": "SiteReviewResult",
+        "type": "object"
+      },
+      "SiteReviewView": {
+        "properties": {
+          "blocked": {
+            "items": {
+              "$ref": "#/components/schemas/SitePoint"
+            },
+            "title": "Blocked",
+            "type": "array"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "occupants": {
+            "items": {
+              "$ref": "#/components/schemas/SiteOccupant"
+            },
+            "title": "Occupants",
+            "type": "array"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/SitePoint"
+          },
+          "return_id": {
+            "title": "Return Id",
+            "type": "string"
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "return_id",
+          "token",
+          "width",
+          "height",
+          "origin",
+          "blocked",
+          "occupants",
+          "session_revision"
+        ],
+        "title": "SiteReviewView",
+        "type": "object"
+      },
       "SkillBarItem": {
         "additionalProperties": true,
         "description": "技能栏单项。形状由 _build_skill_bar 决定，字段较多用 extra='allow'。",
@@ -11334,6 +11542,11 @@
         "properties": {
           "can_resolve": {
             "title": "Can Resolve",
+            "type": "boolean"
+          },
+          "can_review_site": {
+            "default": false,
+            "title": "Can Review Site",
             "type": "boolean"
           },
           "description": {
@@ -16369,6 +16582,109 @@
           }
         },
         "summary": "Get Approach",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/banishment-return-site": {
+      "post": {
+        "operationId": "confirm_site_game_sessions__session_id__banishment_return_site_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteReviewCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteReviewResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Site",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/banishment-return-site/{return_id}": {
+      "get": {
+        "operationId": "get_site_game_sessions__session_id__banishment_return_site__return_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "return_id",
+            "required": true,
+            "schema": {
+              "title": "Return Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteReviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Site",
         "tags": [
           "game"
         ]

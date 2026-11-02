@@ -180,9 +180,15 @@ def invalidate_banishment_geometry(session):
     changed = False
     current = scope(session)
     for row in ledger['casts'].values():
-        if row['phase'] != 'finished' and row['scope'] == current and row['arena'].get('valid'):
-            row['arena']['valid'] = False
-            changed = True
+        if row['phase'] != 'finished' and row['scope'] == current:
+            if row['arena'].get('valid'):
+                row['arena']['valid'] = False
+                changed = True
+            if row['phase'] in {'active', 'return_pending'}:
+                for target in row['cast']['targets'].values():
+                    if target['status'] == 'return_pending' and target.get('world_return_reason') != 'unknown_geometry':
+                        target['world_return_reason'] = 'unknown_geometry'
+                        changed = True
     if changed:
         _save(session, ledger)
 

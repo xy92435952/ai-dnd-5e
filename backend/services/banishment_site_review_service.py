@@ -1,0 +1,73 @@
+"""Durable host occupancy attestation for an original pending return site."""
+from copy import deepcopy
+from fastapi import HTTPException
+
+from services.banishment_continuation_service import records, _save
+from services.banishment_site_roster_service import host_allowed, site_snapshot, opaque
+from services.world_banishment_return_service import journal, save_journal
+
+
+async def review_site(db, session, request, *, user_id):
+    if not host_allowed(session, user_id):
+        raise HTTPException(403, '只有当前主持者可以复核返场现场。')
+    saved = journal(session)
+    body = request.model_dump()
+    previous = saved.get('site_reviews', {}).get(request.request_id)
+    if previous:
+        if previous['body'] != body:
+            raise HTTPException(409, '同一个现场复核请求不能改变记录或占位，请先取回原结果。')
+        return deepcopy(previous['result'])
+    view, internal = await site_snapshot(db, session, request.return_id, user_id=user_id)
+    if view['token'] != request.token:
+        raise HTTPException(409, '场景或站位已更新，请重新打开现场复核；原返场记录已保留。')
+    names = internal['names']
+    identities = {opaque(actor_id): actor_id for actor_id in names}
+    if len(request.occupants) != len(identities) or {item.id for item in request.occupants} != set(identities):
+        raise HTTPException(422, '必须逐一复核当前已知生物，不可增加、遗漏或重复。')
+    blocked = {(point['x'], point['y']) for point in view['blocked']}
+    occupied, positions = set(), deepcopy(internal['fixed'])
+    for item in request.occupants:
+        point = item.position
+        if point is None:
+            continue  # Host explicitly confirms outside this old battlefield, not dead/departed.
+        xy = (point.x, point.y)
+        if point.x >= view['width'] or point.y >= view['height'] or xy in blocked or xy in occupied:
+            raise HTTPException(422, '站位必须在原场地可用格内，生物之间不能重叠。')
+        occupied.add(xy)
+        positions[identities[item.id]] = point.model_dump()
+    geometry = {**deepcopy(internal['geometry']), 'valid': True, 'positions': positions}
+    # This is limited return-site evidence, not a movement or general touch grant.
+    # Discard superseded global touch proofs, then install the reviewed geometry.
+    from services.gameplay_domain import invalidate_physical_scene
+    invalidate_physical_scene(session)
+    ledger = records(session)
+    from services.combat_banishment_service import nearest_return_position
+    from services.combat_hazard_service import describe_movement_hazard
+    for key, row in ledger['casts'].items():
+        if row['scope'] != internal['row']['scope'] or row['phase'] not in {'active', 'return_pending'}:
+            continue
+        # Different original grids are not silently replaced by this review.
+        old = row['arena']
+        if key != internal['key'] and any(old.get(name) != geometry.get(name) for name in ('width', 'height', 'grid_data')):
+            continue
+        row['arena'] = deepcopy(geometry)
+        for target in row['cast']['targets'].values():
+            if target['status'] != 'return_pending':
+                continue
+            point = nearest_return_position(target['origin'], positions, geometry['grid_data'], width=view['width'], height=view['height'])
+            target['world_return_reason'] = ('no_space' if point is None else 'return_consequences'
+                if describe_movement_hazard(geometry['grid_data'], point) else 'reviewed_geometry')
+    _save(session, ledger)
+    from services.world_banishment_return_service import locate
+    _, _, _, target = locate(session, request.return_id)
+    no_space = target['world_return_reason'] == 'no_space'
+    result = {'return_id': request.return_id, 'status': 'no_space' if no_space else 'reviewed',
+        'message': '这次现场复核时仍没有空格。请查看最新返场状态；在现场腾出位置后可再次复核。' if no_space else
+            '现场占位已复核。请由返场角色的当前控制者确认返场；危险和豁免仍会结算。'}
+    saved = journal(session)
+    saved.setdefault('site_reviews', {})[request.request_id] = {
+        'body': body, 'result': result, 'host_user_id': user_id,
+        'source_key': internal['key'], 'scope': internal['row']['scope'],
+        'before_geometry': internal['geometry'], 'after_geometry': geometry}
+    save_journal(session, saved)
+    return result

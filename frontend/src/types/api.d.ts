@@ -1796,6 +1796,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/banishment-return-site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Site */
+        post: operations["confirm_site_game_sessions__session_id__banishment_return_site_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/sessions/{session_id}/banishment-return-site/{return_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Site */
+        get: operations["get_site_game_sessions__session_id__banishment_return_site__return_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/sessions/{session_id}/banishment-returns": {
         parameters: {
             query?: never;
@@ -6009,6 +6043,75 @@ export interface components {
              */
             ready: boolean;
         };
+        /** SiteOccupant */
+        SiteOccupant: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            previous_position?: components["schemas"]["SitePoint"] | null;
+        };
+        /** SitePlacement */
+        SitePlacement: {
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            /** Id */
+            id: string;
+            position: components["schemas"]["SitePoint"] | null;
+        };
+        /** SitePoint */
+        SitePoint: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** SiteReviewCommand */
+        SiteReviewCommand: {
+            /** Occupants */
+            occupants: components["schemas"]["SitePlacement"][];
+            /** Request Id */
+            request_id: string;
+            /** Return Id */
+            return_id: string;
+            /** Token */
+            token: string;
+        };
+        /** SiteReviewResult */
+        SiteReviewResult: {
+            /** Message */
+            message: string;
+            /** Return Id */
+            return_id: string;
+            /** Session Revision */
+            session_revision: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "reviewed" | "no_space";
+        };
+        /** SiteReviewView */
+        SiteReviewView: {
+            /** Blocked */
+            blocked: components["schemas"]["SitePoint"][];
+            /** Height */
+            height: number;
+            /** Occupants */
+            occupants: components["schemas"]["SiteOccupant"][];
+            origin: components["schemas"]["SitePoint"];
+            /** Return Id */
+            return_id: string;
+            /** Session Revision */
+            session_revision: number;
+            /** Token */
+            token: string;
+            /** Width */
+            width: number;
+        };
         /**
          * SkillBarItem
          * @description 技能栏单项。形状由 _build_skill_bar 决定，字段较多用 extra='allow'。
@@ -6684,6 +6787,11 @@ export interface components {
         WorldReturnEntry: {
             /** Can Resolve */
             can_resolve: boolean;
+            /**
+             * Can Review Site
+             * @default false
+             */
+            can_review_site: boolean;
             /** Description */
             description: string;
             /** Disabled Reason */
@@ -10127,6 +10235,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApproachView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_site_game_sessions__session_id__banishment_return_site_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteReviewCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteReviewResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_site_game_sessions__session_id__banishment_return_site__return_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteReviewView"];
                 };
             };
             /** @description Validation Error */

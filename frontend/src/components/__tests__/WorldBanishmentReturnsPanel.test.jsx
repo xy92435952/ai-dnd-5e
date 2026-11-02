@@ -6,11 +6,44 @@ import { gameApi } from '../../api/client'
 vi.mock('../../api/client', () => ({ gameApi: {
   worldReturnsView: vi.fn(), resolveWorldReturn: vi.fn(), recoverWorldReturn: vi.fn(), pendingWorldReturn: vi.fn(),
   endWorldBanishmentConcentration: vi.fn(),
+  worldReturnSiteView: vi.fn(), reviewWorldReturnSite: vi.fn(), recoverWorldReturnSite: vi.fn(), pendingWorldReturnSite: vi.fn(),
 } }))
 const entry = { id: 'return', name: '莱雅', status: 'waiting', can_resolve: true, description: '原落点存在危险。' }
 const view = { entries: [entry], session_revision: 3 }
 const props = { sessionId: 'save', characterId: 'hero', userId: 'user', revision: 3 }
 beforeEach(() => { vi.resetAllMocks(); gameApi.worldReturnsView.mockResolvedValue(view) })
+it('connects explicit host review to fresh return state and closes the editing form on success', async () => {
+  gameApi.worldReturnsView.mockResolvedValue({ ...view, entries: [{ ...entry, can_review_site: true }] })
+  gameApi.worldReturnSiteView.mockResolvedValue({ return_id: 'return', token: 'token', width: 2, height: 1,
+    origin: { x: 1, y: 0 }, blocked: [], occupants: [{ id: 'hero', name: '莱雅', previous_position: { x: 0, y: 0 } }] })
+  gameApi.reviewWorldReturnSite.mockImplementation(async (_session, _user, _view, _placements, refresh) => {
+    gameApi.worldReturnsView.mockResolvedValue({ ...view, session_revision: 4 })
+    await refresh()
+    return { return_id: 'return', status: 'reviewed', message: '现场已核实', session_revision: 4 }
+  })
+  render(<WorldBanishmentReturnsPanel {...props} />)
+  fireEvent.click(await screen.findByRole('button', { name: '复核莱雅返场现场' }))
+  fireEvent.click(await screen.findByRole('checkbox', { name: '已核实莱雅的位置' }))
+  fireEvent.click(screen.getByRole('button', { name: '保存现场复核' }))
+  expect(await screen.findByText('现场已核实')).toBeVisible()
+  expect(screen.queryByRole('region', { name: '主持者现场复核' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '确认莱雅返场' })).toBeEnabled()
+})
+it('keeps manual site recovery visible after reload and blocks return until the original result is read', async () => {
+  gameApi.pendingWorldReturnSite.mockReturnValue('original')
+  gameApi.recoverWorldReturnSite.mockImplementation(async (_session, _user, refresh) => {
+    await refresh()
+    gameApi.pendingWorldReturnSite.mockReturnValue(null)
+    window.dispatchEvent(new Event('world-banishment-site-change'))
+    return { message: '原复核结果已取回' }
+  })
+  render(<WorldBanishmentReturnsPanel {...props} />)
+  expect(await screen.findByRole('button', { name: '确认莱雅返场' })).toBeDisabled()
+  expect(gameApi.recoverWorldReturnSite).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '取回现场复核结果' }))
+  expect(await screen.findByText('原复核结果已取回')).toBeVisible()
+  expect(screen.getByRole('button', { name: '确认莱雅返场' })).toBeEnabled()
+})
 it('offers own concentration without visible targets and requires explicit confirmation', async () => {
   gameApi.worldReturnsView.mockResolvedValue({ entries: [], concentrations: [{ id: 'source', caster_name: '法师', can_end: true }], session_revision: 3 })
   gameApi.endWorldBanishmentConcentration.mockResolvedValue({ view: { entries: [], concentrations: [], session_revision: 4 }, result: { message: '专注已结束' } })
