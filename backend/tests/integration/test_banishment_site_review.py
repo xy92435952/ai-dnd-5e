@@ -269,10 +269,8 @@ async def test_physical_touch_map_cannot_erase_original_danger_or_change_frame(c
     write_gameplay_state(session, state)
     await db_session.commit()
     snapshot = await view(client, fighter_battle, identity)
-    if different_bounds:
-        assert snapshot.status_code == 409
-        return
     assert snapshot.status_code == 200, snapshot.text
+    assert (snapshot.json()['width'], snapshot.json()['height']) == (20, 12)
     assert (await review(client, fighter_battle, body(snapshot.json()))).status_code == 200
     await db_session.refresh(session)
     assert read_gameplay_state(session).world.physical_scene is None

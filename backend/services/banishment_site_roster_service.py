@@ -46,9 +46,11 @@ async def site_snapshot(db, session, identity, *, user_id):
     current, physical = _geometry(session, row, ledger=ledger, actors=actors)
     # The original frame and obstacles/hazards cannot be erased by attestation.
     geometry = deepcopy(row['arena'])
-    if physical:
-        if current.get('width') and current.get('height') and any(current[name] != geometry.get(name) for name in ('width', 'height')):
-            raise HTTPException(409, '现有场地与原返场范围不一致，请取得可靠的位置更新；不能扩大或缩小原场地。')
+    if physical and all(type(current.get(name)) is int and current[name] == geometry.get(name)
+            for name in ('width', 'height')):
+        # An exploration layout can legitimately have a different extent. Its
+        # coordinates and terrain provide no hints on the original battlefield;
+        # the host can still attest that original frame, without resizing it.
         geometry['positions'].update(deepcopy(current['positions']))
         geometry['grid_data'] = merge_return_terrain(geometry['grid_data'], current['grid_data'])
     width, height = geometry.get('width'), geometry.get('height')
@@ -109,8 +111,10 @@ async def site_snapshot(db, session, identity, *, user_id):
     occupants = [{'id': opaque(actor_id), 'name': name, 'previous_position': old.get(actor_id)} for actor_id, name in sorted(names.items())]
     blocked = [{'x': x, 'y': y} for y in range(height) for x in range(width)
         if blocked_cell(geometry.get('grid_data', {}).get(f'{x}_{y}')) or {'x': x, 'y': y} in fixed.values()]
-    origin = target['origin']
-    if not (0 <= origin['x'] < width and 0 <= origin['y'] < height) or origin.get('z', 0) != 0:
+    origin = target.get('origin')
+    if (not isinstance(origin, dict) or any(type(origin.get(axis)) is not int for axis in ('x', 'y'))
+            or not (0 <= origin['x'] < width and 0 <= origin['y'] < height)
+            or type(origin.get('z', 0)) not in (int, float) or origin.get('z', 0) != 0):
         raise HTTPException(409, '原返场起点不在这片场地内，不能移动起点或猜测高度。')
     token = sha256(json.dumps([key, target, row, geometry, current, occupants, fixed,
         int(session.session_revision or 0), scope(session), user_id], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
