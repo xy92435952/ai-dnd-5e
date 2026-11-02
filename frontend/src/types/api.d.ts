@@ -6654,10 +6654,27 @@ export interface components {
             /** Request Id */
             request_id?: string | null;
         };
+        /** WorldBanishmentConcentration */
+        WorldBanishmentConcentration: {
+            /** Can End */
+            can_end: boolean;
+            /** Caster Name */
+            caster_name: string;
+            /** Disabled Reason */
+            disabled_reason?: string | null;
+            /** Id */
+            id: string;
+        };
         /** WorldReturnCommand */
         WorldReturnCommand: {
             /** Character Id */
             character_id: string;
+            /**
+             * Operation
+             * @default return
+             * @enum {string}
+             */
+            operation: "return" | "end_concentration";
             /** Request Id */
             request_id: string;
             /** Return Id */
@@ -6703,10 +6720,15 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "waiting" | "awaiting_choice" | "completed";
+            status: "waiting" | "awaiting_choice" | "completed" | "concentration_ended";
         };
         /** WorldReturnView */
         WorldReturnView: {
+            /**
+             * Concentrations
+             * @default []
+             */
+            concentrations: components["schemas"]["WorldBanishmentConcentration"][];
             /**
              * Entries
              * @default []

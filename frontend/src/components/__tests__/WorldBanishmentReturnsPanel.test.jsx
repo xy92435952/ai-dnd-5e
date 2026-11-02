@@ -5,11 +5,33 @@ import { gameApi } from '../../api/client'
 
 vi.mock('../../api/client', () => ({ gameApi: {
   worldReturnsView: vi.fn(), resolveWorldReturn: vi.fn(), recoverWorldReturn: vi.fn(), pendingWorldReturn: vi.fn(),
+  endWorldBanishmentConcentration: vi.fn(),
 } }))
 const entry = { id: 'return', name: '莱雅', status: 'waiting', can_resolve: true, description: '原落点存在危险。' }
 const view = { entries: [entry], session_revision: 3 }
 const props = { sessionId: 'save', characterId: 'hero', userId: 'user', revision: 3 }
 beforeEach(() => { vi.resetAllMocks(); gameApi.worldReturnsView.mockResolvedValue(view) })
+it('offers own concentration without visible targets and requires explicit confirmation', async () => {
+  gameApi.worldReturnsView.mockResolvedValue({ entries: [], concentrations: [{ id: 'source', caster_name: '法师', can_end: true }], session_revision: 3 })
+  gameApi.endWorldBanishmentConcentration.mockResolvedValue({ view: { entries: [], concentrations: [], session_revision: 4 }, result: { message: '专注已结束' } })
+  render(<WorldBanishmentReturnsPanel {...props} />)
+  fireEvent.click(await screen.findByRole('button', { name: '结束放逐专注' }))
+  expect(gameApi.endWorldBanishmentConcentration).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '继续维持' }))
+  expect(screen.queryByRole('button', { name: '确认结束放逐专注' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '结束放逐专注' }))
+  fireEvent.click(screen.getByRole('button', { name: '确认结束放逐专注' }))
+  expect(await screen.findByText('专注已结束')).toBeVisible()
+  expect(gameApi.endWorldBanishmentConcentration).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', 'source')
+  expect(gameApi.resolveWorldReturn).not.toHaveBeenCalled()
+})
+it.each(['disabled', 'pending', 'server'])('blocks concentration ending during %s gate', async gate => {
+  gameApi.worldReturnsView.mockResolvedValue({ entries: [], concentrations: [{ id: 'source', caster_name: '法师', can_end: gate !== 'server' }], session_revision: 3 })
+  if (gate === 'pending') gameApi.pendingWorldReturn.mockReturnValue('original')
+  render(<WorldBanishmentReturnsPanel {...props} disabled={gate === 'disabled'} />)
+  expect(await screen.findByRole('button', { name: '结束放逐专注' })).toBeDisabled()
+  expect(gameApi.endWorldBanishmentConcentration).not.toHaveBeenCalled()
+})
 it('reads on mount and explicitly resolves once, retaining completion feedback', async () => {
   const changed = vi.fn()
   let finish

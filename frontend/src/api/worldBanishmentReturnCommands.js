@@ -49,11 +49,12 @@ export function createWorldBanishmentReturnCommands(api, storage = () => session
         return original ? send(session, actor, id, JSON.parse(original)) : { view: await view(session, actor) }
       })
     },
-    run: (session, actor, user, returnId) => {
+    run: (session, actor, user, returnId, operation = 'return') => {
       const id = key(session, actor, user)
       return exclusively(id, async () => {
         if (read(id)) throw new Error('上次返场尚未确认，请先取回原结果。')
         const body = { character_id: actor, return_id: returnId, request_id: crypto.randomUUID() }
+        if (operation !== 'return') body.operation = operation
         save(id, body)
         return send(session, actor, id, body)
       })

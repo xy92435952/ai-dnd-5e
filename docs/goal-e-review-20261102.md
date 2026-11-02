@@ -1,6 +1,6 @@
 # Goal3.1-E 复盘与收口计划
 
-> 后续执行更新：用户已恢复原Goal；第105批推进普通退出移交及原请求恢复，仍待完整E-CLOSE-1验收。见[第105批](banishment-combat-exit-acceptance.md)。下文paused是复盘当时实查，非当前状态。
+> 后续执行更新：Goal实查active，无需清除；第106批完成冒险主动结束专注与原请求恢复，用户已确认允许主持者复核现场，下一批实现有限占位复核。E-CLOSE-1仍待联合签收。见[第106批与已确认边界](banishment-world-concentration-acceptance.md)。下文paused是复盘当时实查，非当前状态。
 
 2026-11-02，核查基线 `ebb33b902154a8c293eb92d55c187ea2a0f1d062`。本轮复盘生产代码、计划和已有证据，没有扩展游戏功能。Goal工具实查为 **paused**；历史批次记录中的active描述当时状态，不能代表当前工具状态。
 

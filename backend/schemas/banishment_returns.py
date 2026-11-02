@@ -7,6 +7,7 @@ class WorldReturnCommand(BaseModel):
     character_id: str
     return_id: str = Field(min_length=1, max_length=100)
     request_id: str = Field(min_length=1, max_length=128)
+    operation: Literal['return', 'end_concentration'] = 'return'
 
 
 class WorldReturnEntry(BaseModel):
@@ -19,14 +20,22 @@ class WorldReturnEntry(BaseModel):
     disabled_reason: str | None = None
 
 
+class WorldBanishmentConcentration(BaseModel):
+    id: str
+    caster_name: str
+    can_end: bool
+    disabled_reason: str | None = None
+
+
 class WorldReturnView(BaseModel):
     entries: list[WorldReturnEntry] = []
+    concentrations: list[WorldBanishmentConcentration] = []
     session_revision: int
 
 
 class WorldReturnResult(BaseModel):
     return_id: str
-    status: Literal['waiting', 'awaiting_choice', 'completed']
+    status: Literal['waiting', 'awaiting_choice', 'completed', 'concentration_ended']
     message: str
     damage: int | None = None
     session_revision: int = 0

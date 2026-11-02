@@ -124,6 +124,7 @@ export const gameApi = {
   pendingApproach: approachCommands.pending,
   worldReturnsView: worldReturnCommands.view,
   resolveWorldReturn: worldReturnCommands.run,
+  endWorldBanishmentConcentration: (session, actor, user, identity) => worldReturnCommands.run(session, actor, user, identity, 'end_concentration'),
   recoverWorldReturn: worldReturnCommands.recover,
   pendingWorldReturn: worldReturnCommands.pending,
   // 会话管理

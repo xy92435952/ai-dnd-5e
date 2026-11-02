@@ -7,6 +7,17 @@ function setup() {
   const api = { get: vi.fn().mockResolvedValue({ entries: [], session_revision: 4 }), post: vi.fn().mockResolvedValue({ status: 'completed' }) }
   return { api, storage, commands: createWorldBanishmentReturnCommands(api, () => storage) }
 }
+it.each(['post', 'get'])('persists concentration operation through %s failure and reload', async fault => {
+  const { api, commands, storage } = setup()
+  api[fault].mockRejectedValueOnce(new Error('offline'))
+  await expect(commands.run('save', 'hero', 'user', 'source', 'end_concentration')).rejects.toThrow('offline')
+  const original = api.post.mock.calls[0][1]
+  expect(original.operation).toBe('end_concentration')
+  const reloaded = createWorldBanishmentReturnCommands(api, () => storage)
+  await reloaded.recover('save', 'hero', 'user')
+  expect(api.post.mock.calls[1][1]).toEqual(original)
+  expect(reloaded.pending('save', 'hero', 'user')).toBeNull()
+})
 it.each(['post', 'get'])('recovers the exact original request after %s failure and reload', async fault => {
   const { api, commands, storage } = setup()
   api[fault].mockRejectedValueOnce(new Error('offline'))

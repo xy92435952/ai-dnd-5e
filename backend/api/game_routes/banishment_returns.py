@@ -26,7 +26,7 @@ async def _load(db, session_id, character_id, user_id):
 @serialized_gameplay_mutation
 async def get_returns(session_id: str, character_id: str, db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
     session = await _load(db, session_id, character_id, user_id)
-    return await return_view(db, session, user_id)
+    return await return_view(db, session, user_id, character_id=character_id)
 
 
 @router.post('/{session_id}/banishment-returns', response_model=WorldReturnResult)

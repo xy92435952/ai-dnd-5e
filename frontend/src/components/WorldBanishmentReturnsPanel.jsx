@@ -11,6 +11,7 @@ const labels = { active: '放逐中', waiting: '等待返场', resolving: '等�
 export default function WorldBanishmentReturnsPanel({ sessionId, characterId, userId, revision, disabled = false, onChanged }) {
   const [view, setView] = useState(null), [error, setError] = useState('')
   const [result, setResult] = useState(null), [busy, setBusy] = useState(false)
+  const [confirmEnd, setConfirmEnd] = useState(null)
   const alive = useRef(true), sequence = useRef(0), inFlight = useRef(false), changed = useRef(onChanged)
   changed.current = onChanged
   const pending = useSyncExternalStore(subscribe, () => gameApi.pendingWorldReturn?.(sessionId, characterId, userId) || null)
@@ -33,16 +34,16 @@ export default function WorldBanishmentReturnsPanel({ sessionId, characterId, us
     if (sessionId && characterId && userId) refresh()
     return () => { alive.current = false; sequence.current += 1 }
   }, [sessionId, characterId, userId, revision, refresh])
-  async function resolve(returnId) {
+  async function resolve(returnId, endConcentration = false) {
     if (inFlight.current || disabled) return
     inFlight.current = true
     setBusy(true); setError(''); sequence.current += 1
     try {
       const response = returnId
-        ? await gameApi.resolveWorldReturn(sessionId, characterId, userId, returnId)
+        ? await (endConcentration ? gameApi.endWorldBanishmentConcentration : gameApi.resolveWorldReturn)(sessionId, characterId, userId, returnId)
         : await gameApi.recoverWorldReturn(sessionId, characterId, userId)
       if (!alive.current) return
-      accept(response.view); setResult(response.result || null)
+      accept(response.view); setResult(response.result || null); setConfirmEnd(null)
       await changed.current?.()
     } catch (problem) {
       if (alive.current) {
@@ -62,17 +63,32 @@ export default function WorldBanishmentReturnsPanel({ sessionId, characterId, us
   const visibleResult = result?.status === 'awaiting_choice' && view &&
     Number(view.session_revision) > Number(result.session_revision) &&
     !view.entries?.some(item => item.id === result.return_id) ? null : result
-  if (!characterId || !userId || (!view?.entries?.length && !pending && !error && !visibleResult)) return null
+  if (!characterId || !userId || (!view?.entries?.length && !view?.concentrations?.length && !pending && !error && !visibleResult)) return null
   const blocked = disabled || busy || Boolean(pending)
   return <section className="world-returns-panel panel" aria-label="放逐与返场">
     <h3>放逐与返场</h3>
     <p>这里保留仍在放逐或等待返回的角色。确认返场不会额外推进时间；落点危险和豁免会继续结算。</p>
     {error && <p role="alert">{error}</p>}
     {pending && <div className="world-returns-recovery" role="status">
-      <p>上次返场尚未确认。取回原结果不会重复伤害或消耗资源。</p>
+      <p>上次返场或结束专注操作尚未确认。取回原结果不会重复伤害或消耗资源。</p>
       <button type="button" className="btn-gold" disabled={disabled || busy} onClick={() => resolve()}>取回返场结果</button>
     </div>}
     {visibleResult && <p role="status">{visibleResult.message}{visibleResult.damage != null ? ` 返场危险伤害：${visibleResult.damage}。` : ''}</p>}
+    {Boolean(view?.concentrations?.length) && <ul aria-label="你的放逐专注">
+      {view.concentrations.map(item => <li key={item.id}>
+        <div><strong>{item.caster_name} · 维持放逐</strong>
+          <span>可以主动结束，不消耗动作或推进时间；这次施法的所有目标都会尝试返场。</span>
+          {item.disabled_reason && <small>{item.disabled_reason}</small>}
+          {confirmEnd === item.id && <p>确定结束这次专注？返回者可能重新出现，落点危险仍需结算。</p>}
+        </div>
+        {confirmEnd === item.id ? <>
+          <button type="button" className="btn-gold" disabled={blocked || !item.can_end}
+            onClick={() => resolve(item.id, true)}>确认结束放逐专注</button>
+          <button type="button" className="btn-ghost" disabled={busy} onClick={() => setConfirmEnd(null)}>继续维持</button>
+        </> : <button type="button" className="btn-ghost" disabled={blocked || !item.can_end}
+          onClick={() => setConfirmEnd(item.id)}>结束放逐专注</button>}
+      </li>)}
+    </ul>}
     <ul aria-label="待返场者">
       {(view?.entries || []).map(item => <li key={item.id}>
         <div><strong>{item.name} · {labels[item.status] || '状态待确认'}</strong>

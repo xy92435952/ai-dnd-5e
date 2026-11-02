@@ -11260,10 +11260,53 @@
         "title": "WeaponGripRequest",
         "type": "object"
       },
+      "WorldBanishmentConcentration": {
+        "properties": {
+          "can_end": {
+            "title": "Can End",
+            "type": "boolean"
+          },
+          "caster_name": {
+            "title": "Caster Name",
+            "type": "string"
+          },
+          "disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled Reason"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "caster_name",
+          "can_end"
+        ],
+        "title": "WorldBanishmentConcentration",
+        "type": "object"
+      },
       "WorldReturnCommand": {
         "properties": {
           "character_id": {
             "title": "Character Id",
+            "type": "string"
+          },
+          "operation": {
+            "default": "return",
+            "enum": [
+              "return",
+              "end_concentration"
+            ],
+            "title": "Operation",
             "type": "string"
           },
           "request_id": {
@@ -11375,7 +11418,8 @@
             "enum": [
               "waiting",
               "awaiting_choice",
-              "completed"
+              "completed",
+              "concentration_ended"
             ],
             "title": "Status",
             "type": "string"
@@ -11391,6 +11435,14 @@
       },
       "WorldReturnView": {
         "properties": {
+          "concentrations": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/WorldBanishmentConcentration"
+            },
+            "title": "Concentrations",
+            "type": "array"
+          },
           "entries": {
             "default": [],
             "items": {

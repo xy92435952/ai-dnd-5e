@@ -71,7 +71,7 @@ def _visible_npc(session, ledger, target_id, user_id, row):
     return npc is None or (npc.visibility.scope == 'party' and npc.state.get('hidden') is not True)
 
 
-async def return_view(db, session, user_id):
+async def return_view(db, session, user_id, *, character_id=None):
     from services.adjudication_service import assert_no_pending_adjudication
     blocked_reason = None
     try:
@@ -82,9 +82,15 @@ async def return_view(db, session, user_id):
     actors, _ = await _world_actors(db, session, ledger, readonly=True)
     saved = journal(session)
     entries = []
+    concentrations = []
     for key, row in ledger['casts'].items():
         if row['phase'] in {'finished', 'combat_owned'}:
             continue
+        from services.world_banishment_concentration_service import concentration_entry
+        concentration = await concentration_entry(db, session, key, row, actors,
+            user_id=user_id, character_id=character_id, blocked_reason=blocked_reason)
+        if concentration:
+            concentrations.append(concentration)
         for target_id, target in row['cast']['targets'].items():
             identity = return_id(key, target_id)
             event = saved['events'].get(identity)
@@ -104,7 +110,7 @@ async def return_view(db, session, user_id):
                 'can_resolve': allowed and status == 'waiting' and not session.combat_active and not blocked_reason,
                 'disabled_reason': ('战斗中请先处理战场返场。' if session.combat_active else
                     blocked_reason if allowed else '由该角色当前控制者处理；NPC由当前队伍主持者处理。')})
-    return {'entries': entries, 'session_revision': int(session.session_revision or 0)}
+    return {'entries': entries, 'concentrations': concentrations, 'session_revision': int(session.session_revision or 0)}
 
 
 def locate(session, identity):
@@ -147,6 +153,9 @@ def save_target(session, key, target_id, actor):
 
 
 async def execute_return(db, session, request, *, user_id):
+    if request.operation == 'end_concentration':
+        from services.world_banishment_concentration_service import end_world_concentration
+        return await end_world_concentration(db, session, request, user_id=user_id)
     key, row, target_id, target = locate(session, request.return_id)
     ledger = records(session)
     actors, _ = await _world_actors(db, session, ledger, readonly=True)
@@ -156,7 +165,8 @@ async def execute_return(db, session, request, *, user_id):
     if isinstance(actor, dict) and not _visible_npc(session, ledger, target_id, user_id, row):
         raise HTTPException(403, '当前没有这名NPC的可见返场信息。')
     saved = journal(session)
-    body = request.model_dump()
+    # A new optional operation must not change old saved request fingerprints.
+    body = request.model_dump(exclude={'operation'})
     previous = saved['requests'].get(request.request_id)
     if previous:
         if previous != body:
