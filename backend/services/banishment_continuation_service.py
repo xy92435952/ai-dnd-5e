@@ -34,7 +34,7 @@ def records(session):
         clock = row.get('clock') or {}
         if (type(clock.get('remaining_rounds')) is not int or not 0 <= clock['remaining_rounds'] <= 10
                 or type(clock.get('last_world_tick')) is not int or clock['last_world_tick'] < 0
-                or row.get('phase') not in {'active', 'return_pending', 'combat_owned', 'finished'}):
+                or row.get('phase') not in {'active', 'return_pending', 'return_consequences', 'combat_owned', 'finished'}):
             raise HTTPException(409, '世界放逐时钟无效，不能重算持续时间。')
         if row['phase'] == 'combat_owned' and any(not isinstance(row.get(key), str) or not row[key].strip()
                 for key in ('combat_owner', 'combat_cast_id')):
@@ -145,7 +145,7 @@ async def handoff_banishments(db, session, combat, *, final_round_elapsed):
     return moved
 
 
-async def _world_actors(db, session, ledger):
+async def _world_actors(db, session, ledger, *, readonly=False):
     from services.character_roster import CharacterRoster
     from services.stoneskin_presence_service import retained_entities, sync_explicit_npc_health
     from services.gameplay_domain import read_gameplay_state
@@ -153,6 +153,8 @@ async def _world_actors(db, session, ledger):
     world = read_gameplay_state(session)
     enemies = list((session.game_state or {}).get('enemies') or [])
     actors.update({str(e['id']): e for e in [*retained_entities(session, enemies), *enemies]})
+    if readonly:
+        actors = deepcopy(actors)
     live_ids = {str(enemy['id']) for enemy in enemies}
     for key, row in ledger['actors'].items():
         npc = world.world.entities.get(row.get('world_entity_id'))
@@ -198,7 +200,7 @@ def _geometry(session, row):
     return row['arena'], None
 
 
-def _finish_world_target(session, ledger, row, actors, target_id, target, *, mature):
+def _finish_world_target(session, ledger, row, actors, target_id, target, *, mature, allow_hazard=False):
     from services.combat_concentration_effect_service import clear_concentration_sources_from_target
     from services.banishment_world_service import sync_presence, archive_departed_marker
     actor = actors.get(target_id)
@@ -226,7 +228,7 @@ def _finish_world_target(session, ledger, row, actors, target_id, target, *, mat
         reason = 'no_space'
         if point is not None:
             from services.combat_hazard_service import describe_movement_hazard
-            if describe_movement_hazard(geometry['grid_data'], point):
+            if not allow_hazard and describe_movement_hazard(geometry['grid_data'], point):
                 # The next integration layer must drain the original hazard via
                 # a durable command; never silently waive it in a clock helper.
                 reason, point = 'return_consequences', None

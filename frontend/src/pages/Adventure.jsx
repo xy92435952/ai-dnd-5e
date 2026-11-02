@@ -1,6 +1,7 @@
 import RulesPanel from '../components/RulesPanel'
 import LongCastingPanel from '../components/LongCastingPanel'
 import ExplorationApproachPanel from '../components/ExplorationApproachPanel'
+import WorldBanishmentReturnsPanel from '../components/WorldBanishmentReturnsPanel'
 import { useGameMusic } from '../audio/useGameMusic'
 /**
  * Adventure — 以处境、叙事和下一步行动为中心的冒险界面
@@ -576,6 +577,10 @@ export default function Adventure() {
 
       {/* ═══ 主舞台区 ═══ */}
       <section className="adventure-main-stack" aria-label="冒险行动区">
+        {actingCharacter && <WorldBanishmentReturnsPanel key={`world-return:${sessionId}:${myUserId}:${actingCharacter.id}`}
+          sessionId={sessionId} characterId={actingCharacter.id} userId={myUserId}
+          revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked}
+          onChanged={() => loadSession({ throwOnError: true })} />}
         {actingCharacter && <ExplorationApproachPanel key={`approach:${sessionId}:${myUserId}:${actingCharacter.id}`}
           sessionId={sessionId} characterId={actingCharacter.id} userId={myUserId}
           revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked}

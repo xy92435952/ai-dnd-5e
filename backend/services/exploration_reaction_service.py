@@ -168,7 +168,8 @@ def project_exploration_reaction_prompt(
     ):
         return None
     # A client needs the saved roll and choices, never the private cast identity.
-    return deepcopy({key: value for key, value in prompt.items() if key != '_concentration_check'})
+    return deepcopy({key: value for key, value in prompt.items()
+        if key not in {'_concentration_check', '_world_banishment_return'}})
 
 
 def project_game_state_exploration_reaction(

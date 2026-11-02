@@ -1,0 +1,136 @@
+"""Saved world-arrival damage uses existing saves, resistance and concentration."""
+from copy import deepcopy
+from types import SimpleNamespace
+from uuid import uuid4
+
+from fastapi import HTTPException
+
+from models import GameLog
+from services.state_revision_service import commit_revisioned
+from services.world_banishment_return_service import journal, save_event, save_target
+from services.exploration_reaction_service import (
+    pending_exploration_reaction, persist_pending_exploration_reaction,
+    clear_pending_exploration_reaction, project_exploration_reaction_prompt,
+)
+
+PARENT = '_world_banishment_return'
+
+
+def _bind_prompt(session, event):
+    prompt = pending_exploration_reaction(session)
+    if not prompt:
+        raise HTTPException(409, '返场后果的原选择缺失，请保留存档。')
+    prompt = {**prompt, PARENT: event['id']}
+    persist_pending_exploration_reaction(session, prompt)
+    event.update(phase='awaiting_choice', waiting_prompt_id=prompt['id'])
+    save_event(session, event)
+
+
+async def start_return_hazard(db, session, event, target):
+    hazard = event['hazard']
+    if not hazard:
+        event['phase'] = 'completed'
+        save_event(session, event)
+        db.add(GameLog(session_id=session.id, role='system', log_type='narrative',
+            content=f'{target.get("name", "目标") if isinstance(target, dict) else target.name}已返回原地点。'))
+        return
+    from services.combat_hazard_service import resolve_hazard_entity_save
+    from services.indomitable_service import can_reroll_save, build_indomitable_prompt
+    from services.character_control_service import is_ai_controlled, character_operator
+    if isinstance(target, dict):
+        await _apply(db, session, event, target)
+        return
+    event['save'] = resolve_hazard_entity_save(target, hazard, session=session)
+    if event['save'] and not is_ai_controlled(session, target) and can_reroll_save(target, event['save']):
+        common = build_indomitable_prompt(target, SimpleNamespace(id='exploration'), event['save'],
+            context=f'返场：{hazard["label"]}', continuation='world_banishment_return')
+        prompt = {key: value for key, value in common.items() if key not in {'combat_id', 'pending_reaction_id'}}
+        prompt.update(id=f'explore:world-return:{uuid4()}', type='indomitable',
+            save_kind='world_banishment_hazard', reactor_user_id=await character_operator(db, session, target),
+            reactor_character_name=target.name, target_character_id=str(target.id), target_character_name=target.name,
+            trigger_actor_user_id=event['trigger_user_id'], can_decline=True, **{PARENT: event['id']})
+        persist_pending_exploration_reaction(session, prompt)
+        _bind_prompt(session, event)
+        return
+    await _apply(db, session, event, target)
+
+
+async def _apply(db, session, event, target):
+    from services.combat_hazard_service import apply_hazard_damage_to_character, apply_hazard_damage_to_enemy
+    from services.combat_banishment_return_hazard_service import public_return_hazard
+    if event.get('result'):
+        raise HTTPException(409, '这次返场伤害已有结果，不能再次执行。')
+    if isinstance(target, dict):
+        result = apply_hazard_damage_to_enemy(target, event['hazard'])
+    else:
+        result = apply_hazard_damage_to_character(target, event['hazard'], saving_throw=event.get('save'), session=session)
+    event['result'] = public_return_hazard(result)
+    event['phase'] = 'applying'
+    save_event(session, event)
+    save_target(session, event['key'], event['target_id'], target)
+    if isinstance(target, dict):
+        from services.combat_enemy_damage_service import apply_enemy_injury
+        await apply_enemy_injury(db, session=session, enemy=target,
+            enemies=list((session.game_state or {}).get('enemies') or []),
+            damage=result['damage_result']['damage'], injury=result['damage_result'])
+        prompt = None
+    else:
+        from services.exploration_concentration_service import check_exploration_damage
+        prompt, log = await check_exploration_damage(db, session, target, result['final_damage'],
+            actor_user_id=event['trigger_user_id'])
+        if log:
+            db.add(log)
+    save_target(session, event['key'], event['target_id'], target)
+    if prompt:
+        _bind_prompt(session, event)
+    else:
+        event['phase'] = 'completed'
+        event.pop('waiting_prompt_id', None)
+        save_event(session, event)
+    name = target.get('name', '目标') if isinstance(target, dict) else target.name
+    db.add(GameLog(session_id=session.id, role='system', log_type='narrative',
+        content=f'{name}已返回原地点，返场危险造成{result["final_damage"]}点伤害。',
+        dice_result={key: value for key, value in event['result'].items() if key not in {'cell', 'position'}}))
+
+
+async def resolve_world_return_reaction(db, session, target, pending, req, user_id, *, before_commit=None):
+    event = journal(session)['events'].get(pending[PARENT])
+    if (not event or event['phase'] != 'awaiting_choice' or event.get('waiting_prompt_id') != pending['id']
+            or event['target_id'] != str(target.id) or req.prompt_id != pending['id']
+            or req.reaction_type not in {'indomitable', 'decline'}):
+        raise HTTPException(409, '请恢复原返场选择，不能更改其来源或目标。')
+    if pending.get('save_kind') == 'concentration':
+        from services.exploration_concentration_service import resolve_exploration_concentration
+        log = await resolve_exploration_concentration(db, session, target, pending, req)
+        db.add(log)
+        event.update(phase='completed')
+        event.pop('waiting_prompt_id', None)
+        save_target(session, event['key'], event['target_id'], target)
+        save_event(session, event)
+    else:
+        if req.reaction_type == 'indomitable':
+            from services.indomitable_service import reroll_failed_save
+            event['save'] = reroll_failed_save(target, event['save'], reroll_die=req.indomitable_die)
+        clear_pending_exploration_reaction(session)
+        await _apply(db, session, event, target)
+    next_prompt = project_exploration_reaction_prompt(pending_exploration_reaction(session), viewer_user_id=user_id)
+    from api.deps import char_brief, broadcast_to_session
+    response = {'type': 'exploration_reaction', 'narrative': '原返场后果已保存。' if next_prompt else '原返场后果已结算。',
+        'reaction_type': 'indomitable', 'action': req.reaction_type, 'exploration_reaction_prompt': next_prompt,
+        'target_state': char_brief(target), 'player_choices': [], 'needs_check': {'required': False}}
+    from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+    state = read_gameplay_state(session)
+    state.adjudication.reactions[pending['id']] = {'character_id': str(target.id),
+        'reaction_type': req.reaction_type, 'indomitable_die': req.indomitable_die, 'response': deepcopy(response)}
+    for takeover in state.adjudication.takeovers.values():
+        if takeover.get('pending_reaction_id') == pending['id']:
+            takeover.update(phase='pending' if next_prompt else 'completed', response=deepcopy(response),
+                pending_reaction_id=next_prompt['id'] if next_prompt else None)
+    write_gameplay_state(session, state)
+    if before_commit:
+        await before_commit(response)
+    await commit_revisioned(db, session, session_changed=True, combat_changed=False)
+    from schemas.ws_events import GameplayUpdated
+    await broadcast_to_session(session, GameplayUpdated(reason='world_banishment_return').with_revisions(
+        session_revision=session.session_revision, combat_revision=session.combat_revision))
+    return response

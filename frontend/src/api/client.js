@@ -3,6 +3,7 @@ import { createCharacterCommands } from './characterCommands'
 import { createAdventureCommands } from './adventureCommands'
 import { createLongCastingCommands } from './longCastingCommands'
 import { createExplorationApproachCommands } from './explorationApproachCommands'
+import { createWorldBanishmentReturnCommands } from './worldBanishmentReturnCommands'
 
 const api = axios.create({
   baseURL: '/api',
@@ -65,6 +66,7 @@ const characterCommands = createCharacterCommands(api)
 const adventureCommands = createAdventureCommands(api)
 const longCastingCommands = createLongCastingCommands(api)
 const approachCommands = createExplorationApproachCommands(api)
+const worldReturnCommands = createWorldBanishmentReturnCommands(api)
 
 function portraitRequest(promise) {
   return promise.catch(error => {
@@ -120,6 +122,10 @@ export const gameApi = {
   approachTarget: approachCommands.run,
   recoverApproach: approachCommands.recover,
   pendingApproach: approachCommands.pending,
+  worldReturnsView: worldReturnCommands.view,
+  resolveWorldReturn: worldReturnCommands.run,
+  recoverWorldReturn: worldReturnCommands.recover,
+  pendingWorldReturn: worldReturnCommands.pending,
   // 会话管理
   createSession:  (data) => api.post('/game/sessions', data),
 

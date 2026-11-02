@@ -93,6 +93,13 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     )
 
     kind = pending.get('type', 'feather_fall')
+    if pending.get('_world_banishment_return'):
+        from services.world_banishment_return_reaction import resolve_world_return_reaction
+        try:
+            return await resolve_world_return_reaction(db, session, target, pending, req, user_id,
+                before_commit=before_commit)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
     accept = req.reaction_type == kind
     is_concentration = pending.get('save_kind') == 'concentration'
     try:

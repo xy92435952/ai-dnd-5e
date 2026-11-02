@@ -11259,6 +11259,156 @@
         ],
         "title": "WeaponGripRequest",
         "type": "object"
+      },
+      "WorldReturnCommand": {
+        "properties": {
+          "character_id": {
+            "title": "Character Id",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "return_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Return Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "character_id",
+          "return_id",
+          "request_id"
+        ],
+        "title": "WorldReturnCommand",
+        "type": "object"
+      },
+      "WorldReturnEntry": {
+        "properties": {
+          "can_resolve": {
+            "title": "Can Resolve",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled Reason"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "character",
+              "npc"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "waiting",
+              "resolving"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "status",
+          "description",
+          "can_resolve"
+        ],
+        "title": "WorldReturnEntry",
+        "type": "object"
+      },
+      "WorldReturnResult": {
+        "properties": {
+          "damage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Damage"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "return_id": {
+            "title": "Return Id",
+            "type": "string"
+          },
+          "session_revision": {
+            "default": 0,
+            "title": "Session Revision",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "awaiting_choice",
+              "completed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "return_id",
+          "status",
+          "message"
+        ],
+        "title": "WorldReturnResult",
+        "type": "object"
+      },
+      "WorldReturnView": {
+        "properties": {
+          "entries": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/WorldReturnEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_revision"
+        ],
+        "title": "WorldReturnView",
+        "type": "object"
       }
     }
   },
@@ -16167,6 +16317,109 @@
           }
         },
         "summary": "Get Approach",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/banishment-returns": {
+      "post": {
+        "operationId": "resolve_return_game_sessions__session_id__banishment_returns_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorldReturnCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorldReturnResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve Return",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/banishment-returns/{character_id}": {
+      "get": {
+        "operationId": "get_returns_game_sessions__session_id__banishment_returns__character_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorldReturnView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Returns",
         "tags": [
           "game"
         ]

@@ -1796,6 +1796,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/banishment-returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Return */
+        post: operations["resolve_return_game_sessions__session_id__banishment_returns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/sessions/{session_id}/banishment-returns/{character_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Returns */
+        get: operations["get_returns_game_sessions__session_id__banishment_returns__character_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/sessions/{session_id}/casting/cancel": {
         parameters: {
             query?: never;
@@ -6620,6 +6654,67 @@ export interface components {
             /** Request Id */
             request_id?: string | null;
         };
+        /** WorldReturnCommand */
+        WorldReturnCommand: {
+            /** Character Id */
+            character_id: string;
+            /** Request Id */
+            request_id: string;
+            /** Return Id */
+            return_id: string;
+        };
+        /** WorldReturnEntry */
+        WorldReturnEntry: {
+            /** Can Resolve */
+            can_resolve: boolean;
+            /** Description */
+            description: string;
+            /** Disabled Reason */
+            disabled_reason?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "character" | "npc";
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "waiting" | "resolving";
+        };
+        /** WorldReturnResult */
+        WorldReturnResult: {
+            /** Damage */
+            damage?: number | null;
+            /** Message */
+            message: string;
+            /** Return Id */
+            return_id: string;
+            /**
+             * Session Revision
+             * @default 0
+             */
+            session_revision: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "awaiting_choice" | "completed";
+        };
+        /** WorldReturnView */
+        WorldReturnView: {
+            /**
+             * Entries
+             * @default []
+             */
+            entries: components["schemas"]["WorldReturnEntry"][];
+            /** Session Revision */
+            session_revision: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -10010,6 +10105,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApproachView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_return_game_sessions__session_id__banishment_returns_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorldReturnCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorldReturnResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_returns_game_sessions__session_id__banishment_returns__character_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorldReturnView"];
                 };
             };
             /** @description Validation Error */

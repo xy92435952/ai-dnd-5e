@@ -104,6 +104,7 @@ def public_game_state(
     public_state.pop('world_weapon_locations', None)
     public_state.pop('_banishment_world', None)
     public_state.pop('_banishment_continuations', None)
+    public_state.pop('_world_banishment_returns', None)
     public_state.pop('_stoneskin_entities', None)
     if "gameplay" in public_state:
         public_state["gameplay"] = public_gameplay_state(

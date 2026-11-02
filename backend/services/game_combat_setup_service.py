@@ -166,6 +166,8 @@ async def init_combat(
     db: AsyncSession,
 ) -> None:
     """Initialize combat state using DM-specified enemies, module monsters, or a fallback enemy."""
+    from services.world_banishment_return_service import assert_no_world_return_choices
+    assert_no_world_return_choices(session)
     from services.banishment_world_service import present_in_scene
     all_characters = list(characters)
     characters = [character for character in characters if present_in_scene(character, session)]

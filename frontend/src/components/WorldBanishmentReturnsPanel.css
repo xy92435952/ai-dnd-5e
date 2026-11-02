@@ -1,0 +1,9 @@
+.world-returns-panel { display: grid; gap: .65rem; margin: .65rem 0; padding: 1rem; max-width: 100%; overflow-wrap: anywhere; }
+.world-returns-panel h3 { margin: 0; color: var(--gold, #d8bd7a); }
+.world-returns-panel p { margin: 0; }
+.world-returns-panel ul { display: grid; gap: .5rem; padding: 0; margin: 0; list-style: none; }
+.world-returns-panel li { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; padding: .65rem; border: 1px solid #776543; }
+.world-returns-panel li > div { display: grid; gap: .35rem; flex: 1 1 180px; min-width: 0; }
+.world-returns-panel button { min-height: 44px; white-space: normal; }
+.world-returns-recovery { display: grid; gap: .5rem; }
+@media (max-width: 480px) { .world-returns-panel { padding: .65rem; } .world-returns-panel li > button { width: 100%; } }
