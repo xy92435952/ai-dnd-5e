@@ -137,6 +137,10 @@ async def ai_combat_turn(
     await _assert_ai_combat_driver(db, session, user_id)
 
     async with _get_turn_advance_lock(session_id):
+        from services.combat_ai_exit_receipt_service import replay_ai_exit, remember_ai_exit
+        replay = await replay_ai_exit(db, session, req, user_id)
+        if replay is not None:
+            return await _project_combat_event_for_user(db, session, user_id, replay)
         from services.encounter_objectives import automatic_objective
         from services.state_revision_service import atomic_combat_batch
         from services.combat_outcome_service import check_and_cleanup_combat_outcome
@@ -226,6 +230,7 @@ async def ai_combat_turn(
                         actor_id=original_actor, token=original_token, result=result)
                     remember_ai_long_casting(session, combat, original_actor, original_token, result, casting_id=casting_id)
                     remember_result(session, combat, original_actor, original_token, result)
+                    remember_ai_exit(session, combat, original_actor, original_token, result)
             await commit_revisioned(db, session, session_changed=over, combat_changed=True)
         except BaseException:
             await db.rollback()

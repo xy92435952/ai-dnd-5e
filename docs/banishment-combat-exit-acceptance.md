@@ -1,5 +1,7 @@
 # 放逐战斗退出与原请求恢复
 
+> 2026-11-02归档更正：第108批误用同名目录，旧backend-final/frontend-final、openapi.log及verify/manifest/verified元数据被覆盖，原始字节未恢复；下文最终backend-closure/frontend-closure、浏览器与构建证据仍保留。旧commit-reference的manifest哈希目前不可重验，不能将目录中被覆盖文件作为第105批证据。详见目录EVIDENCE-COLLISION.json；第108批已迁至独立的eldritch-e-close1-exits-108-20261102目录。
+
 2026-11-02，Goal3.1-E / E-CLOSE-1，第105批，基线 `2ff536b`。Goal 已由用户恢复为 active。本批完成普通退出的持续来源移交及一处实际页面恢复缺陷；**E-CLOSE-1 六项联合退出条件尚未签收，E00 和 135 项完整法术也未完成。**
 
 ## 行为与时序
