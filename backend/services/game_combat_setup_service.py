@@ -192,6 +192,8 @@ async def init_combat(
         from services.banishment_continuation_service import handoff_banishments
         await handoff_banishments(db, session, old_combat, final_round_elapsed=final_elapsed)
         await db.delete(old_combat)
+    from services.banishment_reentry_occupancy_service import retain_legacy_site_identities
+    retain_legacy_site_identities(session)
     from services.world_entity_reconciliation import npc_for_enemy
     from services.gameplay_domain import read_gameplay_state
     from services.banishment_world_service import AWAY

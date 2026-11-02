@@ -8,6 +8,54 @@ from services.banishment_return_geometry_service import planar_origin, merge_ret
 UNKNOWN = '原返场现场仍有无法核实的占位，请先取得可靠的场景位置再进入新遭遇；原记录已保留。'
 
 
+def retain_legacy_site_identities(session):
+    """Preserve proven old roster identities in the encounter-start transaction.
+
+    The closed clock ties the outgoing roster to the original encounter. A
+    later roster may reuse a raw actor ID, so it cannot repair an older arena.
+    Identity recovery never establishes that the saved coordinates are current.
+    """
+    from services.banishment_continuation_service import LEDGER, records, _save
+    from services.gameplay_domain import read_gameplay_state
+    from services.stoneskin_presence_service import explicit_world_npc_id
+    if not (session.game_state or {}).get(LEDGER):
+        return
+    state = read_gameplay_state(session)
+    clock = state.adjudication.combat_clock
+    if clock is None or not clock.closed:
+        return
+    roster = (session.game_state or {}).get('enemies') or []
+    identities = {}
+    for actor in roster:
+        raw = str(actor.get('id') or '')
+        if (not raw or raw in state.world.entities
+                or sum(str(other.get('id') or '') == raw for other in roster) != 1):
+            continue
+        if identity := explicit_world_npc_id(state, actor, roster):
+            identities[raw] = identity
+    if not identities:
+        return
+    ledger = records(session)
+    for row in ledger['casts'].values():
+        if row['phase'] not in {'active', 'return_pending'} or row['combat_id'] != clock.combat_id:
+            continue
+        arena = row.get('arena') or {}
+        original = arena.get('positions')
+        if not isinstance(original, dict):
+            continue
+        positions = {}
+        for raw, point in original.items():
+            identity = identities.get(raw, raw)
+            if identity in positions and positions[identity] != point:
+                break  # Keep contradictory evidence intact, including raw IDs.
+            positions[identity] = point
+        else:
+            arena['positions'] = positions
+            if isinstance(arena.get('outside'), list):
+                arena['outside'] = [identities.get(raw, raw) for raw in arena['outside']]
+    _save(session, ledger)
+
+
 def aliases(session, ledger, roster):
     from services.gameplay_domain import read_gameplay_state
     from services.stoneskin_presence_service import explicit_world_npc_id
