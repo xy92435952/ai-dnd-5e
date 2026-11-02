@@ -109,4 +109,33 @@ describe('DialoguePanel', () => {
     fireEvent.click(within(panel).getByRole('button', { name: /投掷 d20/ }))
     expect(onDiceRoll).toHaveBeenCalledTimes(1)
   })
+
+  it.each(['check', 'concentration', 'retry'])('keeps a saved %s decision available while new narration plays', kind => {
+    const prompt = { id: 'saved-concentration', type: 'indomitable', save_kind: 'concentration',
+      reactor_character_name: '艾拉', context: '返场伤害后的专注失败', damage_applied: 2,
+      options: [{ type: 'indomitable', label: '不屈：重掷豁免', cost: '剩余1次' }] }
+    const handlers = renderPanel({ dialogueMode: 'stage', room: { code: 'QA' }, isMySpeakTurn: false,
+      pendingCheck: kind === 'check' ? { check_id: 'saved-check', check_type: '运动', dc: 12 } : null,
+      pendingExplorationReaction: kind === 'check' ? null : { ...prompt, retry_pending: kind === 'retry' } })
+    const panel = screen.getByRole('region', { name: '冒险对话面板' })
+    expect(panel.querySelector('.dialogue-response-shell')).not.toHaveClass('hidden')
+    expect(panel).not.toHaveClass('playing')
+    expect(screen.getByRole('link', { name: '前往待处理选择 ↓' })).toHaveAttribute('href', '#adventure-response')
+    expect(screen.getByRole('button', { name: 'DM剧场对白，1 / 1，点击继续' })).toBeInTheDocument()
+    const button = screen.getByRole('button', { name: kind === 'check' ? /投掷 d20/
+      : kind === 'retry' ? '重试上次探索选择' : /不屈：重掷豁免/ })
+    expect(button).toBeEnabled()
+    fireEvent.click(button)
+    expect(kind === 'check' ? handlers.onDiceRoll : handlers.onExplorationReaction).toHaveBeenCalledTimes(1)
+    expect(handlers.onAction).not.toHaveBeenCalled()
+    expect(handlers.onAdvanceDialogue).not.toHaveBeenCalled()
+    expect(screen.queryByRole('region', { name: '玩家回应' })).not.toBeInTheDocument()
+  })
+
+  it('shows the saved choice during narration without bypassing a disconnected room lock', () => {
+    renderPanel({ dialogueMode: 'stage', multiplayerSyncBlocked: true,
+      pendingExplorationReaction: { id: 'saved-choice', retry_pending: true } })
+    expect(screen.getByRole('button', { name: '重试上次探索选择' })).toBeDisabled()
+    expect(document.querySelector('.dialogue-response-shell')).not.toHaveClass('hidden')
+  })
 })

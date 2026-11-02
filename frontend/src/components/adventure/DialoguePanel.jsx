@@ -41,15 +41,17 @@ export default function DialoguePanel({
   const recentStart = Math.max(0, latestNarration >= 0 ? latestNarration - 1 : logs.length - 4)
   const recentLogs = logs.slice(recentStart)
   const earlierLogs = logs.slice(0, recentStart)
+  const pendingDecision = Boolean(pendingCheck || pendingExplorationReaction)
+  const hideResponse = dialogueMode === 'stage' && !pendingDecision
   return (
     <div
-      className={`adventure-dialogue-panel${dialogueMode === 'stage' ? ' playing' : ''}`}
+      className={`adventure-dialogue-panel${hideResponse ? ' playing' : ''}`}
       role="region"
       aria-label="冒险对话面板"
     >
       <section className="adventure-narrative" aria-label="当前叙事">
       <h2 className="adventure-narrative-heading">此刻 · 冒险现场</h2>
-      {dialogueMode === 'chat' && <a className="adventure-jump-action" href="#adventure-response">前往行动 ↓</a>}
+      {(dialogueMode === 'chat' || pendingDecision) && <a className="adventure-jump-action" href="#adventure-response">{pendingDecision ? '前往待处理选择 ↓' : '前往行动 ↓'}</a>}
       {dialogueMode === 'stage' && dialogueQueue[dialogueIdx] && (<>
         <DialogueStagePlayer
           people={people}
@@ -72,7 +74,7 @@ export default function DialoguePanel({
       </details>}
       </section>
 
-      <div id="adventure-response" tabIndex={-1} className={`crpg-dialogue dialogue-response-shell ${dialogueMode === 'stage' ? 'hidden' : ''}`}>
+      <div id="adventure-response" tabIndex={-1} className={`crpg-dialogue dialogue-response-shell ${hideResponse ? 'hidden' : ''}`}>
         <DialogueResponseBox
           pendingCheck={pendingCheck}
           pendingExplorationReaction={pendingExplorationReaction}

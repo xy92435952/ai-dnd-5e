@@ -40,8 +40,10 @@ def test_banishment_catalog_opens_only_its_disclosed_battle_implementation():
     assert support['status'] == 'simplified' and support['combat_mode'] == 'action'
     assert not spell_admission_error('驱逐术', spell)
     limits = ' '.join(support['limitations'])
-    for boundary in ['十轮', '未知原生位面', '战斗结束', '20×12', '固定准备动作', '施法成分', '跨位面寻回']:
+    for boundary in ['十个六秒游戏时段', '未知原生位面', '结束战斗后仍保持原专注', '原场地',
+                     '准备动作', '成分', '跨位面寻回', '主持者可复核', '重试不重抽']:
         assert boundary in limits
+    assert '提前返场' not in limits
 
 
 @pytest.mark.asyncio
