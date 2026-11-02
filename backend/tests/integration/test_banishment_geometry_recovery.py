@@ -81,7 +81,8 @@ async def test_complete_private_occupancy_returns_without_revealing_hidden_actor
     await physical(db_session, session, key, hidden=True,
         change=lambda scene: scene['positions'].update(secret=origin))
     protected = await view(client, fighter_battle, identity)
-    assert protected.status_code == 409 and 'Hidden Assassin' not in protected.text
+    assert protected.status_code == 200 and 'Hidden Assassin' not in protected.text and 'secret' not in protected.text
+    assert origin not in protected.json()['blocked']
     result = await return_target(client, fighter_battle, identity)
     assert result.status_code == 200 and result.json()['status'] == 'completed', result.text
     await db_session.refresh(session)
@@ -140,9 +141,10 @@ async def test_authored_location_reentry_supplies_private_occupancy_and_preserve
     scene = read_gameplay_state(session).world.physical_scene
     assert scene is not None and scene.location_id == 'mine' and scene.positions['secret'].x == 4
     assert records(session)['casts'][key]['cast'] == original
-    # The host still cannot see/edit the hidden occupant. The server can use its
-    # authored location and resolve the original return without a guessed cell.
-    assert (await view(client, fighter_battle, identity)).status_code == 409
+    # The host still cannot see/edit the hidden occupant. The server retains its
+    # authored location while exposing only the public roster for optional review.
+    snapshot = await view(client, fighter_battle, identity)
+    assert snapshot.status_code == 200 and 'Hidden Assassin' not in snapshot.text and 'secret' not in snapshot.text
     combat_server_dice(damage=[5])
     response = await return_target(client, fighter_battle, identity)
     assert response.status_code == 200 and response.json()['damage'] == 5, response.text

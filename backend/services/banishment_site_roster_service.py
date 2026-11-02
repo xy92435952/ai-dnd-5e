@@ -1,7 +1,7 @@
 """Resolve all known occupants without publishing private NPCs or raw IDs.
 
-Unknown/hidden occupants prevent host reconstruction: a public roster cannot
-certify their positions. Authored/current geometry can still resolve normally.
+The host confirms public occupants only. Existing trusted private positions
+are retained by the server; unknown private geometry still prevents review.
 """
 from copy import deepcopy
 from hashlib import sha256
@@ -9,7 +9,7 @@ import json
 from fastapi import HTTPException
 
 from services.banishment_continuation_service import records, _world_actors, _geometry, scope, same_scope
-from services.banishment_world_service import present_in_scene
+from services.banishment_world_service import present_in_scene, AWAY
 from services.combat_core_spell_service import field
 from services.banishment_return_geometry_service import blocked_cell, merge_return_terrain, planar_origin
 from services.gameplay_domain import read_gameplay_state
@@ -65,6 +65,22 @@ async def site_snapshot(db, session, identity, *, user_id):
     for actor_id, actor in actors.items():
         if isinstance(actor, dict):
             aliases[actor_id] = explicit_world_npc_id(state, actor, enemies) or aliases.get(actor_id, actor_id)
+    trusted = {}
+    source_positions = (current['positions'] if physical and all(current.get(name) == geometry.get(name)
+        for name in ('width', 'height')) else row['arena'].get('positions', {})
+        if not physical and row['arena'].get('valid') else {})
+    for actor_id, point in source_positions.items():
+        canonical = aliases.get(actor_id, actor_id)
+        if canonical in trusted and trusted[canonical] != point:
+            raise HTTPException(409, UNKNOWN)
+        trusted[canonical] = point
+    private = {}
+    def retain_private(identity):
+        point = trusted.get(identity)
+        if not planar_origin(point) or not (0 <= point['x'] < width and 0 <= point['y'] < height):
+            raise HTTPException(409, UNKNOWN)
+        private[identity] = {'x': point['x'], 'y': point['y']}
+
     names, absent = {}, set()
     for actor_id, actor in actors.items():
         canonical = aliases.get(actor_id, actor_id)
@@ -76,21 +92,31 @@ async def site_snapshot(db, session, identity, *, user_id):
             absent.add(canonical)
             continue
         if npc and (npc.visibility.scope != 'party' or npc.state.get('hidden') is True):
-            raise HTTPException(409, UNKNOWN)
+            retain_private(canonical)
+            continue
         names[canonical] = field(actor, 'name', '已知生物')
     for entity_id, entity in world.entities.items():
         if entity.kind != 'npc' or entity.location_id != row['scope']['location_id'] or entity_id in absent:
             continue
-        if entity.state.get('present') is False or entity.state.get('departed') or entity.state.get('current_plane', row['scope']['plane']) != row['scope']['plane']:
+        if (entity.state.get('present') is False or entity.state.get('departed')
+                or entity.state.get('banishment_status') in AWAY
+                or entity.state.get('current_plane', row['scope']['plane']) != row['scope']['plane']):
             absent.add(entity_id)
             continue
         if entity.visibility.scope != 'party' or entity.state.get('hidden') is True:
-            raise HTTPException(409, UNKNOWN)
+            retain_private(entity_id)
+            continue
         names.setdefault(entity_id, entity.name)
     old, fixed = {}, {}
     for identity_key, point in geometry.get('positions', {}).items():
         canonical = aliases.get(identity_key, identity_key)
         if canonical in absent:
+            continue
+        if canonical in private:
+            continue  # Fresh private proof supersedes stale aliases, never public hints.
+        entity = world.entities.get(canonical)
+        if entity and entity.kind == 'object' and (entity.visibility.scope != 'party' or entity.state.get('hidden') is True):
+            retain_private(canonical)
             continue
         if not isinstance(point, dict) or any(type(point.get(axis)) is not int for axis in ('x', 'y')) or point.get('z', 0) != 0:
             raise HTTPException(409, UNKNOWN)
@@ -114,10 +140,10 @@ async def site_snapshot(db, session, identity, *, user_id):
     origin = target.get('origin')
     if not planar_origin(origin):
         raise HTTPException(409, '原返场起点缺失、格式无效或含有未知高度，不能猜测或改写。')
-    token = sha256(json.dumps([key, target, row, geometry, current, occupants, fixed,
+    token = sha256(json.dumps([key, target, row, geometry, current, occupants, fixed, private,
         int(session.session_revision or 0), scope(session), user_id], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     public = {'return_id': identity, 'token': token, 'width': width, 'height': height,
         'origin': {'x': origin['x'], 'y': origin['y']}, 'blocked': blocked,
         'occupants': occupants, 'session_revision': int(session.session_revision or 0)}
     return public, {'key': key, 'row': row, 'geometry': geometry, 'physical': physical,
-        'names': names, 'fixed': fixed, 'aliases': aliases}
+        'names': names, 'fixed': fixed, 'private': private, 'aliases': aliases}
