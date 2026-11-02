@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from services.banishment_continuation_service import records, _world_actors, _geometry, scope, same_scope
 from services.banishment_world_service import present_in_scene
 from services.combat_core_spell_service import field
-from services.banishment_return_geometry_service import blocked_cell, merge_return_terrain
+from services.banishment_return_geometry_service import blocked_cell, merge_return_terrain, planar_origin
 from services.gameplay_domain import read_gameplay_state
 
 UNKNOWN = '当前场景仍有无法完整核实的占位信息，请等待可靠的场景位置更新；原返场记录会保留。'
@@ -112,10 +112,8 @@ async def site_snapshot(db, session, identity, *, user_id):
     blocked = [{'x': x, 'y': y} for y in range(height) for x in range(width)
         if blocked_cell(geometry.get('grid_data', {}).get(f'{x}_{y}')) or {'x': x, 'y': y} in fixed.values()]
     origin = target.get('origin')
-    if (not isinstance(origin, dict) or any(type(origin.get(axis)) is not int for axis in ('x', 'y'))
-            or not (0 <= origin['x'] < width and 0 <= origin['y'] < height)
-            or type(origin.get('z', 0)) not in (int, float) or origin.get('z', 0) != 0):
-        raise HTTPException(409, '原返场起点不在这片场地内，不能移动起点或猜测高度。')
+    if not planar_origin(origin):
+        raise HTTPException(409, '原返场起点缺失、格式无效或含有未知高度，不能猜测或改写。')
     token = sha256(json.dumps([key, target, row, geometry, current, occupants, fixed,
         int(session.session_revision or 0), scope(session), user_id], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     public = {'return_id': identity, 'token': token, 'width': width, 'height': height,

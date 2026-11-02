@@ -60,3 +60,17 @@ it('honors synchronization gate for edits and recovery', async () => {
   panel.rerender(<WorldBanishmentSiteReview {...props} disabled pending="original" />)
   expect(screen.getByRole('button', { name: '取回现场复核结果' })).toBeDisabled()
 })
+
+it('explains an offboard legacy origin without clamping it or changing the board', async () => {
+  const legacy = { ...view, origin: { x: 2, y: 12 } }
+  gameApi.worldReturnSiteView.mockResolvedValue(legacy)
+  render(<WorldBanishmentSiteReview {...props} />)
+  expect(await screen.findByText(/旧记录的原返场起点位于图外（横3、纵13）/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: /原返场起点/ })).not.toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: /^横\d+纵\d+/ })).toHaveLength(3)
+  expect(gameApi.reviewWorldReturnSite).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('checkbox', { name: '已核实莱雅的位置' }))
+  fireEvent.click(screen.getByRole('button', { name: '保存现场复核' }))
+  await waitFor(() => expect(gameApi.reviewWorldReturnSite).toHaveBeenCalledWith('save', 'host', legacy,
+    [{ id: 'hero', position: { x: 1, y: 0 }, confirmed: true }], undefined))
+})

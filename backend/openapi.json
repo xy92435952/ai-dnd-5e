@@ -9488,6 +9488,26 @@
         "title": "SiteOccupant",
         "type": "object"
       },
+      "SiteOrigin": {
+        "additionalProperties": false,
+        "description": "Read-only historical anchor; legacy formations may be outside the board.",
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "title": "Y",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "SiteOrigin",
+        "type": "object"
+      },
       "SitePlacement": {
         "additionalProperties": false,
         "properties": {
@@ -9636,7 +9656,7 @@
             "type": "array"
           },
           "origin": {
-            "$ref": "#/components/schemas/SitePoint"
+            "$ref": "#/components/schemas/SiteOrigin"
           },
           "return_id": {
             "title": "Return Id",

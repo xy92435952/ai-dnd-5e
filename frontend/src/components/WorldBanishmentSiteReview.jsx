@@ -40,6 +40,7 @@ export default function WorldBanishmentSiteReview({ sessionId, userId, returnId,
   }
   const blocked = disabled || busy || Boolean(pending)
   const complete = view && view.occupants.every(item => placements[item.id]?.confirmed)
+  const originOutside = view && (view.origin.x < 0 || view.origin.y < 0 || view.origin.x >= view.width || view.origin.y >= view.height)
   const occupied = new Map(Object.entries(placements).filter(([, value]) => value.position).map(([id, value]) => [`${value.position.x}_${value.position.y}`, id]))
   const walls = new Set(view?.blocked.map(point => `${point.x}_${point.y}`))
   return <section className="world-site-review" aria-label="主持者现场复核">
@@ -54,7 +55,9 @@ export default function WorldBanishmentSiteReview({ sessionId, userId, returnId,
       <label>图上复核对象<select aria-label="选择要复核的生物" value={selected} disabled={blocked} onChange={event => setSelected(event.target.value)}>
         {view.occupants.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
-      <p>横向 {view.width} 格、纵向 {view.height} 格，每格五尺。★ 是原返场起点；可左右滚动场地图，也可直接填写格号。</p>
+      <p>横向 {view.width} 格、纵向 {view.height} 格，每格五尺。{originOutside
+        ? `旧记录的原返场起点位于图外（横${view.origin.x + 1}、纵${view.origin.y + 1}）。原坐标保持，服务器按它选择图内最近可用格。`
+        : '★ 是原返场起点。'}可左右滚动场地图，也可直接填写格号。</p>
       <div className="world-site-map-scroll" tabIndex={0} aria-label="原场地占位图，可横向滚动">
         <div className="world-site-map" style={{ gridTemplateColumns: `repeat(${view.width}, 32px)` }}>
           {Array.from({ length: view.width * view.height }, (_, index) => {

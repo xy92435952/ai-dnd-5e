@@ -24,6 +24,14 @@ def merge_return_terrain(original, current):
     return merged
 
 
+def planar_origin(point):
+    # Historical formations could place an actor beyond the board. Keep that
+    # exact origin as the distance anchor, as combat returns already do. Only
+    # destinations/occupants must be inside; do not clamp or resize the frame.
+    return (isinstance(point, dict) and type(point.get('x')) is int and type(point.get('y')) is int
+        and type(point.get('z', 0)) in (int, float) and point.get('z', 0) == 0)
+
+
 def planar_frame(geometry, row):
     width, height = geometry.get('width'), geometry.get('height')
     if type(width) is not int or type(height) is not int or not (1 <= width <= 40 and 1 <= height <= 40):
@@ -33,7 +41,7 @@ def planar_frame(geometry, row):
             and 0 <= point['x'] < width and 0 <= point['y'] < height
             and type(point.get('z', 0)) in (int, float) and point.get('z', 0) == 0)
     return (all(point_valid(point) for point in geometry.get('positions', {}).values())
-        and all(point_valid(target.get('origin')) for target in row['cast']['targets'].values()
+        and all(planar_origin(target.get('origin')) for target in row['cast']['targets'].values()
             if target['status'] in {'active', 'return_pending'}))
 
 

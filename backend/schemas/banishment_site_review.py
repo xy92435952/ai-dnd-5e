@@ -15,12 +15,19 @@ class SiteOccupant(BaseModel):
     previous_position: SitePoint | None = None
 
 
+class SiteOrigin(BaseModel):
+    """Read-only historical anchor; legacy formations may be outside the board."""
+    model_config = ConfigDict(extra='forbid', strict=True)
+    x: int
+    y: int
+
+
 class SiteReviewView(BaseModel):
     return_id: str
     token: str
     width: int
     height: int
-    origin: SitePoint
+    origin: SiteOrigin
     blocked: list[SitePoint]
     occupants: list[SiteOccupant]
     session_revision: int

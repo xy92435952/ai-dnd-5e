@@ -6051,6 +6051,16 @@ export interface components {
             name: string;
             previous_position?: components["schemas"]["SitePoint"] | null;
         };
+        /**
+         * SiteOrigin
+         * @description Read-only historical anchor; legacy formations may be outside the board.
+         */
+        SiteOrigin: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
         /** SitePlacement */
         SitePlacement: {
             /**
@@ -6102,7 +6112,7 @@ export interface components {
             height: number;
             /** Occupants */
             occupants: components["schemas"]["SiteOccupant"][];
-            origin: components["schemas"]["SitePoint"];
+            origin: components["schemas"]["SiteOrigin"];
             /** Return Id */
             return_id: string;
             /** Session Revision */

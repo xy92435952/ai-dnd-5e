@@ -255,10 +255,10 @@ async def init_combat(
 
     present_characters = [c for c in characters if present_in_scene(c, session)]
     present_enemies = [e for e in enemies if present_in_scene(e, session)]
-    positions = _initial_combat_positions(present_characters, present_enemies, encounter_template)
     grid_data = _grid_data_from_encounter_template(encounter_template)
     grid_data.update(_authored_battlefield(module, session.game_state or {}))
-    positions = _authored_start_positions(session.game_state, module, present_characters, present_enemies) or positions
+    positions = (_authored_start_positions(session.game_state, module, present_characters, present_enemies)
+        or _initial_combat_positions(present_characters, present_enemies, encounter_template, grid_data=grid_data))
     for enemy in enemies:
         enemy['guard_position'] = dict(positions.get(str(enemy['id'])) or {})
     from services.encounter_objectives import authored_objective
@@ -565,11 +565,12 @@ def _initial_combat_positions(
     characters: list,
     enemies: list[dict],
     encounter_template: dict | None,
+    *, grid_data: dict | None = None,
 ) -> dict:
     positions = {}
     occupied: set[tuple[int, int]] = set()
     for index, character in enumerate(characters):
-        pos = {"x": 2, "y": 3 + index}
+        pos = _available_combat_start({"x": 2, "y": 3 + index}, occupied, grid_data)
         positions[str(character.id)] = pos
         occupied.add((pos["x"], pos["y"]))
 
@@ -577,9 +578,28 @@ def _initial_combat_positions(
     for index, enemy in enumerate(enemies):
         role = roles.get(str(enemy.get("name") or "").lower(), "frontliner")
         pos = _enemy_position_for_role(role, index, occupied) if encounter_template else {"x": 17, "y": 8 + index}
+        pos = _available_combat_start(pos, occupied, grid_data)
         positions[enemy["id"]] = pos
         occupied.add((pos["x"], pos["y"]))
     return positions
+
+
+def _available_combat_start(preferred, occupied, grid_data):
+    """Keep valid formations; overflow uses the nearest distinct standable cell."""
+    from fastapi import HTTPException
+    from services.combat_tactical_service import terrain_kind
+    candidates = []
+    for y in range(12):
+        for x in range(20):
+            cell = (grid_data or {}).get(f'{x}_{y}')
+            if ((x, y) in occupied or terrain_kind(cell) in {'wall', 'blocking', 'blocker', 'total_cover'}
+                    or isinstance(cell, dict) and cell.get('blocks_movement')):
+                continue
+            candidates.append((max(abs(x - preferred['x']), abs(y - preferred['y'])), y, x))
+    if not candidates:
+        raise HTTPException(409, '战场没有足够的可站空格，无法安排所有参战者；请调整遭遇人数或场地。')
+    _, y, x = min(candidates)
+    return {'x': x, 'y': y}
 
 
 def _enemy_roles_by_name(encounter_template: dict | None) -> dict[str, str]:
