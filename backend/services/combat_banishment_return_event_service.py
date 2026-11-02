@@ -89,7 +89,9 @@ def capture_return_events(combat, *, session, ledger, actors, returned, at_turn_
         position = deepcopy(record['returned_position'])
         ready = _ready_candidates(combat, session, actors, target_id, position,
             expired_actor_id=current_actor if at_turn_start else None)
-        hazard = describe_movement_hazard(combat.grid_data or {}, position)
+        from services.banishment_reentry_geometry_service import combat_return_frame
+        frame = combat_return_frame(session, combat, ledger['casts'][cast_id])
+        hazard = describe_movement_hazard(frame['grid_data'], position)
         sequence += 1
         record['return_event'] = {
             'version': 1, 'id': return_event_id(combat.id, cast_id, target_id),

@@ -308,7 +308,10 @@ def _finish_target(target, record, *, session, combat, cast_id, cast, caster_id,
         from services.banishment_world_service import sync_presence
         sync_presence(session, source, source_cast_id, target, record)
         return
-    point = nearest_return_position(record['origin'], positions, combat.grid_data or {})
+    from services.banishment_reentry_geometry_service import combat_return_frame
+    frame = combat_return_frame(session, combat, cast)
+    point = nearest_return_position(record['origin'], positions, frame['grid_data'],
+        width=frame['width'], height=frame['height'])
     if point is None:
         record['status'] = 'return_pending'
         resources[RESOURCE_KEY] = {'combat_id': str(source.id), 'cast_id': source_cast_id, 'status': 'return_pending'}

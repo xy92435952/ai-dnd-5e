@@ -6,7 +6,6 @@ unfinished return consequence or to invent a new encounter/placement.
 """
 from copy import deepcopy
 import json
-import re
 from types import SimpleNamespace
 
 from fastapi import HTTPException
@@ -125,16 +124,14 @@ async def handoff_banishments(db, session, combat, *, final_round_elapsed):
         targets_live = any(target['status'] == 'active' for target in cast['targets'].values())
         saved_cast = deepcopy(cast)
         saved_cast.pop('world_origin_record_id', None)
+        from services.banishment_reentry_geometry_service import handoff_arena
         ledger['casts'][key] = {
             'combat_id': str(source.id), 'cast_id': source_cast_id, 'cast': saved_cast,
             'phase': 'active' if targets_live else 'return_pending',
             'scope': {'scene': origin['origin_scene'], 'location_id': origin['origin_location_id'],
                 'plane': origin['origin_plane']},
             'clock': {'last_world_tick': world_tick(session), 'remaining_rounds': remaining},
-            'arena': {'valid': True, 'width': 20, 'height': 12,
-                'positions': deepcopy(combat.entity_positions or {}),
-                'grid_data': {tile: deepcopy(value) for tile, value in (combat.grid_data or {}).items()
-                    if re.fullmatch(r'\d+_\d+', tile)}}}
+            'arena': handoff_arena(combat, previous)}
         for actor_id in {cast['caster_id'], *cast['targets']}:
             actor = actors.get(actor_id)
             if isinstance(actor, dict):

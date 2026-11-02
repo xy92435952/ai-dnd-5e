@@ -1,0 +1,48 @@
+"""Retain the original return frame when an actual encounter takes ownership."""
+from copy import deepcopy
+import re
+
+from fastapi import HTTPException
+
+from services.banishment_return_geometry_service import merge_return_terrain, planar_origin
+
+
+def original_frame(row):
+    arena = row.get('arena') or {}
+    width, height = arena.get('width'), arena.get('height')
+    if (type(width) is not int or type(height) is not int or not (1 <= width <= 20 and 1 <= height <= 12)
+            or not isinstance(arena.get('grid_data'), dict)
+            or any(not planar_origin(target.get('origin')) for target in row['cast']['targets'].values()
+                if target['status'] in {'active', 'return_pending'})):
+        raise HTTPException(409, '原返场场地无法对应当前战场，请先在原地点处理返场；原记录已保留。')
+    return arena
+
+
+def reentry_grid(session, grid):
+    from services.banishment_reentry_service import pending_here
+    for row in pending_here(session).values():
+        grid = merge_return_terrain(original_frame(row)['grid_data'], grid)
+    return grid
+
+
+def combat_return_frame(session, combat, cast):
+    """Read the canonical source; a fresh encounter is not a new return origin."""
+    key = cast.get('world_origin_record_id')
+    if not key:
+        return {'width': 20, 'height': 12, 'grid_data': combat.grid_data or {}}
+    from services.banishment_continuation_service import records
+    row = records(session)['casts'].get(key)
+    if not row or row.get('phase') != 'combat_owned' or row.get('combat_owner') != str(combat.id):
+        raise HTTPException(409, '原返场场地的归属已改变，请恢复原请求。')
+    arena = original_frame(row)
+    return {'width': arena['width'], 'height': arena['height'],
+        'grid_data': merge_return_terrain(arena['grid_data'], combat.grid_data or {})}
+
+
+def handoff_arena(combat, previous):
+    arena = previous['arena'] if previous else {'width': 20, 'height': 12, 'grid_data': {}}
+    grid = {tile: deepcopy(value) for tile, value in (combat.grid_data or {}).items()
+        if re.fullmatch(r'\d+_\d+', tile)}
+    return {'valid': True, 'width': arena['width'], 'height': arena['height'],
+        'positions': deepcopy(combat.entity_positions or {}),
+        'grid_data': merge_return_terrain(arena['grid_data'], grid)}

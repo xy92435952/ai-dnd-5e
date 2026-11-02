@@ -424,7 +424,7 @@ async def test_area_spell_checks_each_paid_target_once_and_refreshes_earlier_cho
         assert replay.status_code == 200 and not replay.json()['pending_save'] and not replay.json()['reaction_prompt'], replay.text
 
 @pytest.mark.parametrize('cleanup', [False, True])
-async def test_ai_cast_accumulates_multiple_arrivals_including_victory_cleanup(client, db_session,
+async def test_ai_cast_returns_ended_sources_and_retains_live_source_after_victory(client, db_session,
         shield_battle, ai_shield_battle, combat_server_dice, cleanup):
     session, caster, combat, headers, _, ward = shield_battle
     passenger, source, url, root = await setup(db_session, shield_battle, ai_shield_battle, ally=cleanup)
@@ -450,6 +450,28 @@ async def test_ai_cast_accumulates_multiple_arrivals_including_victory_cleanup(c
     combat_server_dice(d20=[15, 1, 1], damage=[3])
     middle = await client.post(url+'/reaction', headers=headers, json=arrival)
     assert middle.status_code == 200, middle.text
+    if cleanup:
+        # Enemy death ends its source; victory does not end the surviving
+        # caster's separate Banishment. That source must transfer to the world.
+        from services.banishment_continuation_service import records
+        from services.long_casting_clock_service import world_tick
+        assert middle.json()['reaction_prompt'] is None and middle.json()['combat_over'], middle.text
+        for entity in (caster, passenger, second, session):
+            await db_session.refresh(entity)
+        assert passenger.hp_current == 57 and second.hp_current == 60 and caster.hp_current == 100
+        assert caster.concentration == 'Banishment' and not session.combat_active
+        row, = records(session)['casts'].values()
+        assert row['phase'] == 'active' and row['cast_id'] == 'second-ai-return'
+        assert row['cast']['caster_id'] == caster.id and row['cast']['targets'][second.id]['status'] == 'active'
+        assert row['clock']['remaining_rounds'] == 10 - world_tick(session)
+        saved = deepcopy(records(session))
+        for endpoint, request in [('/ai-turn', root), ('/reaction', arrival)]:
+            replay = await client.post(url+endpoint, headers=headers, json=request)
+            assert replay.status_code == 200 and replay.json()['ai_return_complete'], replay.text
+            assert {entry['target_id'] for entry in replay.json()['banishment_return']['hazards']} == {passenger.id}
+        await db_session.refresh(session)
+        assert records(session) == saved and ai_shield_battle[-1].await_count == 1
+        return
     assert middle.json()['reaction_prompt']['reactor_character_id'] == second.id and not middle.json()['combat_over']
     next_choice = choice(second, combat, middle.json()['reaction_prompt'], 'decline')
     combat_server_dice(d20=[15], damage=[3])

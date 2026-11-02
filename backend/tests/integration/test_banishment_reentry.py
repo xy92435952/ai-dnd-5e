@@ -305,29 +305,24 @@ async def test_reentered_return_keeps_ready_reaction_and_parent_replay(
     assert (next(e for e in session.game_state['enemies'] if e['id'] == 'target')['hp_current'] < 1000) is accept
 
 
-async def test_world_waiting_return_uses_new_battlefield_without_becoming_permanent(
-        client, db_session, fighter_battle, monkeypatch, combat_turn_intent):
+async def test_world_waiting_return_cannot_erase_a_full_original_battlefield(
+        db_session, fighter_battle):
     from services.combat_concentration_effect_service import set_concentration_with_cleanup
-    session, hero, _, headers = fighter_battle
-    key, _, target = await stage(db_session, fighter_battle, native='astral', remove_enemies=True)
+    session, hero, _, _ = fighter_battle
+    key, _, _ = await stage(db_session, fighter_battle, native='astral', remove_enemies=True)
     ledger = deepcopy(session.game_state[LEDGER])
     ledger['casts'][key]['arena']['grid_data'] = {f'{x}_{y}': 'wall' for y in range(12) for x in range(20)}
     session.game_state = {**session.game_state, LEDGER: ledger}
     await set_concentration_with_cleanup(db_session, session, hero, None)
     assert records(session)['casts'][key]['phase'] == 'return_pending'
-    new = await replace(db_session, session)
-    assert records(session)['casts'][key]['phase'] == 'combat_owned' and target not in new.entity_positions
-    monkeypatch.setattr('services.ai_combat_agent.get_ai_decision', AsyncMock(return_value={'action_type': 'dodge', '_planned': True}))
-    body = await combat_turn_intent(session.id)
-    route = 'end-turn' if new.turn_order[0]['character_id'] == hero.id else 'ai-turn'
-    response = await client.post(f'/game/combat/{session.id}/{route}', headers=headers, json=body)
-    assert response.status_code == 200, response.text
+    await db_session.commit()
+    before = deepcopy(records(session))
+    with pytest.raises(HTTPException, match='没有足够的可站空格'):
+        await replace(db_session, session)
+    await db_session.rollback()
     await db_session.refresh(session)
-    await db_session.refresh(new)
-    row = records(session)['casts'][key]
-    assert row['phase'] == 'finished' and row['cast']['targets'][target]['status'] == 'returned'
-    assert row['cast']['targets'][target]['full_duration'] is False
-    assert target in new.entity_positions
+    assert records(session) == before and not session.combat_active
+    assert await db_session.scalar(select(CombatState).where(CombatState.session_id == session.id)) is None
 
 
 async def test_closing_imported_combat_clock_returns_effect_to_world_once(db_session, fighter_battle):

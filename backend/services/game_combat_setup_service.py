@@ -257,8 +257,15 @@ async def init_combat(
     present_enemies = [e for e in enemies if present_in_scene(e, session)]
     grid_data = _grid_data_from_encounter_template(encounter_template)
     grid_data.update(_authored_battlefield(module, session.game_state or {}))
+    from services.banishment_reentry_geometry_service import reentry_grid
+    grid_data = reentry_grid(session, grid_data)
     positions = (_authored_start_positions(session.game_state, module, present_characters, present_enemies)
         or _initial_combat_positions(present_characters, present_enemies, encounter_template, grid_data=grid_data))
+    if pending_here(session):
+        from services.banishment_return_geometry_service import blocked_cell
+        if any(blocked_cell(grid_data.get(f"{point['x']}_{point['y']}")) for point in positions.values()):
+            from fastapi import HTTPException
+            raise HTTPException(409, '作者布阵与原返场场地障碍冲突，请先处理原现场；原记录已保留。')
     for enemy in enemies:
         enemy['guard_position'] = dict(positions.get(str(enemy['id'])) or {})
     from services.encounter_objectives import authored_objective
