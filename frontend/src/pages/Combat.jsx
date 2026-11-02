@@ -528,10 +528,10 @@ export default function Combat() {
         <a href="#combat-battlefield">查看战场</a>
       </nav>
       <ReadyAttackControl key={playerId || myCharacterId} actor={controlledCharacter} isRanged={isRanged}
-        ready={turnState?.ready_action}
+        ready={turnState?.ready_action} combat={combat} actorId={playerId} selectedTarget={selectedTarget}
         disabled={!canActThisTurn || isProcessing || combatSyncBlocked || !!combatOver || runtime.checkNeedsRecovery || returnNeedsRecovery
           || runtime.attackNeedsRecovery || runtime.spellNeedsRecovery || runtime.maneuverNeedsRecovery
-          || turnState?.action_used || turnState?.reaction_used || !selectedTarget}
+          || turnState?.action_used || turnState?.reaction_used}
         onReady={actions.handleReadyAttack} />
 
       <CombatStage

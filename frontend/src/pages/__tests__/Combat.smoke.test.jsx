@@ -531,6 +531,27 @@ describe('Combat render smoke', () => {
     expect(screen.queryByRole('dialog', { name: '选择法术' })).not.toBeInTheDocument()
   })
 
+  it('can prepare for a banished target to return without selecting it for an immediate attack', async () => {
+    getCombatMock.mockResolvedValue({ ...combatFixture,
+      entities: { ...combatFixture.entities, 'enemy-1': { ...combatFixture.entities['enemy-1'],
+        banishment: { status: 'active', rounds_remaining: 7 } } },
+      entity_positions: { 'char-1': combatFixture.entity_positions['char-1'] } })
+    const { container } = render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    await screen.findByText(/结束回合/)
+    expect(container.querySelector('.unit-chip.enemy')).toBeDisabled()
+    const target = await screen.findByRole('combobox', { name: '准备攻击目标' })
+    fireEvent.change(target, { target: { value: 'enemy-1' } })
+    fireEvent.click(screen.getByRole('button', { name: '准备攻击', exact: true }))
+    await waitFor(() => expect(readyActionMock).toHaveBeenCalledWith('sess-1', 'char-1', 'enemy-1', {
+      combatId: 'battle-1', expectedTurnToken: '2:0:char-1', requestId: expect.any(String),
+      isRanged: false, attackManeuver: undefined,
+    }))
+    expect(attackRollMock).not.toHaveBeenCalled()
+    expect(container.querySelector('.unit-chip.enemy')).toHaveAttribute('aria-pressed', 'false')
+  })
+
   it('declares a precision Ready attack from the real page', async () => {
     getSessionMock.mockResolvedValue({ ...sessionFixture, player: { ...sessionFixture.player,
       class_resources: { superiority_dice_remaining: 3, maneuvers_known: ['precision'] } } })

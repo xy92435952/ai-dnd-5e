@@ -54,7 +54,8 @@
 .ready-attack-control { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; padding:6px 16px; }
 .ready-attack-control button { padding:6px 12px; border:1px solid #697b80; border-radius:6px; color:#eceddf; background:#253739; cursor:pointer; }
 .ready-attack-control button:disabled,.ready-attack-control label:has(input:disabled) { opacity:.5; cursor:default; }
-.ready-attack-control label { display:flex; align-items:center; gap:5px; font-size:13px; }
+.ready-attack-control label { display:flex; align-items:center; flex-wrap:wrap; max-width:100%; gap:5px; font-size:13px; }
+.ready-attack-control select { min-width:0; max-width:100%; padding:5px 8px; color:#eceddf; background:#253739; border:1px solid #697b80; border-radius:6px; }
 .ready-attack-control small { color:#c3c9c2; }
 .battlefield-mobile-target { display:none; }
 .combat-page-shell .turn-banner { padding:10px 20px; gap:6px; }

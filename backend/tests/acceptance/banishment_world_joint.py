@@ -1,6 +1,6 @@
 """E-CLOSE-1 real TCP/WS acceptance; never imported by the application.
 
-Use a fresh BANISHMENT_C_RUN label for each attempt. `seed review|review-human|active`,
+Use a fresh BANISHMENT_C_RUN label for each attempt. `seed review|review-human|active|active-private-ready`,
 `serve`, then `drive` use the isolated C sandbox's offline providers and DB.
 Every player mutation goes through HTTP; only seed, dice and DM intent are fixtures.
 """
@@ -33,7 +33,7 @@ def plan(name, value):
 
 
 async def seed(scenario):
-    assert scenario in {'review', 'review-human', 'active'}
+    assert scenario in {'review', 'review-human', 'active', 'active-private-ready'}
     await seed_base()
     (OUT / 'joint-runner.py').write_bytes(Path(__file__).read_bytes())
     from database import AsyncSessionLocal, engine
@@ -63,6 +63,14 @@ async def seed(scenario):
                 {'id': 'training-ground', 'name': 'Training ground'},
                 {'id': 'tower', 'name': 'Tower'}], 'edges': []}}
         state = read_gameplay_state(session)
+        if scenario == 'active-private-ready':
+            npc = state.world.entities['multiplayer/visitor']
+            npc.visibility.scope = 'dm'
+            npc.state = {**npc.state, 'hidden': True}
+            watcher = await db.get(Character, case['watcher_id'])
+            watcher.equipment = {'weapons': [{'name': 'Longbow', 'equipped': True}], 'gear': ['Arrow (20)']}
+            combat.grid_data = {'9_5': {'terrain': 'hazard', 'label': 'Return flame',
+                'damage_dice': '1d6', 'damage_type': 'fire'}}
         write_gameplay_state(session, state)
         await db.commit()
         save('joint-case.json', {**case, 'scenario': scenario, 'host_id': hero.user_id,
@@ -77,12 +85,13 @@ async def mechanics():
     from sqlalchemy import select
     from services.banishment_continuation_service import records
     from services.long_casting_clock_service import world_tick
+    from services.world_banishment_return_service import journal
     case = json.loads((OUT / 'joint-case.json').read_text(encoding='utf-8'))
     async with AsyncSessionLocal() as db:
         session = await db.get(Session, case['session_id'])
         chars = (await db.scalars(select(Character).where(Character.session_id == session.id))).all()
         combat = await db.scalar(select(CombatState).where(CombatState.session_id == session.id))
-        return deepcopy({'tick': world_tick(session), 'casts': records(session),
+        return deepcopy({'tick': world_tick(session), 'casts': records(session), 'return_journal': journal(session),
             'enemies': session.game_state.get('enemies'), 'combat_active': session.combat_active,
             'characters': {c.id: {'hp': c.hp_current, 'slots': c.spell_slots, 'resources': c.class_resources,
                 'conditions': c.conditions, 'concentration': c.concentration} for c in chars},
@@ -180,6 +189,127 @@ async def drive():
             for key, peer in peers.items():
                 await peer.wait('host_transferred', start=starts[key],
                     predicate=lambda event: event['new_host_user_id'] == case[target + '_id'])
+
+        async def ready_reentry(reentered, handed, review):
+            """Declare through the real endpoint, then recover the saved arrival reaction."""
+            watcher = case['watcher_id']
+            async def ui_command(stage, expected):
+                save(stage + '-context.json', {'command': expected, 'session_id': sid})
+                path = OUT / (stage + '-command.json')
+                for _ in range(1200):
+                    if path.exists():
+                        command = json.loads(path.read_text(encoding='utf-8-sig'))
+                        assert all(command.get(key) == expected[key] for key in (
+                            ('entity_id', 'target_id', 'combat_id', 'is_ranged') if stage == 'ui-declare'
+                            else ('character_id', 'target_id', 'combat_id', 'reaction_type', 'pending_reaction_id')))
+                        return command
+                    await asyncio.sleep(.25)
+                raise AssertionError('Browser handoff did not finish within five minutes')
+            await transfer('host', 'guest')
+            for _ in range(12):
+                battle = await api('GET', combat_url)
+                actor = battle['turn_order'][battle['current_turn_index']]['character_id']
+                token = f"{battle['round_number']}:{battle['current_turn_index']}:{actor}"
+                if actor == watcher:
+                    break
+                body = {'combat_id': battle['combat_id'], 'expected_turn_token': token, 'request_id': str(uuid4())}
+                if actor in (hero, ally):
+                    await api('POST', combat_url + '/end-turn', role='host' if actor == hero else 'guest', body=body)
+                else:
+                    await api('POST', combat_url + '/ai-turn', role='guest',
+                        body={'combat_id': battle['combat_id'], 'expected_turn_token': token})
+            else:
+                raise AssertionError('Ready actor never obtained a real turn')
+            declaration = {'combat_id': battle['combat_id'], 'expected_turn_token': token,
+                'request_id': str(uuid4()), 'entity_id': watcher, 'action_type': 'attack',
+                'target_id': 'guard', 'trigger_match': 'any_movement', 'is_ranged': True}
+            before = await mechanics()
+            await api('POST', combat_url + '/ready-action', role='guest', body=declaration, status=403)
+            if os.environ.get('BANISHMENT_JOINT_UI_READY') == '1':
+                declaration = await ui_command('ui-declare', declaration)
+            declared = await api('POST', combat_url + '/ready-action', body=declaration)
+            prepared = await checkpoint('05-ready-declared-through-player-endpoint')
+            assert prepared['combat']['turn_states'][watcher]['action_used']
+            assert not prepared['combat']['turn_states'][watcher].get('reaction_used')
+            assert prepared['characters'] == before['characters'] and prepared['tick'] == before['tick']
+            assert (await api('POST', combat_url + '/ready-action', body=declaration)) == declared
+            parent = {'combat_id': battle['combat_id'], 'character_id': hero, 'request_id': str(uuid4())}
+            plan('dice-plan.json', {'damage': [3]})
+            plan('fault-plan.json', {'path': combat_url + '/concentration/end', 'phase': 'after_handler'})
+            await api('POST', combat_url + '/concentration/end', body=parent, status=503)
+            pending = await checkpoint('06-return-hazard-before-ready-choice')
+            guard = next(enemy for enemy in pending['enemies'] if enemy['id'] == 'guard')
+            assert guard['hp_current'] == 47
+            assert not pending['combat']['turn_states'][watcher].get('reaction_used')
+            for peer in peers.values(): await peer.drop()
+            for peer in peers.values(): await peer.connect()
+            recovered = await api('POST', combat_url + '/concentration/end', body=parent)
+            prompt = recovered['reaction_prompt']
+            assert prompt and prompt['trigger'] == 'readied_attack' and prompt['reactor_character_id'] == watcher
+            assert await mechanics() == pending
+            child = {'combat_id': battle['combat_id'], 'character_id': watcher, 'target_id': 'guard',
+                'reaction_type': 'ready_attack', 'pending_reaction_id': prompt['pending_reaction_id']}
+            await api('POST', combat_url + '/reaction', role='guest', body=child, status=403)
+            plan('dice-plan.json', {'d20': [18], 'damage': [4]})
+            plan('fault-plan.json', {'path': combat_url + '/reaction', 'phase': 'after_handler'})
+            if os.environ.get('BANISHMENT_JOINT_UI_READY') == '1':
+                child = await ui_command('ui-react', child)
+            else:
+                await api('POST', combat_url + '/reaction', body=child, status=503)
+            settled = await checkpoint('07-ready-hit-committed-lost-response')
+            assert settled['combat']['turn_states'][watcher]['reaction_used']
+            assert next(e for e in settled['enemies'] if e['id'] == 'guard')['hp_current'] < 47
+            for peer in peers.values(): await peer.drop()
+            for peer in peers.values(): await peer.connect()
+            result = await api('POST', combat_url + '/reaction', body=child)
+            assert not result.get('reaction_prompt')
+            for _ in range(2):
+                finished = await api('POST', combat_url + '/concentration/end', body=parent)
+                assert not finished.get('reaction_prompt')
+                assert len(finished['banishment_return']['ready_action_results']) == 1
+                await api('POST', combat_url + '/reaction', body=child)
+                await api('POST', session_url + '/banishment-return-site', role='guest', body=review)
+            assert await mechanics() == settled
+            row, = settled['casts']['casts'].values()
+            assert all(target['status'] == 'returned' for target in row['cast']['targets'].values())
+            assert settled['characters'][hero]['slots'] == handed['characters'][hero]['slots']
+            assert settled['tick'] == prepared['tick']
+            assert settled['return_journal']['private_site_ruling_history'] == reentered['return_journal']['private_site_ruling_history']
+
+        async def expire_reentry(handed):
+            await transfer('host', 'guest')
+            before_disconnect = await mechanics()
+            for peer in peers.values(): await peer.drop()
+            for peer in peers.values(): await peer.connect()
+            assert await mechanics() == before_disconnect
+            # Real turns take both targets to their original deadline, with current AI authority.
+            for _ in range(100):
+                state = await mechanics()
+                row, = state['casts']['casts'].values()
+                if row['phase'] == 'finished': break
+                battle = await api('GET', combat_url, role='guest')
+                current = battle['turn_order'][battle['current_turn_index']]
+                actor = current['character_id']
+                token = f"{battle['round_number']}:{battle['current_turn_index']}:{actor}"
+                body = {'combat_id': battle['combat_id'], 'expected_turn_token': token,
+                    'request_id': str(uuid4())}
+                if actor in (hero, case['watcher_id']):
+                    await api('POST', combat_url + '/end-turn', body=body)
+                elif actor == ally:
+                    await api('POST', combat_url + '/end-turn', role='guest', body=body)
+                else:
+                    body = {'combat_id': battle['combat_id'], 'expected_turn_token': token}
+                    await api('POST', combat_url + '/ai-turn', body=body, status=403)
+                    await api('POST', combat_url + '/ai-turn', role='guest', body=body)
+            else: raise AssertionError('Effect did not expire through real turns')
+            expired = await checkpoint('05-real-turn-expiry')
+            row, = expired['casts']['casts'].values()
+            assert expired['tick'] == 10
+            assert row['cast']['targets'][ally]['status'] == 'departed'
+            assert row['cast']['targets']['guard']['status'] == 'returned'
+            assert row['cast']['targets'][ally]['full_duration'] and row['cast']['targets']['guard']['full_duration']
+            assert expired['characters'][hero]['slots'] == handed['characters'][hero]['slots']
+            assert expired['characters'][hero]['concentration'] is None
 
         try:
             for role in ('host', 'guest'):
@@ -315,12 +445,20 @@ async def drive():
                 assert entry['status'] == 'active' and entry['can_review_site'] and not entry['can_resolve']
                 site_url = session_url + '/banishment-return-site/' + entry['id']
                 current = await api('GET', site_url)
-                assert any(item['previous_position'] == {'x': 11, 'y': 5} for item in current['occupants'])
+                private_ready = case['scenario'] == 'active-private-ready'
+                if private_ready:
+                    assert all(item['name'] != '异界访客' for item in current['occupants'])
+                    assert 'private_site_ruling' not in json.dumps(current)
+                else:
+                    assert any(item['previous_position'] == {'x': 11, 'y': 5} for item in current['occupants'])
                 await api('GET', site_url, role='guest', status=403)
                 review = {'return_id': entry['id'], 'token': current['token'], 'request_id': str(uuid4()),
                     'occupants': [{'id': item['id'], 'position': item['previous_position'], 'confirmed': True}
                         for item in current['occupants']]}
                 await api('POST', session_url + '/banishment-return-site', role='guest', body=review, status=403)
+                if private_ready:
+                    await api('POST', session_url + '/banishment-return-site', body=review, status=422)
+                    review['allow_private_ruling'] = True
                 plan('fault-plan.json', {'path': session_url + '/banishment-return-site', 'phase': 'after_handler'})
                 starts = {key: len(peer.events) for key, peer in peers.items()}
                 await api('POST', session_url + '/banishment-return-site', body=review, status=503)
@@ -332,6 +470,10 @@ async def drive():
                 new_row, = reviewed['casts']['casts'].values()
                 assert new_row['phase'] == 'active' and new_row['cast'] == old_row['cast'] and new_row['clock'] == old_row['clock']
                 assert reviewed['characters'] == before_site['characters'] and reviewed['tick'] == before_site['tick']
+                if private_ready:
+                    history = reviewed['return_journal']['private_site_ruling_history']['multiplayer/visitor']
+                    assert len(history) == 1 and history[0]['rule'] == 'private-site-renewal-v2'
+                    assert history[0]['previous_position_evidence']['position'] == {'x': 11, 'y': 5}
                 for peer in peers.values(): await peer.drop()
                 for peer in peers.values(): await peer.connect()
                 assert (await api('POST', session_url + '/banishment-return-site', body=review))['status'] == 'reviewed'
@@ -345,43 +487,14 @@ async def drive():
                 for target in (ally, 'guard'):
                     assert [e['character_id'] for e in reentered['combat']['order']].count(target) == 1
                     assert target not in reentered['combat']['positions']
-                await transfer('host', 'guest')
-                before_disconnect = await mechanics()
-                for peer in peers.values(): await peer.drop()
-                for peer in peers.values(): await peer.connect()
-                assert await mechanics() == before_disconnect
-                # Real turns take both targets to their original deadline, with current AI authority.
-                for _ in range(100):
-                    state = await mechanics()
-                    row, = state['casts']['casts'].values()
-                    if row['phase'] == 'finished': break
-                    battle = await api('GET', combat_url, role='guest')
-                    current = battle['turn_order'][battle['current_turn_index']]
-                    actor = current['character_id']
-                    token = f"{battle['round_number']}:{battle['current_turn_index']}:{actor}"
-                    body = {'combat_id': battle['combat_id'], 'expected_turn_token': token,
-                        'request_id': str(uuid4())}
-                    if actor in (hero, case['watcher_id']):
-                        await api('POST', combat_url + '/end-turn', body=body)
-                    elif actor == ally:
-                        await api('POST', combat_url + '/end-turn', role='guest', body=body)
-                    else:
-                        body = {'combat_id': battle['combat_id'], 'expected_turn_token': token}
-                        await api('POST', combat_url + '/ai-turn', body=body, status=403)
-                        await api('POST', combat_url + '/ai-turn', role='guest', body=body)
-                else: raise AssertionError('Effect did not expire through real turns')
-                expired = await checkpoint('05-real-turn-expiry')
-                row, = expired['casts']['casts'].values()
-                assert expired['tick'] == 10
-                assert row['cast']['targets'][ally]['status'] == 'departed'
-                assert row['cast']['targets']['guard']['status'] == 'returned'
-                assert row['cast']['targets'][ally]['full_duration'] and row['cast']['targets']['guard']['full_duration']
-                assert expired['characters'][hero]['slots'] == handed['characters'][hero]['slots']
-                assert expired['characters'][hero]['concentration'] is None
+                if private_ready:
+                    await ready_reentry(reentered, handed, review)
+                else:
+                    await expire_reentry(handed)
             final = await checkpoint('final-mechanics')
             for role in peers:
                 public = await api('GET', session_url, role=role)
-                for private in ('world_origin_record_id', 'site_reviews', 'before_geometry'):
+                for private in ('world_origin_record_id', 'site_reviews', 'before_geometry', 'private_site_ruling_history'):
                     assert private not in json.dumps(public)
                 start = len(peers[role].events)
                 await peers[role].ws.send(json.dumps({'type': 'ping'}))
@@ -389,7 +502,10 @@ async def drive():
             save('result.json', {'scenario': case['scenario'], 'passed': True,
                 'tick': final['tick'], 'http_requests': len(calls),
                 'ws_event_counts': {key: len(peer.events) for key, peer in peers.items()},
-                'limits': 'Offline DM intent/RNG; initial actor/map setup is fixture. No browser UI in this TCP acceptance.'})
+                'ui_handoff': os.environ.get('BANISHMENT_JOINT_UI_READY') == '1',
+                'limits': 'Offline DM intent/RNG; initial actor/map setup is fixture. ' + (
+                    'Only Ready declaration and reaction are handed to the browser; other commands use TCP HTTP.'
+                    if os.environ.get('BANISHMENT_JOINT_UI_READY') == '1' else 'No browser UI in this TCP acceptance.')})
         finally:
             for peer in peers.values(): await peer.close()
             save('http-evidence.json', calls)
@@ -403,4 +519,4 @@ if __name__ == '__main__':
         import uvicorn
         uvicorn.run(application(), host='127.0.0.1', port=PORT, lifespan='off')
     elif sys.argv[1] == 'drive': asyncio.run(drive())
-    else: raise SystemExit('seed review|review-human|active, serve, or drive')
+    else: raise SystemExit('seed review|review-human|active|active-private-ready, serve, or drive')

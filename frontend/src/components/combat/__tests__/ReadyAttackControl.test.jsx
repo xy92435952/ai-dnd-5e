@@ -5,6 +5,42 @@ import ReadyAttackControl from '../ReadyAttackControl'
 const actor = { class_resources: { maneuvers_known: ['precision'], superiority_dice_remaining: 2 } }
 
 describe('Ready attack control', () => {
+  it('offers temporary returns without inventing positions and rejects a departed or removed target', () => {
+    const onReady = vi.fn()
+    const combat = { entities: { hero: { name: '自己', hp_current: 10 },
+      foe: { name: '守卫', hp_current: 20, banishment: { status: 'return_pending' } },
+      gone: { name: '已离场访客', hp_current: 20, banishment: { status: 'departed' } },
+      dead: { name: '倒下守卫', hp_current: 0 },
+      unknown: { name: '位置不明', hp_current: 20 } }, entity_positions: { hero: { x: 0, y: 0 } } }
+    const view = render(<ReadyAttackControl actor={actor} actorId="hero" combat={combat} onReady={onReady} />)
+    const select = screen.getByRole('combobox', { name: '准备攻击目标' })
+    expect(screen.getAllByRole('option')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: '准备攻击' })).toBeDisabled()
+    fireEvent.change(select, { target: { value: 'foe' } })
+    expect(screen.getByText(/可以等待这个目标返场/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: '准备攻击' }))
+    expect(onReady).toHaveBeenCalledWith({ targetId: 'foe', isRanged: undefined, precision: false })
+    view.rerender(<ReadyAttackControl actor={actor} actorId="hero" combat={{ ...combat,
+      entities: { ...combat.entities, foe: { ...combat.entities.foe, banishment: { status: 'departed' } } } }} onReady={onReady} />)
+    expect(select).toHaveValue('')
+    expect(screen.getByRole('button', { name: '准备攻击' })).toBeDisabled()
+    expect(onReady).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses the current selected target but keeps the entire choice disabled while synchronization is blocked', () => {
+    const onReady = vi.fn()
+    const combat = { entities: { foe: { name: '守卫', hp_current: 20 } }, entity_positions: { foe: { x: 1, y: 0 } } }
+    const view = render(<ReadyAttackControl actor={actor} actorId="hero" combat={combat} selectedTarget="foe" disabled onReady={onReady} />)
+    expect(screen.getByRole('combobox', { name: '准备攻击目标' })).toHaveValue('foe')
+    expect(screen.getByRole('combobox', { name: '准备攻击目标' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '准备攻击' })).toBeDisabled()
+    expect(onReady).not.toHaveBeenCalled()
+    view.rerender(<ReadyAttackControl actor={actor} actorId="hero" combat={combat} selectedTarget="foe" onReady={onReady} />)
+    fireEvent.change(screen.getByRole('combobox', { name: '准备攻击目标' }), { target: { value: '' } })
+    expect(screen.getByRole('combobox', { name: '准备攻击目标' })).toHaveValue('')
+    expect(screen.getByRole('button', { name: '准备攻击' })).toBeDisabled()
+  })
+
   it('keeps Precision and Lunging mutually exclusive and rejects a stale ranged lunge', () => {
     const onReady = vi.fn()
     const fighter = { class_resources: { maneuvers_known: ['precision', 'lunging'], superiority_dice_remaining: 2 } }
