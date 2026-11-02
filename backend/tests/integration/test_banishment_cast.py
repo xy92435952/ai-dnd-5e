@@ -322,34 +322,62 @@ async def test_ready_release_keeps_concentration_and_release_clock(client, db_se
 
 
 @pytest.mark.parametrize('full', [False, True])
-async def test_manual_end_returns_targets_or_preserves_pending_combat(client, db_session, fighter_battle,
+async def test_paid_banishment_survives_exit_until_explicit_end(client, db_session, fighter_battle,
         monkeypatch, combat_server_dice, full):
     from models import CombatState
     from sqlalchemy import select
+    from services.banishment_continuation_service import records
+    from services.long_casting_clock_service import world_tick
     session, hero, combat, headers = fighter_battle
     url, body = await setup(db_session, fighter_battle, monkeypatch)
     combat_server_dice(d20=[2])
     assert (await client.post(url+'/spell', headers=headers, json=body)).status_code == 200
+    await db_session.refresh(combat)
+    original_cast, = deepcopy(combat.grid_data[LEDGER_KEY]['casts']).values()
+    combat_id = combat.id
     if full:
         await db_session.refresh(combat)
         combat.entity_positions = {f'occupied-{x}-{y}': {'x': x, 'y': y} for x in range(20) for y in range(12)}
         await db_session.commit()
-    ended = await client.post(url+'/end', headers=headers)
-    assert ended.status_code == (409 if full else 200), ended.text
+    exit_body = {'combat_id': combat_id, 'request_id': str(uuid4())}
+    ended = await client.post(url+'/end', headers=headers, json=exit_body)
+    assert ended.status_code == 200, ended.text
     for obj in (session, hero):
         await db_session.refresh(obj)
-    assert hero.concentration is None
+    assert hero.concentration == '驱逐术' and hero.spell_slots['4th'] == 1
     saved = await db_session.scalar(select(CombatState).where(CombatState.session_id == session.id))
+    assert not session.combat_active and saved is None
+    row, = records(session)['casts'].values()
+    assert row['phase'] == 'active' and row['combat_id'] == combat_id
+    assert row['cast']['concentration_instance_id'] == original_cast['concentration_instance_id']
+    assert row['cast']['targets']['target']['origin'] == original_cast['targets']['target']['origin']
+    assert row['clock'] == {'last_world_tick': 1, 'remaining_rounds': 9}
+    returns_url = f'/game/sessions/{session.id}/banishment-returns'
+    view = await client.get(returns_url+'/'+hero.id, headers=headers)
+    assert view.status_code == 200, view.text
+    end_body = {'character_id': hero.id, 'return_id': view.json()['concentrations'][0]['id'],
+        'operation': 'end_concentration', 'request_id': str(uuid4())}
+    stopped = await client.post(returns_url, headers=headers, json=end_body)
+    assert stopped.status_code == 200, stopped.text
+    for obj in (session, hero):
+        await db_session.refresh(obj)
+    row, = records(session)['casts'].values()
+    target = row['cast']['targets']['target']
+    assert hero.concentration is None and hero.spell_slots['4th'] == 1
+    assert world_tick(session) == 1
+    assert row['phase'] == ('return_pending' if full else 'finished')
+    assert target['status'] == ('return_pending' if full else 'returned')
     if full:
-        assert session.combat_active and saved is not None
-        assert session.game_state['enemies'][0]['class_resources']['banishment']['status'] == 'return_pending'
-        saved.entity_positions = {key: value for key, value in saved.entity_positions.items() if key != 'occupied-6-5'}
-        await db_session.commit()
-        assert (await client.post(url+'/end', headers=headers)).status_code == 200
-        await db_session.refresh(session)
-    assert not session.combat_active
-    assert session.game_state['enemies'][0]['hp_current'] == 1000
-    assert 'banishment' not in session.game_state['enemies'][0]['class_resources']
+        assert target['world_return_reason'] == 'no_space'
+    else:
+        assert target['returned_position'] == original_cast['targets']['target']['origin']
+    assert records(session)['actors']['target']['actor']['hp_current'] == 1000
+    settled = deepcopy((session.game_state, hero.spell_slots, hero.class_resources))
+    assert (await client.post(url+'/end', headers=headers, json=exit_body)).json() == ended.json()
+    assert (await client.post(returns_url, headers=headers, json=end_body)).json() == stopped.json()
+    for obj in (session, hero):
+        await db_session.refresh(obj)
+    assert (session.game_state, hero.spell_slots, hero.class_resources) == settled
 
 
 async def test_replacement_concentration_and_self_banishment(client, db_session, fighter_battle,
