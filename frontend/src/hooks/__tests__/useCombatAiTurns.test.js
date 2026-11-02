@@ -14,6 +14,7 @@ vi.mock('../../api/client', () => ({
 }))
 
 import { useCombatAiTurns } from '../useCombatAiTurns'
+import { aiTurnCommands } from '../../api/aiTurnCommands'
 
 describe('useCombatAiTurns', () => {
   it.each([false, true])('waits for an AI return owned by the current or another player (%s)', async privatePrompt => {
@@ -39,12 +40,14 @@ describe('useCombatAiTurns', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useFakeTimers()
+    sessionStorage.clear()
   })
 
   function renderAiTurns(overrides = {}) {
     const processingRef = { current: false }
     const deps = {
       sessionId: 'sess-1',
+      userId: 'user-1',
       playerId: 'char-1',
       processingRef,
       setIsProcessing: vi.fn(),
@@ -54,7 +57,10 @@ describe('useCombatAiTurns', () => {
       setCombatOver: vi.fn(),
       addLog: vi.fn(),
       showDice: vi.fn(),
-      loadCombatSnapshot: vi.fn(async () => ({ combat: await getCombatMock() })),
+      loadCombatSnapshot: vi.fn(async () => {
+        const data = await getCombatMock()
+        return { combat: data ? { combat_id: 'battle-1', ...data } : null }
+      }),
       isSyncBlocked: vi.fn(() => false),
       canDriveAiTurnsNow: vi.fn(() => true),
       ...overrides,
@@ -171,25 +177,8 @@ describe('useCombatAiTurns', () => {
         '状态 unconscious',
       ],
     })
-    const updater = deps.setCombat.mock.calls.find(([arg]) => typeof arg === 'function')[0]
-    expect(updater({
-      entities: {
-        'char-1': { id: 'char-1', hp_current: 12 },
-      },
-    })).toMatchObject({
-      current_turn_index: 1,
-      round_number: 1,
-      entity_positions: { 'char-1': { x: 5, y: 5 } },
-      entities: {
-        'char-1': {
-          hp_current: 0,
-          death_saves: { successes: 0, failures: 1, stable: false },
-          conditions: ['unconscious'],
-          life_state: 'dying',
-        },
-      },
-    })
-    expect(deps.setTurnState).toHaveBeenCalledWith({ action_used: false, movement_used: 0 })
+    expect(deps.setCombat).not.toHaveBeenCalled() // The fresh loader owns HP and positions.
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     expect(processingRef.current).toBe(false)
     expect(deps.setIsProcessing).toHaveBeenLastCalledWith(false)
   })
@@ -554,8 +543,42 @@ describe('useCombatAiTurns', () => {
       await result.current.triggerAiTurn()
     })
 
-    expect(aiTurnMock).toHaveBeenCalledWith('sess-1', '1:0:enemy-1', undefined)
+    expect(aiTurnMock).toHaveBeenCalledWith('sess-1', '1:0:enemy-1', 'battle-1')
     expect(deps.addLog).not.toHaveBeenCalled()
     expect(deps.setIsProcessing).toHaveBeenLastCalledWith(false)
+  })
+
+  it('never submits a new AI turn while a saved request is awaiting explicit recovery', async () => {
+    sessionStorage.setItem('ai-turn-command:user-1:sess-1', JSON.stringify({ combat_id: 'old', expected_turn_token: '1:0:enemy' }))
+    const { result, deps } = renderAiTurns()
+    await act(async () => result.current.triggerAiTurn())
+    expect(deps.loadCombatSnapshot).not.toHaveBeenCalled()
+    expect(aiTurnMock).not.toHaveBeenCalled()
+  })
+
+  it('retains a successful exit if its confirmation snapshot fails', async () => {
+    const combat = { combat_id: 'b', round_number: 1, current_turn_index: 0, turn_order: [{ character_id: 'enemy', is_player: false }] }
+    const load = vi.fn().mockResolvedValueOnce({ combat }).mockRejectedValueOnce(new Error('lost GET'))
+    aiTurnMock.mockResolvedValue({ combat_over: true, outcome: 'victory' })
+    const { result, deps } = renderAiTurns({ loadCombatSnapshot: load })
+    await act(async () => result.current.triggerAiTurn())
+    expect(JSON.parse(aiTurnCommands.pending('sess-1', 'user-1'))).toEqual({ combat_id: 'b', expected_turn_token: '1:0:enemy' })
+    expect(deps.setCombatOver).not.toHaveBeenCalled()
+    await act(async () => result.current.triggerAiTurn())
+    expect(aiTurnMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not end a newer battlefield when confirming an old successful AI exit', async () => {
+    const old = { combat_id: 'old', round_number: 1, current_turn_index: 0, turn_order: [{ character_id: 'enemy', is_player: false }] }
+    const newer = { combat_id: 'new', round_number: 1, current_turn_index: 0, turn_order: [{ character_id: 'char-1', is_player: true }] }
+    const load = vi.fn().mockResolvedValueOnce({ combat: old }).mockResolvedValue({ combat: newer })
+    aiTurnMock.mockResolvedValue({ combat_over: true, outcome: 'victory', narration: 'old result' })
+    const ended = vi.fn()
+    const { result, deps } = renderAiTurns({ loadCombatSnapshot: load, onCombatEnded: ended })
+    await act(async () => result.current.triggerAiTurn())
+    expect(deps.setCombat).not.toHaveBeenCalled()
+    expect(deps.setCombatOver).not.toHaveBeenCalled()
+    expect(ended).not.toHaveBeenCalled()
+    expect(aiTurnCommands.pending('sess-1', 'user-1')).toBeNull()
   })
 })

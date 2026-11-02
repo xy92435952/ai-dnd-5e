@@ -16,6 +16,7 @@ import { buildCombatStateChangeSummary } from '../utils/combatLog'
 
 export function useCombatFlowHandlers({
   sessionId,
+  userId,
   showDice,
   page,
   targeting,
@@ -97,6 +98,7 @@ export function useCombatFlowHandlers({
 
   const { triggerAiTurn } = useCombatAiTurns({
     sessionId,
+    userId,
     isMultiplayer: session?.is_multiplayer === true,
     playerId: actorId,
     processingRef,
@@ -110,6 +112,7 @@ export function useCombatFlowHandlers({
     addLog,
     showDice,
     loadCombatSnapshot,
+    onCombatEnded,
     isSyncBlocked,
     canDriveAiTurnsNow,
   })

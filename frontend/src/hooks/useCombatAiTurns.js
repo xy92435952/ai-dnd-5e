@@ -1,7 +1,8 @@
 import { useCombatAudio } from '../audio/useCombatAudio'
 import { useCallback } from 'react'
 import { gameApi } from '../api/client'
-import { applyActionResultEntityStates, getCombatTurnToken, getPlayerTurnState } from '../utils/combat'
+import { aiTurnCommands } from '../api/aiTurnCommands'
+import { getCombatTurnToken, getPlayerTurnState } from '../utils/combat'
 import { resolveCombatReactionPrompt } from '../utils/combatSession'
 import { buildAiTurnDiceResult } from '../utils/combatAiTurnLogs'
 import { buildCombatResultImpactSummary, buildCombatStateChangeSummary } from '../utils/combatLog'
@@ -10,11 +11,11 @@ const AI_TURN_LIMIT = 20
 
 export function useCombatAiTurns({
   sessionId,
+  userId,
   isMultiplayer = false,
   playerId,
   processingRef,
   setIsProcessing,
-  setCombat,
   setTurnState,
   setReactionPrompt,
   setLairActionPrompt,
@@ -23,12 +24,13 @@ export function useCombatAiTurns({
   addLog,
   showDice,
   loadCombatSnapshot,
+  onCombatEnded,
   isSyncBlocked = () => false,
   canDriveAiTurnsNow = () => true,
 }) {
   const playResult = useCombatAudio(sessionId, isMultiplayer)
   const triggerAiTurn = useCallback(async () => {
-    if (processingRef.current || isSyncBlocked() || !canDriveAiTurnsNow()) return
+    if (processingRef.current || isSyncBlocked() || !canDriveAiTurnsNow() || aiTurnCommands.pending(sessionId, userId)) return
     processingRef.current = true
     setIsProcessing(true)
 
@@ -83,11 +85,16 @@ export function useCombatAiTurns({
           break
         }
 
-        let result
+        let result, confirmedSnapshot
         try {
           if (isSyncBlocked() || !canDriveAiTurnsNow()) break
           const turnToken = getCombatTurnToken(fresh)
-          result = await gameApi.aiTurn(sessionId, turnToken, fresh.combat_id)
+          const confirmed = await aiTurnCommands.run(sessionId, userId,
+            { combat_id: fresh.combat_id, expected_turn_token: turnToken },
+            body => gameApi.aiTurn(sessionId, body.expected_turn_token, body.combat_id),
+            () => loadCombatSnapshot({ throwOnError: true, scheduleAi: false }))
+          result = confirmed.result
+          confirmedSnapshot = confirmed.snapshot
         } catch (e) {
           if ((e.message || '').includes('AI turn token is stale')) {
             break
@@ -106,16 +113,8 @@ export function useCombatAiTurns({
           })
         }
 
-        setCombat(prev => {
-          if (!prev) return prev
-          const updated = applyActionResultEntityStates(prev, result)
-          return {
-            ...updated,
-            current_turn_index: result.next_turn_index,
-            round_number: result.round_number,
-            ...(result.entity_positions ? { entity_positions: result.entity_positions } : {}),
-          }
-        })
+        // The loader already applied an authoritative snapshot. Never replace
+        // its HP/positions with the older command response after confirmation.
 
         const impactSummary = buildCombatResultImpactSummary(result)
         addLog({
@@ -128,6 +127,11 @@ export function useCombatAiTurns({
           ...(impactSummary.length > 0 ? { impact_summary: impactSummary } : {}),
           state_changes: buildCombatStateChangeSummary(result),
         })
+
+        const current = confirmedSnapshot.combat
+        if (!current && !result.combat_over) break
+        if (current && (current.combat_id !== fresh.combat_id ||
+            current.round_number !== result.round_number || current.current_turn_index !== result.next_turn_index)) continue
 
         const resultReactionPrompt = resolveCombatReactionPrompt({
           playerId,
@@ -154,6 +158,7 @@ export function useCombatAiTurns({
 
         if (result.combat_over) {
           setCombatOver(result.outcome)
+          onCombatEnded?.(result.outcome)
           break
         }
 
@@ -168,11 +173,12 @@ export function useCombatAiTurns({
     canDriveAiTurnsNow,
     isSyncBlocked,
     loadCombatSnapshot,
+    onCombatEnded,
     processingRef,
     playerId,
     sessionId,
+    userId,
     playResult,
-    setCombat,
     setCombatOver,
     setIsProcessing,
     setLairActionPrompt,

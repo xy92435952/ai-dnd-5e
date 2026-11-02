@@ -47,3 +47,6 @@
 六项收口条件全部满足后才进入E-CLOSE-2与E01-A。M34/82、完整0/135、目录102/Wizard46/身份55保持；PHB132+3、其余57扩展、三书101子职业/高环和E→F→G保持。仅本地提交，未推送或部署。
 
 归档说明：本批最初误用第105批目录，覆盖了旧backend-final/frontend-final、OpenAPI日志及验证元数据；原始字节未恢复。第105批最终backend-closure/frontend-closure、浏览器与构建记录仍保留，但旧commit-reference不能再匹配被覆盖的manifest。本批已独立复制至带108编号的新目录重新验哈希，不混用旧浏览器证据；详细影响见两处目录的collision记录。
+
+
+2026-11-02后续：第109批已接通上述AI原请求页面恢复，并通过桌面/390px、提交后503和服务冷重启；见[AI行动恢复验收](ai-turn-recovery-acceptance.md)。双人WS/现场复核/重入联合收口仍待完成，不把本批历史下一步当未实施状态。

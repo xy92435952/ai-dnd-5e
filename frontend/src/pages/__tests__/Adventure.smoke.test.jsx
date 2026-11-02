@@ -75,6 +75,7 @@ const {
 
 vi.mock('../../api/client', () => ({
   gameApi: {
+    aiTurn: vi.fn(),
     longCastingView: vi.fn().mockResolvedValue({ known: false, casting: null }),
     getSession: getSessionMock,
     pendingAction: pendingActionMock,
@@ -185,6 +186,23 @@ describe('Adventure render smoke', () => {
       success: false,
       proficient: false,
     })
+  })
+
+  it('offers explicit AI exit recovery in adventure without submitting on mount', async () => {
+    const key = 'ai-turn-command:me:sess-1'
+    sessionStorage.setItem(key, JSON.stringify({ combat_id: 'old-battle', expected_turn_token: '1:0:ally' }))
+    gameApi.aiTurn.mockResolvedValue({ combat_over: true, narration: '队友击倒守卫，战斗结束。' })
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    const confirm = await screen.findByRole('button', { name: '确认上次AI行动' })
+    expect(gameApi.aiTurn).not.toHaveBeenCalled()
+    expect(actionMock).not.toHaveBeenCalled()
+    fireEvent.click(confirm)
+    await screen.findByText(/队友击倒守卫，战斗结束/)
+    expect(gameApi.aiTurn).toHaveBeenCalledExactlyOnceWith('sess-1', '1:0:ally', 'old-battle')
+    expect(sessionStorage.getItem(key)).toBeNull()
+    cleanup()
   })
 
   it.each(['rest', 'hit_die'])('restores the %s request in the real page without submitting on mount', async kind => {

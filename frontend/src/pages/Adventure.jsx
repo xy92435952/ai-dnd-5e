@@ -2,6 +2,8 @@ import RulesPanel from '../components/RulesPanel'
 import LongCastingPanel from '../components/LongCastingPanel'
 import ExplorationApproachPanel from '../components/ExplorationApproachPanel'
 import WorldBanishmentReturnsPanel from '../components/WorldBanishmentReturnsPanel'
+import AiTurnRecoveryPanel from '../components/AiTurnRecoveryPanel'
+import { aiTurnCommands, subscribeAiTurn } from '../api/aiTurnCommands'
 import { useGameMusic } from '../audio/useGameMusic'
 /**
  * Adventure — 以处境、叙事和下一步行动为中心的冒险界面
@@ -242,9 +244,13 @@ export default function Adventure() {
   const multiplayerSyncBlocked = isMultiplayerSession && (
     !room || !wsConnected || sessionRevisionBlocked
   )
-  const gameplayBlocked = multiplayerSyncBlocked || Boolean(pendingAction)
+  const aiNeedsRecovery = Boolean(useSyncExternalStore(subscribeAiTurn,
+    () => aiTurnCommands.pending(sessionId, myUserId)))
+  const gameplayBlocked = multiplayerSyncBlocked || Boolean(pendingAction) || aiNeedsRecovery
   const actorBlockedReason = sceneActionBlockedReason(actingCharacter)
-  const actionBlockedReason = pendingAction
+  const actionBlockedReason = aiNeedsRecovery
+    ? '请先确认上次AI行动，再继续冒险。'
+    : pendingAction
     ? '请先确认上一行动的结果，再继续冒险。'
     : session?.pending_activity
     ? '队伍有未完成的耗时活动，请先继续或停止该活动。'
@@ -577,17 +583,20 @@ export default function Adventure() {
 
       {/* ═══ 主舞台区 ═══ */}
       <section className="adventure-main-stack" aria-label="冒险行动区">
+        <AiTurnRecoveryPanel key={`ai:${sessionId}:${myUserId}`}
+          sessionId={sessionId} userId={myUserId} disabled={isLoading || multiplayerSyncBlocked}
+          refresh={() => loadSession({ throwOnError: true })} />
         {actingCharacter && <WorldBanishmentReturnsPanel key={`world-return:${sessionId}:${myUserId}:${actingCharacter.id}`}
           sessionId={sessionId} characterId={actingCharacter.id} userId={myUserId}
-          revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked}
+          revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked || aiNeedsRecovery}
           onChanged={() => loadSession({ throwOnError: true })} />}
         {actingCharacter && <ExplorationApproachPanel key={`approach:${sessionId}:${myUserId}:${actingCharacter.id}`}
           sessionId={sessionId} characterId={actingCharacter.id} userId={myUserId}
-          revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked}
+          revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked || aiNeedsRecovery}
           onChanged={() => loadSession({ throwOnError: true })} />}
         {actingCharacter && <LongCastingPanel key={`${sessionId}:${myUserId}:${actingCharacter.id}`}
           sessionId={sessionId} characterId={actingCharacter.id} userId={myUserId}
-          revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked}
+          revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked || aiNeedsRecovery}
           onChanged={() => loadSession({ throwOnError: true })} />}
         {session?.pending_activity && <section aria-label="进行中的活动">
           {controlledIds.includes(session.pending_activity.character_id)

@@ -23,6 +23,7 @@ import CombatOutcomeOverlay from '../components/combat/CombatOutcomeOverlay'
 import { useCombatFeedback } from '../hooks/useCombatFeedback'
 import CombatHud from '../components/combat/CombatHud'
 import CombatOverlays from '../components/combat/CombatOverlays'
+import AiTurnRecoveryPanel from '../components/AiTurnRecoveryPanel'
 import SpellConsentPanel from '../components/combat/SpellConsentPanel'
 import LongCastingPanel from '../components/LongCastingPanel'
 import { useSpellConsentCommand } from '../hooks/useSpellConsentCommand'
@@ -306,13 +307,13 @@ export default function Combat() {
     processingRef: page.processingRef,
     setIsProcessing: page.setIsProcessing,
     navigate,
-    isSyncBlocked: () => combatSyncBlocked,
-    onBlocked: () => page.setError(combatSyncBlockedReason),
+    isSyncBlocked: () => combatSyncBlocked || runtime.aiNeedsRecovery,
+    onBlocked: () => page.setError(runtime.aiNeedsRecovery ? '请先确认上次AI行动。' : combatSyncBlockedReason),
   })
   const tacticalContext = buildCombatTacticalContext({ combat, session })
   const consentCommand = useSpellConsentCommand({ sessionId, combatId: combat?.combat_id,
     userId: myUserId, loadCombat: runtime.reloadCombat })
-  const returnNeedsRecovery = runtime.concentrationNeedsRecovery || (endNeedsRecovery && !endWaitingPlacement)
+  const returnNeedsRecovery = runtime.aiNeedsRecovery || runtime.concentrationNeedsRecovery || (endNeedsRecovery && !endWaitingPlacement)
   const tokenLabels = buildCombatTokenLabels(entities)
   const [changingController, setChangingController] = useState(false)
   const party = [session?.player, ...(session?.companions || [])].filter(Boolean)
@@ -349,8 +350,13 @@ export default function Combat() {
   }
 
   // ── 渲染 ───────────────────────────────────────────────
+  const aiRecoveryPanel = <AiTurnRecoveryPanel key={`ai:${sessionId}:${myUserId}`}
+    sessionId={sessionId} userId={myUserId} disabled={isProcessing || combatSyncBlocked}
+    refresh={() => runtime.reloadCombat({ throwOnError: true, scheduleAi: false })}
+    onRecovered={answer => { if (answer.snapshot?.combat) void runtime.reloadCombat() }} />
   if (['objective_success', 'objective_failed'].includes(combatOver)) return (
       <div className="combat-page-shell encounter-result-page">
+        {aiRecoveryPanel}
         {runtime.maneuverNeedsRecovery && <button type="button" className="btn-primary"
           disabled={isProcessing || combatSyncBlocked} onClick={() => actions.handleManeuver()}>确认战技结果</button>}
         <CombatOutcomeOverlay combatOver={combatOver} encounterResult={session?.game_state?.last_encounter_result}
@@ -361,10 +367,14 @@ export default function Combat() {
   if (!combat) {
     return (
       <div className="combat-loading-shell">
+        {aiRecoveryPanel}
         {error
           ? <p className="combat-loading-error" role="status">{error}</p>
-          : <p className="combat-loading-text animate-pulse" role="status">{combatOver && returnNeedsRecovery
-            ? '战斗已结束，请确认上次操作结果后继续冒险。' : '加载战斗...'}</p>}
+          : <p className="combat-loading-text" role="status">{combatOver
+            ? returnNeedsRecovery ? '战斗已结束，请确认上次操作结果后继续冒险。' : '战斗已结束，进度已经保存。'
+            : '加载战斗...'}</p>}
+        {combatOver && <button type="button" className="btn-gold combat-recovery-return" disabled={Boolean(returnNeedsRecovery)}
+          onClick={() => navigate(`/adventure/${sessionId}`)}>返回冒险</button>}
         {error && <>
           <p className="combat-loading-hint">恢复连接后会读取服务器保存的进度。</p>
           <button type="button" className="btn-primary" disabled={reconnecting}
@@ -390,6 +400,7 @@ export default function Combat() {
 
   return (
     <div className="combat-page-shell">
+      {aiRecoveryPanel}
       <DiceRollerOverlay />
       {combat.reaction_pending && !reactionPrompt && !reactionRecoveryPrompt && <aside className="reaction-watch" role="status">
         正在等待角色完成反应选择，完成后继续当前回合。

@@ -1,0 +1,6 @@
+.ai-turn-recovery { display: grid; gap: .6rem; margin: .75rem 0; padding: 1rem; min-width: 0; max-width: 100%; overflow-wrap: anywhere; border: 1px solid var(--gold, #d8bd7a); }
+.ai-turn-recovery strong { color: var(--gold, #d8bd7a); }
+.ai-turn-recovery p { margin: 0; line-height: 1.55; }
+.ai-turn-recovery button { min-height: 44px; white-space: normal; }
+@media (max-width: 480px) { .ai-turn-recovery { padding: .75rem; } }
+.combat-recovery-return { min-height: 44px; padding: .6rem 1.2rem; }

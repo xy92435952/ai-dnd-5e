@@ -1,5 +1,6 @@
 import { hasUnconfirmedReturnCommand } from './useCombatReturnCommand'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { aiTurnCommands, subscribeAiTurn } from '../api/aiTurnCommands'
 import { useWebSocket } from './useWebSocket'
 import { useCombatSkillBar } from './useCombatSkillBar'
 import { useCombatSpells } from './useCombatSpells'
@@ -100,10 +101,13 @@ export function useCombatRuntime({
   const controlledPlayerId = Array.isArray(controlledCharacterIds)
     ? playerId : (room && myCharacterId ? myCharacterId : playerId)
   const canDriveAiTurns = canDriveAiCombatTurns({ room, myUserId })
+  const aiNeedsRecovery = Boolean(useSyncExternalStore(subscribeAiTurn,
+    () => aiTurnCommands.pending(sessionId, myUserId)))
   const aiAuthorityRef = useRef(canDriveAiTurns)
   aiAuthorityRef.current = canDriveAiTurns
   const canDriveAiTurnsNow = useCallback(() => aiAuthorityRef.current
-    && !hasUnconfirmedReturnCommand(sessionId), [sessionId])
+    && !hasUnconfirmedReturnCommand(sessionId)
+    && !aiTurnCommands.pending(sessionId, myUserId), [sessionId, myUserId])
   const handleCombatEnded = useCallback((outcome = 'ended') => {
     if (aiTimer.current) {
       clearTimeout(aiTimer.current)
@@ -124,7 +128,8 @@ export function useCombatRuntime({
     setError('')
     // A snapshot can confirm the battlefield is gone before the original
     // command receipt arrives. Keep its recovery control mounted across reload.
-    if (!hasUnconfirmedReturnCommand(sessionId) && !['objective_success', 'objective_failed'].includes(outcome)) {
+    if (!hasUnconfirmedReturnCommand(sessionId) && !aiTurnCommands.pending(sessionId, myUserId)
+        && !['objective_success', 'objective_failed'].includes(outcome)) {
       navigate?.(`/adventure/${sessionId}`)
     }
   }, [
@@ -133,6 +138,7 @@ export function useCombatRuntime({
     navigate,
     processingRef,
     sessionId,
+    myUserId,
     setCombat,
     setCombatOver,
     setError,
@@ -186,6 +192,7 @@ export function useCombatRuntime({
 
   const flow = useCombatFlowHandlers({
     sessionId,
+    userId: myUserId,
     showDice,
     page,
     targeting,
@@ -337,6 +344,10 @@ export function useCombatRuntime({
       setError(combatSyncBlockedReason)
       return undefined
     }
+    if (aiTurnCommands.pending(sessionId, myUserId)) {
+      setError('请先确认上次AI行动，再继续当前战场。')
+      return undefined
+    }
     if (checkNeedsRecovery && fn === handleRecoverCheck) return fn?.(...args)
     if (flow.concentrationNeedsRecovery && fn === flow.handleEndConcentration) return fn?.(...args)
     if (hasUnconfirmedReturnCommand(sessionId)) {
@@ -385,6 +396,7 @@ export function useCombatRuntime({
 
   return {
     session,
+    aiNeedsRecovery,
     setSession,
     reloadCombat: loadCombat,
     playerClass,

@@ -27,6 +27,7 @@ const {
   endTurnMock,
   inspectEnemyMock,
   endCombatMock,
+  aiTurnMock,
   recoverThrownWeaponsMock,
   useItemMock,
   rollDice3DMock,
@@ -118,6 +119,7 @@ const {
   endTurnMock: vi.fn(),
   inspectEnemyMock: vi.fn(),
   endCombatMock: vi.fn(),
+  aiTurnMock: vi.fn(),
   recoverThrownWeaponsMock: vi.fn(),
   useItemMock: vi.fn(),
   rollDice3DMock: vi.fn(),
@@ -136,6 +138,7 @@ vi.mock('../../api/client', () => ({
     getSkillBar: getSkillBarMock,
     predict: vi.fn().mockResolvedValue(null),
     endCombat: endCombatMock,
+    aiTurn: aiTurnMock,
     recoverThrownWeapons: recoverThrownWeaponsMock,
     endTurn: endTurnMock,
     inspectEnemy: inspectEnemyMock,
@@ -187,6 +190,7 @@ import Combat from '../Combat'
 describe('Combat render smoke', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    aiTurnMock.mockReset()
     useReactionMock.mockReset()
     maneuverMock.mockReset()
     rollDice3DMock.mockReset()
@@ -263,6 +267,52 @@ describe('Combat render smoke', () => {
     localStorage.removeItem('user')
     sessionStorage.clear()
     cleanup()
+  })
+
+  it('keeps the original AI recovery visible after combat ended and returns only after confirmation', async () => {
+    localStorage.setItem('user', JSON.stringify({ user_id: 'host-user' }))
+    const key = 'ai-turn-command:host-user:sess-1'
+    sessionStorage.setItem(key, JSON.stringify({ combat_id: 'battle-1', expected_turn_token: '2:1:enemy-1' }))
+    getCombatMock.mockRejectedValue(Object.assign(new Error('当前没有进行中的战斗'), { status: 404 }))
+    getSessionMock.mockResolvedValue({ ...sessionFixture, combat_active: false })
+    aiTurnMock.mockResolvedValue({ combat_over: true, outcome: 'victory', narration: '守卫击倒最后的敌人。' })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+      <Route path="/adventure/:sessionId" element={<p>已经返回冒险</p>} />
+    </Routes></MemoryRouter>)
+    const confirm = await screen.findByRole('button', { name: '确认上次AI行动' })
+    expect(await screen.findByRole('button', { name: '返回冒险' })).toBeDisabled()
+    expect(aiTurnMock).not.toHaveBeenCalled()
+    fireEvent.click(confirm)
+    await screen.findByText(/守卫击倒最后的敌人/)
+    expect(aiTurnMock).toHaveBeenCalledExactlyOnceWith('sess-1', '2:1:enemy-1', 'battle-1')
+    expect(sessionStorage.getItem(key)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '返回冒险' }))
+    expect(await screen.findByText('已经返回冒险')).toBeInTheDocument()
+  })
+
+  it('acknowledges an advanced AI turn before scheduling the next AI with its fresh token', async () => {
+    localStorage.setItem('user', JSON.stringify({ user_id: 'host-user' }))
+    const key = 'ai-turn-command:host-user:sess-1'
+    sessionStorage.setItem(key, JSON.stringify({ combat_id: 'battle-1', expected_turn_token: '1:1:enemy-1' }))
+    getCombatMock.mockResolvedValue({ ...combatFixture, current_turn_index: 1 })
+    aiTurnMock.mockRejectedValueOnce(Object.assign(new Error('AI turn token is stale'), { status: 409 }))
+      .mockImplementationOnce(async () => {
+        getCombatMock.mockResolvedValue({ ...combatFixture, round_number: 3 })
+        return { combat_over: false, round_number: 3, next_turn_index: 0, actor_id: 'enemy-1',
+          actor_name: '训练假人', narration: '敌人完成下一回合。' }
+      })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    const confirm = await screen.findByRole('button', { name: '确认上次AI行动' })
+    expect(aiTurnMock).not.toHaveBeenCalled()
+    fireEvent.click(confirm)
+    await screen.findByText(/已读取最新进度/)
+    await waitFor(() => expect(aiTurnMock).toHaveBeenCalledTimes(2), { timeout: 4000 })
+    expect(aiTurnMock).toHaveBeenNthCalledWith(1, 'sess-1', '1:1:enemy-1', 'battle-1')
+    expect(aiTurnMock).toHaveBeenNthCalledWith(2, 'sess-1', '2:1:enemy-1', 'battle-1')
+    await waitFor(() => expect(sessionStorage.getItem(key)).toBeNull())
   })
 
   it('restores a paid next-ray choice after Counterspell and submits stop through the page', async () => {
