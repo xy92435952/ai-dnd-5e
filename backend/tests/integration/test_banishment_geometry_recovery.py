@@ -46,7 +46,7 @@ async def test_new_scene_layout_cannot_erase_original_return_hazard(
     assert world_tick(session) == before_tick
 
 
-@pytest.mark.parametrize('invalid', ['bounds', 'height', 'hidden_missing', 'missing_occupant',
+@pytest.mark.parametrize('invalid', ['bounds', 'hidden_missing', 'missing_occupant',
     'original_bounds_missing', 'origin_height'])
 async def test_partial_or_different_frame_preserves_waiting_return(
         client, db_session, fighter_battle, invalid):
@@ -61,7 +61,6 @@ async def test_partial_or_different_frame_preserves_waiting_return(
         session.game_state = {**session.game_state, LEDGER: ledger}
     def change(scene):
         if invalid == 'bounds': scene['width'] = 10
-        if invalid == 'height': scene['positions'][hero.id]['z'] = 10
         if invalid == 'missing_occupant': scene['positions'].pop(hero.id)
     await physical(db_session, session, key, change=change, hidden=invalid == 'hidden_missing')
     original = deepcopy(records(session)['casts'][key]['cast']['targets'][target]['origin'])

@@ -3,7 +3,7 @@ from copy import deepcopy
 
 from fastapi import HTTPException
 
-from services.banishment_return_geometry_service import planar_origin, merge_return_terrain
+from services.banishment_return_geometry_service import occupancy_position, occupancy_copy, merge_return_terrain
 
 UNKNOWN = '原返场现场仍有无法核实的占位，请先取得可靠的场景位置再进入新遭遇；原记录已保留。'
 
@@ -71,10 +71,10 @@ def aliases(session, ledger, roster):
 def canonical_positions(positions, identities):
     result = {}
     for identity, point in positions.items():
-        if not planar_origin(point):
+        if not occupancy_position(point):
             raise HTTPException(409, UNKNOWN)
         identity = identities.get(identity, identity)
-        point = {'x': point['x'], 'y': point['y']}
+        point = occupancy_copy(point)
         if identity in result and result[identity] != point:
             raise HTTPException(409, UNKNOWN)
         result[identity] = point

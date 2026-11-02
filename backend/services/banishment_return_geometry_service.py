@@ -1,6 +1,7 @@
 """Validate a return frame and preserve its obstacles across scene recovery."""
 from copy import deepcopy
 from hashlib import sha256
+from math import isfinite
 
 from services.combat_tactical_service import terrain_kind
 
@@ -32,14 +33,30 @@ def planar_origin(point):
         and type(point.get('z', 0)) in (int, float) and point.get('z', 0) == 0)
 
 
+def occupancy_position(point):
+    """Trusted occupants reserve XY while retaining their actual height.
+
+    This finite house rule does not authorize elevated return origins or
+    convert coordinates from another frame into the original battlefield.
+    """
+    return (isinstance(point, dict) and type(point.get('x')) is int and type(point.get('y')) is int
+        and type(point.get('z', 0)) in (int, float) and 0 <= point.get('z', 0) <= 10000
+        and isfinite(point.get('z', 0)))
+
+
+def occupancy_copy(point):
+    result = {'x': point['x'], 'y': point['y']}
+    if point.get('z', 0) != 0:
+        result['z'] = point['z']
+    return result
+
+
 def planar_frame(geometry, row):
     width, height = geometry.get('width'), geometry.get('height')
     if type(width) is not int or type(height) is not int or not (1 <= width <= 40 and 1 <= height <= 40):
         return False
     def point_valid(point):
-        return (isinstance(point, dict) and type(point.get('x')) is int and type(point.get('y')) is int
-            and 0 <= point['x'] < width and 0 <= point['y'] < height
-            and type(point.get('z', 0)) in (int, float) and point.get('z', 0) == 0)
+        return occupancy_position(point) and 0 <= point['x'] < width and 0 <= point['y'] < height
     return (all(point_valid(point) for point in geometry.get('positions', {}).values())
         and all(planar_origin(target.get('origin')) for target in row['cast']['targets'].values()
             if target['status'] in {'active', 'return_pending'}))

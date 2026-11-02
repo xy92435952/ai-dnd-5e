@@ -162,14 +162,13 @@ async def test_public_placement_cannot_overwrite_a_trusted_private_occupant(
     assert session.game_state == before
 
 
-@pytest.mark.parametrize('kind', ['missing', 'height', 'other_frame', 'untrusted_cache'])
+@pytest.mark.parametrize('kind', ['missing', 'other_frame', 'untrusted_cache'])
 async def test_private_position_without_current_trust_keeps_original_waiting_record(
         client, db_session, fighter_battle, kind):
     session, _, _, _ = fighter_battle
     key, _, identity = await prepare(db_session, fighter_battle)
     state = read_gameplay_state(session)
     if kind == 'missing': state.world.physical_scene.positions.pop('secret')
-    if kind == 'height': state.world.physical_scene.positions['secret'].z = 10
     if kind == 'other_frame': state.world.physical_scene.width = 10
     if kind == 'untrusted_cache':
         state.world.physical_scene = None

@@ -43,6 +43,8 @@ async def review_site(db, session, request, *, user_id):
             raise HTTPException(422, '站位必须在原场地可用格内，生物之间不能重叠。')
         occupied.add(xy)
         positions[identities[item.id]] = point.model_dump()
+        if height := internal['heights'].get(identities[item.id]):
+            positions[identities[item.id]]['z'] = height
     from services.banishment_private_ruling_service import assign_private_positions
     assigned = assign_private_positions(session, internal, positions, blocked)
     positions.update(assigned)

@@ -98,7 +98,7 @@ async def test_valid_authored_height_reaches_current_review_boundary_after_paid_
     before = deepcopy(session.game_state)
     snapshot = await view(client, fighter_battle, return_id(key, 'target'))
     assert snapshot.status_code == 409, snapshot.text
-    assert ('无法完整核实' in snapshot.json()['detail']) is bool(height)
+    assert ('无法完整核实' in snapshot.json()['detail']) is False
     if private:
         assert 'High Sentinel' not in snapshot.text and 'sentinel' not in snapshot.text
     await db_session.refresh(session); await db_session.refresh(hero)
@@ -109,15 +109,13 @@ async def test_valid_authored_height_reaches_current_review_boundary_after_paid_
     base = f'/game/sessions/{session.id}/banishment-returns'
     entries = (await client.get(base+'/'+hero.id, headers=headers)).json()
     entry = next(item for item in entries['entries'] if item['id'] == return_id(key, 'target'))
-    assert entry['can_review_site'] is bool(height)
+    assert entry['can_review_site'] is False
     ended = await client.post(base, headers=headers, json={'character_id': hero.id,
         'return_id': entries['concentrations'][0]['id'], 'operation': 'end_concentration', 'request_id': str(uuid4())})
     assert ended.status_code == 200, ended.text
     await db_session.refresh(session); await db_session.refresh(hero)
     target = records(session)['casts'][key]['cast']['targets']['target']
-    assert target['status'] == ('return_pending' if height else 'returned')
+    assert target['status'] == 'returned'
     assert target['origin'] == original['cast']['targets']['target']['origin']
     assert hero.spell_slots['4th'] == 1 and hero.concentration is None and world_tick(session) == 1
-    if height:
-        still_waiting = await view(client, fighter_battle, return_id(key, 'target'))
-        assert still_waiting.status_code == 409
+    assert read_gameplay_state(session).world.physical_scene.positions['sentinel'].z == height

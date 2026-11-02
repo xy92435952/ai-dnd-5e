@@ -112,12 +112,11 @@ async def test_ruling_and_receipt_commit_together_and_recovery_does_not_regenera
     assert session.game_state == saved
 
 
-@pytest.mark.parametrize('kind', ['height', 'other_frame', 'authored'])
+@pytest.mark.parametrize('kind', ['other_frame', 'authored'])
 async def test_opt_in_cannot_replace_an_existing_position(client, db_session, fighter_battle, sample_module, kind):
     session, _, _, _ = fighter_battle
     key, _, identity = await prepare(db_session, fighter_battle)
     state = read_gameplay_state(session)
-    if kind == 'height': state.world.physical_scene.positions['secret'].z = 10
     if kind == 'other_frame': state.world.physical_scene.width = 10
     if kind == 'authored':
         state.world.physical_scene.positions.pop('secret')

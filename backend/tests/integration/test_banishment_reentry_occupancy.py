@@ -66,14 +66,13 @@ async def test_trusted_private_bystander_survives_reentry_without_public_positio
     assert 'Secret Sentinel' not in result.text and '"secret"' not in result.text
 
 
-@pytest.mark.parametrize('invalid', ['missing', 'height', 'different_frame', 'stale_cache'])
+@pytest.mark.parametrize('invalid', ['missing', 'different_frame', 'stale_cache'])
 async def test_unknown_private_bystander_cannot_be_erased_by_starting_an_encounter(
         client, db_session, fighter_battle, monkeypatch, combat_server_dice, invalid):
     session, _, _, _ = fighter_battle
     key, _, _ = await prepare(db_session, fighter_battle)
     state = read_gameplay_state(session)
     if invalid == 'missing': state.world.physical_scene.positions.pop('secret')
-    if invalid == 'height': state.world.physical_scene.positions['secret'].z = 10
     if invalid == 'different_frame': state.world.physical_scene.width = 10
     if invalid == 'stale_cache':
         state.world.physical_scene = None
@@ -103,7 +102,7 @@ async def test_actual_unique_world_npc_participation_recovers_its_missing_or_non
     write_gameplay_state(session, state)
     sample_module.parsed_content = {'monsters': [{'id': 'secret', 'name': 'Revealed sentinel', 'hp': 100}]}
     await db_session.commit()
-    assert (await view(client, fighter_battle, identity)).status_code == (409 if old_height else 200)
+    assert (await view(client, fighter_battle, identity)).status_code == 200
     response, _, _ = await start(client, fighter_battle, monkeypatch, combat_server_dice, ['Revealed sentinel'])
     assert response.status_code == 200, response.text
     url = f'/game/combat/{session.id}'

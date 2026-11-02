@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from services.banishment_continuation_service import records, _world_actors, _geometry, scope, same_scope
 from services.banishment_world_service import present_in_scene, AWAY
 from services.combat_core_spell_service import field
-from services.banishment_return_geometry_service import blocked_cell, merge_return_terrain, planar_origin
+from services.banishment_return_geometry_service import blocked_cell, merge_return_terrain, planar_origin, occupancy_position, occupancy_copy
 from services.gameplay_domain import read_gameplay_state
 
 UNKNOWN = '当前场景仍有无法完整核实的占位信息，请等待可靠的场景位置更新；原返场记录会保留。'
@@ -99,9 +99,9 @@ async def site_snapshot(db, session, identity, *, user_id):
                 if evidence:
                     stale_private[identity] = evidence
                 return
-        if not planar_origin(point) or not (0 <= point['x'] < width and 0 <= point['y'] < height):
+        if not occupancy_position(point) or not (0 <= point['x'] < width and 0 <= point['y'] < height):
             raise HTTPException(409, UNKNOWN)
-        private[identity] = {'x': point['x'], 'y': point['y']}
+        private[identity] = occupancy_copy(point)
 
     names, absent = {}, set()
     for actor_id, actor in actors.items():
@@ -129,7 +129,7 @@ async def site_snapshot(db, session, identity, *, user_id):
             retain_private(entity_id)
             continue
         names.setdefault(entity_id, entity.name)
-    old, fixed = {}, {}
+    old, fixed, heights = {}, {}, {}
     for identity_key, point in geometry.get('positions', {}).items():
         canonical = aliases.get(identity_key, identity_key)
         if canonical in absent:
@@ -140,10 +140,13 @@ async def site_snapshot(db, session, identity, *, user_id):
         if entity and entity.kind == 'object' and (entity.visibility.scope != 'party' or entity.state.get('hidden') is True):
             retain_private(canonical)
             continue
-        if not isinstance(point, dict) or any(type(point.get(axis)) is not int for axis in ('x', 'y')) or point.get('z', 0) != 0:
+        if not occupancy_position(point) or point.get('z', 0) and trusted.get(canonical) != point:
             raise HTTPException(409, UNKNOWN)
-        point = {'x': point['x'], 'y': point['y']}
+        point = occupancy_copy(point)
         if canonical in names:
+            if point.get('z', 0):
+                heights[canonical] = point['z']
+            point = {'x': point['x'], 'y': point['y']}
             if not (0 <= point['x'] < width and 0 <= point['y'] < height):
                 point = None  # No in-board hint; host must explicitly attest again.
             if canonical in old and old[canonical] != point:
@@ -157,8 +160,9 @@ async def site_snapshot(db, session, identity, *, user_id):
     if len(names) > 300:
         raise HTTPException(409, '当前场景超出有限复核范围，请使用可靠的场景位置更新。')
     occupants = [{'id': opaque(actor_id), 'name': name, 'previous_position': old.get(actor_id)} for actor_id, name in sorted(names.items())]
+    fixed_cells = {(point['x'], point['y']) for point in fixed.values()}
     blocked = [{'x': x, 'y': y} for y in range(height) for x in range(width)
-        if blocked_cell(geometry.get('grid_data', {}).get(f'{x}_{y}')) or {'x': x, 'y': y} in fixed.values()]
+        if blocked_cell(geometry.get('grid_data', {}).get(f'{x}_{y}')) or (x, y) in fixed_cells]
     origin = target.get('origin')
     if not planar_origin(origin):
         raise HTTPException(409, '原返场起点缺失、格式无效或含有未知高度，不能猜测或改写。')
@@ -169,4 +173,4 @@ async def site_snapshot(db, session, identity, *, user_id):
         'occupants': occupants, 'session_revision': int(session.session_revision or 0)}
     return public, {'key': key, 'row': row, 'geometry': geometry, 'physical': physical,
         'names': names, 'fixed': fixed, 'private': private, 'unplaced_private': unplaced_private,
-        'stale_private': stale_private, 'aliases': aliases}
+        'stale_private': stale_private, 'aliases': aliases, 'heights': heights}
