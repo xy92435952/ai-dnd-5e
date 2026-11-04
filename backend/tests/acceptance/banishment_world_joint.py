@@ -1,6 +1,6 @@
 """E-CLOSE-1 real TCP/WS acceptance; never imported by the application.
 
-Use a fresh BANISHMENT_C_RUN label for each attempt. `seed review|review-human|active|active-private-ready`,
+Use a fresh BANISHMENT_C_RUN label for each attempt. `seed review|review-human|active|active-private-ready|active-legacy-ready`,
 `serve`, then `drive` use the isolated C sandbox's offline providers and DB.
 Every player mutation goes through HTTP; only seed, dice and DM intent are fixtures.
 """
@@ -33,7 +33,7 @@ def plan(name, value):
 
 
 async def seed(scenario):
-    assert scenario in {'review', 'review-human', 'active', 'active-private-ready'}
+    assert scenario in {'review', 'review-human', 'active', 'active-private-ready', 'active-legacy-ready'}
     await seed_base()
     (OUT / 'joint-runner.py').write_bytes(Path(__file__).read_bytes())
     from database import AsyncSessionLocal, engine
@@ -63,7 +63,7 @@ async def seed(scenario):
                 {'id': 'training-ground', 'name': 'Training ground'},
                 {'id': 'tower', 'name': 'Tower'}], 'edges': []}}
         state = read_gameplay_state(session)
-        if scenario == 'active-private-ready':
+        if scenario in {'active-private-ready', 'active-legacy-ready'}:
             npc = state.world.entities['multiplayer/visitor']
             npc.visibility.scope = 'dm'
             npc.state = {**npc.state, 'hidden': True}
@@ -454,7 +454,7 @@ async def drive():
                 assert entry['status'] == 'active' and entry['can_review_site'] and not entry['can_resolve']
                 site_url = session_url + '/banishment-return-site/' + entry['id']
                 current = await api('GET', site_url)
-                private_ready = case['scenario'] == 'active-private-ready'
+                private_ready = case['scenario'] in {'active-private-ready', 'active-legacy-ready'}
                 if private_ready:
                     assert all(item['name'] != '异界访客' for item in current['occupants'])
                     assert 'private_site_ruling' not in json.dumps(current)
@@ -468,6 +468,9 @@ async def drive():
                 if private_ready:
                     await api('POST', session_url + '/banishment-return-site', body=review, status=422)
                     review['allow_private_ruling'] = True
+                    if case['scenario'] == 'active-legacy-ready':
+                        await api('POST', session_url + '/banishment-return-site', body=review, status=422)
+                        review['allow_legacy_repair'] = True
                 plan('fault-plan.json', {'path': session_url + '/banishment-return-site', 'phase': 'after_handler'})
                 starts = {key: len(peer.events) for key, peer in peers.items()}
                 await api('POST', session_url + '/banishment-return-site', body=review, status=503)
@@ -481,8 +484,10 @@ async def drive():
                 assert reviewed['characters'] == before_site['characters'] and reviewed['tick'] == before_site['tick']
                 if private_ready:
                     history = reviewed['return_journal']['private_site_ruling_history']['multiplayer/visitor']
-                    assert len(history) == 1 and history[0]['rule'] == 'private-site-renewal-v2'
-                    assert history[0]['previous_position_evidence']['position'] == {'x': 11, 'y': 5}
+                    assert len(history) == 1 and history[0]['rule'] == (
+                        'private-site-once-v1' if case['scenario'] == 'active-legacy-ready' else 'private-site-renewal-v2')
+                    if case['scenario'] != 'active-legacy-ready':
+                        assert history[0]['previous_position_evidence']['position'] == {'x': 11, 'y': 5}
                 for peer in peers.values(): await peer.drop()
                 for peer in peers.values(): await peer.connect()
                 assert (await api('POST', session_url + '/banishment-return-site', body=review))['status'] == 'reviewed'
@@ -501,9 +506,15 @@ async def drive():
                 else:
                     await expire_reentry(handed)
             final = await checkpoint('final-mechanics')
+            if case['scenario'] == 'active-legacy-ready':
+                history, = final['return_journal']['legacy_site_repairs'].values()
+                assert history['unknown_positions'] == {'visitor': {'x': 11, 'y': 5}}
+                row, = final['casts']['casts'].values()
+                assert 'visitor' not in row['arena']['positions']
+                assert 'multiplayer/visitor' in row['arena']['positions']
             for role in peers:
                 public = await api('GET', session_url, role=role)
-                for private in ('world_origin_record_id', 'site_reviews', 'before_geometry', 'private_site_ruling_history'):
+                for private in ('world_origin_record_id', 'site_reviews', 'before_geometry', 'private_site_ruling_history', 'legacy_site_repairs'):
                     assert private not in json.dumps(public)
                 start = len(peers[role].events)
                 await peers[role].ws.send(json.dumps({'type': 'ping'}))
@@ -526,6 +537,19 @@ if __name__ == '__main__':
     if sys.argv[1] == 'seed': asyncio.run(seed(sys.argv[2]))
     elif sys.argv[1] == 'serve':
         import uvicorn
+        case = json.loads((OUT / 'joint-case.json').read_text(encoding='utf-8'))
+        if case['scenario'] == 'active-legacy-ready':
+            # Reproduce historical writes only; all recovery/return commands
+            # use current production services and the same persistent DB.
+            from services import banishment_reentry_geometry_service as geometry
+            from services import banishment_reentry_occupancy_service as occupancy
+            from tests.fixtures.banishment_legacy_site import handoff_arena as legacy_handoff
+            current_handoff = geometry.handoff_arena
+            def first_handoff(*args, **kwargs):
+                geometry.handoff_arena = current_handoff
+                return legacy_handoff(*args, **kwargs)
+            geometry.handoff_arena = first_handoff
+            occupancy.retain_legacy_site_identities = lambda session: None
         uvicorn.run(application(), host='127.0.0.1', port=PORT, lifespan='off')
     elif sys.argv[1] == 'drive': asyncio.run(drive())
-    else: raise SystemExit('seed review|review-human|active|active-private-ready, serve, or drive')
+    else: raise SystemExit('seed review|review-human|active|active-private-ready|active-legacy-ready, serve, or drive')
