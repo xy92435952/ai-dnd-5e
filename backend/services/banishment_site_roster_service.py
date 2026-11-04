@@ -42,7 +42,7 @@ def reviewable(session, row, target, user_id, *, geometry=None):
         and (waiting or active_unknown))
 
 
-async def site_snapshot(db, session, identity, *, user_id):
+async def site_snapshot(db, session, identity, *, user_id, frame_translation=None):
     from services.world_banishment_return_service import locate, _visible_npc
     from services.adjudication_service import assert_no_pending_adjudication
     if not host_allowed(session, user_id):
@@ -56,6 +56,14 @@ async def site_snapshot(db, session, identity, *, user_id):
     current, physical = review_geometry(session, row, ledger, actors)
     if not reviewable(session, row, target, user_id, geometry=current):
         raise HTTPException(409, '请在原地点处理仍待复核的返场；当前记录已改变。')
+    from services.banishment_frame_translation_service import source_frame, translate
+    frame_view = source_frame(physical, row['arena'])
+    raw_current = deepcopy(current)
+    translation_evidence = None
+    if frame_translation is not None:
+        current, translation_evidence = translate(session, key, row, physical, frame_translation)
+    translated_outside = set(translation_evidence['outside']) if translation_evidence else set()
+    deferred_private = set()
     # The original frame and obstacles/hazards cannot be erased by attestation.
     geometry = deepcopy(row['arena'])
     if physical and all(type(current.get(name)) is int and current[name] == geometry.get(name)
@@ -81,6 +89,16 @@ async def site_snapshot(db, session, identity, *, user_id):
     known_identities = {*world.entities, *actors, *ledger['actors'], *aliases, *aliases.values()}
     for source in ledger['casts'].values():
         known_identities.update(source['cast']['targets'])
+    if frame_view:
+        # Validate the complete source before filtering translated outside points.
+        # Unknown or conflicting aliases cannot disappear merely by moving off-board.
+        source_points = {}
+        for raw, point in physical.positions.items():
+            canonical = aliases.get(raw, raw)
+            value = point.model_dump()
+            if canonical not in known_identities or canonical in source_points and source_points[canonical] != value:
+                raise HTTPException(409, UNKNOWN)
+            source_points[canonical] = value
     legacy_unknown = repairable_positions(session, key, row, known_identities)
     trusted = {}
     source_positions = (current['positions'] if physical and all(current.get(name) == geometry.get(name)
@@ -94,7 +112,13 @@ async def site_snapshot(db, session, identity, *, user_id):
     from services.banishment_private_ruling_service import known_position_ids, stale_position_evidence
     known = await known_position_ids(db, session, ledger, aliases)
     private, unplaced_private, stale_private = {}, set(), {}
+    translated_outside = {aliases.get(identity, identity) for identity in translated_outside}
     def retain_private(identity):
+        if identity in translated_outside:
+            return
+        if frame_view and frame_translation is None and any(aliases.get(k, k) == identity for k in physical.positions):
+            deferred_private.add(identity)
+            return
         point = trusted.get(identity)
         entity = world.entities.get(identity)
         if point is None and entity and entity.kind == 'npc':
@@ -107,6 +131,15 @@ async def site_snapshot(db, session, identity, *, user_id):
         if not occupancy_position(point) or not (0 <= point['x'] < width and 0 <= point['y'] < height):
             raise HTTPException(409, UNKNOWN)
         private[identity] = occupancy_copy(point)
+
+    if frame_view and frame_translation is None:
+        for raw in physical.positions:
+            canonical = aliases.get(raw, raw)
+            entity = world.entities.get(canonical)
+            if entity and entity.kind == 'object':
+                deferred_private.add(canonical)
+            elif not entity and canonical not in known_identities:
+                raise HTTPException(409, UNKNOWN)
 
     names, absent = {}, set()
     for actor_id, actor in actors.items():
@@ -141,7 +174,7 @@ async def site_snapshot(db, session, identity, *, user_id):
             continue  # Candidate only: GET never archives or removes it.
         if canonical in absent:
             continue
-        if canonical in private or canonical in unplaced_private:
+        if canonical in private or canonical in unplaced_private or canonical in translated_outside or canonical in deferred_private:
             continue  # Retained or explicitly pending private positions are never public hints.
         entity = world.entities.get(canonical)
         if entity and entity.kind == 'object' and (entity.visibility.scope != 'party' or entity.state.get('hidden') is True):
@@ -173,12 +206,13 @@ async def site_snapshot(db, session, identity, *, user_id):
     origin = target.get('origin')
     if not planar_origin(origin):
         raise HTTPException(409, '原返场起点缺失、格式无效或含有未知高度，不能猜测或改写。')
-    token = sha256(json.dumps([key, target, row, geometry, current, occupants, fixed, private, sorted(unplaced_private), stale_private,
+    token = sha256(json.dumps([key, target, row, raw_current, state.world.model_dump(), sorted(names.items()),
         int(session.session_revision or 0), scope(session), user_id], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     public = {'return_id': identity, 'token': token, 'width': width, 'height': height,
         'origin': {'x': origin['x'], 'y': origin['y']}, 'blocked': blocked,
-        'occupants': occupants, 'session_revision': int(session.session_revision or 0)}
+        'occupants': occupants, 'session_revision': int(session.session_revision or 0), 'source_frame': frame_view}
     return public, {'key': key, 'row': row, 'geometry': geometry, 'physical': physical,
         'names': names, 'fixed': fixed, 'private': private, 'unplaced_private': unplaced_private,
         'stale_private': stale_private, 'aliases': aliases, 'heights': heights,
-        'legacy_unknown': legacy_unknown, 'known_identities': known_identities}
+        'legacy_unknown': legacy_unknown, 'known_identities': known_identities,
+        'deferred_private': deferred_private, 'translated_outside': translated_outside, 'translation_evidence': translation_evidence}

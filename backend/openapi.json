@@ -4432,6 +4432,35 @@
         "title": "FocusGroupRequest",
         "type": "object"
       },
+      "FrameTranslation": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed": {
+            "const": true,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "x": {
+            "maximum": 39.0,
+            "minimum": -39.0,
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "maximum": 39.0,
+            "minimum": -39.0,
+            "title": "Y",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "confirmed"
+        ],
+        "title": "FrameTranslation",
+        "type": "object"
+      },
       "GameLogEntry": {
         "additionalProperties": true,
         "description": "对应 api.deps.serialize_log(GameLog) 的返回。",
@@ -9577,6 +9606,16 @@
             "title": "Allow Private Ruling",
             "type": "boolean"
           },
+          "frame_translation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FrameTranslation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "occupants": {
             "items": {
               "$ref": "#/components/schemas/SitePlacement"
@@ -9675,6 +9714,16 @@
           "session_revision": {
             "title": "Session Revision",
             "type": "integer"
+          },
+          "source_frame": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceFrame"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "token": {
             "title": "Token",
@@ -10048,6 +10097,24 @@
           "pending_smite_id"
         ],
         "title": "SmiteRequest",
+        "type": "object"
+      },
+      "SourceFrame": {
+        "properties": {
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "title": "SourceFrame",
         "type": "object"
       },
       "SpellCatalogEntry": {

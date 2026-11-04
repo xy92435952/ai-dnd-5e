@@ -126,7 +126,9 @@ async def test_opt_in_cannot_replace_an_existing_position(client, db_session, fi
     await db_session.commit()
     before = deepcopy(session.game_state)
     snapshot = await view(client, fighter_battle, identity)
-    assert snapshot.status_code == 409, snapshot.text
+    assert snapshot.status_code == (200 if kind == 'other_frame' else 409), snapshot.text
+    if kind == 'other_frame':
+        assert (await review(client, fighter_battle, body(snapshot.json(), allow_private_ruling=True))).status_code == 422
     payload = {'return_id': identity, 'token': '0'*64, 'request_id': str(uuid4()), 'occupants': [], 'allow_private_ruling': True}
     assert (await review(client, fighter_battle, payload)).status_code == 409
     await db_session.refresh(session)

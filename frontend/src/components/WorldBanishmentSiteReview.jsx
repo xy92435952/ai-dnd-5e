@@ -7,6 +7,7 @@ export default function WorldBanishmentSiteReview({ sessionId, userId, returnId,
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('')
   const [allowPrivateRuling, setAllowPrivateRuling] = useState(false)
   const [allowLegacyRepair, setAllowLegacyRepair] = useState(false)
+  const [alignFrame, setAlignFrame] = useState(false), [offset, setOffset] = useState({ x: 0, y: 0 })
   const alive = useRef(true), inFlight = useRef(false)
   const [recoveryOnly] = useState(Boolean(pending))
   useEffect(() => {
@@ -29,7 +30,8 @@ export default function WorldBanishmentSiteReview({ sessionId, userId, returnId,
     try {
       const result = recover ? await gameApi.recoverWorldReturnSite(sessionId, userId, onChanged)
         : await gameApi.reviewWorldReturnSite(sessionId, userId, view,
-          view.occupants.map(item => ({ id: item.id, ...placements[item.id] })), onChanged, allowPrivateRuling, allowLegacyRepair)
+          view.occupants.map(item => ({ id: item.id, ...placements[item.id] })), onChanged, allowPrivateRuling, allowLegacyRepair,
+          alignFrame ? { ...offset, confirmed: true } : null)
       if (alive.current) { setMessage(result?.message || '原复核结果已确认。'); setView(null) }
       onCompleted?.(result)
     } catch (problem) {
@@ -42,6 +44,7 @@ export default function WorldBanishmentSiteReview({ sessionId, userId, returnId,
   }
   const blocked = disabled || busy || Boolean(pending)
   const complete = view && view.occupants.every(item => placements[item.id]?.confirmed)
+  const alignmentValid = !alignFrame || Object.values(offset).every(value => Number.isInteger(value) && value >= -39 && value <= 39)
   const originOutside = view && (view.origin.x < 0 || view.origin.y < 0 || view.origin.x >= view.width || view.origin.y >= view.height)
   const occupied = new Map(Object.entries(placements).filter(([, value]) => value.position).map(([id, value]) => [`${value.position.x}_${value.position.y}`, id]))
   const walls = new Set(view?.blocked.map(point => `${point.x}_${point.y}`))
@@ -54,6 +57,18 @@ export default function WorldBanishmentSiteReview({ sessionId, userId, returnId,
     {pending && <div role="status"><p>上次现场复核尚未确认。请取回原结果后再处理返场。</p>
       <button type="button" disabled={disabled || busy} className="btn-gold" onClick={() => submit(true)}>取回现场复核结果</button></div>}
     {view && !pending && <>
+      {view.source_frame && <div>
+        <p>当前探索图为 {view.source_frame.width} × {view.source_frame.height} 格，原战场为 {view.width} × {view.height} 格。确认两张图的相对位置后，可以建立平移对齐。</p>
+        <label><input type="checkbox" checked={alignFrame} disabled={blocked}
+          onChange={event => setAlignFrame(event.target.checked)} />确认地图平移对齐（自订规则）</label>
+        {alignFrame && <div className="world-site-coordinates">
+          {['x', 'y'].map(axis => <label key={axis}>{axis === 'x' ? '横向偏移' : '纵向偏移'}
+            <input type="number" aria-label={axis === 'x' ? '地图横向偏移格数' : '地图纵向偏移格数'} min={-39} max={39}
+              value={offset[axis]} disabled={blocked} onChange={event => setOffset(previous => ({ ...previous, [axis]: event.target.value === '' ? '' : Number(event.target.value) }))} /></label>)}
+        </div>}
+        <p>填写当前图左上角相对原图左上角的偏移格数：向右、向下为正，向左、向上为负。例如横4纵3，会把当前图横3纵3对应到原图横7纵6。每格五尺，不缩放或旋转。</p>
+        <p>下方仍按原图复核公开人物。服务器保存原坐标和高度，并校验对齐后的占位冲突；隐藏人物不会显示。此次对齐保存后不可通过重试改变。</p>
+      </div>}
       <label>图上复核对象<select aria-label="选择要复核的生物" value={selected} disabled={blocked} onChange={event => setSelected(event.target.value)}>
         {view.occupants.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
@@ -98,7 +113,7 @@ export default function WorldBanishmentSiteReview({ sessionId, userId, returnId,
         onChange={event => setAllowLegacyRepair(event.target.checked)} />允许一次旧档占位修复（兼容规则）</label>
       <p>仅在旧占位已失去人物身份关联时，将其保留为只读历史，并按当前能识别的人物重新复核。
         无法恢复已丢失的身份；如需为隐藏人物建立站位，还须勾选上方私有站位裁定。原返场起点和危险保留，重试不重复修复。</p>
-      <button type="button" className="btn-gold" disabled={blocked || !complete} onClick={() => submit()}>保存现场复核</button>
+      <button type="button" className="btn-gold" disabled={blocked || !complete || !alignmentValid} onClick={() => submit()}>保存现场复核</button>
     </>}
     {!pending && <button type="button" className="btn-ghost" disabled={busy} onClick={onClose}>关闭现场复核</button>}
   </section>

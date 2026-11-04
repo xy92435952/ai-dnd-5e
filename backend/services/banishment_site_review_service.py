@@ -16,14 +16,18 @@ async def review_site(db, session, request, *, user_id):
         body.pop('allow_private_ruling')  # Preserve fingerprints of old receipts.
     if not body['allow_legacy_repair']:
         body.pop('allow_legacy_repair')  # Existing request fingerprints remain valid.
+    if body['frame_translation'] is None:
+        body.pop('frame_translation')
     previous = saved.get('site_reviews', {}).get(request.request_id)
     if previous:
         if previous['body'] != body:
             raise HTTPException(409, '同一个现场复核请求不能改变记录或占位，请先取回原结果。')
         return deepcopy(previous['result'])
-    view, internal = await site_snapshot(db, session, request.return_id, user_id=user_id)
+    view, internal = await site_snapshot(db, session, request.return_id, user_id=user_id, frame_translation=request.frame_translation)
     if view['token'] != request.token:
         raise HTTPException(409, '场景或站位已更新，请重新打开现场复核；原返场记录已保留。')
+    if internal['deferred_private']:
+        raise HTTPException(422, '当前图与原战场需要明确对齐。请确认地图横纵偏移；已有站位不能重新裁定。')
     if internal['legacy_unknown'] and not request.allow_legacy_repair:
         raise HTTPException(422, '旧占位身份无法核实。请明确确认一次旧档修复，或等待可靠的身份记录；原记录已保留。')
     if internal['unplaced_private'] and not request.allow_private_ruling:
@@ -35,6 +39,7 @@ async def review_site(db, session, request, *, user_id):
     blocked = {(point['x'], point['y']) for point in view['blocked']}
     private_cells = {(point['x'], point['y']) for point in internal['private'].values()}
     occupied, positions, outside = set(), deepcopy({**internal['fixed'], **internal['private']}), []
+    outside.extend(sorted(internal['translated_outside'] - set(names)))
     for item in request.occupants:
         point = item.position
         if point is None:
@@ -97,5 +102,9 @@ async def review_site(db, session, request, *, user_id):
         'body': body, 'result': result, 'host_user_id': user_id,
         'source_key': internal['key'], 'scope': internal['row']['scope'],
         'before_geometry': internal['geometry'], 'after_geometry': geometry}
+    if evidence := internal['translation_evidence']:
+        audit = {**deepcopy(evidence), 'host_user_id': user_id, 'request_id': request.request_id}
+        saved.setdefault('frame_translations', {}).setdefault(evidence['fingerprint'], audit)
+        saved['site_reviews'][request.request_id]['frame_translation_evidence'] = audit
     save_journal(session, saved)
     return result

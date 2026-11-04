@@ -4290,6 +4290,18 @@ export interface components {
              */
             group_id: string;
         };
+        /** FrameTranslation */
+        FrameTranslation: {
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
         /**
          * GameLogEntry
          * @description 对应 api.deps.serialize_log(GameLog) 的返回。
@@ -6091,6 +6103,7 @@ export interface components {
              * @default false
              */
             allow_private_ruling: boolean;
+            frame_translation?: components["schemas"]["FrameTranslation"] | null;
             /** Occupants */
             occupants: components["schemas"]["SitePlacement"][];
             /** Request Id */
@@ -6127,6 +6140,7 @@ export interface components {
             return_id: string;
             /** Session Revision */
             session_revision: number;
+            source_frame?: components["schemas"]["SourceFrame"] | null;
             /** Token */
             token: string;
             /** Width */
@@ -6280,6 +6294,13 @@ export interface components {
              * @default false
              */
             target_is_undead: boolean;
+        };
+        /** SourceFrame */
+        SourceFrame: {
+            /** Height */
+            height: number;
+            /** Width */
+            width: number;
         };
         /** SpellCatalogEntry */
         SpellCatalogEntry: {

@@ -22,6 +22,18 @@ class SiteOrigin(BaseModel):
     y: int
 
 
+class SourceFrame(BaseModel):
+    width: int
+    height: int
+
+
+class FrameTranslation(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    x: int = Field(ge=-39, le=39)
+    y: int = Field(ge=-39, le=39)
+    confirmed: Literal[True]
+
+
 class SiteReviewView(BaseModel):
     return_id: str
     token: str
@@ -31,6 +43,7 @@ class SiteReviewView(BaseModel):
     blocked: list[SitePoint]
     occupants: list[SiteOccupant]
     session_revision: int
+    source_frame: SourceFrame | None = None
 
 
 class SitePlacement(BaseModel):
@@ -48,6 +61,7 @@ class SiteReviewCommand(BaseModel):
     occupants: list[SitePlacement] = Field(max_length=300)
     allow_private_ruling: bool = False
     allow_legacy_repair: bool = False
+    frame_translation: FrameTranslation | None = None
 
 
 class SiteReviewResult(BaseModel):

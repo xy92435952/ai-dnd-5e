@@ -76,3 +76,16 @@ it('keeps both explicit consents on a lost response and does not add them to leg
   await reloaded.recover('save', 'host')
   expect(api.post.mock.calls[2][1]).toEqual(original)
 })
+
+it('keeps the confirmed translation across reload without extending old commands', async () => {
+  const { api, commands, storage } = setup()
+  await commands.run('save', 'host', view, occupants)
+  expect(api.post.mock.calls[0][1]).not.toHaveProperty('frame_translation')
+  api.post.mockRejectedValueOnce(new Error('offline'))
+  const offset = { x: -4, y: 3, confirmed: true }
+  await expect(commands.run('save', 'host', view, occupants, undefined, false, false, offset)).rejects.toThrow('offline')
+  const original = api.post.mock.calls[1][1]
+  expect(original.frame_translation).toEqual(offset)
+  await createWorldBanishmentSiteCommands(api, () => storage).recover('save', 'host')
+  expect(api.post.mock.calls[2][1]).toEqual(original)
+})

@@ -1,6 +1,6 @@
 """E-CLOSE-1 real TCP/WS acceptance; never imported by the application.
 
-Use a fresh BANISHMENT_C_RUN label for each attempt. `seed review|review-human|active|active-private-ready|active-legacy-ready`,
+Use a fresh BANISHMENT_C_RUN label for each attempt. `seed review|review-human|active|active-private-ready|active-legacy-ready|active-frame-ready`,
 `serve`, then `drive` use the isolated C sandbox's offline providers and DB.
 Every player mutation goes through HTTP; only seed, dice and DM intent are fixtures.
 """
@@ -33,7 +33,7 @@ def plan(name, value):
 
 
 async def seed(scenario):
-    assert scenario in {'review', 'review-human', 'active', 'active-private-ready', 'active-legacy-ready'}
+    assert scenario in {'review', 'review-human', 'active', 'active-private-ready', 'active-legacy-ready', 'active-frame-ready'}
     await seed_base()
     (OUT / 'joint-runner.py').write_bytes(Path(__file__).read_bytes())
     from database import AsyncSessionLocal, engine
@@ -63,7 +63,7 @@ async def seed(scenario):
                 {'id': 'training-ground', 'name': 'Training ground'},
                 {'id': 'tower', 'name': 'Tower'}], 'edges': []}}
         state = read_gameplay_state(session)
-        if scenario in {'active-private-ready', 'active-legacy-ready'}:
+        if scenario in {'active-private-ready', 'active-legacy-ready', 'active-frame-ready'}:
             npc = state.world.entities['multiplayer/visitor']
             npc.visibility.scope = 'dm'
             npc.state = {**npc.state, 'hidden': True}
@@ -71,6 +71,22 @@ async def seed(scenario):
             watcher.equipment = {'weapons': [{'name': 'Longbow', 'equipped': True}], 'gear': ['Arrow (20)']}
             combat.grid_data = {'9_5': {'terrain': 'hazard', 'label': 'Return flame',
                 'damage_dice': '1d6', 'damage_type': 'fire'}}
+        if scenario == 'active-frame-ready':
+            from models import Module
+            from schemas.authored_module import AuthoredContent
+            module = await db.get(Module, session.module_id)
+            content = AuthoredContent.model_validate({'setting': 'Training ground', 'plot_summary': 'Travel and return.',
+                'scenes': [
+                    {'id': 'training-ground', 'name': 'Training ground', 'description': 'Original site.', 'order': 0,
+                     'physical_space': {'width': 10, 'height': 8,
+                         'party_start': [{'x': 0, 'y': 0}, {'x': 1, 'y': 0}, {'x': 2, 'y': 0}],
+                         'entities': {'multiplayer/visitor': {'x': 2, 'y': 2, 'z': 10}}}},
+                    {'id': 'tower', 'name': 'Tower', 'description': 'Other site.', 'order': 1}],
+                'gameplay_world': {'entities': {**{key: value.model_dump() for key, value in state.world.entities.items()},
+                    'training-ground': {'id': 'training-ground', 'name': 'Training ground', 'kind': 'location'},
+                    'tower': {'id': 'tower', 'name': 'Tower', 'kind': 'location'}}}}, strict=True)
+            module.file_type = 'json'
+            module.parsed_content = {**content.model_dump(), 'authored_schema_version': 1, 'ruleset_id': 'dnd5e-2014'}
         write_gameplay_state(session, state)
         await db.commit()
         save('joint-case.json', {**case, 'scenario': scenario, 'host_id': hero.user_id,
@@ -283,7 +299,8 @@ async def drive():
             assert all(target['status'] == 'returned' for target in row['cast']['targets'].values())
             assert settled['characters'][hero]['slots'] == handed['characters'][hero]['slots']
             assert settled['tick'] == prepared['tick']
-            assert settled['return_journal']['private_site_ruling_history'] == reentered['return_journal']['private_site_ruling_history']
+            for evidence in ('private_site_ruling_history', 'frame_translations'):
+                assert settled['return_journal'].get(evidence) == reentered['return_journal'].get(evidence)
 
         async def expire_reentry(handed):
             await transfer('host', 'guest')
@@ -454,7 +471,8 @@ async def drive():
                 assert entry['status'] == 'active' and entry['can_review_site'] and not entry['can_resolve']
                 site_url = session_url + '/banishment-return-site/' + entry['id']
                 current = await api('GET', site_url)
-                private_ready = case['scenario'] in {'active-private-ready', 'active-legacy-ready'}
+                private_ready = case['scenario'] in {'active-private-ready', 'active-legacy-ready', 'active-frame-ready'}
+                frame_ready = case['scenario'] == 'active-frame-ready'
                 if private_ready:
                     assert all(item['name'] != '异界访客' for item in current['occupants'])
                     assert 'private_site_ruling' not in json.dumps(current)
@@ -467,7 +485,11 @@ async def drive():
                 await api('POST', session_url + '/banishment-return-site', role='guest', body=review, status=403)
                 if private_ready:
                     await api('POST', session_url + '/banishment-return-site', body=review, status=422)
-                    review['allow_private_ruling'] = True
+                    if frame_ready:
+                        assert current['source_frame'] == {'width': 10, 'height': 8}
+                        review['frame_translation'] = {'x': 4, 'y': 3, 'confirmed': True}
+                    else:
+                        review['allow_private_ruling'] = True
                     if case['scenario'] == 'active-legacy-ready':
                         await api('POST', session_url + '/banishment-return-site', body=review, status=422)
                         review['allow_legacy_repair'] = True
@@ -482,7 +504,12 @@ async def drive():
                 new_row, = reviewed['casts']['casts'].values()
                 assert new_row['phase'] == 'active' and new_row['cast'] == old_row['cast'] and new_row['clock'] == old_row['clock']
                 assert reviewed['characters'] == before_site['characters'] and reviewed['tick'] == before_site['tick']
-                if private_ready:
+                if frame_ready:
+                    assert not reviewed['return_journal'].get('private_site_ruling_history')
+                    audit, = reviewed['return_journal']['frame_translations'].values()
+                    assert audit['source']['positions']['multiplayer/visitor'] == {'x': 2, 'y': 2, 'z': 10}
+                    assert new_row['arena']['positions']['multiplayer/visitor'] == {'x': 6, 'y': 5, 'z': 10}
+                elif private_ready:
                     history = reviewed['return_journal']['private_site_ruling_history']['multiplayer/visitor']
                     assert len(history) == 1 and history[0]['rule'] == (
                         'private-site-once-v1' if case['scenario'] == 'active-legacy-ready' else 'private-site-renewal-v2')
@@ -514,7 +541,7 @@ async def drive():
                 assert 'multiplayer/visitor' in row['arena']['positions']
             for role in peers:
                 public = await api('GET', session_url, role=role)
-                for private in ('world_origin_record_id', 'site_reviews', 'before_geometry', 'private_site_ruling_history', 'legacy_site_repairs'):
+                for private in ('world_origin_record_id', 'site_reviews', 'before_geometry', 'private_site_ruling_history', 'legacy_site_repairs', 'frame_translations'):
                     assert private not in json.dumps(public)
                 start = len(peers[role].events)
                 await peers[role].ws.send(json.dumps({'type': 'ping'}))
@@ -552,4 +579,4 @@ if __name__ == '__main__':
             occupancy.retain_legacy_site_identities = lambda session: None
         uvicorn.run(application(), host='127.0.0.1', port=PORT, lifespan='off')
     elif sys.argv[1] == 'drive': asyncio.run(drive())
-    else: raise SystemExit('seed review|review-human|active|active-private-ready|active-legacy-ready, serve, or drive')
+    else: raise SystemExit('seed review|review-human|active|active-private-ready|active-legacy-ready|active-frame-ready, serve, or drive')

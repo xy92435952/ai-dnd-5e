@@ -32,13 +32,14 @@ export function createWorldBanishmentSiteCommands(api, storage = () => sessionSt
   return {
     view: (session, identity) => api.get(`/game/sessions/${session}/banishment-return-site/${encodeURIComponent(identity)}`),
     pending: (session, user) => read(key(session, user)),
-    run: (session, user, view, occupants, refresh, allowPrivateRuling = false, allowLegacyRepair = false) => {
+    run: (session, user, view, occupants, refresh, allowPrivateRuling = false, allowLegacyRepair = false, frameTranslation = null) => {
       const id = key(session, user)
       return exclusive(id, async () => {
         if (read(id)) throw new Error('上次现场复核尚未确认，请先取回原结果。')
         const body = { return_id: view.return_id, token: view.token, occupants, request_id: crypto.randomUUID(),
           ...(allowPrivateRuling ? { allow_private_ruling: true } : {}),
-          ...(allowLegacyRepair ? { allow_legacy_repair: true } : {}) }
+          ...(allowLegacyRepair ? { allow_legacy_repair: true } : {}),
+          ...(frameTranslation ? { frame_translation: frameTranslation } : {}) }
         save(id, body)
         return send(session, id, body, refresh)
       })
