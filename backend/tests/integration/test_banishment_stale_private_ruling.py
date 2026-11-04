@@ -122,11 +122,17 @@ async def test_legacy_first_ruling_is_immutable_and_renewals_append_after_invali
 
 
 @pytest.mark.parametrize('after_commit', [False, True])
-async def test_renewal_and_history_are_atomic_and_retry_never_rerolls(client, db_session, fighter_battle, monkeypatch, after_commit):
+@pytest.mark.parametrize('height', [0, 10])
+async def test_renewal_and_history_are_atomic_and_retry_never_rerolls(client, db_session, fighter_battle, monkeypatch, after_commit, height):
     from api.game_routes import banishment_site_review as route
     from services import banishment_private_ruling_service as service
     session, _, _, _ = fighter_battle
     key, _, identity = await stale(db_session, fighter_battle)
+    if height:
+        ledger = deepcopy(session.game_state[LEDGER])
+        ledger['casts'][key]['arena']['positions']['secret']['z'] = height
+        session.game_state = {**session.game_state, LEDGER: ledger}
+        await db_session.commit()
     snapshot = await view(client, fighter_battle, identity)
     assert snapshot.status_code == 200, snapshot.text
     request = body(snapshot.json(), allow_private_ruling=True)
@@ -223,13 +229,13 @@ async def test_full_board_rejects_renewal_without_changing_old_history_or_geomet
     assert session.game_state == before
 
 
-@pytest.mark.parametrize('kind', ['height', 'conflict', 'anonymous', 'object', 'current_other_frame'])
+@pytest.mark.parametrize('kind', ['invalid_height', 'conflict', 'anonymous', 'object', 'current_other_frame'])
 async def test_renewal_does_not_guess_identity_height_or_replace_current_evidence(client, db_session, fighter_battle, kind):
     session, _, _, _ = fighter_battle
     key, _, identity = await stale(db_session, fighter_battle)
     ledger = deepcopy(session.game_state[LEDGER]); arena = ledger['casts'][key]['arena']
     state = read_gameplay_state(session)
-    if kind == 'height': arena['positions']['secret']['z'] = 10
+    if kind == 'invalid_height': arena['positions']['secret']['z'] = -1
     if kind == 'conflict':
         ledger['actors']['alias'] = {'world_entity_id': 'secret', 'actor': {'id': 'alias', 'name': 'Secret Sentinel', 'hp_current': 10}}
         arena['positions']['alias'] = {'x': 7, 'y': 5}

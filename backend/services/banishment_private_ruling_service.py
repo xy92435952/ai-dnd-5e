@@ -35,10 +35,11 @@ def stale_position_evidence(session, key, row, identity, aliases, physical):
     """Accept only an invalid original frame or its saved ruling, never new facts.
 
     A current physical point in another frame/height is still evidence, not a
-    missing position. Old anonymous or nonplanar coordinates remain unresolved.
+    missing position. An invalidated, well-formed elevated point is historical
+    evidence for the approved renewal rule; keep its true height in the audit.
     """
     from services.banishment_continuation_service import same_scope
-    from services.banishment_return_geometry_service import planar_origin
+    from services.banishment_return_geometry_service import occupancy_position
     from services.world_banishment_return_service import journal
     arena = row['arena']
     if arena.get('valid') is not False:
@@ -61,7 +62,7 @@ def stale_position_evidence(session, key, row, identity, aliases, physical):
             evidence = {'kind': 'invalid-ruling', 'source_key': key, 'request_id': prior['request_id'],
                 'position': deepcopy(prior.get('position'))}
     point = evidence and evidence['position']
-    if not planar_origin(point) or not (0 <= point['x'] < arena['width'] and 0 <= point['y'] < arena['height']):
+    if not occupancy_position(point) or not (0 <= point['x'] < arena['width'] and 0 <= point['y'] < arena['height']):
         return None
     return evidence
 

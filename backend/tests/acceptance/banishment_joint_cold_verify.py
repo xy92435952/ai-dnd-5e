@@ -28,7 +28,7 @@ async def verify():
     import httpx
     from database import engine
     case, manifest = read('joint-case.json'), read('manifest.json')
-    assert case['scenario'] in {'active-private-ready', 'active-legacy-ready', 'active-frame-ready'}
+    assert case['scenario'] in {'active-private-ready', 'active-legacy-ready', 'active-frame-ready', 'active-elevated-ready'}
     before = read('cold-disk.json')
     assert before == read('final-mechanics.json')
     calls = read('http-evidence.json')

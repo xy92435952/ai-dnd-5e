@@ -27,11 +27,10 @@ async def setup(db, fixture, monkeypatch, *, final_hit=False):
         'type': 'hazard', 'label': 'AI return fire', 'damage_dice': '1d6', 'damage_type': 'fire',
         'save_dc': 12, 'save_ability': 'dex', 'no_damage_on_save': True}}
     session.game_state = {**session.game_state, 'enemies': [{**enemy,
-        'concentration': None if final_hit else 'Banishment', 'hp_current': 1 if final_hit else 100}
+        'concentration': 'Banishment', 'hp_current': 1 if final_hit else 100}
         for enemy in session.game_state['enemies']]}
-    if final_hit:
-        actor.concentration = 'Banishment'
-    await begin_banishment(db, session=session, combat=combat, caster_id=actor.id if final_hit else 'target',
+    # A lethal hit ends this source; victory alone must not end an ally's spell.
+    await begin_banishment(db, session=session, combat=combat, caster_id='target',
         target_ids=[hero.id], spell_level=4, cast_id='ai-return-test')
     await db.commit()
     return url, body, decision
@@ -190,16 +189,22 @@ async def test_objective_after_ai_turn_waits_for_return_before_rewards(client, d
     await db_session.refresh(session)
     await db_session.refresh(combat)
     assert not session.game_state.get('last_encounter_result')
-    assert turn_token(combat) != body['expected_turn_token']
+    # Source death pauses the paid hit before advancing this AI turn.
+    assert turn_token(combat) == body['expected_turn_token']
     answer = choice(hero, combat, first.json()['reaction_prompt'], 'decline')
     done = await client.post(url+'/reaction', headers=headers, json=answer)
-    assert done.status_code == 200 and done.json()['outcome'] == 'objective_success', done.text
-    assert done.json()['ai_return_complete'] and not done.json()['ai_turn_resumable']
+    assert done.status_code == 200 and done.json()['ai_turn_resumable'], done.text
+    # Returning precedes the next turn. Its distinct turn-start hazard must
+    # still run; succeed here so the objective can settle after that boundary.
+    combat_server_dice(d20=[20], damage=[5])
     final = await client.post(url+'/ai-turn', headers=headers, json=body)
     assert final.status_code == 200 and final.json()['combat_over'] and final.json()['damage'] == 9, final.text
+    assert final.json()['outcome'] == 'objective_success' and final.json()['ai_return_complete']
     await db_session.refresh(session)
     assert session.game_state['last_encounter_result']['reward_ids'] == ['loot_gold_0']
     assert decision.await_count == 1
+    await db_session.refresh(hero)
+    assert hero.hp_current == 55
 
 
 async def test_ai_return_driver_handoff_keeps_private_children_and_paid_plan(client, db_session, maneuver_battle,
@@ -233,7 +238,8 @@ async def test_ai_return_driver_handoff_keeps_private_children_and_paid_plan(cli
     assert (await client.post(url+'/ai-turn', headers=headers, json=body)).status_code == 403
     replay = await client.post(url+'/ai-turn', headers=guest_headers, json=body)
     assert replay.status_code == 200 and not replay.json()['reaction_prompt'], replay.text
-    assert replay.json()['banishment_return']['pending_reaction_id']
+    assert replay.json()['banishment_return']['pending_reaction_id'] is None
+    assert answer['pending_reaction_id'] not in replay.text
     assert (await client.post(url+'/reaction', headers=guest_headers, json=answer)).status_code == 403
     assert (await client.post(url+'/reaction', headers=headers, json=answer)).status_code == 200
     combat_server_dice(d20=[15], damage=[3])
@@ -324,7 +330,7 @@ async def test_immediate_ready_move_changes_range_before_next_ai_subattack(clien
     assert session.game_state['enemies'][0]['hp_current'] == 91
 
 
-async def test_enemy_ai_objective_failure_keeps_npc_return_damage_before_cleanup(client, db_session, maneuver_battle,
+async def test_enemy_ai_objective_failure_transfers_active_npc_without_premature_return(client, db_session, maneuver_battle,
         combat_server_dice, monkeypatch):
     session, combat, hero, actor, headers, *_ = maneuver_battle
     url, _, decision = await setup_ai(db_session, maneuver_battle, monkeypatch, None)
@@ -350,12 +356,17 @@ async def test_enemy_ai_objective_failure_keeps_npc_return_damage_before_cleanup
     combat_server_dice(d20=[15], damage=[5])
     done = await client.post(url+'/ai-turn', headers=headers, json=body)
     assert done.status_code == 200 and done.json()['outcome'] == 'objective_failed', done.text
-    assert done.json()['banishment_return']['hazards'][0]['hp_after'] == 25
-    assert done.json()['ai_return_complete']
+    assert not done.json().get('banishment_return')
     assert (await client.post(url+'/ai-turn', headers=headers, json=body)).json() == done.json()
     await db_session.refresh(session)
     assert not session.combat_active
     assert session.game_state['last_encounter_result']['reason'] == 'deadline'
     await db_session.refresh(hero)
     assert hero.hp_current == 0 and hero.death_saves['failures'] == 0
-    assert next(e for e in session.game_state['enemies'] if e['id'] == passenger['id'])['hp_current'] == 25
+    from services.banishment_continuation_service import records
+    row, = records(session)['casts'].values()
+    assert row['phase'] == 'active' and row['clock']['remaining_rounds'] == 9
+    assert row['cast']['targets'][passenger['id']]['status'] == 'active'
+    assert row['arena']['grid_data']['10_8']['damage_dice'] == '1d6'
+    assert records(session)['actors'][passenger['id']]['actor']['hp_current'] == 30
+    assert next(e for e in session.game_state['enemies'] if e['id'] == passenger['id'])['hp_current'] == 30

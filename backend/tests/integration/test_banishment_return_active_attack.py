@@ -111,7 +111,10 @@ async def test_automatic_victory_and_objective_wait_for_final_hit_returns(client
         concentration_battle, combat_server_dice, objective):
     from models import CombatState
     session, returned, combat, _, caster, source, body = concentration_battle
-    url, headers = await setup(db_session, concentration_battle, concentration_choice=False)
+    # Kill the actual concentrating enemy. Winning by killing an unrelated
+    # enemy now transfers the still-active spell to the world instead.
+    url, headers = await setup(db_session, concentration_battle, concentration_choice=False,
+        enemy_caster=objective != 'lethal_return')
     session.game_state = {**session.game_state, 'enemies': [{**session.game_state['enemies'][0], 'hp_current': 1}]}
     combat.entity_positions = {**combat.entity_positions, 'enemy': {'x': 8, 'y': 5}}
     body['target_id'] = 'enemy'
@@ -320,10 +323,11 @@ async def test_return_hazard_control_handoff_keeps_original_attacker_receipt_pri
     monkeypatch.setattr(ws_manager, 'online_users', AsyncMock(return_value=[session.user_id, guest.id]))
     combat_server_dice(d20=[10, 1, 1], damage=[8, 5])
     first, body = await roll_damage(client, concentration_battle)
-    assert not first['reaction_prompt'] and first['banishment_return']['pending_reaction_id']
+    assert not first['reaction_prompt'] and first['banishment_return']['pending_reaction_id'] is None
     assert (await client.post(url+'/damage-roll', headers=guest_headers, json=body)).status_code == 403
     snapshot = await client.get(url, headers=guest_headers)
     prompt = snapshot.json()['turn_states'][returned.id]['pending_indomitable']
+    assert prompt['pending_reaction_id'] not in str(first)
     answer = choice(returned, combat, prompt, 'decline')
     assert (await client.post(url+'/reaction', headers=headers, json=answer)).status_code == 403
     await db_session.refresh(session)

@@ -1,6 +1,6 @@
 """E-CLOSE-1 real TCP/WS acceptance; never imported by the application.
 
-Use a fresh BANISHMENT_C_RUN label for each attempt. `seed review|review-human|active|active-private-ready|active-legacy-ready|active-frame-ready`,
+Use a fresh BANISHMENT_C_RUN label for each attempt. `seed review|review-human|active|active-private-ready|active-legacy-ready|active-frame-ready|active-elevated-ready`,
 `serve`, then `drive` use the isolated C sandbox's offline providers and DB.
 Every player mutation goes through HTTP; only seed, dice and DM intent are fixtures.
 """
@@ -33,7 +33,7 @@ def plan(name, value):
 
 
 async def seed(scenario):
-    assert scenario in {'review', 'review-human', 'active', 'active-private-ready', 'active-legacy-ready', 'active-frame-ready'}
+    assert scenario in {'review', 'review-human', 'active', 'active-private-ready', 'active-legacy-ready', 'active-frame-ready', 'active-elevated-ready'}
     await seed_base()
     (OUT / 'joint-runner.py').write_bytes(Path(__file__).read_bytes())
     from database import AsyncSessionLocal, engine
@@ -63,7 +63,7 @@ async def seed(scenario):
                 {'id': 'training-ground', 'name': 'Training ground'},
                 {'id': 'tower', 'name': 'Tower'}], 'edges': []}}
         state = read_gameplay_state(session)
-        if scenario in {'active-private-ready', 'active-legacy-ready', 'active-frame-ready'}:
+        if scenario in {'active-private-ready', 'active-legacy-ready', 'active-frame-ready', 'active-elevated-ready'}:
             npc = state.world.entities['multiplayer/visitor']
             npc.visibility.scope = 'dm'
             npc.state = {**npc.state, 'hidden': True}
@@ -71,6 +71,11 @@ async def seed(scenario):
             watcher.equipment = {'weapons': [{'name': 'Longbow', 'equipped': True}], 'gear': ['Arrow (20)']}
             combat.grid_data = {'9_5': {'terrain': 'hazard', 'label': 'Return flame',
                 'damage_dice': '1d6', 'damage_type': 'fire'}}
+        if scenario == 'active-elevated-ready':
+            # Initial trusted elevated actor is fixture data. Actual travel
+            # invalidates it; all renewal, return and Ready actions use HTTP.
+            combat.entity_positions = {**combat.entity_positions,
+                'visitor': {**combat.entity_positions['visitor'], 'z': 10}}
         if scenario == 'active-frame-ready':
             from models import Module
             from schemas.authored_module import AuthoredContent
@@ -471,7 +476,7 @@ async def drive():
                 assert entry['status'] == 'active' and entry['can_review_site'] and not entry['can_resolve']
                 site_url = session_url + '/banishment-return-site/' + entry['id']
                 current = await api('GET', site_url)
-                private_ready = case['scenario'] in {'active-private-ready', 'active-legacy-ready', 'active-frame-ready'}
+                private_ready = case['scenario'] in {'active-private-ready', 'active-legacy-ready', 'active-frame-ready', 'active-elevated-ready'}
                 frame_ready = case['scenario'] == 'active-frame-ready'
                 if private_ready:
                     assert all(item['name'] != '异界访客' for item in current['occupants'])
@@ -514,7 +519,9 @@ async def drive():
                     assert len(history) == 1 and history[0]['rule'] == (
                         'private-site-once-v1' if case['scenario'] == 'active-legacy-ready' else 'private-site-renewal-v2')
                     if case['scenario'] != 'active-legacy-ready':
-                        assert history[0]['previous_position_evidence']['position'] == {'x': 11, 'y': 5}
+                        old_position = {'x': 11, 'y': 5}
+                        if case['scenario'] == 'active-elevated-ready': old_position['z'] = 10
+                        assert history[0]['previous_position_evidence']['position'] == old_position
                 for peer in peers.values(): await peer.drop()
                 for peer in peers.values(): await peer.connect()
                 assert (await api('POST', session_url + '/banishment-return-site', body=review))['status'] == 'reviewed'
@@ -579,4 +586,4 @@ if __name__ == '__main__':
             occupancy.retain_legacy_site_identities = lambda session: None
         uvicorn.run(application(), host='127.0.0.1', port=PORT, lifespan='off')
     elif sys.argv[1] == 'drive': asyncio.run(drive())
-    else: raise SystemExit('seed review|review-human|active|active-private-ready|active-legacy-ready|active-frame-ready, serve, or drive')
+    else: raise SystemExit('seed review|review-human|active|active-private-ready|active-legacy-ready|active-frame-ready|active-elevated-ready, serve, or drive')

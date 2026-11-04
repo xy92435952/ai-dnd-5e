@@ -94,7 +94,15 @@ async def test_moving_hazard_absence_preserves_paid_step_and_damage(client, db_s
     assert actor.hp_current == hp
     expected = deepcopy(resources)
     if phase == 'valid' and kind == 'indomitable': expected['indomitable_remaining'] -= 1
-    assert actor.class_resources == expected
+    actual = deepcopy(actor.class_resources)
+    if phase == 'valid' and kind == 'decline':
+        # Ending the saved concentration records a new tombstone, not a resource
+        # spend. Keep all other private state and the original spell audit.
+        ended = actual.pop('_concentration_instance')
+        old = expected.pop('_concentration_instance')
+        assert ended['id'] != old['id'] and ended['spell_name'] is None
+        assert ended['ended_spell'] == {'spell_name': 'Bless'}
+    assert actual == expected
     assert actor.concentration == ('Bless' if phase == 'valid' and kind == 'indomitable' else None)
     assert 'pending_indomitable' not in combat.turn_states[actor.id]
     assert 'pending_movement_continuation' not in str(combat.turn_states)

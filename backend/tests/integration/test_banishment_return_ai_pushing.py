@@ -308,7 +308,8 @@ async def test_ai_push_driver_and_reactor_handoff_preserve_private_progress(clie
     assert (await client.post(url+'/ai-turn', headers=headers, json=body)).status_code == 403
     hidden = await client.post(url+'/ai-turn', headers=guest_headers, json=body)
     assert hidden.status_code == 200 and not hidden.json()['reaction_prompt'], hidden.text
-    assert hidden.json()['banishment_return']['pending_reaction_id']
+    assert hidden.json()['banishment_return']['pending_reaction_id'] is None
+    assert answer['pending_reaction_id'] not in hidden.text
     assert (await client.post(url+'/reaction', headers=guest_headers, json=answer)).status_code == 403
     await db_session.refresh(session)
     hero.is_player = False
