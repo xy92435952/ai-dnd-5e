@@ -71,7 +71,8 @@ def test_each_ordinary_physical_component_is_required(name, partial, complete):
 
 @pytest.mark.parametrize('cause', ['missing', 'silenced', 'full_hands', 'grapple'])
 def test_feather_fall_revalidates_after_prompt_without_spending(cause):
-    caster = _caster()
+    # This case tests materials/hands; Valor supplies the separate shield grant.
+    caster = _caster(level=3, subclass='Valor')
     assert build_feather_fall_reaction_option(caster, FALL)
     others = []
     if cause == 'missing':
@@ -88,16 +89,19 @@ def test_feather_fall_revalidates_after_prompt_without_spending(cause):
                    'condition_durations': {'grappled': {'source_id': caster.id}}}]
     before, reaction = deepcopy(vars(caster)), {}
     assert build_feather_fall_reaction_option(caster, FALL, component_others=others) is None
-    with pytest.raises(FeatherFallError, match='未消耗反应或法术位'):
+    with pytest.raises(FeatherFallError, match='未消耗反应或法术位') as error:
         resolve_feather_fall_reaction(caster=caster, fall_event=FALL,
             reaction_state=reaction, component_others=others)
+    assert {'missing': '缺少施法材料', 'silenced': '言语',
+            'full_hands': '空手', 'grapple': '空手'}[cause] in str(error.value)
     assert vars(caster) == before and reaction == {}
 
 
 @pytest.mark.parametrize('gear', [['Down'], ['绒羽'], ['Component Pouch'],
     [{'name': 'Small Feather', 'held': True}], [{'name': 'Musical Instrument', 'held': True}]])
 def test_feather_fall_keeps_reusable_material_and_records_receipt(gear):
-    caster = _caster(equipment={'gear': gear, 'shield': {'name': 'Shield'}, 'gold': 37})
+    caster = _caster(level=3, subclass='Valor',
+        equipment={'gear': gear, 'shield': {'name': 'Shield'}, 'gold': 37})
     before, reaction = deepcopy(caster.equipment), {}
     result = resolve_feather_fall_reaction(caster=caster, fall_event=FALL, reaction_state=reaction)
     assert caster.spell_slots == {'1st': 0, '2nd': 1} and reaction['reaction_used']

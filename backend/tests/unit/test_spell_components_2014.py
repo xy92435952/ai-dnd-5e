@@ -113,9 +113,14 @@ def test_verbal_check_does_not_silence_pure_somatic_spells(name, blocked, condit
     ({'gear': [{'name': 'Torch', 'held': True}], 'shield': {'name': 'Shield'}}, True, True),
 ])
 def test_no_material_somatic_needs_empty_or_war_caster_weapon_hand(equipment, feat, allowed):
-    caster = {'equipment': equipment, 'feats': ['战争施法者'] if feat else []}
+    # Armor proficiency and War Caster's somatic exception are independent.
+    caster = {'char_class': 'Fighter', 'subclass': 'Eldritch Knight', 'level': 3,
+              'equipment': equipment, 'feats': ['战争施法者'] if feat else []}
     before = deepcopy(caster)
-    assert (material_error(caster, {'name_en': 'Magic Missile'}) is None) is allowed
+    error = material_error(caster, {'name_en': 'Magic Missile'})
+    assert (error is None) is allowed
+    if not allowed:
+        assert '姿势成分需要一只空手' in error
     assert material_error(caster, {'name_en': 'Misty Step'}) is None
     assert caster == before
 
@@ -131,7 +136,8 @@ def test_grapple_hand_is_shared_with_material_check_and_never_removed_by_focus()
 
 @pytest.mark.parametrize('effect', [True, {'concentration_advantage': True}, {'somatic_weapon_shield': True}])
 def test_war_caster_does_not_waive_material_and_legacy_derived_is_supported(effect):
-    caster = {'derived': {'feat_effects': {'War Caster': effect}},
+    caster = {'char_class': 'Fighter', 'subclass': 'Eldritch Knight', 'level': 3,
+              'derived': {'feat_effects': {'War Caster': effect}},
               'equipment': {'weapons': [{'name': 'Sword', 'equipped': True}], 'shield': {'name': 'Shield'}}}
     assert plan_spell_material(caster, {'name_en': 'Magic Missile'}) is None
     assert '缺少施法材料' in material_error(caster, {'name_en': 'Mage Armor'})
