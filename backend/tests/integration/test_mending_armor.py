@@ -41,6 +41,7 @@ async def test_preview_and_forged_start_reject_without_spending_or_replacing_con
 
 @pytest.mark.parametrize('cls,sub,race,armor,shield', [
     ('Cleric', 'Life', 'Human', 'Plate', True), ('Bard', 'Valor', 'Human', 'Half Plate', True),
+    ('Cleric', 'War', 'Human', 'Plate', True),
     ('Wizard', None, 'Mountain Dwarf', 'Half Plate', False), ('Wizard', None, 'Human', None, False),
     ('Warlock', 'Hexblade', 'Human', 'Half Plate', True),
 ])

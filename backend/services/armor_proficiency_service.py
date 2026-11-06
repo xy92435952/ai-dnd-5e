@@ -29,7 +29,9 @@ def _identity(character):
 def armor_proficiencies(character):
     cls, subclass, level = _identity(character)
     categories = set(CLASS_ARMOR_PROFICIENCY.get(cls, [])) if level >= 1 else set()
-    if cls == 'Cleric' and level >= 1 and subclass in {'life', 'life domain', '生命', '生命领域'}:
+    # 2014 War Domain: Essentials Kit Rulebook, p. 16, Bonus Proficiencies.
+    if cls == 'Cleric' and level >= 1 and subclass in {
+            'life', 'life domain', '生命', '生命领域', 'war', 'war domain', '战争', '战争领域'}:
         categories.add('heavy')
     if cls == 'Bard' and level >= 3 and subclass in {'valor', 'college of valor', '英勇', '英勇学院'}:
         categories.update(('medium', 'shield'))
@@ -46,7 +48,7 @@ def _pending_source(character, category):
     # Catalog entries exist, but their additional armor grants still need the
     # official 2014 feature text gate. Never label these characters unproficient.
     pending = {
-        'Cleric': {'war', 'war domain', '战争', '战争领域', 'nature', 'nature domain', '自然', '自然领域',
+        'Cleric': {'nature', 'nature domain', '自然', '自然领域',
                    'tempest', 'tempest domain', '风暴', '风暴领域'},
         'Bard': {'swords', 'college of swords', '剑术', '剑术学院'},
     }

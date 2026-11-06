@@ -8,11 +8,17 @@ from services.dnd_rules import calc_derived, get_effective_derived
     ('战士', None, 1, ['light', 'medium', 'heavy', 'shield']),
     ('Wizard', None, 20, []), ('Cleric', 'Life', 1, ['light', 'medium', 'heavy', 'shield']),
     ('牧师', '生命领域', 1, ['light', 'medium', 'heavy', 'shield']),
+    ('Cleric', 'War', 1, ['light', 'medium', 'heavy', 'shield']),
+    ('Cleric', 'War Domain', 1, ['light', 'medium', 'heavy', 'shield']),
+    ('牧师', '战争', 1, ['light', 'medium', 'heavy', 'shield']),
+    ('牧师', '战争领域', 1, ['light', 'medium', 'heavy', 'shield']),
     ('Cleric', 'Light', 20, ['light', 'medium', 'shield']),
     ('Bard', 'Valor', 2, ['light']), ('Bard', 'College of Valor', 3, ['light', 'medium', 'shield']),
     ('Bard', 'Lore', 20, ['light']), ('Warlock', 'Hexblade', 1, ['light', 'medium', 'shield']),
     ('Wizard', 'Life', 20, []), ('Wizard/Fighter', None, 3, []),
     ('Bard', 'Not Valor', 3, ['light']),
+    ('Wizard', 'War', 20, []), ('Cleric', 'Not War', 1, ['light', 'medium', 'shield']),
+    ('Cleric', 'War', 0, []),
 ])
 def test_actual_sources_drive_both_calculation_and_old_snapshot_without_writing(cls, sub, level, expected):
     char = {'char_class': cls, 'level': level, 'subclass': sub,
@@ -58,3 +64,17 @@ def test_worn_categories_not_name_fragments_or_first_armor_only(equipment, block
 def test_unverified_grants_are_explicit_not_trusted_or_mislabeled(extra, phrase):
     assert phrase in armor_casting_block_reason({'char_class': 'Wizard', 'level': 3,
         'equipment': {'armor': [{'name': 'Plate'}]}, **extra})
+
+
+def test_war_domain_plate_is_eligible_without_granting_other_sources():
+    from services.armor_proficiency_service import armor_roll_disadvantage
+    actor = {'char_class': 'Cleric', 'subclass': 'War', 'level': 1,
+             'equipment': {'armor': [{'name': 'Plate'}]}}
+    before = deepcopy(actor)
+    assert armor_casting_block_reason(actor) is None
+    assert not armor_roll_disadvantage(actor, 'str')
+    assert not armor_roll_disadvantage(actor, 'dex')
+    assert actor == before
+    actor['subclass'] = 'Light'
+    assert '没有重甲熟练' in armor_casting_block_reason(actor)
+    assert armor_roll_disadvantage(actor, 'str')

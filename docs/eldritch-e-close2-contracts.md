@@ -1,6 +1,6 @@
 # E-CLOSE-2 固定公共契约清单
 
-2026-11-05更新：前置 [E-CLOSE-1](banishment-close1-130.md) 已完成有限签收；[第131批](eldritch-e-close2-131.md)完成C2-01至04在现有已核能力范围内的当前版本复验，C2-05至08待续。该表不是新的工具Goal，E-CLOSE-2尚未完成。
+2026-11-06更新：前置 [E-CLOSE-1](banishment-close1-130.md) 已完成有限签收；[第131批](eldritch-e-close2-131.md)完成C2-01至04复验；[第132批](eldritch-e-close2-132.md)接手失败聊天并完成C2-05战争领域重甲来源，其余C2-05至08待续。该表不是新的工具Goal，E-CLOSE-2尚未完成。
 
 只处理已承诺玩家入口及E01首批法术直接依赖。发现问题必须指明违反下面哪条契约；不把未来职业/法术专有能力无限加入共同基础。每条最后记录实际入口、当前版本用例、事务/原请求恢复及必要的控制交接/UI证据。
 
@@ -10,7 +10,7 @@
 | C2-02 单次费用与成分 | 正式普通/两步/Ready/反应按已核V/S/M计划支付；取消不扣、已付恢复不重付，公开摘要不泄露背包/私有费用 | live/ordinary/priced/compound spell materials、材料计划与spell components | 131批已核公共契约通过；M34/82不变 |
 | C2-03 长施法与原活动 | 六秒游戏时段不可被额外动作加速，完成/中断/停止与原回执同事务；未知结果可明确恢复 | long casting actions/clock/player/lifecycle/handoff、exploration activity | 131批复验通过；未新增执行器准入 |
 | C2-04 专注及来源身份 | 替换/失能/死亡只结束精确实例，Ready持有与已生效分开；战斗/探索/休息共用退出 | concentration instance/exit recovery、exploration damage concentration、long rest concentration sources | 131批复验通过；放逐复用130，覆盖来源另属05 |
-| C2-05 来源时钟与覆盖关系 | 普通来源/被覆盖基线/目标末轮/最终半轮/异地非队伍统一推进；核实覆盖来源豁免、同名强度与额外护甲对当前已开放能力的实际影响 | condition source clocks、world condition、独立效果与护甲服务 | 先审计真实调用，再固定必须修复的失败用例 |
+| C2-05 来源时钟与覆盖关系 | 普通来源/被覆盖基线/目标末轮/最终半轮/异地非队伍统一推进；核实覆盖来源豁免、同名强度与额外护甲对当前已开放能力的实际影响 | condition source clocks、world condition、独立效果与护甲服务 | 132批战争领域重甲通过；多来源豁免/强度与其余护甲来源待续 |
 | C2-06 休息与时间收益 | 持续效果全体推进；休息收益只给在场合格参与者，生命骰/长休/绑定/同意不能重付或绕过 | rest recovery、long rest concentration sources、缺席队伍时间验收 | 待当前版本核验 |
 | C2-07 命令恢复与私有信息 | 新命令及原回执均验当前角色/主持权；只读GET、控制交接、版本和WS不能覆盖并行结果 | gameplay lock/revision、角色控制、命令回执、公开投影 | 待当前版本核验；放逐部分复用130 |
 | C2-08 首批执行器准入 | 明确毒气喷溅、酸液飞溅、冷冻射线所需目标/伤害/期限/保存恢复接口，S01–S04来源门禁不放宽；目录与实际执行覆盖分开 | E01-A3、192项来源/执行审计、spell registry | 待接口核对；不在本阶段增加法术完成数 |
