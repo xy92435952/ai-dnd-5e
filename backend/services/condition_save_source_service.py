@@ -8,9 +8,9 @@ from copy import deepcopy
 from uuid import uuid4
 
 from services.combat_concentration_effect_service import (
-    _source_map, _set_source_map, _durations, _conditions, _duration_from_sources,
+    _source_map, _set_source_map, _durations, _conditions,
     clear_concentration_sources_from_target)
-from services.condition_source_clock_service import adopt_source_clocks, ordinary
+from services.condition_source_clock_service import adopt_source_clocks, ordinary, projected_source
 from services.dnd_character_rules import normalize_condition
 
 REFERENCE_KEY = '_condition_save_source'
@@ -32,9 +32,8 @@ def _legacy_snapshot(actor, condition):
 def bind_condition_save(actor, condition, metadata):
     sources = _source_map(actor)
     records = sources.get(condition, [])
-    candidates = [row for row in records if _identified_source(row) and _duration_from_sources(metadata, [row])]
-    if len(candidates) == 1:
-        row = candidates[0]
+    row = projected_source(records, metadata)
+    if row is not None and _identified_source(row):
         if not isinstance(row.get('condition_instance_id'), str) or not row['condition_instance_id'].strip():
             row['condition_instance_id'] = str(uuid4())
         adopt_source_clocks(records, _durations(actor).get(condition))

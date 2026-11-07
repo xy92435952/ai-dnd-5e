@@ -147,33 +147,44 @@ def track_concentration_condition(
         return
 
     sources = _source_map(target)
-    from services.condition_source_clock_service import adopt_source_clocks, project_source_clock
+    from services.condition_source_clock_service import adopt_source_clocks, project_source_clock, projected_source
     from services.condition_period_service import previous_period
     from uuid import uuid4
     adopt_source_clocks(sources.get(condition, []), previous_duration)
+    previous_owner = projected_source(sources.get(condition, []), previous_duration)
+    inherited_period = previous_period(target, condition, previous_duration, sources.get(condition, []))
     identity_fields = effect_identity_fields(spell_name, pin=spell_identity) if source_type in {'concentration', 'spell'} else {}
     previous = next((record for record in sources.get(condition, [])
         if _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type,
-            spell_identity=identity_fields.get('spell_identity'))), None)
+            spell_identity=identity_fields.get('spell_identity'))), None) if source_type != 'spell' else None
     records = [
         record
         for record in sources.get(condition, [])
-        if not _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type,
+        if source_type == 'spell' or not _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type,
             spell_identity=identity_fields.get('spell_identity'))
     ]
+    if source_type in {'spell', 'concentration'}:
+        from services.condition_source_clock_service import ordinary
+        for record in records:
+            if ordinary(record) and 'condition_projection' in record:
+                record['condition_projection'] = False
+    previous_instance = (previous.get('previous_condition_instance_id') if previous else
+                         previous_owner.get('condition_instance_id') if previous_owner else None)
     records.append({
         "source_type": source_type,
         "caster_id": str(caster_id),
         "spell_name": spell_name,
-        **({'condition_instance_id': str(uuid4())} if source_type in {'spell', 'concentration'} else {}),
+        **({'condition_instance_id': str(uuid4()), 'condition_projection': True}
+           if source_type in {'spell', 'concentration'} else {}),
         **identity_fields,
         **({'spell_level': spell_level} if type(spell_level) is int and 0 <= spell_level <= 9 else {}),
         "target_id": _target_id(target),
         "added_condition": previous.get('added_condition', not condition_preexisting) if previous else not condition_preexisting,
         "had_previous_duration": previous.get('had_previous_duration', False) if previous else had_previous_duration,
         "previous_duration": previous.get('previous_duration') if previous else previous_duration,
+        **({'previous_condition_instance_id': previous_instance} if previous_instance else {}),
         "previous_clock_period": previous.get('previous_clock_period') if previous else
-            previous_period(target, condition, previous_duration, sources.get(condition, [])),
+            inherited_period,
         **({'condition_clock': {'version': 1, 'duration': deepcopy(duration_value), 'period_tracking': 1}}
            if duration_value is not _UNSPECIFIED_DURATION and source_type in {'spell', 'concentration'} else {}),
     })
@@ -203,8 +214,9 @@ def clear_concentration_sources_from_target(
     changed = False
 
     for condition, records in list(sources.items()):
-        from services.condition_source_clock_service import adopt_source_clocks
+        from services.condition_source_clock_service import adopt_source_clocks, projected_source, previous_source
         adopt_source_clocks(records, durations.get(condition))
+        projection_owner = projected_source(records, durations.get(condition))
         matching = [
             record
             for record in records
@@ -227,13 +239,17 @@ def clear_concentration_sources_from_target(
                 # saved clock/save DC when the current duration belonged to us.
                 baseline = matching[0]
                 for other in remaining:
-                    if _duration_from_sources(other.get('previous_duration'), matching):
+                    if previous_source(records, other) in matching:
                         other['previous_duration'] = deepcopy(baseline.get('previous_duration'))
                         other['had_previous_duration'] = baseline.get('had_previous_duration', False)
                         other['previous_clock_period'] = baseline.get('previous_clock_period')
-                if _duration_from_sources(durations.get(condition), matching):
+                        if baseline.get('previous_condition_instance_id'):
+                            other['previous_condition_instance_id'] = baseline['previous_condition_instance_id']
+                        else:
+                            other.pop('previous_condition_instance_id', None)
+                if projection_owner in matching:
                     previous = next((record.get('previous_duration') for record in reversed(matching)
-                        if _duration_from_sources(record.get('previous_duration'), remaining)), None)
+                        if previous_source(records, record) in remaining), None)
                     if previous is not None:
                         durations[condition] = deepcopy(previous)
                     else:
@@ -251,6 +267,10 @@ def clear_concentration_sources_from_target(
                 remaining[0]["had_previous_duration"] = matching[0].get("had_previous_duration", False)
                 remaining[0]["previous_duration"] = matching[0].get("previous_duration")
                 remaining[0]['previous_clock_period'] = matching[0].get('previous_clock_period')
+                if matching[0].get('previous_condition_instance_id'):
+                    remaining[0]['previous_condition_instance_id'] = matching[0]['previous_condition_instance_id']
+                else:
+                    remaining[0].pop('previous_condition_instance_id', None)
             sources[condition] = remaining
             continue
 

@@ -28,10 +28,10 @@ def spell_sources(target):
     """Internal groups contain cleanup references, not client-controlled instructions."""
     groups = {}
 
-    def add(name, caster, level, ref, instance='', metadata=None):
+    def add(name, caster, level, ref, instance='', metadata=None, condition_instance=None):
         metadata = metadata or {'spell_name': name}
         name = effect_spell_name(metadata)
-        key = (str(caster or ''), effect_spell_key(metadata), str(instance))
+        key = (str(caster or ''), effect_spell_key(metadata), str(instance), str(condition_instance or ''))
         group = groups.setdefault(key, {'spell_name': name, 'source_id': key[0],
             'instance_id': key[2], 'levels': [], 'refs': []})
         group['levels'].append(level if type(level) is int and 0 <= level <= 9 else None)
@@ -46,7 +46,12 @@ def spell_sources(target):
         for record in records:
             if record.get('source_type') in {'concentration', 'spell'} and record.get('spell_name'):
                 add(record['spell_name'], record.get('caster_id'), record.get('spell_level'),
-                    ('source', condition, deepcopy(record)), metadata=record)
+                    ('source', condition, deepcopy(record)), metadata=record,
+                    # Ordinary executors currently track one condition per cast.
+                    # Keep recasts separate without exposing their private IDs;
+                    # concentration still shares one check across its conditions.
+                    condition_instance=record.get('condition_instance_id')
+                    if record.get('source_type') == 'spell' else None)
     for condition, value in durations.items():
         if condition not in conditions and condition != 'magical_sleep':
             continue
@@ -107,36 +112,27 @@ async def validate_dispel_target(db, *, session, caster, caster_id, target_ids, 
 
 def _end_source(target, record):
     """Remove one source without leaving an ended spell in another source's restoration chain."""
-    sources = _source_map(target)
-    durations = dict(field(target, 'condition_durations', {}) or {})
-    identity = _identity(record)
-    replacement = {}
-    for condition, records in sources.items():
-        matching = [r for r in records if _identity(r) == identity and r.get('source_type') == record['source_type']]
-        if not matching:
-            continue
-        removed = matching[0]
-        baseline = deepcopy(removed.get('previous_duration'))
-        # Later sources may have saved this effect as their previous duration.
-        for other in records:
-            if _identity(other.get('previous_duration')) == identity:
-                other['previous_duration'] = deepcopy(baseline)
-                other['had_previous_duration'] = removed.get('had_previous_duration', False)
-        remaining = [r for r in records if r not in matching]
-        if remaining and _identity(durations.get(condition)) == identity:
-            candidates = [r.get('previous_duration') for r in matching]
-            replacement[condition] = next((deepcopy(d) for d in candidates
-                if _identity(d) and any(_identity(r) == _identity(d) for r in remaining)), None)
-    _set_source_map(target, sources)
-    clear_concentration_sources_from_target(target, caster_id=record['caster_id'],
-        spell_name=record['spell_name'], source_type=record['source_type'], spell_identity=record.get('spell_identity'))
-    durations = dict(field(target, 'condition_durations', {}) or {})
-    for condition, previous in replacement.items():
-        if previous is not None:
-            durations[condition] = previous
-        elif _identity(durations.get(condition)) == identity:
-            durations.pop(condition, None)
-    put(target, 'condition_durations', durations)
+    instances = [record.get('condition_instance_id')]
+    if instances == [None]:
+        # A legacy group must not broadly clear newer, already-bound recasts.
+        # Adopt only its unbound records here, inside the successful mutation;
+        # spell_sources also serves read-only AI candidate generation.
+        from uuid import uuid4
+        sources = _source_map(target)
+        instances = []
+        for records in sources.values():
+            for current in records:
+                if (current.get('condition_instance_id') is None
+                        and current.get('source_type') == record['source_type']
+                        and _identity(current) == _identity(record)):
+                    current['condition_instance_id'] = str(uuid4())
+                    instances.append(current['condition_instance_id'])
+        if instances:
+            _set_source_map(target, sources)
+    for instance in instances:
+        clear_concentration_sources_from_target(target, caster_id=record['caster_id'],
+            spell_name=record['spell_name'], source_type=record['source_type'],
+            spell_identity=record.get('spell_identity'), condition_instance_id=instance)
 
 
 def end_spell_source(target, group):

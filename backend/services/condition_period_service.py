@@ -31,8 +31,8 @@ def remember_period(target, condition, duration, period):
 
 
 def previous_period(target, condition, duration, records):
-    from services.combat_concentration_effect_service import _duration_from_sources
-    owner = next((row for row in reversed(records) if _duration_from_sources(duration, [row])), None)
+    from services.condition_source_clock_service import projected_source
+    owner = projected_source(records, duration)
     if owner:
         return (owner.get('condition_clock') or {}).get('last_period')
     saved = _bookmarks(target).get(condition) or {}

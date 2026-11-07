@@ -17,30 +17,69 @@ def has_clock(record):
     return isinstance(clock, dict) and clock.get('version') == 1 and 'duration' in clock
 
 
-def adopt_source_clocks(records, current):
+def projected_source(records, current):
+    """Identify the private owner of the public timer; never guess old duplicates."""
     from services.combat_concentration_effect_service import _duration_from_sources
-    candidates = [current, *(row.get('previous_duration') for row in reversed(records))]
+    candidates = [row for row in records if ordinary(row) and _duration_from_sources(current, [row])]
+    if any('condition_projection' in row for row in records if ordinary(row)):
+        if sum(row.get('condition_projection') is True for row in records if ordinary(row)) != 1:
+            return None
+        candidates = [row for row in candidates if row.get('condition_projection') is True]
+    if len(candidates) != 1:
+        return None
+    row = candidates[0]
+    instance = row.get('condition_instance_id')
+    if instance and sum(source.get('condition_instance_id') == instance for source in records) != 1:
+        return None
+    return row
+
+
+def previous_source(records, link):
+    """Resolve a restoration link using its private instance when available."""
+    from services.combat_concentration_effect_service import _duration_from_sources
+    candidates = [row for row in records if row is not link and ordinary(row)
+                  and _duration_from_sources(link.get('previous_duration'), [row])]
+    if 'previous_condition_instance_id' in link:
+        candidates = [row for row in candidates
+                      if row.get('condition_instance_id') == link['previous_condition_instance_id']]
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def adopt_source_clocks(records, current):
+    active = projected_source(records, current)
     for row in records:
         if not ordinary(row):
             continue
         # The visible timer may have gained a save DC or another rule field.
         # Synchronize only the identified source, never a covered source's time.
-        if _duration_from_sources(current, [row]):
+        if row is active:
             row['condition_clock'] = {**(row.get('condition_clock') or {}), 'version': 1, 'duration': deepcopy(current)}
         elif not has_clock(row):
-            value = next((value for value in candidates if _duration_from_sources(value, [row])), None)
+            value = next((link.get('previous_duration') for link in reversed(records)
+                          if previous_source(records, link) is row), None)
             if value is not None:
                 row['condition_clock'] = {'version': 1, 'duration': deepcopy(value)}
 
 
 def project_source_clock(target, condition):
-    from services.combat_concentration_effect_service import _source_map, _durations, _set_durations
-    records = [row for row in _source_map(target).get(condition, []) if ordinary(row)]
+    from services.combat_concentration_effect_service import _source_map, _set_source_map, _durations, _set_durations
+    sources = _source_map(target)
+    records = [row for row in sources.get(condition, []) if ordinary(row)]
     if not records or not any(has_clock(row) for row in records):
         return
     latest = records[-1]
     durations = _durations(target)
     value = latest['condition_clock']['duration'] if has_clock(latest) else None
+    # Only explicitly tracked or uniquely identifiable old instances may claim
+    # a projection. Duplicate legacy identities remain unresolved.
+    instance = latest.get('condition_instance_id')
+    unique_instance = instance and sum(row.get('condition_instance_id') == instance for row in records) == 1
+    conflicting = sum(row.get('condition_projection') is True for row in records) > 1
+    if unique_instance and not conflicting and ('condition_projection' in latest or projected_source(records, value) is latest):
+        for row in records:
+            if row is latest or 'condition_projection' in row:
+                row['condition_projection'] = row is latest
+        _set_source_map(target, sources)
     if value is None:
         durations.pop(condition, None)
     else:
@@ -55,7 +94,7 @@ def tick_source_clocks(target, *, elapsed_rounds, turn_end, period=None, adopt_l
     from services.combat_condition_duration_service import (
         _decrement_duration_value, _duration_expired, _expires_at_turn_start)
     from services.combat_concentration_effect_service import (
-        _source_map, _set_source_map, _conditions, _durations, _duration_from_sources,
+        _source_map, _set_source_map, _conditions, _durations,
         clear_concentration_sources_from_target)
 
     def advance(condition, value):
@@ -93,7 +132,9 @@ def tick_source_clocks(target, *, elapsed_rounds, turn_end, period=None, adopt_l
             if not row.get('had_previous_duration'):
                 continue
             previous = row.get('previous_duration')
-            owner = next((source for source in timed if _duration_from_sources(previous, [source])), None)
+            owner = previous_source(records, row)
+            if owner is not None and not has_clock(owner):
+                owner = None
             value = (deepcopy(owner['condition_clock']['duration']) if owner else
                 deepcopy(previous) if period is not None and row.get('previous_clock_period') == period else
                 advance(condition, previous))
@@ -105,13 +146,21 @@ def tick_source_clocks(target, *, elapsed_rounds, turn_end, period=None, adopt_l
                 baseline_expired = True
         if baseline_expired and not any(row.get('added_condition') for row in records):
             records[0]['added_condition'] = True
+        # Expiration has an exact saved row even when an old ledger has no UUID.
+        # Bind that row in this mutation before cleanup; passing None would end
+        # every same-caster spell instance. This does not claim save projection.
+        expired = [row for row in timed if _duration_expired(row['condition_clock']['duration'])]
+        for row in expired:
+            if not isinstance(row.get('condition_instance_id'), str) or not row['condition_instance_id'].strip():
+                from uuid import uuid4
+                row['condition_instance_id'] = str(uuid4())
         # Save both timers and the aged visible projection before source removal;
         # cleanup must not re-adopt the pre-tick public value.
         sources[condition] = records
         _set_source_map(target, sources)
         project_source_clock(target, condition)
-        for row in timed:
-            if _duration_expired(row['condition_clock']['duration']):
+        for row in expired:
+            if sum(source.get('condition_instance_id') == row['condition_instance_id'] for source in records) == 1:
                 clear_concentration_sources_from_target(target, caster_id=row['caster_id'],
                     spell_name=row['spell_name'], source_type=row['source_type'],
                     spell_identity=row.get('spell_identity'), condition_instance_id=row.get('condition_instance_id'))

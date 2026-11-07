@@ -28,11 +28,15 @@ def test_target_turn_and_world_boundary_age_each_source_once(enemy):
 
 
 @pytest.mark.parametrize('enemy', [False,True])
-def test_cast_after_target_turn_is_not_mistaken_for_already_ticked_source(enemy):
+@pytest.mark.parametrize('same_caster', [False,True])
+def test_cast_after_target_turn_is_not_mistaken_for_already_ticked_source(enemy,same_caster):
     entity=target(enemy);apply(entity,'older',6);turn(entity)
-    apply(entity,'newer',4);boundary(entity)
+    caster='older' if same_caster else 'newer'
+    apply(entity,caster,4)
+    newest=_source_map(entity)['blinded'][-1]['condition_instance_id']
+    boundary(entity)
     assert field(entity,'condition_durations')['blinded']['duration_rounds']==3
-    clear_concentration_sources_from_target(entity,caster_id='newer',source_type='spell')
+    clear_concentration_sources_from_target(entity,caster_id=caster,source_type='spell',condition_instance_id=newest)
     assert field(entity,'condition_durations')['blinded']['duration_rounds']==5
 
 

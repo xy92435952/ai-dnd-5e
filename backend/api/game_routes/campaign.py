@@ -194,6 +194,12 @@ async def take_rest(
             request=request or RestRequest(), interrupted=interrupted,
             interruption_reason=interruption_reason,
         )
+        # Old receipts may contain private source ledgers. Project their saved
+        # resource results without modifying the receipt or reading live values.
+        result = deepcopy(result)
+        for character in result.get("characters", []):
+            if isinstance(character.get("class_resources"), dict):
+                character["class_resources"] = public_class_resources(character)
         if session.is_multiplayer:
             from schemas.ws_events import GameplayUpdated
             from services.ws_manager import ws_manager
@@ -463,7 +469,7 @@ def _apply_short_rest_to_character(
         "no_hit_dice": not healing_blocked and hd_remaining <= 0 and character.hp_current < hp_max,
         "no_healing_needed": old_hp >= hp_max,
         "ordinary_healing_blocked": healing_blocked,
-        "class_resources": class_resources if changed else None,
+        "class_resources": public_class_resources(character) if changed else None,
     }
 
 

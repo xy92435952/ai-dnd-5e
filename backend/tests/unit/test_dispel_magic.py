@@ -6,7 +6,7 @@ import pytest
 
 from services.dispel_magic_service import apply_dispel_magic, spell_sources, dispel_check
 from services.combat_spell_effect_service import _apply_condition_to_enemy, _apply_condition_to_character
-from services.combat_concentration_effect_service import clear_concentration_sources_from_target
+from services.combat_concentration_effect_service import clear_concentration_sources_from_target, _source_map
 from services.dnd_rules import calc_derived, get_effective_derived, get_temporary_hp
 
 
@@ -78,6 +78,82 @@ async def test_overlapping_sources_do_not_return_after_remaining_concentration_e
     clear_concentration_sources_from_target(target, caster_id=kept)
     assert target['conditions'] == [] and target['condition_durations'] == {}
     assert [r['status'] for r in result.dice_detail['dispel_results']].count('ended') == 1
+
+
+@pytest.mark.parametrize('enemy', [False, True])
+@pytest.mark.parametrize('remove_newer', [False, True])
+async def test_same_caster_ordinary_casts_keep_their_actual_dispel_levels(enemy, remove_newer):
+    from services.condition_source_clock_service import tick_source_clocks
+    target = creature(enemy, conditions=['blinded'], condition_durations={'blinded': 8})
+    affect(target, 'blinded', 'Blindness/Deafness', 5 if remove_newer else 2, concentration=False)
+    tick_source_clocks(target, elapsed_rounds=1, turn_end=True)
+    affect(target, 'blinded', 'Blindness/Deafness', 2 if remove_newer else 5, concentration=False)
+    original = _source_map(target)['blinded']
+    assert len(original) == 2
+    kept = original[0 if remove_newer else 1]['condition_instance_id']
+
+    result, roller = await dispel(target, rolls=[1])
+
+    assert [row['status'] for row in result.dice_detail['dispel_results']] == (
+        ['failed', 'ended'] if remove_newer else ['ended', 'failed'])
+    assert roller.call_count == 1
+    remaining = _source_map(target)['blinded']
+    assert [row['condition_instance_id'] for row in remaining] == [kept]
+    duration = result.target_state['condition_durations']['blinded']
+    assert duration['duration_rounds'] == (9 if remove_newer else 10)
+    assert duration['spell_level'] == 5
+    # Internal instance bindings must not become part of the public dice result.
+    assert all(row['condition_instance_id'] not in str(result.dice_detail) for row in original)
+
+    ended, roller = await dispel(target, slot=5)
+    assert not roller.called and not _source_map(target)
+    assert ended.target_state['conditions'] == ['blinded']
+    assert ended.target_state['condition_durations'] == {'blinded': 7}
+
+
+@pytest.mark.parametrize('enemy', [False, True])
+@pytest.mark.parametrize('rolls,kept_index', [([11, 1], 1), ([1, 11], 0)])
+async def test_same_caster_same_level_ordinary_casts_get_separate_dispel_checks(enemy, rolls, kept_index):
+    target = creature(enemy)
+    for _ in range(2):
+        affect(target, 'blinded', 'Blindness/Deafness', 5, concentration=False)
+    original = _source_map(target)['blinded']
+    assert len(original) == 2
+
+    result, roller = await dispel(target, rolls=rolls)
+
+    assert roller.call_count == 2
+    assert [row['status'] for row in result.dice_detail['dispel_results']] == (
+        ['ended', 'failed'] if kept_index else ['failed', 'ended'])
+    assert [row['condition_instance_id'] for row in _source_map(target)['blinded']] == [
+        original[kept_index]['condition_instance_id']]
+    assert result.target_state['conditions'] == ['blinded']
+    ended, _ = await dispel(target, slot=5)
+    assert not _source_map(target) and not ended.target_state['conditions']
+    assert not ended.target_state['condition_durations']
+
+
+@pytest.mark.parametrize('enemy', [False, True])
+async def test_dispelling_legacy_ordinary_source_does_not_end_a_new_bound_cast(enemy):
+    target = creature(enemy)
+    affect(target, 'blinded', 'Blindness/Deafness', 2, concentration=False)
+    resources = target if enemy else target.class_resources
+    legacy = resources['condition_sources']['blinded'][0]
+    legacy.pop('condition_instance_id')
+    legacy.pop('condition_projection')
+    affect(target, 'blinded', 'Blindness/Deafness', 5, concentration=False)
+    newer_id = _source_map(target)['blinded'][-1]['condition_instance_id']
+    before = deepcopy(target if enemy else vars(target))
+    assert len(spell_sources(target)) == 2
+    assert (target if enemy else vars(target)) == before
+
+    result, roller = await dispel(target, rolls=[1])
+
+    assert roller.call_count == 1
+    assert [row['status'] for row in result.dice_detail['dispel_results']] == ['ended', 'failed']
+    assert [row['condition_instance_id'] for row in _source_map(target)['blinded']] == [newer_id]
+    assert result.target_state['conditions'] == ['blinded']
+    assert result.target_state['condition_durations']['blinded']['spell_level'] == 5
 
 
 @pytest.mark.parametrize('concentration', [False, True])

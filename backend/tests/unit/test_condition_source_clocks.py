@@ -94,13 +94,55 @@ def test_new_untimed_source_does_not_borrow_the_previous_timer():
     assert not entity.conditions
 
 
-def test_same_source_refresh_does_not_restore_its_superseded_cast():
-    entity = target(False)
+@pytest.mark.parametrize('enemy', [False, True])
+def test_same_caster_nonconcentration_cast_keeps_older_remaining_time(enemy):
+    entity = target(enemy)
     apply(entity, 'first', 6)
     tick(entity, 2)
     apply(entity, 'first', 2)
+    assert len(_source_map(entity)['blinded']) == 2
     tick(entity, 2)
-    assert not entity.conditions and not _source_map(entity)
+    assert field(entity, 'conditions') == ['blinded']
+    assert field(entity, 'condition_durations')['blinded']['duration_rounds'] == 2
+    tick(entity, 2)
+    assert not field(entity, 'conditions') and not _source_map(entity)
+
+
+@pytest.mark.parametrize('enemy', [False, True])
+def test_same_caster_alias_clocks_and_private_restoration_links_stay_independent(enemy):
+    entity = target(enemy)
+    apply(entity, 'caster', 10)
+    tick(entity, 2)
+    apply(entity, 'caster', 3, name='失明/耳聋')
+    tick(entity)
+    rows = _source_map(entity)['blinded']
+    assert [row['condition_clock']['duration']['duration_rounds'] for row in rows] == [7, 2]
+    clear_concentration_sources_from_target(entity, caster_id='caster', source_type='spell',
+        condition_instance_id=rows[-1]['condition_instance_id'])
+    assert field(entity, 'condition_durations')['blinded']['duration_rounds'] == 7
+    assert 'condition_instance_id' not in str(field(entity, 'condition_durations'))
+
+
+@pytest.mark.parametrize('enemy', [False, True])
+@pytest.mark.parametrize('legacy_before_cast', [False, True])
+def test_unbound_legacy_expiration_does_not_remove_same_caster_newer_spell(enemy, legacy_before_cast):
+    entity = target(enemy)
+    apply(entity, 'caster', 2)
+    def make_legacy():
+        rows = entity['condition_sources'] if enemy else entity.class_resources['condition_sources']
+        rows['blinded'][0].pop('condition_instance_id', None)
+        rows['blinded'][0].pop('condition_projection', None)
+    if legacy_before_cast:
+        make_legacy()
+    apply(entity, 'caster', 6)
+    if not legacy_before_cast:
+        make_legacy()
+    newest = _source_map(entity)['blinded'][-1]['condition_instance_id']
+    tick(entity, 2)
+    rows = _source_map(entity)['blinded']
+    assert [row['condition_instance_id'] for row in rows] == [newest]
+    assert field(entity, 'conditions') == ['blinded']
+    assert field(entity, 'condition_durations')['blinded']['duration_rounds'] == 4
 
 
 def test_zero_elapsed_is_read_only():

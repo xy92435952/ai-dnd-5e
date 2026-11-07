@@ -59,10 +59,68 @@ def test_delayed_success_does_not_cure_a_same_caster_same_spell_recast(condition
     pending=resolve(target,condition,defer_effects=True)
     apply(target,condition=condition)
     before=deepcopy(vars(target))
+    if condition == 'blinded':
+        new_id = _source_map(target)[condition][-1]['condition_instance_id']
+        assert condition_save_still_current(target, pending)
+        result = apply_end_save_result(target, pending)
+        assert result['ended'] and result['removed_conditions'] == []
+        assert [row['condition_instance_id'] for row in _source_map(target)[condition]] == [new_id]
+        assert field(target, 'conditions') == [condition]
+        assert REFERENCE_KEY not in result
+        return
     assert not condition_save_still_current(target,pending)
     result=apply_end_save_result(target,pending)
     assert not result['ended'] and result['source_status']=='unavailable'
     assert vars(target)==before and REFERENCE_KEY not in result
+
+
+@pytest.mark.parametrize('enemy', [False, True])
+def test_same_caster_newer_blindness_success_restores_older_original_dc_and_time(enemy):
+    from services.combat_condition_duration_service import tick_character_conditions, tick_enemy_conditions
+    target = actor(enemy)
+    apply(target, 'same', 'blinded', dc=15, d20=1)
+    if enemy:
+        tick_enemy_conditions(target)
+        tick_enemy_conditions(target)
+    else:
+        tick_character_conditions(target, elapsed_rounds=2, turn_end=False)
+    old_id = _source_map(target)['blinded'][0]['condition_instance_id']
+    apply(target, 'same', 'blinded', dc=15, d20=20)
+    assert len(_source_map(target)['blinded']) == 2
+    result = resolve(target, 'blinded')
+    assert result['ended'] and result['removed_conditions'] == []
+    assert [row['condition_instance_id'] for row in _source_map(target)['blinded']] == [old_id]
+    assert field(target, 'condition_durations')['blinded']['duration_rounds'] == 8
+    assert field(target, 'condition_durations')['blinded']['save_dc'] == 15
+    assert not resolve(target, 'blinded')['ended']
+
+
+def test_ambiguous_legacy_instances_stay_unresolved_after_time_and_new_cast():
+    from services.combat_condition_duration_service import tick_character_conditions
+    from uuid import uuid4
+    target = actor()
+    apply(target, dc=15)
+    rows = target.class_resources['condition_sources']['blinded']
+    rows[0].pop('condition_projection')
+    rows.append(deepcopy(rows[0]))
+    rows[-1]['condition_instance_id'] = str(uuid4())
+    tick_character_conditions(target, elapsed_rounds=1, turn_end=False)
+    assert resolve_repeat_save_end_of_turn_saves(target) == []
+    apply(target, dc=15)
+    assert resolve(target, 'blinded')['ended']
+    assert len(_source_map(target)['blinded']) == 2
+    assert resolve_repeat_save_end_of_turn_saves(target) == []
+
+
+def test_conflicting_private_projection_owners_do_not_choose_a_save():
+    target = actor()
+    apply(target)
+    apply(target)
+    for row in target.class_resources['condition_sources']['blinded']:
+        row['condition_projection'] = True
+    before = deepcopy(vars(target))
+    assert resolve_repeat_save_end_of_turn_saves(target) == []
+    assert vars(target) == before
 
 
 @pytest.mark.parametrize('condition', ['blinded','confused'])

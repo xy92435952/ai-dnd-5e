@@ -21,11 +21,11 @@ def affect(hero, caster, condition, d20=1):
     hero.condition_durations=durations
 
 
-async def stage(db, fixture, condition, d20=1):
+async def stage(db, fixture, condition, d20=1, *, same_caster=False):
     session,hero,combat,headers=fixture
     hero.level=13;hero.class_resources={'indomitable_remaining':2}
     affect(hero,'older',condition)
-    affect(hero,'newer',condition,d20)
+    affect(hero,'older' if same_caster else 'newer',condition,d20)
     await db.commit()
     url=f'/game/combat/{session.id}'
     body={'combat_id':combat.id,'expected_turn_token':turn_token(combat),'request_id':str(uuid4())}
@@ -56,16 +56,16 @@ async def test_actual_end_turn_success_preserves_covered_source(client,db_sessio
     assert '_condition_save_source' not in first.text
 
 
-@pytest.mark.parametrize('condition', ['blinded', 'confused'])
+@pytest.mark.parametrize('condition,same_caster', [('blinded',False),('blinded',True),('confused',False)])
 @pytest.mark.parametrize('enemy_actor', [False, True])
-async def test_ai_end_helper_persists_only_original_source_end(db_session,fighter_battle,condition,enemy_actor):
+async def test_ai_end_helper_persists_only_original_source_end(db_session,fighter_battle,condition,enemy_actor,same_caster):
     from api.combat.ai_turn_utils import tick_ai_actor_conditions
     from services.combat_spell_effect_service import _apply_condition_to_enemy
     from services.combat_concentration_effect_service import _source_map
     session,hero,combat,_=fighter_battle
     enemies=deepcopy(session.game_state['enemies'])
     actor=enemies[0] if enemy_actor else hero
-    for caster in ['older','newer']:
+    for caster in ['older','older' if same_caster else 'newer']:
         if enemy_actor:
             _apply_condition_to_enemy(actor,condition,10,caster_id=caster,
                 spell_name='Confusion' if condition=='confused' else 'Blindness/Deafness',
@@ -86,13 +86,14 @@ async def test_ai_end_helper_persists_only_original_source_end(db_session,fighte
     assert '_condition_save_source' not in str(logs[0].dice_result)
 
 
+@pytest.mark.parametrize('same_caster',[False,True])
 async def test_pending_save_follows_current_controller_before_replay(client,db_session,
-        fighter_battle,combat_server_dice):
+        fighter_battle,combat_server_dice,same_caster):
     from datetime import datetime
     from models import User,SessionMember
     from api.auth import create_token
     from services.character_control_service import set_character_control
-    session,hero,combat,headers,url,body=await stage(db_session,fighter_battle,'blinded')
+    session,hero,combat,headers,url,body=await stage(db_session,fighter_battle,'blinded',same_caster=same_caster)
     guest=User(id=str(uuid4()),username='repeat-source-guest',password_hash='unused')
     db_session.add(guest);await db_session.flush()
     session.is_multiplayer=True;session.host_user_id=hero.user_id
@@ -137,7 +138,9 @@ async def test_pending_reroll_is_bound_to_original_source_and_replays_once(clien
     await db_session.refresh(hero);await db_session.refresh(combat)
     assert hero.conditions==[condition]
     assert [r['caster_id'] for r in hero.class_resources['condition_sources'][condition]]==(['older','newer'] if replace else ['older'])
-    assert hero.class_resources['indomitable_remaining']==(2 if replace else 1)
+    # Recasting a non-concentration spell preserves the original instance;
+    # its pending reroll may end it, without ending the new instance.
+    assert hero.class_resources['indomitable_remaining']==(2 if replace and condition=='confused' else 1)
     assert hero.condition_durations[condition]['duration_rounds']==9
     assert not combat.turn_states[hero.id].get('pending_indomitable')
     replay=await client.post(url+'/end-turn',headers=headers,json=body)
@@ -147,8 +150,10 @@ async def test_pending_reroll_is_bound_to_original_source_and_replays_once(clien
 
 
 @pytest.mark.parametrize('after',[False,True])
-async def test_source_reroll_commit_failure_is_atomic(client,db_session,fighter_battle,combat_server_dice,monkeypatch,after):
-    session,hero,combat,headers,url,body=await stage(db_session,fighter_battle,'blinded')
+@pytest.mark.parametrize('same_caster',[False,True])
+async def test_source_reroll_commit_failure_is_atomic(client,db_session,fighter_battle,combat_server_dice,monkeypatch,after,same_caster):
+    session,hero,combat,headers,url,body=await stage(db_session,fighter_battle,'blinded',same_caster=same_caster)
+    original_id = hero.class_resources['condition_sources']['blinded'][0]['condition_instance_id']
     pending=await client.post(url+'/end-turn',headers=headers,json=body)
     assert pending.status_code==200 and pending.json()['pending_save'],pending.text
     request=choice(hero,combat,pending.json()['reaction_prompt'])
@@ -168,6 +173,7 @@ async def test_source_reroll_commit_failure_is_atomic(client,db_session,fighter_
     await db_session.refresh(hero);await db_session.refresh(combat)
     assert hero.class_resources['indomitable_remaining']==1
     assert [r['caster_id'] for r in hero.class_resources['condition_sources']['blinded']]==['older']
+    assert hero.class_resources['condition_sources']['blinded'][0]['condition_instance_id']==original_id
     saved=deepcopy((hero.class_resources,hero.condition_durations,combat.turn_states))
     assert (await client.post(url+'/reaction',headers=headers,json=request)).json()==done.json()
     await db_session.refresh(hero);await db_session.refresh(combat)
