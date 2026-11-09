@@ -381,6 +381,27 @@ describe('automatic AI reaction integration', () => {
 })
 
 describe('reaction command lifecycle', () => {
+  it('recovers the original Agathys choice without accepting automatically or replacing it with decline', async () => {
+    sessionStorage.clear()
+    useReaction.mockReset().mockRejectedValueOnce(new Error('lost response'))
+    const prompt = { trigger: 'temporary_hp_choice', pending_reaction_id: 'agathys-1', combat_id: 'battle',
+      reactor_character_id: 'hero', target_id: 'hero' }
+    const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+    expect(useReaction).not.toHaveBeenCalled()
+    expect(first.result.current.reactionNeedsRecovery).toBe(true)
+    await act(async () => first.result.current.handleReaction('temporary_hp_replace'))
+    const original = useReaction.mock.calls[0]
+    expect(first.result.current.reactionRetryPending).toBe(true)
+    first.unmount()
+    useReaction.mockResolvedValue({ reaction_resolved: true, reaction_prompt: null })
+    const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
+    expect(restored.result.current.reactionRecoveryPrompt).toEqual(prompt)
+    await act(async () => restored.result.current.handleReaction('decline'))
+    expect(useReaction.mock.calls[1]).toEqual(original)
+    expect(original).toEqual(['session', 'temporary_hp_replace', 'hero', 'hero', {
+      pendingReactionId: 'agathys-1', combatId: 'battle' }])
+    expect(restored.result.current.reactionRetryPending).toBe(false)
+  })
   it('retries the original Rally pool choice after remount despite a changed selection', async () => {
     sessionStorage.clear()
     useReaction.mockReset().mockRejectedValueOnce(new Error('lost response'))

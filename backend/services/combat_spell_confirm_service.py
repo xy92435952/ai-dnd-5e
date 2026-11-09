@@ -114,7 +114,7 @@ async def confirm_pending_spell(
     from services.cantrip_scaling_service import spell_damage_level
     character_level = pending.get('character_level') or spell_damage_level(caster)
     pending['character_level'] = character_level
-    resolution = deepcopy(pending.get('save_resolution') or pending.get('hit_resolution'))
+    resolution = deepcopy(pending.get('temporary_hp_resolution') or pending.get('save_resolution') or pending.get('hit_resolution'))
     if resolution:
         spell = deepcopy(resolution['spell'])
         use_bardic_inspiration = resolution['bardic']['use']
@@ -178,6 +178,10 @@ async def confirm_pending_spell(
         # through the normal receipt/transaction path; it never refunds a prior
         # payment whose original amount is unknown.
         slots = dict(caster.spell_slots or {})
+        if pending.get('temporary_hp_decision'):
+            from services.combat_temporary_hp_choice_service import complete_temporary_hp_choice
+            decision = pending['temporary_hp_decision']
+            complete_temporary_hp_choice(combat_obj, decision['recipient_id'], decision['pending_reaction_id'])
         turn_state = complete_pending_spell_func(combat_obj, caster_entity_id,
             is_cantrip=pending.get('is_cantrip', False), action_cost='none')
         from services.rule_support_service import spell_support
@@ -193,6 +197,7 @@ async def confirm_pending_spell(
             cancelled=True)
     spell_level = pending["spell_level"]
     target_ids = resolved_core_targets
+    pending['target_ids'] = list(target_ids)
     is_cantrip = pending["is_cantrip"]
     is_aoe = pending["is_aoe"]
     spell_type = pending["spell_type"]
@@ -333,6 +338,15 @@ async def confirm_pending_spell(
                 store_pending_spell(combat_obj, caster_entity_id, get_turn_state(combat_obj, caster_entity_id), pending)
                 raise SpellSavePending(prompt)
             resolved_saves = phase['results']
+    if save_origin and combat_obj is not None and session is not None:
+        from services.combat_spell_temporary_hp_service import stage_spell_temporary_hp_choice
+        await stage_spell_temporary_hp_choice(db, session=session, combat=combat_obj, caster=caster,
+            pending=pending, spell=spell, cast_state=resolution or {
+                'origin': deepcopy(save_origin), 'spell': deepcopy(spell),
+                'spell_resource': spell_resource, 'spell_context': deepcopy(spell_context),
+                'concentration_effect_updates': concentration_effect_updates,
+                'bardic': {'use': use_bardic_inspiration, 'roll': bardic_inspiration_roll,
+                    'target': resolved_bardic_target_id}})
     damage_checkpoint, before_damage, after_damage = None, None, None
     from services.combat_ready_spell_damage_service import supports_ready_damage
     ready_damage = bool(save_origin and save_origin.get('source') == 'ready_spell'
@@ -391,9 +405,14 @@ async def confirm_pending_spell(
         damage_checkpoint=damage_checkpoint,
         before_damage=before_damage,
         after_damage=after_damage,
+        temporary_hp_decision=pending.get('temporary_hp_decision'),
         defer_concentration=bool(not pending.get('ray_sequence') and save_origin
             and supports_ready_damage(combat_obj, save_origin.get('ready_action'), spell)),
     )
+    if pending.get('temporary_hp_decision'):
+        from services.combat_temporary_hp_choice_service import complete_temporary_hp_choice
+        decision = pending['temporary_hp_decision']
+        complete_temporary_hp_choice(combat_obj, decision['recipient_id'], decision['pending_reaction_id'])
     if ready_damage and spell_application.target_state and 'damage' in spell_application.target_state:
         spell_application.result_damage = spell_application.target_state['damage']
     if spell_application.enemies_changed:

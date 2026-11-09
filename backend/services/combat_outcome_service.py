@@ -22,7 +22,7 @@ async def check_and_cleanup_combat_outcome(
     from services.combat_banishment_return_hazard_service import has_unfinished_returns
     if has_unfinished_returns(combat):
         return False, None
-    if combat and any(state.get('pending_weapon_dice') or state.get('pending_rally_choice') or state.get('pending_maneuver_move') or state.get('pending_movement_continuation')
+    if combat and any(state.get('pending_weapon_dice') or state.get('pending_rally_choice') or state.get('pending_temporary_hp_choice') or state.get('pending_temporary_hp_resolution') or state.get('pending_maneuver_move') or state.get('pending_movement_continuation')
             or (((state.get('ai_spell_continuation') or {}).get('hit_resolution') or {}).get('ray_damage') or {}).get('aftermath')
             or ((state.get('pending_indomitable') or {}).get('continuation') or {}).get('kind') == 'hazard_save'
             or state.get('pending_commanders_resolution') or state.get('pending_legendary_resolution')

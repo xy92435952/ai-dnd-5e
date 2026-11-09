@@ -1,4 +1,5 @@
 import { isBanishment, isBanished } from '../../utils/banishment'
+import { isArmorOfAgathys } from '../../utils/armorOfAgathys'
 import { spellRayCount } from '../../utils/spellRays'
 import { spellMaterialReason } from '../../utils/spellMaterials'
 import { spellConsentReason } from '../../utils/spellConsent'
@@ -18,7 +19,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const reason = disabled ? '请先完成当前操作'
     : isBanished(actor) || isBanished(target) ? '离场生物不能准备或成为触发目标'
     : spell.support?.combat_mode === 'unavailable' ? '此法术尚未接入战斗效果'
-    : spell.aoe || spell.teleport_range || spell.hp_pool_dice || /self|自身/i.test(String(spell.range)) ? '当前准备法术使用单个触发目标'
+    : spell.aoe || spell.teleport_range || spell.hp_pool_dice || (/self|自身/i.test(String(spell.range)) && !isArmorOfAgathys(spell)) ? '当前准备法术使用单个触发目标'
     : /bonus|reaction|附赠|反应/i.test(spell.casting_time || '') ? '准备法术的施法时间必须为一个动作'
     : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
     : metamagic ? '准备法术暂不支持超魔组合，请选择普通施法'
@@ -33,6 +34,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       onClick={() => rays && rayTargeting ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { ray_targeting: rayTargeting }) : onReady(spell, spell.level === 0 ? 0 : level, targetId)}>准备【{spell.name}】</button>
     <div className="spell-modal-action-status">
       {reason || `等待${target.name || '目标'}移动时选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
+      {isArmorOfAgathys(spell) && ' 释放时只为你自己提供临时生命，移动生物只是触发目标。'}
       {' '}现在消耗动作{spell.level > 0 ? '和一个所选环级法术位' : ''}，并开始专注；触发时消耗反应。
       射程在释放时检查；未释放或失去专注不会退还法术位。
       准备时可能被反制；后续释放不会再次触发施法反制。

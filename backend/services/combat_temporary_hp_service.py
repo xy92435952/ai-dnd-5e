@@ -58,6 +58,7 @@ def apply_armor_of_agathys_to_character(
     *,
     spell_level: int,
     duration_rounds: int = 600,
+    replace_if_higher: bool = True,
 ) -> dict[str, Any]:
     """Grant Armor of Agathys temp HP and track its retaliation damage."""
     level = max(1, int(spell_level or 1))
@@ -67,7 +68,7 @@ def apply_armor_of_agathys_to_character(
         character,
         amount,
         source="armor_of_agathys",
-        replace_if_higher=True,
+        replace_if_higher=replace_if_higher,
     )
 
     resources = dict(character.class_resources or {})

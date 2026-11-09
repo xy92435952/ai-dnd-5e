@@ -9,6 +9,7 @@ import {
 import { buildConditionImpactTags } from './conditionRules'
 import { spellDamageDice } from './cantripScaling'
 import { isBanishment } from './banishment'
+import { isArmorOfAgathys } from './armorOfAgathys'
 import { requiresSpellConsent } from './spellConsent'
 
 const SLOT_LABELS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
@@ -401,6 +402,7 @@ function spellHasHalfOnSave(spell = {}) {
 }
 
 function spellRequiresAttackRoll(spell = {}) {
+  if (isArmorOfAgathys(spell)) return false
   if (spell.attack_roll || spell.requires_attack_roll || spell.spell_attack) return true
   return /spell attack|ranged spell attack|melee spell attack|\u6cd5\u672f\u653b\u51fb|\u6cd5\u672f\u653b\u51fb\u68c0\u5b9a/i.test(`${spell.name || ''} ${spell.name_en || ''} ${spell.desc || ''} ${spell.description || ''}`)
 }
@@ -433,6 +435,7 @@ function abilityLabel(value) {
 
 function buildRuleRows({ spell, combat, playerId, castLevel, baseLevel }) {
   const rows = []
+  if (isArmorOfAgathys(spell)) rows.push({ label: '判定', value: '无需攻击或豁免' })
   if (spell.level === 0 && spell.cantrip_scale && spell.type === 'damage') {
     const caster = combat?.entities?.[playerId] || combat?.player || combat?.actor || {}
     rows.push({ label: '伤害', value: `${spellDamageDice(spell, caster)} · 按角色等级成长` })
@@ -548,6 +551,7 @@ function placementLabel({ template, aoeHover, aoeLockedCenter }) {
 }
 
 function effectLabel(spell = {}) {
+  if (isArmorOfAgathys(spell)) return '自身临时生命；已有临时生命时选择保留或替换'
   const parts = []
   if (spell.damage) parts.push(`伤害 ${spell.damage}`)
   if (spell.heal) parts.push(`治疗 ${spell.heal}`)
@@ -565,6 +569,7 @@ function effectLabel(spell = {}) {
 
 function nonAoeTargetId(spell, selectedTarget, playerId) {
   if (!spell) return null
+  if (isArmorOfAgathys(spell)) return playerId || null
   const spellType = String(spell.type || '').toLowerCase()
   if (spellType === 'heal') return selectedTarget || playerId || null
   if (/self|自身/.test(String(spell.target_type || spell.target || '').toLowerCase())) return playerId || selectedTarget
@@ -874,17 +879,19 @@ export function buildSpellCastPlan({
     }
   } else {
     const targetId = nonAoeTargetId(spell, selectedTarget, playerId)
+    const targetLabel = targetId ? (isArmorOfAgathys(spell) ? `自身（${entityName(combat, targetId)}）` : entityName(combat, targetId))
+      : `需要选择${targetKindLabel(spell)}`
     targetImpactChips = buildTargetImpactChips(combat, targetId)
     rulePreflight = spellRulePreflight({ spell, combat, playerId, targetId })
     targetPreflight = {
       key: 'target',
       label: '目标',
-      value: targetId ? entityName(combat, targetId) : `需要选择${targetKindLabel(spell)}`,
+      value: targetLabel,
       tone: targetId ? 'ready' : 'warning',
     }
     rows.push({
       label: '目标',
-      value: targetId ? entityName(combat, targetId) : `需要选择${targetKindLabel(spell)}`,
+      value: targetLabel,
       tone: targetId ? 'ready' : 'warning',
     })
     const saveDefenseRow = spellSaveDefenseRow({ spell, combat, playerId, targetId })

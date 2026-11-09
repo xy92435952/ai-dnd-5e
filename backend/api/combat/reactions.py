@@ -482,6 +482,18 @@ async def _use_reaction(
     if (ts.get('pending_spell_reaction') or {}).get('long_casting_id'):
         from services.long_casting_counterspell_service import resolve_long_counterspell
         return await resolve_long_counterspell(db, session, combat, player, req, user_id=user_id)
+    if ts.get('pending_temporary_hp_choice') or req.reaction_type == 'temporary_hp_replace':
+        from services.combat_temporary_hp_choice_service import accept_temporary_hp_choice
+        decision = accept_temporary_hp_choice(combat, player, req)
+        if decision['origin'].get('source') == 'ready_spell':
+            from services.combat_ready_spell_temporary_hp_service import resume_ready_temporary_hp_choice
+            response = await resume_ready_temporary_hp_choice(db, session=session, combat=combat,
+                character=player, req=req, decision=decision)
+        else:
+            from services.combat_spell_temporary_hp_service import resolve_spell_temporary_hp_choice
+            response = await resolve_spell_temporary_hp_choice(db, session=session, combat=combat,
+                character=player, req=req, decision=decision)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if ts.get('pending_rally_choice') or req.reaction_type == 'rally_replace':
         from services.combat_rally_choice_service import resolve_rally_choice
         return await resolve_rally_choice(db, session=session, combat=combat, character=player, req=req)

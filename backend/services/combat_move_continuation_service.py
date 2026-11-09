@@ -130,6 +130,8 @@ def public_move_state(state):
     if state.get('pending_spell'):
         pending = dict(state['pending_spell'])
         pending.pop('hit_resolution', None)
+        pending.pop('temporary_hp_resolution', None)
+        pending.pop('temporary_hp_decision', None)
         state = {**state, 'pending_spell': pending}
     if (state.get('pending_spell') or {}).get('ray_sequence'):
         pending = dict(state['pending_spell'])
@@ -141,7 +143,7 @@ def public_move_state(state):
         pending['ray_index'] = sequence['index'] + 1
         state = {**state, 'pending_spell': pending}
     return {key: value for key, value in state.items() if key not in {
-        PENDING_MOVE, 'pending_ready_cast', 'pending_defense_cast', 'ai_attack_continuation', 'ai_spell_continuation', 'ai_spell_return_prefix', '_ai_incoming_return', '_movement_return_after', 'ai_action_in_progress', 'ai_continue_turn', 'ai_start_token', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution',
+        PENDING_MOVE, 'pending_temporary_hp_resolution', 'pending_ready_cast', 'pending_defense_cast', 'ai_attack_continuation', 'ai_spell_continuation', 'ai_spell_return_prefix', '_ai_incoming_return', '_movement_return_after', 'ai_action_in_progress', 'ai_continue_turn', 'ai_start_token', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution',
         'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_ready_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
 
 
@@ -156,7 +158,7 @@ def movement_waiting_prompt(states, owner_id, *, combat=None):
     ordered = [owner_id, *(actor_id for actor_id in states if actor_id != owner_id)]
     for actor_id in ordered:
         state = states.get(actor_id) or {}
-        for key in ('pending_spell_reaction', 'pending_weapon_dice', 'pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_maneuver_move', 'pending_protection', 'pending_bardic_spell_save_reaction', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
+        for key in ('pending_spell_reaction', 'pending_temporary_hp_choice', 'pending_weapon_dice', 'pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_maneuver_move', 'pending_protection', 'pending_bardic_spell_save_reaction', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
             pending = state.get(key) or {}
             owner = movement_owner_for_prompt(pending)
             if combat is not None and owner is not None and owner != owner_id:
@@ -274,7 +276,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     riposte_origin = None
     protection_choice = False
     protection_trigger = None
-    for name in ('pending_weapon_dice', 'pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_maneuver_move', 'pending_protection', 'pending_bardic_spell_save_reaction', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
+    for name in ('pending_temporary_hp_choice', 'pending_weapon_dice', 'pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_maneuver_move', 'pending_protection', 'pending_bardic_spell_save_reaction', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
         pending = state.get(name) or {}
         if pending.get('pending_reaction_id') == req.pending_reaction_id:
             owner_id = movement_owner_for_prompt(pending) or owner_id

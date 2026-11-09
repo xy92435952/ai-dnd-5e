@@ -1,4 +1,5 @@
 import { isBanished } from './banishment'
+import { isArmorOfAgathys } from './armorOfAgathys'
 import { DEFAULT_SKILL_BAR } from '../data/combat'
 import { createSpellReferences } from './spellReferences'
 import { spellMaterialReason } from './spellMaterials'
@@ -215,6 +216,7 @@ function getSpellTargetSide(spell = {}) {
 
 function getSelectedSpellTargetId({ spell, selectedTarget, playerId }) {
   if (!spell || spell.aoe) return null
+  if (isArmorOfAgathys(spell)) return playerId || null
   if (String(spell.type || '').toLowerCase() === 'heal') return selectedTarget || playerId || null
   return selectedTarget || null
 }
@@ -256,8 +258,9 @@ export function getSpellCastDisabledReason({
   if (spell.learning_error) return spell.learning_error
   if (spell.support?.combat_mode === 'long_casting') return '请打开修复术面板，选择破损并持续施法一分钟'
   const caster = combat?.entities?.[playerId] || combat?.player
+  const selectedTargetId = getSelectedSpellTargetId({ spell, selectedTarget, playerId })
   if (isBanished(caster)) return '你已被放逐，当前只能等待或结束回合'
-  if (isBanished(combat?.entities?.[selectedTarget])) return '目标已被放逐，不在当前战场'
+  if (isBanished(combat?.entities?.[isArmorOfAgathys(spell) ? selectedTargetId : selectedTarget])) return '目标已被放逐，不在当前战场'
   if (caster?.class_resources?.wild_shape_active && (caster.level || 1) < 18) return '野性变身中不能施法，请先恢复原形'
 
   if (spell.support?.combat_mode === 'unavailable') {
@@ -286,7 +289,6 @@ export function getSpellCastDisabledReason({
   const needsSelectedTarget = !isAoe && (skillRequiresTarget(spell) || ['damage', 'control'].includes(spellType))
   if (needsSelectedTarget && !selectedTarget) return '请先选择一个目标再施法'
 
-  const selectedTargetId = getSelectedSpellTargetId({ spell, selectedTarget, playerId })
   const targetIssue = getSpellTargetEntityIssue({
     spell,
     targetId: selectedTargetId,
@@ -319,6 +321,7 @@ export function collectSpellCastTargetIds({
   ignoreTargetCap = false,
 } = {}) {
   if (!spell) return []
+  if (isArmorOfAgathys(spell)) return playerId ? [playerId] : []
   if (!spell.aoe) {
     const target = spell.type === 'heal' ? (selectedTarget || playerId) : selectedTarget
     return target ? [target] : []
@@ -1129,6 +1132,7 @@ function parseBooleanishTargetRequirement(value) {
 }
 
 export function skillRequiresTarget(skill = {}) {
+  if (isArmorOfAgathys(skill)) return false
   const targeting = skill.targeting && typeof skill.targeting === 'object' ? skill.targeting : {}
   const explicit = parseBooleanishTargetRequirement(
     skill.requires_target

@@ -60,7 +60,7 @@ export default function ReactionPrompt({
   if (!canReact) {
     return (
       <aside className="reaction-watch" role="status" aria-live="polite">
-        <strong>{choosingRay ? '下一束射线' : choosingSave ? '豁免选择' : choosingManeuver ? '战技选择' : '反应窗口'}</strong>
+        <strong>{choosingTemporaryHp ? '临时生命选择' : choosingRay ? '下一束射线' : choosingSave ? '豁免选择' : choosingManeuver ? '战技选择' : '反应窗口'}</strong>
         <span>{prompt.automatic_reaction ? `${reactorLabel} 正在处理托管反应` : `${reactorLabel} 正在选择${choiceLabel}`}</span>
       </aside>
     )
@@ -85,7 +85,7 @@ export default function ReactionPrompt({
         <header className="reaction-prompt-head">
           <span className="reaction-prompt-icon" aria-hidden="true">⚡</span>
           <div>
-            <p id={titleId} className="reaction-prompt-title">{choosingTemporaryHp ? '振奋：选择临时生命' : choosingRay ? '选择下一束射线目标' : choosingOpportunity ? '借机攻击机会' : choosingReady ? readyTitle : choosingProtection ? '护卫：攻击前选择' : choosingSave ? (prompt.trigger === 'failed_saving_throw' ? '豁免失败：不屈' : ['reaction_saving_throw', 'spell_save'].includes(prompt.trigger) ? '法术豁免：吟游激励' : '战技豁免：吟游激励') : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
+            <p id={titleId} className="reaction-prompt-title">{choosingTemporaryHp ? '选择临时生命' : choosingRay ? '选择下一束射线目标' : choosingOpportunity ? '借机攻击机会' : choosingReady ? readyTitle : choosingProtection ? '护卫：攻击前选择' : choosingSave ? (prompt.trigger === 'failed_saving_throw' ? '豁免失败：不屈' : ['reaction_saving_throw', 'spell_save'].includes(prompt.trigger) ? '法术豁免：吟游激励' : '战技豁免：吟游激励') : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
             <p id={contextId} className="reaction-prompt-context">{context}</p>
           </div>
         </header>
@@ -118,7 +118,7 @@ export default function ReactionPrompt({
           上次{choiceLabel}选择尚未确认，重试会取回原结果。
           <button className="btn-gold" disabled={busy} onClick={() => onReact()}>重试上次{choiceLabel}</button>
         </div>}
-        <div className="reaction-prompt-actions" role="group" aria-label={choosingManeuver ? '可用战技' : '可用反应'}>
+        <div className="reaction-prompt-actions" role="group" aria-label={choosingTemporaryHp ? '临时生命选择' : choosingManeuver ? '可用战技' : '可用反应'}>
           {!retryPending && (options.length > 0 ? options.map((opt, i) => (
             opt.type === 'ready_spell' && prompt.release_targets
               ? <ReadySpellReleaseChoice key={prompt.pending_reaction_id} prompt={prompt} option={opt} busy={busy} onReact={onReact} /> :
@@ -140,7 +140,7 @@ export default function ReactionPrompt({
             </button>
           )) : (
             <div className="reaction-prompt-empty" role="status">
-              {closingAbsentManeuver ? cancelledContext : choosingRay ? '当前没有可选目标，可以停止剩余射线。' : '当前没有可用反应，只能放弃反应窗口。'}
+              {closingAbsentManeuver ? cancelledContext : choosingTemporaryHp ? '当前无法接受新池，可以保留当前临时生命及其来源效果。' : choosingRay ? '当前没有可选目标，可以停止剩余射线。' : '当前没有可用反应，只能放弃反应窗口。'}
             </div>
           ))}
           <button disabled={busy || retryPending} className="btn-ghost reaction-prompt-decline" onClick={() => onCancel?.(prompt)}>

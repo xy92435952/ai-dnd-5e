@@ -253,6 +253,7 @@ def has_pending_reaction(states):
     return any(any((state.get(key) or {}).get("can_react")
                    or (state.get(key) or {}).get("resolution_stage") in {"before_damage", "before_hit_confirmation"} for key in REACTION_KEYS)
                or state.get('pending_weapon_dice') or state.get('pending_rally_choice') or state.get('pending_rally_resolution')
+               or state.get('pending_temporary_hp_choice') or state.get('pending_temporary_hp_resolution')
                or state.get("pending_bardic_spell_save_reaction") or state.get('pending_indomitable')
                or state.get('pending_maneuver_save') or state.get('pending_reaction_save') or state.get('pending_riposte') or state.get('pending_maneuver_move')
                or state.get('pending_protection') or state.get('pending_commanders_attack') or state.get('pending_commanders_resolution')

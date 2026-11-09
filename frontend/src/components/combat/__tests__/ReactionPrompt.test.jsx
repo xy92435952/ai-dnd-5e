@@ -304,7 +304,7 @@ it('restores a recipient-owned Rally choice and distinguishes keeping the old so
     options: [{ type: 'rally_replace', label: '替换为振奋：8点临时生命' }] }
   const prompt = getPendingReactionPrompt({ pending_rally_choice: saved }, 'ally')
   const view = render(<ReactionPrompt prompt={prompt} currentCharacterId="ally" onReact={onReact} onCancel={onCancel} />)
-  expect(screen.getByRole('dialog', { name: '振奋：选择临时生命' })).toBeInTheDocument()
+  expect(screen.getByRole('dialog', { name: '选择临时生命' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '替换为振奋：8点临时生命' }))
   expect(onReact).toHaveBeenCalledWith('rally_replace', 'fighter', 'ally', expect.objectContaining({ pending_reaction_id: 'rally-1' }))
   fireEvent.click(screen.getByRole('button', { name: '保留原池：12点（艾嘉西斯之铠）' }))
@@ -312,6 +312,53 @@ it('restores a recipient-owned Rally choice and distinguishes keeping the old so
   view.rerender(<ReactionPrompt prompt={prompt} currentCharacterId="ally" retryPending onReact={onReact} />)
   expect(screen.getByRole('button', { name: '保留原池：12点（艾嘉西斯之铠）' })).toBeDisabled()
   expect(screen.queryByRole('button', { name: '替换为振奋：8点临时生命' })).not.toBeInTheDocument()
+})
+
+it.each([3, 5, 12])('offers an explicit Agathys choice against an old %s HP pool', oldHp => {
+  const onReact = vi.fn(), onCancel = vi.fn()
+  const prompt = { trigger: 'temporary_hp_choice', pending_reaction_id: 'agathys-1', combat_id: 'battle',
+    reactor_character_id: 'mage', reactor_name: '法师', target_id: 'mage', old_temporary_hp: oldHp,
+    new_temporary_hp: 5, old_source_name: '艾嘉西斯之铠',
+    context: '临时生命不叠加。保留旧池会保留原来源效果；接受新池会结束旧池绑定效果，改为本次艾嘉西斯之铠。不消耗反应。',
+    options: [{ type: 'temporary_hp_replace', label: '接受艾嘉西斯之铠：5点临时生命' }] }
+  const view = render(<ReactionPrompt prompt={prompt} currentCharacterId="mage" onReact={onReact} onCancel={onCancel} />)
+  expect(screen.getByRole('dialog', { name: '选择临时生命' })).toBeInTheDocument()
+  expect(screen.getByText(prompt.context)).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: '临时生命选择' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '接受艾嘉西斯之铠：5点临时生命' }))
+  expect(onReact).toHaveBeenCalledWith('temporary_hp_replace', 'mage', 'mage', expect.objectContaining({
+    pending_reaction_id: 'agathys-1', combat_id: 'battle' }))
+  const keep = `保留原池：${oldHp}点（艾嘉西斯之铠）`
+  fireEvent.click(screen.getByRole('button', { name: keep }))
+  expect(onCancel).toHaveBeenCalledWith(prompt)
+  view.rerender(<ReactionPrompt prompt={prompt} currentCharacterId="mage" busy onReact={onReact} onCancel={onCancel} />)
+  expect(screen.getByRole('button', { name: keep })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '接受艾嘉西斯之铠：5点临时生命' })).toBeDisabled()
+  view.rerender(<ReactionPrompt prompt={prompt} currentCharacterId="mage" retryPending onReact={onReact} onCancel={onCancel} />)
+  expect(screen.getByRole('button', { name: keep })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: '接受艾嘉西斯之铠：5点临时生命' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '重试上次临时生命' }))
+  expect(onReact).toHaveBeenLastCalledWith()
+})
+
+it('shows a waiting temporary HP choice to another controller without decision buttons', () => {
+  render(<ReactionPrompt currentCharacterId="observer" onReact={vi.fn()} prompt={{
+    trigger: 'temporary_hp_choice', reactor_character_id: 'mage', reactor_name: '法师',
+    options: [{ type: 'temporary_hp_replace', label: '接受艾嘉西斯之铠：5点临时生命' }],
+  }} />)
+  expect(screen.getByText('临时生命选择')).toBeInTheDocument()
+  expect(screen.getByText('法师 正在选择临时生命')).toBeInTheDocument()
+  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+})
+
+it('allows keeping the current pool when a refreshed temporary HP choice has no replacement option', () => {
+  const onCancel = vi.fn()
+  const prompt = { trigger: 'temporary_hp_choice', reactor_character_id: 'mage', pending_reaction_id: 'grant',
+    old_temporary_hp: 12, old_source_name: '振奋', options: [] }
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="mage" onCancel={onCancel} />)
+  expect(screen.getByText('当前无法接受新池，可以保留当前临时生命及其来源效果。')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '保留原池：12点（振奋）' }))
+  expect(onCancel).toHaveBeenCalledWith(prompt)
 })
 
 it('shows paid ray results and binds the next target without spending a reaction', () => {

@@ -175,6 +175,7 @@ async def apply_confirmed_spell_effects(
     damage_checkpoint=None,
     before_damage=None,
     after_damage=None,
+    temporary_hp_decision=None,
     defer_concentration=False,
 ) -> SpellApplicationResult:
     result = SpellApplicationResult()
@@ -503,13 +504,12 @@ async def apply_confirmed_spell_effects(
             result.target_state = applied
 
     elif spell_type == "utility" and target_id and is_armor_of_agathys(spell_name, spell):
-        applied = await apply_armor_of_agathys_to_target(
-            db,
-            target_id,
-            spell_name=spell_name,
-            spell=spell,
-            spell_level=spell_level,
-        )
+        if temporary_hp_decision:
+            from services.combat_temporary_hp_choice_service import apply_temporary_hp_choice
+            applied = apply_temporary_hp_choice(await db.get(Character, target_id), temporary_hp_decision)
+        else:
+            applied = await apply_armor_of_agathys_to_target(
+                db, target_id, spell_name=spell_name, spell=spell, spell_level=spell_level)
         if applied:
             result.target_new_hp = applied["new_hp"]
             result.target_state = applied

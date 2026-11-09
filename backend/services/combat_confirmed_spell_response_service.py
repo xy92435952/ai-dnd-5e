@@ -20,6 +20,8 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         decision = '选择下一束目标或停止剩余射线'
     if prompt.get('trigger') == 'spell_cast':
         decision = '施放反制法术'
+    if prompt.get('trigger') == 'temporary_hp_choice':
+        decision = '保留原临时生命或接受新生命池'
     narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否{decision}。'
     sequence = pending.get('ray_sequence')
     target_results = []

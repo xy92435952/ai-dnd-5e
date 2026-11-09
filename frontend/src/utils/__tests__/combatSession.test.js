@@ -8,6 +8,32 @@ import {
 import { buildCombatLogView } from '../combatLog'
 
 describe('applyCombatSessionSnapshot', () => {
+  it.each([false, true])('restores the current recipient of a paid Agathys choice regardless of reaction use (%s)', reactionUsed => {
+    const prompt = { trigger: 'temporary_hp_choice', pending_reaction_id: 'agathys', combat_id: 'battle',
+      reactor_character_id: 'mage', target_id: 'mage', old_temporary_hp: 12, new_temporary_hp: 5,
+      old_source_name: '振奋', options: [{ type: 'temporary_hp_replace', label: '接受艾嘉西斯之铠：5点临时生命' }] }
+    const setters = createSetters()
+    const combatData = { turn_order: [{ character_id: 'fighter' }], turn_states: {
+      fighter: {}, mage: { reaction_used: reactionUsed, pending_temporary_hp_choice: prompt },
+    } }
+    const sessionData = { player: { id: 'fighter' }, companions: [{ id: 'mage' }],
+      controlled_character_ids: ['fighter', 'mage'] }
+    const result = applyCombatSessionSnapshot({ combatData, sessionData, ...setters })
+    expect(result.playerId).toBe('mage')
+    expect(result.pendingReaction).toEqual(prompt)
+    expect(setters.setReactionPrompt).toHaveBeenLastCalledWith(prompt)
+    applyCombatSessionSnapshot({ combatData, sessionData: { ...sessionData,
+      controlled_character_ids: ['fighter'] }, ...setters })
+    expect(setters.setReactionPrompt).toHaveBeenLastCalledWith(null)
+    delete combatData.turn_states.mage.pending_temporary_hp_choice
+    expect(applyCombatSessionSnapshot({ combatData, sessionData, ...setters }).playerId).toBe('fighter')
+    expect(setters.setReactionPrompt).toHaveBeenLastCalledWith(null)
+  })
+  it('does not construct a temporary HP choice from a private continuation frame', () => {
+    expect(getPendingReactionPrompt({ pending_temporary_hp_resolution: {
+      recipient_id: 'mage', grant: { kind: 'armor_of_agathys', amount: 5 },
+    } }, 'mage')).toBeNull()
+  })
   it.each(['pending_spell_reaction', 'pending_indomitable', 'pending_attack_reaction'])(
     'selects the owned %s while the original hit waits, then returns to its attacker', key => {
       const prompt = { trigger: key === 'pending_spell_reaction' ? 'spell_cast' : key === 'pending_indomitable'

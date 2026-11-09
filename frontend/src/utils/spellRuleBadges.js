@@ -1,4 +1,5 @@
 import { spellDamageDice } from './cantripScaling'
+import { isArmorOfAgathys } from './armorOfAgathys'
 import { requiresSpellConsent } from './spellConsent'
 
 export function buildSpellRuleBadges(spell = {}, { isCantrip = false } = {}) {
@@ -48,6 +49,7 @@ export function buildSpellRulePreview(spell = {}, context = {}) {
 }
 
 function targetLabel(spell = {}) {
+  if (isArmorOfAgathys(spell)) return '自身'
   if (spell.support?.combat_mode === 'long_casting') return '物件破损'
   if (requiresSpellConsent(spell)) return '自愿生物'
   const raw = String(spell.target_type || spell.targetType || spell.target || spell.targets || '').toLowerCase()
@@ -60,6 +62,7 @@ function targetLabel(spell = {}) {
 }
 
 function requiresAttackRoll(spell = {}) {
+  if (isArmorOfAgathys(spell)) return false
   if (spell.attack_roll || spell.requires_attack_roll) return true
   const text = `${spell.name || ''} ${spell.name_en || ''} ${spell.desc || ''} ${spell.description || ''}`.toLowerCase()
   if (/spell attack|ranged attack|melee attack|法术攻击|远程攻击|近战攻击/.test(text)) return true
@@ -67,6 +70,7 @@ function requiresAttackRoll(spell = {}) {
 }
 
 function effectPreview(spell = {}, { caster } = {}) {
+  if (isArmorOfAgathys(spell)) return '自身临时生命；已有临时生命时选择保留或替换'
   if (spell.support?.combat_mode === 'long_casting') return '修补一处物理破损，不恢复生命或魔力'
   if (String(spell.name_en || '').toLowerCase() === 'banishment') return '放逐所选生物，维持专注直到返场或离场'
   if (spell.hp_pool_dice) return `睡眠生命池 ${spell.hp_pool_dice}，升环每环增加 2d8`
@@ -81,6 +85,7 @@ function effectPreview(spell = {}, { caster } = {}) {
 }
 
 function resolvePreview(spell = {}, { caster = null } = {}) {
+  if (isArmorOfAgathys(spell)) return '作用于自身，无需攻击或豁免'
   const save = spell.save || spell.saving_throw || spell.save_ability
   const derived = caster?.derived || caster || {}
   if (save) {

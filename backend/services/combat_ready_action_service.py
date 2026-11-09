@@ -1666,8 +1666,10 @@ async def _resolve_ready_spell(
         turn_state = get_turn_state(combat, actor_id)
         from services.combat_magic_missile_service import is_magic_missile
         from services.combat_core_spell_service import core_spell_kind
+        from services.combat_temporary_hp_service import is_armor_of_agathys
+        self_ward = is_armor_of_agathys(spell_name, spell)
         if (spell.get('type') == 'damage' or spell_requires_attack_roll(spell_name, spell) or is_magic_missile(spell_name, spell)
-                or core_spell_kind(spell_name, spell) == 'banishment'):
+                or core_spell_kind(spell_name, spell) == 'banishment' or self_ward):
             result = await _resolve_ready_spell_attack(
                 db=db,
                 session=session,
@@ -1677,7 +1679,7 @@ async def _resolve_ready_spell(
                 spell_name=spell_name,
                 spell_level=spell_level,
                 spell=spell,
-                target_id=moving_id,
+                target_id=actor_id if self_ward else moving_id,
                 enemies=enemies,
                 slot_already_consumed=bool(ready_action.get("slot_already_consumed")),
                 character_level=ready_action.get('character_level'),
@@ -1754,6 +1756,8 @@ async def _resolve_ready_spell(
 def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving_id,
         ready_action, spell, result, turn_state, enemies):
     spell_name = ready_action['spell_name']
+    from services.combat_temporary_hp_service import is_armor_of_agathys
+    target_name = actor.name if is_armor_of_agathys(spell_name, spell) else ready_action.get('target_name') or moving_id
     spell_level = int(ready_action.get('spell_level') or 0)
     concentration_marker = ready_action.get('concentration_spell_name') or build_ready_spell_concentration_name(spell_name)
     for concentration_log in result.concentration_logs:
@@ -1786,7 +1790,7 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
         "condition_text": ready_action.get("condition_text"),
         "spell_name": spell_name,
         "target_id": result.target_id or moving_id,
-        "target_name": ready_action.get("target_name") or moving_id,
+        "target_name": target_name,
         "damage": result.damage,
         "heal": result.heal,
         **({"hit": bool(attack_roll.get("hit")), "attack": attack_roll} if attack_roll else {}),
@@ -1820,7 +1824,7 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
         "actor_id": actor_id,
         "actor_name": actor.name,
         "target_id": result.target_id or moving_id,
-        "target_name": ready_action.get("target_name") or moving_id,
+        "target_name": target_name,
         "spell_name": spell_name,
         "spell_level": spell_level,
         "dice": result.dice_detail,
@@ -1860,7 +1864,7 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
         "actor_id": actor_id,
         "actor_name": actor.name,
         "target_id": result.target_id or moving_id,
-        "target_name": ready_action.get("target_name") or moving_id,
+        "target_name": target_name,
         "spell_name": spell_name,
         "spell_level": spell_level,
         "damage": result.damage,
@@ -1903,6 +1907,9 @@ async def _resolve_ready_spell_attack(
 ):
     from services.cantrip_source_service import bind_spell, CAST_KEY
     spell = bind_spell(actor, spell, spell_name=spell_name, saved=(ready_action or {}).get(CAST_KEY), paid=True)
+    from services.combat_temporary_hp_service import is_armor_of_agathys
+    release_targets = ([str(actor_id)] if is_armor_of_agathys(spell_name, spell)
+        else ready_action.get('_release_target_ids') or [target_id])
     prepared = await prepare_spell_roll(
         db,
         combat_obj=combat,
@@ -1913,7 +1920,7 @@ async def _resolve_ready_spell_attack(
         spell_level=spell_level,
         spell=spell,
         target_id=target_id,
-        target_ids=ready_action.get('_release_target_ids') or [target_id],
+        target_ids=release_targets,
         enemies=enemies,
         default_turn_state=DEFAULT_TURN_STATE,
         get_turn_state=get_turn_state,

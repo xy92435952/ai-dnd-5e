@@ -1,6 +1,7 @@
 import React from 'react'
 import { spellDamageDice } from '../../utils/cantripScaling'
 import { isBanishment } from '../../utils/banishment'
+import { isArmorOfAgathys } from '../../utils/armorOfAgathys'
 import { requiresSpellConsent } from '../../utils/spellConsent'
 import RuleSupportNote from '../RuleSupportNote'
 import { SpellIcon, HeartIcon } from '../Icons'
@@ -143,7 +144,7 @@ function buildSpellTargetFit(spell = {}, { combat = null, playerId = null, selec
   const selectedIsEnemy = selected?.is_enemy === true
   const selectedConditionFit = buildSelectedTargetConditionFit(selected)
   const selectedDefenseFit = buildSelectedTargetDefenseFit(spell, { combat, playerId, selectedTarget })
-  const wantsSelf = /self|自身/.test(targetText)
+  const wantsSelf = isArmorOfAgathys(spell) || /self|自身/.test(targetText)
   const wantsWilling = requiresSpellConsent(spell)
   const wantsAlly = !wantsWilling && (type === 'heal' || /ally|friend|willing|队友|友方/.test(targetText))
   const wantsEnemy = type === 'damage' || /enemy|hostile|foe|敌/.test(targetText)

@@ -391,6 +391,7 @@ def _project_turn_states_for_viewer(
         "pending_commanders_attack",
         "pending_maneuver_move",
         "pending_rally_choice",
+        "pending_temporary_hp_choice",
         "pending_weapon_dice",
     }
     projected: dict = {}
@@ -404,7 +405,7 @@ def _project_turn_states_for_viewer(
         declaration = state.get('pending_attack_declaration')
         from services.combat_move_continuation_service import public_move_state
         state = public_move_state(state)
-        state = {key: value for key, value in state.items() if key != 'pending_rally_resolution'}
+        state = {key: value for key, value in state.items() if key not in {'pending_rally_resolution', 'pending_temporary_hp_resolution'}}
         state = {key: value for key, value in state.items() if key not in {
             'ai_attack_continuation', 'ai_action_in_progress', 'ai_continue_turn', 'ai_start_token', 'pending_movement_continuation', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution', 'pending_attack_declaration', 'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_ready_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
         # A prepared move can contain a different character's child move.
@@ -512,7 +513,7 @@ def _public_spell_save_prompt(prompt):
     continuation = prompt.get('continuation')
     private = isinstance(continuation, dict) and continuation.get('kind') == 'spell_save'
     return {key: _public_spell_save_prompt(value) for key, value in prompt.items()
-            if not (private and key == 'continuation') and key not in {'_concentration_instance', '_concentration_instance_id', 'condition_sources', '_condition_time_bookmarks', 'condition_clock', '_condition_save_source', '_sustained_damage_context', 'ai_weapon_origin', 'ai_return_key', '_ai_incoming_return', '_movement_return_after'}}
+            if not (private and key == 'continuation') and key not in {'_concentration_instance', '_concentration_instance_id', 'condition_sources', '_condition_time_bookmarks', 'condition_clock', '_condition_save_source', '_sustained_damage_context', 'pending_temporary_hp_resolution', 'temporary_hp_resolution', 'temporary_hp_decision', 'ai_weapon_origin', 'ai_return_key', '_ai_incoming_return', '_movement_return_after'}}
 
 
 def _project_combat_event_for_viewer(
