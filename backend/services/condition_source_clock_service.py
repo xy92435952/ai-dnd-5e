@@ -61,8 +61,29 @@ def adopt_source_clocks(records, current):
                 row['condition_clock'] = {'version': 1, 'duration': deepcopy(value)}
 
 
-def _saved_save_strength(record):
+def _saved_control_strength(value, condition):
+    """Initial-save facts describe this executor's effect, not a repeat trigger."""
+    from services.dnd_character_rules import normalize_condition
+    fields = {'version', 'effect', 'condition', 'save_ability', 'save_dc', 'timing'}
+    if (not isinstance(value, dict) or set(value) != fields
+            or type(value['version']) is not int or value['version'] != 1
+            or value['effect'] != 'ordinary_condition' or value['timing'] != 'on_application'):
+        return None
+    saved_condition, ability, dc = value['condition'], value['save_ability'], value['save_dc']
+    if (not isinstance(saved_condition, str) or not saved_condition.strip()
+            or normalize_condition(saved_condition) != normalize_condition(condition)
+            or not isinstance(ability, str) or ability.strip().lower() not in {'str', 'dex', 'con', 'int', 'wis', 'cha'}
+            or type(dc) is not int or dc <= 0):
+        return None
+    return dc, ('ordinary_condition', 1, normalize_condition(condition), 'on_application', ability.strip().lower())
+
+
+def _saved_save_strength(record, condition):
     """Read comparable save rules from this instance, without catalog defaults."""
+    if 'source_control_save' in record:
+        # Invalid private facts are unknown, even if stray public repeat fields
+        # exist. Old sources without this field retain the repeat-save reader.
+        return _saved_control_strength(record['source_control_save'], condition)
     if not has_clock(record) or not isinstance(record['condition_clock']['duration'], dict):
         return None
     value = record['condition_clock']['duration']
@@ -79,7 +100,7 @@ def _saved_save_strength(record):
     return dc, (ability.strip().lower(), timing.strip().lower(), requires.strip().lower() if requires else None)
 
 
-def _select_projection(records):
+def _select_projection(records, condition):
     """Apply the project's saved-DC rule only within one identified spell effect."""
     from services.combat_concentration_effect_service import _duration_from_sources
     from services.spell_effect_identity_service import same_effect_spell
@@ -101,7 +122,7 @@ def _select_projection(records):
             candidates.append(row)
     if not any(row is latest for row in candidates):
         return latest
-    strengths = [_saved_save_strength(row) for row in candidates]
+    strengths = [_saved_save_strength(row, condition) for row in candidates]
     if any(value is None for value in strengths) or any(value[1] != strengths[0][1] for value in strengths):
         return latest
     # The source ledger retains application order; a tie goes to the latest.
@@ -115,7 +136,7 @@ def project_source_clock(target, condition):
     records = [row for row in sources.get(condition, []) if ordinary(row)]
     if not records or not any(has_clock(row) for row in records):
         return
-    selected = _select_projection(records)
+    selected = _select_projection(records, condition)
     durations = _durations(target)
     value = selected['condition_clock']['duration'] if has_clock(selected) else None
     # Only explicitly tracked or uniquely identifiable old instances may claim

@@ -141,6 +141,7 @@ def track_concentration_condition(
     spell_level: int | None = None,
     spell_identity=None,
     duration_value=_UNSPECIFIED_DURATION,
+    source_control_save: dict[str, Any] | None = None,
 ) -> None:
     """Track a condition source; the default keeps existing spell callers stable."""
     if not caster_id or not spell_name or not condition:
@@ -187,6 +188,8 @@ def track_concentration_condition(
             inherited_period,
         **({'condition_clock': {'version': 1, 'duration': deepcopy(duration_value), 'period_tracking': 1}}
            if duration_value is not _UNSPECIFIED_DURATION and source_type in {'spell', 'concentration'} else {}),
+        **({'source_control_save': deepcopy(source_control_save)}
+           if source_control_save is not None and source_type in {'spell', 'concentration'} else {}),
     })
     sources[condition] = records
     _set_source_map(target, sources)

@@ -1,6 +1,6 @@
 from services.armor_proficiency_service import armor_roll_context
 from services.dnd_rules import get_effective_derived
-from services.spell_effect_identity_service import effect_identity_fields
+from services.spell_effect_identity_service import effect_identity_fields, effect_spell_name
 from services.dnd_character_rules import normalize_condition
 """
 services.combat_spell_effect_service — shared spell damage/healing effect helpers.
@@ -204,6 +204,7 @@ def _apply_condition_to_enemy(
     spell_level: int | None = None,
     spell_identity=None,
     condition_metadata: dict[str, Any] | None = None,
+    source_control_save: dict[str, Any] | None = None,
 ) -> None:
     conditions = list(enemy.get("conditions", []))
     condition_preexisting = any(normalize_condition(value) == normalize_condition(condition_name) for value in conditions)
@@ -234,6 +235,7 @@ def _apply_condition_to_enemy(
             source_type='concentration' if is_concentration else 'spell',
             spell_identity=spell_identity,
             duration_value=durations.get(condition_name) if duration_rounds is not None or condition_metadata else None,
+            source_control_save=source_control_save,
         )
 
 
@@ -248,6 +250,7 @@ def _apply_condition_to_character(
     spell_level: int | None = None,
     spell_identity=None,
     condition_metadata: dict[str, Any] | None = None,
+    source_control_save: dict[str, Any] | None = None,
 ) -> None:
     conditions = list(character.conditions or [])
     condition_preexisting = any(normalize_condition(value) == normalize_condition(condition_name) for value in conditions)
@@ -278,6 +281,7 @@ def _apply_condition_to_character(
             source_type='concentration' if is_concentration else 'spell',
             spell_identity=spell_identity,
             duration_value=durations.get(condition_name) if duration_rounds is not None or condition_metadata else None,
+            source_control_save=source_control_save,
         )
 
 
@@ -765,6 +769,20 @@ async def apply_control_spell_to_target(
         )
         saved = save_detail["success"]
 
+    source_control_save = None
+    if not saved and condition_metadata is None and save_detail:
+        canonical = effect_spell_name({'spell_name': spell_name, **effect_identity_fields(spell_name, pin=spell_identity)})
+        ability = str(save_detail.get('ability') or '').strip().lower()
+        dc = save_detail.get('dc')
+        if (canonical in {'Entangle', 'Web', 'Faerie Fire', 'Command'}
+                and SPELL_CONDITIONS[canonical] == (normalize_condition(condition_name), ability)
+                and type(dc) is int and dc > 0):
+            # This is the actual initial save, not a new repeat-save rule. Keep
+            # its comparison facts in the private source, outside public timers.
+            source_control_save = {'version': 1, 'effect': 'ordinary_condition',
+                'condition': normalize_condition(condition_name), 'save_ability': ability,
+                'save_dc': dc, 'timing': 'on_application'}
+
     if not saved:
         if target_enemy:
             if is_condition_immune(target_enemy, condition_name):
@@ -780,6 +798,7 @@ async def apply_control_spell_to_target(
                     spell_level=spell_level,
                     spell_identity=spell_identity,
                     condition_metadata=condition_metadata,
+                    source_control_save=source_control_save,
                 )
         elif target_character:
             if is_condition_immune(target_character, condition_name):
@@ -795,6 +814,7 @@ async def apply_control_spell_to_target(
                     spell_level=spell_level,
                     spell_identity=spell_identity,
                     condition_metadata=condition_metadata,
+                    source_control_save=source_control_save,
                 )
                 concentration_log = break_concentration_if_incapacitated(target_character, session_id)
 
