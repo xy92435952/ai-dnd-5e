@@ -764,10 +764,16 @@ async def handle_ai_attack_action(
                         )
                 else:
                     weapon_damage_type = getattr(result_obj, 'damage_type', None) or actor_derived.get("damage_type", "bludgeoning")
+                from services.combat_sustained_source_service import capture_sustained_damage_context
+                sustained_context = await capture_sustained_damage_context(
+                    db, attacker=e if is_enemy else achar, attacker_id=actor_id,
+                    target_id=target_id, target_is_enemy=target_is_enemy, enemies=enemies)
                 sustained = apply_sustained_damage_effects(
                     damage=atk_damage,
                     extra_damage_notes=extra_damage_notes,
                     attacker_concentration=(e.get("concentration") if is_enemy and e else getattr(achar, "concentration", None)),
+                    attacker_id=actor_id,
+                    sustained_context=sustained_context,
                     target_conditions=ai_target_conditions,
                     target_id=target_id,
                     target_is_enemy=target_is_enemy,

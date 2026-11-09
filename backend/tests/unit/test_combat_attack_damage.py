@@ -1,3 +1,4 @@
+from tests.sustained_damage_helpers import owned_mark_context
 from tests.absorb_elements_helpers import actor_turn, prime_absorb_rider
 """
 Unit tests for two-step attack damage helpers.
@@ -215,6 +216,7 @@ def test_apply_sustained_damage_effects_adds_hex_only_to_hexed_target(monkeypatc
         damage=10,
         extra_damage_notes=[],
         attacker_concentration="Hex",
+        attacker_id="hero-1", sustained_context=owned_mark_context(),
         target_conditions=["hexed"],
         target_id="enemy-1",
         target_is_enemy=True,
@@ -240,6 +242,7 @@ def test_apply_sustained_damage_effects_crit_doubles_rider_dice(monkeypatch):
         damage=10,
         extra_damage_notes=[],
         attacker_concentration="Hex",
+        attacker_id="hero-1", sustained_context=owned_mark_context(),
         target_conditions=["hexed"],
         target_id="enemy-1",
         target_is_enemy=True,

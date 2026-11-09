@@ -103,6 +103,7 @@ def test_flat_reduction_keeps_existing_type_order_with_interleaved_origins():
 
 @pytest.mark.parametrize('resistance,expected', [('piercing', 3), ('nonmagical_piercing', 5)])
 async def test_offhand_and_spell_rider_use_one_defense_pass(monkeypatch, resistance, expected):
+    from tests.sustained_damage_helpers import track_mark
     from services import combat_damage_bonus_service
     from services.combat_offhand_attack_service import resolve_offhand_attack
     from tests.unit.test_combat_offhand_attack_service import (
@@ -112,6 +113,8 @@ async def test_offhand_and_spell_rider_use_one_defense_pass(monkeypatch, resista
         'conditions': ['hunters_marked'], 'resistances': [resistance]}
     player = FakePlayer()
     player.concentration = "Hunter's Mark"
+    player.id = 'char-1'
+    track_mark(enemy, player.id, "Hunter's Mark")
     result = await resolve_offhand_attack(FakeDb(), session_id='sess-1', session=FakeSession(),
         combat=FakeCombat(), player=player, player_id='char-1', player_name='Attacker', target_id='goblin-1',
         state={'enemies': [enemy]}, enemies=[enemy], combat_service=FakeCombatService(),
@@ -121,16 +124,19 @@ async def test_offhand_and_spell_rider_use_one_defense_pass(monkeypatch, resista
 
 @pytest.mark.parametrize('resistance,expected', [('piercing', 3), ('nonmagical_piercing', 5)])
 def test_legacy_action_executor_uses_whole_hit_too(monkeypatch, resistance, expected):
+    from tests.sustained_damage_helpers import track_mark
     from services import combat_damage_bonus_service
     from services.game_combat_action_steps import execute_attack_action
     from tests.unit.test_game_combat_action_steps import FakeCombatService
     monkeypatch.setattr(combat_damage_bonus_service, 'roll_dice', lambda expr: {'rolls': [3], 'total': 3})
     enemy = {'id': 'target', 'hp_current': 30, 'derived': {'hp_max': 30, 'ac': 12},
         'conditions': ['hunters_marked'], 'resistances': [resistance]}
+    track_mark(enemy, 'hero', "Hunter's Mark")
     state = {'enemies': [enemy]}
     damage = execute_attack_action(session=SimpleNamespace(game_state=state), combat_state=SimpleNamespace(),
         positions={'hero': {'x': 0, 'y': 0}, 'target': {'x': 1, 'y': 0}}, state=state, enemies=[enemy],
         player_id='hero', player_derived={'damage_type': 'piercing', '_weapon_profile': {'magical': False}},
+        player=SimpleNamespace(id='hero', concentration="Hunter's Mark", class_resources={}),
         player_conditions=[], player_concentration="Hunter's Mark", action={'type': 'attack', 'target_id': 'target'},
         action_results=[], dice_display=[], executed_action_types=[], combat_service=FakeCombatService(),
         check_attack_range=lambda *_args: (True, 1, None), distance=lambda *_args: 1)

@@ -508,6 +508,10 @@ async def prepare_attack_roll(
         damage_type="bludgeoning" if is_martial_arts else attack_source_derived['damage_type'],
     )
     pending_attack['weapon_profile'] = attack_source_derived['_weapon_profile']
+    from services.combat_sustained_source_service import capture_sustained_damage_context
+    pending_attack['_sustained_damage_context'] = await capture_sustained_damage_context(
+        db, attacker=player, attacker_id=player_id, target_id=resolved_target_id,
+        target_is_enemy=target.is_enemy, enemies=enemies)
     if player_class == 'Rogue':
         from services.combat_sneak_attack_service import capture_sneak_context
         pending_attack['sneak_attack_context'] = await capture_sneak_context(db,

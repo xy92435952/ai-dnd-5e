@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.absorb_elements_helpers import prime_absorb_rider
+from tests.sustained_damage_helpers import track_mark
 from services.combat_direct_attack_service import prepare_direct_attack
 from services.combat_resistance_service import apply_typed_damage_resistance, resolve_incoming_damage
 from tests.unit.test_combat_direct_attack_service import (
@@ -33,6 +34,10 @@ async def test_complete_direct_hit_preserves_raw_components_and_defends_once(mon
     defender.derived = {**deepcopy(FakeFighter.derived), **defenses, 'ac': 15}
     enemy = {'id': defender.id, 'name': 'Target', 'hp_current': 18,
         'derived': {'ac': 15}, 'conditions': defender.conditions, **defenses}
+    defender.class_resources = {}
+    if effect in {'Hex', "Hunter's Mark"}:
+        track_mark(defender, actor.id, effect)
+        track_mark(enemy, actor.id, effect)
 
     class TargetDb:
         async def get(self, _model, key):
@@ -86,6 +91,7 @@ async def test_direct_evidence_excludes_known_spell_rider(monkeypatch, origin, e
     actor.concentration = "Hunter's Mark"
     enemy = {'id': 'goblin-1', 'name': 'Target', 'hp_current': 18, 'derived': {'ac': 15},
         'conditions': ['hunters_marked'], 'resistances': ['nonmagical_piercing']}
+    track_mark(enemy, actor.id, "Hunter's Mark")
     class Db:
         async def get(self, *_): return None
     prepared = await prepare_direct_attack(Db(), combat=FakeCombat(), player=actor,

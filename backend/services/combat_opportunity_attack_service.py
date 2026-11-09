@@ -140,10 +140,15 @@ async def resolve_opportunity_attacks(
                 extra_damage_notes: list[str] = []
                 if result.attack_roll["hit"]:
                     record_eldritch_strike(enemy, combat, moving_id)
+                    from services.combat_sustained_source_service import capture_sustained_damage_context_from_target
+                    sustained_context = capture_sustained_damage_context_from_target(
+                        attacker=enemy, attacker_id=enemy['id'], target=moving_char, target_id=moving_char.id)
                     sustained = apply_sustained_damage_effects(
                         damage=result.damage,
                         extra_damage_notes=extra_damage_notes,
                         attacker_concentration=enemy.get("concentration"),
+                        attacker_id=enemy['id'],
+                        sustained_context=sustained_context,
                         target_conditions=moving_conditions,
                         target_id=moving_char.id,
                         target_is_enemy=False,
@@ -387,7 +392,11 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
             **({'precision_attack': precision} if precision else {}))
         state['reaction_used'] = True
         save_turn_state(combat, actor_id, state)
+        from services.combat_sustained_source_service import capture_sustained_damage_context_from_target
+        sustained_context = capture_sustained_damage_context_from_target(
+            attacker=actor, attacker_id=actor_id, target=target, target_id=target_id)
         context = deepcopy({'target_id': target_id, 'target_name': target['name'], 'target_is_enemy': True,
+            '_sustained_damage_context': sustained_context,
             'attack_maneuver': paid, 'movement_depth': movement_depth,
             'attack_attacker_derived': derived, 'attack_target_derived': target.get('derived', {}),
             'target_conditions': moving_conditions, 'is_ranged': False,
@@ -427,6 +436,7 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
         await _add_sneak_attack(db, session, combat, actor, target, enemies, context['positions'], result, extra_damage_notes)
         record_eldritch_strike(actor, combat, target_id)
         sustained = apply_sustained_damage_effects(damage=result.damage, extra_damage_notes=extra_damage_notes,
+            attacker_id=actor_id, sustained_context=context.get('_sustained_damage_context'),
             attacker_concentration=getattr(actor, 'concentration', None), target_conditions=context['target_conditions'],
             target_id=target_id, target_is_enemy=True, enemies=enemies,
             weapon_damage_type=getattr(result, 'damage_type', None) or context['attack_attacker_derived'].get('damage_type', 'piercing'),

@@ -181,10 +181,15 @@ def execute_attack_action(
         damage_type = getattr(attack_result, 'damage_type', None) or player_derived.get("damage_type", "piercing")
         def resistance_func(amount, *_args):
             return amount
+        from services.combat_sustained_source_service import capture_sustained_damage_context_from_target
+        sustained_context = capture_sustained_damage_context_from_target(
+            attacker=player, attacker_id=player_id, target=target_enemy, target_id=target_enemy['id'])
         sustained = apply_sustained_damage_effects(
             damage=damage,
             extra_damage_notes=extra_damage_notes,
             attacker_concentration=player_concentration,
+            attacker_id=player_id,
+            sustained_context=sustained_context,
             target_conditions=target_conditions,
             target_id=target_enemy["id"],
             target_is_enemy=True,

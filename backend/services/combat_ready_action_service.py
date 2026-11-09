@@ -1021,7 +1021,12 @@ async def _resolve_enemy_ready_attack(
         from services.eldritch_knight_service import record_eldritch_strike
         record_eldritch_strike(enemy_actor, combat, target.id)
         from services.combat_damage_bonus_service import apply_sustained_damage_effects
+        from services.combat_sustained_source_service import capture_sustained_damage_context
+        sustained_context = await capture_sustained_damage_context(
+            db, attacker=enemy_actor, attacker_id=actor_id, target_id=target.id,
+            target_is_enemy=target.is_enemy, enemies=enemies)
         sustained = apply_sustained_damage_effects(damage=attack_result_obj.damage, extra_damage_notes=[],
+            attacker_id=actor_id, sustained_context=sustained_context,
             attacker_concentration=enemy_actor.get('concentration'), target_conditions=target_conditions,
             target_id=target.id, target_is_enemy=target.is_enemy, enemies=enemies,
             weapon_damage_type=attack_result_obj.damage_type or enemy_action.get('damage_type', 'bludgeoning'),

@@ -126,8 +126,14 @@ def apply_sustained_damage_effects(
     roll_dice_func: Callable[[str], dict[str, Any]] | None = None,
     is_crit: bool = False,
     weapon_magical: bool | None = None,
+    attacker_id: str | None = None,
+    sustained_context: dict[str, Any] | None = None,
 ) -> DamageExtraResult:
     """Apply concentration-based on-hit damage such as Hex and Divine Favor."""
+    from services.combat_sustained_source_service import context_allows_mark, read_sustained_damage_context
+    saved_context = read_sustained_damage_context(sustained_context, attacker_id=attacker_id, target_id=target_id)
+    if sustained_context is not None:
+        attacker_concentration = saved_context['attacker_concentration'] if saved_context is not None else None
     notes = list(extra_damage_notes)
     components = [{"damage": damage, "damage_type": weapon_damage_type, "magical": weapon_magical}]
     target_condition_keys = {
@@ -143,6 +149,10 @@ def apply_sustained_damage_effects(
             for condition in effect["target_conditions"]
         }
         if required_conditions and not (required_conditions & target_condition_keys):
+            continue
+        if required_conditions and not context_allows_mark(
+            saved_context, attacker_id=attacker_id, target_id=target_id, spell_name=effect['note']
+        ):
             continue
 
         roll = roll_extra_damage_dice(
@@ -491,6 +501,8 @@ def resolve_damage_extras(
         damage=final_damage,
         extra_damage_notes=sneak.extra_damage_notes,
         attacker_concentration=attacker_concentration,
+        attacker_id=attacker_id,
+        sustained_context=pending.get('_sustained_damage_context'),
         target_conditions=target_conditions,
         target_id=target_id,
         target_is_enemy=target_is_enemy,

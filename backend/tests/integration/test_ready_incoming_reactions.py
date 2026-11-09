@@ -290,11 +290,15 @@ async def test_immediate_ready_path_groups_same_type_before_resistance(db_sessio
     defender_id = hero.id
     enemies = [attacker]
     hero.derived = {**hero.derived, 'resistances': ['slashing']}
-    hero.conditions = ['hunters_marked']
+    hero.conditions = []
     if target_kind == 'enemy':
         defender_id = 'other-enemy'
         enemies.append({'id': defender_id, 'name': 'Marked target', 'hp_current': 20,
-            'derived': {'hp_max': 20, 'ac': 10}, 'conditions': ['hunters_marked'], 'resistances': ['slashing']})
+            'derived': {'hp_max': 20, 'ac': 10}, 'conditions': [], 'resistances': ['slashing']})
+    from services.combat_spell_effect_service import _apply_condition_to_character, _apply_condition_to_enemy
+    apply = _apply_condition_to_enemy if target_kind == 'enemy' else _apply_condition_to_character
+    apply(enemies[-1] if target_kind == 'enemy' else hero, 'hunters_marked', 600,
+        caster_id=attacker['id'], spell_name="Hunter's Mark", is_concentration=True, spell_level=1)
     session.game_state = {**session.game_state, 'enemies': enemies}
     combat.entity_positions = {defender_id: {'x': 6, 'y': 5}, 'enemy': {'x': 5, 'y': 5}}
     combat.turn_states = {**combat.turn_states, 'enemy': {'ready_action': build_ready_attack_payload(

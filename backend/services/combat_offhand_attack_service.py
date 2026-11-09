@@ -115,10 +115,16 @@ async def resolve_offhand_attack(
         damage_type = attack_derived['damage_type']
         def resistance_func(amount, *_args):
             return amount  # Defend the complete typed hit once, after riders.
+        from services.combat_sustained_source_service import capture_sustained_damage_context
+        sustained_context = await capture_sustained_damage_context(
+            db, attacker=player, attacker_id=player_id, target_id=target['id'],
+            target_is_enemy=target['is_enemy'], enemies=enemies)
         sustained = apply_sustained_damage_effects(
             damage=damage,
             extra_damage_notes=extra_damage_notes,
             attacker_concentration=getattr(player, "concentration", None) if player else None,
+            attacker_id=player_id,
+            sustained_context=sustained_context,
             target_conditions=target["conditions"],
             target_id=target["id"],
             target_is_enemy=target["is_enemy"],

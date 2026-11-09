@@ -7,6 +7,7 @@ import pytest
 from services.combat_absorb_elements_service import apply_absorb_elements_state
 from models import Character
 from services.combat_ready_action_service import build_ready_attack_payload
+from services.combat_spell_effect_service import _apply_condition_to_character
 from tests.integration.test_ready_incoming_reactions import incoming_battle, prepare_ready  # noqa: F401
 
 pytestmark = pytest.mark.integration
@@ -19,7 +20,7 @@ async def test_character_ready_hit_defends_typed_damage_and_move_replay_preserve
 ):
     session, hero, combat, headers, _ = incoming_battle
     body = await prepare_ready(db_session, incoming_battle)
-    hero.conditions = ['hunters_marked', 'hexed']
+    hero.conditions = []
     hero.derived = {**hero.derived, 'resistances': ['piercing'], 'immunities': ['cold'], 'vulnerabilities': ['necrotic']}
     # This suite covers automatic settlement when no defensive resource remains.
     hero.class_resources = {**hero.class_resources, 'temporary_hp': 2, 'superiority_dice_remaining': 0}
@@ -30,6 +31,9 @@ async def test_character_ready_hit_defends_typed_damage_and_move_replay_preserve
         concentration=effect if effect != 'Absorb Elements' else None,
         class_resources={})
     if effect == 'Absorb Elements': apply_absorb_elements_state(attacker, 'cold', 1, combat=combat)
+    else:
+        _apply_condition_to_character(hero, 'hunters_marked' if effect == "Hunter's Mark" else 'hexed', 600,
+            caster_id=attacker.id, spell_name=effect, is_concentration=True, spell_level=1)
     db_session.add(attacker)
     session.game_state = {**session.game_state, 'companion_ids': [attacker.id]}
     combat.turn_order = [*combat.turn_order, {'character_id': attacker.id, 'name': attacker.name, 'is_enemy': False}]

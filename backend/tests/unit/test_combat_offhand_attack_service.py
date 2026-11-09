@@ -1,3 +1,4 @@
+from tests.sustained_damage_helpers import track_mark
 import pytest
 
 from services.combat_service import AttackResult
@@ -148,6 +149,8 @@ async def test_resolve_offhand_attack_applies_hex_bonus_damage(monkeypatch):
     }]
     player = FakePlayer()
     player.concentration = "Hex"
+    player.id = 'char-1'
+    track_mark(enemies[0], player.id, "Hex")
 
     result = await resolve_offhand_attack(
         FakeDb(),

@@ -124,6 +124,9 @@ def record_settled_movement_hit(combat, actor_id, settled):
 def public_move_state(state):
     from services.combat_active_miss_service import public_miss_state
     state = public_miss_state(state)
+    if isinstance(state.get('pending_attack'), dict):
+        state = {**state, 'pending_attack': {key: value for key, value in state['pending_attack'].items()
+            if key != '_sustained_damage_context'}}
     if state.get('pending_spell'):
         pending = dict(state['pending_spell'])
         pending.pop('hit_resolution', None)

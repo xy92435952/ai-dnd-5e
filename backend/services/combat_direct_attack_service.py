@@ -297,7 +297,12 @@ async def prepare_direct_attack(
     if protection:
         from services.combat_movement_protection_service import attach_protection
         attach_protection(attack_result, protection)
+    from services.combat_sustained_source_service import capture_sustained_damage_context
+    sustained_context = await capture_sustained_damage_context(
+        db, attacker=player, attacker_id=player_id, target_id=resolved_target_id,
+        target_is_enemy=target.is_enemy, enemies=enemies)
     context = deepcopy(dict(player_name=player_name, player_class=player_class, player_level=player_level,
+        _sustained_damage_context=sustained_context,
         player_derived=player_derived, subclass_effects=subclass_effects, target_id=resolved_target_id,
         target_name=target_name, target_is_enemy=target.is_enemy, target_conditions=target_conditions,
         attack_attacker_derived=attack_attacker_derived, attack_target_derived=attack_target_derived,
@@ -332,6 +337,7 @@ async def finish_direct_attack(db, *, combat, player, player_id, enemies, contex
     resolved_target_id, target_name = context['target_id'], context['target_name']
     target = SimpleNamespace(is_enemy=context['target_is_enemy'])
     target_conditions = context['target_conditions']
+    sustained_context = context.get('_sustained_damage_context')
     attack_attacker_derived = context['attack_attacker_derived']
     is_ranged, is_raging = context['is_ranged'], context['is_raging']
     assassinate_active = context['assassinate_active']
@@ -425,6 +431,8 @@ async def finish_direct_attack(db, *, combat, player, player_id, enemies, contex
             damage=damage,
             extra_damage_notes=extra_damage_notes,
             attacker_concentration=getattr(player, "concentration", None) if player else None,
+            attacker_id=player_id,
+            sustained_context=sustained_context,
             target_conditions=target_conditions,
             target_id=resolved_target_id,
             target_is_enemy=target.is_enemy,

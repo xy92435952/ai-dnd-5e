@@ -11,6 +11,7 @@ from tests.absorb_elements_helpers import prime_absorb_rider
 from models import Character, GameLog
 from services.character_control_service import set_character_control
 from services.dnd_rules import calc_derived
+from services.combat_spell_effect_service import _apply_condition_to_character, _apply_condition_to_enemy
 from tests.integration.test_authoritative_combat_attacks import battle  # noqa: F401
 
 pytestmark = pytest.mark.integration
@@ -51,6 +52,18 @@ async def prepare(db, battle, hero, kind, scenario):
         enemies = deepcopy(session.game_state['enemies'])
         enemies[0].update(**defenses, conditions=conditions)
         session.game_state = {**session.game_state, 'enemies': enemies}
+    if scenario != 'favor_absorb':
+        condition = 'hunters_marked' if hero.concentration == "Hunter's Mark" else 'hexed'
+        # Preserve the damage assertions with an explicitly owned saved mark.
+        if target is not None:
+            target.conditions = [value for value in target.conditions if value != condition]
+            _apply_condition_to_character(target, condition, 600, caster_id=hero.id,
+                spell_name=hero.concentration, is_concentration=True, spell_level=1)
+        else:
+            enemies[0]['conditions'] = [value for value in enemies[0]['conditions'] if value != condition]
+            _apply_condition_to_enemy(enemies[0], condition, 600, caster_id=hero.id,
+                spell_name=hero.concentration, is_concentration=True, spell_level=1)
+            session.game_state = {**session.game_state, 'enemies': enemies}
     await db.commit()
     return f'/game/combat/{session.id}', body, headers, target
 

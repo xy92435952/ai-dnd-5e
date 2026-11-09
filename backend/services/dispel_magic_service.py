@@ -167,7 +167,56 @@ def end_spell_source(target, group):
         project_stoneskin(target)
 
 
-def dispel_check(caster, dc, spell_mod, roller):
+def _guidance_source(caster):
+    """Resolve one effective source; an unidentified ledger is not legacy free use."""
+    from services.dnd_character_rules import normalize_condition
+    from services.condition_source_clock_service import projected_source
+    from services.combat_condition_duration_service import _duration_expired
+    if not any(normalize_condition(value) == 'guided' for value in field(caster, 'conditions', []) or []):
+        return None
+    sources = _source_map(caster)
+    groups = [(condition, rows) for condition, rows in sources.items() if normalize_condition(condition) == 'guided']
+    if not groups:
+        return sources, None  # Preserve the existing untracked single-use behavior.
+    if len(groups) != 1:
+        return None
+    condition, rows = groups[0]
+    duration = (field(caster, 'condition_durations', {}) or {}).get(condition)
+    row = projected_source(rows, duration)
+    if (row is None or not str(row.get('caster_id') or '').strip()
+            or effect_spell_name(row) != 'Guidance' or _duration_expired(duration)):
+        return None
+    instance = row.get('condition_instance_id')
+    if instance is not None:
+        if not isinstance(instance, str) or not instance.strip():
+            return None
+        if sum(other.get('condition_instance_id') == instance for records in sources.values() for other in records) != 1:
+            return None
+    return sources, row
+
+
+def _consume_guidance(caster, reference):
+    from services.dnd_character_rules import normalize_condition
+    sources, row = reference
+    if row is None:
+        durations = dict(field(caster, 'condition_durations', {}) or {})
+        put(caster, 'condition_durations', {key: value for key, value in durations.items()
+            if normalize_condition(key) != 'guided'})
+        put(caster, 'conditions', [value for value in field(caster, 'conditions', []) or []
+            if normalize_condition(value) != 'guided'])
+        return
+    if row.get('condition_instance_id') is None:
+        # Only this uniquely identified old row acquires identity, inside the
+        # successful consumption mutation. Never pass None to broad cleanup.
+        from uuid import uuid4
+        row['condition_instance_id'] = str(uuid4())
+        _set_source_map(caster, sources)
+    clear_concentration_sources_from_target(caster, caster_id=row['caster_id'],
+        spell_name=row['spell_name'], source_type=row['source_type'],
+        spell_identity=row.get('spell_identity'), condition_instance_id=row['condition_instance_id'])
+
+
+def dispel_check(caster, dc, spell_mod, roller, *, use_guidance=True):
     from services.dnd_character_rules import get_ability_check_disadvantage_reasons, get_effective_derived
     derived = get_effective_derived(caster)
     ability = derived.get('spell_ability')
@@ -183,15 +232,10 @@ def dispel_check(caster, dc, spell_mod, roller):
         bonus = prof
     # Existing Guidance policy: use it on the first eligible check, then consume it.
     guidance = 0
-    if set(field(caster, 'conditions', []) or []) & {'guided', 'guidance'}:
-        from services.combat_concentration_effect_service import discard_condition_sources
+    source = _guidance_source(caster) if use_guidance else None
+    if source is not None:
         guidance = int(roller('1d4')['total'])
-        durations = dict(field(caster, 'condition_durations', {}) or {})
-        for condition in ('guided', 'guidance'):
-            discard_condition_sources(caster, condition)
-            durations.pop(condition, None)
-        put(caster, 'condition_durations', durations)
-        put(caster, 'conditions', [c for c in field(caster, 'conditions', []) or [] if c not in {'guided', 'guidance'}])
+        _consume_guidance(caster, source)
     total = min(rolls) + spell_mod + bonus + guidance
     return {'ability': ability, 'rolls': rolls, 'd20': min(rolls), 'modifier': spell_mod,
         'feature_bonus': bonus, 'guidance': guidance, 'disadvantage_reasons': disadvantage,
@@ -202,6 +246,7 @@ async def apply_dispel_magic(db, *, caster, target, spell_level, spell_mod, roll
     from services.combat_spell_application_service import SpellApplicationResult
     from services.dnd_rules import get_effective_derived, get_temporary_hp
     outcomes, summaries = [], []
+    guidance_available = True
     for group in spell_sources(target):
         level = group['spell_level']
         outcome = {k: v for k, v in group.items() if k != 'refs'}
@@ -209,7 +254,12 @@ async def apply_dispel_magic(db, *, caster, target, spell_level, spell_mod, roll
             outcome['status'] = 'unknown_level'
             summaries.append(f"{group['spell_name']}：来源环级未知，保留效果")
         else:
-            check = dispel_check(caster, 10 + level, spell_mod, roller) if level > spell_level else None
+            check = None
+            if level > spell_level:
+                check = dispel_check(caster, 10 + level, spell_mod, roller, use_guidance=guidance_available)
+                # A covered source restored by consumption belongs to a later
+                # independent check, never another source in this same Dispel.
+                guidance_available = False
             outcome['check'] = check
             success = check is None or check['success']
             outcome['status'] = 'ended' if success else 'failed'

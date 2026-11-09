@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from tests.sustained_damage_helpers import track_mark
 
 from services.combat_service import AttackResult
 
@@ -134,6 +135,7 @@ def test_execute_attack_action_consumes_guiding_bolt_and_applies_hex(monkeypatch
         "conditions": ["guiding_bolt", "hexed"],
         "condition_durations": {"guiding_bolt": 1, "hexed": 600},
     }]
+    track_mark(enemies[0], "hero-1", "Hex")
     state = {"enemies": enemies}
     service = FakeCombatService()
     action_results = []
@@ -147,6 +149,7 @@ def test_execute_attack_action_consumes_guiding_bolt_and_applies_hex(monkeypatch
         state=state,
         enemies=enemies,
         player_id="hero-1",
+        player=SimpleNamespace(id="hero-1", concentration="Hex", class_resources={}),
         player_derived={"attack_bonus": 5, "hit_die": 6},
         player_conditions=[],
         player_concentration="Hex",
