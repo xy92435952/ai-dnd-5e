@@ -952,7 +952,7 @@ describe('Combat render smoke', () => {
     expect(getCombatMock).toHaveBeenCalledTimes(callsAfterFirstDelivery)
   })
 
-  it('blocks combat mutations and exposes the error when revision-gap recovery fails', async () => {
+  it('allows read-only reconnect on a loaded battlefield while failed revision recovery blocks actions', async () => {
     wsConnectedMock.mockReturnValue(true)
     const ownerCombat = {
       ...combatFixture,
@@ -1028,6 +1028,41 @@ describe('Combat render smoke', () => {
     fireEvent.click(container.querySelector('.combat-turn-danger-action'))
     expect(screen.queryByRole('dialog', { name: '强制结束战斗' })).not.toBeInTheDocument()
     expect(endCombatMock).not.toHaveBeenCalled()
+
+    const reconnect = screen.getByRole('button', { name: '重新连接' })
+    expect(reconnect).toBeEnabled()
+    expect(screen.getByRole('button', { name: /^► 移动$/ })).toBeDisabled()
+    let resolveCombat
+    let resolveSession
+    getCombatMock.mockResolvedValue({ ...ownerCombat, combat_revision: 5 })
+    getCombatMock.mockImplementationOnce(() => new Promise(resolve => { resolveCombat = resolve }))
+    getSessionMock.mockImplementationOnce(() => new Promise(resolve => { resolveSession = resolve }))
+    const combatReads = getCombatMock.mock.calls.length
+    const sessionReads = getSessionMock.mock.calls.length
+    fireEvent.click(reconnect)
+    const connecting = screen.getByRole('button', { name: '正在连接…' })
+    expect(connecting).toBeDisabled()
+    fireEvent.click(connecting)
+    expect(getCombatMock).toHaveBeenCalledTimes(combatReads + 1)
+    expect(getSessionMock).toHaveBeenCalledTimes(sessionReads)
+    expect(screen.getByRole('button', { name: /同步中/ })).toBeDisabled()
+
+    await act(async () => resolveCombat({ ...ownerCombat, combat_revision: 5 }))
+    expect(getSessionMock).toHaveBeenCalledTimes(sessionReads + 1)
+    // A successful combat GET alone cannot release the mutation lock.
+    expect(screen.getByRole('button', { name: /同步中/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^► 移动$/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '正在连接…' })).toBeDisabled()
+    await act(async () => resolveSession(ownerSession))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /结束回合/ })).toBeEnabled())
+    expect(screen.queryByRole('button', { name: '重新连接' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/暂时无法同步战场/)).not.toBeInTheDocument()
+    expect(endTurnMock).not.toHaveBeenCalled()
+    expect(moveMock).not.toHaveBeenCalled()
+    expect(attackRollMock).not.toHaveBeenCalled()
+    expect(useReactionMock).not.toHaveBeenCalled()
+    expect(aiTurnMock).not.toHaveBeenCalled()
   })
 
   it('rejects a stale standalone session snapshot after combat ends', async () => {

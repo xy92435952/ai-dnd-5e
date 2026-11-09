@@ -178,7 +178,10 @@ async def _end_player_turn_locked(
     if current_cid:
         if current.get("is_player") is not True:
             await assert_session_access(session, user_id, db)
-            if not delay_current_turn:
+            # A saved human end-turn may now belong to the AI driver. Only the
+            # validated Indomitable continuation supplies resume_saves; new AI
+            # turns still enter through /ai-turn.
+            if not delay_current_turn and resume_saves is None:
                 raise HTTPException(400, "AI-controlled turns must be advanced through /ai-turn")
             from api.combat._shared import _assert_ai_combat_driver
             await _assert_ai_combat_driver(db, session, user_id)
@@ -202,7 +205,8 @@ async def _end_player_turn_locked(
     end_save_logs = []
     confusion_end_save = None
     condition_end_saves = []
-    if current.get("is_player"):
+    # Keep the original saved save phase, logs and clock even after AI handoff.
+    if current.get("is_player") or resume_saves is not None:
         player = await db.get(Character, current_cid)
         if player:
             from services.eldritch_knight_service import load_spell_sources

@@ -479,6 +479,12 @@ export default function Combat() {
         currentTurnCharacterId={currentTurnEntry?.character_id}
       />
 
+      {combatSyncBlocked && <div className="combat-recovery-banner" role="status">
+        <span>读取服务器保存的战斗进度，完成同步后再行动。</span>
+        <button type="button" className="btn-primary" disabled={reconnecting}
+          onClick={reconnectCombat}>{reconnecting ? '正在连接…' : '重新连接'}</button>
+      </div>}
+
       <TurnBanner
         roundNumber={combat?.round_number || 1}
         currentTurnName={currentTurnEntry?.name}
