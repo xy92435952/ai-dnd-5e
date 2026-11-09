@@ -99,3 +99,20 @@ def test_source_metadata_refresh_does_not_forget_completed_period():
     boundary(entity)
     assert entity.condition_durations['blinded']['duration_rounds']==5
     assert entity.condition_durations['blinded']['save_dc']==19
+
+
+@pytest.mark.parametrize('enemy', [False, True])
+def test_stronger_projection_keeps_period_when_weaker_cast_arrives_after_turn(enemy):
+    entity = target(enemy)
+    apply(entity, 'strong', 6, metadata={'save_dc': 20})
+    turn(entity)
+    apply(entity, 'weak', 4, metadata={'save_dc': 12})
+    assert field(entity, 'condition_durations')['blinded']['source_id'] == 'strong'
+    boundary(entity)
+    rows = _source_map(entity)['blinded']
+    assert [row['condition_clock']['duration']['duration_rounds'] for row in rows] == [5, 3]
+    clear_concentration_sources_from_target(entity, caster_id='strong', source_type='spell')
+    assert field(entity, 'condition_durations')['blinded']['duration_rounds'] == 3
+    before = deepcopy(entity if enemy else vars(entity))
+    boundary(entity)
+    assert (entity if enemy else vars(entity)) == before

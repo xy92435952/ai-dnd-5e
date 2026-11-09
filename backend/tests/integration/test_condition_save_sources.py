@@ -12,13 +12,11 @@ from tests.integration.test_fighter_advanced_endpoints import fighter_battle  # 
 pytestmark = pytest.mark.integration
 
 
-def affect(hero, caster, condition, d20=1):
+def affect(hero, caster, condition, d20=1, *, dc=15):
     name = 'Confusion' if condition=='confused' else 'Blindness/Deafness'
     _apply_condition_to_character(hero,condition,10,caster_id=caster,spell_name=name,
-        spell_level=4,is_concentration=condition=='confused')
-    durations=deepcopy(hero.condition_durations)
-    durations[condition].update(save_ability='wis',save_dc=15,repeat_save='end_of_turn',end_save_d20=d20)
-    hero.condition_durations=durations
+        spell_level=4,is_concentration=condition=='confused',condition_metadata={
+            'save_ability':'wis','save_dc':dc,'repeat_save':'end_of_turn','end_save_d20':d20})
 
 
 async def stage(db, fixture, condition, d20=1, *, same_caster=False):
@@ -37,13 +35,24 @@ def choice(hero,combat,prompt):
             'pending_reaction_id':prompt['pending_reaction_id']}
 
 
-@pytest.mark.parametrize('condition',['blinded','confused'])
-async def test_actual_end_turn_success_preserves_covered_source(client,db_session,fighter_battle,condition):
+@pytest.mark.parametrize('condition,legacy_alias',[('blinded',False),('blinded',True),('confused',False)])
+async def test_actual_end_turn_success_preserves_covered_source(client,db_session,fighter_battle,condition,legacy_alias,monkeypatch):
     session,hero,combat,headers,url,body=await stage(db_session,fighter_battle,condition,20)
+    from unittest.mock import Mock
+    from services import combat_repeat_save_service
+    roller=Mock(wraps=combat_repeat_save_service.roll_saving_throw)
+    monkeypatch.setattr(combat_repeat_save_service,'roll_saving_throw',roller)
+    if legacy_alias:
+        hero.conditions=['目盲','blinded']
+        await db_session.commit()
     first=await client.post(url+'/end-turn',headers=headers,json=body)
     assert first.status_code==200,first.text
+    if condition=='blinded':
+        assert roller.call_count==1
+        assert len(first.json()['condition_end_saves'])==1
     await db_session.refresh(hero);await db_session.refresh(combat)
-    assert hero.conditions==[condition]
+    from services.dnd_character_rules import normalize_condition
+    assert {normalize_condition(value) for value in hero.conditions}=={condition}
     assert [r['caster_id'] for r in hero.class_resources['condition_sources'][condition]]==['older']
     assert hero.condition_durations[condition]['duration_rounds']==9
     assert hero.class_resources['indomitable_remaining']==2
@@ -53,7 +62,75 @@ async def test_actual_end_turn_success_preserves_covered_source(client,db_sessio
     assert (await client.post(url+'/end-turn',headers=headers,json=body)).json()==first.json()
     await db_session.refresh(hero);await db_session.refresh(combat)
     assert saved==(hero.class_resources,hero.condition_durations,combat.turn_states)
+    if condition=='blinded':assert roller.call_count==1
     assert '_condition_save_source' not in first.text
+
+
+async def test_legacy_alias_pending_save_rolls_once_and_resumes_original_source(
+        client,db_session,fighter_battle,combat_server_dice,monkeypatch):
+    from unittest.mock import Mock
+    from services import combat_repeat_save_service
+    session,hero,combat,headers,url,body=await stage(db_session,fighter_battle,'blinded',same_caster=True)
+    hero.conditions=['目盲','blinded']
+    await db_session.commit()
+    original_id=hero.class_resources['condition_sources']['blinded'][0]['condition_instance_id']
+    roller=Mock(wraps=combat_repeat_save_service.roll_saving_throw)
+    monkeypatch.setattr(combat_repeat_save_service,'roll_saving_throw',roller)
+    pending=await client.post(url+'/end-turn',headers=headers,json=body)
+    assert pending.status_code==200 and pending.json()['pending_save'],pending.text
+    assert roller.call_count==1
+    request=choice(hero,combat,pending.json()['reaction_prompt'])
+    combat_server_dice(d20=[20],damage=[1])
+    done=await client.post(url+'/reaction',headers=headers,json=request)
+    assert done.status_code==200,done.text
+    await db_session.refresh(hero);await db_session.refresh(combat)
+    assert hero.class_resources['indomitable_remaining']==1
+    assert [r['condition_instance_id'] for r in hero.class_resources['condition_sources']['blinded']]==[original_id]
+    assert hero.condition_durations['blinded']['duration_rounds']==9
+    saved=deepcopy((hero.class_resources,hero.condition_durations,combat.turn_states))
+    count=roller.call_count
+    assert (await client.post(url+'/reaction',headers=headers,json=request)).json()==done.json()
+    replay=await client.post(url+'/end-turn',headers=headers,json=body)
+    assert replay.status_code==200 and not replay.json().get('pending_save'),replay.text
+    await db_session.refresh(hero);await db_session.refresh(combat)
+    assert saved==(hero.class_resources,hero.condition_durations,combat.turn_states)
+    assert roller.call_count==count
+
+
+async def test_pending_priority_save_keeps_rolled_dc_after_stronger_source_arrives(
+        client,db_session,fighter_battle,combat_server_dice):
+    session,hero,combat,headers=fighter_battle
+    hero.level=13
+    hero.class_resources={'indomitable_remaining':2}
+    affect(hero,'weak','blinded',dc=12)
+    affect(hero,'original-strong','blinded',dc=16)
+    await db_session.commit()
+    original_id=hero.class_resources['condition_sources']['blinded'][-1]['condition_instance_id']
+    url=f'/game/combat/{session.id}'
+    body={'combat_id':combat.id,'expected_turn_token':turn_token(combat),'request_id':str(uuid4())}
+    pending=await client.post(url+'/end-turn',headers=headers,json=body)
+    assert pending.status_code==200 and pending.json()['pending_save'],pending.text
+    request=choice(hero,combat,pending.json()['reaction_prompt'])
+    await db_session.refresh(hero)
+    # A saved new source arrives while the original rolled decision is waiting;
+    # no spell command is allowed to bypass that wait in this test.
+    affect(hero,'later-strongest','blinded',dc=20)
+    await db_session.commit()
+    assert hero.condition_durations['blinded']['save_dc']==20
+    combat_server_dice(d20=[20],damage=[1])
+    done=await client.post(url+'/reaction',headers=headers,json=request)
+    assert done.status_code==200,done.text
+    await db_session.refresh(hero);await db_session.refresh(combat)
+    rows=hero.class_resources['condition_sources']['blinded']
+    assert original_id not in [row['condition_instance_id'] for row in rows]
+    assert [row['caster_id'] for row in rows]==['weak','later-strongest']
+    assert [row['condition_clock']['duration']['duration_rounds'] for row in rows]==[9,9]
+    assert hero.condition_durations['blinded']['save_dc']==20
+    assert hero.class_resources['indomitable_remaining']==1
+    saved=deepcopy((hero.class_resources,hero.condition_durations,combat.turn_states))
+    assert (await client.post(url+'/reaction',headers=headers,json=request)).json()==done.json()
+    await db_session.refresh(hero);await db_session.refresh(combat)
+    assert saved==(hero.class_resources,hero.condition_durations,combat.turn_states)
 
 
 @pytest.mark.parametrize('condition,same_caster', [('blinded',False),('blinded',True),('confused',False)])

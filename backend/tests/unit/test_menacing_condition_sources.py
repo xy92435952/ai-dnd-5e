@@ -99,14 +99,27 @@ def test_refresh_and_multiple_maneuver_sources_do_not_make_fear_permanent():
 
 
 def test_successful_spell_repeat_save_preserves_maneuver_and_reports_no_condition_removed():
-    from services.combat_repeat_save_service import apply_end_save_result, build_condition_end_save_log
+    from services.combat_repeat_save_service import (
+        apply_end_save_result, build_condition_end_save_log,
+        build_repeat_save_condition_metadata, resolve_repeat_save_end_of_turn_saves,
+    )
+    from services.combat_concentration_effect_service import _source_map
+    from services.condition_save_source_service import REFERENCE_KEY
     target = {'id': 'target', 'conditions': [], 'condition_durations': {}}
     cast_fear(target)
+    target['condition_durations']['frightened'].update(build_repeat_save_condition_metadata(
+        'frightened', save_ability='wis', spell_save_dc=15, caster_id='wizard', spell_name='Fear'))
+    target['condition_durations']['frightened']['source_visible'] = False
     apply_menacing(target, source_id='fighter', combat=combat())
-    result = apply_end_save_result(target, {'condition': 'frightened', 'spell_name': 'Fear',
-        'save': {'success': True, 'total': 19, 'dc': 15, 'ability': 'wis'}, 'target_state': {}})
+    pending = resolve_repeat_save_end_of_turn_saves(target, entity_id='target', d20_value=19, defer_effects=True)
+    assert len(pending) == 1 and pending[0]['save']['success']
+    spell_source = next(row for row in _source_map(target)['frightened'] if row['source_type'] == 'concentration')
+    assert pending[0][REFERENCE_KEY]['instance_id'] == spell_source['condition_instance_id']
+    result = apply_end_save_result(target, pending[0])
     assert result['ended'] and result['removed_conditions'] == []
     assert target['conditions'] == ['frightened']
+    assert [row['source_type'] for row in _source_map(target)['frightened']] == ['maneuver']
     assert 'another source' in build_condition_end_save_log('Target', result)
     end_menacing(target)
     assert target['conditions'] == []
+    assert not _source_map(target)

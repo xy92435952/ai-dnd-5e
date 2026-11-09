@@ -37,7 +37,7 @@ async def test_removing_only_one_enemy_source_persists_and_emits_current_state(d
 
 @pytest.mark.parametrize('legacy', [False, True])
 @pytest.mark.parametrize('fault', [None, 'before', 'after'])
-async def test_dispel_aliases_after_reload_and_fault_use_one_original_source(client, db_session,
+async def test_dispel_aliases_after_reload_and_fault_keep_two_original_instances(client, db_session,
         fighter_battle, monkeypatch, legacy, fault):
     from tests.integration.test_dispel_magic import setup
     from api.combat import spell_rolls
@@ -47,12 +47,15 @@ async def test_dispel_aliases_after_reload_and_fault_use_one_original_source(cli
     target = state['enemies'][0]
     target.update(conditions=[], condition_durations={}, condition_sources={})
     local = SpellReferenceIndex().canonical('Blindness/Deafness')
+    # Two saved nonconcentration casts share spell identity, not cast identity.
     for condition, name in [('blinded', local), ('deafened', 'Blindness/Deafness')]:
         _apply_condition_to_enemy(target, condition, 10, caster_id='original-caster', spell_name=name,
             spell_level=5, is_concentration=False)
         if legacy:
             target['condition_sources'][condition][0].pop('spell_identity', None)
             target['condition_durations'][condition].pop('spell_identity', None)
+    instances = [row['condition_instance_id'] for rows in target['condition_sources'].values() for row in rows]
+    assert len(instances) == len(set(instances)) == 2
     other = {**deepcopy(target), 'id': 'untargeted'}
     state['enemies'].append(other)
     session.game_state = state
@@ -76,7 +79,7 @@ async def test_dispel_aliases_after_reload_and_fault_use_one_original_source(cli
     result = await client.post(url + '/spell-confirm', headers=headers, json=command)
     assert result.status_code == 200, result.text
     count = roller.call_count
-    assert count == (2 if fault == 'before' else 1)
+    assert count == (4 if fault == 'before' else 2)
     repeated = await client.post(url + '/spell-confirm', headers=headers, json=command)
     assert repeated.json() == result.json() and roller.call_count == count
     for obj in (session, hero, combat):

@@ -156,6 +156,29 @@ async def test_dispelling_legacy_ordinary_source_does_not_end_a_new_bound_cast(e
     assert result.target_state['condition_durations']['blinded']['spell_level'] == 5
 
 
+@pytest.mark.parametrize('enemy', [False, True])
+async def test_dispelling_strongest_restores_highest_dc_remaining_source(enemy):
+    from services.combat_spell_effect_service import apply_control_spell_to_target
+    from services.condition_source_clock_service import tick_source_clocks
+    target = creature(enemy)
+    db = AsyncMock()
+    db.get.return_value = target
+    for index, (dc, level) in enumerate(((20, 2), (17, 5), (12, 5))):
+        await apply_control_spell_to_target(db, [target] if enemy else [], 'target', session_id='s',
+            condition_name='blinded', save_ability='con', spell_save_dc=dc, duration_rounds=10,
+            caster_id=f'caster-{index}', spell_name='Blindness/Deafness', is_concentration=False,
+            spell_level=level, d20_roller=lambda _: {'rolls': [1], 'total': 1})
+        if index < 2:
+            tick_source_clocks(target, elapsed_rounds=1, turn_end=True)
+    result, roller = await dispel(target, rolls=[1, 1])
+    assert roller.call_count == 2
+    assert [row['status'] for row in result.dice_detail['dispel_results']] == ['ended', 'failed', 'failed']
+    assert [row['caster_id'] for row in _source_map(target)['blinded']] == ['caster-1', 'caster-2']
+    remaining = result.target_state['condition_durations']['blinded']
+    assert remaining['save_dc'] == 17 and remaining['source_id'] == 'caster-1'
+    assert remaining['duration_rounds'] == 9
+
+
 @pytest.mark.parametrize('concentration', [False, True])
 async def test_nonspell_preexisting_blindness_is_restored(concentration):
     target = creature(True, conditions=['blinded'], condition_durations={'blinded': 8})

@@ -280,7 +280,9 @@ def clear_concentration_sources_from_target(
             # this source. Independent sources never own the ordinary duration key.
             continue
         if any(record.get("added_condition") for record in matching):
-            conditions = [current for current in conditions if current != condition]
+            from services.dnd_character_rules import normalize_condition
+            conditions = [current for current in conditions
+                          if normalize_condition(current) != normalize_condition(condition)]
             durations.pop(condition, None)
             removed_conditions.append(condition)
             continue

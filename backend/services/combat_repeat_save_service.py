@@ -97,8 +97,10 @@ def resolve_repeat_save_end_of_turn_saves(
         return results
 
     bardic_spent = False
-    for condition in list(_actor_conditions(actor)):
-        condition_key = normalize_condition(condition)
+    # Legacy aliases may coexist with the canonical condition after a new cast.
+    # Visit that condition once so a restored covered source cannot gain an
+    # extra save in this same phase; keep the stored condition list unchanged.
+    for condition_key in dict.fromkeys(normalize_condition(value) for value in _actor_conditions(actor)):
         if only_condition is not None and condition_key != only_condition:
             continue
         config = REPEAT_SAVE_CONDITIONS.get(condition_key)
@@ -256,14 +258,30 @@ def build_condition_end_save_log(actor_name: str, result: dict[str, Any] | None)
     return f"{actor_name} {outcome} the {spell_name} end-of-turn {ability} save ({total} vs DC {dc}) {suffix}."
 
 
+def _has_bound_source_projection(actor, condition, metadata):
+    """Read-only proof that nested metadata belongs to one saved spell instance."""
+    from services.combat_concentration_effect_service import _source_map
+    from services.condition_source_clock_service import projected_source
+    row = projected_source(_source_map(actor).get(condition, []), metadata)
+    instance = row.get('condition_instance_id') if row is not None else None
+    return isinstance(instance, str) and bool(instance.strip())
+
+
 def _repeat_save_metadata(actor: dict | object | None, condition_key: str) -> dict[str, Any]:
     durations = _condition_durations(actor)
     metadata: dict[str, Any] = {}
-    for key, value in durations.items():
-        if normalize_condition(str(key)) == condition_key and isinstance(value, dict):
-            metadata.update(value)
-            break
+    canonical = durations.get(condition_key)
+    if isinstance(canonical, dict) and _has_bound_source_projection(actor, condition_key, canonical):
+        metadata.update(canonical)
+    else:
+        # Untracked saves retain their historical alias order. A proven current
+        # canonical projection must not be hidden by an older alias before it.
+        for key, value in durations.items():
+            if normalize_condition(str(key)) == condition_key and isinstance(value, dict):
+                metadata.update(value)
+                break
 
+    bound_source = _has_bound_source_projection(actor, condition_key, metadata)
     prefix = condition_key.replace("-", "_").replace(" ", "_")
     for source_key, target_key in (
         (f"{prefix}_save_dc", "save_dc"),
@@ -276,6 +294,12 @@ def _repeat_save_metadata(actor: dict | object | None, condition_key: str) -> di
         ("repeat_save_eligible", "repeat_save_eligible"),
         ("source_visible", "source_visible"),
     ):
+        # Flat legacy fields have no source binding. Keep their old precedence
+        # only where a current spell instance has not been identified.
+        if bound_source and target_key in {
+                'save_dc', 'save_ability', 'source_id', 'source_position',
+                'repeat_save_eligible', 'source_visible'}:
+            continue
         if source_key in durations:
             metadata[target_key] = durations[source_key]
     return metadata

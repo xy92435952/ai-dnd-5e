@@ -13,9 +13,11 @@ def target(enemy):
     return data if enemy else SimpleNamespace(**data)
 
 
-def apply(entity, caster, rounds, *, condition='blinded', name='Blindness/Deafness'):
+def apply(entity, caster, rounds, *, condition='blinded', name='Blindness/Deafness', metadata=None):
     fn = _apply_condition_to_enemy if isinstance(entity, dict) else _apply_condition_to_character
-    fn(entity, condition, rounds, caster_id=caster, spell_name=name, spell_level=2)
+    fn(entity, condition, rounds, caster_id=caster, spell_name=name, spell_level=2,
+       condition_metadata=({'save_ability': 'con', 'repeat_save': 'end_of_turn', **metadata}
+                           if metadata is not None else None))
 
 
 def field(entity, key):
@@ -203,3 +205,92 @@ def test_three_sources_after_middle_expiry_never_resurrect(clear_order):
     assert entity.condition_durations['blinded']['duration_rounds'] == (5 if clear_order[1] == 'second' else 7)
     clear_concentration_sources_from_target(entity, caster_id=clear_order[1], source_type='spell')
     assert not entity.conditions and not entity.condition_durations
+
+
+@pytest.mark.parametrize('enemy', [False, True])
+@pytest.mark.parametrize('same_caster', [False, True])
+def test_saved_dc_selects_strongest_same_spell_then_next_strongest(enemy, same_caster):
+    entity = target(enemy)
+    apply(entity, 'first', 10, metadata={'save_dc': 20})
+    tick(entity, 2)
+    apply(entity, 'first' if same_caster else 'middle', 9, metadata={'save_dc': 17})
+    apply(entity, 'first' if same_caster else 'last', 7, name='失明/耳聋', metadata={'save_dc': 12})
+    assert field(entity, 'condition_durations')['blinded']['save_dc'] == 20
+    tick(entity)
+    rows = _source_map(entity)['blinded']
+    assert [row['condition_clock']['duration']['duration_rounds'] for row in rows] == [7, 8, 6]
+    assert [row['condition_projection'] for row in rows] == [True, False, False]
+    for removed, dc, rounds in [(rows[0], 17, 8), (rows[1], 12, 6)]:
+        clear_concentration_sources_from_target(entity, caster_id=removed['caster_id'], source_type='spell',
+            condition_instance_id=removed['condition_instance_id'])
+        visible = field(entity, 'condition_durations')['blinded']
+        assert (visible['save_dc'], visible['duration_rounds']) == (dc, rounds)
+    assert 'condition_instance_id' not in str(field(entity, 'condition_durations'))
+    clear_concentration_sources_from_target(entity, caster_id=rows[2]['caster_id'], source_type='spell',
+        condition_instance_id=rows[2]['condition_instance_id'])
+    assert not field(entity, 'conditions') and not field(entity, 'condition_durations')
+
+
+@pytest.mark.parametrize('enemy', [False, True])
+@pytest.mark.parametrize('stronger_first', [False, True])
+def test_weaker_source_expires_without_changing_stronger_time(enemy, stronger_first):
+    entity = target(enemy)
+    specs = [('strong', 6, 20), ('weak', 2, 12)]
+    for caster, rounds, dc in specs if stronger_first else reversed(specs):
+        apply(entity, caster, rounds, metadata={'save_dc': dc})
+    assert field(entity, 'condition_durations')['blinded']['save_dc'] == 20
+    tick(entity, 2)
+    assert [row['caster_id'] for row in _source_map(entity)['blinded']] == ['strong']
+    visible = field(entity, 'condition_durations')['blinded']
+    assert (visible['save_dc'], visible['duration_rounds']) == (20, 4)
+
+
+def test_equal_saved_dc_selects_latest_and_different_spell_is_not_compared():
+    entity = target(False)
+    apply(entity, 'first', 8, metadata={'save_dc': 20})
+    apply(entity, 'equal', 4, name='失明/耳聋', metadata={'save_dc': 20})
+    assert entity.condition_durations['blinded']['source_id'] == 'equal'
+    # Kernel fixture only: no additional spell executor is opened by this test.
+    apply(entity, 'other', 3, name='Separate saved effect', metadata={'save_dc': 12})
+    assert entity.condition_durations['blinded']['source_id'] == 'other'
+    assert len(_source_map(entity)['blinded']) == 3
+    clear_concentration_sources_from_target(entity, caster_id='other', source_type='spell')
+    assert entity.condition_durations['blinded']['source_id'] == 'equal'
+
+
+@pytest.mark.parametrize('invalid', [None, 0, -1, True, '30', 30.5])
+def test_unknown_saved_dc_retains_legacy_order_without_inventing_strength(invalid):
+    entity = target(False)
+    apply(entity, 'first', 8, metadata={'save_dc': invalid})
+    apply(entity, 'latest', 4, metadata={'save_dc': 12})
+    assert entity.condition_durations['blinded']['source_id'] == 'latest'
+    assert _source_map(entity)['blinded'][0]['condition_clock']['duration']['save_dc'] == invalid
+
+
+def test_legacy_dc_key_is_compared_but_ring_and_duration_do_not_infer_strength():
+    entity = target(False)
+    apply(entity, 'strong', 2, metadata={'dc': 20})
+    apply(entity, 'weak', 8, metadata={'save_dc': 12, 'spell_level': 9})
+    assert entity.condition_durations['blinded']['source_id'] == 'strong'
+    tick(entity, 2)
+    assert entity.condition_durations['blinded']['source_id'] == 'weak'
+    assert entity.condition_durations['blinded']['duration_rounds'] == 6
+
+
+@pytest.mark.parametrize('different', [
+    {'save_ability': 'wis'}, {'save_ability': None}, {'save_ability': 'unknown'},
+    {'repeat_save': 'start_of_turn'}, {'repeat_save': None},
+    {'repeat_save_requires': 'no_line_of_sight_to_source'},
+])
+def test_saved_dc_does_not_compare_incompatible_or_unknown_save_rules(different):
+    entity = target(False)
+    apply(entity, 'strong', 8, metadata={'save_dc': 20})
+    apply(entity, 'latest', 4, metadata={'save_dc': 12, **different})
+    assert entity.condition_durations['blinded']['source_id'] == 'latest'
+
+
+def test_saved_save_ability_and_timing_are_normalized_for_comparison():
+    entity = target(False)
+    apply(entity, 'strong', 8, metadata={'save_dc': 20, 'save_ability': ' CON ', 'repeat_save': ' END_OF_TURN '})
+    apply(entity, 'weak', 4, metadata={'save_dc': 12})
+    assert entity.condition_durations['blinded']['source_id'] == 'strong'

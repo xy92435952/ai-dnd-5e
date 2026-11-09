@@ -1,10 +1,12 @@
 from services.armor_proficiency_service import armor_roll_context
 from services.dnd_rules import get_effective_derived
 from services.spell_effect_identity_service import effect_identity_fields
+from services.dnd_character_rules import normalize_condition
 """
 services.combat_spell_effect_service — shared spell damage/healing effect helpers.
 """
 import re
+from copy import deepcopy
 from typing import Any
 
 from models import Character
@@ -201,19 +203,23 @@ def _apply_condition_to_enemy(
     is_concentration: bool = False,
     spell_level: int | None = None,
     spell_identity=None,
+    condition_metadata: dict[str, Any] | None = None,
 ) -> None:
     conditions = list(enemy.get("conditions", []))
-    condition_preexisting = condition_name in conditions
+    condition_preexisting = any(normalize_condition(value) == normalize_condition(condition_name) for value in conditions)
     durations = dict(enemy.get("condition_durations", {}))
     had_previous_duration = condition_name in durations
     previous_duration = durations.get(condition_name)
     if condition_name not in conditions:
         conditions.append(condition_name)
     enemy["conditions"] = conditions
-    if duration_rounds is not None:
+    if duration_rounds is not None or condition_metadata:
         durations[condition_name] = ({'duration_rounds': duration_rounds, 'source_id': str(caster_id),
             'spell_name': spell_name, 'spell_level': spell_level, **effect_identity_fields(spell_name, pin=spell_identity)}
             if caster_id and spell_name and spell_level is not None else duration_rounds)
+        if condition_metadata:
+            durations[condition_name] = {**(durations[condition_name] if isinstance(durations[condition_name], dict) else {}),
+                **deepcopy(condition_metadata), **({'duration_rounds': duration_rounds} if duration_rounds is not None else {})}
         enemy["condition_durations"] = durations
     if caster_id and spell_name:
         track_concentration_condition(
@@ -227,7 +233,7 @@ def _apply_condition_to_enemy(
             spell_level=spell_level,
             source_type='concentration' if is_concentration else 'spell',
             spell_identity=spell_identity,
-            duration_value=durations.get(condition_name) if duration_rounds is not None else None,
+            duration_value=durations.get(condition_name) if duration_rounds is not None or condition_metadata else None,
         )
 
 
@@ -241,19 +247,23 @@ def _apply_condition_to_character(
     is_concentration: bool = False,
     spell_level: int | None = None,
     spell_identity=None,
+    condition_metadata: dict[str, Any] | None = None,
 ) -> None:
     conditions = list(character.conditions or [])
-    condition_preexisting = condition_name in conditions
+    condition_preexisting = any(normalize_condition(value) == normalize_condition(condition_name) for value in conditions)
     durations = dict(character.condition_durations or {})
     had_previous_duration = condition_name in durations
     previous_duration = durations.get(condition_name)
     if condition_name not in conditions:
         conditions.append(condition_name)
     character.conditions = conditions
-    if duration_rounds is not None:
+    if duration_rounds is not None or condition_metadata:
         durations[condition_name] = ({'duration_rounds': duration_rounds, 'source_id': str(caster_id),
             'spell_name': spell_name, 'spell_level': spell_level, **effect_identity_fields(spell_name, pin=spell_identity)}
             if caster_id and spell_name and spell_level is not None else duration_rounds)
+        if condition_metadata:
+            durations[condition_name] = {**(durations[condition_name] if isinstance(durations[condition_name], dict) else {}),
+                **deepcopy(condition_metadata), **({'duration_rounds': duration_rounds} if duration_rounds is not None else {})}
         character.condition_durations = durations
     if caster_id and spell_name:
         track_concentration_condition(
@@ -267,7 +277,7 @@ def _apply_condition_to_character(
             spell_level=spell_level,
             source_type='concentration' if is_concentration else 'spell',
             spell_identity=spell_identity,
-            duration_value=durations.get(condition_name) if duration_rounds is not None else None,
+            duration_value=durations.get(condition_name) if duration_rounds is not None or condition_metadata else None,
         )
 
 
@@ -725,6 +735,16 @@ async def apply_control_spell_to_target(
     target_enemy = next((enemy for enemy in enemies if enemy["id"] == target_id), None)
     target_character = None if target_enemy else await db.get(Character, target_id)
 
+    # Save each cast's complete metadata before source selection. A later write
+    # to the visible duration could overwrite a stronger, older source's DC.
+    from services.combat_repeat_save_service import build_repeat_save_condition_metadata
+    condition_metadata = build_repeat_save_condition_metadata(condition_name, save_ability=save_ability,
+        spell_save_dc=spell_save_dc, caster_id=caster_id, spell_name=spell_name)
+    if condition_metadata:
+        condition_metadata.update(effect_identity_fields(spell_name, pin=spell_identity))
+        if spell_level is not None:
+            condition_metadata['spell_level'] = spell_level
+
     if save_ability:
         save_detail = await roll_spell_save(
             db,
@@ -759,6 +779,7 @@ async def apply_control_spell_to_target(
                     is_concentration=is_concentration,
                     spell_level=spell_level,
                     spell_identity=spell_identity,
+                    condition_metadata=condition_metadata,
                 )
         elif target_character:
             if is_condition_immune(target_character, condition_name):
@@ -773,6 +794,7 @@ async def apply_control_spell_to_target(
                     is_concentration=is_concentration,
                     spell_level=spell_level,
                     spell_identity=spell_identity,
+                    condition_metadata=condition_metadata,
                 )
                 concentration_log = break_concentration_if_incapacitated(target_character, session_id)
 
@@ -788,22 +810,6 @@ async def apply_control_spell_to_target(
             if session is not None and previous:
                 await clear_concentration_effects_for_caster(db, session, str(target_id),
                     spell_name=previous, enemies=enemies)
-    if not saved and (target_enemy is not None or target_character is not None):
-        from services.combat_repeat_save_service import build_repeat_save_condition_metadata
-        metadata = build_repeat_save_condition_metadata(condition_name, save_ability=save_ability,
-            spell_save_dc=spell_save_dc, caster_id=caster_id, spell_name=spell_name)
-        if metadata:
-            metadata.update(effect_identity_fields(spell_name, pin=spell_identity))
-            if spell_level is not None:
-                metadata['spell_level'] = spell_level
-            target = target_enemy if target_enemy is not None else target_character
-            from services.combat_core_spell_service import field, put
-            durations = dict(field(target, 'condition_durations', {}) or {})
-            if duration_rounds is not None:
-                metadata['duration_rounds'] = duration_rounds
-            durations[condition_name] = metadata
-            put(target, 'condition_durations', durations)
-
     return {
         "condition_name": condition_name,
         "save_detail": save_detail,

@@ -30,6 +30,7 @@ async def test_end_save_choice_preserves_turn_and_replays_once(client, db_sessio
     url = f'/game/combat/{session.id}'
     first = await client.post(url + '/end-turn', headers=headers, json=intent)
     assert first.status_code == 200 and first.json()['pending_save'], first.text
+    assert '_condition_save_source' not in first.text
     prompt = first.json()['reaction_prompt']
     await db_session.refresh(hero)
     await db_session.refresh(combat)
@@ -59,6 +60,50 @@ async def test_end_save_choice_preserves_turn_and_replays_once(client, db_sessio
     save_logs = [r for r in rows if (r.dice_result or {}).get('type') in {'confusion_end_save', 'condition_end_save'}]
     assert len(save_logs) == 1
     assert save_logs[0].dice_result['save']['d20'] == (20 if choice == 'indomitable' else 2)
+
+
+async def test_tracked_end_save_projects_first_response_without_changing_private_pending(
+        client, db_session, turn_battle, combat_server_dice):
+    from services.combat_spell_effect_service import _apply_condition_to_character
+    from services.condition_save_source_service import REFERENCE_KEY
+    session, hero, combat, headers, intent = turn_battle
+    hero.level = 13
+    hero.class_resources = {'indomitable_remaining': 2}
+    _apply_condition_to_character(hero, 'blinded', 10, caster_id='enemy',
+        spell_name='Blindness/Deafness', spell_level=2, condition_metadata={
+            'save_dc': 15, 'save_ability': 'con', 'repeat_save': 'end_of_turn'})
+    source_id = hero.class_resources['condition_sources']['blinded'][0]['condition_instance_id']
+    await db_session.commit()
+    combat_server_dice(d20=[2, 20])
+    url = f'/game/combat/{session.id}'
+    first = await client.post(url + '/end-turn', headers=headers, json=intent)
+    assert first.status_code == 200 and first.json()['pending_save'], first.text
+    await db_session.refresh(combat)
+    private_pending = deepcopy(combat.turn_states[hero.id]['pending_indomitable'])
+    assert private_pending['continuation']['result'][REFERENCE_KEY]['instance_id'] == source_id
+    snapshot = await client.get(url, headers=headers)
+    replay = await client.post(url + '/end-turn', headers=headers, json=intent)
+    assert snapshot.status_code == replay.status_code == 200
+    assert snapshot.json()['turn_states'][hero.id]['pending_indomitable'] == first.json()['reaction_prompt']
+    assert replay.json() == first.json()
+    for response in (first, snapshot, replay):
+        assert REFERENCE_KEY not in response.text
+        assert 'condition_instance_id' not in response.text
+        assert 'condition_sources' not in response.text
+    await db_session.refresh(combat)
+    assert combat.turn_states[hero.id]['pending_indomitable'] == private_pending
+    decision = {'reaction_type': 'indomitable', 'character_id': hero.id, 'combat_id': combat.id,
+        'pending_reaction_id': first.json()['reaction_prompt']['pending_reaction_id']}
+    done = await client.post(url + '/reaction', headers=headers, json=decision)
+    assert done.status_code == 200 and not done.json()['pending_save'], done.text
+    assert REFERENCE_KEY not in done.text
+    assert (await client.post(url + '/reaction', headers=headers, json=decision)).json() == done.json()
+    await db_session.refresh(hero)
+    await db_session.refresh(combat)
+    assert 'blinded' not in hero.conditions
+    assert hero.class_resources['indomitable_remaining'] == 1
+    assert not hero.class_resources.get('condition_sources')
+    assert combat.current_turn_index == 1
 
 
 async def test_multiple_end_save_choices_keep_bardic_and_completed_results(client, db_session, turn_battle,
@@ -136,6 +181,10 @@ async def test_end_save_resume_is_atomic_across_commit_and_response_loss(client,
     pending = await client.post(url + '/end-turn', headers=headers, json=intent)
     assert pending.status_code == 200, pending.text
     prompt = pending.json()['reaction_prompt']
+    await db_session.refresh(combat)
+    private_prompt = deepcopy(combat.turn_states[hero.id]['pending_indomitable'])
+    assert '_condition_save_source' in private_prompt['continuation']['result']
+    assert '_condition_save_source' not in pending.text
     body = {'reaction_type': 'indomitable', 'character_id': hero.id, 'combat_id': combat.id,
         'pending_reaction_id': prompt['pending_reaction_id']}
     async def fail(*args, **kwargs):
@@ -152,7 +201,9 @@ async def test_end_save_resume_is_atomic_across_commit_and_response_loss(client,
     assert combat.current_turn_index == (0 if failure_stage == 'before_commit' else 1)
     assert hero.class_resources['indomitable_remaining'] == (1 if failure_stage == 'before_commit' else 0)
     if failure_stage == 'before_commit':
-        assert combat.turn_states[hero.id]['pending_indomitable'] == prompt
+        assert combat.turn_states[hero.id]['pending_indomitable'] == private_prompt
+        snapshot = (await client.get(url, headers=headers)).json()
+        assert snapshot['turn_states'][hero.id]['pending_indomitable'] == prompt
     monkeypatch.setattr(target, name, original)
     replay = await client.post(url + '/reaction', headers=headers, json=body)
     assert replay.status_code == 200 and replay.json()['next_turn_index'] == 1, replay.text
@@ -205,6 +256,7 @@ async def test_success_before_pending_and_strike_disadvantage_are_not_repeated(c
     url = f'/game/combat/{session.id}'
     pending = await client.post(url + '/end-turn', headers=headers, json=intent)
     assert pending.status_code == 200 and pending.json()['pending_save'], pending.text
+    assert '_condition_save_source' not in pending.text
     prompt = pending.json()['reaction_prompt']
     assert prompt['save_result']['disadvantage'] and prompt['save_result']['d20'] == 2
     assert [option['indomitable_die'] for option in prompt['options']] == ['used', 'other']

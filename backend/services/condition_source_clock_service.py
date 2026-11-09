@@ -61,24 +61,72 @@ def adopt_source_clocks(records, current):
                 row['condition_clock'] = {'version': 1, 'duration': deepcopy(value)}
 
 
+def _saved_save_strength(record):
+    """Read comparable save rules from this instance, without catalog defaults."""
+    if not has_clock(record) or not isinstance(record['condition_clock']['duration'], dict):
+        return None
+    value = record['condition_clock']['duration']
+    dc = value.get('save_dc', value.get('dc'))
+    if type(dc) is not int or dc <= 0:
+        return None
+    ability, timing, requires = (value.get(key) for key in ('save_ability', 'repeat_save', 'repeat_save_requires'))
+    if not isinstance(ability, str) or ability.strip().lower() not in {'str', 'dex', 'con', 'int', 'wis', 'cha'}:
+        return None
+    if not isinstance(timing, str) or not timing.strip():
+        return None
+    if requires is not None and (not isinstance(requires, str) or not requires.strip()):
+        return None
+    return dc, (ability.strip().lower(), timing.strip().lower(), requires.strip().lower() if requires else None)
+
+
+def _select_projection(records):
+    """Apply the project's saved-DC rule only within one identified spell effect."""
+    from services.combat_concentration_effect_service import _duration_from_sources
+    from services.spell_effect_identity_service import same_effect_spell
+    latest = records[-1]
+    if sum(row.get('condition_projection') is True for row in records) > 1:
+        return latest
+    # A high DC must not give ambiguous old records ownership they never had.
+    # Reuse the established latest-source fallback for unknown/unequal rules.
+    candidates = []
+    for row in records:
+        instance = row.get('condition_instance_id')
+        if (not isinstance(instance, str) or not instance.strip()
+                or sum(other.get('condition_instance_id') == instance for other in records) != 1
+                or type(row.get('condition_projection')) is not bool or not has_clock(row)
+                or not row.get('caster_id')
+                or not _duration_from_sources(row['condition_clock']['duration'], [row])):
+            continue
+        if same_effect_spell(row, latest):
+            candidates.append(row)
+    if not any(row is latest for row in candidates):
+        return latest
+    strengths = [_saved_save_strength(row) for row in candidates]
+    if any(value is None for value in strengths) or any(value[1] != strengths[0][1] for value in strengths):
+        return latest
+    # The source ledger retains application order; a tie goes to the latest.
+    index = max(range(len(candidates)), key=lambda i: (strengths[i][0], i))
+    return candidates[index]
+
+
 def project_source_clock(target, condition):
     from services.combat_concentration_effect_service import _source_map, _set_source_map, _durations, _set_durations
     sources = _source_map(target)
     records = [row for row in sources.get(condition, []) if ordinary(row)]
     if not records or not any(has_clock(row) for row in records):
         return
-    latest = records[-1]
+    selected = _select_projection(records)
     durations = _durations(target)
-    value = latest['condition_clock']['duration'] if has_clock(latest) else None
+    value = selected['condition_clock']['duration'] if has_clock(selected) else None
     # Only explicitly tracked or uniquely identifiable old instances may claim
     # a projection. Duplicate legacy identities remain unresolved.
-    instance = latest.get('condition_instance_id')
+    instance = selected.get('condition_instance_id')
     unique_instance = instance and sum(row.get('condition_instance_id') == instance for row in records) == 1
     conflicting = sum(row.get('condition_projection') is True for row in records) > 1
-    if unique_instance and not conflicting and ('condition_projection' in latest or projected_source(records, value) is latest):
+    if unique_instance and not conflicting and ('condition_projection' in selected or projected_source(records, value) is selected):
         for row in records:
-            if row is latest or 'condition_projection' in row:
-                row['condition_projection'] = row is latest
+            if row is selected or 'condition_projection' in row:
+                row['condition_projection'] = row is selected
         _set_source_map(target, sources)
     if value is None:
         durations.pop(condition, None)

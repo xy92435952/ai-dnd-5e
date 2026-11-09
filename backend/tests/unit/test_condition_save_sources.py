@@ -24,11 +24,11 @@ def apply(target, caster='caster', condition='blinded', *, dc=12, d20=20):
     fn = _apply_condition_to_enemy if isinstance(target, dict) else _apply_condition_to_character
     name = {'blinded': 'Blindness/Deafness', 'paralyzed': 'Hold Person', 'confused': 'Confusion',
             'slowed': 'Slow', 'frightened': 'Fear'}[condition]
-    fn(target, condition, 10, caster_id=caster, spell_name=name, spell_level=2, is_concentration=condition!='blinded')
-    metadata = field(target, 'condition_durations')[condition]
-    metadata.update(save_dc=dc, save_ability='con' if condition=='blinded' else 'wis',
+    metadata = dict(save_dc=dc, save_ability='con' if condition=='blinded' else 'wis',
                     repeat_save='end_of_turn', end_save_d20=d20)
     if condition=='frightened': metadata['source_visible']=False
+    fn(target, condition, 10, caster_id=caster, spell_name=name, spell_level=2,
+       is_concentration=condition!='blinded', condition_metadata=metadata)
 
 
 def resolve(target, condition, **kw):
@@ -40,16 +40,16 @@ def resolve(target, condition, **kw):
 @pytest.mark.parametrize('condition', ['blinded', 'paralyzed', 'confused', 'slowed', 'frightened'])
 def test_success_ends_only_the_source_that_supplied_the_save(enemy, condition):
     target=actor(enemy)
-    apply(target,'older',condition,dc=19,d20=1)
-    apply(target,'newer',condition,dc=12,d20=20)
+    apply(target,'older',condition,dc=12,d20=1)
+    apply(target,'newer',condition,dc=19,d20=20)
     result=resolve(target,condition)
     assert result['ended'] and result['removed_conditions']==[]
     assert field(target,'conditions')==[condition]
     assert [row['caster_id'] for row in _source_map(target)[condition]]==['older']
-    assert field(target,'condition_durations')[condition]['save_dc']==19
+    assert field(target,'condition_durations')[condition]['save_dc']==12
     assert REFERENCE_KEY not in result
     remaining=resolve(target,condition)
-    assert not remaining['ended'] and remaining['save']['dc']==19
+    assert not remaining['ended'] and remaining['save']['dc']==12
 
 
 @pytest.mark.parametrize('condition', ['blinded','confused'])
@@ -95,11 +95,47 @@ def test_same_caster_newer_blindness_success_restores_older_original_dc_and_time
     assert not resolve(target, 'blinded')['ended']
 
 
+@pytest.mark.parametrize('enemy', [False, True])
+@pytest.mark.parametrize('deferred', [False, True])
+def test_legacy_alias_and_canonical_condition_roll_only_active_source_once(enemy, deferred, monkeypatch):
+    from unittest.mock import Mock
+    from services import combat_repeat_save_service as repeat
+    from services.combat_condition_duration_service import tick_character_conditions, tick_enemy_conditions
+    target = actor(enemy)
+    if enemy:
+        target['conditions'] = ['目盲']
+    else:
+        target.conditions = ['目盲']
+    apply(target, 'older', 'blinded', dc=15, d20=20)
+    if enemy:
+        tick_enemy_conditions(target)
+        tick_enemy_conditions(target)
+    else:
+        tick_character_conditions(target, elapsed_rounds=2, turn_end=False)
+    old_id = _source_map(target)['blinded'][0]['condition_instance_id']
+    apply(target, 'newer', 'blinded', dc=15, d20=20)
+    before_conditions = list(field(target, 'conditions'))
+    dice = Mock(wraps=repeat.roll_saving_throw)
+    monkeypatch.setattr(repeat, 'roll_saving_throw', dice)
+    results = repeat.resolve_repeat_save_end_of_turn_saves(target, defer_effects=deferred,
+        only_condition='blinded' if deferred else None)
+    assert len(results) == 1 and dice.call_count == 1
+    if deferred:
+        assert len(_source_map(target)['blinded']) == 2
+        result = apply_end_save_result(target, results[0])
+    else:
+        result = results[0]
+    assert result['ended'] and result['removed_conditions'] == []
+    assert [row['condition_instance_id'] for row in _source_map(target)['blinded']] == [old_id]
+    assert field(target, 'condition_durations')['blinded']['duration_rounds'] == 8
+    assert field(target, 'conditions') == before_conditions == ['目盲', 'blinded']
+
+
 def test_ambiguous_legacy_instances_stay_unresolved_after_time_and_new_cast():
     from services.combat_condition_duration_service import tick_character_conditions
     from uuid import uuid4
     target = actor()
-    apply(target, dc=15)
+    apply(target, dc=20)
     rows = target.class_resources['condition_sources']['blinded']
     rows[0].pop('condition_projection')
     rows.append(deepcopy(rows[0]))
@@ -110,6 +146,73 @@ def test_ambiguous_legacy_instances_stay_unresolved_after_time_and_new_cast():
     assert resolve(target, 'blinded')['ended']
     assert len(_source_map(target)['blinded']) == 2
     assert resolve_repeat_save_end_of_turn_saves(target) == []
+
+
+@pytest.mark.parametrize('enemy', [False, True])
+@pytest.mark.parametrize('deferred', [False, True])
+def test_strongest_source_alone_rolls_and_success_restores_next_strongest(enemy, deferred, monkeypatch):
+    from unittest.mock import Mock
+    from services import combat_repeat_save_service as repeat
+    from services.combat_condition_duration_service import tick_character_conditions, tick_enemy_conditions
+    target = actor(enemy)
+    apply(target, 'strong', dc=20, d20=20)
+    if enemy:
+        tick_enemy_conditions(target)
+    else:
+        tick_character_conditions(target, elapsed_rounds=1, turn_end=False)
+    apply(target, 'middle', dc=17, d20=1)
+    apply(target, 'weak', dc=12, d20=1)
+    rows = _source_map(target)['blinded']
+    dice = Mock(wraps=repeat.roll_saving_throw)
+    monkeypatch.setattr(repeat, 'roll_saving_throw', dice)
+    results = repeat.resolve_repeat_save_end_of_turn_saves(target, defer_effects=deferred)
+    assert len(results) == 1 and dice.call_count == 1
+    assert results[0]['save']['dc'] == 20
+    result = apply_end_save_result(target, results[0]) if deferred else results[0]
+    assert result['ended'] and result['removed_conditions'] == []
+    remaining = _source_map(target)['blinded']
+    assert [row['condition_instance_id'] for row in remaining] == [row['condition_instance_id'] for row in rows[1:]]
+    assert field(target, 'condition_durations')['blinded']['save_dc'] == 17
+    assert [row['condition_clock']['duration']['duration_rounds'] for row in remaining] == [10, 10]
+
+
+@pytest.mark.parametrize('enemy', [False, True])
+def test_saved_pending_result_keeps_original_instance_after_stronger_recast(enemy):
+    target = actor(enemy)
+    apply(target, 'same', dc=12, d20=20)
+    pending = resolve(target, 'blinded', defer_effects=True)
+    apply(target, 'same', dc=20, d20=1)
+    newer = _source_map(target)['blinded'][-1]['condition_instance_id']
+    assert pending['save']['dc'] == 12 and condition_save_still_current(target, pending)
+    result = apply_end_save_result(target, pending)
+    assert result['ended'] and result['removed_conditions'] == []
+    assert [row['condition_instance_id'] for row in _source_map(target)['blinded']] == [newer]
+    assert field(target, 'condition_durations')['blinded']['save_dc'] == 20
+    assert not resolve(target, 'blinded')['ended']
+
+
+@pytest.mark.parametrize('enemy', [False, True])
+@pytest.mark.parametrize('nonspell_baseline', [False, True])
+def test_last_source_clears_legacy_condition_alias_only_if_it_owned_condition(enemy, nonspell_baseline):
+    from services.combat_concentration_effect_service import clear_concentration_sources_from_target
+    from services.dnd_character_rules import normalize_condition
+    target = actor(enemy)
+    if not nonspell_baseline:
+        apply(target, 'old')
+    if enemy:
+        target['conditions'] = ['目盲']
+    else:
+        target.conditions = ['目盲']
+    apply(target, 'new')
+    if not nonspell_baseline:
+        clear_concentration_sources_from_target(target, caster_id='old', source_type='spell')
+    clear_concentration_sources_from_target(target, caster_id='new', source_type='spell')
+    assert not _source_map(target) and not field(target, 'condition_durations')
+    if nonspell_baseline:
+        assert '目盲' in field(target, 'conditions')
+        assert {normalize_condition(value) for value in field(target, 'conditions')} == {'blinded'}
+    else:
+        assert field(target, 'conditions') == []
 
 
 def test_conflicting_private_projection_owners_do_not_choose_a_save():

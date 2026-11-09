@@ -450,6 +450,8 @@ def _confusion_metadata(actor: dict | object | None) -> dict[str, Any]:
     nested = durations.get("confused")
     if isinstance(nested, dict):
         metadata.update(nested)
+    from services.combat_repeat_save_service import _has_bound_source_projection
+    bound_source = _has_bound_source_projection(actor, 'confused', metadata)
     for source_key, target_key in (
         ("confusion_next_roll", "next_roll"),
         ("confusion_roll", "roll"),
@@ -461,6 +463,8 @@ def _confusion_metadata(actor: dict | object | None) -> dict[str, Any]:
         ("confusion_save_ability", "save_ability"),
         ("confusion_end_save_d20", "end_save_d20"),
     ):
+        if bound_source and target_key in {'save_dc', 'save_ability'}:
+            continue
         if source_key in durations:
             metadata[target_key] = durations[source_key]
     return metadata

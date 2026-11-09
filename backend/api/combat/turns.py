@@ -224,7 +224,7 @@ async def _end_player_turn_locked(
                     from schemas.ws_events import CombatUpdate
                     await _broadcast_combat(session, combat, CombatUpdate(action='saving_throw',
                         actor_id=str(player.id), actor_name=player.name, reaction_prompt=prompt), db=db)
-                return response
+                return await _project_ai_control_prompts_for_user(db, session, user_id, response)
             confusion_end_save = next((r for r in phase['results'] if r['type'] == 'confusion_end_save'), None)
             condition_end_saves = [r for r in phase['results'] if r['type'] == 'condition_end_save']
             for result in phase['results']:

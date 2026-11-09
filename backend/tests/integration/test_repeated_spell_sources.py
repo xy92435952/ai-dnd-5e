@@ -15,8 +15,9 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.mark.parametrize('route', ['spell', 'spell-roll'])
+@pytest.mark.parametrize('legacy_alias', [False, True])
 async def test_same_caster_paid_blindness_recast_and_ai_save_preserve_old_instance(
-        client, db_session, spell_battle, combat_server_dice, monkeypatch, route):
+        client, db_session, spell_battle, combat_server_dice, monkeypatch, route, legacy_alias):
     from services import ai_combat_agent
     session, caster, combat, headers, original = spell_battle
     caster.level = 5
@@ -74,6 +75,12 @@ async def test_same_caster_paid_blindness_recast_and_ai_save_preserve_old_instan
     await cast()
     first_id = _source_map(session.game_state['enemies'][0])['blinded'][0]['condition_instance_id']
     await enemy_turn(1)
+    if legacy_alias:
+        # An old save used the Chinese condition label before another paid cast.
+        state = deepcopy(session.game_state)
+        state['enemies'][0]['conditions'] = ['目盲']
+        session.game_state = state
+        await db_session.commit()
     second_endpoint, second_request = await cast()
     enemy = session.game_state['enemies'][0]
     rows = _source_map(enemy)['blinded']
@@ -87,9 +94,15 @@ async def test_same_caster_paid_blindness_recast_and_ai_save_preserve_old_instan
     assert 'condition_instance_id' not in public.text and 'condition_sources' not in public.text
     await reload()
     assert before_get == (session.game_state, caster.class_resources, combat.turn_states)
+    from unittest.mock import Mock
+    from services import combat_repeat_save_service
+    roller = Mock(wraps=combat_repeat_save_service.roll_saving_throw)
+    monkeypatch.setattr(combat_repeat_save_service, 'roll_saving_throw', roller)
     await enemy_turn(20)
+    assert roller.call_count == 1
     enemy = session.game_state['enemies'][0]
-    assert enemy['conditions'] == ['blinded']
+    from services.dnd_character_rules import normalize_condition
+    assert {normalize_condition(value) for value in enemy['conditions']} == {'blinded'}
     assert [r['condition_instance_id'] for r in _source_map(enemy)['blinded']] == [first_id]
     assert enemy['condition_durations']['blinded']['duration_rounds'] == 8
     # Replaying the paid second cast must not reintroduce its ended instance.
