@@ -36,8 +36,18 @@ async def stage_ready_ray_return(db, *, session, combat, caster_id, caster_name,
         pending['return_between_rays'] = between
     from services.combat_ray_concentration_service import visible_ray_results
     from services.combat_ray_spell_service import ray_target_results
-    seq = pending['ray_sequence']
-    rows = visible_ray_results(seq, pending.get('ray_damage'), pending.get('attack_roll'))
+    acid = bool(pending.get('acid_sequence'))
+    if acid:
+        from services.combat_acid_splash_service import acid_results
+        from services.combat_ready_spell_hit_service import acid_ready_receipts
+        context['ready_receipts'] = acid_ready_receipts(context)
+        rows = acid_results(pending)
+        target_results = deepcopy(rows)
+        dice_detail = {**deepcopy(pending['acid_sequence']['shared_damage']['dice']), 'target_results': target_results}
+    else:
+        seq = pending['ray_sequence']
+        rows = visible_ray_results(seq, pending.get('ray_damage'), pending.get('attack_roll'))
+        target_results, dice_detail = ray_target_results(rows), {'rays': rows}
     from services.combat_ready_spell_concentration_service import clear_ready_spell_concentration_hold
     if engine == 'character':
         actor = await db.get(Character, caster_id)
@@ -63,8 +73,8 @@ async def stage_ready_ray_return(db, *, session, combat, caster_id, caster_name,
         'damage': sum(r['damage'] for r in rows), 'heal': 0, 'awaiting_damage': True,
         'awaiting_return': True, 'pending_defense': False, 'pending_concentration': False,
         'pending_after_damage': False, 'reaction_prompt': None, 'turn_state': public_move_state(state),
-        'target_results': ray_target_results(rows), 'dice_detail': {'rays': rows},
-        'narration': f'{caster_name}的准备法术先完成放逐返场后果，再继续原射线与移动。'}
+        'target_results': target_results, 'dice_detail': dice_detail,
+        'narration': f'{caster_name}的准备法术先完成放逐返场后果，再继续原法术与移动。'}
     if actor_state:
         result.update(actor_state=actor_state, concentration_ended=True)
     state[FRAME] = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
@@ -117,8 +127,17 @@ async def resume_ready_return(db, session, combat, caster_id, frame):
 async def sync_ready_return_receipts(db, session, combat, frame, result):
     from services.combat_command_service import combat_receipt, remember_combat_response
     context = frame['context']
-    seq = (context.get('pending') or context).get('ray_sequence') or {}
-    for item in seq.get('reactions', context.get('ready_receipts', [])):
+    saved = context.get('pending') or context
+    seq = saved.get('acid_sequence') or saved.get('ray_sequence') or {}
+    receipts = seq.get('reactions', context.get('ready_receipts', []))
+    if saved.get('acid_sequence'):
+        from services.combat_ready_spell_hit_service import acid_ready_receipts
+        # Acid's sequence owns damage choices while Ready owns its saved DEX/
+        # CON choices, including older nested return frames. All references
+        # belong to this same paid movement child.
+        receipts = list({item['key']: item for item in
+                         [*acid_ready_receipts(context), *seq.get('reactions', [])]}.values())
+    for item in receipts:
         record = combat_receipt(session, item['key'])
         if not record or not record.response:
             continue

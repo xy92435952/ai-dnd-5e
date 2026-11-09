@@ -175,6 +175,8 @@ export interface CombatUpdate extends WSEventEnvelope {
   actor_name?: string | null
   narration?: string | null
   action?: string | null
+  log_id?: string | null
+  log_role?: string | null
   reaction_type?: string | null
   reaction_effect?: Record<string, unknown> | null
   next_turn_index?: number | null

@@ -14,21 +14,22 @@ from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KE
 def snapshot(combat, origin):
     # Bind the entire saved cast, including its roll and paid ray checkpoint.
     # The parent stays frozen until the counter stack has finished.
-    if origin.get('family') not in {'character', 'ai', 'ready', 'ready_damage'}:
+    if origin.get('family') not in {'character', 'ai', 'ready', 'ready_damage', 'acid', 'acid_ready', 'acid_ai', 'acid_ready_ai'}:
         raise HTTPException(409, '本次反制尚不能恢复该射线来源。')
     frame, context, pending = load_ray_frame(combat, origin)
     single = origin['family'] == 'ready_damage'
-    seq = pending.get('ray_sequence') or {}
-    damage = (context.get('damage_concentration') if single else pending.get('ray_damage')) or {}
+    acid = origin.get('family') in {'acid', 'acid_ready', 'acid_ai', 'acid_ready_ai'}
+    seq = pending.get('acid_sequence' if acid else 'ray_sequence') or {}
+    damage = (context.get('damage_concentration') if single else pending.get('acid_damage' if acid else 'ray_damage')) or {}
     after = damage.get('aftermath') or {}
     if (not frame or frame.get('turn_token') != turn_token(combat)
             or frame.get('combat_id', str(combat.id)) != str(combat.id)
-            or (not single and seq.get('index') != origin['ray_index']) or after.get('origin') != origin
+            or (not single and seq.get('index') != origin['target_index' if acid else 'ray_index']) or after.get('origin') != origin
             or (single and (context.get('completed_ready_result') or {}).get('target_id') != origin['target_id'])
             or (damage.get('application') or {}).get('target_state', {}).get('target_id') != origin['target_id']):
         raise HTTPException(409, '地狱斥责所属射线伤害已经改变，请刷新。')
     saved = {'frame': frame, 'context': context, 'pending': pending}
-    if origin['family'] in {'ready', 'ready_damage'}:
+    if origin['family'] in {'ready', 'ready_damage', 'acid_ready', 'acid_ready_ai'}:
         from services.ready_ray_rebuke_counterspell_service import movement_context
         saved['movement'] = movement_context(combat, origin, frame)
     return saved
@@ -58,7 +59,7 @@ async def capture_parent(db, session, combat, incoming, payload):
             movement_frame(combat, move['movement_owner_id'], move['movement_depth']))
         return {'parent_kind': 'ray_rebuke', 'ray_origin': origin, 'ray_parent': saved,
             'request': deepcopy(payload), **move}
-    if origin['family'] == 'character':
+    if origin['family'] in {'character', 'acid'}:
         root = saved['frame']['cast_state']['origin']
         receipt = {'key': root['receipt_key'], 'payload': deepcopy(root['payload'])}
     else:

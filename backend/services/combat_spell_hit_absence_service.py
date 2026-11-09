@@ -12,6 +12,14 @@ def saved_spell_defense_kind(pending, combat=None):
             and any(pending.get(k) for k in ('spell_hit_owner_id', 'ai_spell_hit_owner_id', 'ready_spell_hit_owner_id'))):
         return 'spell_hit'
     if pending.get('resolution_stage') == 'before_damage' and pending.get('ready_spell_hit_owner_id'):
+        from services.combat_turn_state_service import get_turn_state
+        state = get_turn_state(combat, pending['ready_spell_hit_owner_id']) if combat else {}
+        context = (state.get('pending_ready_spell_hit') or {}).get('context') or {}
+        saved = context.get('pending') or context
+        # Acid has already fixed every save and its one shared damage roll.
+        # A later absence does not turn this paid save spell into a cancelled hit.
+        if saved.get('acid_sequence'):
+            return None
         return 'spell_hit'
     return None
 

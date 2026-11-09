@@ -311,6 +311,9 @@ def clear_concentration_sources_from_target(
         if any(r.get('clock') == 'caster_turn' for r in sources.get('stoneskin', [])) or 'stoneskin' in removed_conditions:
             from services.stoneskin_service import project_stoneskin
             project_stoneskin(target)
+        if sources.get('ray_of_frost'):
+            from services.ray_of_frost_service import project_ray_of_frost
+            project_ray_of_frost(target)
     return removed_conditions
 
 

@@ -253,6 +253,10 @@ async def remove_condition(
         source_metadata_removed = discard_condition_sources(char, req.condition)
         target_state = _character_condition_target_state(char)
 
+    if combat is not None and req.condition == 'ray_of_frost' and (removed or source_metadata_removed):
+        from services.ray_of_frost_service import sync_movement_budget
+        sync_movement_budget(combat, enemy if req.is_enemy else char)
+
     condition_result = _condition_result(
         condition=req.condition,
         action="remove",

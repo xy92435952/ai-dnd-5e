@@ -177,6 +177,7 @@ async def apply_confirmed_spell_effects(
     after_damage=None,
     temporary_hp_decision=None,
     defer_concentration=False,
+    defer_enemy_concentration=False,
 ) -> SpellApplicationResult:
     result = SpellApplicationResult()
     if damage_checkpoint is not None and damage_checkpoint.get('application'):
@@ -462,8 +463,16 @@ async def apply_confirmed_spell_effects(
             session=session,
             damage_resolution=damage_resolution,
             defer_concentration=defer_concentration or after_damage is not None,
+            defer_enemy_concentration=defer_enemy_concentration,
         )
         if applied:
+            if attack_hit is True and combat is not None and session is not None:
+                from services.ray_of_frost_service import apply_ray_of_frost_hit
+                frost_state = await apply_ray_of_frost_hit(
+                    db, session=session, combat=combat, target_id=target_id,
+                    enemies=enemies, caster_id=caster_id, spell_name=spell_name, spell=spell)
+                if frost_state:
+                    applied.update(frost_state)
             applied.update({
                 "base_damage": result.result_damage,
                 "evasion_applied": save_damage["evasion_applied"],

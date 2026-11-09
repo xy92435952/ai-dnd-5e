@@ -126,7 +126,8 @@ def build_reaction_prompt(
     cutting_die = get_cutting_words_die(player_check)
     if cutting_die:
         attack_total = result_obj.attack_roll.get("attack_total", 0) if result_obj else 0
-        incoming_damage = int((pending_reaction or {}).get("incoming_damage") or total_damage or 0)
+        incoming_damage = int(pending_reaction.get('damage_roll_before',
+            (pending_reaction or {}).get("incoming_damage") or total_damage or 0))
         available_reactions.append({
             "id": "cutting_words",
             "name": "Cutting Words",

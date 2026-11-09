@@ -132,6 +132,8 @@ def public_move_state(state):
         pending.pop('hit_resolution', None)
         pending.pop('temporary_hp_resolution', None)
         pending.pop('temporary_hp_decision', None)
+        for key in ('acid_sequence', 'acid_damage', 'acid_cast_state', 'acid_save_choices'):
+            pending.pop(key, None)
         state = {**state, 'pending_spell': pending}
     if (state.get('pending_spell') or {}).get('ray_sequence'):
         pending = dict(state['pending_spell'])

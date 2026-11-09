@@ -3555,8 +3555,12 @@ export interface components {
             hit?: boolean | null;
             /** Is Crit */
             is_crit?: boolean | null;
+            /** Log Id */
+            log_id?: string | null;
             /** Log Msg */
             log_msg?: string | null;
+            /** Log Role */
+            log_role?: string | null;
             /** Maneuver */
             maneuver?: {
                 [key: string]: unknown;

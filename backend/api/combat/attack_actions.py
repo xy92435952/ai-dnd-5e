@@ -11,7 +11,7 @@ from api.combat._shared import _get_ts, _save_ts
 from services.character_roster import CharacterRoster
 from services.dnd_rules import get_effective_hp_max
 from services.combat_action_rules_service import CombatActionRuleError, validate_can_take_action
-from services.combat_turn_state_service import record_mobile_dash_difficult_terrain_ignore
+from services.combat_turn_state_service import record_mobile_dash_difficult_terrain_ignore, add_dash_movement
 from services.session_access_service import assert_character_in_session
 from services.state_revision_service import commit_revisioned
 
@@ -73,7 +73,7 @@ async def maybe_handle_pre_attack_action(
         if ts["action_used"] or int(ts.get("attacks_made") or 0) > 0:
             raise HTTPException(400, "本回合行动已用尽")
         ts["action_used"] = True
-        ts["movement_max"] = ts["movement_max"] + ts.get("base_movement_max", ts["movement_max"])
+        add_dash_movement(ts)
         ts = record_mobile_dash_difficult_terrain_ignore(
             ts,
             actor_derived=(player.derived or {}) if player else {},

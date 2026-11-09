@@ -91,7 +91,7 @@ async def _handle_ai_movement(*, db, session, combat, actor, is_enemy, action, t
         decision, reason, user_id, resume_action, turn_order, next_index, enemies, session_id):
     from services.combat_movement_actor_service import movement_value, load_movement_actor
     from services.combat_ai_move_continuation_service import ai_move_summary, move_for_ai_action, paused_ai_move
-    from services.combat_turn_state_service import record_mobile_dash_difficult_terrain_ignore
+    from services.combat_turn_state_service import record_mobile_dash_difficult_terrain_ignore, add_dash_movement
     movement = {}
     if resume_action:
         movement = (resume_action.get('movement') or {}).get('result') or {}
@@ -99,7 +99,7 @@ async def _handle_ai_movement(*, db, session, combat, actor, is_enemy, action, t
         state = _get_ts(combat, movement_value(actor, 'id', None))
         state['action_used'] = True
         if action == 'dash':
-            state['movement_max'] += state.get('base_movement_max', state['movement_max'])
+            add_dash_movement(state)
             state = record_mobile_dash_difficult_terrain_ignore(state, actor_derived=movement_value(actor, 'derived', {}))
         else:
             state['disengaged'] = True

@@ -297,6 +297,8 @@ async def _end_player_turn_locked(
     if turn_order:
         next_turn = turn_order[next_index]
         next_entity_id = next_turn["character_id"]
+        from services.ray_of_frost_service import expire_ray_of_frost_source
+        await expire_ray_of_frost_source(db, session, combat, source_id=next_entity_id)
         await expire_source_maneuvers(db, session, combat, source_id=next_entity_id, phase="start")
         expired_ready_action = build_ready_action_expiry(combat, str(next_entity_id))
         next_atk_max, next_move_max = await _calc_entity_turn_limits(db, session, next_entity_id)

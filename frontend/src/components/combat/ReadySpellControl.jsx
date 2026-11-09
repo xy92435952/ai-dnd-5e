@@ -1,5 +1,6 @@
 import { isBanishment, isBanished } from '../../utils/banishment'
 import { isArmorOfAgathys } from '../../utils/armorOfAgathys'
+import { isAcidSplash } from '../../utils/acidSplash'
 import { spellRayCount } from '../../utils/spellRays'
 import { spellMaterialReason } from '../../utils/spellMaterials'
 import { spellConsentReason } from '../../utils/spellConsent'
@@ -35,6 +36,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     <div className="spell-modal-action-status">
       {reason || `等待${target.name || '目标'}移动时选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
       {isArmorOfAgathys(spell) && ' 释放时只为你自己提供临时生命，移动生物只是触发目标。'}
+      {isAcidSplash(spell) && ' 释放时保留移动触发目标，可再选一个与其相距不超过 5 尺的可见生物。'}
       {' '}现在消耗动作{spell.level > 0 ? '和一个所选环级法术位' : ''}，并开始专注；触发时消耗反应。
       射程在释放时检查；未释放或失去专注不会退还法术位。
       准备时可能被反制；后续释放不会再次触发施法反制。

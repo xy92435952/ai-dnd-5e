@@ -40,10 +40,13 @@ def spell_sources(target):
     durations = field(target, 'condition_durations', {}) or {}
     conditions = set(field(target, 'conditions', []) or [])
     sources = _source_map(target)
+    from services.ray_of_frost_service import instantaneous_consequence
     for condition, records in sources.items():
         if condition not in conditions:
             continue
         for record in records:
+            if instantaneous_consequence(record):
+                continue
             if record.get('source_type') in {'concentration', 'spell'} and record.get('spell_name'):
                 add(record['spell_name'], record.get('caster_id'), record.get('spell_level'),
                     ('source', condition, deepcopy(record)), metadata=record,
@@ -53,6 +56,8 @@ def spell_sources(target):
                     condition_instance=record.get('condition_instance_id')
                     if record.get('source_type') == 'spell' else None)
     for condition, value in durations.items():
+        if any(instantaneous_consequence(row) for row in sources.get(condition, [])):
+            continue
         if condition not in conditions and condition != 'magical_sleep':
             continue
         if _identity(value):

@@ -192,6 +192,9 @@ async def init_combat(
         from services.banishment_continuation_service import handoff_banishments
         await handoff_banishments(db, session, old_combat, final_round_elapsed=final_elapsed)
         await db.delete(old_combat)
+    # Settle an inherited world deadline before retaining/reusing an old actor.
+    from services.ray_of_frost_service import advance_world_ray_of_frost
+    await advance_world_ray_of_frost(db, session)
     from services.banishment_reentry_occupancy_service import retain_legacy_site_identities
     retain_legacy_site_identities(session)
     from services.world_entity_reconciliation import npc_for_enemy
@@ -341,6 +344,7 @@ async def init_combat(
 
     from services.long_casting_clock_service import enter_combat_clock
     enter_combat_clock(session, combat)
+    await advance_world_ray_of_frost(db, session, combat=combat)
 
 
 def _resolve_initial_enemies(

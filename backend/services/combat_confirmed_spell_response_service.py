@@ -1,4 +1,6 @@
 """Build final spell logs and public result once, for confirmation and saved choices."""
+from uuid import uuid4
+
 from models import GameLog
 from services.concentration_identity_service import public_class_resources
 from schemas.ws_events import CombatUpdate
@@ -25,6 +27,9 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否{decision}。'
     sequence = pending.get('ray_sequence')
     target_results = []
+    if pending.get('acid_sequence'):
+        from services.combat_acid_splash_service import acid_results
+        target_results = acid_results(pending)
     if sequence:
         from services.combat_ray_spell_service import ray_target_results
         from services.combat_ray_concentration_service import visible_ray_results
@@ -37,6 +42,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         'pending_after_damage': bool(pending.get('pending_after_damage')),
         'pending_spell_id': pending['pending_spell_id'], 'target_id': reactor_id,
         'target_name': prompt['reactor_name'], 'player_can_react': caster_id == reactor_id,
+        **({'target_results': target_results} if pending.get('acid_sequence') else {}),
         'reaction_prompt': prompt if caster_id == reactor_id else None,
         'actor_state': actor_state, 'caster_state': actor_state,
         **({'target_results': target_results, 'ray_progress': {'current': sequence['index'] + 1,
@@ -56,13 +62,15 @@ def build_confirmed_spell_response(db, *, session, combat, caster, confirmed, na
     if confirmed.wild_magic_narration_append:
         response_narration += f"\n\n{confirmed.wild_magic_narration_append}"
 
-    db.add(GameLog(
+    spell_log = GameLog(
+        id=str(uuid4()),
         session_id=session.id,
         role="player" if caster.is_player else f"companion_{caster.name}",
         content=narration,
         log_type="combat",
         dice_result=confirmed.log_dice_result,
-    ))
+    )
+    db.add(spell_log)
     for cl in confirmed.concentration_logs:
         db.add(cl)
     for wild_magic_log in confirmed.wild_magic_logs:
@@ -72,6 +80,8 @@ def build_confirmed_spell_response(db, *, session, combat, caster, confirmed, na
     response_dice_result.setdefault("total", confirmed.damage or confirmed.heal or 0)
 
     response_payload = {
+        "log_id": spell_log.id,
+        "log_role": spell_log.role,
         **({'cancelled': True} if confirmed.cancelled else {}),
         "combat_id": str(combat.id),
         "combat_revision": int(session.combat_revision or 0) + 1,
@@ -109,6 +119,8 @@ def build_confirmed_spell_response(db, *, session, combat, caster, confirmed, na
     }
 
     event = CombatUpdate(
+        log_id=spell_log.id,
+        log_role=spell_log.role,
         actor_id=str(caster.id),
         actor_name=caster.name,
         narration=response_narration,

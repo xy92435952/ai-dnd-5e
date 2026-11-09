@@ -101,19 +101,32 @@ export function filterCombatSessionLogs(logs = []) {
 }
 
 export function mergeCombatSessionLogs(snapshotLogs = [], localLogs = []) {
-  const merged = [...snapshotLogs]
+  const before = snapshotLogs.map(() => [])
+  const pending = []
+  const snapshotPositions = new Map()
+  snapshotLogs.forEach((log, index) => getCombatLogKeys(log).forEach(key => {
+    if (!snapshotPositions.has(key)) snapshotPositions.set(key, index)
+  }))
   const seen = new Set(snapshotLogs.flatMap(getCombatLogKeys))
 
   for (const log of localLogs || []) {
     const keys = getCombatLogKeys(log)
+    const position = keys.map(key => snapshotPositions.get(key)).find(index => index !== undefined)
+    if (position !== undefined) {
+      // A newly persisted action anchors earlier local-only feedback in place.
+      // Appending that feedback after the whole snapshot makes an old action
+      // look newest. Use known log order, never locale-dependent timestamps.
+      before[position].push(...pending.splice(0))
+      continue
+    }
     if (keys.some(key => seen.has(key))) continue
     if (isLocalCombatLog(log)) {
-      merged.push(log)
+      pending.push(log)
       keys.forEach(key => seen.add(key))
     }
   }
 
-  return merged
+  return snapshotLogs.flatMap((log, index) => [...before[index], log]).concat(pending)
 }
 
 function isLocalCombatLog(log = {}) {

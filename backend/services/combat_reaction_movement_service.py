@@ -20,7 +20,7 @@ from services.combat_movement_rules_service import validate_frightened_movement,
 from services.combat_pushing_service import _hazard_damage, _release_separated_grapples
 from services.combat_tactical_service import terrain_kind, WALL_TERRAIN, TOTAL_COVER_TERRAIN, DIFFICULT_TERRAIN
 from services.combat_turn_state_service import get_turn_state, save_turn_state
-from services.combat_turn_limits_service import _character_base_speed, _parse_speed
+from services.combat_turn_limits_service import entity_speed
 from services.dnd_rules import normalize_conditions, has_speed_zero_condition, get_exhaustion_level
 from services.weapon_bond_service import plane_of
 from services.combat_death_save_service import turn_token
@@ -62,7 +62,7 @@ async def _context(db, session, combat, actor, positions, speed_fraction=Fractio
     if rescued and plane_of(actor, session) == plane_of(rescued, session) and valid_rescue_link(actor, rescued, positions):
         dragged.append({'id': str(rescued.id), 'name': rescued.name, 'conditions': ['grappled'],
             'condition_durations': {'grappled': {'source_id': str(movement_value(actor, 'id', None))}}, 'rescue': True, 'entity': rescued})
-    speed = Fraction(_parse_speed(actor.get('speed', 30)) if isinstance(actor, dict) else _character_base_speed(actor))
+    speed = Fraction(entity_speed(actor))
     if has_speed_zero_condition(actor) or get_turn_state(combat, movement_value(actor, 'id', None)).get('sentinel_stop_turn_token') == turn_token(combat):
         speed = Fraction(0)
     elif get_exhaustion_level(actor) >= 2:

@@ -13,6 +13,11 @@ def single_target_damage_error(spell, target_ids):
     # Until per-ray/dart allocation exists, extra targets must not bypass the
     # single-target defense continuation or be silently discarded after payment.
     from services.combat_ray_spell_service import is_ray_spell
+    from services.combat_acid_splash_service import is_acid_splash
+    if is_acid_splash(spell):
+        if not 1 <= len(target_ids) <= 2 or len(set(target_ids)) != len(target_ids):
+            return '酸液飞溅必须选择一个或两个不同的生物。'
+        return None
     if spell.get('type') == 'damage' and not spell.get('aoe') and not is_ray_spell(spell) and len(target_ids) > 1:
         return '此法术当前仅支持一个目标，请重新选择；多束或逐弹分配尚未接通。'
     return None
@@ -127,3 +132,53 @@ def validate_spell_range(
         distance = chebyshev_distance(caster_position, target_position)
         if distance > spell_range_tiles:
             raise HTTPException(400, f"目标超出法术射程（距离{distance*5}ft，射程{spell_range_tiles*5}ft）")
+
+
+async def validate_creature_spell_targets(
+    db, *, session, caster, caster_id, target_ids, enemies, positions, grid,
+    spell_range, max_targets=1, require_visible=False,
+):
+    """Validate explicit creature selection for a new, unpaid cast or Ready release.
+
+    Paid continuations keep their saved targets and dice; callers must not apply
+    this live selection check to a spell already resolving its consequences.
+    This uses the existing battlefield/sight model, without inventing positions.
+    """
+    from services.combat_banishment_service import is_banished
+    from services.combat_core_spell_service import resolve_target, sight_blocked, field
+    from services.combat_fear_service import can_see_fear_source
+    from services.dnd_rules import get_life_state
+    from services.weapon_bond_service import plane_of
+
+    ids = list(target_ids or [])
+    if (not ids or len(ids) > max_targets or any(not isinstance(key, str) or not key for key in ids)
+            or len(ids) != len(set(ids))):
+        raise HTTPException(400, f'请选择 1–{max_targets} 个不同的生物目标。')
+
+    def battlefield_point(identity):
+        value = positions.get(str(identity))
+        if not isinstance(value, dict) or any(type(value.get(axis)) is not int for axis in ('x', 'y')):
+            return None
+        return value
+
+    origin = battlefield_point(caster_id)
+    if origin is None or is_banished(caster):
+        raise HTTPException(400, '施法者必须在当前战场，且具有有效位置。')
+    for target_id in ids:
+        target = await resolve_target(db, enemies, target_id)
+        if target is not None and not isinstance(target, dict):
+            await assert_character_in_session(target, session, db)
+        point = battlefield_point(target_id)
+        if (target is None or point is None or is_banished(target) or get_life_state(target) == 'dead'
+                or 'dead' in (field(target, 'conditions', []) or [])
+                or isinstance(target, dict) and field(target, 'hp_current', 0) <= 0):
+            raise HTTPException(400, '请选择仍在战场且未死亡的生物。')
+        if plane_of(target, session).casefold() != plane_of(caster, session).casefold():
+            raise HTTPException(400, '法术目标必须与施法者位于同一位面。')
+        if sight_blocked(grid, origin, point):
+            raise HTTPException(400, '法术目标不能隔着实体障碍。')
+        if require_visible and not can_see_fear_source(caster, target, origin, point, grid):
+            raise HTTPException(400, '施法者必须能够看见法术目标。')
+    validate_spell_range(target_ids=ids, positions=positions, caster_id=caster_id,
+        spell_range_ft=spell_range)
+    return ids

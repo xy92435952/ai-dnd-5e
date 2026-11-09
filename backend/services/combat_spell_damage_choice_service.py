@@ -23,6 +23,8 @@ def damage_trigger(target, *, caster_id, caster_name, attack_roll, spell, checkp
         is_ranged=spell_attack_is_ranged(spell), damage_components=checkpoint['components'])
     incoming.update(hit_confirmed=True, damage_rolled=True, damage_source='spell', spell_name=spell_name,
         is_attack=bool(attack_roll))
+    if 'raw_damage_effective' in checkpoint:
+        incoming['damage_roll_before'] = checkpoint['raw_damage_effective']
     if sequence:
         incoming['ray_progress'] = {'current': sequence['index'] + 1, 'total': len(sequence['targets'])}
     return incoming
@@ -68,7 +70,12 @@ def choose_spell_damage_reaction(*, character, combat, state, incoming, req, che
         if checkpoint.get('save_result') and checkpoint.get('raw_components'):
             from services.combat_spell_damage_component_service import group_spell_damage_components, apply_save_to_damage_components
             raw = group_spell_damage_components(checkpoint['raw_components'])
-            remaining = words['roll']
+            roll_before = checkpoint.get('raw_damage_effective', checkpoint['raw_damage'])
+            # Shared Acid checkpoints already include previous Bards' greatest roll.
+            # Keep the new paid roll, but apply only its additional effective reduction.
+            prior_reduction = checkpoint['raw_damage'] - roll_before
+            additional_reduction = max(0, words['roll'] - prior_reduction)
+            remaining = additional_reduction
             for component in raw:
                 reduction = min(component['damage'], remaining)
                 component['damage'] -= reduction
@@ -79,7 +86,7 @@ def choose_spell_damage_reaction(*, character, combat, state, incoming, req, che
             before = sum(item['damage'] for item in checkpoint['components'])
             after = sum(item['damage'] for item in reduced)
             effect.update(original_damage=before, reduced_damage=after, damage_prevented=before-after,
-                damage_roll_before=checkpoint['raw_damage'], damage_roll_after=max(0, checkpoint['raw_damage']-words['roll']))
+                damage_roll_before=roll_before, damage_roll_after=max(0, roll_before-additional_reduction))
     elif req.reaction_type == 'parry':
         from services.combat_parry_service import resolve_parry
         effect.update(resolve_parry(character, incoming))

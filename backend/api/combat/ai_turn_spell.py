@@ -298,6 +298,10 @@ async def handle_ai_spell_action(
         seq = waiting.context.get('ray_sequence')
         from services.combat_ray_concentration_service import visible_ray_results
         visible = visible_ray_results(seq, waiting.context.get('ray_damage'), waiting.context.get('attack_roll')) if seq else []
+        acid = waiting.context.get('acid_sequence')
+        if acid:
+            from services.combat_acid_splash_service import acid_results
+            visible = acid_results(waiting.context)
         progress = f"第{seq['index'] + 1}/{len(seq['targets'])}束射线，" if seq else ''
         decision_label = ('伤害减免' if waiting.prompt.get('resolution_stage') == 'before_damage'
             else '护盾术') if defense else '豁免'
@@ -313,7 +317,8 @@ async def handle_ai_spell_action(
             'actor_id': actor_id, 'actor_name': actor_name,
             'narration': f'{actor_name}施放{waiting.context["spell_name"]}，{progress}等待{decision_label}选择。',
             'damage': sum(r['damage'] for r in visible),
-            **({'target_results': ray_target_results(visible)} if seq else {}),
+            **({'target_results': deepcopy(visible)} if acid else
+                {'target_results': ray_target_results(visible)} if seq else {}),
             'player_targeted': True, 'player_can_react': True, 'reaction_prompt': waiting.prompt,
             'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
             'combat_over': False, 'entity_positions': dict(combat.entity_positions or {})})

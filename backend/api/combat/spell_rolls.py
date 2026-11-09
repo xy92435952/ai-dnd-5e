@@ -1,6 +1,8 @@
 """
 api.combat.spell_rolls — two-step spell roll and confirmation endpoints.
 """
+from uuid import uuid4
+
 from services.combat_move_continuation_service import public_move_state
 from services.combat_reaction_command_service import assert_no_pending_reaction
 from fastapi import APIRouter, Depends, HTTPException
@@ -179,14 +181,18 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
         else f"{caster.name} prepares {spell_name}."
     )
 
-    db.add(GameLog(
+    spell_log = GameLog(
+        id=str(uuid4()),
         session_id=session_id,
         role="player" if caster.is_player else f"companion_{caster.name}",
         content=narration,
         log_type="combat",
         dice_result=spell_prepare_result,
-    ))
+    )
+    db.add(spell_log)
     response = {
+        "log_id": spell_log.id,
+        "log_role": spell_log.role,
         "combat_id": str(combat_obj.id),
         "combat_revision": int(session.combat_revision or 0) + 1,
         "action": "spell_roll",
@@ -219,6 +225,8 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
         session,
         combat_obj,
         CombatUpdate(
+            log_id=spell_log.id,
+            log_role=spell_log.role,
             actor_id=str(req.caster_id),
             actor_name=caster.name,
             narration=narration,

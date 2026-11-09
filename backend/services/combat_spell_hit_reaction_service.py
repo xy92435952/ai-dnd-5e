@@ -26,6 +26,8 @@ class SpellHitPending(Exception):
 
 
 async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_state, damage_checkpoint=None, after_prompt=None):
+    from services.combat_acid_splash_service import acid_target
+    acid = bool(pending.get('acid_sequence'))
     choosing_target = (after_prompt or {}).get('trigger') == 'ray_target_choice'
     if cast_state['origin'].get('source') == 'ready_spell':
         if not after_prompt and not cast_state['origin'].get('allow_hit_reactions', True):
@@ -34,7 +36,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
         pending['slot_already_consumed'] = True
         return await stage_ready_spell_hit(db, session=session, combat=combat,
             caster_id=str(caster.id), caster_name=caster.name, ready_action=cast_state['origin']['ready_action'],
-            spell=spell, spell_name=pending['spell_name'], target_id=pending['target_ids'][0],
+            spell=spell, spell_name=pending['spell_name'], target_id=acid_target(pending) if acid else pending['target_ids'][0],
             attack_roll=pending.get('attack_roll'), context={'pending': pending, 'cast_state': cast_state},
             engine='character', damage_checkpoint=damage_checkpoint, after_prompt=after_prompt)
     from services.combat_magic_missile_service import (
@@ -42,22 +44,23 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
     )
     missile = is_magic_missile(pending['spell_name'], spell)
     if (cast_state['origin'].get('source') != 'spell_confirm' or pending.get('is_aoe')
-            or (not choosing_target and not missile and (not spell_requires_attack_roll(pending['spell_name'], spell)
+            or (not acid and not choosing_target and not missile and (not spell_requires_attack_roll(pending['spell_name'], spell)
                 or not (pending.get('attack_roll') or {}).get('hit')))
-            or len(pending.get('target_ids') or []) != 1):
+            or (not acid and len(pending.get('target_ids') or []) != 1)
+            or (acid and damage_checkpoint is None and after_prompt is None)):
         return
-    target = caster if choosing_target else await db.get(Character, pending['target_ids'][0])
+    target = caster if choosing_target else await db.get(Character, acid_target(pending) if acid else pending['target_ids'][0])
     if (not target or str(target.session_id) != str(session.id)
             or shield_blocks_magic_missile(pending['spell_name'], spell, target)):
         return
     if damage_checkpoint is not None:
         from services.combat_spell_damage_choice_service import damage_trigger
         incoming = damage_trigger(target, caster_id=caster.id, caster_name=caster.name,
-            attack_roll=pending['attack_roll'], spell=spell, checkpoint=damage_checkpoint,
+            attack_roll=pending.get('attack_roll'), spell=spell, checkpoint=damage_checkpoint,
             spell_name=pending['spell_name'], sequence=pending.get('ray_sequence'))
     elif missile:
         incoming = magic_missile_trigger(caster, target, spell_name=pending['spell_name'])
-    elif not choosing_target:
+    elif not choosing_target and not acid:
         incoming = capture_incoming_hit(target, attacker_id=caster.id, attacker_name=caster.name,
             attack_roll=pending['attack_roll'], damage=0, damage_type=None,
             is_ranged=spell_attack_is_ranged(spell))
@@ -86,6 +89,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
 
 
 async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense=None):
+    from services.combat_acid_splash_service import acid_target
     target_state = get_turn_state(combat, character.id)
     incoming, _ = require_reaction_trigger(combat, character.id, req, target_state)
     caster_id = incoming.get('spell_hit_owner_id')
@@ -96,7 +100,8 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
             or frame.get('reactor_id') != str(character.id) or req.pending_spell_id
             or frame.get('pending_reaction_id') != req.pending_reaction_id
             or not pending or frame.get('pending_spell_id') != pending.get('pending_spell_id')
-            or pending.get('target_ids') != [str(character.id)]):
+            or (acid_target(pending) != str(character.id) if pending.get('acid_sequence')
+                else pending.get('target_ids') != [str(character.id)])):
         raise HTTPException(409, '原法术的命中确认已变化，请刷新。')
     damage_choice = incoming.get('resolution_stage') == 'before_damage'
     if not damage_choice and req.reaction_type not in {'shield', 'decline'}:
@@ -129,7 +134,7 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
     elif damage_choice and not cancelled and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=target_state,
-            incoming=incoming, req=req, checkpoint=pending['ray_damage'])
+            incoming=incoming, req=req, checkpoint=pending['acid_damage' if pending.get('acid_sequence') else 'ray_damage'])
     target_state.pop('pending_attack_reaction', None)
     save_turn_state(combat, character.id, target_state)
     state = get_turn_state(combat, caster_id)
@@ -137,6 +142,11 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
     save_turn_state(combat, caster_id, state)
     pending.pop('pending_defense', None)
     pending['hit_resolution'] = frame['cast_state']  # Request-local; never publish the private continuation.
+
+    if pending.get('acid_sequence') and not cancelled:
+        from services.combat_acid_splash_service import resume_acid_reaction
+        return await resume_acid_reaction(db, session=session, combat=combat, caster=caster,
+            character=character, pending=pending, req=req, effect=effect, cast_state=frame['cast_state'])
 
     if pending.get('ray_sequence') and not cancelled:
         from services.combat_ray_spell_service import resume_ray_reaction
@@ -223,7 +233,7 @@ def apply_paid_spell_defense(character, combat, hit, incoming, req, paid):
             effect.update(payment['absorption'], **apply_absorb_elements_state(character,
                 payment['absorption']['damage_type'], payment['slot_level'], combat=combat))
     if incoming.get('resolution_stage') == 'before_damage':
-        hit['ready_damage' if 'ready_damage' in hit else 'ray_damage'].update(resolved=True, incoming=deepcopy(incoming),
+        hit['acid_damage' if 'acid_sequence' in hit else 'ready_damage' if 'ready_damage' in hit else 'ray_damage'].update(resolved=True, incoming=deepcopy(incoming),
             reaction_type=req.reaction_type, reaction_effect=deepcopy(effect))
     return effect
 

@@ -269,7 +269,8 @@ function appendCombatUpdateActionLog(addLog, event = {}) {
     || diceResult?.target_state?.target_name
     || event.target_id
   addLog?.({
-    role: event.actor_id?.startsWith?.('enemy') ? 'enemy' : `companion_${event.actor_name || event.actor_id || 'AI'}`,
+    ...(event.log_id ? { id: event.log_id } : {}),
+    role: event.log_role || (event.actor_id?.startsWith?.('enemy') ? 'enemy' : `companion_${event.actor_name || event.actor_id || 'AI'}`),
     content: event.narration,
     log_type: 'combat',
     ...(diceResult ? { dice_result: diceResult } : {}),
@@ -708,7 +709,9 @@ export function useCombatPageActions({
         } else {
           setCombat(prev => prev ? { ...prev, entity_positions: result.entity_positions || prev.entity_positions } : prev)
         }
-        if (result.turn_state && !result.combat_over) setTurnState(result.turn_state)
+        // The accepted snapshot may select a different owned reaction actor.
+        // A movement receipt still carries the original mover's budget.
+        if (result.turn_state && !result.combat_over && !result.combat) setTurnState(result.turn_state)
         if (readyMoveDraft && result.narration) {
           addLog?.({
             role: 'player',

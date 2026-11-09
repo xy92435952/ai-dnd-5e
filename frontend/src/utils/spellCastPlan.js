@@ -9,6 +9,7 @@ import {
 import { buildConditionImpactTags } from './conditionRules'
 import { spellDamageDice } from './cantripScaling'
 import { isBanishment } from './banishment'
+import { isAcidSplash } from './acidSplash'
 import { isArmorOfAgathys } from './armorOfAgathys'
 import { requiresSpellConsent } from './spellConsent'
 
@@ -316,7 +317,7 @@ function buildSpellSaveDefenseGroupSummary({ spell, combat, playerId, targetIds 
     compactLabel: `${summaries.length < targetIds.length ? `已知 ${summaries.length}/${targetIds.length} · ` : ''}均 ${average}%通过`,
     passChance: average,
     tone: highest >= 60 ? 'warning' : 'ready',
-    title: `范围目标豁免预估：${summaries.map(item => `${item.name}: ${item.summary.value}`).join(' / ')}。实际结算仍以后端骰子、条件和临时修正为准。`,
+    title: `所选目标豁免预估：${summaries.map(item => `${item.name}: ${item.summary.value}`).join(' / ')}。实际结算仍以后端骰子、条件和临时修正为准。`,
   }
 }
 
@@ -356,7 +357,7 @@ function spellRulePreflight({ spell, combat, playerId, targetId, defenseSummary 
   const save = spellSaveAbility(spell)
   if (save) {
     const dc = spellSaveDcValue(spell, combat, playerId)
-    const saveResult = spellHasHalfOnSave(spell) ? '成功减半' : '成功规避/减轻'
+    const saveResult = spellHasHalfOnSave(spell) ? '成功减半' : isFirstSaveCantrip(spell) ? '成功不受伤害' : '成功规避/减轻'
     const defense = defenseSummary || buildSpellSaveDefenseSummary({ spell, combat, playerId, targetId })
     return {
       key: 'rule',
@@ -399,6 +400,10 @@ function spellSaveAbility(spell = {}) {
 function spellHasHalfOnSave(spell = {}) {
   if (spell.half_on_save || spell.halfOnSave) return true
   return /half on save|success.*half|\u8c41\u514d\u6210\u529f.*\u51cf\u534a|\u6210\u529f.*\u51cf\u534a/i.test(`${spell.desc || ''} ${spell.description || ''}`)
+}
+
+function isFirstSaveCantrip(spell) {
+  return isAcidSplash(spell) || spellNameMatches(spell, 'Poison Spray') || spellNameMatches(spell, '毒液喷射')
 }
 
 function spellRequiresAttackRoll(spell = {}) {
@@ -449,7 +454,7 @@ function buildRuleRows({ spell, combat, playerId, castLevel, baseLevel }) {
       value: [
         `${abilityLabel(save)}豁免`,
         dc !== null ? `DC ${dc}` : '',
-        spellHasHalfOnSave(spell) ? '成功减半' : '成功避免/减轻效果',
+        spellHasHalfOnSave(spell) ? '成功减半' : isFirstSaveCantrip(spell) ? '成功不受伤害' : '成功避免/减轻效果',
       ].filter(Boolean).join(' · '),
     })
   } else if (spellRequiresAttackRoll(spell)) {
@@ -764,6 +769,17 @@ export function buildSpellCastPlan({
     rulePreflight = spellRulePreflight({ spell, combat, playerId, targetId: ids[0], defenseSummary: defense })
     rows.push({ label: '目标', value, tone: targetPreflight.tone })
     rows.push({ label: '范围', value: '每个目标都须在 60 尺内且可见；不会影响未勾选的生物' })
+    const saveRow = spellSaveDefenseGroupRow({ spell, combat, playerId, targetIds: ids })
+    if (saveRow) rows.push(saveRow)
+  } else if (isAcidSplash(spell)) {
+    const ids = selectedTargetIds.length ? selectedTargetIds : selectedTarget ? [selectedTarget] : []
+    const value = ids.length ? `${ids.length}/2 个：${ids.map(id => entityName(combat, id)).join('、')}` : '请选择 1–2 个不同的生物目标'
+    const defense = buildSpellSaveDefenseGroupSummary({ spell, combat, playerId, targetIds: ids })
+    targetPreflight = { key: 'target', label: '目标', value, tone: ids.length ? 'ready' : 'warning' }
+    rulePreflight = spellRulePreflight({ spell, combat, playerId, targetId: ids[0], defenseSummary: defense })
+    rows.push({ label: '目标', value, tone: targetPreflight.tone })
+    rows.push({ label: '范围', value: '每个目标须在 60 尺内且可见；两个目标须彼此相距不超过 5 尺' })
+    rows.push({ label: '结算', value: '伤害只掷一次；所选目标各自进行敏捷豁免，成功则不受伤害' })
     const saveRow = spellSaveDefenseGroupRow({ spell, combat, playerId, targetIds: ids })
     if (saveRow) rows.push(saveRow)
   } else if (spell.teleport_range) {

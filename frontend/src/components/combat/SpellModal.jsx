@@ -1,6 +1,8 @@
 import SpellRayPicker from './SpellRayPicker'
 import { knownMetamagic } from '../../utils/metamagic'
 import BanishmentTargetPicker from './BanishmentTargetPicker'
+import AcidSplashTargetPicker from './AcidSplashTargetPicker'
+import { isAcidSplash, acidSplashTargetError } from '../../utils/acidSplash'
 import { isBanishment, banishmentTargetError } from '../../utils/banishment'
 import { spellRayCount, spellRayTargets, spellRayDisabledReason } from '../../utils/spellRays'
 /**
@@ -68,11 +70,16 @@ export default function SpellModal({
   const [rayChoice, setRayChoice] = useState(null)
   const [rayMode, setRayMode] = useState('sequential')
   const [banishChoice, setBanishChoice] = useState(null)
+  const [acidChoice, setAcidChoice] = useState(null)
+  const acidSplash = isAcidSplash(selectedSpell)
+  const acidKey = `${selectedSpell?.name}:${level}`
+  const acidIds = useMemo(() => acidChoice?.key === acidKey ? acidChoice.ids : selectedTarget ? [selectedTarget] : [],
+    [acidChoice, acidKey, selectedTarget])
   const banishing = isBanishment(selectedSpell)
   const banishKey = `${selectedSpell?.name}:${level}`
   const banishIds = useMemo(() => banishChoice?.key === banishKey ? banishChoice.ids : selectedTarget ? [selectedTarget] : [],
     [banishChoice, banishKey, selectedTarget])
-  const primaryTarget = banishing ? banishIds[0] || null : selectedTarget
+  const primaryTarget = banishing ? banishIds[0] || null : acidSplash ? acidIds[0] || null : selectedTarget
   const rayCount = spellRayCount(selectedSpell, level)
   const rayKey = `${selectedSpell?.name}:${level}`
   const rayTargets = spellRayTargets(selectedSpell, level, rayChoice?.key === rayKey ? rayChoice.targets : null, selectedTarget)
@@ -115,7 +122,7 @@ export default function SpellModal({
   const metamagicCost = metamagic === 'quickened' ? 2 : metamagic === 'extended' ? 1 : 0
   const selectionUnavailable = Boolean(selectedSpell && !spells.some(spell => spell.name === selectedSpell.name))
     || Boolean(metamagic && !learnedMetamagic.includes(metamagic))
-  const castDisabledReason = (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (banishing ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || (rayCount ? spellRayDisabledReason({spell: effectiveSpell, level, available: selectedAvailable, playerId, combat}, submittedRayTargets) : getSpellCastDisabledReason({
+  const castDisabledReason = (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (acidSplash ? acidSplashTargetError({ ids: acidIds, playerId, combat }) : '') || (banishing ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || (rayCount ? spellRayDisabledReason({spell: effectiveSpell, level, available: selectedAvailable, playerId, combat}, submittedRayTargets) : getSpellCastDisabledReason({
     spell: effectiveSpell,
     level,
     cantrips,
@@ -136,14 +143,14 @@ export default function SpellModal({
     cantrips,
     slots,
     selectedTarget: primaryTarget,
-    selectedTargetIds: banishing ? banishIds : [],
+    selectedTargetIds: banishing ? banishIds : acidSplash ? acidIds : [],
     playerId,
     combat,
     aoeHover: effectiveAoe,
     destination: teleport ? selectedPoint : null,
     aoeLockedCenter: selectedPoint || aoeLockedCenter,
     disabledReason: castDisabledReason,
-  }), [effectiveAoe, aoeLockedCenter, cantrips, castDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds])
+  }), [effectiveAoe, aoeLockedCenter, cantrips, castDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds, acidSplash, acidIds])
   const castPlanId = 'spell-modal-cast-plan'
   const consent = findSpellConsent(combat, playerId, primaryTarget)
   const showConsent = requiresSpellConsent(selectedSpell) && primaryTarget && primaryTarget !== playerId
@@ -208,6 +215,8 @@ export default function SpellModal({
         </label>}
         {banishing && <BanishmentTargetPicker combat={combat} ids={banishIds} level={level}
           onChange={ids => setBanishChoice({ key: banishKey, ids })} />}
+        {acidSplash && <AcidSplashTargetPicker combat={combat} ids={acidIds}
+          onChange={ids => setAcidChoice({ key: acidKey, ids })} />}
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
           teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : effectiveAoe}
           onChange={key => setPointChoice({ spell: selectedSpell.name, key })} />}
@@ -255,8 +264,8 @@ export default function SpellModal({
           disabledReason={castDisabledReason}
           selectedSpell={selectedSpell}
           level={level}
-          onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || banishing
-            ? onCast(spell, castLevel, { ...(banishing ? { target_ids: banishIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
+          onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || banishing || acidSplash
+            ? onCast(spell, castLevel, { ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}
         />}

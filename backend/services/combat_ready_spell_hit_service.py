@@ -14,6 +14,13 @@ from services.combat_turn_state_service import get_turn_state, save_turn_state
 FRAME = 'pending_ready_spell_hit'
 
 
+def acid_ready_receipts(context):
+    """Keep this paid Acid child's choices across nested return contexts."""
+    pending = context.get('pending') or context
+    return list({item['key']: deepcopy(item) for item in
+                 [*pending.get('ready_receipts', []), *context.get('ready_receipts', [])]}.values())
+
+
 class ReadySpellHitPending(Exception):
     def __init__(self, result):
         self.result = result
@@ -26,9 +33,10 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     choosing_target = (after_prompt or {}).get('trigger') == 'ray_target_choice'
     initial_save = ((after_prompt or {}).get('continuation') or {}).get('kind') == 'spell_save'
     temporary_hp_choice = (after_prompt or {}).get('trigger') == 'temporary_hp_choice'
+    acid_after_damage = bool((context.get('pending') or context).get('acid_sequence') and after_prompt)
     if initial_save or temporary_hp_choice:
         target_id = after_prompt['reactor_character_id']
-    if not combat or spell.get('aoe') or (damage_checkpoint is None and not initial_save and not temporary_hp_choice and not choosing_target and not missile and not (attack_roll or {}).get('hit')):
+    if not combat or spell.get('aoe') or (damage_checkpoint is None and not initial_save and not temporary_hp_choice and not choosing_target and not missile and not acid_after_damage and not (attack_roll or {}).get('hit')):
         return
     target = await db.get(Character, caster_id if choosing_target else target_id)
     if (not target or str(target.session_id) != str(session.id)
@@ -41,7 +49,7 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
             spell_name=spell_name, sequence=(context.get('pending') or context).get('ray_sequence'))
     elif missile:
         incoming = magic_missile_trigger(SimpleNamespace(id=caster_id, name=caster_name), target, spell_name=spell_name)
-    elif not choosing_target and not initial_save and not temporary_hp_choice:
+    elif not choosing_target and not initial_save and not temporary_hp_choice and not acid_after_damage:
         from services.combat_spell_roll_service import spell_attack_is_ranged
         incoming = capture_incoming_hit(target, attacker_id=caster_id, attacker_name=caster_name,
             attack_roll=attack_roll, damage=0, damage_type=None, is_ranged=spell_attack_is_ranged(spell))
@@ -94,6 +102,13 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     damage = sum(r['damage'] for r in completed)
     targets = ray_target_results(completed)
     latest_target = completed[-1].get('target_state') if completed else None
+    acid_pending = context.get('pending') or context
+    acid = bool(acid_pending.get('acid_sequence'))
+    if acid:
+        from services.combat_acid_splash_service import acid_results
+        targets = acid_results(acid_pending)
+        damage = sum(row.get('damage', 0) for row in targets)
+        latest_target = targets[-1] if targets else None
     progress = f"第{seq['index'] + 1}/{len(seq['targets'])}束射线，" if seq else ''
     aftermath = bool(after_prompt and after_prompt.get('ray_wait_kind') == 'after_damage')
     decision = ('吟游激励' if after_prompt.get('trigger') == 'spell_save' else '法术豁免不屈') if initial_save else '伤后反应' if aftermath else '专注不屈' if after_prompt else '伤害减免' if damage_checkpoint is not None else '护盾术'
@@ -127,6 +142,10 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
         **({'dice_detail': {'rays': completed}, 'target_results': targets,
             'target_state': latest_target,
             'target_new_hp': (latest_target or {}).get('new_hp')} if seq else {}),
+        **({'target_results': targets, 'target_state': latest_target,
+            'target_new_hp': (latest_target or {}).get('new_hp'),
+            'dice_detail': {**deepcopy(acid_pending['acid_sequence']['shared_damage']['dice']),
+                'target_results': targets}} if acid else {}),
         'reaction_prompt': prompt, 'turn_state': public_move_state(state),
         'narration': f'{caster_name}释放准备法术{spell_name}，{progress}等待{prompt.get("reactor_name") or target.name}选择{decision}。'})
 
@@ -182,6 +201,7 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req, paid_d
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=ts,
             incoming=incoming, req=req, checkpoint=(context.get('pending') or context)[
+                'acid_damage' if 'acid_sequence' in (context.get('pending') or context) else
                 'ready_damage' if 'ready_damage' in (context.get('pending') or context) else 'ray_damage'])
     ts.pop('pending_attack_reaction', None)
     save_turn_state(combat, character.id, ts)
@@ -291,6 +311,10 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
         if not caster or str(caster.session_id) != str(session.id):
             raise HTTPException(409, '原准备法术的施法者已离场，请刷新。')
         pending = context['pending']
+        if pending.get('acid_sequence'):
+            # Saved return frames can carry the earlier DEX/CON receipts only
+            # inside pending. Do not replace those references with an empty list.
+            context['ready_receipts'] = acid_ready_receipts(context)
         pending['ready_receipts'] = deepcopy(context.get('ready_receipts', []))
         pending['hit_resolution'] = context['cast_state']
         if effect.get('cancelled_action') == 'spell_hit':
@@ -335,10 +359,11 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
 def refresh_defender(result, character, req, effect):
     from services.combat_temporary_hp_service import build_character_target_state
     from services.dnd_rules import get_temporary_hp, get_wild_shape_hp
-    if effect.get('initial_spell_save') and len(getattr(result, 'aoe_results', []) or []) > 1:
+    targets = getattr(result, 'aoe_results', []) or getattr(result, 'target_results', []) or []
+    if len(targets) > 1:
         # Multi-target effects already contain each final state. Do not relabel
         # the trigger target with the last defender who answered.
-        result.target_results = deepcopy(result.aoe_results)
+        result.target_results = deepcopy(targets)
         return
     result.target_state = {**(result.target_state or {}), **build_character_target_state(character),
         'entity_id': str(character.id), 'target_name': character.name,

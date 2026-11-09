@@ -499,6 +499,7 @@ async def apply_spell_damage_to_target(
     session=None,
     damage_resolution=None,
     defer_concentration=False,
+    defer_enemy_concentration=False,
 ):
     """Apply spell damage to an enemy dict or Character and return response result plus conc log."""
     damage_type = resolve_spell_damage_type(spell_name, spell)
@@ -534,7 +535,8 @@ async def apply_spell_damage_to_target(
             resistance_applied = applied_damage != damage_before_resistance
         from services.combat_enemy_damage_service import apply_enemy_injury
         injury = await apply_enemy_injury(db, session=session, session_id=session_id,
-            enemy=target_enemy, enemies=enemies, damage=applied_damage)
+            enemy=target_enemy, enemies=enemies, damage=applied_damage,
+            defer_concentration=defer_enemy_concentration)
         if _is_guiding_bolt(spell_name):
             _apply_condition_to_enemy(target_enemy, "guiding_bolt", 1)
         result = {
@@ -555,6 +557,8 @@ async def apply_spell_damage_to_target(
             })
         if component_results:
             result["damage_components"] = component_results
+        if defer_enemy_concentration:
+            result['damage_result'] = deepcopy(injury['damage_result'])
         return result, injury['concentration_log']
 
     target_character = await db.get(Character, target_id)

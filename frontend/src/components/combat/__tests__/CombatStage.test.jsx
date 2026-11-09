@@ -7,6 +7,31 @@ vi.mock('../../Sprite', () => ({
 }))
 
 describe('CombatStage', () => {
+  it('keeps the selected target while hiding its floating card during movement and restoring it afterward', () => {
+    const hero = { id: 'hero', name: 'Hero', hp_current: 20, hp_max: 20, is_enemy: false }
+    const onMoveTo = vi.fn()
+    const props = { viewWidth: 2, viewHeight: 1, cam: { x0: 5, y0: 5 },
+      walls: new Set(), hazards: new Set(), objectives: new Set(), threatCells: new Set(),
+      aoeCells: { center: null, ring: new Set() }, tacticalContext: { hasContext: false },
+      entities: { hero }, entityPositions: { hero: { x: 5, y: 5 } },
+      selectedTarget: 'hero', selectedTargetEntity: hero, playerId: 'hero', currentTurnCharacterId: 'hero',
+      turnState: { movement_used: 1, movement_max: 6 }, floats: [], onMoveTo }
+    const { container, rerender } = render(<CombatStage {...props} moveMode={false} />)
+    expect(screen.getByLabelText('当前目标 Hero')).toBeInTheDocument()
+    rerender(<CombatStage {...props} moveMode />)
+    expect(container.querySelector('.target-card-wrap')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '定位目标', exact: true })).toBeEnabled()
+    expect(container.querySelector('[data-entity-id="hero"] .token-target-corners')).toBeInTheDocument()
+    fireEvent.click(container.querySelector('[data-grid-key="6_5"]'))
+    expect(screen.getByRole('button', { name: '确认移动' })).toBeEnabled()
+    expect(onMoveTo).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '确认移动' }))
+    expect(onMoveTo).toHaveBeenCalledExactlyOnceWith(6, 5)
+    rerender(<CombatStage {...props} moveMode={false} />)
+    expect(screen.getByLabelText('当前目标 Hero')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '确认移动' })).not.toBeInTheDocument()
+  })
+
   it('keeps a spectator battlefield mounted after handing away the only controlled character', () => {
     const props = { viewWidth: 2, viewHeight: 1, cam: { x0: 5, y0: 5 },
       walls: new Set(), hazards: new Set(), objectives: new Set(), threatCells: new Set(),

@@ -239,6 +239,17 @@ async def apply_ai_damage_spell(
             )
             resolution.target_name = target_character.name
 
+    if resolution.target_state and (resolution.attack_roll or {}).get('hit') is True and combat is not None:
+        from services.ray_of_frost_service import apply_ray_of_frost_hit
+        from services.combat_core_spell_service import field
+        frost = await apply_ray_of_frost_hit(db, session=session, combat=combat,
+            target_id=resolution.spell_target, enemies=enemies, caster_id=field(caster, 'id'),
+            spell_name=resolution.spell_name, spell=resolution.spell_data)
+        if frost:
+            resolution.target_state.update(frost)
+            if target_enemy is not None:
+                session.game_state = {**session.game_state, 'enemies': enemies}
+                flag_modified_func(session, 'game_state')
     resolution.damage = total_damage
 
 

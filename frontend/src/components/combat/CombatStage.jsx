@@ -182,14 +182,14 @@ export default function CombatStage({
         prediction={prediction}
       />
 
-      <TargetCard
+      {!moveMode && <TargetCard
         entity={selectedTargetEntity}
         tokenLabel={tokenLabels[selectedTarget]}
         prediction={prediction}
         canInspect={canInspectTarget}
         inspectBusy={inspectBusy}
         onInspect={onInspectTarget}
-      />
+      />}
 
       {floats.map(f => (
         <span

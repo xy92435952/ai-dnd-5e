@@ -128,6 +128,11 @@ async def prepare_spell_roll(
         effective_target_id = caster_id
 
     raw_ids = collect_spell_target_ids(effective_target_id, effective_target_ids, enemies, is_aoe=is_aoe)
+    from services.combat_acid_splash_service import validate_first_cantrip_targets
+    raw_ids = await validate_first_cantrip_targets(db, spell=spell, session=session,
+        caster=caster, caster_id=caster_id, target_ids=raw_ids, enemies=enemies,
+        positions=dict(combat_obj.entity_positions or {}) if combat_obj else {},
+        grid=dict(getattr(combat_obj, 'grid_data', None) or {}))
     from services.combat_ray_spell_service import ray_targets
     if ray_targeting and spell.get('name_en') != 'Scorching Ray':
         raise CombatSpellRollError(400, '只有灼热射线可以选择逐束目标模式。')

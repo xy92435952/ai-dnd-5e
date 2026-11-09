@@ -10,10 +10,12 @@ def initialize_ai_budget(combat, actor_id, *, attacks_max, movement_max, token):
     state['attacks_max'] = attacks_max
     # Match form-limit refresh: update base speed while retaining distance paid
     # and any existing Dash allowance, including the first-turn bookkeeping default.
-    previous_base = int(existing.get('base_movement_max', movement_max))
-    state['movement_max'] = max(0, int(existing.get('movement_max', previous_base))
-        + movement_max - previous_base)
-    state['base_movement_max'] = movement_max
+    if existing and 'speed_allowances' not in existing:
+        state.pop('speed_allowances', None)
+    from services.combat_turn_limits_service import reconcile_speed_budget
+    if not existing:
+        state['base_movement_max'] = state['movement_max'] = movement_max
+    reconcile_speed_budget(state, movement_max)
     first = state.get('ai_start_token') != token
     state['ai_start_token'] = token
     state.pop('ai_continue_turn', None)

@@ -1376,6 +1376,7 @@ async def _resolve_enemy_ready_spell(
                 "action_type": "spell",
                 "action_name": spell_name,
                 "spell_level": effective_spell_level,
+                "_acid_targets": ready_action.get('_release_target_ids'),
             },
             state=state,
             enemies=enemies,

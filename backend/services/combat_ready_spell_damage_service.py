@@ -16,6 +16,11 @@ def supports_ready_damage(combat, ready, spell):
 
 
 async def settle_ready_damage(db, *, session, combat, ready, spell, result, context=None, contact=None):
+    from services.combat_acid_splash_service import is_acid_splash
+    if is_acid_splash(spell):
+        # Its explicit-target engine has already completed each target's saved
+        # concentration and aftermath before advancing to the next target.
+        return result
     if not supports_ready_damage(combat, ready, spell) or (result.get('dice_detail') or {}).get('rays'):
         return result
     context = deepcopy(context or {})

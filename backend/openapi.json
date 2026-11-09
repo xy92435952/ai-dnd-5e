@@ -2510,6 +2510,17 @@
             ],
             "title": "Is Crit"
           },
+          "log_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Id"
+          },
           "log_msg": {
             "anyOf": [
               {
@@ -2520,6 +2531,17 @@
               }
             ],
             "title": "Log Msg"
+          },
+          "log_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Role"
           },
           "maneuver": {
             "anyOf": [

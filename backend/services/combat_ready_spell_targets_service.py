@@ -16,6 +16,16 @@ def is_banishment_ready(ready):
 
 
 async def validate_release_targets(db, session, combat, actor, ready, selected):
+    from services.combat_acid_splash_service import is_acid_splash, validate_acid_splash_targets
+    from services.combat_spell_reference_service import saved_spell_name
+    spell = spell_service.get(saved_spell_name(ready)) or {}
+    if ready.get('action_type') == 'spell' and is_acid_splash(spell):
+        ids = selected if selected is not None else [ready['target_id']]
+        if not ids or str(ids[0]) != str(ready['target_id']):
+            raise HTTPException(409, '释放时须保留触发移动的目标作为首个目标。')
+        return await validate_acid_splash_targets(db, session=session, caster=actor, caster_id=actor.id,
+            target_ids=ids, enemies=(session.game_state or {}).get('enemies', []),
+            positions=combat.entity_positions or {}, grid=combat.grid_data or {}, spell_range=spell.get('range', 12))
     if not is_banishment_ready(ready):
         if selected is not None:
             raise HTTPException(409, '这个准备法术没有额外目标选择。')
@@ -29,6 +39,24 @@ async def validate_release_targets(db, session, combat, actor, ready, selected):
 
 
 async def release_target_prompt(db, session, combat, actor, ready):
+    from services.combat_acid_splash_service import is_acid_splash, validate_acid_splash_targets
+    from services.combat_spell_reference_service import saved_spell_name
+    spell = spell_service.get(saved_spell_name(ready)) or {}
+    if ready.get('action_type') == 'spell' and is_acid_splash(spell):
+        enemies = (session.game_state or {}).get('enemies', [])
+        trigger_id = str(ready['target_id'])
+        candidates = []
+        for identity in combat.entity_positions or {}:
+            ids = [trigger_id] if str(identity) == trigger_id else [trigger_id, str(identity)]
+            try:
+                await validate_acid_splash_targets(db, session=session, caster=actor, caster_id=actor.id,
+                    target_ids=ids, enemies=enemies, positions=combat.entity_positions,
+                    grid=combat.grid_data or {}, spell_range=spell.get('range', 12))
+            except HTTPException:
+                continue
+            target = await resolve_target(db, enemies, identity)
+            candidates.append({'id': str(identity), 'name': field(target, 'name') or str(identity)})
+        return {'required_target_id': trigger_id, 'max_targets': 2, 'candidates': candidates}
     if not is_banishment_ready(ready) or ready['spell_level'] <= 4:
         return None
     enemies = (session.game_state or {}).get('enemies', [])

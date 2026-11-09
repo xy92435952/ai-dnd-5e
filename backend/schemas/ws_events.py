@@ -200,6 +200,8 @@ class CombatUpdate(_BaseEvent):
     actor_name: Optional[str] = None
     narration: Optional[str] = None
     action: Optional[str] = None
+    log_id: Optional[str] = None               # Persisted public GameLog identity
+    log_role: Optional[str] = None             # Same role as the persisted public log
     reaction_type: Optional[str] = None
     reaction_effect: Optional[dict[str, Any]] = None
     next_turn_index: Optional[int] = None

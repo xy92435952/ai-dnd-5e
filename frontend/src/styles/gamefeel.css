@@ -8232,20 +8232,20 @@ button.companion-signal-item:focus-visible {
   justify-content: flex-end;
   margin-top: 8px;
 }
-.banishment-target-picker {
+.banishment-target-picker, .spell-target-picker {
   min-width: 0;
   margin: 8px 0;
   padding: 10px;
   border: 1px solid rgba(138, 90, 24, .5);
   border-radius: 6px;
 }
-.banishment-target-picker legend { padding: 0 5px; color: var(--amber); }
-.banishment-target-options {
+.banishment-target-picker legend, .spell-target-picker legend { padding: 0 5px; color: var(--amber); }
+.banishment-target-options, .spell-target-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: 6px;
 }
-.banishment-target-options label {
+.banishment-target-options label, .spell-target-options label {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -8256,9 +8256,9 @@ button.companion-signal-item:focus-visible {
   border-radius: 4px;
   cursor: pointer;
 }
-.banishment-target-options input { flex: 0 0 auto; width: 18px; height: 18px; }
-.banishment-target-options span { overflow-wrap: anywhere; }
-.banishment-target-picker p { margin: 10px 0 6px; font-size: 12px; line-height: 1.6; }
+.banishment-target-options input, .spell-target-options input { flex: 0 0 auto; width: 18px; height: 18px; }
+.banishment-target-options span, .spell-target-options span { overflow-wrap: anywhere; }
+.banishment-target-picker p, .spell-target-picker p { margin: 10px 0 6px; font-size: 12px; line-height: 1.6; }
 .banishment-target-picker small { display: block; color: var(--parchment-dark); line-height: 1.6; }
 .spell-modal-bardic-toggle {
   border: 1px solid rgba(242,209,120,.45);

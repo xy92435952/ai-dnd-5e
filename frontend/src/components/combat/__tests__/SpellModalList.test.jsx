@@ -155,6 +155,41 @@ describe('SpellModalList', () => {
     expect(within(screen.getByLabelText('法术预览 Guiding Bolt')).getByText('法术攻击检定 · +6')).toBeInTheDocument()
   })
 
+  it.each([
+    { name: '毒液喷射', name_en: 'Poison Spray', save: 'con' },
+    { name: '酸液飞溅', name_en: 'Acid Splash', save: 'dex' },
+    { name: '霜能射线', name_en: 'Ray of Frost', attack_roll: true },
+  ])('accepts a friendly creature in the $name card without inferring hostility from damage', spell => {
+    const props = { level: 0, shownSpells: [{ ...spell, level: 0, type: 'damage' }],
+      cantrips: [spell.name], playerId: 'caster', selectedTarget: 'ally', selectedSpell: null,
+      setSelectedSpell: vi.fn(), combat: { entities: {
+        caster: { id: 'caster', name: 'Wizard', derived: { spell_save_dc: 14, spell_attack_bonus: 6 } },
+        ally: { id: 'ally', name: 'Fighter', is_enemy: false, hp_current: 20, ac: 16,
+          derived: { saving_throws: { con: 4, dex: 2 } } },
+      } } }
+    const view = render(<SpellModalList {...props} />)
+    const fit = within(screen.getByLabelText(`目标适配 ${spell.name}`))
+    expect(fit.getByText('目标 Fighter')).toHaveClass('good')
+    expect(fit.queryByText('目标不匹配')).not.toBeInTheDocument()
+    view.rerender(<SpellModalList {...props} selectedTarget={null} />)
+    expect(within(screen.getByLabelText(`目标适配 ${spell.name}`)).getByText('选目标')).toBeInTheDocument()
+    expect(screen.queryByText('选敌方')).not.toBeInTheDocument()
+  })
+
+  it('retains an explicit enemy target requirement in the card', () => {
+    const props = { level: 1, shownSpells: [{ name: 'Guiding Bolt', level: 1,
+      type: 'damage', target_type: 'enemy' }], cantrips: [], playerId: 'caster',
+      selectedSpell: null, selectedTarget: 'ally', setSelectedSpell: vi.fn(), combat: { entities: {
+        ally: { id: 'ally', name: 'Fighter', is_enemy: false },
+        enemy: { id: 'enemy', name: 'Cultist', is_enemy: true },
+      } } }
+    const view = render(<SpellModalList {...props} />)
+    expect(within(screen.getByLabelText('目标适配 Guiding Bolt')).getByText('目标不匹配')).toHaveAttribute(
+      'title', '此法术明确要求敌方目标，当前选中友方。')
+    view.rerender(<SpellModalList {...props} selectedTarget="enemy" />)
+    expect(within(screen.getByLabelText('目标适配 Guiding Bolt')).getByText('目标 Cultist')).toHaveClass('good')
+  })
+
   it('shows selected target fit before choosing a spell', () => {
     render(
       <SpellModalList

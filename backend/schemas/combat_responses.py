@@ -49,6 +49,8 @@ class CombatActionResult(BaseModel):
     success: bool = True
     action: Optional[str] = None              # 动作类型（attack/spell/maneuver/...）
     log_msg: Optional[str] = None             # 战斗日志展示文本
+    log_id: Optional[str] = None              # 持久公开日志身份，重放沿用原值
+    log_role: Optional[str] = None
     dice_result: Optional[dict[str, Any]] = None
     # 攻击 / 法术常见
     hit: Optional[bool] = None

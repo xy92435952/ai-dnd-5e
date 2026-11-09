@@ -1,4 +1,5 @@
 import { isBanishment, banishmentTargetError } from '../utils/banishment'
+import { isAcidSplash, acidSplashTargetError } from '../utils/acidSplash'
 import { spellRayCount, spellRayTargets, spellRayDisabledReason } from '../utils/spellRays'
 import { useCombatAudio } from '../audio/useCombatAudio'
 import { useCallback, useRef, useState } from 'react'
@@ -60,10 +61,12 @@ export function useCombatSpellFlow({
       const rayError = rays ? spellRayDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, playerId, combat }, rays) : ''
       const banishIds = isBanishment(spell) ? placement.target_ids || (selectedTarget ? [selectedTarget] : []) : null
       const banishError = banishIds ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : ''
-      const blocked = banishError || rayError || getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, selectedTarget: banishIds?.[0] || rays?.[0] || selectedTarget, playerId, combat,
+      const acidIds = isAcidSplash(spell) ? placement.target_ids || (selectedTarget ? [selectedTarget] : []) : null
+      const acidError = acidIds ? acidSplashTargetError({ ids: acidIds, playerId, combat }) : ''
+      const blocked = acidError || banishError || rayError || getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, selectedTarget: acidIds?.[0] || banishIds?.[0] || rays?.[0] || selectedTarget, playerId, combat,
         aoeHover: center, destination: placement.destination })
       if (blocked) { setError(blocked); return }
-      const targetIds = banishIds || rays || collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover: center, level })
+      const targetIds = acidIds || banishIds || rays || collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover: center, level })
       const bardicTarget = targetIds.includes(selectedTarget) ? selectedTarget : (targetIds.length === 1 ? targetIds[0] : null)
       const bardicEntity = combat?.entities?.[bardicTarget] || (caster?.id === bardicTarget ? caster : null)
       const useBardic = Boolean(useBardicSpellSave && (spell.save || spell.save_ability || spell.saving_throw)
@@ -148,7 +151,8 @@ export function useCombatSpellFlow({
           count: die.count, label: die.label || '战技追加伤害' })
       }
       const impact = buildCombatResultImpactSummary(result)
-      addLog({ role: 'player', content: result.narration, log_type: 'combat',
+      addLog({ ...(result.log_id ? { id: result.log_id } : {}),
+        role: result.log_role || 'player', content: result.narration, log_type: 'combat',
         dice_result: result.dice_result || result.log_dice_result || null,
         ...(impact.length ? { impact_summary: impact } : {}), state_changes: buildCombatStateChangeSummary(result) })
       const wild = result.wild_magic_check

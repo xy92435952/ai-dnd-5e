@@ -18,27 +18,42 @@ async def calculate_entity_turn_limits(db, session, entity_id: str) -> tuple[int
         normalized_class = _normalize_class(char.char_class)
         level = char.level or 1
         attacks_max = svc.get_attack_count(derived, level, normalized_class)
-        speed = _character_base_speed(char)
-        if char.equipment:
-            pass
-        return attacks_max, _movement_squares_for_speed(
-            speed,
-            exhaustion_level=get_exhaustion_level(char),
-            speed_zero=has_speed_zero_condition(char),
-        )
+        return attacks_max, entity_movement_squares(char)
 
     state = session.game_state or {}
     for enemy in state.get("enemies", []):
         if str(enemy.get("id")) == str(entity_id):
-            speed = _parse_speed(enemy.get("speed", 30))
             attacks_max = _parse_attacks_max(enemy)
-            return attacks_max, _movement_squares_for_speed(
-                speed,
-                exhaustion_level=get_exhaustion_level(enemy),
-                speed_zero=has_speed_zero_condition(enemy),
-            )
+            return attacks_max, entity_movement_squares(enemy)
 
     return 1, 6
+
+
+def entity_speed(entity):
+    from services.ray_of_frost_service import speed_reduction
+    speed = _parse_speed(entity.get('speed', 30)) if isinstance(entity, dict) else _character_base_speed(entity)
+    return max(0, speed - speed_reduction(entity))
+
+
+def entity_movement_squares(entity):
+    return _movement_squares_for_speed(entity_speed(entity),
+        exhaustion_level=get_exhaustion_level(entity), speed_zero=has_speed_zero_condition(entity))
+
+
+def reconcile_speed_budget(turn_state, movement):
+    previous = int(turn_state.get('base_movement_max', movement))
+    total = int(turn_state.get('movement_max', previous))
+    # New turns record every speed allowance. Old saves retain their saved Dash
+    # amount as an opaque allowance; do not invent how many past Dashes occurred.
+    allowances = turn_state.get('speed_allowances')
+    if type(allowances) is int and allowances >= 1:
+        total += (movement - previous) * allowances
+    else:
+        total += movement - previous
+    if not turn_state.get('sentinel_stop_turn_token'):
+        turn_state['movement_max'] = max(0, total)
+        turn_state['base_movement_max'] = movement
+    return turn_state
 
 
 async def refresh_form_turn_limits(db, session, combat, entity_id, turn_state):
@@ -47,13 +62,16 @@ async def refresh_form_turn_limits(db, session, combat, entity_id, turn_state):
         return turn_state
     resources = char.class_resources or {}
     form = resources.get('wild_shape_active')
-    if not form and not turn_state.get('wild_shape_form'):
+    from services.ray_of_frost_service import speed_reduction
+    if not form and not turn_state.get('wild_shape_form') and not speed_reduction(char) and not turn_state.get('ray_frost_speed_reduction'):
         return turn_state
     attacks, movement = await calculate_entity_turn_limits(db, session, entity_id)
-    previous = int(turn_state.get('base_movement_max', movement))
     # Preserve already-spent movement and any Dash allowance; never refund distance.
-    turn_state['movement_max'] = max(0, int(turn_state.get('movement_max', previous)) + movement - previous)
-    turn_state['base_movement_max'] = movement
+    reconcile_speed_budget(turn_state, movement)
+    if speed_reduction(char):
+        turn_state['ray_frost_speed_reduction'] = 10
+    else:
+        turn_state.pop('ray_frost_speed_reduction', None)
     turn_state['attacks_max'] = attacks
     turn_state['wild_shape_form'] = form
     return turn_state

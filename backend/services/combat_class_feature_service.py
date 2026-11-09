@@ -152,10 +152,8 @@ def resolve_combat_class_feature(
         _require_class_level(player_class, player_level, "Rogue", 2, "Cunning Action")
         _require_bonus_action(turn_state)
         turn_state["bonus_action_used"] = True
-        turn_state["movement_max"] = (
-            turn_state["movement_max"]
-            + turn_state.get("base_movement_max", turn_state["movement_max"])
-        )
+        from services.combat_turn_state_service import add_dash_movement
+        add_dash_movement(turn_state)
         turn_state = record_mobile_dash_difficult_terrain_ignore(turn_state, actor_derived=derived)
         save_turn_state(combat, player_id, turn_state)
         narration = f"{player.name} uses Cunning Action: Dash."
@@ -271,10 +269,8 @@ def resolve_combat_class_feature(
         player.class_resources = class_resources
         turn_state["bonus_action_used"] = True
         if feature == "ki_step_of_the_wind_dash":
-            turn_state["movement_max"] = (
-                turn_state["movement_max"]
-                + turn_state.get("base_movement_max", turn_state["movement_max"])
-            )
+            from services.combat_turn_state_service import add_dash_movement
+            add_dash_movement(turn_state)
             turn_state = record_mobile_dash_difficult_terrain_ignore(turn_state, actor_derived=derived)
             narration = f"{player.name} spends 1 ki for Step of the Wind: Dash."
         else:
@@ -411,9 +407,8 @@ def resolve_combat_class_feature(
             speed = form['speed']
             narration = f"{player.name}变为{form['label']}，形态 HP {form['hp']}、AC {form['ac']}，持续 {player_level//2} 小时。"
         turn_state['bonus_action_used' if bonus else 'action_used'] = True
-        old_base=turn_state.get('base_movement_max',turn_state.get('movement_max',6))
-        turn_state['movement_max']=max(0,turn_state.get('movement_max',6)+int(speed)//5-old_base)
-        turn_state['base_movement_max']=int(speed)//5
+        from services.combat_turn_limits_service import entity_movement_squares, reconcile_speed_budget
+        reconcile_speed_budget(turn_state, entity_movement_squares(player))
         turn_state['wild_shape_form']=class_resources.get('wild_shape_active')
         turn_state['attacks_max']=get_effective_derived(player).get('wild_shape_attacks', 1)
         save_turn_state(combat,player_id,turn_state)

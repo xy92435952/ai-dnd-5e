@@ -19,7 +19,9 @@ def needed_entities(actors, session=None):
     # conditions now; an NPC must not disappear just because Stoneskin expired.
     from services.combat_concentration_effect_service import _source_map, _conditions
     from services.condition_source_clock_service import ordinary
-    needed = set()
+    from services.ray_of_frost_service import needed_ray_of_frost_entities
+    actors = list(actors)
+    needed = needed_ray_of_frost_entities(actors)
     # World Banishment keeps its exact NPC source/recipients alive in the shared
     # offboard store so ordinary conditions and other effects keep aging too.
     continuations = (getattr(session, 'game_state', None) or {}).get('_banishment_continuations') or {}

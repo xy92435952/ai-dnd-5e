@@ -134,7 +134,10 @@ async def test_ray_return_transactions_retry_from_the_last_committed_boundary(cl
             await commit(db, session, **kwargs)
         raise RuntimeError('ray return commit fault')
     monkeypatch.setattr(module, 'commit_revisioned', fault)
-    combat_server_dice(d20=[1] if phase in {'cast', 'shield', 'concentration'} else [15], damage=[3])
+    # The unpaid proposal defers its first attack until confirmation. Keep
+    # that hit before the original concentration/arrival failures.
+    combat_server_dice(d20=[15, 1, 1] if phase == 'cast' else
+        [1] if phase in {'shield', 'concentration'} else [15], damage=[3])
     with pytest.raises(RuntimeError, match='ray return commit fault'):
         await client.post(url+endpoint, headers=headers, json=request)
     monkeypatch.setattr(module, 'commit_revisioned', commit)
@@ -143,7 +146,8 @@ async def test_ray_return_transactions_retry_from_the_last_committed_boundary(cl
     if not after_commit:
         assert before == (caster.hp_current, ward.hp_current, passenger.hp_current, caster.spell_slots,
             session.game_state, combat.turn_states)
-    combat_server_dice(d20=[1] if phase in {'cast', 'shield', 'concentration'} else [15], damage=[3])
+    combat_server_dice(d20=[15, 1, 1] if phase == 'cast' else
+        [1] if phase in {'shield', 'concentration'} else [15], damage=[3])
     replies = await asyncio.gather(*(client.post(url+endpoint, headers=headers, json=request) for _ in range(2)))
     assert all(reply.status_code == 200 for reply in replies), [reply.text for reply in replies]
     assert replies[0].json() == replies[1].json()
@@ -475,14 +479,15 @@ async def test_victory_cleanup_appends_arrivals_to_earlier_ray_return_history(cl
         ability_scores=deepcopy(ward.ability_scores), derived={'hp_max': 60, 'ac': 15, 'speed': 30},
         conditions=[], condition_durations={}, class_resources={'indomitable_remaining': 2, 'native_plane': 'astral'})
     db_session.add(second)
-    caster.concentration = 'Banishment'
     session.game_state = {**session.game_state, 'companion_ids': [ward.id, passenger.id, second.id],
-        'enemies': [{**session.game_state['enemies'][0], 'hp_current': 1}]}
+        'enemies': [{**session.game_state['enemies'][0], 'hp_current': 1, 'concentration': 'Banishment'}]}
     set_character_control(session, second, user_id=caster.user_id)
     combat.entity_positions = {**combat.entity_positions, second.id: {'x': 8, 'y': 5}}
     combat.turn_order = [*combat.turn_order, {'character_id': second.id, 'name': second.name}]
     combat.grid_data = {**combat.grid_data, '8_5': deepcopy(combat.grid_data['7_5'])}
-    await begin_banishment(db_session, session=session, combat=combat, caster_id=caster.id,
+    # The final ray must defeat the actual source. Encounter exit alone
+    # preserves a living source and hands its still-active cast to the world.
+    await begin_banishment(db_session, session=session, combat=combat, caster_id='target',
         target_ids=[second.id], spell_level=4, cast_id='victory-ray-return')
     await db_session.commit()
     combat_server_dice(d20=[15, 1, 1], damage=[3])

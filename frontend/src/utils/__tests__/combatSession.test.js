@@ -8,6 +8,21 @@ import {
 import { buildCombatLogView } from '../combatLog'
 
 describe('applyCombatSessionSnapshot', () => {
+  it.each([false, true])('keeps local AI actions before a later identified spell as snapshots catch up (%s)', partial => {
+    const older = { id: 'old-result', role: 'player', content: '毒液喷射：豁免成功，伤害0。', log_type: 'combat', created_at: '2026-11-09T05:56:32' }
+    const dodges = ['十尺目标', '十五尺目标'].map((name, index) => ({ id: `log-dodge-${index}`,
+      role: `companion_${name}`, content: `${name}采取闪避动作。`, log_type: 'combat', created_at: '2026-11-09T14:16:00+08:00' }))
+    const prepared = { id: 'new-prepare', role: 'player', content: '准备毒液喷射。', log_type: 'combat', created_at: '2026-11-09T06:17:12.340793' }
+    const newer = { ...older, id: 'new-result', created_at: '2026-11-09T06:17:12.831560' }
+    const local = [older, ...dodges, { ...prepared, _awaitingSnapshot: true }, { ...newer, _awaitingSnapshot: true }]
+    const firstSnapshot = partial ? [older, prepared] : [older, prepared, newer]
+    const first = mergeCombatSessionLogs(firstSnapshot, local)
+    expect(first.map(row => row.id)).toEqual(['old-result', 'log-dodge-0', 'log-dodge-1', 'new-prepare', 'new-result'])
+    const settled = mergeCombatSessionLogs([older, prepared, newer], first)
+    expect(settled).toEqual([older, ...dodges, prepared, newer])
+    expect(mergeCombatSessionLogs([older, prepared, newer], settled)).toEqual(settled)
+  })
+
   it.each([false, true])('restores the current recipient of a paid Agathys choice regardless of reaction use (%s)', reactionUsed => {
     const prompt = { trigger: 'temporary_hp_choice', pending_reaction_id: 'agathys', combat_id: 'battle',
       reactor_character_id: 'mage', target_id: 'mage', old_temporary_hp: 12, new_temporary_hp: 5,

@@ -1,4 +1,5 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { createElement } from 'react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { roomsGetMock, rollDice3DMock, playAudio } = vi.hoisted(() => ({
@@ -29,9 +30,43 @@ vi.mock('../../utils/diceRoller', () => ({
 import { gameApi } from '../../api/client'
 import { useCombatPageActions } from '../useCombatPageActions'
 import { useRevisionedSync } from '../useRevisionedSync'
+import { useCombatLog } from '../useCombatLog'
+import { applyCombatSessionSnapshot, mergeCombatSessionLogs } from '../../utils/combatSession'
+import CombatHudPips from '../../components/combat/CombatHudPips'
 vi.mock('../../audio/gameAudio', () => ({ gameAudio: { play: playAudio } }))
 
 describe('useCombatPageActions websocket sync', () => {
+  it('reconciles player spell prepare and result broadcasts with their persisted log IDs', () => {
+    const logs = renderHook(() => useCombatLog())
+    const { result } = renderActions({ addLog: logs.result.current.addLog })
+    const saved = [
+      { id: 'prepare-log', role: 'player', content: 'Wizard prepares Poison Spray.', log_type: 'combat' },
+      { id: 'result-log', role: 'player', content: 'Save succeeded; damage 0.', log_type: 'combat' },
+    ]
+    for (const entry of saved) {
+      const event = { type: 'combat_update', actor_id: 'host-char', actor_name: 'Wizard',
+        narration: entry.content, log_id: entry.id, log_role: entry.role, event_id: `event-${entry.id}` }
+      act(() => result.current.onWsEvent(event))
+      act(() => result.current.onWsEvent(event))
+    }
+    expect(logs.result.current.logs.map(entry => [entry.id, entry.role])).toEqual(saved.map(entry => [entry.id, entry.role]))
+    act(() => logs.result.current.setLogs(previous => mergeCombatSessionLogs(saved, previous)))
+    expect(logs.result.current.logs).toEqual(saved)
+  })
+
+  it('keeps another identical spell result while its newer saved log is absent from the snapshot', () => {
+    const older = { id: 'old-spell', role: 'player', content: 'Save succeeded; damage 0.', log_type: 'combat' }
+    const newer = { ...older, id: 'new-spell' }
+    const logs = renderHook(() => useCombatLog([older]))
+    const { result } = renderActions({ addLog: logs.result.current.addLog })
+    act(() => result.current.onWsEvent({ type: 'combat_update', actor_id: 'host-char', actor_name: 'Wizard',
+      event_id: 'new-event', narration: newer.content, log_id: newer.id, log_role: newer.role }))
+    act(() => logs.result.current.setLogs(previous => mergeCombatSessionLogs([older], previous)))
+    expect(logs.result.current.logs.map(entry => entry.id)).toEqual([older.id, newer.id])
+    act(() => logs.result.current.setLogs(previous => mergeCombatSessionLogs([older, newer], previous)))
+    expect(logs.result.current.logs).toEqual([older, newer])
+  })
+
   it('uses saved end-save logs without reformatting duplicate legacy event fields', () => {
     const { result, deps } = renderActions()
     const entry = { id: 'saved-end-save', role: 'system', content: '原服务器豁免结果', log_type: 'combat' }
@@ -1998,6 +2033,47 @@ describe('useCombatPageActions websocket sync', () => {
     expect(deps.onLoadCombat).toHaveBeenCalledWith({throwOnError:true,scheduleAi:false})
   })
 
+  it('keeps the Ready reactor budget selected by the accepted movement snapshot in the HUD', async () => {
+    const fighter = { id: 'guest-char', name: 'Fighter', hp_current: 20 }
+    const caster = { id: 'caster', name: 'Caster', hp_current: 20 }
+    const movedState = { action_used: false, movement_used: 1, movement_max: 6 }
+    const casterState = { action_used: true, movement_used: 0, movement_max: 6,
+      pending_ready_trigger: { trigger: 'ready_spell', pending_reaction_id: 'ready-caster',
+        reactor_character_id: caster.id } }
+    const fresh = { combat_id: 'battle-1', round_number: 1, current_turn_index: 1,
+      turn_order: [{ character_id: caster.id }, { character_id: fighter.id }],
+      entity_positions: { [fighter.id]: { x: 1, y: 0 }, [caster.id]: { x: 2, y: 0 } },
+      entities: { [fighter.id]: fighter, [caster.id]: caster },
+      turn_states: { [fighter.id]: movedState, [caster.id]: casterState } }
+    const session = { player: fighter, companions: [caster], controlled_character_ids: [fighter.id, caster.id] }
+    const setters = Object.fromEntries(['setCombat', 'setSession', 'setPlayerId', 'setPlayerSpellSlots',
+      'setPlayerKnownSpells', 'setPlayerCantrips', 'setPlayerClass', 'setPlayerLevel', 'setClassResources',
+      'setPlayerSubclass', 'setPlayerSubclassEffects', 'setTurnState', 'setLogs', 'setReactionPrompt']
+      .map(key => [key, vi.fn()]))
+    const onLoadCombat = vi.fn(async () => {
+      applyCombatSessionSnapshot({ ...setters, combatData: fresh, sessionData: session })
+      return { combat: fresh, session }
+    })
+    gameApi.move.mockResolvedValue({ combat: fresh, turn_state: movedState })
+    const { result } = renderActions({ moveMode: true, onLoadCombat, setTurnState: setters.setTurnState })
+    await act(async () => { await result.current.handleMoveTo(1, 0) })
+    expect(setters.setPlayerId).toHaveBeenLastCalledWith(caster.id)
+    const displayedState = setters.setTurnState.mock.lastCall[0]
+    render(createElement(CombatHudPips, { turnState: displayedState }))
+    expect(screen.getByLabelText('行动经济：动作已用，附赠可用，反应可用，移动6/6')).toBeInTheDocument()
+    expect(screen.queryByLabelText('移动剩余 5/6')).not.toBeInTheDocument()
+    expect(displayedState).toEqual(casterState)
+  })
+
+  it('keeps the movement receipt budget fallback when the loader supplies no combat snapshot', async () => {
+    const movedState = { action_used: false, movement_used: 1, movement_max: 6 }
+    gameApi.move.mockResolvedValue({ turn_state: movedState, entity_positions: { 'guest-char': { x: 1, y: 0 } } })
+    const { result, deps } = renderActions({ moveMode: true, onLoadCombat: vi.fn().mockResolvedValue({}) })
+    await act(async () => { await result.current.handleMoveTo(1, 0) })
+    expect(deps.setTurnState).toHaveBeenLastCalledWith(movedState)
+    expect(deps.setCombat).toHaveBeenCalled()
+  })
+
   it('uses returned combat snapshot and logs hazard damage after movement', async () => {
     const addLog = vi.fn()
     const combatSnapshot = {
@@ -2477,7 +2553,7 @@ describe('useCombatPageActions websocket sync', () => {
     })
     expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     expect(deps.setCombat).not.toHaveBeenCalledWith(combatSnapshot)
-    expect(deps.setTurnState).toHaveBeenCalledWith({ action_used: true, ready_action: { action_type: 'move' } })
+    expect(deps.setTurnState).not.toHaveBeenCalled() // The accepted snapshot owns the declaration budget.
     expect(addLog).toHaveBeenCalledWith(expect.objectContaining({
       role: 'player',
       content: 'Hero ready movement declared.',

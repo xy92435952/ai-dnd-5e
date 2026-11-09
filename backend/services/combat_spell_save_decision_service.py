@@ -55,6 +55,17 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
     spell = spell_service.get(saved_spell_name(pending, snapshot=resolution.get('spell')))
     if spell is None:
         raise HTTPException(409, '原法术定义暂不可用，请刷新。')
+    from services.combat_acid_splash_service import is_acid_splash
+    if is_acid_splash(spell):
+        pending.setdefault('acid_save_choices', []).append({'actor_id': str(character.id),
+            'key': f'reaction:{req.pending_reaction_id}', 'payload': reaction_command_payload(req),
+            'pending_reaction_id': req.pending_reaction_id, 'kind': req.reaction_type,
+            'effect': {'save': deepcopy(save)},
+            **({'dice_roll': {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']),
+                'rolls': deepcopy(save['indomitable']['rolls']), 'count': len(save['indomitable']['rolls']),
+                'label': '不屈：法术豁免'}} if save.get('indomitable') else {})})
+    from services.combat_spell_hit_reaction_service import SpellHitPending
+    from services.combat_banishment_return_ray_service import RayReturnPending, ray_return_event
     next_prompt = None
     try:
         confirmed = await confirm_pending_spell(db, session_id=session.id, session=session,
@@ -67,10 +78,14 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
         caster_response, event = await begin_spell_return(db, session=session, combat=combat, caster=caster,
             origin=origin, response=caster_response, event=event)
         next_prompt = caster_response.get('reaction_prompt')
-    except SpellSavePending as waiting:
+    except (SpellSavePending, SpellHitPending) as waiting:
         next_prompt = waiting.prompt
         caster_response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
             pending=pending, prompt=next_prompt)
+    except RayReturnPending as waiting:
+        caster_response = waiting.response
+        event = ray_return_event(caster, caster_response)
+        next_prompt = caster_response.get('reaction_prompt')
     remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
         actor_id=str(caster_id), payload=origin['payload'], response=caster_response)
     await remember_bardic_spell_response(db, session=session, combat=combat, origin=origin,
@@ -89,6 +104,13 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
             'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
+    if pending.get('acid_sequence'):
+        from services.combat_ray_spell_service import sync_ray_choice_receipts
+        await sync_ray_choice_receipts(db, session=session, combat=combat, caster=caster,
+            sequence=pending['acid_sequence'], response=caster_response, prompt=next_prompt)
+        # Preserve the current save decision's own die/result in its response.
+        remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+            actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
     await commit_revisioned(db, session, session_changed=bool(response.get('combat_over')), combat_changed=True)
     from api.combat._shared import _broadcast_combat
     await _broadcast_combat(session, combat, event, db=db)

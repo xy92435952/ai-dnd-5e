@@ -365,6 +365,7 @@ async def resolve_ai_spell_action(
     """Resolve the AI spell branch and mutate combat state like the legacy endpoint did."""
     from services.cantrip_scaling_service import spell_damage_level
     from services.combat_ray_spell_service import is_ray_spell
+    from services.combat_acid_splash_service import is_acid_splash, validate_first_cantrip_targets
     from services.combat_spell_reference_service import execution_identity_fields, saved_spell_name
     resumed = resume_hit or resume_save or resume_counter
     from services.combat_banishment_service import is_banished
@@ -389,6 +390,10 @@ async def resolve_ai_spell_action(
         from services.combat_core_spell_service import core_spell_kind
         core_kind = core_spell_kind(spell_name, spell_data)
         core_targets = resumed.get('target_ids', [])
+        if resume_counter and is_acid_splash(spell_data) and not core_targets:
+            # Before explicit Acid pairs, paid counter windows retained their
+            # one original target only in spell_target. Never add a new target.
+            core_targets = [str(spell_target)] if spell_target else []
     else:
         if not (decision.get("action_type") == "spell" and decision.get("action_name")):
             return None
@@ -459,6 +464,21 @@ async def resolve_ai_spell_action(
             except HTTPException:
                 return None
         planned_area = None
+        if spell_data.get('name_en') in {'Acid Splash', 'Poison Spray', 'Ray of Frost'} and combat is not None:
+            chosen = (decision.get('_acid_targets') if is_acid_splash(spell_data) else None)
+            if chosen is None:
+                chosen = [str(spell_target)] if spell_target else []
+            try:
+                core_targets = await validate_first_cantrip_targets(db, spell=spell_data,
+                    session=session, caster=caster, caster_id=_caster_id(caster),
+                    target_ids=chosen, enemies=enemies, positions=positions or {}, grid=grid_data or {})
+                if any(not _has_valid_ai_damage_target(target, is_enemy=is_enemy,
+                        enemies_alive=enemies_alive, all_characters=all_characters,
+                        ready_target_id=(ready_cast or {}).get('target_id')) for target in core_targets):
+                    return None
+                spell_target = core_targets[0]
+            except HTTPException:
+                return None
         if decision.get('_planned') and spell_data.get('aoe') and spell_type == 'damage':
             from services.combat_ai_area_targets import planned_area_targets
             planned_area = planned_area_targets(spell_data, _caster_id(caster), spell_target,
@@ -583,25 +603,27 @@ async def resolve_ai_spell_action(
             enemies=enemies, all_characters=all_characters, context=context,
             spell_service_obj=spell_service_obj, roll_dice_func=roll_dice_func, resume_hit=resume_hit)
 
-    if resume_hit and not resume_hit.get('ray_sequence'):
+    if resume_hit and not resume_hit.get('ray_sequence') and not is_acid_splash(spell_data):
         from services.combat_spell_hit_absence_service import cancelled_ai_spell_hit
         cancelled_hit = await cancelled_ai_spell_hit(db, session=session, caster=caster,
             saved=resume_hit, enemies=enemies)
         if cancelled_hit:
             return cancelled_hit
     resolved_saves = deepcopy((resume_hit or {}).get('resolved_saves'))
-    if combat is not None and not ((resume_hit or {}).get('ready_damage') or {}).get('rolled') and (not ready_cast or core_kind == 'banishment' or spell_type == 'damage') and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
+    if combat is not None and not (is_acid_splash(spell_data) and resolved_saves is not None) and not ((resume_hit or {}).get('ready_damage') or {}).get('rolled') and (not ready_cast or core_kind == 'banishment' or spell_type == 'damage') and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
         from services.combat_death_save_service import turn_token
-        if spell_type == 'damage' and spell_data.get('aoe'):
+        if is_acid_splash(spell_data):
+            target_ids = list(core_targets)
+        elif spell_type == 'damage' and spell_data.get('aoe'):
             candidates = all_characters if is_enemy else enemies_alive
             target_ids = [str(item['id']) for item in candidates if item.get('hp_current', 0) > 0
                 and (planned_area is None or str(item['id']) in planned_area)][:4]
         else:
             target_ids = [str(spell_target)] if spell_target else []
-        if resume_save or await needs_human_spell_save_phase(db, session, target_ids, include_bardic=bool(ready_cast)):
+        if is_acid_splash(spell_data) or resume_save or await needs_human_spell_save_phase(db, session, target_ids, include_bardic=bool(ready_cast)):
             saved = deepcopy(resume_save) if resume_save else {
                 'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
                 **execution_identity_fields(spell_name, spell_data),
@@ -626,6 +648,21 @@ async def resolve_ai_spell_action(
                         target_id=spell_target, attack_roll=None, context=saved, engine='enemy', after_prompt=prompt)
                 raise SpellSavePending(prompt, saved)
             resolved_saves = phase['results']
+
+    if is_acid_splash(spell_data):
+        from services.combat_ai_acid_splash_service import resolve_ai_acid_splash
+        context = resume_hit if resume_hit is not None else {
+            'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
+            **execution_identity_fields(spell_name, spell_data),
+            'spell_level': spell_level, 'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc,
+            'character_level': character_level, 'bonus_healing': bonus_healing, 'planned_area': None,
+            'target_ids': list(core_targets), 'resolved_saves': deepcopy(resolved_saves),
+            'attack_roll': None, 'attack_target_name': '', 'ready_cast': deepcopy(ready_cast),
+            'allow_hit_reactions': allow_hit_reactions,
+            'ready_receipts': deepcopy((resumed or {}).get('ready_receipts', []))}
+        return await resolve_ai_acid_splash(db, session=session, combat=combat, caster=caster,
+            caster_id=caster_id, actor_name=actor_name, context=context, enemies=enemies,
+            spell_service_obj=spell_service_obj)
 
     resolution = AiSpellResolution(
         spell_name=spell_name,

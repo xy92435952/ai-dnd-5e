@@ -1,8 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import CombatHudCombatLog from '../CombatHudCombatLog'
+import { mergeCombatSessionLogs } from '../../../utils/combatSession'
 
 describe('CombatHudCombatLog', () => {
+  it('shows the newly persisted spell as latest after an earlier local enemy dodge', () => {
+    const spell = { id: 'spell-result', role: 'player', content: '毒液喷射：豁免成功，伤害0。', log_type: 'combat' }
+    const dodge = { id: 'log-dodge', role: 'enemy', content: '敌人采取闪避动作。', log_type: 'combat' }
+    const logs = mergeCombatSessionLogs([spell], [dodge, { ...spell, _awaitingSnapshot: true }])
+    render(<CombatHudCombatLog logs={logs} />)
+    const summary = screen.getByRole('status', { name: '最近战报摘要' })
+    expect(summary).toHaveTextContent('毒液喷射：豁免成功，伤害0。')
+    expect(summary).not.toHaveTextContent('敌人采取闪避动作。')
+    expect(screen.getByRole('log', { name: '最近战斗日志', hidden: true }).textContent.indexOf(dodge.content))
+      .toBeLessThan(screen.getByRole('log', { name: '最近战斗日志', hidden: true }).textContent.indexOf(spell.content))
+  })
+
   it('renders a compact latest combat summary above the visible log entries', () => {
     const { container } = render(
       <CombatHudCombatLog

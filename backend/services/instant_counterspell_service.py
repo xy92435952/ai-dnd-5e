@@ -306,6 +306,16 @@ async def continue_cast(db, session, combat, window):
         response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
             pending=pending, prompt=prompt(window, actor))
     else:
+        from services.combat_acid_splash_service import is_acid_splash
+        if window.outcome == 'resolved' and is_acid_splash(window.cast_state['spell']):
+            # This window precedes every save and damage roll. Payment does not
+            # make an absent original target an already-formed Acid injury.
+            from services.combat_core_spell_service import resolve_target
+            enemies = (session.game_state or {}).get('enemies', [])
+            targets = [await resolve_target(db, enemies, str(identity))
+                for identity in pending.get('target_ids') or []]
+            if any(target is None or not present_in_scene(target, session) for target in targets):
+                window.outcome = 'cancelled'
         # Remove before effects: a winning spell may end combat and close windows.
         save(session, window, remove=True)
         record_resolution(db, session, window)

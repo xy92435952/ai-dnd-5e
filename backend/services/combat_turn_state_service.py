@@ -12,6 +12,7 @@ DEFAULT_TURN_STATE: dict[str, Any] = {
     "movement_used": 0,
     "movement_max": 6,
     "base_movement_max": 6,
+    "speed_allowances": 1,
     "disengaged": False,
     "being_helped": False,
     "dodging": False,
@@ -39,6 +40,13 @@ def attacks_this_turn(turn_state: dict[str, Any]) -> int:
     """Attack history survives Action Surge; attacks_made is per action."""
     return int(turn_state.get("attacks_previous_actions", 0)) + max(0,
         int(turn_state.get("attacks_made", 0)) - int(turn_state.get('attacks_forgone', 0)))
+
+
+def add_dash_movement(turn_state: dict[str, Any]) -> None:
+    turn_state['movement_max'] += turn_state.get('base_movement_max', turn_state['movement_max'])
+    # Do not retrofit an unknown pre-upgrade Dash history from a numeric ratio.
+    if type(turn_state.get('speed_allowances')) is int:
+        turn_state['speed_allowances'] += 1
 
 
 def promote_additional_action(turn_state: dict[str, Any]) -> None:

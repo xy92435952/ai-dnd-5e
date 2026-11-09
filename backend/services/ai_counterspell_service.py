@@ -27,9 +27,9 @@ def identity(combat_id, token):
     return f'ai-counterspell:{combat_id}:{token}'
 
 
-def remember_result(session, combat, actor_id, token, result, *, saved=None):
+def remember_result(session, combat, actor_id, token, result, *, saved=None, allow_new_defense=False):
     key = identity(str(combat.id), token)
-    if not (saved or {}).get('counterspell_id') and combat_receipt(session, key) is None:
+    if not allow_new_defense and not (saved or {}).get('counterspell_id') and combat_receipt(session, key) is None:
         return result
     answer = {**deepcopy(result), 'ai_counter_complete': bool(
         not session.combat_active or turn_token(combat) != token)}
@@ -154,8 +154,13 @@ async def continue_cast(db, session, combat, window):
         context = window.cast_state['context']
         if window.outcome == 'resolved' and context.get('spell_target') and not context['spell_data'].get('aoe'):
             from services.banishment_world_service import present_in_scene
-            target = actors.get(str(context['spell_target']))
-            if target is None or not present_in_scene(target, session):
+            from services.combat_acid_splash_service import is_acid_splash
+            # Legacy non-core Acid contexts stored an empty target_ids list;
+            # only their original spell_target may supply that single target.
+            targets = ((context.get('target_ids') or [context['spell_target']])
+                if is_acid_splash(context['spell_data']) else [context['spell_target']])
+            if any(actors.get(str(identity)) is None or not present_in_scene(actors[str(identity)], session)
+                    for identity in targets):
                 window.outcome = 'cancelled'
         save(session, window, remove=True)
         record_resolution(db, session, window)

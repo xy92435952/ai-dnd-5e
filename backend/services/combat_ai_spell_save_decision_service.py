@@ -46,7 +46,8 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
         choices.append({'actor_id': str(character.id), 'pending_reaction_id': req.pending_reaction_id,
             'payload': reaction_command_payload(req), 'kind': req.reaction_type,
             'effect': {**deepcopy(effect or {}), **({'save': deepcopy(save)} if save is not None else {})}})
-    seq = (saved.get('hit_resolution') or {}).get('ray_sequence')
+    seq = ((saved.get('hit_resolution') or {}).get('acid_sequence')
+        or (saved.get('hit_resolution') or {}).get('ray_sequence'))
     if seq is not None:
         from services.combat_ray_spell_service import remember_ray_choice
         remember_ray_choice(seq, {'actor_id': str(character.id), 'pending_reaction_id': req.pending_reaction_id,
@@ -69,7 +70,13 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
                     check_combat_over=CombatService().check_combat_over)
                 result = {**result, 'combat_over': over, 'outcome': outcome}
             from services.ai_counterspell_service import remember_result
-            remember_result(session, combat, caster_id, saved['turn_token'], result, saved=saved)
+            # Acid's non-spell defenses have no Counterspell parent to create
+            # the original AI receipt. Retain it once a real defense was chosen.
+            # Pure save/concentration continuations keep their existing boundary.
+            acid_defense = bool((saved.get('hit_resolution') or {}).get('acid_sequence')
+                and saved.get('hit_reaction'))
+            remember_result(session, combat, caster_id, saved['turn_token'], result, saved=saved,
+                allow_new_defense=acid_defense)
             prompt = result.get('reaction_prompt')
             response = {**result, 'pending_save': bool(result.get('pending_save')),
                 'pending_defense': bool(result.get('pending_defense')),
@@ -111,7 +118,9 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
             if seq is not None:
                 from services.combat_ray_aftermath_service import refresh_ray_aftermath_receipts
                 await refresh_ray_aftermath_receipts(db, session, combat, seq, response)
-            if result.get('return_spell') or saved.get('damage_concentration'):
+            from services.combat_acid_splash_service import is_acid_splash
+            acid = is_acid_splash(((saved.get('hit_resolution') or saved.get('save_resolution') or {}).get('spell_data') or {}))
+            if result.get('return_spell') or saved.get('damage_concentration') or acid:
                 await sync_ai_spell_choices(db, session=session, combat=combat, saved=saved, result=result)
                 from services.combat_command_service import combat_receipt
                 response = combat_receipt(session, f'reaction:{req.pending_reaction_id}').response
@@ -127,7 +136,8 @@ async def sync_ai_spell_choices(db, *, session, combat, saved, result):
     """Advance earlier decisions with their own costs and dice, keeping raw prompts for projection."""
     from models import Character
     from services.combat_ray_concentration_service import concentration_response
-    sequence = (saved.get('hit_resolution') or {}).get('ray_sequence') or {}
+    sequence = ((saved.get('hit_resolution') or {}).get('acid_sequence')
+        or (saved.get('hit_resolution') or {}).get('ray_sequence') or {})
     choices = {row['pending_reaction_id']: row for row in sequence.get('reactions', [])}
     choices.update({row['pending_reaction_id']: row for row in saved.get('return_receipts', [])})
     for row in choices.values():

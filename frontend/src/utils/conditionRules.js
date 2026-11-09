@@ -25,6 +25,7 @@ const CONDITION_LABELS = {
   hunters_marked: '猎手印记',
   divine_favor: '天界印记',
   slowed: '迟缓',
+  ray_of_frost: '霜能减速',
   confused: '\u56f0\u60d1',
   commanded: '\u547d\u4ee4',
   marked: '标记',
@@ -109,6 +110,7 @@ const CONDITION_RULES = {
   hexed: '受到诡异诅咒；施法者命中它时额外造成 1d6 坏死伤害，被选属性检定劣势。',
   hunters_marked: '被猎手印记标记；施法者武器命中它时额外造成 1d6 伤害，并利于追踪。',
   slowed: '速度和动作选项减少；敏捷豁免可能受罚。',
+  ray_of_frost: '速度降低 10 尺，直到原施法者下一回合开始；同名减速不叠加。',
   confused: '\u884c\u52a8\u53d7\u6df7\u4e71\u5f71\u54cd\uff1b\u56de\u5408\u5185\u53ef\u80fd\u65e0\u6cd5\u884c\u52a8\u3001\u4e71\u8d70\u6216\u968f\u673a\u653b\u51fb\u3002',
   commanded: '\u53d7\u547d\u4ee4\u672f\u5f71\u54cd\uff1b\u4e0b\u4e00\u56de\u5408\u884c\u52a8\u53d7\u9650\uff0c\u67e5\u770b\u65e5\u5fd7\u786e\u8ba4\u5177\u4f53\u547d\u4ee4\u3002',
   marked: '被敌对效果标记；攻击或后续效果可能优先锁定它。',
@@ -136,6 +138,9 @@ const BENEFICIAL_RULES = {
 }
 
 const CONDITION_IMPACTS = {
+  ray_of_frost: [
+    impact('speed_reduction', '速度 −10 尺', '霜能射线减速持续至原施法者下一回合开始。'),
+  ],
   blinded: [
     impact('hit_adv', '受击优势', '攻击此生物具有优势。'),
     impact('attack_disadv', '攻击劣势', '该生物攻击具有劣势。'),
@@ -595,6 +600,11 @@ function durationEntry(durations = {}, condition) {
   return null
 }
 
+function frostWorldRule(key, durations) {
+  if (key !== 'ray_of_frost' || durationEntry(durations, key)?.expires_on !== 'world_time') return null
+  return '速度降低 10 尺，剩余 6 秒游戏时间；时间推进后解除，同名减速不叠加。'
+}
+
 function positionFrom(value) {
   if (!value || typeof value !== 'object') return null
   const x = Number(value.x)
@@ -617,7 +627,7 @@ function conditionSummary(condition, durations = {}) {
   const duration = conditionDuration(condition, key, durations)
   const beneficial = Object.prototype.hasOwnProperty.call(BENEFICIAL_RULES, key)
   const label = conditionLabel(key)
-  const rule = BENEFICIAL_RULES[key] || CONDITION_RULES[key] || '状态已生效；查看日志确认具体来源和持续时间。'
+  const rule = frostWorldRule(key, durations) || BENEFICIAL_RULES[key] || CONDITION_RULES[key] || '状态已生效；查看日志确认具体来源和持续时间。'
   const durationText = duration ? ` 持续：${['mage_armor', 'stoneskin'].includes(key) ? longSpellDuration(duration) : `${duration} 轮`}。` : ''
 
   return {
@@ -632,6 +642,8 @@ function conditionSummary(condition, durations = {}) {
 
 function conditionImpacts(key, condition = null, durations = {}) {
   if (key === 'exhaustion') return exhaustionImpacts(condition, durations)
+  const frostRule = frostWorldRule(key, durations)
+  if (frostRule) return [impact('speed_reduction', '速度 −10 尺', frostRule)]
   if (CONDITION_IMPACTS[key]) return [...CONDITION_IMPACTS[key], ...repeatSaveImpacts(key, condition, durations)]
   if (key.endsWith('_resistance')) {
     return [impact('resist', '抗性', '伤害抗性已生效。', 'good')]

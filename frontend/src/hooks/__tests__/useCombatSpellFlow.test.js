@@ -25,6 +25,15 @@ beforeEach(() => {
     dice_detail: { base_roll: { notation: '2d6', rolls: [3, 4], total: 7 } } })
 })
 describe('authoritative spell flow', () => {
+  it('preserves the saved result identity and role for HTTP and recovered spell receipts', async () => {
+    spellConfirm.mockResolvedValue({ narration: '法术命中', log_id: 'saved-result', log_role: 'companion_Wizard' })
+    const p = props()
+    const { result } = renderHook(() => useCombatSpellFlow(p))
+    await act(() => result.current.handleCastSpell(spell, 1))
+    expect(p.addLog).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'saved-result', role: 'companion_Wizard', content: '法术命中',
+    }))
+  })
   it('shows the attack only after the counter chain resolves, including a refreshed command', async () => {
     spellRoll.mockResolvedValue({ pending_spell_id: 'deferred', spell_attack_required: true, attack_roll: null })
     spellConfirm.mockResolvedValueOnce({ action: 'reaction_prompt', pending_save: true })

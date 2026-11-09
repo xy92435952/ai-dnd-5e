@@ -147,7 +147,7 @@ function buildSpellTargetFit(spell = {}, { combat = null, playerId = null, selec
   const wantsSelf = isArmorOfAgathys(spell) || /self|自身/.test(targetText)
   const wantsWilling = requiresSpellConsent(spell)
   const wantsAlly = !wantsWilling && (type === 'heal' || /ally|friend|willing|队友|友方/.test(targetText))
-  const wantsEnemy = type === 'damage' || /enemy|hostile|foe|敌/.test(targetText)
+  const wantsEnemy = /enemy|hostile|foe|敌/.test(targetText)
 
   if (wantsSelf) {
     return [{
@@ -183,7 +183,7 @@ function buildSpellTargetFit(spell = {}, { combat = null, playerId = null, selec
       key: fits ? 'target-fit' : 'target-mismatch',
       label: fits ? `目标 ${selectedName}` : '目标不匹配',
       tone: fits ? 'good' : 'bad',
-      title: fits ? '当前目标可用于此法术。' : '当前选中友方；伤害或敌方法术需要敌方目标。',
+      title: fits ? '当前目标可用于此法术。' : '此法术明确要求敌方目标，当前选中友方。',
     }, ...(fits ? selectedDefenseFit : []), ...(fits ? selectedConditionFit : [])]
   }
 

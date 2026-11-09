@@ -27,7 +27,9 @@ async def record_check(db, session, combat, actor, resolution, phase, log, caste
 
 
 async def advance_ai_spell_concentration(db, *, session, combat, actor_id, saved, resolution):
+    from services.combat_acid_splash_service import is_acid_splash
     if (resolution.spell_data.get('type') != 'damage' or (resolution.dice_detail or {}).get('rays')
+            or is_acid_splash(resolution.spell_data)
             or has_unfinished_returns(combat)):
         return None
     phase = saved.setdefault('damage_concentration', {'index': 0, 'targets': [

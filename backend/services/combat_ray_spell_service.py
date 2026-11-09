@@ -284,6 +284,8 @@ async def sync_ray_choice_receipts(db, *, session, combat, caster, sequence, res
             'turn_state': public_move_state(get_turn_state(combat, receipt['actor_id']))}
         from services.combat_ray_concentration_service import concentration_response
         concentration_response(answer, receipt['effect'])
+        if receipt.get('dice_roll'):
+            answer['dice_roll'] = deepcopy(receipt['dice_roll'])
         if caster_response.get('action') == 'reaction_prompt' and not caster_response.get('return_spell'):
             answer['reaction_prompt'] = prompt if (prompt or {}).get('reactor_character_id') == receipt['actor_id'] else None
             answer['player_can_react'] = bool(answer['reaction_prompt'])

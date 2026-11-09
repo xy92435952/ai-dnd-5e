@@ -9,6 +9,15 @@ import {
 } from '../conditionRules'
 
 describe('buildConditionSummaries', () => {
+  it('explains Frost source-start expiry without presenting a target-round countdown', () => {
+    const durations = { ray_of_frost: { expires_on: 'caster_turn_start', speed_reduction_ft: 10, clock: 'caster_turn' } }
+    const [summary] = buildConditionSummaries(['ray_of_frost'], durations)
+    expect(summary.label).toBe('霜能减速')
+    expect(summary.summary).toContain('原施法者下一回合开始')
+    expect(summary.title).not.toContain('1 轮')
+    expect(formatConditionWithDuration('ray_of_frost', durations)).toBe('霜能减速')
+    expect(buildConditionImpactTags(['ray_of_frost'], durations).map(tag => tag.label)).toContain('速度 −10 尺')
+  })
   it('formats duration metadata without showing internal spell provenance', () => {
     const durations = { blessed: { duration_rounds: 7, source_id: 'private-caster', spell_name: 'Bless', spell_level: 4 } }
     expect(formatConditionWithDuration('blessed', durations)).toBe(formatConditionWithDuration('blessed', { blessed: 7 }))
@@ -64,6 +73,20 @@ describe('buildConditionSummaries', () => {
         duration: 2,
       },
     ])
+  })
+
+  it('describes a Frost world handoff without promising a new caster turn', () => {
+    const durations = {
+      ray_of_frost: { clock: 'caster_turn', expires_on: 'world_time', remaining_seconds: 6 },
+    }
+    const summary = buildConditionSummaries(['ray_of_frost'], durations)[0]
+    expect(summary.summary).toContain('6 秒')
+    expect(summary.summary).toContain('游戏时间')
+    expect(summary.summary).not.toContain('施法者下一回合')
+    expect(summary.title).not.toContain('1 轮')
+    const [tag] = buildConditionImpactTags(['ray_of_frost'], durations)
+    expect(tag.title).toContain('6 秒游戏时间')
+    expect(tag.title).not.toContain('施法者下一回合')
   })
 
   it('marks resistance-style conditions as buffs', () => {

@@ -296,6 +296,20 @@ export function getSpellCastDisabledReason({
     playerId,
   })
   if (targetIssue) return targetIssue
+  const firstCantripRange = spellNameMatches(spell, 'Poison Spray') || spellNameMatches(spell, '毒液喷射') ? 2
+    : spellNameMatches(spell, 'Ray of Frost') || spellNameMatches(spell, '霜能射线') ? 12 : null
+  if (firstCantripRange !== null && selectedTargetId) {
+    const positions = combat?.entity_positions || {}
+    const origin = positions[playerId]
+    const target = positions[selectedTargetId]
+    const planarPoint = point => point && !Array.isArray(point)
+      && Number.isInteger(point.x) && Number.isInteger(point.y)
+      && (point.z === undefined || point.z === 0)
+    if (!planarPoint(origin) || !planarPoint(target)) return '缺少可用的二维战场位置，请刷新战场'
+    if (Math.max(Math.abs(target.x - origin.x), Math.abs(target.y - origin.y)) > firstCantripRange) {
+      return `${spell.name || spell.name_en}的目标必须在 ${firstCantripRange * 5} 尺内（${firstCantripRange} 格）`
+    }
+  }
   const consentReason = spellConsentReason(spell, combat, playerId, selectedTargetId)
   if (consentReason) return consentReason
 

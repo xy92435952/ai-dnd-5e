@@ -37,7 +37,7 @@ def apply_enemy_hit_points(enemy, damage):
 
 
 async def apply_enemy_injury(db, *, enemy, damage, session=None, session_id=None, enemies=None,
-        combat=None, injury=None):
+        combat=None, injury=None, defer_concentration=False):
     """Settle an injury once inside the caller's transaction; never commit here.
 
     Sync environmental/retaliation calculators can pass their HP receipt in
@@ -57,7 +57,7 @@ async def apply_enemy_injury(db, *, enemy, damage, session=None, session_id=None
     spell = enemy.get('concentration')
     check, log = None, None
     updates, ready_clear = [], None
-    if spell:
+    if spell and not defer_concentration:
         reasons = get_incapacitating_reasons(enemy)
         if enemy.get('hp_current', 0) <= 0 or reasons:
             check = {'type': 'concentration', 'broke': True, 'automatic': True,

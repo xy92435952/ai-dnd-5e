@@ -17,7 +17,7 @@ describe('Ready spell declaration', () => {
     [{ disabled: true }, '当前操作'],
     [{ combat: { ...base.combat, turn_states: { hero: { action_used: true } } } }, '动作已使用'],
     [{ combat: { ...base.combat, turn_states: { hero: { bonus_spell_cast: true } } } }, '动作戏法'],
-  ])('explains why the current declaration is unavailable', (change, explanation) => {
+  ])('explains why declaration case %# is unavailable', (change, explanation) => {
     render(<ReadySpellControl {...base} {...change} onReady={vi.fn()} />)
     expect(screen.getByRole('button', { name: '准备【灼热射线】' })).toBeDisabled()
     expect(screen.getByRole('button')).toHaveAttribute('title', expect.stringContaining(explanation))
