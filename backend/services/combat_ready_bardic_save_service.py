@@ -1,4 +1,4 @@
-"""A readied spell's defender chooses Bardic Inspiration after its saved d20."""
+"""A Ready or explicit single-hit rider defender chooses its saved Bardic die."""
 from copy import deepcopy
 from uuid import uuid4
 
@@ -22,7 +22,8 @@ def offer_ready_bardic_save(session, combat, character, spell_name, origin, phas
         return None
     phase['pending_target'] = identity
     continuation = {'kind': 'spell_save', 'choice': 'bardic', 'turn_token': turn_token(combat),
-        'movement_owner_id': str(origin['ready_action'].get('_movement_owner_id') or identity),
+        **({'movement_owner_id': str(origin['ready_action'].get('_movement_owner_id') or identity)}
+            if origin.get('source') == 'ready_spell' else {}),
         'origin': deepcopy(origin), 'target_id': identity, 'phase': deepcopy(phase)}
     # The player sees the roll, but not the DC or success before deciding.
     prompt = {'pending_reaction_id': f'ready-bardic:{uuid4()}', 'combat_id': str(combat.id),
@@ -38,7 +39,7 @@ def offer_ready_bardic_save(session, combat, character, spell_name, origin, phas
     return prompt
 
 
-async def resolve_ready_bardic_save(db, *, session, combat, character, req):
+async def resolve_ready_bardic_save(db, *, session, combat, character, req, user_id=None):
     state = get_turn_state(combat, character.id)
     prompt = state.get(KEY) or {}
     continuation = prompt.get('continuation') or {}
@@ -46,6 +47,9 @@ async def resolve_ready_bardic_save(db, *, session, combat, character, req):
             or continuation.get('turn_token') != turn_token(combat) or continuation.get('choice') != 'bardic'
             or req.reaction_type not in {'bardic_spell_save', 'decline'}):
         raise HTTPException(409, '准备法术的激励选择已经改变，请刷新。')
+    if (continuation.get('origin') or {}).get('single_rider'):
+        from services.combat_single_spell_service import require_single_rider
+        require_single_rider(combat, character, req, continuation)
     saved = deepcopy(continuation['phase']['results'][str(character.id)])
     if req.reaction_type == 'bardic_spell_save':
         if get_bardic_inspiration_die(character) != prompt['die']:
@@ -59,6 +63,10 @@ async def resolve_ready_bardic_save(db, *, session, combat, character, req):
         saved = apply_bardic_inspiration_to_saving_throw(saved, bardic_inspiration=bonus, dc=saved['dc'])
     state.pop(KEY, None)
     save_turn_state(combat, character.id, state)
+    if (continuation.get('origin') or {}).get('single_rider'):
+        from services.combat_single_spell_service import resume_single_rider
+        return await resume_single_rider(db, session=session, combat=combat, character=character,
+            req=req, continuation=continuation, save=saved, bardic_choice=True, user_id=user_id)
     from services.combat_ready_spell_save_service import resume_ready_spell_save
     return await resume_ready_spell_save(db, session=session, combat=combat, character=character,
         req=req, continuation=continuation, save=saved, bardic_choice=True)

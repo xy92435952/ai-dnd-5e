@@ -379,8 +379,10 @@ async def roll_spell_save(
     combat=None,
     session=None,
     allow_auto_indomitable=True,
+    allow_legendary_resistance=True,
     resolved_saves=None,
     save_cover_bonus=0,
+    poison_save=False,
 ):
     """Roll a per-target spell save result, or return None for spells without saves."""
     if not save_ability:
@@ -403,9 +405,15 @@ async def roll_spell_save(
         caster = await db.get(Character, caster_id)
     strike = consume_eldritch_strike(caster, combat, target_id) if target_enemy or target_character else False
     roll_options = {'d20_roller': d20_roller} if d20_roller else {}
+    from services.poison_save_advantage_service import poison_save_advantage_sources
+    poison_sources = poison_save_advantage_sources(target_enemy or target_character) if poison_save else []
+    if poison_sources:
+        roll_options['advantage'] = True
     if strike:
         roll_options['disadvantage'] = True
     def describe(detail):
+        if poison_sources:
+            detail['poison_save_advantage_sources'] = list(poison_sources)
         if save_ability == 'dex' and save_cover_bonus:
             detail['cover_bonus'] = save_cover_bonus
             detail['total'] += save_cover_bonus
@@ -423,7 +431,7 @@ async def roll_spell_save(
             target_enemy,
             save_detail,
             reason="spell_save",
-        )
+        ) if allow_legendary_resistance else save_detail
     if target_character:
         save_detail = roll_saving_throw(
             {

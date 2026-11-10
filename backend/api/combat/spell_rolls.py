@@ -75,7 +75,9 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     receipt_key = f"spell-roll:{req.request_id}"
-    payload = req.model_dump(exclude={"d20_value", "second_d20_value"} | ({'ray_targeting'} if req.ray_targeting is None else set()))
+    payload = req.model_dump(exclude={"d20_value", "second_d20_value"}
+        | ({'ray_targeting'} if req.ray_targeting is None else set())
+        | ({'spell_damage_type'} if req.spell_damage_type is None else set()))
     replay = await replay_for_current_operator(db, session, user_id, receipt_key, payload)
     if replay is not None:
         return replay
@@ -135,6 +137,7 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
             aoe_center=req.aoe_center,
             destination=req.destination, metamagic=req.metamagic,
             ray_targeting=req.ray_targeting,
+            **({'spell_damage_type': req.spell_damage_type} if req.spell_damage_type is not None else {}),
             enemies=list((session.game_state or {}).get("enemies", [])),
             d20_value=None,
             second_d20_value=None,
@@ -237,7 +240,8 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
         db=db,
     )
 
-    return response
+    from api.combat._shared import _project_combat_event_for_user
+    return await _project_combat_event_for_user(db, session, user_id, response)
 
 
 @router.post("/combat/{session_id}/spell-confirm", response_model=CombatActionResult)
@@ -406,7 +410,8 @@ async def spell_confirm(
             actor_id=caster_entity_id, payload=payload, response=response)
         await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         await _broadcast_combat(session, combat_obj, event, db=db)
-        return response
+        from api.combat._shared import _project_combat_event_for_user
+        return await _project_combat_event_for_user(db, session, user_id, response)
     except CombatSpellResolutionError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
     except BardicInspirationError as exc:

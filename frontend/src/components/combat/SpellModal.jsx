@@ -1,6 +1,7 @@
 import SpellRayPicker from './SpellRayPicker'
 import SpellMissilePicker from './SpellMissilePicker'
 import { spellMissileCount, spellMissileTargets, spellMissileDisabledReason } from '../../utils/spellMissiles'
+import { chromaticOrbElements, isChromaticOrb, chromaticOrbChoiceError } from '../../utils/chromaticOrb'
 import { knownMetamagic } from '../../utils/metamagic'
 import BanishmentTargetPicker from './BanishmentTargetPicker'
 import AcidSplashTargetPicker from './AcidSplashTargetPicker'
@@ -74,6 +75,10 @@ export default function SpellModal({
   const [rayMode, setRayMode] = useState('sequential')
   const [banishChoice, setBanishChoice] = useState(null)
   const [acidChoice, setAcidChoice] = useState(null)
+  const [orbChoice, setOrbChoice] = useState(null)
+  const orb = isChromaticOrb(selectedSpell)
+  const orbDamageType = orbChoice && orbChoice.spell === selectedSpell?.name ? orbChoice.value : ''
+  const orbError = chromaticOrbChoiceError(selectedSpell, orb ? orbDamageType : null)
   const acidSplash = isAcidSplash(selectedSpell)
   const acidKey = `${selectedSpell?.name}:${level}`
   const acidIds = useMemo(() => acidChoice?.key === acidKey ? acidChoice.ids : selectedTarget ? [selectedTarget] : [],
@@ -142,9 +147,9 @@ export default function SpellModal({
   }))
   const missileError = missileCount ? spellMissileDisabledReason({ spell: effectiveSpell, level,
     available: selectedAvailable, playerId, combat }, missileTargets) : ''
-  const effectiveCastDisabledReason = missileCount
+  const effectiveCastDisabledReason = orbError || (missileCount
     ? (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || missileError
-    : castDisabledReason
+    : castDisabledReason)
   const canCast = !effectiveCastDisabledReason
   const selectedTargetEntity = primaryTarget ? combat?.entities?.[primaryTarget] : null
   const selectedTargetBardic = getBardicInspiration(selectedTargetEntity)
@@ -161,8 +166,8 @@ export default function SpellModal({
     aoeHover: effectiveAoe,
     destination: teleport ? selectedPoint : null,
     aoeLockedCenter: selectedPoint || aoeLockedCenter,
-    disabledReason: castDisabledReason,
-  }), [effectiveAoe, aoeLockedCenter, cantrips, castDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds, acidSplash, acidIds])
+    disabledReason: effectiveCastDisabledReason,
+  }), [effectiveAoe, aoeLockedCenter, cantrips, effectiveCastDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds, acidSplash, acidIds])
   const castPlanId = 'spell-modal-cast-plan'
   const consent = findSpellConsent(combat, playerId, primaryTarget)
   const showConsent = requiresSpellConsent(selectedSpell) && primaryTarget && primaryTarget !== playerId
@@ -216,6 +221,16 @@ export default function SpellModal({
           onSpellHover={onSpellHover}
         />
 
+        {orb && <div className="spell-metamagic">
+          <label>繁彩球伤害类型
+            <select aria-label="繁彩球伤害类型" value={orbDamageType}
+              onChange={event => setOrbChoice({ spell: selectedSpell.name, value: event.target.value })}>
+              <option value="">请选择一种元素</option>
+              {chromaticOrbElements.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <small>本次施法只使用所选元素；准备时固定所选元素，释放和恢复时保持。</small>
+        </div>}
         {isSorcerer && selectedSpell && selectedSpell.support?.combat_mode !== 'long_casting' && <label className="spell-metamagic">
           超魔 · 术法点 {sorceryPoints}
           <select aria-label="超魔选择" value={metamagic} onChange={event => setMetaChoice({spell:selectedSpell.name,value:event.target.value})}>
@@ -279,13 +294,14 @@ export default function SpellModal({
           disabledReason={effectiveCastDisabledReason}
           selectedSpell={selectedSpell}
           level={level}
-          onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash
-            ? onCast(spell, castLevel, { ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
+          onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash || orb
+            ? onCast(spell, castLevel, { ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}
         />}
         <ReadySpellControl spell={selectedSpell} level={level} targetId={primaryTarget} playerId={playerId}
           rayTargeting={rayMode}
+          spellDamageType={orb ? orbDamageType : undefined}
           combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled || selectionUnavailable} onReady={onReady} />
       </section>
     </div>

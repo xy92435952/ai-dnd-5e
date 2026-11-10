@@ -63,6 +63,11 @@ def entity_condition_immunities(entity: Any) -> set[str]:
     if isinstance(entity, dict):
         values = list(entity.get("condition_immunities") or [])
         for value in entity.get("immunities") or []:
+            # This legacy mixed field also holds damage immunities. Poison
+            # damage immunity does not grant immunity to the poisoned state;
+            # explicit condition_immunities and legacy 'poisoned' remain valid.
+            if str(value).strip().casefold() in {'poison', '毒素', '毒'}:
+                continue
             normalized = normalize_condition(value)
             if normalized:
                 values.append(normalized)

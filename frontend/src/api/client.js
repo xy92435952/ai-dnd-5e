@@ -275,6 +275,7 @@ export const gameApi = {
       ...(intent.aoe_center != null ? { aoe_center: intent.aoe_center } : {}),
       ...(intent.destination != null ? { destination: intent.destination } : {}),
       ...(intent.metamagic ? { metamagic: intent.metamagic } : {}),
+      ...(intent.spell_damage_type ? { spell_damage_type: intent.spell_damage_type } : {}),
       use_bardic_inspiration: Boolean(intent.use_bardic_inspiration),
       bardic_target_id: intent.bardic_target_id || null,
     }),
@@ -287,6 +288,7 @@ export const gameApi = {
       ...(intent.aoe_center != null ? { aoe_center: intent.aoe_center } : {}),
       ...(intent.destination != null ? { destination: intent.destination } : {}),
       ...(intent.metamagic ? { metamagic: intent.metamagic } : {}),
+      ...(intent.spell_damage_type ? { spell_damage_type: intent.spell_damage_type } : {}),
     }),
   spellConfirm: (sessionId, pendingSpellId, options = {}) =>
     api.post(`/game/combat/${sessionId}/spell-confirm`, {
@@ -352,6 +354,7 @@ export const gameApi = {
       ...(options.moveToX != null ? { move_to_x: options.moveToX, move_to_y: options.moveToY } : {}),
       ...(options.spellName ? { spell_name: options.spellName, spell_level: options.spellLevel || 0 } : {}),
       ...(options.rayTargeting ? { ray_targeting: options.rayTargeting } : {}),
+      ...(options.spellDamageType ? { spell_damage_type: options.spellDamageType } : {}),
       ...(options.isRanged != null ? { is_ranged: options.isRanged } : {}),
       ...(options.attackManeuver ? { attack_maneuver: options.attackManeuver } : {}),
       ...(options.requestId ? { request_id: options.requestId } : {}),

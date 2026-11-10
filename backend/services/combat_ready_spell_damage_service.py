@@ -13,6 +13,10 @@ def supports_ready_damage(combat, ready, spell):
     from services.combat_banishment_return_ready_spell_service import ready_parent_durable
     if ((ready or {}).get('magic_missile_policy') or {}).get('version') == 2:
         return False  # The saved v2 engine owns each individual dart consequence.
+    if (ready or {}).get('single_spell_policy') == 1:
+        from services.combat_single_spell_service import is_single_spell
+        if is_single_spell(spell):
+            return False  # Its saved hit already owns concentration and aftermath.
     return bool(combat and spell.get('type') == 'damage' and not spell.get('aoe') and not spell.get('ray_count')
         and ready_parent_durable(combat, ready))
 

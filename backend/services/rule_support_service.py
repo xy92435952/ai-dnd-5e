@@ -122,6 +122,19 @@ def spell_support(name, spell):
         limits.append('两个期限分别结束；驱散魔法可解除这份持续来源。' if canonical == 'Chill Touch' else
             '金属护甲以实际装备和明确材质判断，盾牌本身不授予优势；禁反应是瞬时法术后果，驱散魔法不移除。')
         return support_entry('complete', hit_cantrips[canonical], combat_mode='action', limitations=limits)
+    if canonical == 'Chromatic Orb':
+        return support_entry('complete', '用一个动作选择90尺内可见生物，再选择强酸、冷冻、火焰、闪电、毒素或雷鸣。远程法术攻击命中造成3d8所选伤害，每升一环增加1d8；重击加倍伤害骰。',
+            combat_mode='action', limitations=[
+                '需要言语、姿势及一颗至少50金币的钻石；钻石不消耗，不能拼凑多颗价值，也不能用金币或法器替代。',
+                '准备施法时固定所选元素并支付法术位；之后的释放、反应选择和恢复沿原施法继续，不重新选择元素或重复付费。',
+                '适用当前二维5尺战场的可见生物；支持普通施法、AI及已声明准备动作的释放，不新增敌方自主准备策略。'])
+    if canonical == 'Ray of Sickness':
+        return support_entry('complete', '用一个动作向60尺内生物作远程法术攻击。命中造成2d8毒素伤害，每升一环增加1d8；再独立进行体质豁免，失败则中毒至原施法者下一回合结束。',
+            combat_mode='action', limitations=[
+                '需要言语和姿势；重击加倍伤害骰。体质豁免成功不减免已经命中的伤害；毒伤免疫与中毒状态免疫分别判断，零伤命中仍有对应豁免。',
+                '同名中毒不叠加，按保存的较高豁免DC生效，等DC取最近来源；其余来源继续计时。中毒属于瞬时法术后果，不能用驱散魔法解除。',
+                '用户裁定：战后剩余中毒沿六秒游戏时钟，未推进时保留、推进一个时段到期，重入战斗不重置。',
+                '适用当前二维5尺战场和已知生物位置；不要求目标可见，攻击仍处理双向视线和掩护。支持普通施法、AI及已声明准备动作的释放。'])
     if canonical in REACTIONS:
         return support_entry('simplified', '通过对应反应提示使用；不能作为普通行动直接施放。',
                              combat_mode='reaction', limitations=['仅覆盖已实现的触发条件与目标。'])

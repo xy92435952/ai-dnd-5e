@@ -28,6 +28,19 @@ beforeEach(() => {
 })
 afterEach(() => sessionStorage.clear())
 
+it('restores the original Orb Ready element after a network loss and control change', async () => {
+  gameApi.readyAction.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ narration: '已准备法术' })
+  const first = mount()
+  await act(async () => first.result.current.handleCheckAction({ kind: 'ready_spell', targetId: 'foe',
+    spellName: '繁彩球', spellLevel: 2, spellDamageType: 'lightning' }))
+  const original = gameApi.readyAction.mock.calls[0]
+  expect(original[3].spellDamageType).toBe('lightning')
+  first.unmount()
+  const restored = mount({ canActThisTurn: false, actorId: 'other' })
+  await act(async () => restored.result.current.handleRecoverCheck())
+  expect(gameApi.readyAction.mock.calls[1]).toEqual(original)
+})
+
 it('restores the exact Ready spell declaration after a network loss and changed actor', async () => {
   gameApi.readyAction.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ narration: '已准备法术' })
   const first = mount()

@@ -32,7 +32,7 @@ async def owns_request(db, session, combat, state, req):
     incoming = state.get('pending_attack_reaction') or {}
     if (incoming.get('pending_reaction_id') == req.pending_reaction_id
             and req.reaction_type == 'hellish_rebuke'
-            and (incoming.get(ORIGIN) or {}).get('family') in {'ready', 'ready_damage'}
+            and (incoming.get(ORIGIN) or {}).get('family') in {'ready', 'ready_damage', 'single_ready', 'single_ready_ai'}
             and supports(incoming, combat)):
         from services.combat_rebuke_absence_service import rebuke_trigger_absent
         caster = await db.get(Character, req.character_id)

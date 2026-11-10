@@ -399,13 +399,19 @@ def resolve_ai_save_damage(
     else:
         from services.eldritch_knight_service import consume_eldritch_strike
         strike = consume_eldritch_strike(caster, combat, target.get('id'))
+        from services.poison_save_advantage_service import poison_save_advantage_sources
+        poison_sources = (poison_save_advantage_sources(target_for_evasion if target_for_evasion is not None else target)
+            if spell_data.get('name_en') == 'Poison Spray' else [])
         save_detail = roll_saving_throw(
             {**target, **armor_roll_context(target_for_evasion if target_for_evasion is not None else target)},
             save_ability,
             spell_save_dc,
             d20_roller=roll_dice_func,
             **({'disadvantage': True} if strike else {}),
+            **({'advantage': True} if poison_sources else {}),
         )
+        if poison_sources:
+            save_detail['poison_save_advantage_sources'] = poison_sources
         if strike:
             save_detail['eldritch_strike'] = True
             save_detail['condition_disadvantage_reasons'] = [*save_detail.get('condition_disadvantage_reasons', []), 'eldritch_strike']

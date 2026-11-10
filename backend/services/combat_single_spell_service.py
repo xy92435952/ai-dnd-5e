@@ -1,0 +1,345 @@
+"""Saved one-hit spell injury, independent rider, concentration and aftermath.
+
+Only new explicitly marked P3 casts use this adapter. A single_attack owns one
+target and receipt history; it is neither a ray allocation nor an Acid sequence.
+"""
+from copy import deepcopy
+from uuid import uuid4
+from fastapi import HTTPException
+
+
+def is_single_spell(spell):
+    return spell.get('rules_version', '5e_2014') == '5e_2014' and spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness'}
+
+
+def single_target(pending):
+    return str((pending.get('single_attack') or {}).get('target_id') or pending.get('spell_target') or (pending.get('target_ids') or [''])[0])
+
+
+def new_single_attack(target_id):
+    return {'version': 1, 'hit_id': str(uuid4()), 'target_id': str(target_id), 'reactions': []}
+
+
+def resolve_single_damage(pending, spell):
+    """Use the paid declaration's facts even before its first damage roll."""
+    if spell.get('name_en') == 'Chromatic Orb':
+        from services.combat_chromatic_orb_service import resolve_chromatic_orb_damage
+        return resolve_chromatic_orb_damage(pending.get('chromatic_orb_plan'))
+    if (spell.get('name_en') != 'Ray of Sickness' or spell.get('level') != 1
+            or not spell.get('damage_dice') or not spell.get('upcast_dice')):
+        raise HTTPException(409, '原单次法术伤害事实不完整，请核实存档。')
+    from services.dnd_rules import roll_dice
+    base = roll_dice(spell['damage_dice'])
+    extra = [roll_dice(spell['upcast_dice']) for _ in range(max(0, pending['spell_level'] - spell['level']))]
+    amount = base['total'] + sum(row['total'] for row in extra)
+    return amount, {'base_roll': base, 'extra_rolls': extra, 'total': amount,
+        'damage_components': [{'damage': amount, 'damage_type': spell['damage_type'], 'magical': True}]}
+
+
+async def refresh_single_results(db, *, session, pending, enemies):
+    checkpoint = pending.get('single_damage') or {}
+    application = checkpoint.get('application') or {}
+    state = application.get('target_state')
+    if not state:
+        return
+    from services.combat_core_spell_service import resolve_target
+    target = await resolve_target(db, enemies, single_target(pending))
+    if target is not None:
+        from services.combat_temporary_hp_service import build_character_target_state
+        if not isinstance(target, dict):
+            state.update(build_character_target_state(target), condition_durations=deepcopy(target.condition_durations or {}))
+        else:
+            state.update(new_hp=target.get('hp_current'), conditions=deepcopy(target.get('conditions') or []),
+                condition_durations=deepcopy(target.get('condition_durations') or {}))
+        application['target_new_hp'] = state.get('new_hp')
+
+
+async def apply_single_rider(db, *, session, combat, caster, pending, spell, cast_state, checkpoint, application,
+        family=None, stage_hook=None):
+    if spell.get('name_en') != 'Ray of Sickness' or checkpoint.get('rider_applied'):
+        return
+    from services.combat_ray_sickness_service import apply_ray_sickness_poison, advance_ray_sickness_save
+    from services.combat_core_spell_service import field
+    origin = {**deepcopy(cast_state['origin']), 'single_rider': True,
+        'single_family': family or ('single_ready' if cast_state['origin'].get('ready_action') else 'single'),
+        'caster_id': str(field(caster, 'id')), 'hit_id': pending['single_attack']['hit_id']}
+    dc = (cast_state.get('spell_context') or {}).get('spell_save_dc', pending.get('spell_save_dc'))
+    phase, prompt = await advance_ray_sickness_save(db, session=session, combat=combat,
+        caster_id=str(field(caster, 'id')), target_id=single_target(pending),
+        enemies=list((session.game_state or {}).get('enemies') or []), spell_name=pending['spell_name'],
+        spell=spell, spell_save_dc=dc, origin=origin, phase=checkpoint.get('rider_save_phase'))
+    checkpoint['rider_save_phase'] = phase
+    checkpoint['rider_save_origin'] = origin
+    if prompt:
+        prompt.update(damage_applied=True, applied_damage=application.target_state['damage'])
+        if stage_hook:
+            await stage_hook(prompt)
+        else:
+            from services.combat_spell_hit_reaction_service import stage_spell_hit
+            await stage_spell_hit(db, session=session, combat=combat, caster=caster,
+                pending=pending, spell=spell, cast_state=cast_state, after_prompt=prompt)
+        raise HTTPException(409, '未能保存原法术的豁免选择。')
+    save = phase['results'][single_target(pending)]
+    state = await apply_ray_sickness_poison(db, session=session, combat=combat,
+        target_id=single_target(pending), enemies=list((session.game_state or {}).get('enemies') or []),
+        caster_id=str(field(caster, 'id')), spell_name=pending['spell_name'], spell=spell,
+        spell_level=pending['spell_level'], save_result=save, hit_instance_id=pending['single_attack']['hit_id'])
+    checkpoint['rider_applied'] = True
+    application.dice_detail['condition_save'] = deepcopy(save)
+    if state:
+        application.target_state.update(state)
+    checkpoint['application']['dice_detail'] = deepcopy(application.dice_detail)
+    checkpoint['application']['target_state'] = deepcopy(application.target_state)
+
+
+async def apply_character_single(db, *, pending, cast_state, caster, **kwargs):
+    from services.combat_spell_hit_reaction_service import stage_spell_hit
+    from services.combat_spell_application_service import apply_confirmed_spell_effects
+    session, combat, spell = kwargs['session'], kwargs['combat'], kwargs['spell']
+    pending['single_cast_state'] = deepcopy(cast_state)
+    checkpoint = pending.setdefault('single_damage', {})
+    async def defense(saved):
+        await stage_spell_hit(db, session=session, combat=combat, caster=caster,
+            pending=pending, spell=spell, cast_state=cast_state, damage_checkpoint=saved)
+    async def aftermath(saved, application):
+        await after_single_damage(db, session=session, combat=combat, caster=caster,
+            pending=pending, spell=spell, cast_state=cast_state, checkpoint=saved, application=application)
+    kwargs.update(damage_checkpoint=checkpoint, before_damage=defense, after_damage=aftermath,
+        defer_concentration=True, defer_enemy_concentration=True)
+    kwargs['resolve_damage'] = lambda *_args: resolve_single_damage(pending, spell)
+    result = await apply_confirmed_spell_effects(db, **kwargs)
+    if checkpoint.get('application'):
+        for key, value in checkpoint['application'].items():
+            setattr(result, key, deepcopy(value))
+    return result
+
+
+async def after_single_damage(db, *, session, combat, caster, pending, spell, cast_state, checkpoint, application,
+        family=None, stage_hook=None, returns_hook=None):
+    from models import Character
+    from services.combat_concentration_service import do_concentration_check
+    from services.combat_ray_concentration_service import finish_ray_concentration
+    from services.combat_turn_state_service import get_turn_state, save_turn_state
+    from services.combat_spell_hit_reaction_service import stage_spell_hit
+    sequence = pending['single_attack']
+    target_id = single_target(pending)
+    await apply_single_rider(db, session=session, combat=combat, caster=caster, pending=pending, spell=spell,
+        cast_state=cast_state, checkpoint=checkpoint, application=application, family=family, stage_hook=stage_hook)
+    target = await db.get(Character, target_id)
+    from services.combat_core_spell_service import field
+    caster_id, caster_name = str(field(caster, 'id')), field(caster, 'name')
+    ready = cast_state['origin'].get('ready_action')
+    origin = {'family': family or ('single_ready' if ready else 'single'), 'source': 'single_spell_damage', 'caster_id': caster_id,
+        'target_id': target_id, 'hit_id': sequence['hit_id'], 'target_index': 0, 'target_total': 1}
+    if ready:
+        origin['movement_owner_id'] = str(ready.get('_movement_owner_id') or ready['target_id'])
+    if target is None:
+        enemies = list((session.game_state or {}).get('enemies') or [])
+        enemy = next((row for row in enemies if str(row.get('id')) == target_id), None)
+        if enemy is None:
+            raise HTTPException(409, '单次法术攻击原伤害目标已丢失，请刷新。')
+        if not checkpoint.get('concentration_started'):
+            from services.combat_enemy_damage_service import apply_enemy_injury
+            checkpoint['concentration_started'] = True
+            settled = await apply_enemy_injury(db, session=session, combat=combat,
+                enemy=enemy, enemies=enemies, damage=application.target_state['damage'],
+                injury=application.target_state['damage_result'])
+            checkpoint['application']['target_state'].update(deepcopy(settled['target_state']))
+            if settled['concentration_check']:
+                checkpoint['application']['dice_detail']['concentration_check'] = deepcopy(settled['concentration_check'])
+        await refresh_single_results(db, session=session, pending=pending, enemies=enemies)
+        if returns_hook:
+            await returns_hook()
+        else:
+            from services.combat_banishment_return_ray_service import stage_ray_returns
+            await stage_ray_returns(db, session=session, combat=combat, caster=caster,
+                pending=pending, spell=spell, origin=cast_state['origin'])
+        return
+    if not checkpoint.get('concentration_started'):
+        checkpoint['concentration_started'] = True
+        log = await do_concentration_check(target, application.target_state['damage'], str(session.id),
+            session=session, combat=combat, continuation=origin, context='单次法术攻击伤害后的专注豁免')
+        await finish_ray_concentration(db, session, combat, target, checkpoint, log, caster_id)
+    prompt = get_turn_state(combat, target_id).get('pending_indomitable') or {}
+    saved = prompt.get('continuation') or {}
+    if all(saved.get(key) == value for key, value in origin.items()):
+        prompt.update(damage_applied=True, applied_damage=application.target_state['damage'])
+        state = get_turn_state(combat, target_id)
+        state['pending_indomitable'] = prompt
+        save_turn_state(combat, target_id, state)
+    else:
+        prompt = None
+    await refresh_single_results(db, session=session, pending=pending,
+        enemies=list((session.game_state or {}).get('enemies') or []))
+    if not prompt:
+        from services.combat_banishment_return_ray_service import stage_ray_returns
+        if returns_hook:
+            await returns_hook()
+        else:
+            await stage_ray_returns(db, session=session, combat=combat, caster=caster,
+                pending=pending, spell=spell, origin=cast_state['origin'])
+        from services.combat_ray_aftermath_service import advance_ray_aftermath
+        prompt = await advance_ray_aftermath(db, session=session, combat=combat,
+            checkpoint=checkpoint, application=application, origin=origin,
+            caster_name=caster_name, spell_name=pending['spell_name'], spell=spell,
+            attack_roll=pending.get('attack_roll'))
+        if not prompt:
+            if returns_hook:
+                await returns_hook()
+            else:
+                await stage_ray_returns(db, session=session, combat=combat, caster=caster,
+                    pending=pending, spell=spell, origin=cast_state['origin'])
+    if prompt:
+        await refresh_single_results(db, session=session, pending=pending,
+            enemies=list((session.game_state or {}).get('enemies') or []))
+        if stage_hook:
+            return await stage_hook(prompt)
+        await stage_spell_hit(db, session=session, combat=combat, caster=caster,
+            pending=pending, spell=spell, cast_state=cast_state, after_prompt=prompt)
+
+
+def require_single_concentration(combat, character, req, continuation):
+    from services.combat_turn_state_service import get_turn_state
+    from services.combat_death_save_service import turn_token
+    state = get_turn_state(combat, continuation['caster_id'])
+    family = continuation.get('family')
+    ready, ai = family in {'single_ready', 'single_ready_ai'}, family == 'single_ai'
+    frame = deepcopy(state.get('ai_spell_continuation' if ai else 'pending_ready_spell_hit' if ready else 'pending_spell_hit') or {})
+    context = (frame.get('hit_resolution') if ai else frame.get('context')) or {}
+    pending = deepcopy((context.get('pending') or context) if ready or ai else state.get('pending_spell')) or {}
+    identity = pending if ai else frame
+    checkpoint = pending.get('single_damage') or {}
+    if (req.pending_spell_id or req.target_id not in {None, str(character.id)}
+            or identity.get('combat_id') != str(combat.id) or frame.get('turn_token') != turn_token(combat)
+            or identity.get('pending_reaction_id') != req.pending_reaction_id
+            or single_target(pending) != str(character.id)
+            or continuation['target_index'] != 0
+            or not checkpoint.get('concentration_started') or not checkpoint.get('application')):
+        raise HTTPException(409, '单次法术攻击原伤害的专注选择已改变，请刷新。')
+    return frame, pending, checkpoint
+
+
+def require_single_rider(combat, character, req, continuation):
+    from services.combat_ray_concentration_service import load_ray_frame
+    from services.combat_death_save_service import turn_token
+    saved_origin = continuation['origin']
+    origin = {'family': saved_origin['single_family'], 'caster_id': saved_origin['caster_id'], 'target_id': str(character.id)}
+    frame, context, pending = load_ray_frame(combat, origin)
+    checkpoint = pending.get('single_damage') or {}
+    identity = pending if origin['family'] == 'single_ai' else frame
+    if (identity.get('combat_id') != str(combat.id) or frame.get('turn_token') != turn_token(combat)
+            or identity.get('pending_reaction_id') != req.pending_reaction_id
+            or (pending.get('single_attack') or {}).get('hit_id') != saved_origin.get('hit_id')
+            or single_target(pending) != str(character.id)
+            or checkpoint.get('rider_save_phase') != continuation['phase']
+            or checkpoint.get('rider_save_origin') != saved_origin or not checkpoint.get('application')):
+        raise HTTPException(409, '原命中附效的豁免选择已改变，请刷新。')
+    return origin, frame, context, pending, checkpoint
+
+
+async def resume_single_rider(db, *, session, combat, character, req, continuation, save, user_id=None, bardic_choice=False):
+    from services.combat_ray_concentration_service import continue_ray_frame
+    from services.combat_spell_save_phase_service import accept_spell_save_choice
+    origin, frame, context, pending, checkpoint = require_single_rider(combat, character, req, continuation)
+    phase = accept_spell_save_choice(continuation, save)
+    if bardic_choice:
+        phase.setdefault('bardic_choices', {})[str(character.id)] = True
+        phase['pending_target'] = str(character.id)
+    checkpoint['rider_save_phase'] = phase
+    if origin['family'] == 'single_ai':
+        frame['hit_resolution'] = pending
+    elif origin['family'] == 'single_ready':
+        context['pending'] = pending
+    elif origin['family'] == 'single_ready_ai':
+        context = pending
+    effect = {'hit_blocked': False, 'condition_save': deepcopy(save)}
+    response = await continue_ray_frame(db, session=session, combat=combat, character=character,
+        req=req, origin=origin, frame=frame, context=context, pending=pending, effect=effect,
+        user_id=user_id, save=save)
+    from api.combat._shared import _project_combat_event_for_user
+    return await _project_combat_event_for_user(db, session, user_id, response)
+
+
+async def resume_single_concentration(db, *, session, combat, character, req, continuation, save, user_id=None):
+    from models import Character
+    from services.combat_concentration_absence_service import finish_saved_damage_concentration
+    from services.combat_ray_concentration_service import finish_ray_concentration
+    from api.combat._shared import _project_combat_event_for_user
+    frame, pending, checkpoint = require_single_concentration(combat, character, req, continuation)
+    _, log = finish_saved_damage_concentration(character, continuation, save, str(session.id))
+    await finish_ray_concentration(db, session, combat, character, checkpoint, log, continuation['caster_id'])
+    caster = await db.get(Character, continuation['caster_id'])
+    if continuation.get('family') == 'single_ai':
+        from services.combat_ai_spell_save_decision_service import resume_paid_ai_cast
+        frame['hit_resolution'] = pending
+        response = await resume_paid_ai_cast(db, session=session, combat=combat, character=character,
+            req=req, saved=frame, caster_id=continuation['caster_id'], user_id=user_id,
+            effect={'save': deepcopy(save), 'concentration_check': deepcopy(log.dice_result)}, save=save)
+        return await _project_combat_event_for_user(db, session, user_id, response)
+    if continuation.get('family') in {'single_ready', 'single_ready_ai'}:
+        from services.combat_ray_concentration_service import continue_ray_frame
+        context = deepcopy(frame['context'])
+        if continuation.get('family') == 'single_ready':
+            context['pending'] = pending
+        else:
+            context = pending
+        # Use the saved movement-parent boundary: consume this old Ready frame
+        # before resuming, so completion cannot carry it back in turn_state.
+        # Any subsequent target choice installs its own fresh frame normally.
+        response = await continue_ray_frame(db, session=session, combat=combat, character=character,
+            req=req, effect={'save': deepcopy(save), 'concentration_check': deepcopy(log.dice_result)},
+            frame=frame, context=context, pending=pending, origin=continuation,
+            user_id=user_id, save=save)
+        return await _project_combat_event_for_user(db, session, user_id, response)
+    response = await resume_single_reaction(db, session=session, combat=combat, caster=caster,
+        character=character, pending=pending, req=req, cast_state=frame['cast_state'],
+        effect={'save': deepcopy(save), 'concentration_check': deepcopy(log.dice_result)})
+    return await _project_combat_event_for_user(db, session, user_id, response)
+
+
+async def resume_single_reaction(db, *, session, combat, caster, character, pending, req, effect, cast_state):
+    from services.combat_ray_spell_service import remember_ray_choice, sync_ray_choice_receipts
+    from services.combat_reaction_command_service import reaction_command_payload
+    from services.combat_spell_confirm_service import confirm_pending_spell
+    from services.combat_spell_hit_reaction_service import SpellHitPending
+    from services.combat_spell_save_phase_service import SpellSavePending
+    from services.combat_confirmed_spell_response_service import build_confirmed_spell_response, build_waiting_spell_response
+    from services.combat_banishment_return_ray_service import RayReturnPending, ray_return_event, decorate_ray_return
+    from services.combat_command_service import remember_combat_response
+    from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    from services.combat_turn_state_service import get_turn_state, save_turn_state
+    from services.state_revision_service import commit_revisioned
+    from api.combat._shared import _broadcast_combat
+    origin, sequence = cast_state['origin'], pending['single_attack']
+    remember_ray_choice(sequence, {'actor_id': str(character.id), 'key': f'reaction:{req.pending_reaction_id}',
+        'payload': reaction_command_payload(req), 'pending_reaction_id': req.pending_reaction_id,
+        'effect': deepcopy(effect), 'kind': req.reaction_type})
+    state = get_turn_state(combat, caster.id)
+    state.pop('pending_spell_hit', None)
+    save_turn_state(combat, caster.id, state)
+    pending['hit_resolution'] = deepcopy(cast_state)
+    try:
+        confirmed = await confirm_pending_spell(db, session_id=session.id, session=session, combat_obj=combat,
+            caster=caster, caster_entity_id=str(caster.id), pending=pending, spell=cast_state['spell'],
+            state=session.game_state or {}, enemies=list((session.game_state or {}).get('enemies', [])),
+            damage_values=None, check_combat_outcome_func=check_and_cleanup_combat_outcome)
+        response, event = build_confirmed_spell_response(db, session=session, combat=combat, caster=caster, confirmed=confirmed)
+        response.update(pending_save=False, pending_defense=False, pending_concentration=False,
+            pending_after_damage=False, reaction_prompt=None, pending_spell_id=pending['pending_spell_id'])
+        from services.combat_banishment_return_spell_service import begin_spell_return
+        response, event = await begin_spell_return(db, session=session, combat=combat, caster=caster,
+            origin=origin, response=response, event=event)
+    except (SpellHitPending, SpellSavePending) as waiting:
+        response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
+            pending=pending, prompt=waiting.prompt)
+    except RayReturnPending as waiting:
+        response = waiting.response
+        event = ray_return_event(caster, response)
+    response = await decorate_ray_return(db, session, combat, pending, response, prompt=event.reaction_prompt)
+    remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
+        actor_id=str(caster.id), payload=origin['payload'], response=response)
+    answers = await sync_ray_choice_receipts(db, session=session, combat=combat, caster=caster,
+        sequence=sequence, response=response, prompt=event.reaction_prompt)
+    await commit_revisioned(db, session, session_changed=bool(response.get('combat_over')), combat_changed=True)
+    await _broadcast_combat(session, combat, event, db=db)
+    return answers[f'reaction:{req.pending_reaction_id}']

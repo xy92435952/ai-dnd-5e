@@ -12,6 +12,18 @@ def ordinary(record):
     return record.get('source_type') in {'spell', 'concentration'} and record.get('clock') != 'caster_turn'
 
 
+def projection_source(record):
+    """Allow one audited special clock to share an ordinary condition label.
+
+    It participates in source selection/restoration, never ordinary countdown.
+    Other special clocks retain their existing independent projection owners.
+    """
+    if ordinary(record):
+        return True
+    from services.combat_ray_sickness_service import is_ray_sickness_source
+    return is_ray_sickness_source(record)
+
+
 def has_clock(record):
     clock = record.get('condition_clock')
     return isinstance(clock, dict) and clock.get('version') == 1 and 'duration' in clock
@@ -20,9 +32,11 @@ def has_clock(record):
 def projected_source(records, current):
     """Identify the private owner of the public timer; never guess old duplicates."""
     from services.combat_concentration_effect_service import _duration_from_sources
-    candidates = [row for row in records if ordinary(row) and _duration_from_sources(current, [row])]
-    if any('condition_projection' in row for row in records if ordinary(row)):
-        if sum(row.get('condition_projection') is True for row in records if ordinary(row)) != 1:
+    candidates = [row for row in records if projection_source(row)
+                  and (_duration_from_sources(current, [row])
+                       or not ordinary(row) and row.get('condition_projection') is True)]
+    if any('condition_projection' in row for row in records if projection_source(row)):
+        if sum(row.get('condition_projection') is True for row in records if projection_source(row)) != 1:
             return None
         candidates = [row for row in candidates if row.get('condition_projection') is True]
     if len(candidates) != 1:
@@ -37,8 +51,9 @@ def projected_source(records, current):
 def previous_source(records, link):
     """Resolve a restoration link using its private instance when available."""
     from services.combat_concentration_effect_service import _duration_from_sources
-    candidates = [row for row in records if row is not link and ordinary(row)
-                  and _duration_from_sources(link.get('previous_duration'), [row])]
+    candidates = [row for row in records if row is not link and projection_source(row)
+                  and (_duration_from_sources(link.get('previous_duration'), [row])
+                       or not ordinary(row) and link.get('previous_condition_instance_id') == row.get('condition_instance_id'))]
     if 'previous_condition_instance_id' in link:
         candidates = [row for row in candidates
                       if row.get('condition_instance_id') == link['previous_condition_instance_id']]
@@ -133,7 +148,7 @@ def _select_projection(records, condition):
 def project_source_clock(target, condition):
     from services.combat_concentration_effect_service import _source_map, _set_source_map, _durations, _set_durations
     sources = _source_map(target)
-    records = [row for row in sources.get(condition, []) if ordinary(row)]
+    records = [row for row in sources.get(condition, []) if projection_source(row)]
     if not records or not any(has_clock(row) for row in records):
         return
     selected = _select_projection(records, condition)
@@ -149,6 +164,9 @@ def project_source_clock(target, condition):
             if row is selected or 'condition_projection' in row:
                 row['condition_projection'] = row is selected
         _set_source_map(target, sources)
+    if not ordinary(selected):
+        from services.combat_ray_sickness_service import public_duration
+        value = public_duration(selected)
     if value is None:
         durations.pop(condition, None)
     else:
@@ -176,11 +194,12 @@ def tick_source_clocks(target, *, elapsed_rounds, turn_end, period=None, adopt_l
     for condition in _conditions(target):
         sources = _source_map(target)
         records = sources.get(condition, [])
-        if any(row.get('clock') == 'caster_turn' for row in records):
+        special = [row for row in records if row.get('clock') == 'caster_turn']
+        if any(not projection_source(row) for row in special):
             continue
         adopt_source_clocks(records, _durations(target).get(condition))
         timed = [row for row in records if ordinary(row) and has_clock(row)]
-        if not timed:
+        if not timed and not special:
             continue
         handled.add(condition)
         for row in timed:

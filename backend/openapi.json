@@ -8317,6 +8317,25 @@
             ],
             "title": "Request Id"
           },
+          "spell_damage_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "acid",
+                  "cold",
+                  "fire",
+                  "lightning",
+                  "poison",
+                  "thunder"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spell Damage Type"
+          },
           "spell_level": {
             "default": 0,
             "title": "Spell Level",
@@ -10232,7 +10251,10 @@
             "type": "string"
           },
           "verification": {
-            "const": "official_component_header_only",
+            "enum": [
+              "official_component_header_only",
+              "user_provided_translation_component_header"
+            ],
             "title": "Verification",
             "type": "string"
           }
@@ -10627,6 +10649,25 @@
             "title": "Request Id",
             "type": "string"
           },
+          "spell_damage_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "acid",
+                  "cold",
+                  "fire",
+                  "lightning",
+                  "poison",
+                  "thunder"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spell Damage Type"
+          },
           "spell_level": {
             "default": 1,
             "title": "Spell Level",
@@ -10768,6 +10809,25 @@
               }
             ],
             "title": "Second D20 Value"
+          },
+          "spell_damage_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "acid",
+                  "cold",
+                  "fire",
+                  "lightning",
+                  "poison",
+                  "thunder"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spell Damage Type"
           },
           "spell_level": {
             "default": 1,

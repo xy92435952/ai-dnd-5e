@@ -49,7 +49,9 @@ async def advance_ray_aftermath(db, *, session, combat, checkpoint, application,
             is_ranged=spell_attack_is_ranged(spell) if spell else True)
         incoming.update({ORIGIN: origin, 'movement_owner_id': origin.get('movement_owner_id'),
             'damage_source': 'spell', 'spell_name': spell_name})
-        if origin.get('family') in {'ready_damage', 'acid', 'acid_ready', 'acid_ai', 'acid_ready_ai',
+        if origin.get('family') in {'single', 'single_ready', 'single_ai', 'single_ready_ai'}:
+            incoming['is_attack'] = True
+        elif origin.get('family') in {'ready_damage', 'acid', 'acid_ready', 'acid_ai', 'acid_ready_ai',
                 'missile', 'missile_ready', 'missile_ai', 'missile_ready_ai'}:
             incoming['is_attack'] = bool(attack_roll)
         else:
@@ -143,12 +145,15 @@ async def finish_ray_aftermath(db, *, session_id, req, user_id, resolve_reaction
     ready_damage = origin.get('family') == 'ready_damage'
     acid = origin.get('family') in {'acid', 'acid_ready', 'acid_ai', 'acid_ready_ai'}
     darts = origin.get('family') in {'missile', 'missile_ready', 'missile_ai', 'missile_ready_ai'}
-    seq = context if ready_damage else pending.get('missile_sequence' if darts else 'acid_sequence' if acid else 'ray_sequence') or {}
-    checkpoint = (context.get('damage_concentration') if ready_damage else pending.get('missile_damage' if darts else 'acid_damage' if acid else 'ray_damage')) or {}
+    single = origin.get('family') in {'single', 'single_ready', 'single_ai', 'single_ready_ai'}
+    seq = context if ready_damage else pending.get('single_attack' if single else 'missile_sequence' if darts else 'acid_sequence' if acid else 'ray_sequence') or {}
+    checkpoint = (context.get('damage_concentration') if ready_damage else pending.get('single_damage' if single else 'missile_damage' if darts else 'acid_damage' if acid else 'ray_damage')) or {}
     after = checkpoint.get('aftermath') or {}
     if (req.pending_spell_id or req.combat_id != str(combat.id) or frame.get('turn_token') != turn_token(combat)
             or frame.get('combat_id', str(combat.id)) != str(combat.id)
-            or (not ready_damage and seq.get('index') != origin['target_index' if acid or darts else 'ray_index'])
+            or (not ready_damage and not single and seq.get('index') != origin['target_index' if acid or darts else 'ray_index'])
+            or (single and (not origin.get('hit_id') or seq.get('hit_id') != origin['hit_id']
+                or seq.get('target_id') != origin['target_id']))
             or (ready_damage and (context.get('completed_ready_result') or {}).get('target_id') != origin['target_id'])
             or after.get('origin') != origin):
         raise HTTPException(409, '伤后反应所属法术已经改变，请刷新。')

@@ -22,13 +22,19 @@ def build_component_index(document):
         raise ValueError('Unknown component manifest version')
     index = {}
     for row in document['entries']:
+        from services.spell_source_evidence_service import reviewed_translation_header
+        source = document['sources'].get(row.get('source_key'), {})
+        verified = (row['verification'] == 'official_component_header_only' and source.get('url') in {
+                'https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf',
+                'https://www.dndbeyond.com/spells/2368-absorb-elements'}
+            or reviewed_translation_header(row, source, kind='component'))
         identity = identity_for_id(row['spell_id'])
         parts = row['components']
         if (not identity or row['spell_id'] in index or row['rules_version'] != '5e_2014'
                 or type(row['level']) is not int or not 0 <= row['level'] <= 4
                 or not parts or parts != [part for part in ('V', 'S', 'M') if part in parts]
                 or ('M' in parts) != bool(row['material_text'])
-                or row['verification'] != 'official_component_header_only'
+                or not verified
                 or row['source_key'] not in document['sources']
                 or row['source_url'].split('#')[0] != document['sources'][row['source_key']]['url']):
             raise ValueError(f'Invalid audited components: {row["spell_id"]}')

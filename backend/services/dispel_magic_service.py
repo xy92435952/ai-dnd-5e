@@ -42,8 +42,9 @@ def spell_sources(target):
     sources = _source_map(target)
     from services.ray_of_frost_service import instantaneous_consequence as frost_consequence
     from services.combat_shocking_grasp_service import instantaneous_consequence as grasp_consequence
+    from services.combat_ray_sickness_service import instantaneous_consequence as sickness_consequence
     def instantaneous_consequence(row):
-        return frost_consequence(row) or grasp_consequence(row)
+        return frost_consequence(row) or grasp_consequence(row) or sickness_consequence(row)
     for condition, records in sources.items():
         if condition not in conditions:
             continue

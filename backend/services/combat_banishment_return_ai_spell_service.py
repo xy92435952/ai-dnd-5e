@@ -64,7 +64,17 @@ async def begin_ai_spell_return(db, *, session, combat, actor_id, actor_name, sa
             dice_result=_build_ai_spell_dice_result(resolution, saved['decision']))
     elif not result:
         context = saved['hit_resolution']
-        if context.get('acid_sequence') or context.get('missile_sequence'):
+        if context.get('single_attack'):
+            from services.combat_banishment_return_ray_service import single_return_application
+            from services.combat_single_spell_service import refresh_single_results
+            await refresh_single_results(db, session=session, pending=context,
+                enemies=list((session.game_state or {}).get('enemies') or []))
+            rows, dice_detail = single_return_application(context)
+            response.update(damage=sum(row['damage'] for row in rows), target_results=rows,
+                target_state=deepcopy(rows[0]) if rows else None,
+                dice_result={'type': 'ai_spell', 'attack': deepcopy(context.get('attack_roll')),
+                    'dice': {**dice_detail, 'target_results': rows}})
+        elif context.get('acid_sequence') or context.get('missile_sequence'):
             if context.get('missile_sequence'):
                 from services.combat_magic_missile_service import missile_results, refresh_missile_results
                 await refresh_missile_results(db, session=session, pending=context,

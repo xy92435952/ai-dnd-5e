@@ -121,6 +121,9 @@ def _character_defenses(target_character, normalized_type):
         for value in _character_damage_types(target_character, "resistances")
     }
     resistances |= _condition_resistances(target_character)
+    from services.poison_save_advantage_service import racial_poison_resilience
+    if racial_poison_resilience(target_character):
+        resistances.add('poison')
 
     class_key = _normalize_class(getattr(target_character, "char_class", "") or "")
     class_resources = dict(getattr(target_character, "class_resources", None) or {})

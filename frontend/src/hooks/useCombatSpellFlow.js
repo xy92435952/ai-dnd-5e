@@ -4,6 +4,7 @@ import { spellRayCount, spellRayTargets, spellRayDisabledReason } from '../utils
 import { spellMissileCount, spellMissileTargets, spellMissileDisabledReason } from '../utils/spellMissiles'
 import { useCombatAudio } from '../audio/useCombatAudio'
 import { useCallback, useRef, useState } from 'react'
+import { chromaticOrbChoiceError } from '../utils/chromaticOrb'
 import { gameApi } from '../api/client'
 import {
   applyActionResultEntityStates, collectSpellCastTargetIds, getCombatTurnToken,
@@ -47,6 +48,25 @@ export function useCombatSpellFlow({
     setRetry({ key, command: value })
   }, [key])
 
+  const onSpellResolved = useCallback(result => {
+    // A defender can be selected while the original caster's paid spell finishes.
+    // Only its identified final receipt can consume that caster's local retry.
+    const casterId = result?.caster_state?.entity_id || result?.caster_state?.target_id
+    const waiting = ['pending_counterspell', 'pending_save', 'pending_defense', 'pending_damage',
+      'pending_concentration', 'pending_retaliation', 'pending_riposte', 'pending_after_damage',
+      'pending_movement', 'pending_maneuver', 'pending_pushing', 'awaiting_attack', 'awaiting_reaction']
+    if (!casterId || !result.log_id || !result.pending_spell_id
+      || result.combat_id !== combat?.combat_id || result.action === 'reaction_prompt'
+      || waiting.some(flag => result[flag]) || result.reaction_prompt
+      || result.banishment_return?.pending_reaction_id || result.caster_turn_state?.pending_spell) return
+    const casterKey = `combat-spell:${sessionId}:${casterId}:${result.combat_id}`
+    const original = retry?.key === casterKey ? retry.command : readCommand(casterKey)
+    if (original?.pending?.pending_spell_id !== result.pending_spell_id
+      || original.intent?.caster_id !== casterId || original.intent?.combat_id !== result.combat_id) return
+    saveCommand(casterKey, null)
+    setRetry(previous => previous?.key === casterKey || key === casterKey ? { key: casterKey, command: null } : previous)
+  }, [combat?.combat_id, sessionId, key, retry])
+
   const handleCastSpell = useCallback(async (spell, level, placement = {}) => {
     if (!playerId || isProcessing || processingRef.current) return
     let saved = command
@@ -66,7 +86,7 @@ export function useCombatSpellFlow({
       const acidError = acidIds ? acidSplashTargetError({ ids: acidIds, playerId, combat }) : ''
       const missiles = spellMissileCount(spell, level) ? spellMissileTargets(spell, level, placement.target_ids, selectedTarget) : null
       const missileError = missiles ? spellMissileDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, playerId, combat }, missiles) : ''
-      const blocked = missileError || acidError || banishError || rayError || getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, selectedTarget: missiles?.[0] || acidIds?.[0] || banishIds?.[0] || rays?.[0] || selectedTarget, playerId, combat,
+      const blocked = chromaticOrbChoiceError(spell, placement.spell_damage_type) || missileError || acidError || banishError || rayError || getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, selectedTarget: missiles?.[0] || acidIds?.[0] || banishIds?.[0] || rays?.[0] || selectedTarget, playerId, combat,
         aoeHover: center, destination: placement.destination })
       if (blocked) { setError(blocked); return }
       const targetIds = missiles || acidIds || banishIds || rays || collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover: center, level })
@@ -83,6 +103,7 @@ export function useCombatSpellFlow({
         ...(spell.teleport_range ? { destination: placement.destination } : {}),
         ...(placement.metamagic ? { metamagic: placement.metamagic } : {}),
         ...(rays && placement.ray_targeting ? { ray_targeting: placement.ray_targeting } : {}),
+        ...(placement.spell_damage_type ? { spell_damage_type: placement.spell_damage_type } : {}),
       }, options: useBardic ? { useBardicInspiration: true, bardicTargetId: bardicTarget } : {} }
       remember(saved)
     }
@@ -187,6 +208,6 @@ export function useCombatSpellFlow({
     setClassResources, addLog, setSelectedTarget, setCombatOver, showDice, combat, useBardicSpellSave,
     setUseBardicSpellSave, loadCombatSnapshot, key, command, pending, remember])
 
-  return { handleCastSpell, spellNeedsRecovery: Boolean(command || pending),
+  return { handleCastSpell, onSpellResolved, spellNeedsRecovery: Boolean(command || pending),
     spellWaiting: Boolean(command?.waiting || pending?.pending_counterspell || pending?.pending_defense || pending?.save_resolution) }
 }

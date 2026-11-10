@@ -170,7 +170,7 @@ def test_cost_metadata_retains_identity_source_and_no_catalog_unlock(name):
     req = material_requirement(spell(name))
     assert req['material_text'] == component_definition(spell(name))['material_text']
     assert req['version'] == 3 and req['cost_gp'] > 0
-    if name != 'Stoneskin':
+    if name not in {'Stoneskin', 'Chromatic Orb'}:
         assert not any(s.get('name_en') == name for s in SPELL_REGISTRY.values())
     assert material_requirement(spell(name, rules_version='5e_2024')) is None
 

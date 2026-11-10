@@ -72,13 +72,8 @@ def apply_item_effect(
         result["death_saves"] = heal_result["death_saves"]
 
     elif effect == "antitoxin":
-        conditions = list(actor.conditions or [])
-        if "poisoned" in conditions:
-            conditions = [c for c in conditions if c != "poisoned"]
-            actor.conditions = conditions
-            result["removed_condition"] = "poisoned"
-            result["conditions"] = conditions
-        result["description"] = "对毒素的豁免检定获得优势，持续1小时"
+        from services.poison_save_advantage_service import apply_antitoxin
+        result.update(apply_antitoxin(actor))
 
     elif effect == "fire_resistance":
         conditions = list(actor.conditions or [])

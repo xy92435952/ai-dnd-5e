@@ -19,6 +19,12 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
     if continuation['kind'] not in {'death_save', 'end_turn', 'spell_save', 'concentration', 'maneuver_save', 'reaction_spell_save', 'hazard_save'} or continuation['turn_token'] != turn_token(combat):
         raise HTTPException(409, '豁免所属回合已经改变，请刷新。')
     save = pending['save_result']
+    if continuation['kind'] == 'spell_save' and (continuation.get('origin') or {}).get('single_rider'):
+        from services.combat_single_spell_service import require_single_rider
+        require_single_rider(combat, character, req, continuation)
+    if continuation['kind'] == 'concentration' and continuation.get('source') == 'single_spell_damage':
+        from services.combat_single_spell_service import require_single_concentration
+        require_single_concentration(combat, character, req, continuation)
     if continuation['kind'] == 'concentration' and continuation.get('source') == 'missile_spell_damage':
         from services.combat_magic_missile_continuation_service import require_missile_concentration
         require_missile_concentration(combat, character, req, continuation)
@@ -85,6 +91,10 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
         return await resume_maneuver_save(db, session=session, combat=combat, character=character,
             req=req, continuation=continuation, save=save)
     if continuation['kind'] == 'concentration':
+        if continuation.get('source') == 'single_spell_damage':
+            from services.combat_single_spell_service import resume_single_concentration
+            return await resume_single_concentration(db, session=session, combat=combat, character=character,
+                req=req, continuation=continuation, save=save, user_id=user_id)
         if continuation.get('source') == 'missile_spell_damage':
             from services.combat_magic_missile_continuation_service import resume_missile_concentration
             return await resume_missile_concentration(db, session=session, combat=combat, character=character,
@@ -125,6 +135,10 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
     if continuation['kind'] == 'end_turn':
         return await _resume_end_turn(db, session, combat, character, req, continuation, save, user_id)
     if continuation['kind'] == 'spell_save':
+        if continuation['origin'].get('single_rider'):
+            from services.combat_single_spell_service import resume_single_rider
+            return await resume_single_rider(db, session=session, combat=combat, character=character,
+                req=req, continuation=continuation, save=save, user_id=user_id)
         if continuation['origin'].get('source') == 'ready_spell':
             from services.combat_ready_spell_save_service import resume_ready_spell_save
             return await resume_ready_spell_save(db, session=session, combat=combat, character=character,

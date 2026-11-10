@@ -306,21 +306,28 @@ async def handle_ai_spell_action(
         if missile:
             from services.combat_magic_missile_service import missile_results
             visible = missile_results(waiting.context)
+        single = waiting.context.get('single_attack')
+        single_state = deepcopy(((waiting.context.get('single_damage') or {}).get('application') or {}).get('target_state')) if single else None
         progress = f"第{seq['index'] + 1}/{len(seq['targets'])}束射线，" if seq else ''
         decision_label = ('伤害减免' if waiting.prompt.get('resolution_stage') == 'before_damage'
             else '护盾术') if defense else '豁免'
         aftermath = waiting.prompt.get('ray_wait_kind') == 'after_damage'
-        concentrating = waiting.prompt.get('trigger') == 'failed_saving_throw' and defense and not aftermath
+        rider_save = bool(single and (waiting.prompt.get('continuation') or {}).get('kind') == 'spell_save')
+        concentrating = waiting.prompt.get('trigger') == 'failed_saving_throw' and defense and not aftermath and not rider_save
         if concentrating:
             decision_label = '专注不屈'
         elif aftermath:
             decision_label = '伤后反应与豁免'
-        return merge_spell_prefix(cast_saved, {'action': 'reaction_prompt', 'pending_save': True, 'pending_defense': defense,
+        elif rider_save:
+            decision_label = '命中附效豁免'
+        return merge_spell_prefix(cast_saved, {'action': 'reaction_prompt', 'pending_save': True,
+            'pending_defense': defense and not (single and (rider_save or concentrating or aftermath)),
             'pending_concentration': concentrating,
             'pending_after_damage': aftermath,
             'actor_id': actor_id, 'actor_name': actor_name,
             'narration': f'{actor_name}施放{waiting.context["spell_name"]}，{progress}等待{decision_label}选择。',
-            'damage': sum(r['damage'] for r in visible),
+            'damage': single_state.get('damage', 0) if single_state else sum(r['damage'] for r in visible),
+            **({'target_state': single_state} if single_state else {}),
             **({'target_results': deepcopy(visible)} if acid or missile else
                 {'target_results': ray_target_results(visible)} if seq else {}),
             'player_targeted': True, 'player_can_react': True, 'reaction_prompt': waiting.prompt,
@@ -334,8 +341,8 @@ async def handle_ai_spell_action(
     if is_enemy:
         enemy = next((e for e in enemies if str(e.get('id')) == str(actor_id)), enemy)
     from services.combat_ai_spell_concentration_service import advance_ai_spell_concentration
-    prompt = await advance_ai_spell_concentration(db, session=session, combat=combat,
-        actor_id=actor_id, saved=cast_saved, resolution=spell_resolution)
+    prompt = None if spell_resolution.single_attack_complete else await advance_ai_spell_concentration(
+        db, session=session, combat=combat, actor_id=actor_id, saved=cast_saved, resolution=spell_resolution)
     if prompt:
         from dataclasses import asdict
         cast_saved['completed_resolution'] = asdict(spell_resolution)

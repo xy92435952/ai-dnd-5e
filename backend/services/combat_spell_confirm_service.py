@@ -117,6 +117,8 @@ async def confirm_pending_spell(
     character_level = pending.get('character_level') or spell_damage_level(caster)
     pending['character_level'] = character_level
     resolution = deepcopy(pending.get('temporary_hp_resolution') or pending.get('save_resolution') or pending.get('hit_resolution'))
+    if pending.get('single_cast_snapshot'):
+        spell = deepcopy(pending['single_cast_snapshot']['spell'])
     if resolution:
         spell = deepcopy(resolution['spell'])
         use_bardic_inspiration = resolution['bardic']['use']
@@ -126,6 +128,9 @@ async def confirm_pending_spell(
     from services.combat_spell_reference_service import saved_spell_name
     runtime_spell_name = saved_spell_name(pending, snapshot=spell)
     spell_name = pending['spell_name']
+    if pending.get('chromatic_orb_plan'):
+        from services.combat_chromatic_orb_service import bind_chromatic_orb_plan
+        spell = bind_chromatic_orb_plan(spell, pending['chromatic_orb_plan'])
     from services.rule_support_service import spell_admission_error
     from services.third_caster_learning_service import third_caster_spell_access_error
     support_error = spell_admission_error(runtime_spell_name, spell) or (
@@ -159,6 +164,13 @@ async def confirm_pending_spell(
                         spell_level=pending['spell_level'], target_ids=resolved_core_targets, enemies=enemies,
                         positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                         grid=dict(getattr(combat_obj, 'grid_data', None) or {}))
+                if pending.get('single_attack'):
+                    from services.combat_spell_target_service import validate_creature_spell_targets
+                    await validate_creature_spell_targets(db, session=session, caster=caster, caster_id=caster_entity_id,
+                        target_ids=resolved_core_targets, enemies=enemies,
+                        positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
+                        grid=dict(getattr(combat_obj, 'grid_data', None) or {}), spell_range=spell['range'],
+                        require_visible=spell.get('name_en') == 'Chromatic Orb')
             from services.cantrip_source_service import bind_spell, CAST_KEY
             spell = bind_spell(caster, spell, spell_name=runtime_spell_name, saved=pending.get(CAST_KEY),
                 paid=bool(resolution or pending.get('cast_costs_paid') or pending.get('slot_already_consumed')))
@@ -170,9 +182,10 @@ async def confirm_pending_spell(
             saved_acid = bool(is_acid_splash(spell) and (pending.get('acid_sequence')
                 or resolution and resolution.get('phase')))
             saved_missile = bool((pending.get('missile_sequence') or {}).get('shared_damage'))
-            if not (saved_acid or saved_missile):
+            saved_single = bool((pending.get('single_damage') or {}).get('application'))
+            if not (saved_acid or saved_missile or saved_single):
                 require_present(caster)
-            if session is not None and not (saved_acid or saved_missile):
+            if session is not None and not (saved_acid or saved_missile or saved_single):
                 await require_entity_ids_present(db, session, enemies, resolved_core_targets)
             from services.metamagic_service import tune_spell
             if not resolution and not pending.get('cast_costs_paid'):
@@ -289,6 +302,8 @@ async def confirm_pending_spell(
     from services.dnd_rules import get_effective_derived
     from services.cantrip_source_service import spell_derived
     spell_context = build_spell_resolution_context(spell_derived(caster, spell))
+    if pending.get('single_cast_snapshot'):
+        spell_context = deepcopy(pending['single_cast_snapshot']['spell_context'])
     if resolution and resolution.get('spell_context'):
         spell_context = resolution['spell_context']
     if (not resolution and not pending.get('counterspell_checked') and save_origin
@@ -372,7 +387,7 @@ async def confirm_pending_spell(
                     'target': resolved_bardic_target_id}})
     damage_checkpoint, before_damage, after_damage = None, None, None
     from services.combat_ready_spell_damage_service import supports_ready_damage
-    ready_damage = bool(save_origin and save_origin.get('source') == 'ready_spell'
+    ready_damage = bool(not pending.get('single_attack') and save_origin and save_origin.get('source') == 'ready_spell'
         and supports_ready_damage(combat_obj, save_origin.get('ready_action'), spell))
     if ready_damage and 'ready_contact' not in pending:
         from services.combat_ready_contact_service import capture_ready_contact
@@ -413,6 +428,15 @@ async def confirm_pending_spell(
                 'target': resolved_bardic_target_id}}
         async def apply_effects(db, **arguments):
             return await apply_character_missiles(db, pending=pending, cast_state=missile_cast_state,
+                caster=caster, **arguments)
+    elif pending.get('single_attack'):
+        from services.combat_single_spell_service import apply_character_single
+        single_cast_state = resolution or {'origin': deepcopy(save_origin), 'spell': deepcopy(spell),
+            'spell_resource': spell_resource, 'spell_context': deepcopy(spell_context),
+            'concentration_effect_updates': concentration_effect_updates,
+            'bardic': {'use': use_bardic_inspiration, 'roll': bardic_inspiration_roll, 'target': resolved_bardic_target_id}}
+        async def apply_effects(db, **arguments):
+            return await apply_character_single(db, pending=pending, cast_state=single_cast_state,
                 caster=caster, **arguments)
     spell_application = await apply_effects(
         db,

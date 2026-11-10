@@ -27,6 +27,7 @@ export function useCombatSpecialActions({
   showDice,
   addLog,
   onAttackManeuverResolved,
+  onSpellResolved,
 }) {
   const smiteFlow = useCombatSmiteFlow({ sessionId, playerId, combat, smitePrompt,
     isProcessing, processingRef, setIsProcessing, setError, setSmitePrompt,
@@ -34,7 +35,7 @@ export function useCombatSpecialActions({
     showDice, addLog })
 
   const reactionFlow = useCombatReactionFlow({ sessionId, playerId, combat, reactionPrompt,
-    onAttackManeuverResolved,
+    onAttackManeuverResolved, onSpellResolved,
     isProcessing, processingRef, setIsProcessing, setError, setReactionPrompt,
     setPlayerSpellSlots, setTurnState, setClassResources, setCombat, setCombatOver,
     setLairActionPrompt, setLegendaryActionPrompt, loadCombatSnapshot, showDice, addLog })

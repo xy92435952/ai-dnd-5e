@@ -2,34 +2,34 @@
   "audit_phase": "source_code_dependency_and_effort_audit",
   "goal_complete": false,
   "rules_target": "5e_2014",
-  "registry_count": 102,
-  "wizard_0_to_4_count": 46,
+  "registry_count": 104,
+  "wizard_0_to_4_count": 48,
   "level_counts": {
     "0": 13,
-    "1": 9,
+    "1": 11,
     "2": 9,
     "3": 8,
     "4": 7
   },
   "support_counts": {
-    "complete": 7,
+    "complete": 9,
     "narrative": 5,
     "simplified": 24,
     "unsupported": 10
   },
   "missing_source_metadata_count": 45,
   "restricted_candidate_counts": {
-    "1": 6,
+    "1": 7,
     "2": 2,
     "3": 4,
     "4": 3
   },
-  "source_sha256": "6c3191a3e98e2c6be8df276fd57cf8a656b8e1e1f1fa8e2d87d3d8630f248856",
+  "source_sha256": "c2658abe19b23b5e97b393029962f0ed131523c22b2abaf9f52fe1fa50072bc2",
   "limits": [
     "Public index verifies names/levels/schools/book membership, not full rule text or executable coverage.",
     "Only Wizard membership audited; other classes in current catalog may include erroneous subclass-expanded lists.",
     "Tasha optional additional class-list features are not included by this spell-source index; separate verification required.",
-    "Non-SRD PHB and XGE/TCE full text/errata need accessible official 2014 evidence before detailed implementation.",
+    "Non-SRD PHB and XGE/TCE full text/errata need accessible official 2014 evidence before detailed implementation, except the two explicitly authorized community-PHB translation rows recorded here; no blanket source-gate relaxation.",
     "Evidence paths locate prior tests/reviews; not claims of new test execution or full acceptance.",
     "Estimates separate incremental spell work and shared foundations; source gaps block implementation acceptance, not their explicit audit.",
     "goal_complete is deliberately false: generation cannot sign off the Goal; use the human acceptance audit and Goal tool."
@@ -3303,31 +3303,81 @@
         }
       ],
       "school": "塑能",
-      "catalog_state": "missing",
+      "catalog_state": "wizard_entry",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
-      "official_restricted_candidate": true,
-      "catalog": null,
-      "runtime_support": null,
-      "catalog_source_metadata": {},
-      "metadata_mismatches": [],
-      "review_status": "not_implemented",
-      "bounded_acceptance": null,
-      "executor": [],
-      "evidence": [],
-      "behavior_review": {
-        "target_cost": "未接入可学习并执行的法术流程；须实施后验证。",
-        "duration_end": "未接入可学习并执行的法术流程；须实施后验证。",
-        "persistence_replay": "未接入可学习并执行的法术流程；须实施后验证。",
-        "multiplayer": "未接入可学习并执行的法术流程；须实施后验证。",
-        "ui": "未接入可学习并执行的法术流程；须实施后验证。"
+      "rule_text_review": "user_authorized_phb_2014_translation_verified",
+      "rule_text_evidence": {
+        "provenance": "user_provided_community_translation",
+        "document": "5eDnD_玩家手册PHB_中译v1.6版_20201016183759.pdf",
+        "document_sha256": "049eb209b7b72d2a74e93ca39623e8f815a3b13753fa64eb44561146365a722f",
+        "physical_page": 175,
+        "printed_page": 174,
+        "official_body_verified": false,
+        "official_body_access": "legacy_spell_url_redirected_to_storefront",
+        "authorization": "用户持续补齐所提供PHB规则的授权，本批明确适用于Chromatic Orb和Ray of Sickness；不放宽其他条目门禁。",
+        "verification_report": "chat:outputs/ai-dnd-p3-144/c-rules.json",
+        "verification_report_sha256": "c32ac65f1bae7419f1c45b6d64771e97f2d5ec76ef55c345566e04a6d49a1260"
       },
-      "gaps": [
-        "缺法师目录条目；专属执行器、目标/成本/结束、恢复/多人及UI待逐机制拆批。"
+      "official_restricted_candidate": true,
+      "catalog": {
+        "name": "繁彩球",
+        "level": 1,
+        "school": "塑能",
+        "classes": [
+          "Sorcerer",
+          "Wizard"
+        ],
+        "can_use_restricted_slot": true
+      },
+      "runtime_support": {
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "用一个动作选择90尺内可见生物，再选择强酸、冷冻、火焰、闪电、毒素或雷鸣。远程法术攻击命中造成3d8所选伤害，每升一环增加1d8；重击加倍伤害骰。",
+        "combat_mode": "action",
+        "limitations": [
+          "需要言语、姿势及一颗至少50金币的钻石；钻石不消耗，不能拼凑多颗价值，也不能用金币或法器替代。",
+          "准备施法时固定所选元素并支付法术位；之后的释放、反应选择和恢复沿原施法继续，不重新选择元素或重复付费。",
+          "适用当前二维5尺战场的可见生物；支持普通施法、AI及已声明准备动作的释放，不新增敌方自主准备策略。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {
+        "rules_version": "5e_2014"
+      },
+      "metadata_mismatches": [],
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-p3-144.md",
+      "bounded_acceptance": null,
+      "executor": [
+        "backend/services/combat_spell_application_service.py",
+        "backend/services/combat_spell_effect_service.py",
+        "backend/services/combat_spell_prepare_service.py",
+        "backend/services/combat_chromatic_orb_service.py",
+        "backend/services/combat_single_spell_service.py",
+        "backend/services/combat_ai_single_spell_service.py"
       ],
+      "evidence": [
+        "backend/tests/integration/test_authoritative_combat_spells.py",
+        "backend/tests/unit/test_combat_spell_application_service.py",
+        "backend/tests/unit/test_p3_chromatic_orb.py",
+        "backend/tests/integration/test_p3_chromatic_orb.py",
+        "backend/tests/integration/test_p3_ai_single_spells.py",
+        "backend/tests/unit/test_p3_audit_sources.py",
+        "frontend/src/components/combat/__tests__/ChromaticOrb.transport.test.jsx",
+        "docs/eldritch-e01-p3-144.md"
+      ],
+      "behavior_review": {
+        "target_cost": "用户授权PHB2014社区中译物理175/印174页，非官方英文原页。90尺可见生物，六元素选一，远程攻击3d8、每升环+1d8及重击；V/S/一颗至少50gp钻石不消耗，不能拼价或法器替代，动作/位一次。",
+        "duration_end": "瞬时所选类型伤害，按实际抗性/免疫处理；Shield可阻止命中，Absorb沿原伤害选择，不产生虚构持续来源。",
+        "persistence_replay": "普通/AI/Ready保存原元素、攻击/DC/骰式/环级及施法身份；新Ready声明冻结原快照，已付续行不补验移除的钻石；Shield/Counter/CON/斥责/放逐返场与原回执继续，不借射线数组或live补旧事实。",
+        "multiplayer": "当前操作者和AI driver在恢复/资源消耗前校验；私有计划/单次伤害与原施法快照不公开，重放不重复扣费伤害；不扩敌方自主准备策略。",
+        "ui": "144真实元素选择、原Shield刷新0POST、Absorb原9减至4及独立第二次施法自动解锁，最终同伴HP92；真实400运输漏字段与待选完成锁均保留红绿，桌面/390和最终刷新/结束由该批证据绑定。"
+      },
+      "gaps": [],
       "estimate_days": [
-        0.5,
-        1
+        0.25,
+        0.5
       ],
       "estimate_status": "engineering_range_not_elapsed_time",
       "implementation_plan": {
@@ -3336,17 +3386,17 @@
         "acceptance_focus": "可选元素、材料资格、攻击与升环",
         "phase": "Goal3.1-E",
         "estimate_days": [
-          0.5,
-          1
+          0.25,
+          0.5
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已按本批用户授权核对所提供PHB2014社区中译对应页；来源不是官方英文原页，此授权不扩大到其他法术。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -5182,31 +5232,83 @@
         }
       ],
       "school": "死灵",
-      "catalog_state": "missing",
+      "catalog_state": "wizard_entry",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
-      "official_restricted_candidate": false,
-      "catalog": null,
-      "runtime_support": null,
-      "catalog_source_metadata": {},
-      "metadata_mismatches": [],
-      "review_status": "not_implemented",
-      "bounded_acceptance": null,
-      "executor": [],
-      "evidence": [],
-      "behavior_review": {
-        "target_cost": "未接入可学习并执行的法术流程；须实施后验证。",
-        "duration_end": "未接入可学习并执行的法术流程；须实施后验证。",
-        "persistence_replay": "未接入可学习并执行的法术流程；须实施后验证。",
-        "multiplayer": "未接入可学习并执行的法术流程；须实施后验证。",
-        "ui": "未接入可学习并执行的法术流程；须实施后验证。"
+      "rule_text_review": "user_authorized_phb_2014_translation_verified",
+      "rule_text_evidence": {
+        "provenance": "user_provided_community_translation",
+        "document": "5eDnD_玩家手册PHB_中译v1.6版_20201016183759.pdf",
+        "document_sha256": "049eb209b7b72d2a74e93ca39623e8f815a3b13753fa64eb44561146365a722f",
+        "physical_page": 218,
+        "printed_page": 217,
+        "official_body_verified": false,
+        "official_body_access": "legacy_spell_url_redirected_to_storefront",
+        "authorization": "用户持续补齐所提供PHB规则的授权，本批明确适用于Chromatic Orb和Ray of Sickness；不放宽其他条目门禁。",
+        "verification_report": "chat:outputs/ai-dnd-p3-144/c-rules.json",
+        "verification_report_sha256": "c32ac65f1bae7419f1c45b6d64771e97f2d5ec76ef55c345566e04a6d49a1260"
       },
-      "gaps": [
-        "缺法师目录条目；专属执行器、目标/成本/结束、恢复/多人及UI待逐机制拆批。"
+      "official_restricted_candidate": false,
+      "catalog": {
+        "name": "致病射线",
+        "level": 1,
+        "school": "死灵",
+        "classes": [
+          "Sorcerer",
+          "Wizard"
+        ],
+        "can_use_restricted_slot": false
+      },
+      "runtime_support": {
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "用一个动作向60尺内生物作远程法术攻击。命中造成2d8毒素伤害，每升一环增加1d8；再独立进行体质豁免，失败则中毒至原施法者下一回合结束。",
+        "combat_mode": "action",
+        "limitations": [
+          "需要言语和姿势；重击加倍伤害骰。体质豁免成功不减免已经命中的伤害；毒伤免疫与中毒状态免疫分别判断，零伤命中仍有对应豁免。",
+          "同名中毒不叠加，按保存的较高豁免DC生效，等DC取最近来源；其余来源继续计时。中毒属于瞬时法术后果，不能用驱散魔法解除。",
+          "用户裁定：战后剩余中毒沿六秒游戏时钟，未推进时保留、推进一个时段到期，重入战斗不重置。",
+          "适用当前二维5尺战场和已知生物位置；不要求目标可见，攻击仍处理双向视线和掩护。支持普通施法、AI及已声明准备动作的释放。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {
+        "rules_version": "5e_2014"
+      },
+      "metadata_mismatches": [],
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-p3-144.md",
+      "bounded_acceptance": null,
+      "executor": [
+        "backend/services/combat_spell_application_service.py",
+        "backend/services/combat_spell_effect_service.py",
+        "backend/services/combat_spell_prepare_service.py",
+        "backend/services/combat_ray_sickness_service.py",
+        "backend/services/condition_source_clock_service.py",
+        "backend/services/combat_single_spell_service.py",
+        "backend/services/combat_ai_single_spell_service.py"
       ],
+      "evidence": [
+        "backend/tests/integration/test_authoritative_combat_spells.py",
+        "backend/tests/unit/test_combat_spell_application_service.py",
+        "backend/tests/unit/test_p3_ray_sickness.py",
+        "backend/tests/integration/test_p3_ray_sickness.py",
+        "backend/tests/integration/test_p3_ai_single_spells.py",
+        "backend/tests/integration/test_p3_single_completion.py",
+        "backend/tests/unit/test_p3_audit_sources.py",
+        "docs/eldritch-e01-p3-144.md"
+      ],
+      "behavior_review": {
+        "target_cost": "用户授权PHB2014社区中译物理218/印217页，非官方英文原页。60尺生物无can-see前提，处理已知位置/视线/掩护；远程攻击2d8毒，每升环+1d8及重击，V/S/动作/位一次。",
+        "duration_end": "命中伤害后独立CON仅决定中毒，伤害/状态免疫分离，零伤命中仍适用。中毒至原caster下一end；同规则原高DC/等DC最近、压制来源继续计时；混合旧毒独立，治愈精确清源，瞬时后果不可Dispel。用户第九裁定战后六秒、0保留/1到期/重入不重置。",
+        "persistence_replay": "普通/AI/Ready先保存实际HP再附毒选择，Bardic/不屈与后续伤害CON各沿原phase；原DC/骰/父回执、提交前后故障、世界动作/重入及治愈不复活旧源有差集证据，GET不迁移。",
+        "multiplayer": "普通/AI/Ready当前控制者与交接后选择/原回执校验，私有来源和paid快照不进公共；状态免疫不消耗传奇抗性，抗毒剂/矮人/强心半身人资格按真实保存事实。",
+        "ui": "144真实命中先HP100→94，独立CON1/总7、不屈刷新0POST保留原伤，采用原结果后中毒及原caster结束提示；原casterR2结束后解除、最终刷新0POST/可结束回合，桌面/390及完成解锁证据按该批记录。"
+      },
+      "gaps": [],
       "estimate_days": [
-        0.5,
-        1
+        0.25,
+        0.5
       ],
       "estimate_status": "engineering_range_not_elapsed_time",
       "implementation_plan": {
@@ -5215,17 +5317,17 @@
         "acceptance_focus": "攻击命中后独立毒性豁免与短时状态",
         "phase": "Goal3.1-E",
         "estimate_days": [
-          0.5,
-          1
+          0.25,
+          0.5
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已按本批用户授权核对所提供PHB2014社区中译对应页；来源不是官方英文原页，此授权不扩大到其他法术。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -16627,8 +16729,8 @@
     "Goal3.1-E": {
       "spell_count": 135,
       "incremental_spell_days": [
-        137.0,
-        274.0
+        136.5,
+        273.0
       ],
       "batches": {
         "E00": {
@@ -16657,8 +16759,8 @@
           "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
           "spell_count": 18,
           "incremental_spell_days": [
-            6.0,
-            12.0
+            5.5,
+            11.0
           ]
         },
         "E02": {
@@ -16884,8 +16986,8 @@
       ],
       "shared_basis": "各批公共能力只计一次",
       "total_engineer_days": [
-        158.5,
-        317.0
+        158.0,
+        316.0
       ]
     },
     "Goal12": {
@@ -17500,9 +17602,9 @@
         "3": 29,
         "4": 23
       },
-      "existing_wizard_entries": 43,
+      "existing_wizard_entries": 45,
       "catalog_metadata_errors": 1,
-      "missing": 88
+      "missing": 86
     },
     "XGE": {
       "index_entries": 45,
@@ -17538,14 +17640,14 @@
   "review_counts": {
     "bounded_acceptance": 2,
     "code_review_requires_work": 38,
-    "complete_acceptance": 7,
-    "not_implemented": 145
+    "complete_acceptance": 9,
+    "not_implemented": 143
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
-    "backend/scripts/audit_eldritch_spell_catalog.py": "6b1a0c0fdd0897b667a9ba4d3c48c489194d2f296c8d6d94aab3207effd50ed2",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "761f4e0951d614f1bc9ed7a0975cefc512d45042e8266554750a06155efc34cd",
-    "backend/scripts/eldritch_spell_audit_plan.py": "80a6739008df37130630f27b17f3bca9e8d37e71cfec5597201bbd6161bcf912",
+    "backend/scripts/audit_eldritch_spell_catalog.py": "34f8e49ab7ac119773ba19c1650e09cf7e276d7c5e4189cf317b2135502649dd",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "efba978498f8b1376d4c1dc6cffdd30ebb39a36af40b012051b89dbc0198901b",
+    "backend/scripts/eldritch_spell_audit_plan.py": "922f4d841d0cadc2ef3ecacc1ed5fcf89b0a3d3121b9efeed1d263795a22f8a9",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
   }

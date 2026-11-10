@@ -99,7 +99,7 @@ async def resolve_ai_spell_hit(db, *, session, combat, character, req, user_id, 
     elif damage_choice and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=ts,
-            incoming=incoming, req=req, checkpoint=hit['missile_damage' if hit.get('missile_sequence') else 'acid_damage' if hit.get('acid_sequence') else 'ray_damage'])
+            incoming=incoming, req=req, checkpoint=hit['single_damage' if hit.get('single_attack') else 'missile_damage' if hit.get('missile_sequence') else 'acid_damage' if hit.get('acid_sequence') else 'ray_damage'])
     ts.pop('pending_attack_reaction', None)
     save_turn_state(combat, character.id, ts)
     saved['hit_reaction'] = {'reactor_name': character.name, 'reaction_type': req.reaction_type,

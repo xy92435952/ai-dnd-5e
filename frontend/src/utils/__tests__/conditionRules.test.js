@@ -9,6 +9,19 @@ import {
 } from '../conditionRules'
 
 describe('buildConditionSummaries', () => {
+  it('explains the original caster poison deadline without replacing its disadvantages', () => {
+    const durations = { poisoned: { clock: 'caster_turn', expires_on: 'caster_turn_end' } }
+    expect(buildConditionSummaries(['poisoned'], durations)[0].summary).toContain('原施法者下一回合结束')
+    expect(buildConditionImpactTags(['poisoned'], durations)).toEqual(buildConditionImpactTags(['poisoned'], {}))
+    expect(getEndOfTurnRepeatSaveConditions(['poisoned'], durations)).toEqual([])
+  })
+  it('keeps the poison world deadline independent of a newly entered combat', () => {
+    const durations = { poisoned: { clock: 'caster_turn', expires_on: 'world_time', remaining_seconds: 6 } }
+    const summary = buildConditionSummaries(['中毒'], durations)[0]
+    expect(summary.summary).toContain('6 秒游戏时间')
+    expect(summary.summary).toContain('时间未推进则保留')
+    expect(summary.title).not.toContain('回合结束')
+  })
   it('drops the healing prohibition when only the undead Chill rider remains', () => {
     const durations = { chill_touch: { prevents_healing: false, undead_attack_disadvantage: true,
       undead_expires_on: 'caster_turn_end', clock: 'caster_turn' } }

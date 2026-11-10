@@ -33,6 +33,30 @@ DEDICATED = {
 }
 
 
+def rule_text_source(name, official):
+    # Batch144's explicit authorization is limited to these two verified pages.
+    # A user-supplied translation is neither official English text nor the SRD.
+    pages = {'Chromatic Orb': (175, 174), 'Ray of Sickness': (218, 217)}
+    if name in pages:
+        physical, printed = pages[name]
+        return {
+            'rule_text_review': 'user_authorized_phb_2014_translation_verified',
+            'rule_text_evidence': {
+                'provenance': 'user_provided_community_translation',
+                'document': '5eDnD_玩家手册PHB_中译v1.6版_20201016183759.pdf',
+                'document_sha256': '049eb209b7b72d2a74e93ca39623e8f815a3b13753fa64eb44561146365a722f',
+                'physical_page': physical, 'printed_page': printed,
+                'official_body_verified': False,
+                'official_body_access': 'legacy_spell_url_redirected_to_storefront',
+                'authorization': '用户持续补齐所提供PHB规则的授权，本批明确适用于Chromatic Orb和Ray of Sickness；不放宽其他条目门禁。',
+                'verification_report': 'chat:outputs/ai-dnd-p3-144/c-rules.json',
+                'verification_report_sha256': 'c32ac65f1bae7419f1c45b6d64771e97f2d5ec76ef55c345566e04a6d49a1260',
+            },
+        }
+    return {'rule_text_review': 'official_SRD_5_1_available' if official.get('srd_5_1')
+            else 'index_verified_full_2014_text_pending'}
+
+
 def inventory():
     data = BACKEND / 'data/spells_srd.json'
     parsed = json.loads(re.sub(r'(?m)^\s*//[^\n]*', '', data.read_text(encoding='utf-8')))
@@ -127,8 +151,7 @@ def enrich_inventory(report):
         row = {**official, 'school': SCHOOLS[official['school_en']],
             'catalog_state': 'wizard_entry' if name in existing else 'catalog_metadata_error' if spell else 'missing',
             'official_wizard_membership': 'verified_public_legacy_wizard_book_filter',
-            'rule_text_review': 'official_SRD_5_1_available' if official.get('srd_5_1')
-                                else 'index_verified_full_2014_text_pending',
+            **rule_text_source(name, official),
             'official_restricted_candidate': official['level'] > 0 and official['school_en'] in {'abjuration', 'evocation'}}
         if spell:
             entry = existing.get(name) or {**spell, 'can_use_restricted_slot': spell['level'] > 0 and school_is_allowed('Fighter', spell),
@@ -175,7 +198,7 @@ def enrich_inventory(report):
         'limits': ['Public index verifies names/levels/schools/book membership, not full rule text or executable coverage.',
             'Only Wizard membership audited; other classes in current catalog may include erroneous subclass-expanded lists.',
             'Tasha optional additional class-list features are not included by this spell-source index; separate verification required.',
-            'Non-SRD PHB and XGE/TCE full text/errata need accessible official 2014 evidence before detailed implementation.',
+            'Non-SRD PHB and XGE/TCE full text/errata need accessible official 2014 evidence before detailed implementation, except the two explicitly authorized community-PHB translation rows recorded here; no blanket source-gate relaxation.',
             'Evidence paths locate prior tests/reviews; not claims of new test execution or full acceptance.',
             'Estimates separate incremental spell work and shared foundations; source gaps block implementation acceptance, not their explicit audit.',
             'goal_complete is deliberately false: generation cannot sign off the Goal; use the human acceptance audit and Goal tool.']}
@@ -202,7 +225,7 @@ def markdown_table(report):
             lines.append(f"| {row['level']} | {row['name_en']} | {row['school']} | {restricted} | [条目]({link}) |")
     lines += ['', '缺项不表示只有目录数据工作量；每项仍需执行、状态结束、持久化/重放、多人和玩家入口。', '',
         '## 实现批次与预算', '',
-        '单位为8小时工程人日，是判断区间，不是AI运行耗时或日历承诺。逐法术增量不含共用基础；实现前须核对官方2014正文。', '',
+        '单位为8小时工程人日，是判断区间，不是AI运行耗时或日历承诺。逐法术增量不含共用基础；实现前须核对官方2014正文，Chromatic Orb与Ray of Sickness本批按用户明确授权核对所供PHB社区中译。', '',
         '| 阶段 | 法术数 | 逐项增量 | 共用/适配 | 合计 |', '| --- | ---: | --- | --- | --- |']
     def span(values):
         return '–'.join(f'{value:g}' for value in values)
@@ -217,7 +240,10 @@ def markdown_table(report):
         '| 法术 | 阶段/批次 | 人日 | 专属实现与验收重点 | 正文门禁 |', '| --- | --- | --- | --- | --- |']
     for row in report['rows']:
         plan = row['implementation_plan']
-        gate = '官方2014全文待取得/核实' if row['rule_text_review'].endswith('_pending') else 'SRD5.1可读，实施前逐项复核'
+        gate = ('用户授权PHB社区中译已核；非官方英文原页' if
+                row['rule_text_review'] == 'user_authorized_phb_2014_translation_verified' else
+                '官方2014全文待取得/核实' if row['rule_text_review'].endswith('_pending') else
+                'SRD5.1可读，实施前逐项复核')
         lines.append(f"| {row['level']} · {row['name_en']} | {plan['phase']}/{plan['batch']} | {span(row['estimate_days'])} | {plan['acceptance_focus']} | {gate} |")
     lines += ['', '具体依赖=该批前置批次+该批共用基础；风险继承批次，待正文核实的条目额外受来源门禁约束。估算不包含尚未核实的Tasha可选名单。', '']
     return '\n'.join(lines)

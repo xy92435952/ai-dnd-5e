@@ -5597,6 +5597,8 @@ export interface components {
             ray_targeting?: ("planned" | "sequential") | null;
             /** Request Id */
             request_id?: string | null;
+            /** Spell Damage Type */
+            spell_damage_type?: ("acid" | "cold" | "fire" | "lightning" | "poison" | "thunder") | null;
             /**
              * Spell Level
              * @default 0
@@ -6339,9 +6341,9 @@ export interface components {
             spell_id: string;
             /**
              * Verification
-             * @constant
+             * @enum {string}
              */
-            verification: "official_component_header_only";
+            verification: "official_component_header_only" | "user_provided_translation_component_header";
         };
         /** SpellConfirmRequest */
         SpellConfirmRequest: {
@@ -6484,6 +6486,8 @@ export interface components {
             metamagic?: string | null;
             /** Request Id */
             request_id: string;
+            /** Spell Damage Type */
+            spell_damage_type?: ("acid" | "cold" | "fire" | "lightning" | "poison" | "thunder") | null;
             /**
              * Spell Level
              * @default 1
@@ -6523,6 +6527,8 @@ export interface components {
             request_id: string;
             /** Second D20 Value */
             second_d20_value?: number | null;
+            /** Spell Damage Type */
+            spell_damage_type?: ("acid" | "cold" | "fire" | "lightning" | "poison" | "thunder") | null;
             /**
              * Spell Level
              * @default 1

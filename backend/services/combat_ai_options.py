@@ -307,7 +307,13 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
             add('spell', target, name, score, reason)
             options[-1]['spell_level'] = level
 
-            if is_ray_spell(spell):
+            if spell.get('name_en') == 'Chromatic Orb':
+                from services.combat_chromatic_orb_service import DAMAGE_TYPES
+                original = options.pop()
+                for damage_type in DAMAGE_TYPES:
+                    options.append({**original, 'spell_damage_type': damage_type,
+                        'reason': f'选择{damage_type}元素施放繁彩球'})
+            elif is_ray_spell(spell):
                 options[-1]['_ray_targets'] = [str(target['id'])] * (level + 1)
                 options[-1]['reason'] = f'按顺序向目标释放{level + 1}束射线，每束独立攻击'
             elif spell.get('name_en') == 'Acid Splash':
@@ -365,6 +371,7 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
         key = (option['action_type'], option.get('action_name'), option.get('target_id'),
             option.get('attack_maneuver'), option.get('maneuver_target_id'), option.get('bonus_maneuver'), option.get('bonus_target_id'),
             option.get('commanders_is_ranged'),
+            option.get('spell_damage_type'),
             str(option.get('_destination')))
         if key not in seen and option not in chosen:
             chosen.append(option)

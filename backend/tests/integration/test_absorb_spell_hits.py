@@ -59,9 +59,9 @@ async def test_melee_spell_hit_groups_rider_then_defends_once_and_replays(client
     combat_server_dice(d20=[20 if critical else 15], damage=[3])
     url = f'/game/combat/{session.id}'
     prepared = await client.post(url + '/spell-roll', headers=headers, json=body)
-    assert prepared.status_code == 200 and prepared.json()['hit'], prepared.text
+    assert prepared.status_code == 200 and prepared.json()['attack_roll'] is None, prepared.text
     await db_session.refresh(caster)
-    assert 'absorb_elements' in caster.class_resources  # Hit roll is not damage confirmation.
+    assert 'absorb_elements' in caster.class_resources  # The unpaid proposal has not rolled a hit.
     snapshot = (await client.get(url, headers=headers)).json()
     assert snapshot['turn_states'][caster.id]['pending_spell']['pending_spell_id'] == prepared.json()['pending_spell_id']
     request = {'pending_spell_id': prepared.json()['pending_spell_id']}
@@ -69,10 +69,11 @@ async def test_melee_spell_hit_groups_rider_then_defends_once_and_replays(client
     assert all(r.status_code == 200 for r in replies), [r.text for r in replies]
     assert replies[0].json() == replies[1].json()
     result = replies[0].json()
+    assert result['dice_detail']['attack_roll']['hit']
     raw = 18 if critical else 9
     expected = (0 if defense == 'immunity' else raw // 2 if defense in {'resistance', 'condition'}
         else raw * 2 if defense == 'vulnerability' else raw)
-    assert result['damage'] == raw
+    assert result['damage'] == expected  # Public damage is the actual HP event; raw dice remain below.
     assert result['target_state']['damage'] == expected and result['target_new_hp'] == 100 - expected
     assert len(result['target_state']['damage_components']) == 1
     detail = result['dice_detail']

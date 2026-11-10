@@ -53,6 +53,7 @@ const CONDITION_LABELS = {
 }
 
 const CONDITION_ALIASES = {
+  中毒: 'poisoned',
   倒地: 'prone',
   倒伏: 'prone',
   隐藏: 'hidden',
@@ -625,6 +626,18 @@ function hitEffectRules(key, durations) {
   return null
 }
 
+function poisonDeadlineRule(key, durations) {
+  const entry = durationEntry(durations, key)
+  if (key !== 'poisoned' || entry?.clock !== 'caster_turn') return null
+  if (entry.expires_on === 'caster_turn_end') {
+    return '攻击骰和属性检定处于劣势，直到原施法者下一回合结束。'
+  }
+  if (entry.expires_on === 'world_time') {
+    return '攻击骰和属性检定处于劣势，剩余 6 秒游戏时间；时间未推进则保留。'
+  }
+  return null
+}
+
 function positionFrom(value) {
   if (!value || typeof value !== 'object') return null
   const x = Number(value.x)
@@ -647,7 +660,7 @@ function conditionSummary(condition, durations = {}) {
   const duration = conditionDuration(condition, key, durations)
   const beneficial = Object.prototype.hasOwnProperty.call(BENEFICIAL_RULES, key)
   const label = conditionLabel(key)
-  const rule = hitEffectRules(key, durations) || frostWorldRule(key, durations) || BENEFICIAL_RULES[key] || CONDITION_RULES[key] || '状态已生效；查看日志确认具体来源和持续时间。'
+  const rule = poisonDeadlineRule(key, durations) || hitEffectRules(key, durations) || frostWorldRule(key, durations) || BENEFICIAL_RULES[key] || CONDITION_RULES[key] || '状态已生效；查看日志确认具体来源和持续时间。'
   const durationText = duration ? ` 持续：${['mage_armor', 'stoneskin'].includes(key) ? longSpellDuration(duration) : `${duration} 轮`}。` : ''
 
   return {

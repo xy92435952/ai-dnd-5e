@@ -68,7 +68,7 @@ class SpellComponentDefinition(BaseModel):
     components: list[Literal['V', 'S', 'M']]
     material_text: str | None
     source_url: str
-    verification: Literal['official_component_header_only']
+    verification: Literal['official_component_header_only', 'user_provided_translation_component_header']
 
 
 class SpellCatalogEntry(BaseModel):

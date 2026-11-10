@@ -304,12 +304,14 @@ def implementation_plan(row):
     phase = 'Goal3.1-E' if 'PHB2014' in row['books'] or row['name_en'] in {
         'Absorb Elements', 'Toll the Dead', 'Shadow Blade'} else 'Goal12'
     source_pending = row['rule_text_review'] == 'index_verified_full_2014_text_pending'
+    authorized_translation = row['rule_text_review'] == 'user_authorized_phb_2014_translation_verified'
     return {**item, 'phase': phase, 'estimate_days': [minimum, maximum],
         'estimate_status': 'engineering_range_not_elapsed_time',
         'estimate_confidence': 'low_source_text_pending' if source_pending else 'medium_dependency_sensitive',
         'depends_on': [*BATCHES[item['batch']]['depends_on'], item['batch'] + '-shared'],
         'risk': BATCHES[item['batch']]['risk'],
-        'source_gate': '取得/核对官方2014正文与勘误后才实现本行；公开索引不够。' if source_pending else
+        'source_gate': '已按本批用户授权核对所提供PHB2014社区中译对应页；来源不是官方英文原页，此授权不扩大到其他法术。' if authorized_translation else
+                       '取得/核对官方2014正文与勘误后才实现本行；公开索引不够。' if source_pending else
                        '实施前逐项读取官方SRD5.1对应正文并核对PHB2014勘误；不得使用5.2规则。',
         'acceptance_required': ['合法/非法目标及不扣费失败', '动作/法术位/材料只消费一次',
             '正常到期/专注断开/主动结束/驱散适用分支', '保存重载/提交前失败/提交后丢响应/同请求重放',

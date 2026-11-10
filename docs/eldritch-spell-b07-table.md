@@ -23,10 +23,12 @@
 | 0 · 法力打击 / Toll the Dead | XGE | simplified | 目前固定d8成长，未执行目录描述的受伤目标切换d12；施法时目标HP快照未接入。XGE正文尚待官方来源核实。 |
 | 1 · 吸收元素 / Absorb Elements | XGE | simplified | 已有抗性到下回合开始、近战附伤和过期；非射线伤害入口仍有反应缺口，选环仅自动最低。 |
 | 1 · 灼热之手 / Burning Hands | PHB2014 | simplified | 锥形与DEX半伤已有通用处理；所有生物收集、引燃可燃物及成分双手要求未完整落实。 |
+| 1 · 繁彩球 / Chromatic Orb | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |
 | 1 · 侦测魔法 / Detect Magic | PHB2014 | narrative | 10分钟专注、30尺感知/动作查看可见灵光、穿透材料限制、仪式及私有发现未执行。 |
 | 1 · 跌落之羽 / Feather Fall | PHB2014 | simplified | 实际类白名单只含Bard/Sorcerer/Wizard，阻止已学此术的奥法骑士/诡术师；陷阱一次免伤未建60尺每轮下降/1分钟状态。 |
 | 1 · 魔法护甲 / Mage Armor | PHB2014 | simplified | 已有队伍生物战内/外8小时效果、穿甲结束和施法者动作解除；非队伍目标、愿意接受、成分和重复施法独立来源仍有限制。 |
 | 1 · 魔法飞弹 / Magic Missile | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
+| 1 · 致病射线 / Ray of Sickness | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |
 | 1 · 护盾 / Shield | PHB2014 | simplified | 多个普通/AI/准备入口已有持久选择和1–9环选环；怪物决策、完整成分与其他资源来源待补。 |
 | 1 · 睡眠 / Sleep | PHB2014 | simplified | 有HP池、友军排序、免疫、叫醒/受伤解除；装备掉落、物体/位置细节和全部入口组合未完整。 |
 | 1 · 雷鸣波 / Thunderwave | PHB2014 | simplified | 只结算CON伤害；失败推10尺、无人持有物品位移与300尺声响未落实，模板原点需复验。 |
@@ -66,7 +68,6 @@
 | 0 | True Strike | 占卜 | 戏法不限学派 | [条目](https://www.dndbeyond.com/spells/2287-true-strike) |
 | 1 | Alarm | 防护 | 是 | [条目](https://www.dndbeyond.com/spells/1991-alarm) |
 | 1 | Charm Person | 惑控 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2025-charm-person) |
-| 1 | Chromatic Orb | 塑能 | 是 | [条目](https://www.dndbeyond.com/spells/2312-chromatic-orb) |
 | 1 | Color Spray | 幻术 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2031-color-spray) |
 | 1 | Comprehend Languages | 占卜 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2035-comprehend-languages) |
 | 1 | Disguise Self | 幻术 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2069-disguise-self) |
@@ -82,7 +83,6 @@
 | 1 | Jump | 变化 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2161-jump) |
 | 1 | Longstrider | 变化 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2171-longstrider) |
 | 1 | Protection from Evil and Good | 防护 | 是 | [条目](https://www.dndbeyond.com/spells/2221-protection-from-evil-and-good) |
-| 1 | Ray of Sickness | 死灵 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2318-ray-of-sickness) |
 | 1 | Silent Image | 幻术 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2252-silent-image) |
 | 1 | Unseen Servant | 咒法 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2288-unseen-servant) |
 | 1 | Witch Bolt | 塑能 | 是 | [条目](https://www.dndbeyond.com/spells/2323-witch-bolt) |
@@ -220,11 +220,11 @@
 
 ## 实现批次与预算
 
-单位为8小时工程人日，是判断区间，不是AI运行耗时或日历承诺。逐法术增量不含共用基础；实现前须核对官方2014正文。
+单位为8小时工程人日，是判断区间，不是AI运行耗时或日历承诺。逐法术增量不含共用基础；实现前须核对官方2014正文，Chromatic Orb与Ray of Sickness本批按用户明确授权核对所供PHB社区中译。
 
 | 阶段 | 法术数 | 逐项增量 | 共用/适配 | 合计 |
 | --- | ---: | --- | --- | --- |
-| Goal3.1-E | 135 | 137–274 | 21.5–43 | 158.5–317 |
+| Goal3.1-E | 135 | 136.5–273 | 21.5–43 | 158–316 |
 | Goal12 | 57 | 62–124 | 5–10 | 67–134 |
 
 E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal9来源核实后的Goal10–12序列，主账列Goal12，相关子职依赖可提前。Tasha可选新增职业列表须另核实，不包含在192中。
@@ -288,7 +288,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 1 · Catapult | Goal12/E01 | 1–2 | 合法物体重量、飞行线碰撞与物体/生物伤害 | 官方2014全文待取得/核实 |
 | 1 · Cause Fear | Goal12/E06 | 0.5–1 | 目标限制、升环、来源恐惧与重复豁免 | 官方2014全文待取得/核实 |
 | 1 · Charm Person | Goal3.1-E/E06 | 1–2 | 人形目标/交战优势、伤害解除、态度与结束知情 | SRD5.1可读，实施前逐项复核 |
-| 1 · Chromatic Orb | Goal3.1-E/E01 | 0.5–1 | 可选元素、材料资格、攻击与升环 | 官方2014全文待取得/核实 |
+| 1 · Chromatic Orb | Goal3.1-E/E01 | 0.25–0.5 | 可选元素、材料资格、攻击与升环 | 用户授权PHB社区中译已核；非官方英文原页 |
 | 1 · Color Spray | Goal3.1-E/E06 | 1–2 | HP池排序、失明短时结束和升环池 | SRD5.1可读，实施前逐项复核 |
 | 1 · Comprehend Languages | Goal3.1-E/E08 | 0.5–1 | 听读与字面理解范围、触摸文本、密码/暗语边界 | SRD5.1可读，实施前逐项复核 |
 | 1 · Detect Magic | Goal3.1-E/E08 | 1–2 | 专注/动作看灵光、遮挡材料与私有魔法事实 | SRD5.1可读，实施前逐项复核 |
@@ -310,7 +310,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 1 · Mage Armor | Goal3.1-E/E03 | 0.25–0.5 | 补目标接受/非队伍目标和新来源模型兼容，保留8小时/穿甲结束 | SRD5.1可读，实施前逐项复核 |
 | 1 · Magic Missile | Goal3.1-E/E01 | 0.5–1 | 逐弹目标、护盾免疫、同时伤害/专注事件裁定 | SRD5.1可读，实施前逐项复核 |
 | 1 · Protection from Evil and Good | Goal3.1-E/E03 | 1–2 | 限定类型攻击与魅惑/恐惧/附身防护及材料 | SRD5.1可读，实施前逐项复核 |
-| 1 · Ray of Sickness | Goal3.1-E/E01 | 0.5–1 | 攻击命中后独立毒性豁免与短时状态 | 官方2014全文待取得/核实 |
+| 1 · Ray of Sickness | Goal3.1-E/E01 | 0.25–0.5 | 攻击命中后独立毒性豁免与短时状态 | 用户授权PHB社区中译已核；非官方英文原页 |
 | 1 · Shield | Goal3.1-E/E02 | 0.25–0.5 | 按命中窗口自主选环、下一回合开始结束和飞弹免疫 | SRD5.1可读，实施前逐项复核 |
 | 1 · Silent Image | Goal3.1-E/E04 | 1–2 | 可移动影像、调查/接触识破与专注 | SRD5.1可读，实施前逐项复核 |
 | 1 · Sleep | Goal3.1-E/E06 | 0.25–0.5 | 已有HP池/友军/免疫/叫醒，复验世界计时与新持续来源 | SRD5.1可读，实施前逐项复核 |

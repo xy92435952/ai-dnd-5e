@@ -4,9 +4,10 @@ import { isAcidSplash } from '../../utils/acidSplash'
 import { spellRayCount } from '../../utils/spellRays'
 import { spellMaterialReason } from '../../utils/spellMaterials'
 import { spellConsentReason } from '../../utils/spellConsent'
+import { chromaticOrbChoiceError } from '../../utils/chromaticOrb'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
-  metamagic, disabled, onReady, rayTargeting }) {
+  metamagic, disabled, onReady, rayTargeting, spellDamageType }) {
   if (!spell || !onReady) return null
   if (spell.support?.combat_mode === 'long_casting') return <div className="spell-modal-actions">
     <button type="button" className="btn-fantasy" disabled>准备【{spell.name}】</button>
@@ -29,10 +30,11 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : actor?.conditions?.includes('silenced') ? '沉默中无法准备需要言语成分的法术'
     : actor?.class_resources?.wild_shape_active && (actor.level || 1) < 18 ? '野性变身中不能准备法术'
     : spell.level > 0 && !(slots?.[slot] > 0) ? '没有所选环级的法术位'
-    : spellMaterialReason(spell, actor) || spellConsentReason(spell, combat, playerId, targetId)
+    : chromaticOrbChoiceError(spell, spellDamageType) || spellMaterialReason(spell, actor) || spellConsentReason(spell, combat, playerId, targetId)
   return <div className="spell-modal-actions" aria-label="准备所选法术">
     <button type="button" className="btn-fantasy" disabled={Boolean(reason)} title={reason || '消耗动作准备，目标移动时再选择是否释放'}
-      onClick={() => rays && rayTargeting ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { ray_targeting: rayTargeting }) : onReady(spell, spell.level === 0 ? 0 : level, targetId)}>准备【{spell.name}】</button>
+      onClick={() => spellDamageType ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { spell_damage_type: spellDamageType })
+        : rays && rayTargeting ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { ray_targeting: rayTargeting }) : onReady(spell, spell.level === 0 ? 0 : level, targetId)}>准备【{spell.name}】</button>
     <div className="spell-modal-action-status">
       {reason || `等待${target.name || '目标'}移动时选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
       {isArmorOfAgathys(spell) && ' 释放时只为你自己提供临时生命，移动生物只是触发目标。'}

@@ -29,6 +29,14 @@ it('sends release target ids only for the explicit prepared-spell selection', as
 })
 
 describe('reaction API payload', () => {
+  it('sends the bound Orb element for Ready while preserving old omitted fields', async () => {
+    await gameApi.readyAction('s', 'caster', 'foe', { actionType: 'spell', spellName: '繁彩球',
+      spellLevel: 1, spellDamageType: 'lightning', requestId: 'orb-ready', combatId: 'battle' })
+    expect(post.mock.calls.at(-1)[1]).toMatchObject({ spell_name: '繁彩球', spell_damage_type: 'lightning',
+      request_id: 'orb-ready', combat_id: 'battle' })
+    await gameApi.readyAction('s', 'caster', 'foe', { actionType: 'spell', spellName: '火焰射线', spellLevel: 0 })
+    expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('spell_damage_type')
+  })
   it('marks only the explicit automatic command while preserving its event identity', async () => {
     await gameApi.useReaction('s', 'riposte', 'enemy', 'ally', {
       pendingReactionId: 'event', combatId: 'battle', automaticReaction: true })

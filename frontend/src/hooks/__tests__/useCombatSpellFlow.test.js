@@ -6,6 +6,29 @@ vi.mock('../../utils/diceRoller', () => ({ rollDice3D }))
 import { useCombatSpellFlow } from '../useCombatSpellFlow'
 
 const spell = { name: '魔法飞弹', type: 'damage' }
+
+it('keeps the original Orb element after a lost preparation and remount', async () => {
+  const orb = { name: '繁彩球', name_en: 'Chromatic Orb', level: 1, type: 'damage' }
+  const p = props()
+  spellRoll.mockRejectedValueOnce(new Error('network'))
+  const first = renderHook(() => useCombatSpellFlow(p))
+  await act(() => first.result.current.handleCastSpell(orb, 1, { spell_damage_type: 'thunder' }))
+  const original = spellRoll.mock.calls[0][1]
+  expect(original.spell_damage_type).toBe('thunder')
+  first.unmount()
+  const second = renderHook(() => useCombatSpellFlow(p))
+  await act(() => second.result.current.handleCastSpell(orb, 1, { spell_damage_type: 'fire' }))
+  expect(spellRoll.mock.calls[1][1]).toEqual(original)
+  expect(rollDice3D).not.toHaveBeenCalled()
+})
+
+it('does not create a fresh Orb command without an element', async () => {
+  const p = props()
+  const { result } = renderHook(() => useCombatSpellFlow(p))
+  await act(() => result.current.handleCastSpell({ name: '繁彩球', name_en: 'Chromatic Orb', level: 1, type: 'damage' }, 1))
+  expect(spellRoll).not.toHaveBeenCalled()
+  expect(p.setError).toHaveBeenCalledWith(expect.stringContaining('伤害类型'))
+})
 function props(extra = {}) {
   return {
     sessionId: 's', playerId: 'p', selectedTarget: 'e', isProcessing: false, processingRef: { current: false },

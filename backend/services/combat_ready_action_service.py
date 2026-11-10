@@ -1344,8 +1344,11 @@ async def _resolve_enemy_ready_spell(
 
     from services.combat_spell_reference_service import saved_spell_name
     spell_name = saved_spell_name(ready_action)
+    from services.combat_spell_prepare_service import require_single_cast_snapshot
+    saved_single = (require_single_cast_snapshot(ready_action.get('single_cast_snapshot'))
+        if ready_action.get('single_spell_policy') == 1 else None)
     try:
-        spell = validate_ready_spell(spell_name, spell_level)
+        spell = saved_single['spell'] if saved_single else validate_ready_spell(spell_name, spell_level)
     except HTTPException as exc:
         return fail_ready_spell(getattr(exc, "detail", str(exc)))
 
@@ -1662,8 +1665,11 @@ async def _resolve_ready_spell(
     )
     from services.combat_spell_reference_service import saved_spell_name
     spell_name = saved_spell_name(ready_action)
+    from services.combat_spell_prepare_service import require_single_cast_snapshot
+    saved_single = (require_single_cast_snapshot(ready_action.get('single_cast_snapshot'))
+        if ready_action.get('single_spell_policy') == 1 else None)
     try:
-        spell = validate_ready_spell(spell_name, spell_level)
+        spell = saved_single['spell'] if saved_single else validate_ready_spell(spell_name, spell_level)
         if allow_incoming_reactions:
             await ready_action_before_release(db, session, combat, actor, moving_id, ready_action, old_pos)
         clear_ready_trigger(combat, actor_id)
@@ -1936,6 +1942,9 @@ async def _resolve_ready_spell_attack(
         release_readied_spell=True,
         ray_targeting=(ready_action or {}).get('ray_targeting'),
         magic_missile_policy=(ready_action or {}).get('magic_missile_policy'),
+        chromatic_orb_plan=(ready_action or {}).get('chromatic_orb_plan'),
+        single_spell_policy=(ready_action or {}).get('single_spell_policy'),
+        single_cast_snapshot=(ready_action or {}).get('single_cast_snapshot'),
     )
     pending_spell = dict(prepared.pending_spell)
     # Resolve/validate with today's catalog, but continue the paid declaration's

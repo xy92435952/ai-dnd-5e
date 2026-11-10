@@ -14,7 +14,7 @@ def manifest():
 
 def test_reviewed_counts_do_not_grant_execution_or_ritual_rights():
     rows = build_casting_index(manifest())
-    assert len(rows) == 123 and len(manifest()['pending']) == 12
+    assert len(rows) == 125 and len(manifest()['pending']) == 10
     assert sum(row['kind'] == 'long' for row in rows.values()) == 16
     assert sum(row['ritual'] for row in rows.values()) == 13
     from services.spell_service import spell_service

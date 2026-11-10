@@ -18,6 +18,8 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     decision = ('使用伤害减免' if prompt.get('resolution_stage') == 'before_damage' else '施放护盾术') if defense and not concentrating else '使用不屈'
     if pending.get('pending_after_damage'):
         decision = '完成伤后反应与豁免'
+    if (prompt.get('continuation') or {}).get('kind') == 'spell_save':
+        decision = '完成中毒豁免选择'
     if prompt.get('trigger') == 'ray_target_choice':
         decision = '选择下一束目标或停止剩余射线'
     if prompt.get('trigger') == 'spell_cast':
@@ -38,6 +40,9 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         from services.combat_ray_concentration_service import visible_ray_results
         narration = f"第{sequence['index'] + 1}/{len(sequence['targets'])}束射线：" + narration
         target_results = ray_target_results(visible_ray_results(sequence, pending.get('ray_damage'), pending.get('attack_roll')))
+    from copy import deepcopy
+    single_application = (pending.get('single_damage') or {}).get('application') or {}
+    single_target = deepcopy(single_application.get('target_state'))
     response = {'combat_id': str(combat.id), 'combat_revision': int(session.combat_revision or 0) + 1,
         'action': 'reaction_prompt', 'pending_save': True, 'narration': narration,
         **({'pending_defense': True} if defense else {}),
@@ -50,12 +55,15 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         'actor_state': actor_state, 'caster_state': actor_state,
         **({'target_results': target_results, 'ray_progress': {'current': sequence['index'] + 1,
             'total': len(sequence['targets'])}} if sequence else {}),
+        **({'target_state': single_target, 'target_new_hp': single_target.get('new_hp'),
+            'damage': single_target.get('damage', 0), 'dice_detail': deepcopy(single_application.get('dice_detail') or {})} if single_target else {}),
         'remaining_slots': dict(caster.spell_slots or {}), 'class_resources': public_class_resources(caster),
         'turn_state': public_move_state(get_turn_state(combat, caster_id))}
     event = CombatUpdate(actor_id=caster_id, actor_name=caster.name, narration=narration,
         action='reaction_prompt', target_id=reactor_id, target_name=prompt['reactor_name'],
         actor_state=actor_state, caster_state=actor_state, player_can_react=True, reaction_prompt=prompt,
-        target_results=target_results)
+        target_results=target_results, target_state=single_target,
+        target_new_hp=(single_target or {}).get('new_hp'), damage=(single_target or {}).get('damage', 0))
     return response, event
 
 

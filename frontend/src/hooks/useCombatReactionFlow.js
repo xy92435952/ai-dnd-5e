@@ -13,7 +13,7 @@ function readChoice(key) {
 export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPrompt,
   isProcessing, processingRef, setIsProcessing, setError, setReactionPrompt,
   setPlayerSpellSlots, setTurnState, setClassResources, setCombat, setCombatOver,
-  setLairActionPrompt, setLegendaryActionPrompt, loadCombatSnapshot, showDice, addLog, onAttackManeuverResolved }) {
+  setLairActionPrompt, setLegendaryActionPrompt, loadCombatSnapshot, showDice, addLog, onAttackManeuverResolved, onSpellResolved }) {
   const reactorId = reactionPrompt?.reactor_character_id || playerId
   const key = `combat-reaction:${sessionId}:${combat?.combat_id}`
   const [retry, setRetry] = useState(null)
@@ -68,6 +68,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
       const result = await gameApi.useReaction(sessionId, current.type, current.targetId, current.characterId, current.options)
       remember(null)
       succeeded = true
+      onSpellResolved?.(result)
       if (activeKey.current !== contextKey) return
       if (result.attack_maneuver_resolved || (result.weapon_dice_choice && !result.pending_save && !result.pending_damage)) {
         onAttackManeuverResolved?.(result)
@@ -82,7 +83,8 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
       const bardic = result.target_state?.save?.bardic_inspiration || result.reaction_effect?.bardic_inspiration
       if (bardic?.roll != null) showDice({ source: 'server', faces: Number(bardic.die.slice(1)),
         result: bardic.roll, rolls: [bardic.roll], count: 1, label: 'Bardic Inspiration' })
-      if (!appendEndSaveLogs(addLog, result) && result.narration) addLog({ role: 'player', content: result.narration, log_type: 'combat',
+      if (!appendEndSaveLogs(addLog, result) && result.narration) addLog({
+        ...(result.log_id ? { id: result.log_id } : {}), role: result.log_role || 'player', content: result.narration, log_type: 'combat',
         reaction_effect: result.reaction_effect,
         dice_result: result.dice_result || result.log_dice_result || (result.reaction_effect ? {
           type: 'reaction', reaction_type: result.reaction_type || current.type, ...result.reaction_effect,
@@ -122,7 +124,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
   }, [key, contextKey, choice, reactionPrompt, sessionId, playerId, combat, isProcessing, processingRef,
     setIsProcessing, setError, setReactionPrompt, setPlayerSpellSlots, setTurnState,
     setClassResources, setCombat, setCombatOver, setLairActionPrompt, setLegendaryActionPrompt,
-    loadCombatSnapshot, showDice, addLog, onAttackManeuverResolved])
+    loadCombatSnapshot, showDice, addLog, onAttackManeuverResolved, onSpellResolved])
   const handleCancelReaction = useCallback(prompt => handleReaction('decline',
     resolveReactionPromptTargetId(prompt), prompt?.reactor_character_id, { ...prompt, prompt }), [handleReaction])
   useAutomaticCombatReaction({ sessionId, combatId: combat?.combat_id, reactionPrompt,

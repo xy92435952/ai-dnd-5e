@@ -34,7 +34,9 @@ async def advance_world_condition_time(db, session, *, elapsed_rounds, period=No
     from services.ray_of_frost_service import advance_world_ray_of_frost
     changes.extend(await advance_world_ray_of_frost(db, session))
     from services.combat_chill_touch_service import advance_world_chill_touch
+    from services.combat_ray_sickness_service import advance_world_ray_sickness
     changes.extend(await advance_world_chill_touch(db, session))
+    changes.extend(await advance_world_ray_sickness(db, session))
     from services.combat_shocking_grasp_service import advance_world_shocking_grasp
     changes.extend(await advance_world_shocking_grasp(db, session))
     from services.banishment_continuation_service import advance_world_banishment_clock
@@ -47,6 +49,9 @@ def advance_ordinary_condition_time(target, *, elapsed_rounds, period=None, comb
         return []
     from services.combat_condition_duration_service import _cleanup_duration_metadata
     before = _conditions(target)
+    if combat_boundary or isinstance(target, dict):
+        from services.poison_save_advantage_service import advance_antitoxin_boundary
+        advance_antitoxin_boundary(target, elapsed_rounds=elapsed_rounds, period=period, legacy=legacy)
     hp = target.get('hp_current', 1) if isinstance(target, dict) else target.hp_current
     asleep_at_zero = bool(_durations(target).get('magical_sleep')) and int(hp) <= 0
     handled = tick_source_clocks(target, elapsed_rounds=elapsed_rounds,

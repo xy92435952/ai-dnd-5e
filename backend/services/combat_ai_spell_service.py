@@ -259,7 +259,7 @@ async def _roll_ai_spell_attack(
         if isinstance(target, dict) and 'equipment' not in target:
             armor_target = await db.get(Character, spell_target) or target
         attacker_advantage = attacker_advantage or wearing_metal_armor(armor_target)
-    if spell_data.get('name_en') in {'Ray of Frost', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp'}:
+    if spell_data.get('name_en') in {'Ray of Frost', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp', 'Chromatic Orb', 'Ray of Sickness'}:
         from services.combat_spell_visibility_service import spell_visibility_modifiers
         unseen_attacker, unseen_target = spell_visibility_modifiers(caster, target, origin, point, grid_data)
         attacker_advantage = attacker_advantage or unseen_attacker
@@ -380,6 +380,8 @@ async def resolve_ai_spell_action(
     from services.combat_spell_reference_service import execution_identity_fields, saved_spell_name
     resumed = resume_hit or resume_save or resume_counter
     missile_plan = deepcopy((resumed or {}).get('magic_missile_plan'))
+    orb_plan = deepcopy((resumed or {}).get('chromatic_orb_plan'))
+    single_attack = deepcopy((resumed or {}).get('single_attack'))
     from services.combat_banishment_service import is_banished
     if not resumed and is_banished(caster):
         return None
@@ -417,13 +419,18 @@ async def resolve_ai_spell_action(
         except ValueError:
             return None
         spell_target = decided_target_id
-        spell_data = spell_service_obj.get(spell_name)
+        single_snapshot = None
+        if (ready_cast or {}).get('single_spell_policy') == 1:
+            from services.combat_spell_prepare_service import require_single_cast_snapshot
+            single_snapshot = require_single_cast_snapshot(ready_cast.get('single_cast_snapshot'))
+            actor_derived = deepcopy(single_snapshot['derived'])
+        spell_data = deepcopy(single_snapshot['spell']) if single_snapshot else spell_service_obj.get(spell_name)
         if not spell_data:
             return None
         from services.rule_support_service import spell_admission_error
-        if spell_admission_error(spell_name, spell_data):
+        if not single_snapshot and spell_admission_error(spell_name, spell_data):
             return None
-        if not isinstance(caster, dict):
+        if not single_snapshot and not isinstance(caster, dict):
             from services.metamagic_service import tune_spell
             from fastapi import HTTPException
             try:
@@ -432,6 +439,20 @@ async def resolve_ai_spell_action(
                 return None
         spell_level = resolve_ai_spell_level(decision, spell_data)
 
+        from services.combat_single_spell_service import is_single_spell, new_single_attack
+        from services.combat_chromatic_orb_service import (
+            is_chromatic_orb, prepare_chromatic_orb_plan, bind_chromatic_orb_plan)
+        if is_single_spell(spell_data) and (not ready_cast or ready_cast.get('single_spell_policy') == 1):
+            from fastapi import HTTPException
+            try:
+                if is_chromatic_orb(spell=spell_data):
+                    orb_plan = (deepcopy(ready_cast.get('chromatic_orb_plan')) if ready_cast else
+                        prepare_chromatic_orb_plan(spell_data, spell_level, decision.get('spell_damage_type')))
+                    spell_data = bind_chromatic_orb_plan(spell_data, orb_plan)
+                single_attack = new_single_attack(spell_target)
+            except HTTPException:
+                return None
+
         from services.third_caster_learning_service import third_caster_spell_access_error
         if not ready_cast and third_caster_spell_access_error(caster, spell_name, spell_data, spell_level):
             return None
@@ -439,14 +460,19 @@ async def resolve_ai_spell_action(
         from services.cantrip_source_service import bind_spell, spell_derived, CAST_KEY
         from fastapi import HTTPException
         try:
-            spell_data = bind_spell(caster, spell_data, spell_name=spell_name,
-                saved=(declaration or {}).get(CAST_KEY), paid=bool(ready_cast))
+            if not single_snapshot:
+                spell_data = bind_spell(caster, spell_data, spell_name=spell_name,
+                    saved=(declaration or {}).get(CAST_KEY), paid=bool(ready_cast))
         except (HTTPException, ValueError):
             return None
         casting_derived = spell_derived(caster, spell_data, actor_derived)
         spell_mod = _spell_modifier(casting_derived)
         spell_save_dc = casting_derived.get("spell_save_dc", 13)
         bonus_healing = actor_derived.get("bonus_healing", False)
+        if single_snapshot:
+            spell_mod = single_snapshot['spell_context']['spell_mod']
+            spell_save_dc = single_snapshot['spell_context']['spell_save_dc']
+            bonus_healing = single_snapshot['spell_context']['bonus_healing']
         is_cantrip = spell_data.get("level", 0) == 0
         spell_type = spell_data.get("type", "damage")
         if combat is not None and not ready_cast:
@@ -476,6 +502,17 @@ async def resolve_ai_spell_action(
             except HTTPException:
                 return None
         planned_area = None
+        if single_attack and combat is not None:
+            from services.combat_spell_target_service import validate_creature_spell_targets
+            try:
+                core_targets = await validate_creature_spell_targets(db,
+                    session=session, caster=caster, caster_id=_caster_id(caster),
+                    target_ids=[str(spell_target)] if spell_target else [], enemies=enemies,
+                    positions=positions or {}, grid=grid_data or {},
+                    spell_range=18 if orb_plan else 12, max_targets=1,
+                    require_visible=bool(orb_plan))
+            except HTTPException:
+                return None
         if spell_data.get('name_en') in {'Acid Splash', 'Poison Spray', 'Ray of Frost', 'Chill Touch', 'Shocking Grasp'} and combat is not None:
             chosen = (decision.get('_acid_targets') if is_acid_splash(spell_data) else None)
             if chosen is None:
@@ -608,6 +645,8 @@ async def resolve_ai_spell_action(
             'bonus_healing': bonus_healing, 'planned_area': list(planned_area) if planned_area is not None else None,
             'target_ids': list(core_targets), 'actor_derived': deepcopy(actor_derived),
             'allow_hit_reactions': allow_hit_reactions,
+            **({'chromatic_orb_plan': deepcopy(orb_plan)} if orb_plan else {}),
+            **({'single_attack': deepcopy(single_attack)} if single_attack else {}),
             **({'magic_missile_plan': deepcopy(missile_plan)} if missile_plan else {}),
             **({'ray_sequence': deepcopy(ray_sequence), 'ready_cast': None} if is_ray_spell(spell_data) else {})}
         cancelled = await stage(db, session=session, combat=combat, caster=caster,
@@ -645,7 +684,7 @@ async def resolve_ai_spell_action(
             enemies=enemies, all_characters=all_characters, context=context,
             spell_service_obj=spell_service_obj, roll_dice_func=roll_dice_func, resume_hit=resume_hit)
 
-    if resume_hit and not resume_hit.get('ray_sequence') and not is_acid_splash(spell_data):
+    if resume_hit and not resume_hit.get('ray_sequence') and not is_acid_splash(spell_data) and not (resume_hit.get('single_damage') or {}).get('application'):
         from services.combat_spell_hit_absence_service import cancelled_ai_spell_hit
         cancelled_hit = await cancelled_ai_spell_hit(db, session=session, caster=caster,
             saved=resume_hit, enemies=enemies)
@@ -732,6 +771,7 @@ async def resolve_ai_spell_action(
         if resume_hit:
             attack_roll = deepcopy(resume_hit['attack_roll'])
             attack_target_name = resume_hit['attack_target_name']
+            context = resume_hit
         else:
             attack_roll, attack_target_name = await _roll_ai_spell_attack(
                 db, session=session, combat=combat,
@@ -748,6 +788,10 @@ async def resolve_ai_spell_action(
                 'planned_area': list(planned_area) if planned_area is not None else None,
                 'attack_roll': attack_roll, 'attack_target_name': attack_target_name,
                 'ready_receipts': deepcopy((resumed or {}).get('ready_receipts', [])),
+                'ready_cast': deepcopy(ready_cast), 'actor_derived': deepcopy(actor_derived),
+                'allow_hit_reactions': allow_hit_reactions,
+                **({'single_attack': deepcopy(single_attack), 'target_ids': [str(spell_target)]} if single_attack else {}),
+                **({'chromatic_orb_plan': deepcopy(orb_plan)} if orb_plan else {}),
             }
             if ready_cast and allow_hit_reactions:
                 from services.combat_ready_spell_hit_service import stage_ready_spell_hit
@@ -758,6 +802,11 @@ async def resolve_ai_spell_action(
                 from services.combat_ai_spell_hit_service import stage_ai_spell_hit
                 await stage_ai_spell_hit(db, session=session, combat=combat,
                     caster_id=caster_id, caster_name=actor_name, context=context)
+        if single_attack:
+            from services.combat_ai_single_spell_service import resolve_ai_single_spell
+            return await resolve_ai_single_spell(db, session=session, combat=combat, caster=caster,
+                caster_id=caster_id, actor_name=actor_name, context=context, enemies=enemies,
+                spell_service_obj=spell_service_obj)
         if attack_roll is not None:
             resolution.attack_roll = attack_roll
             resolution.spell_attack_required = True

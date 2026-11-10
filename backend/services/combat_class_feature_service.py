@@ -348,6 +348,7 @@ def resolve_combat_class_feature(
         aliases = {"poisoned"} if feature == "lay_on_hands_cure_poison" else {"disease", "diseased"}
         if not _remove_matching_conditions(player, aliases):
             _fail("No matching condition to cure.")
+        class_resources = dict(player.class_resources or {})
         class_resources["lay_on_hands_remaining"] = pool - 5
         player.class_resources = class_resources
         turn_state["action_used"] = True
@@ -502,6 +503,10 @@ def _spend_channel_divinity(resources, cls, level):
 
 def _remove_matching_conditions(character, aliases: set[str]) -> bool:
     normalized_aliases = {normalize_condition(alias) for alias in aliases}
+    from services.combat_concentration_effect_service import _source_map, discard_condition_sources
+    for condition in _source_map(character):
+        if normalize_condition(condition) in normalized_aliases:
+            discard_condition_sources(character, condition)
     conditions = list(getattr(character, "conditions", None) or [])
     kept_conditions = [
         condition

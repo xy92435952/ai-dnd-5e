@@ -240,7 +240,7 @@ export function useCombatFlowHandlers({
     setClassResources,
   })
 
-  const { handleCastSpell, spellNeedsRecovery, spellWaiting } = useCombatSpellFlow({
+  const { handleCastSpell, onSpellResolved, spellNeedsRecovery, spellWaiting } = useCombatSpellFlow({
     isMultiplayer: session?.is_multiplayer === true,
     loadCombatSnapshot,
     sessionId,
@@ -345,6 +345,7 @@ export function useCombatFlowHandlers({
     maneuverNeedsRecovery,
   } = useCombatSpecialActions({
     onAttackManeuverResolved,
+    onSpellResolved,
     sessionId,
     combat,
     playerId: actorId,

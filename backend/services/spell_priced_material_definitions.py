@@ -7,6 +7,7 @@ Compound costs and physical prerequisites are defined separately.
 
 
 MATERIAL_KINDS = {
+    'diamond': 'Diamond',
     'diamond_dust': 'Diamond Dust',
     'gold_dust': 'Gold Dust',
     'ruby_dust': 'Ruby Dust',
@@ -24,6 +25,7 @@ MATERIAL_KINDS = {
 
 # No free-form "(N gp)" parsing: only these reviewed old labels infer a value.
 MATERIAL_ALIASES = {
+    'Diamond (50 gp)': ('diamond', 5000),
     'Diamond Dust (100 gp)': ('diamond_dust', 10000),
     'Diamond Dust (25 gp)': ('diamond_dust', 2500),
     'Gold Dust (25 gp)': ('gold_dust', 2500),
@@ -33,7 +35,7 @@ MATERIAL_ALIASES = {
     'Jeweled Horn (100 gp)': ('jeweled_horn', 10000),
     'Glass Eye (100 gp)': ('glass_eye', 10000),
     **{name: (kind, 0) for kind, name in MATERIAL_KINDS.items()},
-    '钻石粉': ('diamond_dust', 0), '金粉': ('gold_dust', 0),
+    '钻石': ('diamond', 0), '钻石粉': ('diamond_dust', 0), '金粉': ('gold_dust', 0),
     '红宝石粉': ('ruby_dust', 0), '铅基墨水': ('lead_ink', 0),
     '珍珠': ('pearl', 0), '猫头鹰羽毛': ('owl_feather', 0),
     '镶宝石的号角': ('jeweled_horn', 0), '玻璃眼珠': ('glass_eye', 0),
@@ -46,6 +48,14 @@ def group(kind, gp, *, consumed=False, divisible=False, replaceable=False):
 
 
 PRICED_MATERIALS = {
+    # User-provided PHB2014 Chinese translation, printed p174. A single
+    # diamond is reusable; neither powder nor several cheaper gems substitute.
+    'Chromatic Orb': {
+        'label': '单颗价值至少50金币的钻石',
+        'material_text': 'a diamond worth at least 50 gp',
+        'cost_gp': 50, 'consumed': False,
+        'priced_groups': [group('diamond', 50)],
+    },
     'Arcane Lock': {
         'label': '价值至少25金币的金粉',
         'material_text': 'gold dust worth at least 25 gp, which the spell consumes',

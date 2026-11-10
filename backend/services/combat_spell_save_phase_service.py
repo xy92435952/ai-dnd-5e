@@ -80,10 +80,12 @@ async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name
             use_bardic_inspiration=use_bardic_inspiration, bardic_inspiration_roll=bardic_inspiration_roll,
             bardic_target_id=bardic_target_id, bardic_spend_state=bardic_state, caster_id=caster_id,
             combat=combat, session=session, d20_roller=d20_roller, allow_auto_indomitable=not immune,
-            save_cover_bonus=cover_bonus)
+            allow_legendary_resistance=not immune,
+            save_cover_bonus=cover_bonus, poison_save=bool(spell.get('poison_save')
+                or condition == 'poisoned' or spell.get('name_en') == 'Poison Spray'))
         phase['bardic_spent'] = bardic_state['spent']
         phase['results'][target_id] = saved
-        if origin.get('source') == 'ready_spell' and character is not None and not immune:
+        if (origin.get('source') == 'ready_spell' or origin.get('single_rider')) and character is not None and not immune:
             from services.combat_ready_bardic_save_service import offer_ready_bardic_save
             prompt = offer_ready_bardic_save(session, combat, character, spell_name, origin, phase, saved)
             if prompt:

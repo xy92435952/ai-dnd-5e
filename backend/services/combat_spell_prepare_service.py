@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 from typing import Any, Callable
+from copy import deepcopy
+from fastapi import HTTPException
 
 from services.combat_action_rules_service import CombatActionRuleError, validate_can_take_action
 from services.combat_charmed_service import (
@@ -44,6 +46,31 @@ class PreparedSpellRoll:
     spell_attack_required: bool = False
 
 
+def require_single_cast_snapshot(snapshot):
+    """Read paid P3 facts; never fill missing fields from today's catalog/stats."""
+    from services.combat_single_spell_service import is_single_spell
+    from services.combat_spell_resolution_service import build_spell_resolution_context
+    import re
+    value = snapshot if isinstance(snapshot, dict) else {}
+    spell, derived, context = (value.get(key) for key in ('spell', 'derived', 'spell_context'))
+    valid = (isinstance(spell, dict) and is_single_spell(spell) and spell.get('type') == 'damage'
+        and type(spell.get('level')) is int and spell['level'] == 1
+        and type(spell.get('range')) is int and spell['range'] > 0
+        and all(isinstance(spell.get(key), str) and re.fullmatch(r'[1-9]\d*d[1-9]\d*(?:[+-]\d+)?', spell[key])
+            for key in ('damage_dice', 'upcast_dice'))
+        and isinstance(spell.get('damage_type'), str) and bool(spell['damage_type'])
+        and isinstance(derived, dict) and type(derived.get('spell_attack_bonus')) is int
+        and type(derived.get('spell_save_dc')) is int and derived['spell_save_dc'] > 0
+        and isinstance(context, dict) and type(context.get('spell_mod')) is int
+        and type(context.get('spell_save_dc')) is int and context['spell_save_dc'] == derived['spell_save_dc'])
+    if valid:
+        expected = build_spell_resolution_context(derived)
+        valid = all(key in context and context[key] == val for key, val in expected.items())
+    if not valid:
+        raise HTTPException(409, '原准备法术缺少完整的施法快照，不能从当前目录或属性补齐。')
+    return deepcopy(value)
+
+
 async def prepare_spell_roll(
     db,
     *,
@@ -72,7 +99,15 @@ async def prepare_spell_roll(
     store_pending_spell_result: bool = True,
     release_readied_spell: bool = False,
     magic_missile_policy: dict | None = None,
+    spell_damage_type: str | None = None,
+    chromatic_orb_plan: dict | None = None,
+    single_spell_policy: int | None = None,
+    single_cast_snapshot: dict | None = None,
 ) -> PreparedSpellRoll:
+    saved_single = (require_single_cast_snapshot(single_cast_snapshot)
+        if release_readied_spell and single_spell_policy == 1 else None)
+    if saved_single:
+        spell = deepcopy(saved_single['spell'])
     from services.spell_reference_service import canonical_spell_name
     try:
         spell_name = canonical_spell_name(spell_name, None if release_readied_spell else caster)
@@ -93,6 +128,12 @@ async def prepare_spell_roll(
     if not release_readied_spell:
         spell = tune_spell(caster, spell, metamagic)
     is_cantrip = spell["level"] == 0
+    from services.combat_chromatic_orb_service import prepare_chromatic_orb_plan, bind_chromatic_orb_plan
+    orb_plan = chromatic_orb_plan if release_readied_spell else prepare_chromatic_orb_plan(spell, spell_level, spell_damage_type)
+    if release_readied_spell and spell.get('name_en') == 'Chromatic Orb' and not orb_plan:
+        raise HTTPException(409, '原准备繁彩球缺少已保存的元素，不能从当前目录补齐。')
+    if orb_plan:
+        spell = bind_chromatic_orb_plan(spell, orb_plan)
     action_cost = spell_action_cost(spell)
     spell_turn_state = get_turn_state(combat_obj, caster_id) if combat_obj else dict(default_turn_state)
     if not skip_turn_state_validation:
@@ -142,6 +183,13 @@ async def prepare_spell_roll(
         caster=caster, caster_id=caster_id, target_ids=raw_ids, enemies=enemies,
         positions=dict(combat_obj.entity_positions or {}) if combat_obj else {},
         grid=dict(getattr(combat_obj, 'grid_data', None) or {}))
+    from services.combat_single_spell_service import is_single_spell
+    if is_single_spell(spell):
+        from services.combat_spell_target_service import validate_creature_spell_targets
+        await validate_creature_spell_targets(db, session=session, caster=caster, caster_id=caster_id,
+            target_ids=raw_ids, enemies=enemies, positions=dict(combat_obj.entity_positions or {}),
+            grid=dict(combat_obj.grid_data or {}), spell_range=spell['range'],
+            require_visible=spell.get('name_en') == 'Chromatic Orb')
     from services.combat_ray_spell_service import ray_targets
     if ray_targeting and spell.get('name_en') != 'Scorching Ray':
         raise CombatSpellRollError(400, '只有灼热射线可以选择逐束目标模式。')
@@ -189,8 +237,8 @@ async def prepare_spell_roll(
     )
 
     from services.cantrip_source_service import bind_spell, spell_derived, CAST_KEY
-    spell = bind_spell(caster, spell, spell_name=spell_name, paid=release_readied_spell)
-    ability_context = build_spell_ability_context(spell_derived(caster, spell))
+    spell = deepcopy(saved_single['spell']) if saved_single else bind_spell(caster, spell, spell_name=spell_name, paid=release_readied_spell)
+    ability_context = build_spell_ability_context(saved_single['derived'] if saved_single else spell_derived(caster, spell))
     spell_attack_required = (
         bool(raw_ids)
         and not is_aoe
@@ -246,6 +294,13 @@ async def prepare_spell_roll(
         pending_spell['attack_roll_deferred'] = True
     if missile_plan:
         pending_spell['magic_missile_plan'] = missile_plan
+    if is_single_spell(spell) and (not release_readied_spell or single_spell_policy == 1):
+        from services.combat_single_spell_service import new_single_attack
+        pending_spell['single_attack'] = new_single_attack(raw_ids[0])
+    if orb_plan:
+        pending_spell['chromatic_orb_plan'] = orb_plan
+    if saved_single:
+        pending_spell['single_cast_snapshot'] = deepcopy(saved_single)
     if planned_rays is not None:
         pending_spell['ray_sequence'] = {'targets': planned_rays, 'index': 0, 'results': [], 'reactions': []}
         if ray_targeting:
@@ -314,7 +369,7 @@ async def roll_spell_attack(db, *, combat_obj, session, caster, caster_id, spell
         from services.combat_shocking_grasp_service import wearing_metal_armor
         if wearing_metal_armor(target):
             attacker_advantage_sources.append('shocking grasp: metal armor')
-    if spell.get('name_en') in {'Ray of Frost', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp'}:
+    if spell.get('name_en') in {'Ray of Frost', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp', 'Chromatic Orb', 'Ray of Sickness'}:
         from services.combat_spell_visibility_service import spell_visibility_modifiers
         unseen_attacker, unseen_target = spell_visibility_modifiers(caster, target, origin, point,
             getattr(combat_obj, 'grid_data', None))

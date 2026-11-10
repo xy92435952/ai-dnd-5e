@@ -224,6 +224,7 @@ async def apply_confirmed_spell_effects(
                     target_id,
                     save_ability=save_ability,
                     spell_save_dc=spell_save_dc,
+                    poison_save=spell.get('name_en') == 'Poison Spray',
                     caster_id=caster_id, combat=combat, session=session,
                     use_bardic_inspiration=use_bardic_inspiration,
                     bardic_inspiration_roll=bardic_inspiration_roll,
@@ -390,6 +391,7 @@ async def apply_confirmed_spell_effects(
                 target_id,
                 save_ability=save_ability,
                 spell_save_dc=spell_save_dc,
+                poison_save=spell.get('name_en') == 'Poison Spray',
                 caster_id=caster_id, combat=combat, session=session,
                 use_bardic_inspiration=use_bardic_inspiration,
                 bardic_inspiration_roll=bardic_inspiration_roll,
@@ -511,7 +513,7 @@ async def apply_confirmed_spell_effects(
             result.enemies_changed = applied["target_id"] in {enemy.get("id") for enemy in enemies}
         if concentration_log:
             result.concentration_logs.append(concentration_log)
-        if after_damage and applied and not result.enemies_changed:
+        if after_damage and applied and (not result.enemies_changed or defer_enemy_concentration):
             from copy import deepcopy
             damage_checkpoint['application'] = {key: deepcopy(getattr(result, key)) for key in (
                 'result_damage', 'dice_detail', 'target_state', 'target_new_hp', 'enemies_changed')}

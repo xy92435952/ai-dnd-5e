@@ -186,6 +186,7 @@ class ReadyActionRequest(BaseModel):
     is_ranged: bool = False
     spell_name: Optional[str] = None
     spell_level: int = 0
+    spell_damage_type: Optional[Literal['acid', 'cold', 'fire', 'lightning', 'poison', 'thunder']] = None
     ray_targeting: Optional[Literal['planned', 'sequential']] = None
     move_to_x: Optional[int] = None
     move_to_y: Optional[int] = None
@@ -283,6 +284,7 @@ class SpellRequest(BaseModel):
     caster_id: str
     spell_name: str
     spell_level: int = 1
+    spell_damage_type: Optional[Literal['acid', 'cold', 'fire', 'lightning', 'poison', 'thunder']] = None
     target_id: Optional[str] = None
     target_ids: Optional[list[str]] = None
     aoe_center: Optional[str] = None
@@ -306,6 +308,7 @@ class SpellRollRequest(BaseModel):
     caster_id:   str
     spell_name:  str
     spell_level: int = 1
+    spell_damage_type: Optional[Literal['acid', 'cold', 'fire', 'lightning', 'poison', 'thunder']] = None
     target_id:   Optional[str]       = None
     target_ids:  Optional[list[str]] = None
     aoe_center:  Optional[str]       = None

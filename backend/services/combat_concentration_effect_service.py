@@ -165,9 +165,9 @@ def track_concentration_condition(
             spell_identity=identity_fields.get('spell_identity'))
     ]
     if source_type in {'spell', 'concentration'}:
-        from services.condition_source_clock_service import ordinary
+        from services.condition_source_clock_service import projection_source
         for record in records:
-            if ordinary(record) and 'condition_projection' in record:
+            if projection_source(record) and 'condition_projection' in record:
                 record['condition_projection'] = False
     previous_instance = (previous.get('previous_condition_instance_id') if previous else
                          previous_owner.get('condition_instance_id') if previous_owner else None)

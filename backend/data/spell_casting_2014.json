@@ -208,6 +208,18 @@
       "verification": "official_casting_header_only"
     },
     {
+      "spell_id": "5e_2014:spell:chromatic-orb",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "source_url": "user-provided:phb2014-zh-v1.6#page=175",
+      "source_key": "phb_translation_144",
+      "verification": "user_provided_translation_casting_header",
+      "casting_time": "1 action",
+      "ritual": false,
+      "kind": "action",
+      "rounds": null
+    },
+    {
       "spell_id": "5e_2014:spell:clairvoyance",
       "rules_version": "5e_2014",
       "level": 3,
@@ -1055,6 +1067,18 @@
       "verification": "official_casting_header_only"
     },
     {
+      "spell_id": "5e_2014:spell:ray-of-sickness",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "source_url": "user-provided:phb2014-zh-v1.6#page=218",
+      "source_key": "phb_translation_144",
+      "verification": "user_provided_translation_casting_header",
+      "casting_time": "1 action",
+      "ritual": false,
+      "kind": "action",
+      "rounds": null
+    },
+    {
       "spell_id": "5e_2014:spell:remove-curse",
       "rules_version": "5e_2014",
       "level": 3,
@@ -1373,10 +1397,6 @@
       "reason": "official_casting_text_not_reviewed"
     },
     {
-      "spell_id": "5e_2014:spell:chromatic-orb",
-      "reason": "official_casting_text_not_reviewed"
-    },
-    {
       "spell_id": "5e_2014:spell:cloud-of-daggers",
       "reason": "official_casting_text_not_reviewed"
     },
@@ -1397,10 +1417,6 @@
       "reason": "official_casting_text_not_reviewed"
     },
     {
-      "spell_id": "5e_2014:spell:ray-of-sickness",
-      "reason": "official_casting_text_not_reviewed"
-    },
-    {
       "spell_id": "5e_2014:spell:shadow-blade",
       "reason": "official_casting_text_not_reviewed"
     },
@@ -1412,5 +1428,14 @@
       "spell_id": "5e_2014:spell:witch-bolt",
       "reason": "official_casting_text_not_reviewed"
     }
-  ]
+  ],
+  "additional_sources": {
+    "phb_translation_144": {
+      "url": "user-provided:phb2014-zh-v1.6",
+      "sha256": "049eb209b7b72d2a74e93ca39623e8f815a3b13753fa64eb44561146365a722f",
+      "provenance": "user_provided_community_translation",
+      "review_batch": 144,
+      "evidence": "docs/eldritch-e01-p3-144.md"
+    }
+  }
 }

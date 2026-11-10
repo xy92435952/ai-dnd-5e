@@ -79,7 +79,8 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
         return
     pending['slot_already_consumed'] = True
     pending['pending_defense'] = True
-    pending['pending_concentration'] = bool(after_prompt and after_prompt.get('ray_wait_kind') not in {'after_damage', 'target'})
+    pending['pending_concentration'] = bool(after_prompt and after_prompt.get('ray_wait_kind') not in {'after_damage', 'target'}
+        and ((after_prompt or {}).get('continuation') or {}).get('kind') != 'spell_save')
     pending['pending_after_damage'] = bool(after_prompt and after_prompt.get('ray_wait_kind') == 'after_damage')
     state = get_turn_state(combat, caster.id)  # Preserve the prompt when targeting oneself.
     state.update(pending_spell=deepcopy(pending))
@@ -138,7 +139,7 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
     elif damage_choice and not cancelled and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=target_state,
-            incoming=incoming, req=req, checkpoint=pending['missile_damage' if pending.get('missile_sequence') else 'acid_damage' if pending.get('acid_sequence') else 'ray_damage'])
+            incoming=incoming, req=req, checkpoint=pending['single_damage' if pending.get('single_attack') else 'missile_damage' if pending.get('missile_sequence') else 'acid_damage' if pending.get('acid_sequence') else 'ray_damage'])
     target_state.pop('pending_attack_reaction', None)
     save_turn_state(combat, character.id, target_state)
     state = get_turn_state(combat, caster_id)
@@ -146,6 +147,11 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
     save_turn_state(combat, caster_id, state)
     pending.pop('pending_defense', None)
     pending['hit_resolution'] = frame['cast_state']  # Request-local; never publish the private continuation.
+
+    if pending.get('single_attack') and not cancelled and not absent:
+        from services.combat_single_spell_service import resume_single_reaction
+        return await resume_single_reaction(db, session=session, combat=combat, caster=caster,
+            character=character, pending=pending, req=req, effect=effect, cast_state=frame['cast_state'])
 
     if pending.get('missile_sequence') and not cancelled and not absent:
         from services.combat_magic_missile_continuation_service import resume_missile_reaction
@@ -242,7 +248,7 @@ def apply_paid_spell_defense(character, combat, hit, incoming, req, paid):
             effect.update(payment['absorption'], **apply_absorb_elements_state(character,
                 payment['absorption']['damage_type'], payment['slot_level'], combat=combat))
     if incoming.get('resolution_stage') == 'before_damage':
-        hit['missile_damage' if 'missile_sequence' in hit else 'acid_damage' if 'acid_sequence' in hit else 'ready_damage' if 'ready_damage' in hit else 'ray_damage'].update(resolved=True, incoming=deepcopy(incoming),
+        hit['single_damage' if 'single_attack' in hit else 'missile_damage' if 'missile_sequence' in hit else 'acid_damage' if 'acid_sequence' in hit else 'ready_damage' if 'ready_damage' in hit else 'ray_damage'].update(resolved=True, incoming=deepcopy(incoming),
             reaction_type=req.reaction_type, reaction_effect=deepcopy(effect))
     return effect
 

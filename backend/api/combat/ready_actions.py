@@ -2,6 +2,7 @@
 api.combat.ready_actions — Ready action declaration endpoint.
 """
 from fastapi import APIRouter, Depends, HTTPException, Request
+from copy import deepcopy
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -87,6 +88,8 @@ async def ready_action(
 
     if req.action_type not in {"attack", "spell", "move"}:
         raise HTTPException(400, "当前仅支持准备攻击或准备法术")
+    if req.spell_damage_type is not None and req.action_type != 'spell':
+        raise HTTPException(400, '只有准备繁彩球可以选择元素伤害类型。')
     if req.trigger != "target_moves":
         raise HTTPException(400, "当前仅支持目标移动触发")
     if not req.target_id:
@@ -119,6 +122,10 @@ async def ready_action(
             if not is_ray_spell(spell):
                 raise HTTPException(400, '只有灼热射线可以选择逐束目标模式。')
         effective_spell_level = int(req.spell_level or int(spell.get("level", 0) or 0) or 0)
+        from services.combat_chromatic_orb_service import prepare_chromatic_orb_plan, bind_chromatic_orb_plan
+        orb_plan = prepare_chromatic_orb_plan(spell, effective_spell_level, req.spell_damage_type)
+        if orb_plan:
+            spell = bind_chromatic_orb_plan(spell, orb_plan)
         from services.third_caster_learning_service import third_caster_spell_access_error
         from services.rule_support_service import spell_admission_error
         from services.metamagic_service import tune_spell
@@ -140,6 +147,13 @@ async def ready_action(
         from services.spell_material_service import plan_session_spell_material, pay_spell_material, material_receipt
         from services.cantrip_source_service import bind_spell, CAST_KEY
         spell = bind_spell(actor, spell, spell_name=spell_name)
+        single_snapshot = None
+        if spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness'}:
+            from services.cantrip_source_service import spell_derived
+            from services.combat_spell_resolution_service import build_spell_resolution_context
+            original_derived = spell_derived(actor, spell)
+            single_snapshot = {'spell': deepcopy(spell), 'derived': deepcopy(original_derived),
+                'spell_context': build_spell_resolution_context(original_derived)}
         material_plan = await plan_session_spell_material(db, session, actor, spell, target_ids=[req.target_id])
         slot_already_consumed = False
         slot_key = None
@@ -181,6 +195,11 @@ async def ready_action(
         )
         if material_plan:
             ready_payload['material_cost'] = material_receipt(material_plan)
+        if orb_plan:
+            ready_payload['chromatic_orb_plan'] = orb_plan
+        if spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness'}:
+            ready_payload['single_spell_policy'] = 1
+            ready_payload['single_cast_snapshot'] = single_snapshot
         from services.cantrip_scaling_service import spell_damage_level
         ready_payload['character_level'] = spell_damage_level(actor)
         if CAST_KEY in spell:
