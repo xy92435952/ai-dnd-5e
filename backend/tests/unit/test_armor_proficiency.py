@@ -33,6 +33,14 @@ from services.dnd_rules import calc_derived, get_effective_derived
     ('Wizard', 'Nature', 20, []),
     ('Cleric', 'Not Nature', 1, ['light', 'medium', 'shield']),
     ('Cleric', 'Nature', 0, []),
+    ('Bard', 'Swords', 3, ['light', 'medium']),
+    ('Bard', 'College of Swords', 3, ['light', 'medium']),
+    ('吟游诗人', '剑术', 3, ['light', 'medium']),
+    ('吟游诗人', '剑术学院', 3, ['light', 'medium']),
+    ('Bard', 'Swords', 2, ['light']),
+    ('Bard', 'Swords', 0, []),
+    ('Wizard', 'Swords', 20, []),
+    ('Bard', 'Not Swords', 3, ['light']),
 ])
 def test_actual_sources_drive_both_calculation_and_old_snapshot_without_writing(cls, sub, level, expected):
     char = {'char_class': cls, 'level': level, 'subclass': sub,
@@ -71,8 +79,7 @@ def test_worn_categories_not_name_fragments_or_first_armor_only(equipment, block
 @pytest.mark.parametrize('extra,phrase', [
     ({'multiclass_info': {'char_class': 'Fighter', 'level': 2}}, '兼职业'),
     ({'feats': [{'name': 'Moderately Armored'}]}, '专长'),
-    ({'char_class': 'Bard', 'subclass': 'Swords',
-      'equipment': {'armor': [{'name': 'Breastplate'}]}}, '子职业'),
+    ({'char_class': 'Bard', 'subclass': 'Swords'}, '没有重甲熟练'),
     ({'derived': {'armor_proficiencies': ['heavy']}}, '没有重甲熟练'),
     ({'feats': [{'name': 'War Caster', 'effects': {'armor_proficiencies': ['heavy']}}]}, '没有重甲熟练'),
 ])
@@ -109,7 +116,25 @@ def test_verified_domain_plate_eligibility_uses_actual_source_without_writing(su
     actor['subclass'] = 'Light'
     assert '没有重甲熟练' in armor_casting_block_reason(actor)
     assert armor_roll_disadvantage(actor, 'str')
-    actor.update(char_class='Bard', subclass='Swords', level=3,
-                 equipment={'armor': [{'name': 'Breastplate'}]})
-    assert '子职业' in armor_casting_block_reason(actor)
-    assert not armor_roll_disadvantage(actor, 'str')
+
+
+@pytest.mark.parametrize('level,equipment,reason', [
+    (3, {'armor': [{'name': 'Breastplate'}]}, None),
+    (2, {'armor': [{'name': 'Breastplate'}]}, '没有中甲熟练'),
+    (3, {'armor': [{'name': 'Breastplate'}], 'shield': {'name': 'Shield'}}, '没有盾牌熟练'),
+    (3, {'armor': [{'name': 'Plate'}]}, '没有重甲熟练'),
+])
+def test_swords_medium_eligibility_does_not_grant_shields_or_heavy(level, equipment, reason):
+    from services.armor_proficiency_service import armor_roll_disadvantage
+    actor = {'char_class': 'Bard', 'subclass': 'Swords', 'level': level,
+             'equipment': equipment, 'derived': {'armor_proficiencies': ['medium', 'heavy', 'shield']}}
+    before = deepcopy(actor)
+    blocked = armor_casting_block_reason(actor)
+    if reason is None:
+        assert blocked is None
+    else:
+        assert reason in blocked
+    assert armor_roll_disadvantage(actor, 'str') is bool(reason)
+    assert armor_roll_disadvantage(actor, 'dex') is bool(reason)
+    assert not armor_roll_disadvantage(actor, 'wis')
+    assert actor == before

@@ -46,6 +46,7 @@ async def test_preview_and_forged_start_reject_without_spending_or_replacing_con
     ('Warlock', 'Hexblade', 'Human', 'Half Plate', True),
     ('Cleric', 'Nature', 'Human', 'Plate', True),
     ('Cleric', 'Tempest', 'Human', 'Plate', True),
+    ('Bard', 'Swords', 'Human', 'Breastplate', False),
 ])
 async def test_qualified_and_stowed_equipment_complete_ten_rounds_then_replay_unqualified(client, db_session, player_cast, cls, sub, race, armor, shield):
     s, c, h = player_cast

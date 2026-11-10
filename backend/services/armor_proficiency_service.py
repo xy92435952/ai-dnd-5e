@@ -38,6 +38,9 @@ def armor_proficiencies(character):
         categories.add('heavy')
     if cls == 'Bard' and level >= 3 and subclass in {'valor', 'college of valor', '英勇', '英勇学院'}:
         categories.update(('medium', 'shield'))
+    # Swords: user-accepted community quotation of XGE p. 15 (batch 141).
+    if cls == 'Bard' and level >= 3 and subclass in {'swords', 'college of swords', '剑术', '剑术学院'}:
+        categories.add('medium')
     if cls == 'Warlock' and level >= 1 and subclass in {'hexblade', 'the hexblade', '咒剑'}:
         categories.update(('medium', 'shield'))
     # Generic Dwarf has no armor training; only the explicit 2014 subrace does.
@@ -47,15 +50,6 @@ def armor_proficiencies(character):
 
 
 def _pending_source(character, category):
-    cls, subclass, level = _identity(character)
-    # Catalog entries exist, but their additional armor grants still need the
-    # official 2014 feature text gate. Never label these characters unproficient.
-    pending = {
-        'Bard': {'swords', 'college of swords', '剑术', '剑术学院'},
-    }
-    if (level >= (3 if cls == 'Bard' else 1) and subclass in pending.get(cls, set())
-            and category == ('medium' if cls == 'Bard' else 'heavy')):
-        return '该子职业的额外护甲熟练尚待规则核验'
     if _field(character, 'multiclass_info'):
         return '兼职业的护甲熟练来源尚未完成校验'
     feat_names = {'lightly armored', 'moderately armored', 'heavily armored', '轻甲熟练', '中甲熟练', '重甲熟练'}
