@@ -91,6 +91,17 @@ def spell_support(name, spell):
     if canonical == 'Eldritch Blast':
         return support_entry('simplified', '当前仅结算一条1d10射线；高等级多束攻击尚未接通。',
             combat_mode='action', limitations=['5／11／17级的2／3／4束射线必须分别选目标和掷攻击，不能合并为一次伤害。'])
+    first_cantrips = {
+        'Poison Spray': '用一个动作选择10尺内可见生物；体质豁免成功不受伤，失败受1d12毒素伤害，5／11／17级增至2／3／4d12。',
+        'Acid Splash': '用一个动作选择60尺内一或两名可见生物，两目标须相距不超过5尺；分别作敏捷豁免，成功不受伤，失败共用同一伤害骰。伤害为1d6，5／11／17级增至2／3／4d6；掩护计入各自豁免。',
+        'Ray of Frost': '用一个动作对60尺内生物作远程法术攻击；命中受1d8寒冷伤害，5／11／17级增至2／3／4d8，暴击加倍伤害骰。命中使速度降低10尺，直到原施法者下一回合开始；已知位置但不可见时按双方视线处理优劣势。',
+    }
+    if canonical in first_cantrips:
+        limitations = ['采用当前二维5尺方格与已知生物位置；通过战斗入口施放，校验言语和姿势，不需材料或法术位。',
+            '支持玩家正式准备施法和已保存准备法术的释放、恢复；敌方自主选择新的准备动作不在当前策略中。']
+        if canonical == 'Ray of Frost':
+            limitations.append('战斗结束后，剩余减速沿六秒游戏时钟推进，时间未推进时保留；这是项目裁定。')
+        return support_entry('complete', first_cantrips[canonical], combat_mode='action', limitations=limitations)
     if canonical == 'Shield':
         return support_entry('simplified', '普通真人、AI施法及正常移动触发的准备法术，可在伤害前等待角色选择护盾术；已有护盾免疫魔法飞弹。',
             combat_mode='reaction', limitations=['准备法术的护盾选择覆盖普通移动（含AI移动）中的移动者和被拖拽角色，以及角色机动攻击／准备移动搬运的角色，支持普通移动与反应移动嵌套恢复；怪物准备移动与护盾决策仍待完善。',

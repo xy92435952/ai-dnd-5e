@@ -46,6 +46,15 @@ async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name
     if phase is None:
         phase = {'signature': deepcopy(signature), 'remaining': list(signature['targets']),
             'results': {}, 'bardic_spent': False}
+        from services.combat_acid_splash_service import is_acid_splash
+        if is_acid_splash(spell):
+            from services.combat_spell_cover_service import analyze_spell_save_cover
+            # All targets share the original release geometry, including those
+            # whose save follows another target's human reaction window.
+            phase['save_cover'] = {target_id: analyze_spell_save_cover(
+                grid_data=combat.grid_data or {}, positions=combat.entity_positions or {},
+                caster_id=caster_id, target_id=target_id, spell=spell,
+                save_ability=ability, direct_target=True) for target_id in signature['targets']}
     else:
         phase = deepcopy(phase)
         if phase['signature'] != signature:
@@ -63,10 +72,15 @@ async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name
             raise HTTPException(409, '待处理法术目标已不存在，请刷新。')
         immune = bool(condition and is_condition_immune(enemy or character, condition))
         bardic_state = {'spent': phase['bardic_spent']}
+        from services.combat_spell_cover_service import spell_save_cover_bonus
+        # Older saved phases have no cover fact; do not rebuild one from a
+        # changed battlefield while resuming an already paid spell.
+        cover_bonus = spell_save_cover_bonus((phase.get('save_cover') or {}).get(target_id))
         saved = phase['results'][target_id] if resuming_bardic else await roll_spell_save(db, enemies, target_id, save_ability=ability, spell_save_dc=spell_save_dc,
             use_bardic_inspiration=use_bardic_inspiration, bardic_inspiration_roll=bardic_inspiration_roll,
             bardic_target_id=bardic_target_id, bardic_spend_state=bardic_state, caster_id=caster_id,
-            combat=combat, session=session, d20_roller=d20_roller, allow_auto_indomitable=not immune)
+            combat=combat, session=session, d20_roller=d20_roller, allow_auto_indomitable=not immune,
+            save_cover_bonus=cover_bonus)
         phase['bardic_spent'] = bardic_state['spent']
         phase['results'][target_id] = saved
         if origin.get('source') == 'ready_spell' and character is not None and not immune:

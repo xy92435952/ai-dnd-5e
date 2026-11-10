@@ -253,6 +253,11 @@ async def _roll_ai_spell_attack(
     defense_advantage, defense_disadvantage = get_defense_modifiers(
         [c for c in target_conditions if c != 'prone'] if distance is not None and distance > 1 else target_conditions)
     defense_disadvantage = defense_disadvantage or ('prone' in target_conditions and distance is not None and distance > 1)
+    if spell_data.get('name_en') == 'Ray of Frost':
+        from services.combat_spell_visibility_service import spell_visibility_modifiers
+        unseen_attacker, unseen_target = spell_visibility_modifiers(caster, target, origin, point, grid_data)
+        attacker_advantage = attacker_advantage or unseen_attacker
+        attacker_disadvantage = attacker_disadvantage or unseen_target
     is_ranged_spell_attack = spell_attack_is_ranged(spell_data)
 
     target_derived = _entity_derived(target)

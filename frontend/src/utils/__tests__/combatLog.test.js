@@ -7,6 +7,42 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('shows each saved Acid target and the mixed outcome before and after snapshot reload', () => {
+    const targets = [
+      { target_id: 'covered', target_name: '掩护目标', damage: 0,
+        save: { ability: 'dex', d20: 13, modifier: 0, cover_bonus: 2, total: 15, dc: 15, success: true } },
+      { target_id: 'adjacent', target_name: '相邻目标', damage: 6,
+        save: { ability: 'dex', d20: 1, modifier: 0, cover_bonus: 2, total: 3, dc: 15, success: false } },
+    ]
+    const saved = { id: 'saved-acid-result', role: 'player', log_type: 'combat',
+      content: '规则结算已完成。', dice_result: { damage: 6, save_result: targets[0].save,
+        target_results: targets, dice: { target_results: targets } } }
+    const original = JSON.stringify(saved)
+    const live = buildCombatLogView(saved)
+    const reloaded = buildCombatLogView(JSON.parse(original))
+    expect(live.feedback).toEqual([{ kind: 'multi-save', label: '2目标：1成功、1失败' }])
+    expect(live.sections.find(section => section.kind === 'dice').items).toEqual([
+      '掩护目标：敏捷豁免 15 / DC 15，成功；掩护 +2；伤害 0',
+      '相邻目标：敏捷豁免 3 / DC 15，失败；掩护 +2；伤害 6',
+      '伤害 6',
+    ])
+    expect(reloaded).toEqual(live)
+    expect(JSON.stringify(saved)).toBe(original)
+  })
+
+  it('reads nested saved target results without inventing missing cover or zero damage', () => {
+    const view = buildCombatLogView({ dice_result: { save_result: { success: false }, dice: { target_results: [
+      { target_id: 'first', target_name: '旧目标', save: { ability: 'dex', total: 10, dc: 15, success: false } },
+      { target_id: 'second', target_name: '重掩护目标', damage: 0,
+        save: { ability: 'dex', cover_bonus: 5, total: 15, dc: 15, success: true } },
+    ] } } })
+    expect(view.feedback).toEqual([{ kind: 'multi-save', label: '2目标：1成功、1失败' }])
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual([
+      '旧目标：敏捷豁免 10 / DC 15，失败',
+      '重掩护目标：敏捷豁免 15 / DC 15，成功；掩护 +5；伤害 0',
+    ])
+  })
+
   it.each(['advantage', 'disadvantage'])('shows both saved d20 values for %s', selection => {
     const d20 = selection === 'advantage' ? 18 : 13
     const view = buildCombatLogView({ dice_result: { attack: {

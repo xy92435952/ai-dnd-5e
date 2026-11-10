@@ -81,8 +81,9 @@ def analyze_spell_save_cover(
     spell: dict[str, Any] | None,
     save_ability: str | None,
     aoe_center: Any = None,
+    direct_target: bool = False,
 ) -> dict[str, Any] | None:
-    origin = resolve_aoe_origin_position(
+    origin = parse_grid_position(positions.get(str(caster_id))) if direct_target else resolve_aoe_origin_position(
         spell=spell,
         positions=positions,
         caster_id=caster_id,

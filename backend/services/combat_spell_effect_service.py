@@ -380,6 +380,7 @@ async def roll_spell_save(
     session=None,
     allow_auto_indomitable=True,
     resolved_saves=None,
+    save_cover_bonus=0,
 ):
     """Roll a per-target spell save result, or return None for spells without saves."""
     if not save_ability:
@@ -405,6 +406,10 @@ async def roll_spell_save(
     if strike:
         roll_options['disadvantage'] = True
     def describe(detail):
+        if save_ability == 'dex' and save_cover_bonus:
+            detail['cover_bonus'] = save_cover_bonus
+            detail['total'] += save_cover_bonus
+            detail['success'] = not detail.get('auto_fail') and detail['total'] >= spell_save_dc
         if strike:
             detail['eldritch_strike'] = True
             detail['condition_disadvantage_reasons'] = [*detail.get('condition_disadvantage_reasons', []), 'eldritch_strike']

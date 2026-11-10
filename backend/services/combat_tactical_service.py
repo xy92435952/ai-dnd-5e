@@ -45,6 +45,7 @@ def get_cover_analysis(grid_data: dict, attacker_pos: dict, target_pos: dict) ->
         return {"bonus": 0, "obstacle_weight": 0, "cells": [], "blocks_target": False}
 
     obstacles = 0
+    explicit_bonus = 0
     cells = []
     blocks_target = False
     for i in range(1, steps):
@@ -56,6 +57,11 @@ def get_cover_analysis(grid_data: dict, attacker_pos: dict, target_pos: dict) ->
             obstacles += 2
             blocks_target = True
             cells.append({"cell": cell, "terrain": terrain, "weight": 2})
+        elif terrain in {'half_cover', 'three_quarters_cover'}:
+            # Explicit cover grades use the best protection, never addition.
+            bonus = 5 if terrain == 'three_quarters_cover' else 2
+            explicit_bonus = max(explicit_bonus, bonus)
+            cells.append({'cell': cell, 'terrain': terrain, 'weight': 2 if bonus == 5 else 1})
         elif terrain in WALL_TERRAIN:
             obstacles += 1
             cells.append({"cell": cell, "terrain": terrain, "weight": 1})
@@ -69,6 +75,7 @@ def get_cover_analysis(grid_data: dict, attacker_pos: dict, target_pos: dict) ->
         bonus = 2
     else:
         bonus = 0
+    bonus = max(bonus, explicit_bonus)
 
     return {
         "bonus": bonus,

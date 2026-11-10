@@ -297,6 +297,14 @@ async def roll_spell_attack(db, *, combat_obj, session, caster, caster_id, spell
     )
     if 'prone' in target_conditions and distance is not None and distance > 1:
         defense_disadvantage_sources.append('target prone at range')
+    if spell.get('name_en') == 'Ray of Frost':
+        from services.combat_spell_visibility_service import spell_visibility_modifiers
+        unseen_attacker, unseen_target = spell_visibility_modifiers(caster, target, origin, point,
+            getattr(combat_obj, 'grid_data', None))
+        if unseen_attacker:
+            attacker_advantage_sources.append('unseen attacker')
+        if unseen_target:
+            attacker_disadvantage_sources.append('unseen target')
     from services.combat_distracting_service import consume_distracting, REASON
     if await consume_distracting(db, session=session, combat=combat_obj, target_id=target_id, attacker_id=caster_id, enemies=enemies, snapshot=target):
         attacker_advantage_sources.append(REASON)

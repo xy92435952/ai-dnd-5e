@@ -297,7 +297,9 @@ def implementation_plan(row):
     item = work_items()[row['name_en']]
     minimum, maximum = EFFORT[item['size']]
     status = (row.get('runtime_support') or {}).get('status')
-    if status == 'simplified' and item['size'] != 'A':
+    # Preserve the original implementation estimate after acceptance; this
+    # historical planning range is not a newly calculated remaining effort.
+    if status in {'simplified', 'complete'} and item['size'] != 'A':
         minimum, maximum = max(0.25, minimum * 0.5), max(0.5, maximum * 0.5)
     phase = 'Goal3.1-E' if 'PHB2014' in row['books'] or row['name_en'] in {
         'Absorb Elements', 'Toll the Dead', 'Shadow Blade'} else 'Goal12'

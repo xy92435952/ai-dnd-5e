@@ -8,7 +8,7 @@
 
 | 环级/法术 | 来源 | 产品标签 | 实际差距/边界 |
 | --- | --- | --- | --- |
-| 0 · 酸液飞溅 / Acid Splash | PHB2014 | simplified | 当前单目标校验拒绝第二目标；须实现两目标相距5尺及分别豁免，不能改成2024范围版本。 |
+| 0 · 酸液飞溅 / Acid Splash | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p1-142.md) |
 | 0 · 冰刃 / Chill Touch | PHB2014 | simplified | 无命中后的禁疗时钟与亡灵对施法者攻击劣势；中文“冰刃”也易与Ice Knife混淆。 |
 | 0 · 幻光术 / Dancing Lights | PHB2014 | unsupported | 四个独立光源、间距/组合、附赠移动、亮度和专注到期均未接入。 |
 | 0 · 火焰射线 / Fire Bolt | PHB2014 | simplified | 生物伤害/成长可用；物体目标及未穿戴可燃物点燃没有权威场景效果。 |
@@ -16,9 +16,9 @@
 | 0 · 法师之手 / Mage Hand | PHB2014 | narrative | 独立手位置、10磅限制、动作操控、距离消散和物品权限/交互未执行。 |
 | 0 · 修复术 / Mending | PHB2014 | simplified | 长施法与目标执行器已接正式目录，魔法学徒五种合法职业来源已验；有限游戏范围为simplified，其他特殊施法来源/超魔、立体触及及独立联合签收仍待验，不能按目录准入计完整。 |
 | 0 · 次级幻象 / Minor Illusion | PHB2014 | narrative | 声音/物体影像选择、调查检定/识破者私有视图、物理穿透和1分钟结束未执行。 |
-| 0 · 毒液喷射 / Poison Spray | PHB2014 | simplified | 2014近距CON豁免伤害可走通用分支；需补同伴/准备/接战中距离与无成功伤害的专项验收。 |
+| 0 · 毒液喷射 / Poison Spray | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p1-142.md) |
 | 0 · 预知 / Prestidigitation | PHB2014 | narrative | 不同效果时限、最多三个持续效果、物体变化和主动解除未执行；中文“预知”误导用途。 |
-| 0 · 霜能射线 / Ray of Frost | PHB2014 | simplified | 命中后的减速10尺与来源下一回合开始结束未接入。 |
+| 0 · 霜能射线 / Ray of Frost | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p1-142.md) |
 | 0 · 电击抓握 / Shocking Grasp | PHB2014 | simplified | 金属护甲优势及到目标下一回合开始禁反应未接入；描述把金属护甲泛化为全部穿甲。 |
 | 0 · 法力打击 / Toll the Dead | XGE | simplified | 目前固定d8成长，未执行目录描述的受伤目标切换d12；施法时目标HP快照未接入。XGE正文尚待官方来源核实。 |
 | 1 · 吸收元素 / Absorb Elements | XGE | simplified | 已有抗性到下回合开始、近战附伤和过期；非射线伤害入口仍有反应缺口，选环仅自动最低。 |

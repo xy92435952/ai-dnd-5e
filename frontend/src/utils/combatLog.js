@@ -411,10 +411,29 @@ function formatGenericDice(dice = {}) {
   return entries
 }
 
+function savedTargetSaves(dice = {}) {
+  const targets = dice?.target_results ?? dice?.dice?.target_results
+  if (!Array.isArray(targets) || targets.length <= 1) return []
+  return targets.some(target => typeof target?.save?.success === 'boolean') ? targets : []
+}
+
+function formatTargetSaveResults(dice = {}) {
+  return savedTargetSaves(dice).flatMap(target => {
+    const save = target?.save
+    if (typeof save?.success !== 'boolean') return []
+    const details = [
+      `${target.target_name || target.target_id || '目标'}：${localizedSaveAbility(save.ability)}豁免 ${save.total ?? '?'} / DC ${save.dc ?? '?'}，${save.success ? '成功' : '失败'}`,
+    ]
+    if (Number.isFinite(save.cover_bonus) && save.cover_bonus > 0) details.push(`掩护 +${save.cover_bonus}`)
+    if (Number.isFinite(target.damage)) details.push(`伤害 ${target.damage}`)
+    return [details.join('；')]
+  })
+}
+
 function buildDiceSections(dice = null) {
   if (!dice || typeof dice !== 'object') return []
   const displayDice = normalizeHazardDice(dice) || dice
-  const entries = []
+  const entries = formatTargetSaveResults(displayDice)
   const banished = displayDice.banishment_results || displayDice.dice?.banishment_results || displayDice.dice_detail?.banishment_results
   const banishmentLabels = { active: '暂时离场', returned: '已返场', return_pending: '等待返场空格', departed: '已完整放逐离场', saved: '未被放逐' }
   for (const target of banished || []) {
@@ -568,6 +587,14 @@ function readSaveSuccess(dice = {}) {
 }
 
 function buildSaveFeedback(dice = {}) {
+  const targets = savedTargetSaves(dice)
+  if (targets.length > 1) {
+    const successes = targets.filter(target => target?.save?.success === true).length
+    const failures = targets.filter(target => target?.save?.success === false).length
+    return { kind: 'multi-save', label: successes + failures === targets.length
+      ? `${targets.length}目标：${successes}成功、${failures}失败`
+      : `${targets.length}目标分别豁免` }
+  }
   const success = readSaveSuccess(dice)
   if (success === null) return null
   return success

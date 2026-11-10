@@ -95,7 +95,7 @@ def review(profile, gaps, *, executor=(), evidence=(), **overrides):
 
 
 # All 46 eligible entries plus Animate Dead, incorrectly cataloged as level 5.
-# Deliberately no "complete" classification.
+# Complete acceptance is explicit and bound to a reviewed delivery document.
 REVIEWS = {
     'Mending': review('unavailable', ['长施法与目标执行器已接正式目录，魔法学徒五种合法职业来源已验；有限游戏范围为simplified，其他特殊施法来源/超魔、立体触及及独立联合签收仍待验，不能按目录准入计完整。'],
         executor=['backend/services/mending_service.py', 'backend/services/mending_target_service.py',
@@ -109,16 +109,37 @@ REVIEWS = {
         multiplayer='所有命令与恢复校验当前控制者，正式交接/AI接续已有E00-4b证据；完整联合签收仍保留。',
         ui='正式建角/升级目录可学；战斗法术书导航至修复面板，探索与战斗共用目标/进度/停止/恢复界面。'),
     'Animate Dead': review('unavailable', ['官方2014为3环、1分钟施法；目录误标5环/动作，因而逃过仅筛0–4环的初次库存。尸骨目标、召唤实体/控制24小时/续控与专属命令未接入。']),
-    'Acid Splash': review('damage', ['当前单目标校验拒绝第二目标；须实现两目标相距5尺及分别豁免，不能改成2024范围版本。']),
+    'Acid Splash': review('damage', [], full_acceptance='docs/eldritch-e01-p1-142.md',
+        executor=['backend/services/combat_acid_splash_service.py', 'backend/services/combat_spell_save_phase_service.py'],
+        evidence=['backend/tests/integration/test_p1_poison_acid.py', 'backend/tests/unit/test_p1_cover.py', 'docs/eldritch-e01-p1-142.md'],
+        target_cost='60尺内一或两名可见生物，两目标相距至多5尺；V/S/动作，0法术位，分别DEX含掩护，成功零伤；一份1/2/3/4d6共享骰。',
+        duration_end='瞬时；全部目标防御→同时伤害→伤后专注/返场，已付反应和项目CW取大裁定保持。',
+        persistence_replay='普通/AI/Ready原请求、共享骰和独立保存豁免；全部掩护在首次豁免前冻结，恢复不重算旧事实。',
+        multiplayer='当前控制者与私有父链沿139；142正式HTTP补AI/Ready掩护和不屈等待恢复。',
+        ui='战斗法术书正式双目标选择/代价/确认/恢复；139桌面窄屏流程与142支持说明及掩护差集见验收文档。'),
     'Chill Touch': review('damage', ['无命中后的禁疗时钟与亡灵对施法者攻击劣势；中文“冰刃”也易与Ice Knife混淆。']),
     'Dancing Lights': review('unavailable', ['四个独立光源、间距/组合、附赠移动、亮度和专注到期均未接入。']),
     'Fire Bolt': review('damage', ['生物伤害/成长可用；物体目标及未穿戴可燃物点燃没有权威场景效果。']),
     'Light': review('narrative', ['物体附着、拒绝目标的DEX豁免、亮/暗光半径及同施法者替换旧光源未执行。']),
     'Mage Hand': review('narrative', ['独立手位置、10磅限制、动作操控、距离消散和物品权限/交互未执行。']),
     'Minor Illusion': review('narrative', ['声音/物体影像选择、调查检定/识破者私有视图、物理穿透和1分钟结束未执行。']),
-    'Poison Spray': review('damage', ['2014近距CON豁免伤害可走通用分支；需补同伴/准备/接战中距离与无成功伤害的专项验收。']),
+    'Poison Spray': review('damage', [], full_acceptance='docs/eldritch-e01-p1-142.md',
+        executor=['backend/services/combat_acid_splash_service.py'],
+        evidence=['backend/tests/integration/test_c208_poison_spray.py', 'backend/tests/integration/test_p1_poison_acid.py', 'docs/eldritch-e01-p1-142.md'],
+        target_cost='10尺内一名可见生物；V/S/动作，0法术位，CON成功零伤；1/2/3/4d12及毒抗/免疫。',
+        duration_end='瞬时，不留持续效果，不受驱散魔法影响；准备持有期间按原专注处理。',
+        persistence_replay='普通/两步/AI/Ready保存原等级、已付费用与骰；142补同伴AI及敌方既存已付Ready真实移动释放。',
+        multiplayer='139私有待处理帧/当前控制权及准备父链复用；敌方Ready证据不等于自主声明策略。',
+        ui='战斗正式选择/确认、10尺拒绝与成功零伤139已验；142专用规则与范围说明，未提供探索射击入口。'),
     'Prestidigitation': review('narrative', ['不同效果时限、最多三个持续效果、物体变化和主动解除未执行；中文“预知”误导用途。']),
-    'Ray of Frost': review('damage', ['命中后的减速10尺与来源下一回合开始结束未接入。']),
+    'Ray of Frost': review('damage', [], full_acceptance='docs/eldritch-e01-p1-142.md',
+        executor=['backend/services/ray_of_frost_service.py', 'backend/services/combat_spell_visibility_service.py'],
+        evidence=['backend/tests/unit/test_p1_frost.py', 'backend/tests/integration/test_p1_frost.py', 'docs/eldritch-e01-p1-142.md'],
+        target_cost='60尺生物远程法术攻击；已知位置未见目标可攻击，双方视线优劣势/掩护生效；V/S/动作，0位，1/2/3/4d8及暴击。',
+        duration_end='命中减速10尺至原caster下回合开始；不要求造成正伤害；同名不叠加。战后沿用户裁定六秒世界时钟，未推进保留。',
+        persistence_replay='普通/AI/Ready保存原攻击、等级/来源/时限；142实际暴击HP及暗处AI/Ready，139时间与恢复证据复用。',
+        multiplayer='139来源身份/当前控制者/私有帧；142沿原父链适配，无新敌方自主准备策略。',
+        ui='139桌面/390px原caster与世界到期、刷新无自动POST；142专用规则/项目裁定说明及未见目标差集。'),
     'Shocking Grasp': review('damage', ['金属护甲优势及到目标下一回合开始禁反应未接入；描述把金属护甲泛化为全部穿甲。']),
     'Toll the Dead': review('damage', ['目前固定d8成长，未执行目录描述的受伤目标切换d12；施法时目标HP快照未接入。XGE正文尚待官方来源核实。']),
     'Absorb Elements': review('reaction', ['已有抗性到下回合开始、近战附伤和过期；非射线伤害入口仍有反应缺口，选环仅自动最低。'],
@@ -211,7 +232,8 @@ def resolved_review(name):
     profile = PROFILES[annotation['profile']]
     keys = ('target_cost', 'duration_end', 'persistence_replay', 'multiplayer', 'ui')
     return {
-        'review_status': 'bounded_acceptance' if annotation.get('bounded_acceptance') else 'code_review_requires_work',
+        'review_status': 'complete_acceptance' if annotation.get('full_acceptance') else 'bounded_acceptance' if annotation.get('bounded_acceptance') else 'code_review_requires_work',
+        **({'full_acceptance': annotation['full_acceptance']} if annotation.get('full_acceptance') else {}),
         'bounded_acceptance': annotation.get('bounded_acceptance'),
         'executor': list(dict.fromkeys([*profile['executor'], *annotation['executor_extra']])),
         'evidence': list(dict.fromkeys([*profile['evidence'], *annotation['evidence_extra']])),

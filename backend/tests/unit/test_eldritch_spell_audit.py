@@ -22,6 +22,19 @@ def test_official_roster_deduplicates_named_aliases_without_losing_srd_spells():
     assert all(0 < row['estimate_days'][0] <= row['estimate_days'][1] for row in report['rows'])
 
 
+def test_first_spell_acceptance_has_evidence_and_keeps_historical_estimates():
+    from eldritch_spell_audit_plan import implementation_plan
+    report = audit.enrich_inventory(audit.inventory())
+    complete = [row for row in report['rows'] if row['review_status'] == 'complete_acceptance']
+    assert {row['name_en'] for row in complete} == {'Acid Splash', 'Poison Spray', 'Ray of Frost'}
+    for row in complete:
+        assert row['full_acceptance'] in row['evidence'] and not row['gaps']
+        prior = {**row, 'runtime_support': {**row['runtime_support'], 'status': 'simplified'}}
+        assert implementation_plan(prior)['estimate_days'] == row['estimate_days']
+    assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-p1-142.md)') == 3
+    assert report['goal_complete'] is False
+
+
 def test_misleveled_spells_are_reported_instead_of_silently_filtered_out(monkeypatch):
     # A live catalog mistake must stay visible even though the initial inventory
     # only selects 0-4. This caught the real Animate Dead level-5 entry.

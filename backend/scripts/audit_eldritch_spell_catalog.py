@@ -188,7 +188,10 @@ def markdown_table(report):
         '## 现有条目（45项及1项误标环级）', '', '| 环级/法术 | 来源 | 产品标签 | 实际差距/边界 |', '| --- | --- | --- | --- |']
     for row in report['rows']:
         if row['catalog_state'] != 'missing':
-            lines.append(f"| {row['level']} · {row['catalog']['name']} / {row['name_en']} | {'/'.join(row['books'])} | {row['runtime_support']['status']} | {' '.join(row['gaps'])} |")
+            boundary = ' '.join(row['gaps'])
+            if row.get('full_acceptance'):
+                boundary = f"逐项签收；[适用范围与五维证据]({Path(row['full_acceptance']).name})"
+            lines.append(f"| {row['level']} · {row['catalog']['name']} / {row['name_en']} | {'/'.join(row['books'])} | {row['runtime_support']['status']} | {boundary} |")
     for book in report['books']:
         lines += ['', f'## {book} 缺项', '', '| 环级 | 法术 | 学派 | 普通受限名额 | 官方目录 |', '| --- | --- | --- | --- | --- |']
         for row in report['rows']:

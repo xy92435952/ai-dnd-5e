@@ -12,8 +12,9 @@
     "4": 7
   },
   "support_counts": {
+    "complete": 3,
     "narrative": 5,
-    "simplified": 31,
+    "simplified": 28,
     "unsupported": 10
   },
   "missing_source_metadata_count": 45,
@@ -73,40 +74,44 @@
         "can_use_restricted_slot": false
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "用一个动作选择60尺内一或两名可见生物，两目标须相距不超过5尺；分别作敏捷豁免，成功不受伤，失败共用同一伤害骰。伤害为1d6，5／11／17级增至2／3／4d6；掩护计入各自豁免。",
         "combat_mode": "action",
         "limitations": [
-          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
-          "物质材料和仪式施法流程尚未完整实现。"
+          "采用当前二维5尺方格与已知生物位置；通过战斗入口施放，校验言语和姿势，不需材料或法术位。",
+          "支持玩家正式准备施法和已保存准备法术的释放、恢复；敌方自主选择新的准备动作不在当前策略中。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-p1-142.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_spell_application_service.py",
         "backend/services/combat_spell_effect_service.py",
-        "backend/services/combat_spell_prepare_service.py"
+        "backend/services/combat_spell_prepare_service.py",
+        "backend/services/combat_acid_splash_service.py",
+        "backend/services/combat_spell_save_phase_service.py"
       ],
       "evidence": [
         "backend/tests/integration/test_authoritative_combat_spells.py",
-        "backend/tests/unit/test_combat_spell_application_service.py"
+        "backend/tests/unit/test_combat_spell_application_service.py",
+        "backend/tests/integration/test_p1_poison_acid.py",
+        "backend/tests/unit/test_p1_cover.py",
+        "docs/eldritch-e01-p1-142.md"
       ],
       "behavior_review": {
-        "target_cost": "已接动作/附赠动作、法术位、攻击或豁免、伤害类型；普通非范围伤害只准一个目标。没有逐法术成分或物体目标验证。",
-        "duration_end": "瞬时伤害写HP；伤害后附带状态、持续攻击等不能从描述自动实现，逐项差异见gaps。",
-        "persistence_replay": "普通两步施法有pending_spell和命令回执；并不能证明未实现的附效会恢复。需按各法术补刷新/中断验收。",
-        "multiplayer": "共用角色归属与法术豁免选择；AI/准备/普通入口存在不同续行分支，逐法术组合待验。",
-        "ui": "SpellModal/SpellCastPlan显示通用掷骰和目标；缺少本行特殊效果的独立操作/反馈。"
+        "target_cost": "60尺内一或两名可见生物，两目标相距至多5尺；V/S/动作，0法术位，分别DEX含掩护，成功零伤；一份1/2/3/4d6共享骰。",
+        "duration_end": "瞬时；全部目标防御→同时伤害→伤后专注/返场，已付反应和项目CW取大裁定保持。",
+        "persistence_replay": "普通/AI/Ready原请求、共享骰和独立保存豁免；全部掩护在首次豁免前冻结，恢复不重算旧事实。",
+        "multiplayer": "当前控制者与私有父链沿139；142正式HTTP补AI/Ready掩护和不屈等待恢复。",
+        "ui": "战斗法术书正式双目标选择/代价/确认/恢复；139桌面窄屏流程与142支持说明及掩护差集见验收文档。"
       },
-      "gaps": [
-        "当前单目标校验拒绝第二目标；须实现两目标相距5尺及分别豁免，不能改成2024范围版本。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.25,
         0.5
@@ -1931,40 +1936,43 @@
         "can_use_restricted_slot": false
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "用一个动作选择10尺内可见生物；体质豁免成功不受伤，失败受1d12毒素伤害，5／11／17级增至2／3／4d12。",
         "combat_mode": "action",
         "limitations": [
-          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
-          "物质材料和仪式施法流程尚未完整实现。"
+          "采用当前二维5尺方格与已知生物位置；通过战斗入口施放，校验言语和姿势，不需材料或法术位。",
+          "支持玩家正式准备施法和已保存准备法术的释放、恢复；敌方自主选择新的准备动作不在当前策略中。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-p1-142.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_spell_application_service.py",
         "backend/services/combat_spell_effect_service.py",
-        "backend/services/combat_spell_prepare_service.py"
+        "backend/services/combat_spell_prepare_service.py",
+        "backend/services/combat_acid_splash_service.py"
       ],
       "evidence": [
         "backend/tests/integration/test_authoritative_combat_spells.py",
-        "backend/tests/unit/test_combat_spell_application_service.py"
+        "backend/tests/unit/test_combat_spell_application_service.py",
+        "backend/tests/integration/test_c208_poison_spray.py",
+        "backend/tests/integration/test_p1_poison_acid.py",
+        "docs/eldritch-e01-p1-142.md"
       ],
       "behavior_review": {
-        "target_cost": "已接动作/附赠动作、法术位、攻击或豁免、伤害类型；普通非范围伤害只准一个目标。没有逐法术成分或物体目标验证。",
-        "duration_end": "瞬时伤害写HP；伤害后附带状态、持续攻击等不能从描述自动实现，逐项差异见gaps。",
-        "persistence_replay": "普通两步施法有pending_spell和命令回执；并不能证明未实现的附效会恢复。需按各法术补刷新/中断验收。",
-        "multiplayer": "共用角色归属与法术豁免选择；AI/准备/普通入口存在不同续行分支，逐法术组合待验。",
-        "ui": "SpellModal/SpellCastPlan显示通用掷骰和目标；缺少本行特殊效果的独立操作/反馈。"
+        "target_cost": "10尺内一名可见生物；V/S/动作，0法术位，CON成功零伤；1/2/3/4d12及毒抗/免疫。",
+        "duration_end": "瞬时，不留持续效果，不受驱散魔法影响；准备持有期间按原专注处理。",
+        "persistence_replay": "普通/两步/AI/Ready保存原等级、已付费用与骰；142补同伴AI及敌方既存已付Ready真实移动释放。",
+        "multiplayer": "139私有待处理帧/当前控制权及准备父链复用；敌方Ready证据不等于自主声明策略。",
+        "ui": "战斗正式选择/确认、10尺拒绝与成功零伤139已验；142专用规则与范围说明，未提供探索射击入口。"
       },
-      "gaps": [
-        "2014近距CON豁免伤害可走通用分支；需补同伴/准备/接战中距离与无成功伤害的专项验收。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.25,
         0.5
@@ -2140,40 +2148,45 @@
         "can_use_restricted_slot": false
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "用一个动作对60尺内生物作远程法术攻击；命中受1d8寒冷伤害，5／11／17级增至2／3／4d8，暴击加倍伤害骰。命中使速度降低10尺，直到原施法者下一回合开始；已知位置但不可见时按双方视线处理优劣势。",
         "combat_mode": "action",
         "limitations": [
-          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
-          "物质材料和仪式施法流程尚未完整实现。"
+          "采用当前二维5尺方格与已知生物位置；通过战斗入口施放，校验言语和姿势，不需材料或法术位。",
+          "支持玩家正式准备施法和已保存准备法术的释放、恢复；敌方自主选择新的准备动作不在当前策略中。",
+          "战斗结束后，剩余减速沿六秒游戏时钟推进，时间未推进时保留；这是项目裁定。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-p1-142.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_spell_application_service.py",
         "backend/services/combat_spell_effect_service.py",
-        "backend/services/combat_spell_prepare_service.py"
+        "backend/services/combat_spell_prepare_service.py",
+        "backend/services/ray_of_frost_service.py",
+        "backend/services/combat_spell_visibility_service.py"
       ],
       "evidence": [
         "backend/tests/integration/test_authoritative_combat_spells.py",
-        "backend/tests/unit/test_combat_spell_application_service.py"
+        "backend/tests/unit/test_combat_spell_application_service.py",
+        "backend/tests/unit/test_p1_frost.py",
+        "backend/tests/integration/test_p1_frost.py",
+        "docs/eldritch-e01-p1-142.md"
       ],
       "behavior_review": {
-        "target_cost": "已接动作/附赠动作、法术位、攻击或豁免、伤害类型；普通非范围伤害只准一个目标。没有逐法术成分或物体目标验证。",
-        "duration_end": "瞬时伤害写HP；伤害后附带状态、持续攻击等不能从描述自动实现，逐项差异见gaps。",
-        "persistence_replay": "普通两步施法有pending_spell和命令回执；并不能证明未实现的附效会恢复。需按各法术补刷新/中断验收。",
-        "multiplayer": "共用角色归属与法术豁免选择；AI/准备/普通入口存在不同续行分支，逐法术组合待验。",
-        "ui": "SpellModal/SpellCastPlan显示通用掷骰和目标；缺少本行特殊效果的独立操作/反馈。"
+        "target_cost": "60尺生物远程法术攻击；已知位置未见目标可攻击，双方视线优劣势/掩护生效；V/S/动作，0位，1/2/3/4d8及暴击。",
+        "duration_end": "命中减速10尺至原caster下回合开始；不要求造成正伤害；同名不叠加。战后沿用户裁定六秒世界时钟，未推进保留。",
+        "persistence_replay": "普通/AI/Ready保存原攻击、等级/来源/时限；142实际暴击HP及暗处AI/Ready，139时间与恢复证据复用。",
+        "multiplayer": "139来源身份/当前控制者/私有帧；142沿原父链适配，无新敌方自主准备策略。",
+        "ui": "139桌面/390px原caster与世界到期、刷新无自动POST；142专用规则/项目裁定说明及未见目标差集。"
       },
-      "gaps": [
-        "命中后的减速10尺与来源下一回合开始结束未接入。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.25,
         0.5
@@ -13847,9 +13860,10 @@
         "summary": "选择60尺内可见生物进行魅力豁免；4环一个目标，每升一环增加一个。提前结束专注会返场；维持十轮后，本位面原生目标返场，异位面原生目标离场并保留角色与世界记录。",
         "combat_mode": "action",
         "limitations": [
-          "一分钟按战斗十轮计时，不按现实时间；未知原生位面的旧生物视为本位面原生。战斗结束时未满时限的目标提前返场。",
-          "采用20×12的二维5尺方格，返场优先原格、否则最近合法空格，同距按行列排序；全图占满时等待空格，不覆盖棋子。",
-          "返场接入普通格子危险与现有固定准备动作触发；完整立体空间、感官与施法成分尚未模拟。仅提供战斗施法入口。",
+          "一分钟按十个六秒游戏时段计时，不按现实时间。结束战斗后仍保持原专注和剩余时限，探索和后续遭遇继续计时；未知原生位面的旧生物视为本位面原生。",
+          "保留原场地的二维5尺方格、起点、障碍和危险；返场优先原格，否则最近合法空格，同距按行列排序。全图占满时等待空格，不覆盖棋子。",
+          "原地点站位不明时保留待返状态，主持者可复核已知占位。隐藏人物从未提供位置或旧站位已失效时，可明确选择一次私有站位裁定；旧坐标及高度记录保留，新裁定按原场地平面格占位，重试不重抽。仍可信的高度站位保持不变。",
+          "返场接入格子危险、豁免选择及战内现有准备动作。施放时验证已实现的成分条件；完整立体空间、感官和特殊成分豁免尚未完整模拟。新施放仍只提供战斗入口。",
           "完整时限离场的角色保留归属、HP和已知信息，不参加当前场景行动、休息或新战斗；尚无跨位面寻回的游戏流程。"
         ],
         "rules_version": "5e_2014",
@@ -17509,14 +17523,15 @@
   "metadata_mismatch_count": 1,
   "review_counts": {
     "bounded_acceptance": 2,
-    "code_review_requires_work": 45,
+    "code_review_requires_work": 42,
+    "complete_acceptance": 3,
     "not_implemented": 145
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
-    "backend/scripts/audit_eldritch_spell_catalog.py": "5148c772f08e858147506743a9a21ccb1470046839f3df7fe258ef958e6ab21e",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "43b2b17f9143ca86b2c5e5c4682fcda0d9a31b7aae0f88c2c7b697a91a48b24e",
-    "backend/scripts/eldritch_spell_audit_plan.py": "82cd5210fb591245d47c310493bf08c2ba99b740302780a925c2cadee04fcdbd",
+    "backend/scripts/audit_eldritch_spell_catalog.py": "6b1a0c0fdd0897b667a9ba4d3c48c489194d2f296c8d6d94aab3207effd50ed2",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "8b6e332e4cfe511a099d4f9768a1f9ae5fa799ed5a0d302f6b4e3d2b27533c16",
+    "backend/scripts/eldritch_spell_audit_plan.py": "80a6739008df37130630f27b17f3bca9e8d37e71cfec5597201bbd6161bcf912",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
   }
