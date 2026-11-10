@@ -95,7 +95,7 @@ describe('SpellModal', () => {
     fireEvent.change(select,{target:{value:'quickened'}})
     expect(screen.getByText('确认施法时消耗 2 点，剩余 1 点。')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',{name:/施放/}))
-    expect(onCast).toHaveBeenCalledWith(spell,1,{metamagic:'quickened'})
+    expect(onCast).toHaveBeenCalledWith(spell,1,{metamagic:'quickened', target_ids:['e','e','e']})
     expect(spell.casting_time).toBe('action')
   })
 
@@ -280,8 +280,8 @@ describe('SpellModal', () => {
     fireEvent.click(screen.getByText('魔法飞弹'))
     const cast = screen.getByRole('button', { name: /^施放/ })
     expect(cast).toBeDisabled()
-    expect(cast).toHaveAttribute('title', '请先选择一个目标再施法')
-    expect(screen.getAllByText('请先选择一个目标再施法').length).toBeGreaterThan(0)
+    expect(cast).toHaveAttribute('title', '请为第 1 枚飞弹选择目标')
+    expect(screen.getAllByText('请为第 1 枚飞弹选择目标').length).toBeGreaterThan(0)
 
     fireEvent.click(cast)
     expect(onCast).not.toHaveBeenCalled()

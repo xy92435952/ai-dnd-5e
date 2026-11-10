@@ -23,7 +23,7 @@ async def stage_ray_returns(db, *, session, combat, caster, pending, spell, orig
         from services.combat_banishment_return_ready_spell_service import stage_ready_ray_return
         return await stage_ready_ray_return(db, session=session, combat=combat,
             caster_id=str(caster.id), caster_name=caster.name, ready=origin['ready_action'], spell=spell,
-            context={'pending': pending, 'cast_state': pending.get('acid_cast_state') or pending.get('ray_cast_state') or {'origin': origin}}, engine='character')
+            context={'pending': pending, 'cast_state': pending.get('missile_cast_state') or pending.get('acid_cast_state') or pending.get('ray_cast_state') or {'origin': origin}}, engine='character')
     if (origin or {}).get('source') != 'spell_confirm' or not has_unfinished_returns(combat):
         return
     from services.combat_banishment_return_command_service import start_return_command, save_command_frame, finish_return_command
@@ -33,11 +33,18 @@ async def stage_ray_returns(db, *, session, combat, caster, pending, spell, orig
     from services.combat_move_continuation_service import public_move_state
     from services.gameplay_domain import read_gameplay_state
     acid = bool(pending.get('acid_sequence'))
-    prefix = 'acid' if acid else 'ray'
+    darts = bool(pending.get('missile_sequence'))
+    prefix = 'missile' if darts else 'acid' if acid else 'ray'
     seq = pending[f'{prefix}_sequence']
-    if acid:
-        from services.combat_acid_splash_service import acid_results
-        targets = acid_results(pending)
+    if acid or darts:
+        if darts:
+            from services.combat_magic_missile_service import missile_results, refresh_missile_results
+            await refresh_missile_results(db, session=session, pending=pending,
+                enemies=list((session.game_state or {}).get('enemies') or []))
+            targets = missile_results(pending)
+        else:
+            from services.combat_acid_splash_service import acid_results
+            targets = acid_results(pending)
         results = [{'target_id': row['target_id'], 'target_state': row,
             'damage': row['damage'], 'raw_damage': row['damage']} for row in targets]
     else:
@@ -50,12 +57,12 @@ async def stage_ray_returns(db, *, session, combat, caster, pending, spell, orig
     save_turn_state(combat, caster.id, state)
     response = {'combat_id': str(combat.id), 'return_spell': True, 'pending_spell_id': pending['pending_spell_id'],
         'pending_defense': False, 'pending_concentration': False, 'pending_after_damage': False,
-        'narration': f"{caster.name}的{'酸液飞溅' if acid else '射线'}已结算伤害，先处理放逐返场后果。",
+        'narration': f"{caster.name}的{'魔法飞弹' if darts else '酸液飞溅' if acid else '射线'}已结算伤害，先处理放逐返场后果。",
         'damage': sum(row['raw_damage'] for row in results), 'target_results': ray_target_results(results),
-        'dice_detail': {'target_results' if acid else 'rays': deepcopy(targets if acid else results), 'total': sum(row['raw_damage'] for row in results)},
+        'dice_detail': {'target_results' if acid or darts else 'rays': deepcopy(targets if acid or darts else results), 'total': sum(row['raw_damage'] for row in results)},
         'actor_state': actor_state, 'caster_state': actor_state, 'class_resources': actor_state['class_resources'],
         'remaining_slots': dict(caster.spell_slots or {}), 'turn_state': public_move_state(state),
-        **({} if acid else {'ray_progress': {'current': min(seq['index'] + 1, len(seq['targets'])), 'total': len(seq['targets'])}})}
+        **({} if acid or darts else {'ray_progress': {'current': min(seq['index'] + 1, len(seq['targets'])), 'total': len(seq['targets'])}})}
     old = combat_receipt(session, origin['receipt_key'])
     frame = start_return_command(combat, kind=f'{prefix}_spell', actor_id=str(caster.id),
         key=origin['receipt_key'], payload=origin['payload'], response=response)
@@ -99,9 +106,9 @@ async def decorate_ray_return(db, session, combat, pending, response, *, prompt=
     # A new return can be waiting already. Its saved pending cast must include
     # any choice receipt appended before this handoff.
     frame = command_frame(combat)
-    if frame and frame['kind'] in {'ray_spell', 'acid_spell'} and frame['key'] == receipt_key:
+    if frame and frame['kind'] in {'ray_spell', 'acid_spell', 'missile_spell'} and frame['key'] == receipt_key:
         from services.combat_banishment_return_command_service import save_command_frame
-        prefix = 'acid' if frame['kind'] == 'acid_spell' else 'ray'
+        prefix = 'missile' if frame['kind'] == 'missile_spell' else 'acid' if frame['kind'] == 'acid_spell' else 'ray'
         frame[f'{prefix}_pending'][f'{prefix}_sequence']['reactions'] = deepcopy(pending[f'{prefix}_sequence']['reactions'])
         save_command_frame(combat, frame)
     return response
@@ -113,7 +120,7 @@ async def resume_ray_after_return(db, session, combat, frame):
     from services.combat_confirmed_spell_response_service import build_confirmed_spell_response, build_waiting_spell_response
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_banishment_return_spell_service import begin_spell_return
-    prefix = 'acid' if frame['kind'] == 'acid_spell' else 'ray'
+    prefix = 'missile' if frame['kind'] == 'missile_spell' else 'acid' if frame['kind'] == 'acid_spell' else 'ray'
     pending = deepcopy(frame[f'{prefix}_pending'])
     caster = await db.get(Character, frame['actor_id'])
     try:

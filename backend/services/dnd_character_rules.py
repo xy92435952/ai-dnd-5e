@@ -153,6 +153,9 @@ def ordinary_healing_block_reason(character: dict | object | None) -> str | None
     """Return why ordinary healing cannot restore HP to this character, if blocked."""
     if is_dead(character):
         return "dead"
+    from services.combat_chill_touch_service import healing_blocked
+    if healing_blocked(character):
+        return 'chill_touch'
     creature_type = _character_creature_type(character)
     if _is_ordinary_healing_blocked_type(creature_type):
         return creature_type or "creature_type"
@@ -695,6 +698,12 @@ def apply_character_healing(character: object, healing: int) -> dict:
             "death_saves": getattr(character, "death_saves", None),
             "conditions": _condition_list(character),
         }
+    from services.combat_chill_touch_service import healing_blocked
+    if healing_blocked(character):
+        return {'hp_before': before_hp, 'hp_after': before_hp, 'healing': 0,
+            'revived': False, 'revival_blocked': True, 'healing_blocked': 'chill_touch',
+            'death_saves': getattr(character, 'death_saves', None),
+            'conditions': _condition_list(character)}
     from services.wild_shape_service import active_form
     form = active_form(character)
     if form and get_wild_shape_hp(character) > 0:

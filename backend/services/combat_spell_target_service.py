@@ -9,11 +9,14 @@ from services.dnd_rules import can_receive_ordinary_healing, ordinary_healing_bl
 from services.session_access_service import assert_character_in_session
 
 
-def single_target_damage_error(spell, target_ids):
+def single_target_damage_error(spell, target_ids, *, magic_missile_plan=None):
     # Until per-ray/dart allocation exists, extra targets must not bypass the
     # single-target defense continuation or be silently discarded after payment.
     from services.combat_ray_spell_service import is_ray_spell
     from services.combat_acid_splash_service import is_acid_splash
+    from services.combat_magic_missile_service import is_magic_missile
+    if is_magic_missile(spell.get('name'), spell) and (magic_missile_plan or {}).get('version') == 2:
+        return None
     if is_acid_splash(spell):
         if not 1 <= len(target_ids) <= 2 or len(set(target_ids)) != len(target_ids):
             return '酸液飞溅必须选择一个或两个不同的生物。'
@@ -93,6 +96,8 @@ def _raise_if_healing_blocked(target: Any) -> None:
     reason = ordinary_healing_block_reason(target)
     if reason == "dead":
         raise HTTPException(400, "Ordinary healing cannot revive a dead target")
+    if reason == 'chill_touch':
+        raise HTTPException(400, '目标受到冻寒之触影响，当前无法恢复生命值。')
     raise HTTPException(400, "Ordinary healing has no effect on undead or construct targets")
 
 

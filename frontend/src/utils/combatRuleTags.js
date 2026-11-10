@@ -187,6 +187,8 @@ function sourceLabel(value) {
 
 function localizeSourceText(value) {
   if (value === 'unseen target') return '看不见目标'
+  if (value === 'chill touch: original caster') return '冻寒之触：攻击原施法者劣势'
+  if (value === 'shocking grasp: metal armor') return '电爪：目标穿着金属护甲'
   if (value === 'unseen attacker') return '目标看不见施法者'
   if (value === 'nonproficient armor') return '护甲不熟练：力量与敏捷掷骰劣势'
   if (value === 'protection fighting style') return '护卫：持盾者消耗反应干扰本次攻击'

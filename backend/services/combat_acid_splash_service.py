@@ -25,7 +25,7 @@ async def validate_first_cantrip_targets(db, *, spell, **kwargs):
     name = spell.get('name_en')
     if name == 'Acid Splash':
         return await validate_acid_splash_targets(db, spell_range=spell.get('range', 12), **kwargs)
-    if name in {'Poison Spray', 'Ray of Frost'}:
+    if name in {'Poison Spray', 'Ray of Frost', 'Chill Touch', 'Shocking Grasp'}:
         return await validate_creature_spell_targets(db, spell_range=spell.get('range'),
             require_visible=name == 'Poison Spray', **kwargs)
     return kwargs['target_ids']

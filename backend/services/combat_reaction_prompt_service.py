@@ -15,9 +15,13 @@ def _actor_snapshot_for_attack_reaction(player, pending_reaction: dict):
     hp_before = pending_reaction.get("target_hp_before_damage")
     if not isinstance(hp_before, int):
         hp_before = getattr(player, "hp_current", 0)
+    from services.combat_concentration_effect_service import _source_map
     return {
         "hp_current": hp_before,
         "death_saves": None,
+        # Private eligibility input: an on-hit prohibition needs its actual
+        # saved source, while HP/incapacitation still use the pre-injury facts.
+        "condition_sources": _source_map(player),
         "conditions": pending_reaction.get(
             "target_conditions_before_damage",
             getattr(player, "conditions", None) or [],

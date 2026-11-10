@@ -54,10 +54,10 @@ async def apply_ai_heal_spell(
     )
     if resolution.spell_target:
         if target_character:
-            apply_character_healing(target_character, total_heal)
+            heal_result = apply_character_healing(target_character, total_heal)
             resolution.target_new_hp = target_character.hp_current
             resolution.target_name = target_character.name
-            resolution.heal = total_heal
+            resolution.heal = 0 if heal_result.get('healing_blocked') else total_heal
             return
 
         if target_enemy:
@@ -73,6 +73,8 @@ async def apply_ai_heal_spell(
 
 
 def _apply_enemy_healing(enemy: dict[str, Any], healing: int) -> None:
+    if not can_receive_ordinary_healing(enemy):
+        return
     hp_before = int(enemy.get("hp_current", 0) or 0)
     hp_max = int(enemy.get("hp_max") or get_effective_hp_max(enemy) or 1)
     enemy["hp_current"] = min(hp_max, hp_before + max(0, int(healing or 0)))

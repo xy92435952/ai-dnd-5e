@@ -641,7 +641,8 @@ async def apply_spell_heal_to_target(db, target_id: str, heal: int):
     return {
         "target_id": target_id,
         "target_name": target_character.name,
-        "heal": heal,
+        "heal": 0 if heal_result.get('healing_blocked') else heal,
+        **({'healing_blocked': heal_result['healing_blocked']} if heal_result.get('healing_blocked') else {}),
         "new_hp": heal_result["hp_after"],
         "hp_current": heal_result["hp_after"],
         "revived": heal_result["revived"],

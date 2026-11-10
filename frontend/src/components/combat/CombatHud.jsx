@@ -79,6 +79,7 @@ export default function CombatHud({
       <div className="combat-hud-center">
         <CombatHudIntentSummary
           compact
+          character={controlledCharacter || session?.player}
           turnState={turnState}
           skillBar={skillBar}
           selectedTarget={selectedTarget}

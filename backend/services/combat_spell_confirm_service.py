@@ -100,6 +100,7 @@ async def confirm_pending_spell(
 ) -> ConfirmedSpellResult:
     from services.combat_ray_spell_service import is_ray_spell, confirm_ray_spell
     from services.combat_acid_splash_service import is_acid_splash, validate_first_cantrip_targets
+    from services.combat_magic_missile_service import is_magic_missile, prepare_magic_missile_plan
     if is_ray_spell(spell) and not defer_cast_completion:
         return await confirm_ray_spell(db, session_id=session_id, combat_obj=combat_obj,
             caster=caster, caster_entity_id=caster_entity_id, pending=pending, spell=spell,
@@ -141,7 +142,8 @@ async def confirm_pending_spell(
         support_error = core_error
     from services.combat_spell_target_service import single_target_damage_error
     if not support_error:
-        core_error = single_target_damage_error(spell, resolved_core_targets)
+        core_error = single_target_damage_error(spell, resolved_core_targets,
+            magic_missile_plan=pending.get('magic_missile_plan'))
         support_error = core_error
     if not support_error:
         try:
@@ -151,6 +153,12 @@ async def confirm_pending_spell(
                     target_ids=resolved_core_targets, enemies=enemies,
                     positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                     grid=dict(getattr(combat_obj, 'grid_data', None) or {}))
+                if is_magic_missile(spell_name, spell):
+                    pending['magic_missile_plan'] = await prepare_magic_missile_plan(db,
+                        session=session, caster=caster, caster_id=caster_entity_id,
+                        spell_level=pending['spell_level'], target_ids=resolved_core_targets, enemies=enemies,
+                        positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
+                        grid=dict(getattr(combat_obj, 'grid_data', None) or {}))
             from services.cantrip_source_service import bind_spell, CAST_KEY
             spell = bind_spell(caster, spell, spell_name=runtime_spell_name, saved=pending.get(CAST_KEY),
                 paid=bool(resolution or pending.get('cast_costs_paid') or pending.get('slot_already_consumed')))
@@ -161,9 +169,10 @@ async def confirm_pending_spell(
             # formed effect. Only saved saves/injuries bypass live presence.
             saved_acid = bool(is_acid_splash(spell) and (pending.get('acid_sequence')
                 or resolution and resolution.get('phase')))
-            if not saved_acid:
+            saved_missile = bool((pending.get('missile_sequence') or {}).get('shared_damage'))
+            if not (saved_acid or saved_missile):
                 require_present(caster)
-            if session is not None and not saved_acid:
+            if session is not None and not (saved_acid or saved_missile):
                 await require_entity_ids_present(db, session, enemies, resolved_core_targets)
             from services.metamagic_service import tune_spell
             if not resolution and not pending.get('cast_costs_paid'):
@@ -311,7 +320,8 @@ async def confirm_pending_spell(
     attack_roll = pending.get('attack_roll')
     attack_hit = attack_roll.get('hit') if isinstance(attack_roll, dict) else None
     is_crit = bool(attack_roll.get('is_crit')) if isinstance(attack_roll, dict) else False
-    if (not resolution or resume_counterspell) and save_origin and combat_obj is not None and session is not None:
+    if (not pending.get('magic_missile_plan') and (not resolution or resume_counterspell)
+            and save_origin and combat_obj is not None and session is not None):
         from services.combat_spell_hit_reaction_service import stage_spell_hit
         await stage_spell_hit(db, session=session, combat=combat_obj, caster=caster,
             pending=pending, spell=spell, cast_state={'origin': deepcopy(save_origin),
@@ -394,6 +404,16 @@ async def confirm_pending_spell(
         async def apply_effects(db, **arguments):
             return await apply_acid_targets(db, pending=pending, cast_state=resolution,
                 caster=caster, **arguments)
+    elif pending.get('magic_missile_plan'):
+        from services.combat_magic_missile_continuation_service import apply_character_missiles
+        missile_cast_state = resolution or {'origin': deepcopy(save_origin), 'spell': deepcopy(spell),
+            'spell_resource': spell_resource, 'spell_context': deepcopy(spell_context),
+            'concentration_effect_updates': concentration_effect_updates,
+            'bardic': {'use': use_bardic_inspiration, 'roll': bardic_inspiration_roll,
+                'target': resolved_bardic_target_id}}
+        async def apply_effects(db, **arguments):
+            return await apply_character_missiles(db, pending=pending, cast_state=missile_cast_state,
+                caster=caster, **arguments)
     spell_application = await apply_effects(
         db,
         session=session,
@@ -432,7 +452,7 @@ async def confirm_pending_spell(
         from services.combat_temporary_hp_choice_service import complete_temporary_hp_choice
         decision = pending['temporary_hp_decision']
         complete_temporary_hp_choice(combat_obj, decision['recipient_id'], decision['pending_reaction_id'])
-    if (not (pending.get('ray_sequence') or pending.get('acid_sequence')) and spell_application.target_state
+    if (not (pending.get('ray_sequence') or pending.get('acid_sequence') or pending.get('missile_sequence')) and spell_application.target_state
             and 'damage' in spell_application.target_state):
         spell_application.result_damage = spell_application.target_state['damage']
     if spell_application.enemies_changed:
@@ -558,7 +578,7 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
         target_id=target_ids[0] if target_ids else None,
         target_new_hp=spell_application.target_new_hp,
         target_state=spell_application.target_state,
-        target_results=deepcopy(spell_application.aoe_results) if pending.get('acid_sequence') else [],
+        target_results=deepcopy(spell_application.aoe_results) if pending.get('acid_sequence') or pending.get('missile_sequence') else [],
         aoe_results=spell_application.aoe_results,
         resurrection_results=spell_application.resurrection_results,
         remaining_slots=new_slots,
@@ -575,7 +595,7 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
             "damage": spell_application.result_damage,
             "heal": spell_application.result_heal,
             "aoe": spell_application.aoe_results,
-            **({'target_results': deepcopy(spell_application.aoe_results)} if pending.get('acid_sequence') else {}),
+            **({'target_results': deepcopy(spell_application.aoe_results)} if pending.get('acid_sequence') or pending.get('missile_sequence') else {}),
             "target_state": spell_application.target_state,
             "save_result": (
                 (spell_application.target_state or {}).get("save")

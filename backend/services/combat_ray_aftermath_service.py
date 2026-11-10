@@ -49,7 +49,8 @@ async def advance_ray_aftermath(db, *, session, combat, checkpoint, application,
             is_ranged=spell_attack_is_ranged(spell) if spell else True)
         incoming.update({ORIGIN: origin, 'movement_owner_id': origin.get('movement_owner_id'),
             'damage_source': 'spell', 'spell_name': spell_name})
-        if origin.get('family') in {'ready_damage', 'acid', 'acid_ready', 'acid_ai', 'acid_ready_ai'}:
+        if origin.get('family') in {'ready_damage', 'acid', 'acid_ready', 'acid_ai', 'acid_ready_ai',
+                'missile', 'missile_ready', 'missile_ai', 'missile_ready_ai'}:
             incoming['is_attack'] = bool(attack_roll)
         else:
             incoming['ray_progress'] = {'current': origin['ray_index'] + 1, 'total': origin['ray_total']}
@@ -141,12 +142,13 @@ async def finish_ray_aftermath(db, *, session_id, req, user_id, resolve_reaction
     frame, context, pending = load_ray_frame(combat, origin)
     ready_damage = origin.get('family') == 'ready_damage'
     acid = origin.get('family') in {'acid', 'acid_ready', 'acid_ai', 'acid_ready_ai'}
-    seq = context if ready_damage else pending.get('acid_sequence' if acid else 'ray_sequence') or {}
-    checkpoint = (context.get('damage_concentration') if ready_damage else pending.get('acid_damage' if acid else 'ray_damage')) or {}
+    darts = origin.get('family') in {'missile', 'missile_ready', 'missile_ai', 'missile_ready_ai'}
+    seq = context if ready_damage else pending.get('missile_sequence' if darts else 'acid_sequence' if acid else 'ray_sequence') or {}
+    checkpoint = (context.get('damage_concentration') if ready_damage else pending.get('missile_damage' if darts else 'acid_damage' if acid else 'ray_damage')) or {}
     after = checkpoint.get('aftermath') or {}
     if (req.pending_spell_id or req.combat_id != str(combat.id) or frame.get('turn_token') != turn_token(combat)
             or frame.get('combat_id', str(combat.id)) != str(combat.id)
-            or (not ready_damage and seq.get('index') != origin['target_index' if acid else 'ray_index'])
+            or (not ready_damage and seq.get('index') != origin['target_index' if acid or darts else 'ray_index'])
             or (ready_damage and (context.get('completed_ready_result') or {}).get('target_id') != origin['target_id'])
             or after.get('origin') != origin):
         raise HTTPException(409, '伤后反应所属法术已经改变，请刷新。')

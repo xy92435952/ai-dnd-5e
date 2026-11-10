@@ -37,13 +37,20 @@ async def stage_ready_ray_return(db, *, session, combat, caster_id, caster_name,
     from services.combat_ray_concentration_service import visible_ray_results
     from services.combat_ray_spell_service import ray_target_results
     acid = bool(pending.get('acid_sequence'))
-    if acid:
-        from services.combat_acid_splash_service import acid_results
+    darts = bool(pending.get('missile_sequence'))
+    if acid or darts:
         from services.combat_ready_spell_hit_service import acid_ready_receipts
         context['ready_receipts'] = acid_ready_receipts(context)
-        rows = acid_results(pending)
+        if darts:
+            from services.combat_magic_missile_service import missile_results, refresh_missile_results
+            await refresh_missile_results(db, session=session, pending=pending,
+                enemies=list((session.game_state or {}).get('enemies') or []))
+            rows = missile_results(pending)
+        else:
+            from services.combat_acid_splash_service import acid_results
+            rows = acid_results(pending)
         target_results = deepcopy(rows)
-        dice_detail = {**deepcopy(pending['acid_sequence']['shared_damage']['dice']), 'target_results': target_results}
+        dice_detail = {**deepcopy(pending['missile_sequence' if darts else 'acid_sequence']['shared_damage']['dice']), 'target_results': target_results}
     else:
         seq = pending['ray_sequence']
         rows = visible_ray_results(seq, pending.get('ray_damage'), pending.get('attack_roll'))
@@ -128,9 +135,9 @@ async def sync_ready_return_receipts(db, session, combat, frame, result):
     from services.combat_command_service import combat_receipt, remember_combat_response
     context = frame['context']
     saved = context.get('pending') or context
-    seq = saved.get('acid_sequence') or saved.get('ray_sequence') or {}
+    seq = saved.get('missile_sequence') or saved.get('acid_sequence') or saved.get('ray_sequence') or {}
     receipts = seq.get('reactions', context.get('ready_receipts', []))
-    if saved.get('acid_sequence'):
+    if saved.get('acid_sequence') or saved.get('missile_sequence'):
         from services.combat_ready_spell_hit_service import acid_ready_receipts
         # Acid's sequence owns damage choices while Ready owns its saved DEX/
         # CON choices, including older nested return frames. All references

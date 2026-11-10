@@ -26,6 +26,8 @@ const CONDITION_LABELS = {
   divine_favor: '天界印记',
   slowed: '迟缓',
   ray_of_frost: '霜能减速',
+  chill_touch: '冻寒之触',
+  shocking_grasp: '电爪禁反应',
   confused: '\u56f0\u60d1',
   commanded: '\u547d\u4ee4',
   marked: '标记',
@@ -605,6 +607,24 @@ function frostWorldRule(key, durations) {
   return '速度降低 10 尺，剩余 6 秒游戏时间；时间推进后解除，同名减速不叠加。'
 }
 
+function hitEffectRules(key, durations) {
+  const entry = durationEntry(durations, key)
+  if (key === 'chill_touch' && entry) {
+    const rules = []
+    if (entry.prevents_healing) rules.push(entry.healing_expires_on === 'world_time'
+      ? '无法恢复生命值，剩余 6 秒游戏时间，时间推进后解除。'
+      : '无法恢复生命值，直到原施法者下一回合开始。')
+    if (entry.undead_attack_disadvantage) rules.push(entry.undead_expires_on === 'world_time'
+      ? '亡灵对当前生效来源的施法者攻击有劣势，剩余 6 秒游戏时间。'
+      : '亡灵对当前生效来源的施法者攻击有劣势，直到该施法者下一回合结束。')
+    return rules.join(' ')
+  }
+  if (key === 'shocking_grasp' && entry) return entry.expires_on === 'world_time'
+    ? '不能使用反应，剩余 6 秒游戏时间，时间推进后解除。'
+    : '不能使用反应，直到自身下一回合开始。'
+  return null
+}
+
 function positionFrom(value) {
   if (!value || typeof value !== 'object') return null
   const x = Number(value.x)
@@ -627,7 +647,7 @@ function conditionSummary(condition, durations = {}) {
   const duration = conditionDuration(condition, key, durations)
   const beneficial = Object.prototype.hasOwnProperty.call(BENEFICIAL_RULES, key)
   const label = conditionLabel(key)
-  const rule = frostWorldRule(key, durations) || BENEFICIAL_RULES[key] || CONDITION_RULES[key] || '状态已生效；查看日志确认具体来源和持续时间。'
+  const rule = hitEffectRules(key, durations) || frostWorldRule(key, durations) || BENEFICIAL_RULES[key] || CONDITION_RULES[key] || '状态已生效；查看日志确认具体来源和持续时间。'
   const durationText = duration ? ` 持续：${['mage_armor', 'stoneskin'].includes(key) ? longSpellDuration(duration) : `${duration} 轮`}。` : ''
 
   return {
@@ -642,6 +662,15 @@ function conditionSummary(condition, durations = {}) {
 
 function conditionImpacts(key, condition = null, durations = {}) {
   if (key === 'exhaustion') return exhaustionImpacts(condition, durations)
+  const hitRule = hitEffectRules(key, durations)
+  if (hitRule) {
+    if (key === 'shocking_grasp') return [impact('reaction_blocked', '不能反应', hitRule)]
+    const entry = durationEntry(durations, key)
+    return [
+      ...(entry.prevents_healing ? [impact('healing_blocked', '禁疗', hitRule)] : []),
+      ...(entry.undead_attack_disadvantage ? [impact('undead_attack_disadv', '对施法者攻击劣势', hitRule)] : []),
+    ]
+  }
   const frostRule = frostWorldRule(key, durations)
   if (frostRule) return [impact('speed_reduction', '速度 −10 尺', frostRule)]
   if (CONDITION_IMPACTS[key]) return [...CONDITION_IMPACTS[key], ...repeatSaveImpacts(key, condition, durations)]

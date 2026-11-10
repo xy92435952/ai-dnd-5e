@@ -12,9 +12,9 @@
     "4": 7
   },
   "support_counts": {
-    "complete": 3,
+    "complete": 7,
     "narrative": 5,
-    "simplified": 28,
+    "simplified": 24,
     "unsupported": 10
   },
   "missing_source_metadata_count": 45,
@@ -24,7 +24,7 @@
     "3": 4,
     "4": 3
   },
-  "source_sha256": "47d6d5f45240f384cb161bfb63058d856a59c43c2ee5595a3583085822fd7fad",
+  "source_sha256": "6c3191a3e98e2c6be8df276fd57cf8a656b8e1e1f1fa8e2d87d3d8630f248856",
   "limits": [
     "Public index verifies names/levels/schools/book membership, not full rule text or executable coverage.",
     "Only Wizard membership audited; other classes in current catalog may include erroneous subclass-expanded lists.",
@@ -339,40 +339,45 @@
         "can_use_restricted_slot": false
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "用一个动作向120尺内生物作远程法术攻击。命中造成1d8坏死伤害，并禁止目标恢复生命值至原施法者下回合开始；亡灵对该施法者的攻击劣势持续至该回合结束。",
         "combat_mode": "action",
         "limitations": [
-          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
-          "物质材料和仪式施法流程尚未完整实现。"
+          "言语和姿势成分，不消耗法术位；5／11／17级伤害为2／3／4d8，暴击加倍伤害骰；零伤害的命中仍触发附效。",
+          "采用当前二维5尺战场和已知生物位置；不可见攻击按双方视线处理，支持玩家准备施法及已保存准备法术的释放。",
+          "项目裁定：战后剩余附效沿六秒游戏时钟推进；未推进时保留，重新进入战斗不重置。",
+          "两个期限分别结束；驱散魔法可解除这份持续来源。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-p2-143.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_spell_application_service.py",
         "backend/services/combat_spell_effect_service.py",
-        "backend/services/combat_spell_prepare_service.py"
+        "backend/services/combat_spell_prepare_service.py",
+        "backend/services/combat_chill_touch_service.py"
       ],
       "evidence": [
         "backend/tests/integration/test_authoritative_combat_spells.py",
-        "backend/tests/unit/test_combat_spell_application_service.py"
+        "backend/tests/unit/test_combat_spell_application_service.py",
+        "backend/tests/integration/test_p2_chill_touch.py",
+        "backend/tests/integration/test_p2_healing_paths.py",
+        "docs/eldritch-e01-p2-143.md"
       ],
       "behavior_review": {
-        "target_cost": "已接动作/附赠动作、法术位、攻击或豁免、伤害类型；普通非范围伤害只准一个目标。没有逐法术成分或物体目标验证。",
-        "duration_end": "瞬时伤害写HP；伤害后附带状态、持续攻击等不能从描述自动实现，逐项差异见gaps。",
-        "persistence_replay": "普通两步施法有pending_spell和命令回执；并不能证明未实现的附效会恢复。需按各法术补刷新/中断验收。",
-        "multiplayer": "共用角色归属与法术豁免选择；AI/准备/普通入口存在不同续行分支，逐法术组合待验。",
-        "ui": "SpellModal/SpellCastPlan显示通用掷骰和目标；缺少本行特殊效果的独立操作/反馈。"
+        "target_cost": "120尺生物远程法术攻击；V/S/动作，无位，1/2/3/4d8坏死和暴击，双向视线；保留既存中文名冰刃及稳定身份。",
+        "duration_end": "同一来源禁疗到原caster下回合开始，亡灵对该caster攻击劣势到该回合结束；两部分分别投影，可精确驱散。战后沿用户六秒裁定。",
+        "persistence_replay": "普通/AI/Ready沿原攻击/等级/来源恢复；零伤命中仍附效；战后零推进、重入、真实耗时均验，治疗/自然20/野形池保护已验。",
+        "multiplayer": "私有来源不公开，旧无绑定标签不认领；当前控制和准备父链沿既有契约。",
+        "ui": "143真实命中HP94、双期限提示与禁疗/亡灵劣势标签，1280/390及保存刷新；独立渲染覆盖过期部分不误标。"
       },
-      "gaps": [
-        "无命中后的禁疗时钟与亡灵对施法者攻击劣势；中文“冰刃”也易与Ice Knife混淆。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.25,
         0.5
@@ -2336,40 +2341,44 @@
         "can_use_restricted_slot": false
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "用一个动作作触及生物的近战法术攻击，目标实际穿着金属护甲时有优势。命中造成1d8闪电伤害，并使目标不能反应至其下一回合开始；命中前仍可选择护盾术。",
         "combat_mode": "action",
         "limitations": [
-          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
-          "物质材料和仪式施法流程尚未完整实现。"
+          "言语和姿势成分，不消耗法术位；5／11／17级伤害为2／3／4d8，暴击加倍伤害骰；零伤害的命中仍触发附效。",
+          "采用当前二维5尺战场和已知生物位置；不可见攻击按双方视线处理，支持玩家准备施法及已保存准备法术的释放。",
+          "项目裁定：战后剩余附效沿六秒游戏时钟推进；未推进时保留，重新进入战斗不重置。",
+          "金属护甲以实际装备和明确材质判断，盾牌本身不授予优势；禁反应是瞬时法术后果，驱散魔法不移除。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-p2-143.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_spell_application_service.py",
         "backend/services/combat_spell_effect_service.py",
-        "backend/services/combat_spell_prepare_service.py"
+        "backend/services/combat_spell_prepare_service.py",
+        "backend/services/combat_shocking_grasp_service.py"
       ],
       "evidence": [
         "backend/tests/integration/test_authoritative_combat_spells.py",
-        "backend/tests/unit/test_combat_spell_application_service.py"
+        "backend/tests/unit/test_combat_spell_application_service.py",
+        "backend/tests/integration/test_p2_shocking_grasp.py",
+        "docs/eldritch-e01-p2-143.md"
       ],
       "behavior_review": {
-        "target_cost": "已接动作/附赠动作、法术位、攻击或豁免、伤害类型；普通非范围伤害只准一个目标。没有逐法术成分或物体目标验证。",
-        "duration_end": "瞬时伤害写HP；伤害后附带状态、持续攻击等不能从描述自动实现，逐项差异见gaps。",
-        "persistence_replay": "普通两步施法有pending_spell和命令回执；并不能证明未实现的附效会恢复。需按各法术补刷新/中断验收。",
-        "multiplayer": "共用角色归属与法术豁免选择；AI/准备/普通入口存在不同续行分支，逐法术组合待验。",
-        "ui": "SpellModal/SpellCastPlan显示通用掷骰和目标；缺少本行特殊效果的独立操作/反馈。"
+        "target_cost": "触及生物近战法术攻击；V/S/动作，无位，1/2/3/4d8闪电及暴击；实际金属甲优势，明确材质优先且已融入野形的甲不计。",
+        "duration_end": "最终命中后、伤害反应前禁止全部反应，目标下一start结束；Shield先于最终命中，零伤仍附效，不可驱散。战后六秒原期限不刷新。",
+        "persistence_replay": "普通/AI/Ready原攻击/装备事实与幂等来源；真实Ready Absorb及提交前/后故障、重入世界推进通过。",
+        "multiplayer": "公共期限与私有来源分离，反应资格快照保留可信来源；不把未消耗资源改成已用。",
+        "ui": "143真实Plate优势19对18、合法Shield提示后decline、HP94及禁反应标签、目标下一start解除；1280/390与刷新。HUD受限修复以真实响应渲染验收。"
       },
-      "gaps": [
-        "金属护甲优势及到目标下一回合开始禁反应未接入；描述把金属护甲泛化为全部穿甲。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.25,
         0.5
@@ -5000,42 +5009,45 @@
         "can_use_restricted_slot": true
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "当前将全部飞弹集中到一个目标，不掷攻击骰；护盾术可以抵消飞弹伤害。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "用一个动作向120尺内可见生物发射三枚同时命中的飞弹，可集中或分别分配；每升一环多一枚。消耗一次法术位，需要言语和姿势，不掷攻击骰。",
         "combat_mode": "action",
         "limitations": [
-          "逐弹分配目标、逐弹专注与濒死伤害事件仍待完善；当前每枚骰子合并为一次伤害事件。",
-          "普通真人、AI施法及普通移动（含AI移动）触发的准备法术可等待护盾选择，普通拖拽及角色机动攻击／准备移动搬运的角色也可选择，支持嵌套恢复；怪物准备移动与护盾决策仍待完善。"
+          "项目裁定：整次施法共掷一次1d4+1，所有飞弹共用；每枚分别作为伤害事件，结算专注与0HP受伤的死亡豁免失败。护盾术挡住指向该目标的全部飞弹。",
+          "支持玩家准备释放时分配目标，第一枚须指向触发者；AI默认集火，敌方既存准备法术可释放，但不新增自主准备或怪物护盾策略。",
+          "采用当前二维5尺战场；历史已付费、已保存的施法沿原结算事实恢复。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-p2-143.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_spell_application_service.py",
         "backend/services/combat_spell_effect_service.py",
         "backend/services/combat_spell_prepare_service.py",
-        "backend/services/combat_spell_hit_reaction_service.py"
+        "backend/services/combat_magic_missile_service.py",
+        "backend/services/combat_magic_missile_continuation_service.py"
       ],
       "evidence": [
         "backend/tests/integration/test_authoritative_combat_spells.py",
         "backend/tests/unit/test_combat_spell_application_service.py",
-        "backend/tests/integration/test_spell_hit_shield.py"
+        "backend/tests/integration/test_p2_magic_missile.py",
+        "backend/tests/integration/test_p2_magic_missile_parents.py",
+        "docs/eldritch-e01-p2-143.md"
       ],
       "behavior_review": {
-        "target_cost": "已接动作/附赠动作、法术位、攻击或豁免、伤害类型；普通非范围伤害只准一个目标。没有逐法术成分或物体目标验证。",
-        "duration_end": "瞬时伤害写HP；伤害后附带状态、持续攻击等不能从描述自动实现，逐项差异见gaps。",
-        "persistence_replay": "普通两步施法有pending_spell和命令回执；并不能证明未实现的附效会恢复。需按各法术补刷新/中断验收。",
-        "multiplayer": "共用角色归属与法术豁免选择；AI/准备/普通入口存在不同续行分支，逐法术组合待验。",
-        "ui": "SpellModal/SpellCastPlan显示通用掷骰和目标；缺少本行特殊效果的独立操作/反馈。"
+        "target_cost": "120尺可见生物；3枚每升环+1，允许重复/分配，V/S/动作和位一次。用户裁定一份1d4+1共享、每弹独立伤害事件。",
+        "duration_end": "所有目标Shield/减伤先选择，再全部原飞弹HP事件，再逐弹专注/伤后/返场；反伤不撤销已同时命中的飞弹。",
+        "persistence_replay": "普通/AI/Ready原分配、共享骰/各事件与父移动回执；多CW取大、CON、返场、冷重启与提交故障通过。旧paid缺v2仍旧合并骰；AI初始Counter后次目标离场正确取消未成伤害。",
+        "multiplayer": "逐目标防御按当前操作者，私有plan/sequence不公开，旧来源/骰/已付费用不迁移。",
+        "ui": "逐弹选择、Ready首弹触发者、共享骰与自动命中文案；143真实分配0/8伤、Shield暂停/冷重启/原回执恢复、1280/390和纯刷新0POST。"
       },
-      "gaps": [
-        "全部飞弹集中一个目标且合并伤害/专注/濒死事件；需逐弹分配和同时命中裁定。已有护盾免疫链。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.5,
         1.0
@@ -8885,44 +8897,46 @@
         "can_use_restricted_slot": true
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
+        "status": "complete",
+        "label": "完整支持",
         "summary": "支持看完上一束结果再选下一目标，也可提前分配全部射线；独立攻击与防御选择，整次施法消耗一个法术位。",
         "combat_mode": "action",
         "limitations": [
           "普通施法和角色准备释放可逐束选目标；准备释放的第一束仍沿用移动触发目标。AI与敌人既存准备释放目前默认集火。",
           "逐束减伤、专注不屈与伤后地狱斥责已接入，含反击自身的豁免和减伤选择；地狱斥责目前仅支持已学法术与1环普通法术位。",
           "采用逐束结算的项目裁定：施法者受反击失去行动能力后停止尚未结算的射线；已结算伤害和法术位保留。",
-          "完整施法成分、失去视野时的盲射及怪物护盾决策尚未实现。"
+          "射程120尺，每束2d6火焰伤害，升环每环多一束；言语和姿势受施法条件限制。已知位置不可见时按双方视线处理攻击优劣势；怪物护盾自主决策不在当前策略中。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-p2-143.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_spell_application_service.py",
         "backend/services/combat_spell_effect_service.py",
         "backend/services/combat_spell_prepare_service.py",
-        "backend/services/combat_ray_spell_service.py"
+        "backend/services/combat_ray_spell_service.py",
+        "backend/services/combat_spell_visibility_service.py"
       ],
       "evidence": [
         "backend/tests/integration/test_authoritative_combat_spells.py",
         "backend/tests/unit/test_combat_spell_application_service.py",
-        "backend/tests/unit/test_ray_spell_contract.py"
+        "backend/tests/unit/test_ray_spell_contract.py",
+        "backend/tests/integration/test_p2_spell_visibility.py",
+        "docs/eldritch-e01-p2-143.md"
       ],
       "behavior_review": {
-        "target_cost": "专用3束+每升环1束，独立攻击/目标，整体扣一次动作/法术位；不能套用普通单目标限制。",
-        "duration_end": "逐束即时结算；射线序号/下一目标选择与各防御窗口持久保存。",
-        "persistence_replay": "K28d–h已有逐束/防御/原回执恢复，E补更广目标与成分后仍需验。",
-        "multiplayer": "共用角色归属与法术豁免选择；AI/准备/普通入口存在不同续行分支，逐法术组合待验。",
-        "ui": "SpellRayPicker支持预分配/逐束选择，原回执与待选目标恢复。"
+        "target_cost": "120尺3束每升环+1，独立远程攻击/2d6火焰和目标，整体一次V/S/动作/法术位；143补双向视线。",
+        "duration_end": "逐束即时结算，可逐束选择；按既定裁定反伤使caster失能后停止剩余射线，已付成本/已成伤害保持。",
+        "persistence_replay": "K28h逐束/减伤/CON/反伤/返场与原请求恢复证据按无影响范围复用；143共享受影响回归和真实暗处攻击红绿。",
+        "multiplayer": "普通/AI/Ready及当前防御操作者沿原链；准备首束触发目标，AI默认集火，不新增怪物自主护盾/准备策略。",
+        "ui": "保留已验SpellRayPicker预分配/逐束入口、待选与回执恢复；143专用准确说明及前端共享回归，不冒称重跑全部旧UI。"
       },
-      "gaps": [
-        "逐束选目标/命中/减伤/专注/反伤已有K28专项；准备首束触发目标、AI集火和受反击后停止射线为已声明边界。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.5,
         1.0
@@ -17523,14 +17537,14 @@
   "metadata_mismatch_count": 1,
   "review_counts": {
     "bounded_acceptance": 2,
-    "code_review_requires_work": 42,
-    "complete_acceptance": 3,
+    "code_review_requires_work": 38,
+    "complete_acceptance": 7,
     "not_implemented": 145
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "6b1a0c0fdd0897b667a9ba4d3c48c489194d2f296c8d6d94aab3207effd50ed2",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "8b6e332e4cfe511a099d4f9768a1f9ae5fa799ed5a0d302f6b4e3d2b27533c16",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "761f4e0951d614f1bc9ed7a0975cefc512d45042e8266554750a06155efc34cd",
     "backend/scripts/eldritch_spell_audit_plan.py": "80a6739008df37130630f27b17f3bca9e8d37e71cfec5597201bbd6161bcf912",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

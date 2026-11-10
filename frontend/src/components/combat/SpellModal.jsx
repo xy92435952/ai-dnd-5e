@@ -1,4 +1,6 @@
 import SpellRayPicker from './SpellRayPicker'
+import SpellMissilePicker from './SpellMissilePicker'
+import { spellMissileCount, spellMissileTargets, spellMissileDisabledReason } from '../../utils/spellMissiles'
 import { knownMetamagic } from '../../utils/metamagic'
 import BanishmentTargetPicker from './BanishmentTargetPicker'
 import AcidSplashTargetPicker from './AcidSplashTargetPicker'
@@ -68,6 +70,7 @@ export default function SpellModal({
   const [pointChoice, setPointChoice] = useState(null)
   const [metaChoice, setMetaChoice] = useState(null)
   const [rayChoice, setRayChoice] = useState(null)
+  const [missileChoice, setMissileChoice] = useState(null)
   const [rayMode, setRayMode] = useState('sequential')
   const [banishChoice, setBanishChoice] = useState(null)
   const [acidChoice, setAcidChoice] = useState(null)
@@ -81,6 +84,10 @@ export default function SpellModal({
     [banishChoice, banishKey, selectedTarget])
   const primaryTarget = banishing ? banishIds[0] || null : acidSplash ? acidIds[0] || null : selectedTarget
   const rayCount = spellRayCount(selectedSpell, level)
+  const missileCount = spellMissileCount(selectedSpell, level)
+  const missileKey = `${selectedSpell?.name}:${level}`
+  const missileTargets = spellMissileTargets(selectedSpell, level,
+    missileChoice?.key === missileKey ? missileChoice.targets : null, selectedTarget)
   const rayKey = `${selectedSpell?.name}:${level}`
   const rayTargets = spellRayTargets(selectedSpell, level, rayChoice?.key === rayKey ? rayChoice.targets : null, selectedTarget)
   const submittedRayTargets = rayMode === 'sequential' ? rayTargets.slice(0, 1) : rayTargets
@@ -133,7 +140,12 @@ export default function SpellModal({
     aoeHover: effectiveAoe,
     destination: teleport ? selectedPoint : null,
   }))
-  const canCast = !castDisabledReason
+  const missileError = missileCount ? spellMissileDisabledReason({ spell: effectiveSpell, level,
+    available: selectedAvailable, playerId, combat }, missileTargets) : ''
+  const effectiveCastDisabledReason = missileCount
+    ? (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || missileError
+    : castDisabledReason
+  const canCast = !effectiveCastDisabledReason
   const selectedTargetEntity = primaryTarget ? combat?.entities?.[primaryTarget] : null
   const selectedTargetBardic = getBardicInspiration(selectedTargetEntity)
   const showBardicSpellSave = Boolean(selectedSpell?.save && selectedTargetBardic)
@@ -220,7 +232,10 @@ export default function SpellModal({
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
           teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : effectiveAoe}
           onChange={key => setPointChoice({ spell: selectedSpell.name, key })} />}
-        {rayCount ? <SpellRayPicker id={castPlanId} targets={rayTargets} combat={combat}
+        {missileCount ? <SpellMissilePicker id={castPlanId} targets={missileTargets} combat={combat}
+          bonus={metamagic === 'quickened'} onChange={(index, value) => setMissileChoice({ key: missileKey,
+            targets: missileTargets.map((target, i) => i === index ? value : target) })} />
+          : rayCount ? <SpellRayPicker id={castPlanId} targets={rayTargets} combat={combat}
           mode={rayMode} onModeChange={setRayMode}
           bonus={metamagic === 'quickened'} onChange={(index, value) => setRayChoice({key: rayKey,
             targets: rayTargets.map((target, i) => i === index ? value : target)})} />
@@ -261,11 +276,11 @@ export default function SpellModal({
           }}>打开修复术面板</button>
         </div> : <SpellModalActions
           canCast={canCast}
-          disabledReason={castDisabledReason}
+          disabledReason={effectiveCastDisabledReason}
           selectedSpell={selectedSpell}
           level={level}
-          onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || banishing || acidSplash
-            ? onCast(spell, castLevel, { ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
+          onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash
+            ? onCast(spell, castLevel, { ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}
         />}

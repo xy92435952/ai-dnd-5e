@@ -30,6 +30,9 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     if pending.get('acid_sequence'):
         from services.combat_acid_splash_service import acid_results
         target_results = acid_results(pending)
+    elif pending.get('missile_sequence'):
+        from services.combat_magic_missile_service import missile_results
+        target_results = missile_results(pending)
     if sequence:
         from services.combat_ray_spell_service import ray_target_results
         from services.combat_ray_concentration_service import visible_ray_results
@@ -42,7 +45,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         'pending_after_damage': bool(pending.get('pending_after_damage')),
         'pending_spell_id': pending['pending_spell_id'], 'target_id': reactor_id,
         'target_name': prompt['reactor_name'], 'player_can_react': caster_id == reactor_id,
-        **({'target_results': target_results} if pending.get('acid_sequence') else {}),
+        **({'target_results': target_results} if pending.get('acid_sequence') or pending.get('missile_sequence') else {}),
         'reaction_prompt': prompt if caster_id == reactor_id else None,
         'actor_state': actor_state, 'caster_state': actor_state,
         **({'target_results': target_results, 'ray_progress': {'current': sequence['index'] + 1,

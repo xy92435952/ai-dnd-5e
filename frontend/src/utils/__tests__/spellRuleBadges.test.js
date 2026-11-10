@@ -2,6 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { buildSpellRuleBadges, buildSpellRulePreview } from '../spellRuleBadges'
 
 describe('buildSpellRuleBadges', () => {
+  it('previews Magic Missile shared damage without rewriting the legacy catalog formula', () => {
+    const spell = Object.freeze({ name: '魔法飞弹', name_en: 'Magic Missile', level: 1,
+      type: 'damage', damage_dice: '3d4+3', upcast_dice: '1d4+1' })
+    const badges = buildSpellRuleBadges(spell)
+    expect(badges).toContainEqual({ key: 'resolve', label: '自动命中' })
+    expect(badges).not.toContainEqual({ key: 'attack', label: '法术攻击' })
+    expect(buildSpellRulePreview(spell, { caster: { derived: { spell_attack_bonus: 7 } } })).toEqual([
+      { key: 'effect', label: '效果', value: '每枚伤害 1d4+1 · 全部飞弹共用一次伤害骰' },
+      { key: 'resolve', label: '结算', value: '自动命中 · 无需攻击检定或豁免' },
+    ])
+    expect(spell.damage_dice).toBe('3d4+3')
+  })
+
   it.each([[4, '1d8'], [5, '2d8'], [10, '2d8'], [11, '3d8'], [16, '3d8'], [17, '4d8'], [20, '4d8']])(
     'previews damage from character level %s', (level, expected) => {
       const spell = { level: 0, type: 'damage', damage_dice: '1d8',

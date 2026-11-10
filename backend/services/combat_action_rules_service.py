@@ -42,6 +42,9 @@ def action_blocking_reasons(actor: dict | object | None) -> list[str]:
 
 def reaction_blocking_reasons(actor: dict | object | None) -> list[str]:
     reasons = action_blocking_reasons(actor)
+    from services.combat_shocking_grasp_service import reactions_blocked
+    if reactions_blocked(actor):
+        reasons.append('shocking_grasp')
     for condition in _actor_conditions(actor):
         if condition in REACTION_BLOCKING_CONDITIONS and condition not in reasons:
             reasons.append(condition)

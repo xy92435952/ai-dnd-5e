@@ -1,6 +1,7 @@
 import { isBanishment, banishmentTargetError } from '../utils/banishment'
 import { isAcidSplash, acidSplashTargetError } from '../utils/acidSplash'
 import { spellRayCount, spellRayTargets, spellRayDisabledReason } from '../utils/spellRays'
+import { spellMissileCount, spellMissileTargets, spellMissileDisabledReason } from '../utils/spellMissiles'
 import { useCombatAudio } from '../audio/useCombatAudio'
 import { useCallback, useRef, useState } from 'react'
 import { gameApi } from '../api/client'
@@ -63,10 +64,12 @@ export function useCombatSpellFlow({
       const banishError = banishIds ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : ''
       const acidIds = isAcidSplash(spell) ? placement.target_ids || (selectedTarget ? [selectedTarget] : []) : null
       const acidError = acidIds ? acidSplashTargetError({ ids: acidIds, playerId, combat }) : ''
-      const blocked = acidError || banishError || rayError || getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, selectedTarget: acidIds?.[0] || banishIds?.[0] || rays?.[0] || selectedTarget, playerId, combat,
+      const missiles = spellMissileCount(spell, level) ? spellMissileTargets(spell, level, placement.target_ids, selectedTarget) : null
+      const missileError = missiles ? spellMissileDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, playerId, combat }, missiles) : ''
+      const blocked = missileError || acidError || banishError || rayError || getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, selectedTarget: missiles?.[0] || acidIds?.[0] || banishIds?.[0] || rays?.[0] || selectedTarget, playerId, combat,
         aoeHover: center, destination: placement.destination })
       if (blocked) { setError(blocked); return }
-      const targetIds = acidIds || banishIds || rays || collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover: center, level })
+      const targetIds = missiles || acidIds || banishIds || rays || collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover: center, level })
       const bardicTarget = targetIds.includes(selectedTarget) ? selectedTarget : (targetIds.length === 1 ? targetIds[0] : null)
       const bardicEntity = combat?.entities?.[bardicTarget] || (caster?.id === bardicTarget ? caster : null)
       const useBardic = Boolean(useBardicSpellSave && (spell.save || spell.save_ability || spell.saving_throw)

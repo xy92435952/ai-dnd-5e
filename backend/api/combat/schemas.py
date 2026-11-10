@@ -130,7 +130,7 @@ class ReactionRequest(BaseModel):
     cutting_words_roll: Optional[int] = None
     bardic_inspiration_roll: Optional[int] = None
     indomitable_die: Optional[Literal['used', 'other']] = None
-    ready_spell_target_ids: Optional[list[str]] = Field(default=None, min_length=1, max_length=6)
+    ready_spell_target_ids: Optional[list[str]] = Field(default=None, min_length=1, max_length=11)
     gwf_dice: Optional[list[StrictInt]] = Field(default=None, min_length=1, max_length=40)
     spell_slot_level: Optional[StrictInt] = Field(default=None, ge=1, le=9)
     rebuke_source: Optional[Literal['infernal_legacy']] = None

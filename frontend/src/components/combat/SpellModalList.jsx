@@ -1,5 +1,4 @@
 import React from 'react'
-import { spellDamageDice } from '../../utils/cantripScaling'
 import { isBanishment } from '../../utils/banishment'
 import { isArmorOfAgathys } from '../../utils/armorOfAgathys'
 import { requiresSpellConsent } from '../../utils/spellConsent'
@@ -7,7 +6,7 @@ import RuleSupportNote from '../RuleSupportNote'
 import { SpellIcon, HeartIcon } from '../Icons'
 import { buildConditionImpactTags } from '../../utils/conditionRules'
 import { buildSpellAttackDefenseSummary, buildSpellSaveDefenseSummary } from '../../utils/spellCastPlan'
-import { buildSpellRuleBadges, buildSpellRulePreview } from '../../utils/spellRuleBadges'
+import { buildSpellRuleBadges, buildSpellRulePreview, spellRuleDamageOutput } from '../../utils/spellRuleBadges'
 import { spellMaterialReason, spellMaterialSummary } from '../../utils/spellMaterials'
 
 export default function SpellModalList({
@@ -50,7 +49,7 @@ export default function SpellModalList({
         const badges = buildSpellRuleBadges(spell, { isCantrip })
         const previewRows = buildSpellRulePreview(spell, { caster })
         const targetFit = buildSpellTargetFit(spell, { combat, playerId, selectedTarget })
-        const spellOutput = spellType === 'damage' ? spellDamageDice(spell, caster) : spell.heal
+        const spellOutput = spellType === 'damage' ? spellRuleDamageOutput(spell, caster) : spell.heal
         return (
           <div
             key={spell.name}

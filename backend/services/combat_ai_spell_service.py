@@ -253,7 +253,13 @@ async def _roll_ai_spell_attack(
     defense_advantage, defense_disadvantage = get_defense_modifiers(
         [c for c in target_conditions if c != 'prone'] if distance is not None and distance > 1 else target_conditions)
     defense_disadvantage = defense_disadvantage or ('prone' in target_conditions and distance is not None and distance > 1)
-    if spell_data.get('name_en') == 'Ray of Frost':
+    if spell_data.get('name_en') == 'Shocking Grasp':
+        from services.combat_shocking_grasp_service import wearing_metal_armor
+        armor_target = target
+        if isinstance(target, dict) and 'equipment' not in target:
+            armor_target = await db.get(Character, spell_target) or target
+        attacker_advantage = attacker_advantage or wearing_metal_armor(armor_target)
+    if spell_data.get('name_en') in {'Ray of Frost', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp'}:
         from services.combat_spell_visibility_service import spell_visibility_modifiers
         unseen_attacker, unseen_target = spell_visibility_modifiers(caster, target, origin, point, grid_data)
         attacker_advantage = attacker_advantage or unseen_attacker
@@ -373,6 +379,7 @@ async def resolve_ai_spell_action(
     from services.combat_acid_splash_service import is_acid_splash, validate_first_cantrip_targets
     from services.combat_spell_reference_service import execution_identity_fields, saved_spell_name
     resumed = resume_hit or resume_save or resume_counter
+    missile_plan = deepcopy((resumed or {}).get('magic_missile_plan'))
     from services.combat_banishment_service import is_banished
     if not resumed and is_banished(caster):
         return None
@@ -469,7 +476,7 @@ async def resolve_ai_spell_action(
             except HTTPException:
                 return None
         planned_area = None
-        if spell_data.get('name_en') in {'Acid Splash', 'Poison Spray', 'Ray of Frost'} and combat is not None:
+        if spell_data.get('name_en') in {'Acid Splash', 'Poison Spray', 'Ray of Frost', 'Chill Touch', 'Shocking Grasp'} and combat is not None:
             chosen = (decision.get('_acid_targets') if is_acid_splash(spell_data) else None)
             if chosen is None:
                 chosen = [str(spell_target)] if spell_target else []
@@ -529,6 +536,22 @@ async def resolve_ai_spell_action(
         ):
             return None
 
+        from services.combat_magic_missile_service import is_magic_missile, prepare_magic_missile_plan
+        if is_magic_missile(spell_name, spell_data) and (not ready_cast or ready_cast.get('magic_missile_policy') == {
+                'version': 2, 'damage': 'shared_1d4_plus_1', 'events': 'each_dart'}):
+            chosen = ((ready_cast or {}).get('_release_target_ids')
+                or decision.get('_missile_targets') or [str(spell_target)])
+            try:
+                missile_plan = await prepare_magic_missile_plan(db, session=session, caster=caster,
+                    caster_id=_caster_id(caster), spell_level=spell_level, target_ids=chosen,
+                    enemies=enemies, positions=positions or {}, grid=grid_data or {})
+                if any(not _has_valid_ai_damage_target(target, is_enemy=is_enemy,
+                        enemies_alive=enemies_alive, all_characters=all_characters,
+                        ready_target_id=(ready_cast or {}).get('target_id')) for target in missile_plan['target_ids']):
+                    return None
+                core_targets = list(missile_plan['target_ids'])
+            except HTTPException:
+                return None
         if is_ray_spell(spell_data):
             from services.combat_ai_ray_service import validate_ai_ray_plan
             try:
@@ -585,6 +608,7 @@ async def resolve_ai_spell_action(
             'bonus_healing': bonus_healing, 'planned_area': list(planned_area) if planned_area is not None else None,
             'target_ids': list(core_targets), 'actor_derived': deepcopy(actor_derived),
             'allow_hit_reactions': allow_hit_reactions,
+            **({'magic_missile_plan': deepcopy(missile_plan)} if missile_plan else {}),
             **({'ray_sequence': deepcopy(ray_sequence), 'ready_cast': None} if is_ray_spell(spell_data) else {})}
         cancelled = await stage(db, session=session, combat=combat, caster=caster,
             actor_name=actor_name, context=context, origin=counter_origin)
@@ -594,6 +618,19 @@ async def resolve_ai_spell_action(
         enemies = list(state.get('enemies', []))
         if is_enemy:
             caster = next((e for e in enemies if str(e.get('id')) == caster_id), caster)
+    if missile_plan:
+        from services.combat_ai_magic_missile_service import resolve_ai_magic_missile
+        context = resumed if resumed else {
+            'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
+            **execution_identity_fields(spell_name, spell_data),
+            'spell_level': spell_level, 'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc,
+            'character_level': character_level, 'bonus_healing': bonus_healing, 'planned_area': None,
+            'target_ids': list(core_targets), 'magic_missile_plan': deepcopy(missile_plan),
+            'ready_cast': deepcopy(ready_cast), 'actor_derived': deepcopy(actor_derived),
+            'allow_hit_reactions': allow_hit_reactions}
+        return await resolve_ai_magic_missile(db, session=session, combat=combat, caster=caster,
+            caster_id=caster_id, actor_name=actor_name, context=context, enemies=enemies,
+            spell_service_obj=spell_service_obj)
     if is_ray_spell(spell_data):
         from services.combat_ai_ray_service import resolve_ai_rays
         context = resumed if resumed else {

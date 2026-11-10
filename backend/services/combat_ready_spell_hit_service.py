@@ -40,7 +40,7 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
         return
     target = await db.get(Character, caster_id if choosing_target else target_id)
     if (not target or str(target.session_id) != str(session.id)
-            or shield_blocks_magic_missile(spell_name, spell, target)):
+            or not after_prompt and shield_blocks_magic_missile(spell_name, spell, target)):
         return
     if damage_checkpoint is not None:
         from services.combat_spell_damage_choice_service import damage_trigger
@@ -104,11 +104,17 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     latest_target = completed[-1].get('target_state') if completed else None
     acid_pending = context.get('pending') or context
     acid = bool(acid_pending.get('acid_sequence'))
+    darts = bool(acid_pending.get('missile_sequence'))
     if acid:
         from services.combat_acid_splash_service import acid_results
         targets = acid_results(acid_pending)
         damage = sum(row.get('damage', 0) for row in targets)
         latest_target = targets[-1] if targets else None
+    elif darts:
+        from services.combat_magic_missile_service import missile_results
+        targets = missile_results(acid_pending)
+        damage = sum(row.get('damage', 0) for row in targets)
+        latest_target = next((row for row in targets if row['target_id'] == target_id), None)
     progress = f"第{seq['index'] + 1}/{len(seq['targets'])}束射线，" if seq else ''
     aftermath = bool(after_prompt and after_prompt.get('ray_wait_kind') == 'after_damage')
     decision = ('吟游激励' if after_prompt.get('trigger') == 'spell_save' else '法术豁免不屈') if initial_save else '伤后反应' if aftermath else '专注不屈' if after_prompt else '伤害减免' if damage_checkpoint is not None else '护盾术'
@@ -146,6 +152,10 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
             'target_new_hp': (latest_target or {}).get('new_hp'),
             'dice_detail': {**deepcopy(acid_pending['acid_sequence']['shared_damage']['dice']),
                 'target_results': targets}} if acid else {}),
+        **({'target_results': targets, 'target_state': latest_target,
+            'target_new_hp': (latest_target or {}).get('new_hp'),
+            'dice_detail': {**deepcopy((acid_pending['missile_sequence'].get('shared_damage') or {}).get('dice') or {}),
+                'target_results': targets}} if darts else {}),
         'reaction_prompt': prompt, 'turn_state': public_move_state(state),
         'narration': f'{caster_name}释放准备法术{spell_name}，{progress}等待{prompt.get("reactor_name") or target.name}选择{decision}。'})
 
@@ -201,6 +211,7 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req, paid_d
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=ts,
             incoming=incoming, req=req, checkpoint=(context.get('pending') or context)[
+                'missile_damage' if 'missile_sequence' in (context.get('pending') or context) else
                 'acid_damage' if 'acid_sequence' in (context.get('pending') or context) else
                 'ready_damage' if 'ready_damage' in (context.get('pending') or context) else 'ray_damage'])
     ts.pop('pending_attack_reaction', None)
@@ -311,7 +322,7 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
         if not caster or str(caster.session_id) != str(session.id):
             raise HTTPException(409, '原准备法术的施法者已离场，请刷新。')
         pending = context['pending']
-        if pending.get('acid_sequence'):
+        if pending.get('acid_sequence') or pending.get('missile_sequence'):
             # Saved return frames can carry the earlier DEX/CON receipts only
             # inside pending. Do not replace those references with an empty list.
             context['ready_receipts'] = acid_ready_receipts(context)

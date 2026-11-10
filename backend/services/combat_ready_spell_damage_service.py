@@ -11,13 +11,15 @@ from services.combat_turn_state_service import get_turn_state, save_turn_state
 
 def supports_ready_damage(combat, ready, spell):
     from services.combat_banishment_return_ready_spell_service import ready_parent_durable
+    if ((ready or {}).get('magic_missile_policy') or {}).get('version') == 2:
+        return False  # The saved v2 engine owns each individual dart consequence.
     return bool(combat and spell.get('type') == 'damage' and not spell.get('aoe') and not spell.get('ray_count')
         and ready_parent_durable(combat, ready))
 
 
 async def settle_ready_damage(db, *, session, combat, ready, spell, result, context=None, contact=None):
     from services.combat_acid_splash_service import is_acid_splash
-    if is_acid_splash(spell):
+    if is_acid_splash(spell) or (result.get('dice_detail') or {}).get('missiles'):
         # Its explicit-target engine has already completed each target's saved
         # concentration and aftermath before advancing to the next target.
         return result

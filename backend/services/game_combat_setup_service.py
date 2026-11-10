@@ -195,6 +195,10 @@ async def init_combat(
     # Settle an inherited world deadline before retaining/reusing an old actor.
     from services.ray_of_frost_service import advance_world_ray_of_frost
     await advance_world_ray_of_frost(db, session)
+    from services.combat_chill_touch_service import advance_world_chill_touch
+    await advance_world_chill_touch(db, session)
+    from services.combat_shocking_grasp_service import advance_world_shocking_grasp
+    await advance_world_shocking_grasp(db, session)
     from services.banishment_reentry_occupancy_service import retain_legacy_site_identities
     retain_legacy_site_identities(session)
     from services.world_entity_reconciliation import npc_for_enemy
@@ -345,6 +349,8 @@ async def init_combat(
     from services.long_casting_clock_service import enter_combat_clock
     enter_combat_clock(session, combat)
     await advance_world_ray_of_frost(db, session, combat=combat)
+    await advance_world_chill_touch(db, session, combat=combat)
+    await advance_world_shocking_grasp(db, session, combat=combat)
 
 
 def _resolve_initial_enemies(

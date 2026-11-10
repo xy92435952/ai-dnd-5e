@@ -67,11 +67,11 @@ def choose_spell_damage_reaction(*, character, combat, state, incoming, req, che
         words = spend_cutting_words_resource(character, cutting_words_roll=None)
         effect.update(cutting_words=words,
             **calculate_cutting_words_damage_prevention(incoming, cutting_words_roll=words['roll']))
-        if checkpoint.get('save_result') and checkpoint.get('raw_components'):
+        if (checkpoint.get('save_result') or checkpoint.get('shared_damage_roll')) and checkpoint.get('raw_components'):
             from services.combat_spell_damage_component_service import group_spell_damage_components, apply_save_to_damage_components
             raw = group_spell_damage_components(checkpoint['raw_components'])
             roll_before = checkpoint.get('raw_damage_effective', checkpoint['raw_damage'])
-            # Shared Acid checkpoints already include previous Bards' greatest roll.
+            # Shared-roll checkpoints already include previous Bards' greatest roll.
             # Keep the new paid roll, but apply only its additional effective reduction.
             prior_reduction = checkpoint['raw_damage'] - roll_before
             additional_reduction = max(0, words['roll'] - prior_reduction)

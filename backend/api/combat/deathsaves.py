@@ -65,4 +65,5 @@ async def death_saving_throw(session_id: str, req: DeathSaveRequest,
         target_state=result["target_state"], death_save=result["dice_result"], dice_result=result["dice_result"],
         special_action=result["dice_result"], combat_over=result.get('combat_over', False),
         outcome=result.get('outcome') if result.get('combat_over') else None), db=db)
-    return result
+    from api.combat._shared import _project_combat_event_for_user
+    return await _project_combat_event_for_user(db, session, user_id, result)

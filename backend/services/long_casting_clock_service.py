@@ -190,6 +190,10 @@ async def advance_combat_clock(db, session, combat, *, previous_round):
         legacy=clock.condition_clock_version is None)
     from services.ray_of_frost_service import advance_world_ray_of_frost
     await advance_world_ray_of_frost(db, session, combat=combat)
+    from services.combat_chill_touch_service import advance_world_chill_touch
+    await advance_world_chill_touch(db, session, combat=combat)
+    from services.combat_shocking_grasp_service import advance_world_shocking_grasp
+    await advance_world_shocking_grasp(db, session, combat=combat)
     from services.banishment_continuation_service import advance_world_banishment_clock
     await advance_world_banishment_clock(db, session)
     state = read_gameplay_state(session)
@@ -255,6 +259,10 @@ async def leave_combat_clock(db, session, combat):
     from services.ray_of_frost_service import handoff_ray_of_frost_sources
     await handoff_ray_of_frost_sources(db, session, combat,
         final_elapsed_rounds=final_elapsed)
+    from services.combat_chill_touch_service import handoff_chill_touch_sources
+    await handoff_chill_touch_sources(db, session, combat, final_elapsed_rounds=final_elapsed)
+    from services.combat_shocking_grasp_service import handoff_shocking_grasp_sources
+    await handoff_shocking_grasp_sources(db, session, combat, final_elapsed_rounds=final_elapsed)
     # Every real exit shares the same ownership transfer, including older exits
     # which retain a closed CombatState. No cast can remain timed by that state.
     from services.banishment_continuation_service import handoff_banishments, advance_world_banishment_clock

@@ -26,12 +26,14 @@ def test_first_spell_acceptance_has_evidence_and_keeps_historical_estimates():
     from eldritch_spell_audit_plan import implementation_plan
     report = audit.enrich_inventory(audit.inventory())
     complete = [row for row in report['rows'] if row['review_status'] == 'complete_acceptance']
-    assert {row['name_en'] for row in complete} == {'Acid Splash', 'Poison Spray', 'Ray of Frost'}
+    assert {row['name_en'] for row in complete} == {'Acid Splash', 'Poison Spray', 'Ray of Frost',
+        'Magic Missile', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp'}
     for row in complete:
         assert row['full_acceptance'] in row['evidence'] and not row['gaps']
         prior = {**row, 'runtime_support': {**row['runtime_support'], 'status': 'simplified'}}
         assert implementation_plan(prior)['estimate_days'] == row['estimate_days']
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-p1-142.md)') == 3
+    assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-p2-143.md)') == 4
     assert report['goal_complete'] is False
 
 

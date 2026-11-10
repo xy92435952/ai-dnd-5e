@@ -438,6 +438,21 @@ async def apply_confirmed_spell_effects(
                     save_result=deepcopy(save_result), components=deepcopy(save_components),
                     raw_components=deepcopy(damage_components), save_ability=save_ability,
                     half_on_save=spell_half_on_save(spell, default=False))
+        # Shocking Grasp prevents reactions on a confirmed hit, before a Ready
+        # release opens its damage-defense window. Shield has already resolved.
+        # The saved checkpoint owns idempotency even if the effect later ends.
+        if (attack_hit is True and combat is not None and session is not None
+                and not (damage_checkpoint or {}).get('shocking_grasp_hit_applied')):
+            from uuid import uuid4
+            from services.combat_shocking_grasp_service import apply_shocking_grasp_hit
+            hit_id = str(uuid4()) if damage_checkpoint is not None else None
+            grasp_state = await apply_shocking_grasp_hit(
+                db, session=session, combat=combat, target_id=target_id,
+                enemies=enemies, caster_id=caster_id, spell_name=spell_name, spell=spell,
+                hit_instance_id=hit_id)
+            if grasp_state and damage_checkpoint is not None:
+                damage_checkpoint.update(shocking_grasp_hit_applied=True,
+                    shocking_grasp_hit_instance_id=hit_id)
         damage_resolution = None
         if damage_checkpoint is not None:
             if before_damage and not damage_checkpoint.get('resolved') and save_damage['damage'] > 0:
@@ -473,6 +488,12 @@ async def apply_confirmed_spell_effects(
                     enemies=enemies, caster_id=caster_id, spell_name=spell_name, spell=spell)
                 if frost_state:
                     applied.update(frost_state)
+                from services.combat_chill_touch_service import apply_chill_touch_hit
+                chill_state = await apply_chill_touch_hit(
+                    db, session=session, combat=combat, target_id=target_id,
+                    enemies=enemies, caster_id=caster_id, spell_name=spell_name, spell=spell)
+                if chill_state:
+                    applied.update(chill_state)
             applied.update({
                 "base_damage": result.result_damage,
                 "evasion_applied": save_damage["evasion_applied"],

@@ -9,6 +9,25 @@ import {
 } from '../conditionRules'
 
 describe('buildConditionSummaries', () => {
+  it('drops the healing prohibition when only the undead Chill rider remains', () => {
+    const durations = { chill_touch: { prevents_healing: false, undead_attack_disadvantage: true,
+      undead_expires_on: 'caster_turn_end', clock: 'caster_turn' } }
+    const summary = buildConditionSummaries(['chill_touch'], durations)[0]
+    expect(summary.label).toBe('冻寒之触')
+    expect(summary.summary).toContain('下一回合结束')
+    expect(summary.summary).not.toContain('无法恢复')
+    expect(buildConditionImpactTags(['chill_touch'], durations).map(tag => tag.label)).not.toContain('禁疗')
+  })
+  it('explains independent world durations and target-start reaction expiry', () => {
+    const durations = { chill_touch: { prevents_healing: true, undead_attack_disadvantage: false,
+      healing_expires_on: 'world_time', healing_remaining_seconds: 6 },
+      shocking_grasp: { expires_on: 'target_turn_start', clock: 'caster_turn' } }
+    expect(buildConditionSummaries(['chill_touch'], durations)[0].summary).toContain('6 秒游戏时间')
+    const summary = buildConditionSummaries(['shocking_grasp'], durations)[0]
+    expect(summary.summary).toContain('自身下一回合开始')
+    expect(summary.summary).not.toContain('施法者')
+    expect(buildConditionImpactTags(['shocking_grasp'], durations)[0].label).toBe('不能反应')
+  })
   it('explains Frost source-start expiry without presenting a target-round countdown', () => {
     const durations = { ray_of_frost: { expires_on: 'caster_turn_start', speed_reduction_ft: 10, clock: 'caster_turn' } }
     const [summary] = buildConditionSummaries(['ray_of_frost'], durations)

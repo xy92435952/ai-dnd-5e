@@ -232,7 +232,7 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
     if frame['kind'] == 'condition':
         from services.combat_condition_command_service import refresh_condition_return_state
         await refresh_condition_return_state(db, session, response)
-    if frame['kind'] in {'spell', 'ray_spell', 'acid_spell', 'ai_spell'}:
+    if frame['kind'] in {'spell', 'ray_spell', 'acid_spell', 'missile_spell', 'ai_spell'}:
         from services.combat_banishment_return_spell_service import refresh_spell_return_state
         response['action'] = 'reaction_prompt' if prompt else 'spell'
         await refresh_spell_return_state(db, session, combat, response, frame['actor_id'])
@@ -261,7 +261,7 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         response = CombatActionResult.model_validate(response).model_dump(mode='json')
     remember_combat_response(session, key=frame['key'], combat_id=str(combat.id), actor_id=frame['actor_id'],
         payload=frame['payload'], response=response)
-    if frame['kind'] in {'spell', 'ray_spell', 'acid_spell'}:
+    if frame['kind'] in {'spell', 'ray_spell', 'acid_spell', 'missile_spell'}:
         from services.combat_banishment_return_spell_service import sync_spell_return_receipts
         await sync_spell_return_receipts(db, session, combat, frame, response)
     if frame.get('ai_push'):
@@ -276,7 +276,7 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
         with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
             return await resume_ai_spell_after_return(db, session, combat, frame)
-    if frame['kind'] in {'ray_spell', 'acid_spell'} and not prompt:
+    if frame['kind'] in {'ray_spell', 'acid_spell', 'missile_spell'} and not prompt:
         from services.combat_banishment_return_ray_service import resume_ray_after_return
         from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
         with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):

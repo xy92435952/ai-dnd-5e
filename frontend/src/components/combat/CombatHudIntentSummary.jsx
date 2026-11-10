@@ -3,6 +3,7 @@ import { buildConditionImpactTags } from '../../utils/conditionRules'
 
 export default function CombatHudIntentSummary({
   turnState,
+  character = null,
   compact = false,
   skillBar = [],
   selectedTarget,
@@ -26,7 +27,7 @@ export default function CombatHudIntentSummary({
     selectedTargetEntity,
     skillBar,
   })
-  const economy = buildEconomy(turnState)
+  const economy = buildEconomy(turnState, character)
   const target = buildTargetSummary({ selectedTargetEntity, prediction })
   const ruleChips = selectedTargetEntity
     ? [
@@ -54,6 +55,7 @@ export default function CombatHudIntentSummary({
             className={`combat-intent-chip ${item.tone}`}
             role="listitem"
             aria-label={`${item.label} ${item.value}`}
+            title={item.title}
           >
             <b>{item.label}</b>
             <em>{item.value}</em>
@@ -176,7 +178,7 @@ function buildIntentStatus({
   }
 }
 
-function buildEconomy(turnState = {}) {
+function buildEconomy(turnState = {}, character = null) {
   const movementMax = readNumber(turnState?.movement_max, 6)
   const movementUsed = readNumber(turnState?.movement_used, 0)
   const movementLeft = Math.max(0, movementMax - movementUsed)
@@ -189,8 +191,20 @@ function buildEconomy(turnState = {}) {
       value: `${movementLeft}/${movementMax}`,
       tone: movementLeft > 0 ? 'ready' : 'spent',
     },
-    buildSpentChip('反应', turnState?.reaction_used),
+    buildReactionChip(turnState, character),
   ]
+}
+
+function buildReactionChip(turnState, character) {
+  const chip = buildSpentChip('反应', turnState?.reaction_used)
+  const duration = character?.condition_durations?.shocking_grasp
+  if (turnState?.reaction_used || !character?.conditions?.includes('shocking_grasp')
+      || duration?.prevents_reactions !== true) return chip
+  const expiry = duration.expires_on === 'world_time'
+    ? '剩余 6 秒游戏时间，时间推进后解除。'
+    : '直到自身下一回合开始。'
+  return { ...chip, value: '受限', tone: 'blocked',
+    title: `反应尚未消耗；电爪禁反应：不能使用反应，${expiry}` }
 }
 
 function buildSpentChip(label, used) {

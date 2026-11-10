@@ -2,6 +2,16 @@ import { spellDamageDice } from './cantripScaling'
 import { isArmorOfAgathys } from './armorOfAgathys'
 import { requiresSpellConsent } from './spellConsent'
 
+function isMagicMissile(spell = {}) {
+  return [spell.name, spell.name_en].some(name =>
+    ['魔法飞弹', 'magic missile'].includes(String(name || '').trim().toLowerCase()))
+}
+
+// New-cast presentation only; retain the saved/catalog formula for historical casts.
+export function spellRuleDamageOutput(spell, caster) {
+  return isMagicMissile(spell) ? '1d4+1／枚（共享骰）' : spellDamageDice(spell, caster)
+}
+
 export function buildSpellRuleBadges(spell = {}, { isCantrip = false } = {}) {
   if (!spell) return []
 
@@ -20,7 +30,8 @@ export function buildSpellRuleBadges(spell = {}, { isCantrip = false } = {}) {
   if (target) badges.push({ key: 'target', label: target })
 
   const save = spell.save || spell.saving_throw || spell.save_ability
-  if (save) badges.push({ key: 'save', label: `${abilityLabel(save)}豁免` })
+  if (isMagicMissile(spell)) badges.push({ key: 'resolve', label: '自动命中' })
+  else if (save) badges.push({ key: 'save', label: `${abilityLabel(save)}豁免` })
   else if (requiresAttackRoll(spell)) badges.push({ key: 'attack', label: '法术攻击' })
 
   if (spell.support?.combat_mode === 'long_casting') {
@@ -70,6 +81,7 @@ function requiresAttackRoll(spell = {}) {
 }
 
 function effectPreview(spell = {}, { caster } = {}) {
+  if (isMagicMissile(spell)) return '每枚伤害 1d4+1 · 全部飞弹共用一次伤害骰'
   if (isArmorOfAgathys(spell)) return '自身临时生命；已有临时生命时选择保留或替换'
   if (spell.support?.combat_mode === 'long_casting') return '修补一处物理破损，不恢复生命或魔力'
   if (String(spell.name_en || '').toLowerCase() === 'banishment') return '放逐所选生物，维持专注直到返场或离场'
@@ -85,6 +97,7 @@ function effectPreview(spell = {}, { caster } = {}) {
 }
 
 function resolvePreview(spell = {}, { caster = null } = {}) {
+  if (isMagicMissile(spell)) return '自动命中 · 无需攻击检定或豁免'
   if (isArmorOfAgathys(spell)) return '作用于自身，无需攻击或豁免'
   const save = spell.save || spell.saving_throw || spell.save_ability
   const derived = caster?.derived || caster || {}

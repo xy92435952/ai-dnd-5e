@@ -314,6 +314,12 @@ def clear_concentration_sources_from_target(
         if sources.get('ray_of_frost'):
             from services.ray_of_frost_service import project_ray_of_frost
             project_ray_of_frost(target)
+        if sources.get('chill_touch'):
+            from services.combat_chill_touch_service import project_chill_touch
+            project_chill_touch(target)
+        if sources.get('shocking_grasp'):
+            from services.combat_shocking_grasp_service import project_shocking_grasp
+            project_shocking_grasp(target)
     return removed_conditions
 
 

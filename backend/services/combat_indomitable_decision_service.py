@@ -19,6 +19,9 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
     if continuation['kind'] not in {'death_save', 'end_turn', 'spell_save', 'concentration', 'maneuver_save', 'reaction_spell_save', 'hazard_save'} or continuation['turn_token'] != turn_token(combat):
         raise HTTPException(409, '豁免所属回合已经改变，请刷新。')
     save = pending['save_result']
+    if continuation['kind'] == 'concentration' and continuation.get('source') == 'missile_spell_damage':
+        from services.combat_magic_missile_continuation_service import require_missile_concentration
+        require_missile_concentration(combat, character, req, continuation)
     if continuation['kind'] == 'concentration' and continuation.get('source') == 'acid_spell_damage':
         from services.combat_acid_splash_service import require_acid_concentration
         require_acid_concentration(combat, character, req, continuation)
@@ -82,6 +85,10 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
         return await resume_maneuver_save(db, session=session, combat=combat, character=character,
             req=req, continuation=continuation, save=save)
     if continuation['kind'] == 'concentration':
+        if continuation.get('source') == 'missile_spell_damage':
+            from services.combat_magic_missile_continuation_service import resume_missile_concentration
+            return await resume_missile_concentration(db, session=session, combat=combat, character=character,
+                req=req, continuation=continuation, save=save, user_id=user_id)
         if continuation.get('source') == 'acid_spell_damage':
             from services.combat_acid_splash_service import resume_acid_concentration
             return await resume_acid_concentration(db, session=session, combat=combat, character=character,

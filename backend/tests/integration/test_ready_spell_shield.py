@@ -60,7 +60,8 @@ async def test_ready_spell_pauses_and_resumes_original_move(client, db_session, 
     session, caster, combat, headers, _, ward = shield_battle
     url, body, source = await prepare(client, db_session, shield_battle, combat_turn_intent,
         caster_kind=caster_kind, missile=missile)
-    import services.spell_service as damage_service
+    import importlib
+    damage_service = importlib.import_module('services.dnd_rules' if missile else 'services.spell_service')
     damage_roll = Mock(wraps=damage_service.roll_dice)
     monkeypatch.setattr(damage_service, 'roll_dice', damage_roll)
     combat_server_dice(d20=[20 if mode == 'critical' else 10], damage=[3])
@@ -78,7 +79,7 @@ async def test_ready_spell_pauses_and_resumes_original_move(client, db_session, 
     await db_session.refresh(combat)
     frame = combat.turn_states[source][FRAME]
     assert combat.turn_states[source]['reaction_used'] and 'ready_action' not in combat.turn_states[source]
-    original_roll = frame['context']['pending'].get('attack_roll') if caster_kind == 'character' else frame['context']['attack_roll']
+    original_roll = frame['context']['pending'].get('attack_roll') if caster_kind == 'character' else frame['context'].get('attack_roll')
     await db_session.refresh(ward)
     assert ward.hp_current == 100
     if mode == 'slot_lost':

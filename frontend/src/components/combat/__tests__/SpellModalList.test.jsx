@@ -3,6 +3,27 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import SpellModalList from '../SpellModalList'
 
 describe('SpellModalList', () => {
+  it('renders new Magic Missile casts as shared per-dart damage and automatic hits', () => {
+    const spell = Object.freeze({ name: '魔法飞弹', name_en: 'Magic Missile', level: 1,
+      type: 'damage', damage_dice: '3d4+3', upcast_dice: '1d4+1', range: 24,
+      desc: '发射三枚自动命中的力场飞弹，各造成1d4+1力场伤害。' })
+    render(<SpellModalList level={1} shownSpells={[spell]} cantrips={[]}
+      caster={{ derived: { spell_attack_bonus: 7 } }} selectedSpell={spell}
+      setSelectedSpell={vi.fn()} playerId="caster" selectedTarget="target"
+      combat={{ entities: { caster: { derived: { spell_attack_bonus: 7 } },
+        target: { name: '卫士', is_enemy: true, ac: 18 } } }} />)
+
+    const card = screen.getByRole('option', { name: '已选择 魔法飞弹' })
+    expect(card.querySelector('.spell-modal-list-output')).toHaveTextContent('1d4+1／枚（共享骰）')
+    expect(within(card).getByText('自动命中')).toBeInTheDocument()
+    expect(within(card).getByText('每枚伤害 1d4+1 · 全部飞弹共用一次伤害骰')).toBeInTheDocument()
+    expect(within(card).getByText('自动命中 · 无需攻击检定或豁免')).toBeInTheDocument()
+    expect(card).not.toHaveTextContent('3d4+3')
+    expect(card).not.toHaveTextContent('法术攻击')
+    expect(card).not.toHaveTextContent('AC 18')
+    expect(spell.damage_dice).toBe('3d4+3')
+  })
+
   it('refreshes the selected actor cantrip damage when control changes', () => {
     const props = { level: 0, playerId: 'knight', selectedSpell: null, setSelectedSpell: vi.fn(),
       cantrips: ['电击抓握'], shownSpells: [{ name: '电击抓握', type: 'damage', level: 0,

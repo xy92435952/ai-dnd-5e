@@ -71,6 +71,7 @@ async def prepare_spell_roll(
     skip_slot_validation: bool = False,
     store_pending_spell_result: bool = True,
     release_readied_spell: bool = False,
+    magic_missile_policy: dict | None = None,
 ) -> PreparedSpellRoll:
     from services.spell_reference_service import canonical_spell_name
     try:
@@ -128,6 +129,14 @@ async def prepare_spell_roll(
         effective_target_id = caster_id
 
     raw_ids = collect_spell_target_ids(effective_target_id, effective_target_ids, enemies, is_aoe=is_aoe)
+    from services.combat_magic_missile_service import is_magic_missile, prepare_magic_missile_plan
+    missile_plan = None
+    if is_magic_missile(spell_name, spell) and (not release_readied_spell or magic_missile_policy == {
+            'version': 2, 'damage': 'shared_1d4_plus_1', 'events': 'each_dart'}):
+        missile_plan = await prepare_magic_missile_plan(db, session=session, caster=caster,
+            caster_id=caster_id, spell_level=spell_level, target_ids=raw_ids, enemies=enemies,
+            positions=dict(combat_obj.entity_positions or {}) if combat_obj else {},
+            grid=dict(getattr(combat_obj, 'grid_data', None) or {}))
     from services.combat_acid_splash_service import validate_first_cantrip_targets
     raw_ids = await validate_first_cantrip_targets(db, spell=spell, session=session,
         caster=caster, caster_id=caster_id, target_ids=raw_ids, enemies=enemies,
@@ -150,7 +159,7 @@ async def prepare_spell_roll(
     if spell.get("type") == "damage" and not is_aoe and not raw_ids:
         raise CombatSpellRollError(400, "请选择一个法术目标")
     from services.combat_spell_target_service import single_target_damage_error
-    if target_error := single_target_damage_error(spell, raw_ids):
+    if target_error := single_target_damage_error(spell, raw_ids, magic_missile_plan=missile_plan):
         raise CombatSpellRollError(400, target_error)
     blocked_charmer_id = charmed_harmful_spell_target_id(
         getattr(caster, "conditions", None) or [],
@@ -208,6 +217,8 @@ async def prepare_spell_roll(
         calc_upcast_dice=calc_upcast_dice,
         character_level=character_level,
     )
+    if missile_plan:
+        preview['damage_dice'] = '1d4+1'
     pending_spell = build_pending_spell(
         caster_id=caster_id,
         spell_name=spell_name,
@@ -233,6 +244,8 @@ async def prepare_spell_roll(
 
     if spell_attack_required and not release_readied_spell:
         pending_spell['attack_roll_deferred'] = True
+    if missile_plan:
+        pending_spell['magic_missile_plan'] = missile_plan
     if planned_rays is not None:
         pending_spell['ray_sequence'] = {'targets': planned_rays, 'index': 0, 'results': [], 'reactions': []}
         if ray_targeting:
@@ -297,7 +310,11 @@ async def roll_spell_attack(db, *, combat_obj, session, caster, caster_id, spell
     )
     if 'prone' in target_conditions and distance is not None and distance > 1:
         defense_disadvantage_sources.append('target prone at range')
-    if spell.get('name_en') == 'Ray of Frost':
+    if spell.get('name_en') == 'Shocking Grasp':
+        from services.combat_shocking_grasp_service import wearing_metal_armor
+        if wearing_metal_armor(target):
+            attacker_advantage_sources.append('shocking grasp: metal armor')
+    if spell.get('name_en') in {'Ray of Frost', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp'}:
         from services.combat_spell_visibility_service import spell_visibility_modifiers
         unseen_attacker, unseen_target = spell_visibility_modifiers(caster, target, origin, point,
             getattr(combat_obj, 'grid_data', None))
@@ -452,6 +469,8 @@ async def _resolve_spell_attack_target(db, target_id: str, enemies: list[dict[st
             "id": target_character.id,
             "name": target_character.name,
             "derived": get_effective_derived(target_character),
+            "equipment": target_character.equipment or {},
+            "class_resources": target_character.class_resources or {},
             "conditions": target_character.conditions or [],
         }
     return None

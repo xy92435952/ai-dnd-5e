@@ -158,7 +158,9 @@ async def continue_cast(db, session, combat, window):
             # Legacy non-core Acid contexts stored an empty target_ids list;
             # only their original spell_target may supply that single target.
             targets = ((context.get('target_ids') or [context['spell_target']])
-                if is_acid_splash(context['spell_data']) else [context['spell_target']])
+                if (is_acid_splash(context['spell_data'])
+                    or (context.get('magic_missile_plan') or {}).get('version') == 2)
+                else [context['spell_target']])
             if any(actors.get(str(identity)) is None or not present_in_scene(actors[str(identity)], session)
                     for identity in targets):
                 window.outcome = 'cancelled'

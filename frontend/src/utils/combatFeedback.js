@@ -22,8 +22,12 @@ export function publishCombatFeedback(sessionId, result, { recovery, eventId, cu
     miss: '未命中', heal: Number.isFinite(amount) && amount > 0 ? `治疗 +${amount}` : '治疗',
     spell: '法术生效', move: '移动完成', turn: '轮到你了' })[kind]
   if (!text) return
+  // A multi-target total belongs to the global cue, never to just the first token.
+  // The combat log retains the authoritative damage for each target.
+  const targets = Array.isArray(result.target_results) ? result.target_results : []
+  const multipleTargets = new Set(targets.map(target => target?.target_id).filter(Boolean)).size > 1
   const event = { id: ++sequence, sessionId, kind, text,
-    targetId: String(result.target_id || result.target_state?.target_id || result.entity_id || result.actor_id || '') }
+    targetId: multipleTargets ? '' : String(result.target_id || result.target_state?.target_id || result.entity_id || result.actor_id || '') }
   for (const listener of listeners) listener(event)
 }
 

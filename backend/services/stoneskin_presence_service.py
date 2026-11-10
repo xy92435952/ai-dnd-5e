@@ -22,6 +22,10 @@ def needed_entities(actors, session=None):
     from services.ray_of_frost_service import needed_ray_of_frost_entities
     actors = list(actors)
     needed = needed_ray_of_frost_entities(actors)
+    from services.combat_chill_touch_service import needed_chill_touch_entities
+    needed.update(needed_chill_touch_entities(actors))
+    from services.combat_shocking_grasp_service import needed_shocking_grasp_entities
+    needed.update(needed_shocking_grasp_entities(actors))
     # World Banishment keeps its exact NPC source/recipients alive in the shared
     # offboard store so ordinary conditions and other effects keep aging too.
     continuations = (getattr(session, 'game_state', None) or {}).get('_banishment_continuations') or {}

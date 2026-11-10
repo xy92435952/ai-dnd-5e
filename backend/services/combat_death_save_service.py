@@ -115,8 +115,8 @@ def finish_turn_death_save(db, session, combat, char, save_roll, *, use_bardic_i
     key = death_save_key(combat, char.id)
     d20 = save_roll['d20']
     saves = dict(char.death_saves or default_death_saves())
-    if d20 == 20:
-        apply_character_healing(char, 1)
+    recovered = apply_character_healing(char, 1) if d20 == 20 else None
+    if recovered and recovered['hp_after'] > 0:
         saves = default_death_saves()
         outcome = "revive"
     elif d20 == 1 or not save_roll["success"]:
@@ -134,6 +134,7 @@ def finish_turn_death_save(db, session, combat, char, save_roll, *, use_bardic_i
         "successes": saves.get("successes", 0), "failures": saves.get("failures", 0),
         "revived": outcome == "revive", "dead": outcome == "dead", "stable": outcome == "stable",
         "hp_current": char.hp_current, "hp": char.hp_current, "death_saves": char.death_saves,
+        **({'healing_blocked': recovered['healing_blocked']} if recovered and recovered.get('healing_blocked') else {}),
         "class_resources": char.class_resources or {}, "life_state": get_life_state(char), "target_state": target,
         **({"bardic_inspiration": save_roll["bardic_inspiration"]} if save_roll.get("bardic_inspiration") else {})}
     if save_roll.get('indomitable'):

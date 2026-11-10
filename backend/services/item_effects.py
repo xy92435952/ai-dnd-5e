@@ -63,7 +63,9 @@ def apply_item_effect(
         old_hp = actor.hp_current
         heal_result = apply_character_healing(actor, heal_amount)
         result["heal_roll"] = roll
-        result["heal_amount"] = heal_amount
+        result["heal_amount"] = 0 if heal_result.get('healing_blocked') else heal_amount
+        if heal_result.get('healing_blocked'):
+            result['healing_blocked'] = heal_result['healing_blocked']
         result["hp_before"] = old_hp
         result["hp_after"] = actor.hp_current
         result["revived"] = heal_result["revived"]

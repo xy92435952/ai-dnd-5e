@@ -6,6 +6,11 @@ from services.combat_core_spell_service import core_spell_kind, resolve_target, 
 from services.spell_service import spell_service
 
 
+def is_magic_missile_ready(ready):
+    return ready.get('action_type') == 'spell' and ready.get('magic_missile_policy') == {
+        'version': 2, 'damage': 'shared_1d4_plus_1', 'events': 'each_dart'}
+
+
 def is_banishment_ready(ready):
     if ready.get('action_type') != 'spell':
         return False
@@ -16,6 +21,16 @@ def is_banishment_ready(ready):
 
 
 async def validate_release_targets(db, session, combat, actor, ready, selected):
+    if is_magic_missile_ready(ready):
+        from services.combat_magic_missile_service import prepare_magic_missile_plan
+        ids = selected if selected is not None else [str(ready['target_id'])]
+        if not ids or str(ids[0]) != str(ready['target_id']):
+            raise HTTPException(409, '第一枚飞弹须保留触发移动的目标。')
+        plan = await prepare_magic_missile_plan(db, session=session, caster=actor, caster_id=actor.id,
+            spell_level=ready['spell_level'], target_ids=ids,
+            enemies=(session.game_state or {}).get('enemies', []),
+            positions=combat.entity_positions or {}, grid=combat.grid_data or {})
+        return plan['dart_target_ids']
     from services.combat_acid_splash_service import is_acid_splash, validate_acid_splash_targets
     from services.combat_spell_reference_service import saved_spell_name
     spell = spell_service.get(saved_spell_name(ready)) or {}
@@ -39,6 +54,21 @@ async def validate_release_targets(db, session, combat, actor, ready, selected):
 
 
 async def release_target_prompt(db, session, combat, actor, ready):
+    if is_magic_missile_ready(ready):
+        trigger_id = str(ready['target_id'])
+        count = int(ready['spell_level']) + 2
+        enemies = (session.game_state or {}).get('enemies', [])
+        candidates = []
+        for identity in combat.entity_positions or {}:
+            ids = [trigger_id, str(identity), *([trigger_id] * (count - 2))]
+            try:
+                await validate_release_targets(db, session, combat, actor, ready, ids)
+            except HTTPException:
+                continue
+            target = await resolve_target(db, enemies, identity)
+            candidates.append({'id': str(identity), 'name': field(target, 'name') or str(identity)})
+        return {'required_target_id': trigger_id, 'max_targets': count, 'dart_count': count,
+            'candidates': candidates}
     from services.combat_acid_splash_service import is_acid_splash, validate_acid_splash_targets
     from services.combat_spell_reference_service import saved_spell_name
     spell = spell_service.get(saved_spell_name(ready)) or {}

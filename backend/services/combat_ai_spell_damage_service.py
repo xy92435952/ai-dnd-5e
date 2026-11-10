@@ -247,6 +247,19 @@ async def apply_ai_damage_spell(
             spell_name=resolution.spell_name, spell=resolution.spell_data)
         if frost:
             resolution.target_state.update(frost)
+        from services.combat_chill_touch_service import apply_chill_touch_hit
+        chill = await apply_chill_touch_hit(db, session=session, combat=combat,
+            target_id=resolution.spell_target, enemies=enemies, caster_id=field(caster, 'id'),
+            spell_name=resolution.spell_name, spell=resolution.spell_data)
+        if chill:
+            resolution.target_state.update(chill)
+        from services.combat_shocking_grasp_service import apply_shocking_grasp_hit
+        grasp = await apply_shocking_grasp_hit(db, session=session, combat=combat,
+            target_id=resolution.spell_target, enemies=enemies, caster_id=field(caster, 'id'),
+            spell_name=resolution.spell_name, spell=resolution.spell_data)
+        if grasp:
+            resolution.target_state.update(grasp)
+        if frost or chill or grasp:
             if target_enemy is not None:
                 session.game_state = {**session.game_state, 'enemies': enemies}
                 flag_modified_func(session, 'game_state')

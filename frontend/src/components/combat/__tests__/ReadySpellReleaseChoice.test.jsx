@@ -9,6 +9,17 @@ const prompt = { pending_reaction_id: 'release-1', combat_id: 'combat', trigger:
     candidates: [{ id: 'mover', name: '移动者' }, { id: 'other', name: '另一目标' }, { id: 'third', name: '第三目标' }] } }
 
 describe('readied spell release targets', () => {
+  it('allocates every readied dart while retaining the first trigger target', () => {
+    const onReact = vi.fn()
+    const missiles = { ...prompt, options: [{ type: 'ready_spell', label: '释放魔法飞弹' }],
+      release_targets: { ...prompt.release_targets, max_targets: 3, dart_count: 3 } }
+    render(<ReactionPrompt prompt={missiles} currentCharacterId="caster" onReact={onReact} />)
+    expect(screen.getByLabelText('释放第 1 枚飞弹目标')).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('释放第 2 枚飞弹目标'), { target: { value: 'other' } })
+    fireEvent.click(screen.getByRole('button', { name: '释放魔法飞弹（3 枚飞弹）' }))
+    expect(onReact).toHaveBeenCalledWith('ready_spell', 'mover', 'caster', expect.objectContaining({
+      ready_spell_target_ids: ['mover', 'other', 'mover'], pending_reaction_id: 'release-1' }))
+  })
   it('keeps the movement trigger, limits extras and submits their stable ids', () => {
     const onReact = vi.fn()
     render(<ReactionPrompt prompt={prompt} currentCharacterId="caster" onReact={onReact} />)

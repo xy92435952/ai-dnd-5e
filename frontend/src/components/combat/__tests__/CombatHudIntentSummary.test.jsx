@@ -1,8 +1,42 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import CombatHudIntentSummary from '../CombatHudIntentSummary'
+import CombatHud from '../CombatHud'
 
 describe('CombatHudIntentSummary', () => {
+  it('renders the controlled actor Shocking Grasp restriction without spending its reaction', () => {
+    const caster = { id: 'caster', name: 'Caster', hp_current: 100, hp_max: 100 }
+    const ward = { id: 'ward', name: 'Shield knight', hp_current: 94, hp_max: 100,
+      conditions: ['shocking_grasp'], condition_durations: { shocking_grasp: {
+        spell_name: 'Shocking Grasp', clock: 'caster_turn',
+        expires_on: 'target_turn_start', prevents_reactions: true } } }
+    const turnState = Object.freeze({ reaction_used: false, movement_max: 6, movement_used: 0 })
+    const props = { session: { player: caster, companions: [ward] }, controlledCharacter: ward,
+      entities: { caster, ward }, selectedTarget: 'ward', turnState, skillBar: [], logs: [] }
+    const view = render(<CombatHud {...props} />)
+    const reaction = within(screen.getByRole('list', { name: '本回合资源' }))
+      .getByRole('listitem', { name: '反应 受限' })
+    expect(reaction).toHaveAttribute('title', '反应尚未消耗；电爪禁反应：不能使用反应，直到自身下一回合开始。')
+    expect(reaction).not.toHaveClass('spent')
+    expect(turnState.reaction_used).toBe(false)
+
+    view.rerender(<CombatHud {...props} controlledCharacter={caster} />)
+    expect(screen.getByRole('listitem', { name: '反应 可用' })).toBeInTheDocument()
+    view.rerender(<CombatHud {...props} controlledCharacter={{ ...ward, condition_durations: {} }} />)
+    expect(screen.getByRole('listitem', { name: '反应 可用' })).toBeInTheDocument()
+    view.rerender(<CombatHud {...props} controlledCharacter={{ ...ward, condition_durations: {
+      shocking_grasp: { prevents_reactions: false, expires_on: 'target_turn_start' } } }} />)
+    expect(screen.getByRole('listitem', { name: '反应 可用' })).toBeInTheDocument()
+    view.rerender(<CombatHud {...props} controlledCharacter={{ ...ward, condition_durations: {
+      shocking_grasp: { prevents_reactions: true, expires_on: 'world_time', remaining_seconds: 6 } } }} />)
+    expect(screen.getByRole('listitem', { name: '反应 受限' })).toHaveAttribute('title',
+      '反应尚未消耗；电爪禁反应：不能使用反应，剩余 6 秒游戏时间，时间推进后解除。')
+    view.rerender(<CombatHud {...props} turnState={{ ...turnState, reaction_used: true }} />)
+    expect(screen.getByRole('listitem', { name: '反应 已用' })).toHaveClass('spent')
+    view.rerender(<CombatHud {...props} controlledCharacter={{ ...ward, conditions: [], condition_durations: {} }} />)
+    expect(screen.getByRole('listitem', { name: '反应 可用' })).toBeInTheDocument()
+  })
+
   it('explains the saved two-handed mode and current automatic weapon-die reroll', () => {
     render(<CombatHudIntentSummary prediction={{ weapon_name: '长剑', weapon_grip: 'two_handed',
       great_weapon_fighting: true, damage_dice: '1d10+3', damage_min: 4, damage_max: 13 }} />)

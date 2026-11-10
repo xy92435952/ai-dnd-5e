@@ -108,6 +108,9 @@ def build_ready_spell_payload(
     payload["requires_concentration"] = True
     from services.combat_spell_reference_service import execution_identity_fields
     payload.update(execution_identity_fields(spell_name))
+    from services.combat_magic_missile_service import is_magic_missile
+    if is_magic_missile(spell_name):
+        payload['magic_missile_policy'] = {'version': 2, 'damage': 'shared_1d4_plus_1', 'events': 'each_dart'}
     payload["concentration_spell_name"] = concentration_spell_name or build_ready_spell_concentration_name(spell_name)
     if slot_already_consumed:
         payload["slot_already_consumed"] = True
@@ -1932,6 +1935,7 @@ async def _resolve_ready_spell_attack(
         store_pending_spell_result=False,
         release_readied_spell=True,
         ray_targeting=(ready_action or {}).get('ray_targeting'),
+        magic_missile_policy=(ready_action or {}).get('magic_missile_policy'),
     )
     pending_spell = dict(prepared.pending_spell)
     # Resolve/validate with today's catalog, but continue the paid declaration's

@@ -35,7 +35,7 @@ async def test_missile_shield_choice_before_damage_without_hit_roll(client, db_s
     ward.derived = {**ward.derived, 'ac': 100}
     ward.concentration = 'Bless'
     await db_session.commit()
-    import services.spell_service as service
+    import services.dnd_rules as service
     rolls = Mock(wraps=service.roll_dice)
     monkeypatch.setattr(service, 'roll_dice', rolls)
     combat_server_dice(d20=[1], damage=[3])
@@ -72,7 +72,7 @@ async def test_missile_shield_choice_before_damage_without_hit_roll(client, db_s
         assert result['dice_detail']['spell_blocked'] and 'base_roll' not in result['dice_detail']
         assert '抵消本次魔法飞弹' in result['narration'] and rolls.call_count == 0
     else:
-        assert rolls.call_count == level
+        assert rolls.call_count == 1  # New v2 casts share one 1d4+1 at every slot level.
     await db_session.refresh(caster)
     await db_session.refresh(ward)
     await db_session.refresh(combat)
@@ -100,7 +100,7 @@ async def test_existing_shield_prevents_missiles_and_all_damage_side_effects(cli
         session.game_state = {**session.game_state, 'enemies': enemies}
         body['target_ids'] = ['target']
     await db_session.commit()
-    import services.spell_service as service
+    import services.dnd_rules as service
     rolls = Mock(side_effect=AssertionError('blocked Magic Missile must not roll damage'))
     monkeypatch.setattr(service, 'roll_dice', rolls)
     # The existing enemy position is outside touch range but in Magic Missile range.
@@ -124,20 +124,20 @@ async def test_existing_shield_prevents_missiles_and_all_damage_side_effects(cli
 @pytest.mark.parametrize('kind', ['shield', 'decline'])
 async def test_reaction_commit_failure_recovers_same_missiles(client, db_session, missile_battle,
         combat_server_dice, monkeypatch, kind, when):
-    import services.combat_spell_hit_reaction_service as service
+    from sqlalchemy.ext.asyncio import AsyncSession
     _, caster, combat, headers, _, ward = missile_battle
     combat_server_dice(d20=[1], damage=[3])
     url, confirm, _ = await start(client, missile_battle)
     snapshot = (await client.get(url, headers=headers)).json()
     answer = choice(ward, combat, snapshot['turn_states'][ward.id]['pending_attack_reaction'], kind)
-    commit = service.commit_revisioned
-    async def fail(db, session, **kwargs):
-        if when == 'after': await commit(db, session, **kwargs)
+    commit = AsyncSession.commit
+    async def fail(db):
+        if when == 'after': await commit(db)
         raise RuntimeError('missile receipt fault')
-    monkeypatch.setattr(service, 'commit_revisioned', fail)
+    monkeypatch.setattr(AsyncSession, 'commit', fail)
     with pytest.raises(RuntimeError, match='missile receipt fault'):
         await client.post(url + '/reaction', headers=headers, json=answer)
-    monkeypatch.setattr(service, 'commit_revisioned', commit)
+    monkeypatch.setattr(AsyncSession, 'commit', commit)
     done = await client.post(url + '/reaction', headers=headers, json=answer)
     assert done.status_code == 200, done.text
     assert done.json()['damage'] == (0 if kind == 'shield' else 12)
@@ -165,7 +165,7 @@ async def test_readied_missile_uses_live_shield_when_target_moves(client, db_ses
     # Shield is obtained after preparation, so its live state matters at release.
     ward.conditions = ['shield_spell']
     await db_session.commit()
-    import services.spell_service as service
+    import services.dnd_rules as service
     monkeypatch.setattr(service, 'roll_dice', Mock(side_effect=AssertionError('blocked prepared missile damage')))
     moved = await post_with_ready_release(client, url, '/move', headers=headers, json={
         'entity_id': ward.id, 'to_x': 7, 'to_y': 5, 'combat_id': combat.id,
@@ -195,7 +195,7 @@ async def test_ai_missile_respects_existing_shield_and_rejects_duplicate_without
         'target_id': defender.id, 'reason': 'fixed test', '_planned': True})
     monkeypatch.setattr(ai_combat_agent, 'get_ai_decision', decision)
     monkeypatch.setattr(ai_combat_agent, 'calc_difficulty', lambda _: 'normal')
-    import services.spell_service as service
+    import services.dnd_rules as service
     import api.combat.ai_turn_spell as endpoint
     narration = AsyncMock(side_effect=AssertionError('blocked spell uses mechanical narration'))
     monkeypatch.setattr(endpoint, 'narrate_action', narration)
@@ -223,7 +223,8 @@ async def test_extra_targets_cannot_bypass_single_target_shield_flow(client, db_
     session, caster, combat, headers, body, ward = missile_battle
     body.update(spell_name=spell_name, spell_level=level, target_ids=[ward.id, 'target'])
     response = await client.post(f'/game/combat/{session.id}/spell-roll', headers=headers, json=body)
-    assert response.status_code == 400 and '一个目标' in response.json()['detail'], response.text
+    expected_reason = '全部 3 枚飞弹' if spell_name == '魔法飞弹' else '1–1'
+    assert response.status_code == 400 and expected_reason in response.json()['detail'], response.text
     await db_session.refresh(caster)
     await db_session.refresh(combat)
     assert caster.spell_slots == {'1st': 3, '4th': 2}
@@ -238,6 +239,7 @@ async def test_old_pending_with_extra_targets_cancels_cleanly_before_new_cost(cl
     assert prepared.status_code == 200, prepared.text
     await db_session.refresh(combat)
     states = deepcopy(combat.turn_states)
+    states[caster.id]['pending_spell'].pop('magic_missile_plan')  # Genuine pre-v2 pending shape.
     states[caster.id]['pending_spell']['target_ids'] = [ward.id, 'target']
     combat.turn_states = states
     await db_session.commit()
@@ -277,7 +279,7 @@ async def test_ai_companion_missile_cannot_damage_shielded_enemy(client, db_sess
         'target_id': 'target', 'reason': 'fixed test', '_planned': True})
     monkeypatch.setattr(ai_combat_agent, 'get_ai_decision', decision)
     monkeypatch.setattr(ai_combat_agent, 'calc_difficulty', lambda _: 'normal')
-    import services.spell_service as service
+    import services.dnd_rules as service
     monkeypatch.setattr(service, 'roll_dice', Mock(side_effect=AssertionError('blocked companion missile damage')))
     done = await client.post(f'/game/combat/{session.id}/ai-turn', headers=headers,
         json={'expected_turn_token': f'1:0:{caster.id}'})

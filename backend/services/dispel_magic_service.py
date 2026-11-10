@@ -40,7 +40,10 @@ def spell_sources(target):
     durations = field(target, 'condition_durations', {}) or {}
     conditions = set(field(target, 'conditions', []) or [])
     sources = _source_map(target)
-    from services.ray_of_frost_service import instantaneous_consequence
+    from services.ray_of_frost_service import instantaneous_consequence as frost_consequence
+    from services.combat_shocking_grasp_service import instantaneous_consequence as grasp_consequence
+    def instantaneous_consequence(row):
+        return frost_consequence(row) or grasp_consequence(row)
     for condition, records in sources.items():
         if condition not in conditions:
             continue

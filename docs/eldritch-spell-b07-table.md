@@ -9,7 +9,7 @@
 | 环级/法术 | 来源 | 产品标签 | 实际差距/边界 |
 | --- | --- | --- | --- |
 | 0 · 酸液飞溅 / Acid Splash | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p1-142.md) |
-| 0 · 冰刃 / Chill Touch | PHB2014 | simplified | 无命中后的禁疗时钟与亡灵对施法者攻击劣势；中文“冰刃”也易与Ice Knife混淆。 |
+| 0 · 冰刃 / Chill Touch | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
 | 0 · 幻光术 / Dancing Lights | PHB2014 | unsupported | 四个独立光源、间距/组合、附赠移动、亮度和专注到期均未接入。 |
 | 0 · 火焰射线 / Fire Bolt | PHB2014 | simplified | 生物伤害/成长可用；物体目标及未穿戴可燃物点燃没有权威场景效果。 |
 | 0 · 光明术 / Light | PHB2014 | narrative | 物体附着、拒绝目标的DEX豁免、亮/暗光半径及同施法者替换旧光源未执行。 |
@@ -19,14 +19,14 @@
 | 0 · 毒液喷射 / Poison Spray | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p1-142.md) |
 | 0 · 预知 / Prestidigitation | PHB2014 | narrative | 不同效果时限、最多三个持续效果、物体变化和主动解除未执行；中文“预知”误导用途。 |
 | 0 · 霜能射线 / Ray of Frost | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p1-142.md) |
-| 0 · 电击抓握 / Shocking Grasp | PHB2014 | simplified | 金属护甲优势及到目标下一回合开始禁反应未接入；描述把金属护甲泛化为全部穿甲。 |
+| 0 · 电击抓握 / Shocking Grasp | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
 | 0 · 法力打击 / Toll the Dead | XGE | simplified | 目前固定d8成长，未执行目录描述的受伤目标切换d12；施法时目标HP快照未接入。XGE正文尚待官方来源核实。 |
 | 1 · 吸收元素 / Absorb Elements | XGE | simplified | 已有抗性到下回合开始、近战附伤和过期；非射线伤害入口仍有反应缺口，选环仅自动最低。 |
 | 1 · 灼热之手 / Burning Hands | PHB2014 | simplified | 锥形与DEX半伤已有通用处理；所有生物收集、引燃可燃物及成分双手要求未完整落实。 |
 | 1 · 侦测魔法 / Detect Magic | PHB2014 | narrative | 10分钟专注、30尺感知/动作查看可见灵光、穿透材料限制、仪式及私有发现未执行。 |
 | 1 · 跌落之羽 / Feather Fall | PHB2014 | simplified | 实际类白名单只含Bard/Sorcerer/Wizard，阻止已学此术的奥法骑士/诡术师；陷阱一次免伤未建60尺每轮下降/1分钟状态。 |
 | 1 · 魔法护甲 / Mage Armor | PHB2014 | simplified | 已有队伍生物战内/外8小时效果、穿甲结束和施法者动作解除；非队伍目标、愿意接受、成分和重复施法独立来源仍有限制。 |
-| 1 · 魔法飞弹 / Magic Missile | PHB2014 | simplified | 全部飞弹集中一个目标且合并伤害/专注/濒死事件；需逐弹分配和同时命中裁定。已有护盾免疫链。 |
+| 1 · 魔法飞弹 / Magic Missile | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
 | 1 · 护盾 / Shield | PHB2014 | simplified | 多个普通/AI/准备入口已有持久选择和1–9环选环；怪物决策、完整成分与其他资源来源待补。 |
 | 1 · 睡眠 / Sleep | PHB2014 | simplified | 有HP池、友军排序、免疫、叫醒/受伤解除；装备掉落、物体/位置细节和全部入口组合未完整。 |
 | 1 · 雷鸣波 / Thunderwave | PHB2014 | simplified | 只结算CON伤害；失败推10尺、无人持有物品位移与300尺声响未落实，模板原点需复验。 |
@@ -34,7 +34,7 @@
 | 2 · 隐形术 / Invisibility | PHB2014 | unsupported | 升环多人、装备随身隐形、攻击/施法结束、发现与不可见目标交互未接成施法链。 |
 | 2 · 幻象分身 / Mirror Image | PHB2014 | unsupported | 描述误把转移d20阈值写成分身AC；需3/2/1分身转移、10+DEX的分身AC与感官例外。 |
 | 2 · 冥界步伐 / Misty Step | PHB2014 | simplified | 专用瞬移已接30尺可见空格和附赠动作；落点危险/准备触发跨入口仍需本法术复验。 |
-| 2 · 灼热射线 / Scorching Ray | PHB2014 | simplified | 逐束选目标/命中/减伤/专注/反伤已有K28专项；准备首束触发目标、AI集火和受反击后停止射线为已声明边界。 |
+| 2 · 灼热射线 / Scorching Ray | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
 | 2 · 暗影刃 / Shadow Blade | XGE | simplified | 目录把“创造剑”直接作为一次近战法术攻击，未建武器身份；公开索引时长1分钟而描述8小时。持握/投掷/召回和升环细节需官方2014正文核实后实施。 |
 | 2 · 碎裂术 / Shatter | PHB2014 | simplified | 描述“无机物自动失败”不正确；无机物生物为CON劣势，非穿戴携带非魔法物体也受伤；目前缺类型/物体执行。 |
 | 2 · 蜘蛛爬行 / Spider Climb | PHB2014 | unsupported | 攀爬速度、墙/顶面位置、空手条件解除与坠落事件缺乏可达执行链。 |

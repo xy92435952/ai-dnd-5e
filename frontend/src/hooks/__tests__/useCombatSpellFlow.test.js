@@ -311,6 +311,20 @@ describe('authoritative spell flow', () => {
   })
 })
 
+it('keeps the original full dart allocation when a Magic Missile proposal is retried', async () => {
+  const missile = { name: '魔法飞弹', name_en: 'Magic Missile', level: 1, type: 'damage', range: 24 }
+  const p = props()
+  p.combat.entities.b = { id: 'b', hp_current: 20, is_enemy: true }
+  spellRoll.mockRejectedValueOnce(new Error('network'))
+  const { result } = renderHook(() => useCombatSpellFlow(p))
+  await act(() => result.current.handleCastSpell(missile, 1, { target_ids: ['e', 'b', 'e'] }))
+  const intent = spellRoll.mock.calls[0][1]
+  expect(intent.target_ids).toEqual(['e', 'b', 'e'])
+  expect(intent.ray_targeting).toBeUndefined()
+  await act(() => result.current.handleCastSpell(missile, 1, { target_ids: ['b', 'b', 'b'] }))
+  expect(spellRoll.mock.calls[1][1]).toEqual(intent)
+})
+
 it('retries the same ordered ray allocation and displays server dice per ray', async () => {
   const rays = { name: '灼热射线', name_en: 'Scorching Ray', level: 2, type: 'damage', damage_dice: '2d6' }
   const p = props()

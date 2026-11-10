@@ -8138,7 +8138,7 @@
                 "items": {
                   "type": "string"
                 },
-                "maxItems": 6,
+                "maxItems": 11,
                 "minItems": 1,
                 "type": "array"
               },

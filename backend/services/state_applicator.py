@@ -1044,6 +1044,9 @@ class StateApplicator:
 
                 # HP 变化
                 hp_change = int(delta.get("hp_change", 0))
+                from services.combat_chill_touch_service import healing_blocked
+                if hp_change > 0 and healing_blocked(enemy):
+                    hp_change = 0
                 if hp_change != 0:
                     enemy["hp_current"] = max(
                         0, min(hp_max, enemy.get("hp_current", 0) + hp_change)
@@ -1067,6 +1070,7 @@ class StateApplicator:
             logger.warning(f"state_delta 包含未知敌人 ID: {enemy_id}")
 
         session.game_state = game_state
+        flag_modified(session, 'game_state')
 
     # ─────────────────────────────────────────────
     # 会话历史追加

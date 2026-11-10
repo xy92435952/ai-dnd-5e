@@ -64,12 +64,19 @@ async def begin_ai_spell_return(db, *, session, combat, actor_id, actor_name, sa
             dice_result=_build_ai_spell_dice_result(resolution, saved['decision']))
     elif not result:
         context = saved['hit_resolution']
-        if context.get('acid_sequence'):
-            from services.combat_acid_splash_service import acid_results
-            rows = acid_results(context)
+        if context.get('acid_sequence') or context.get('missile_sequence'):
+            if context.get('missile_sequence'):
+                from services.combat_magic_missile_service import missile_results, refresh_missile_results
+                await refresh_missile_results(db, session=session, pending=context,
+                    enemies=list((session.game_state or {}).get('enemies') or []))
+                rows = missile_results(context)
+            else:
+                from services.combat_acid_splash_service import acid_results
+                rows = acid_results(context)
+            sequence = context.get('missile_sequence') or context['acid_sequence']
             response.update(damage=sum(row['damage'] for row in rows), target_results=rows,
                 dice_result={'type': 'ai_spell', 'dice': {
-                    **deepcopy(context['acid_sequence']['shared_damage']['dice']), 'target_results': rows}})
+                    **deepcopy(sequence['shared_damage']['dice']), 'target_results': rows}})
         else:
             rows = visible_ray_results(context['ray_sequence'], context.get('ray_damage'), context.get('attack_roll'))
             response.update(damage=sum(row['damage'] for row in rows), target_results=ray_target_results(rows),

@@ -302,6 +302,10 @@ async def handle_ai_spell_action(
         if acid:
             from services.combat_acid_splash_service import acid_results
             visible = acid_results(waiting.context)
+        missile = waiting.context.get('missile_sequence')
+        if missile:
+            from services.combat_magic_missile_service import missile_results
+            visible = missile_results(waiting.context)
         progress = f"第{seq['index'] + 1}/{len(seq['targets'])}束射线，" if seq else ''
         decision_label = ('伤害减免' if waiting.prompt.get('resolution_stage') == 'before_damage'
             else '护盾术') if defense else '豁免'
@@ -317,7 +321,7 @@ async def handle_ai_spell_action(
             'actor_id': actor_id, 'actor_name': actor_name,
             'narration': f'{actor_name}施放{waiting.context["spell_name"]}，{progress}等待{decision_label}选择。',
             'damage': sum(r['damage'] for r in visible),
-            **({'target_results': deepcopy(visible)} if acid else
+            **({'target_results': deepcopy(visible)} if acid or missile else
                 {'target_results': ray_target_results(visible)} if seq else {}),
             'player_targeted': True, 'player_can_react': True, 'reaction_prompt': waiting.prompt,
             'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,

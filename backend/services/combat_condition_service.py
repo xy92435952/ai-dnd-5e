@@ -59,6 +59,9 @@ def get_attack_modifier_sources(
     from services.combat_source_maneuver_service import goading_disadvantage
     if goading_disadvantage(character, target_id):
         disadvantage_sources.append('goading attack: another target')
+    from services.combat_chill_touch_service import undead_attack_disadvantage
+    if undead_attack_disadvantage(character, target_id):
+        disadvantage_sources.append('chill touch: original caster')
     return advantage_sources, disadvantage_sources
 
 
