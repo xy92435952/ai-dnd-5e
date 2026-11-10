@@ -19,6 +19,20 @@ from services.dnd_rules import calc_derived, get_effective_derived
     ('Bard', 'Not Valor', 3, ['light']),
     ('Wizard', 'War', 20, []), ('Cleric', 'Not War', 1, ['light', 'medium', 'shield']),
     ('Cleric', 'War', 0, []),
+    ('Cleric', 'Tempest', 1, ['light', 'medium', 'heavy', 'shield']),
+    ('Cleric', 'Tempest Domain', 1, ['light', 'medium', 'heavy', 'shield']),
+    ('牧师', '风暴', 1, ['light', 'medium', 'heavy', 'shield']),
+    ('牧师', '风暴领域', 1, ['light', 'medium', 'heavy', 'shield']),
+    ('Wizard', 'Tempest', 20, []),
+    ('Cleric', 'Not Tempest', 1, ['light', 'medium', 'shield']),
+    ('Cleric', 'Tempest', 0, []),
+    ('Cleric', 'Nature', 1, ['light', 'medium', 'heavy', 'shield']),
+    ('Cleric', 'Nature Domain', 1, ['light', 'medium', 'heavy', 'shield']),
+    ('牧师', '自然', 1, ['light', 'medium', 'heavy', 'shield']),
+    ('牧师', '自然领域', 1, ['light', 'medium', 'heavy', 'shield']),
+    ('Wizard', 'Nature', 20, []),
+    ('Cleric', 'Not Nature', 1, ['light', 'medium', 'shield']),
+    ('Cleric', 'Nature', 0, []),
 ])
 def test_actual_sources_drive_both_calculation_and_old_snapshot_without_writing(cls, sub, level, expected):
     char = {'char_class': cls, 'level': level, 'subclass': sub,
@@ -57,7 +71,8 @@ def test_worn_categories_not_name_fragments_or_first_armor_only(equipment, block
 @pytest.mark.parametrize('extra,phrase', [
     ({'multiclass_info': {'char_class': 'Fighter', 'level': 2}}, '兼职业'),
     ({'feats': [{'name': 'Moderately Armored'}]}, '专长'),
-    ({'char_class': 'Cleric', 'subclass': 'Tempest'}, '子职业'),
+    ({'char_class': 'Bard', 'subclass': 'Swords',
+      'equipment': {'armor': [{'name': 'Breastplate'}]}}, '子职业'),
     ({'derived': {'armor_proficiencies': ['heavy']}}, '没有重甲熟练'),
     ({'feats': [{'name': 'War Caster', 'effects': {'armor_proficiencies': ['heavy']}}]}, '没有重甲熟练'),
 ])
@@ -78,3 +93,23 @@ def test_war_domain_plate_is_eligible_without_granting_other_sources():
     actor['subclass'] = 'Light'
     assert '没有重甲熟练' in armor_casting_block_reason(actor)
     assert armor_roll_disadvantage(actor, 'str')
+
+
+@pytest.mark.parametrize('subclass', ['Tempest', 'Nature'])
+def test_verified_domain_plate_eligibility_uses_actual_source_without_writing(subclass):
+    from services.armor_proficiency_service import armor_roll_disadvantage
+    actor = {'char_class': 'Cleric', 'subclass': subclass, 'level': 1,
+             'derived': {'armor_proficiencies': []},
+             'equipment': {'armor': [{'name': 'Plate'}]}}
+    before = deepcopy(actor)
+    assert armor_casting_block_reason(actor) is None
+    assert not armor_roll_disadvantage(actor, 'str')
+    assert not armor_roll_disadvantage(actor, 'dex')
+    assert actor == before
+    actor['subclass'] = 'Light'
+    assert '没有重甲熟练' in armor_casting_block_reason(actor)
+    assert armor_roll_disadvantage(actor, 'str')
+    actor.update(char_class='Bard', subclass='Swords', level=3,
+                 equipment={'armor': [{'name': 'Breastplate'}]})
+    assert '子职业' in armor_casting_block_reason(actor)
+    assert not armor_roll_disadvantage(actor, 'str')
