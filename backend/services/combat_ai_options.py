@@ -269,13 +269,13 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
         if kind == 'control' and not condition:
             continue
         for target in friends if kind == 'heal' else targets:
-            if is_ray_spell(spell) or spell.get('name_en') == 'Acid Splash':
+            if is_ray_spell(spell) or spell.get('name_en') in {'Acid Splash', 'Fire Bolt'}:
                 from services.combat_charmed_service import is_charmed_by_target
                 from services.weapon_bond_service import plane_of
                 from services.combat_banishment_service import is_banished
                 if (plane_of(actor) != plane_of(target) or is_charmed_by_target(
                         actor.get('conditions'), actor.get('condition_durations'), str(target['id']))
-                        or (spell.get('name_en') == 'Acid Splash' and is_banished(target))):
+                        or (spell.get('name_en') in {'Acid Splash', 'Fire Bolt'} and is_banished(target))):
                     continue
             pos = positions.get(str(target.get('id')))
             if not origin or not pos or chebyshev_distance(origin, pos) > parse_spell_range_tiles(spell.get('range')):

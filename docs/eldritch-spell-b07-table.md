@@ -11,7 +11,7 @@
 | 0 · 酸液飞溅 / Acid Splash | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p1-142.md) |
 | 0 · 冰刃 / Chill Touch | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
 | 0 · 幻光术 / Dancing Lights | PHB2014 | unsupported | 四个独立光源、间距/组合、附赠移动、亮度和专注到期均未接入。 |
-| 0 · 火焰射线 / Fire Bolt | PHB2014 | simplified | 生物伤害/成长可用；物体目标及未穿戴可燃物点燃没有权威场景效果。 |
+| 0 · 火焰射线 / Fire Bolt | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-firebolt-145.md) |
 | 0 · 光明术 / Light | PHB2014 | narrative | 物体附着、拒绝目标的DEX豁免、亮/暗光半径及同施法者替换旧光源未执行。 |
 | 0 · 法师之手 / Mage Hand | PHB2014 | narrative | 独立手位置、10磅限制、动作操控、距离消散和物品权限/交互未执行。 |
 | 0 · 修复术 / Mending | PHB2014 | simplified | 长施法与目标执行器已接正式目录，魔法学徒五种合法职业来源已验；有限游戏范围为simplified，其他特殊施法来源/超魔、立体触及及独立联合签收仍待验，不能按目录准入计完整。 |

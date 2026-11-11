@@ -1,6 +1,7 @@
 import React from 'react'
 import { isBanishment } from '../../utils/banishment'
 import { isArmorOfAgathys } from '../../utils/armorOfAgathys'
+import { isFireBolt, fireBoltObject } from '../../utils/fireBolt'
 import { requiresSpellConsent } from '../../utils/spellConsent'
 import RuleSupportNote from '../RuleSupportNote'
 import { SpellIcon, HeartIcon } from '../Icons'
@@ -17,6 +18,7 @@ export default function SpellModalList({
   combat = null,
   playerId = null,
   selectedTarget = null,
+  fireBoltObjectId = null,
   selectedSpell,
   setSelectedSpell,
   onSpellHover,
@@ -48,7 +50,13 @@ export default function SpellModalList({
         const toneClass = isCantrip ? 'is-cantrip' : spellType === 'heal' ? 'is-heal' : 'is-damage'
         const badges = buildSpellRuleBadges(spell, { isCantrip })
         const previewRows = buildSpellRulePreview(spell, { caster })
-        const targetFit = buildSpellTargetFit(spell, { combat, playerId, selectedTarget })
+        const objectId = isSel && isFireBolt(spell) ? fireBoltObjectId : null
+        const object = objectId ? fireBoltObject(combat, objectId) : null
+        const targetFit = objectId ? [{ key: 'object-target',
+          label: object ? `目标 ${object.name || '物体'}（物体）` : '原物体已不在当前列表',
+          tone: object ? 'good' : 'warning',
+          title: '物体的防御与伤害由服务器结算；准备施法的移动生物仅作为触发者。' }]
+          : buildSpellTargetFit(spell, { combat, playerId, selectedTarget })
         const spellOutput = spellType === 'damage' ? spellRuleDamageOutput(spell, caster) : spell.heal
         return (
           <div

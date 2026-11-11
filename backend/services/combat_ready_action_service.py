@@ -1234,6 +1234,10 @@ async def _resolve_enemy_ready_spell(
     combat_service,
     allow_incoming_reactions=False,
 ) -> dict[str, Any] | None:
+    if ready_action.get('spell_target_id') is not None:
+        # This adapter supports a saved creature target only. Never reinterpret
+        # an explicit object declaration as an attack against its moving trigger.
+        raise HTTPException(409, '敌方准备法术暂不支持独立物体目标；原准备保留，未改为攻击触发者。')
     actor_name = enemy_actor.get("name") or str(actor_id)
     spell_name = str(ready_action.get("spell_name") or "")
     spell_level = int(ready_action.get("spell_level") or 0)
@@ -1689,7 +1693,7 @@ async def _resolve_ready_spell(
                 spell_name=spell_name,
                 spell_level=spell_level,
                 spell=spell,
-                target_id=actor_id if self_ward else moving_id,
+                target_id=actor_id if self_ward else ready_action.get('spell_target_id') or moving_id,
                 enemies=enemies,
                 slot_already_consumed=bool(ready_action.get("slot_already_consumed")),
                 character_level=ready_action.get('character_level'),
@@ -1767,7 +1771,8 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
         ready_action, spell, result, turn_state, enemies):
     spell_name = ready_action['spell_name']
     from services.combat_temporary_hp_service import is_armor_of_agathys
-    target_name = actor.name if is_armor_of_agathys(spell_name, spell) else ready_action.get('target_name') or moving_id
+    target_name = (actor.name if is_armor_of_agathys(spell_name, spell)
+        else ready_action.get('spell_target_name') or ready_action.get('target_name') or moving_id)
     spell_level = int(ready_action.get('spell_level') or 0)
     concentration_marker = ready_action.get('concentration_spell_name') or build_ready_spell_concentration_name(spell_name)
     for concentration_log in result.concentration_logs:
@@ -1819,6 +1824,7 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
     narration = (
         f"{actor.name} 的准备动作触发："
         f"{ready_action.get('target_name') or moving_id} 移动时施放 {spell_name}"
+        f"{('，攻击物体' + target_name) if ready_action.get('spell_target_id') else ''}"
         f"{damage_text}{heal_text}。"
     )
     target_state = result.target_state

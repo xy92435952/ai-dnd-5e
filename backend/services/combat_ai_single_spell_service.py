@@ -7,7 +7,7 @@ from services.combat_ai_spell_models import AiSpellResolution
 async def resolve_ai_single_spell(db, *, session, combat, caster, caster_id,
         actor_name, context, enemies, spell_service_obj):
     from services.combat_spell_application_service import apply_confirmed_spell_effects
-    from services.combat_single_spell_service import after_single_damage, resolve_single_damage
+    from services.combat_single_spell_service import after_single_damage, resolve_single_damage, populate_single_miss_target
     spell, attack = context['spell_data'], context['attack_roll']
     ready = context.get('ready_cast')
     checkpoint = context.setdefault('single_damage', {})
@@ -63,6 +63,9 @@ async def resolve_ai_single_spell(db, *, session, combat, caster, caster_id,
         resolve_heal=lambda _name, *args: spell_service_obj.resolve_heal(runtime_name, *args),
         damage_checkpoint=checkpoint, before_damage=before_damage, after_damage=after_damage,
         defer_concentration=True, defer_enemy_concentration=True)
+    if (attack or {}).get('hit') is False:
+        await populate_single_miss_target(db, application=application,
+            target_id=context['spell_target'], enemies=enemies)
     for key, value in (checkpoint.get('application') or {}).items():
         setattr(application, key, deepcopy(value))
     for log in application.concentration_logs:
@@ -72,7 +75,7 @@ async def resolve_ai_single_spell(db, *, session, combat, caster, caster_id,
     actual = target_state.get('damage', 0)
     summary = '法术攻击未命中。' if not (attack or {}).get('hit') else f'法术攻击命中，造成{actual}点伤害。'
     return AiSpellResolution(spell_name=context['spell_name'], spell_level=context['spell_level'],
-        spell_target=context['spell_target'], spell_data=spell, is_cantrip=False,
+        spell_target=context['spell_target'], spell_data=spell, is_cantrip=spell.get('level') == 0,
         attack_roll=deepcopy(attack), spell_attack_required=True, damage=actual,
         damage_type=spell.get('damage_type'), dice_detail=deepcopy(application.dice_detail),
         target_state=target_state or None, target_new_hp=application.target_new_hp,

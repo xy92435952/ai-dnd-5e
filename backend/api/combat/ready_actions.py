@@ -117,6 +117,12 @@ async def ready_action(
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
         spell = validate_ready_spell(spell_name, req.spell_level)
+        object_target_info = None
+        if req.spell_target_id is not None:
+            if spell.get('name_en') != 'Fire Bolt':
+                raise HTTPException(400, '只有准备火焰射线可以指定独立物体目标。')
+            from services.combat_object_service import object_target
+            object_target_info = object_target(session, combat, actor, req.spell_target_id, validate_range=False)
         if req.ray_targeting:
             from services.combat_ray_spell_service import is_ray_spell
             if not is_ray_spell(spell):
@@ -147,8 +153,12 @@ async def ready_action(
         from services.spell_material_service import plan_session_spell_material, pay_spell_material, material_receipt
         from services.cantrip_source_service import bind_spell, CAST_KEY
         spell = bind_spell(actor, spell, spell_name=spell_name)
+        if spell.get('name_en') == 'Fire Bolt':
+            from services.combat_single_spell_service import bind_fire_bolt_damage
+            from services.cantrip_scaling_service import spell_damage_level
+            spell = bind_fire_bolt_damage(spell, spell_damage_level(actor))
         single_snapshot = None
-        if spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness'}:
+        if spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt'}:
             from services.cantrip_source_service import spell_derived
             from services.combat_spell_resolution_service import build_spell_resolution_context
             original_derived = spell_derived(actor, spell)
@@ -195,9 +205,12 @@ async def ready_action(
         )
         if material_plan:
             ready_payload['material_cost'] = material_receipt(material_plan)
+        if object_target_info:
+            ready_payload['spell_target_id'] = req.spell_target_id
+            ready_payload['spell_target_name'] = object_target_info['name']
         if orb_plan:
             ready_payload['chromatic_orb_plan'] = orb_plan
-        if spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness'}:
+        if spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt'}:
             ready_payload['single_spell_policy'] = 1
             ready_payload['single_cast_snapshot'] = single_snapshot
         from services.cantrip_scaling_service import spell_damage_level
@@ -207,6 +220,8 @@ async def ready_action(
         if req.ray_targeting:
             ready_payload['ray_targeting'] = req.ray_targeting
         narration = f"{actor.name} 准备法术：{ready_payload['condition_text']}。"
+        if object_target_info:
+            narration += f"释放时攻击物体{object_target_info['name']}。"
     elif req.action_type == "move":
         from services.combat_ready_movement_service import plan_character_ready_move
         move_validation = await plan_character_ready_move(db, session=session, combat=combat, actor=actor,

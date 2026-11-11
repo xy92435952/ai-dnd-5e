@@ -259,7 +259,7 @@ async def _roll_ai_spell_attack(
         if isinstance(target, dict) and 'equipment' not in target:
             armor_target = await db.get(Character, spell_target) or target
         attacker_advantage = attacker_advantage or wearing_metal_armor(armor_target)
-    if spell_data.get('name_en') in {'Ray of Frost', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp', 'Chromatic Orb', 'Ray of Sickness'}:
+    if spell_data.get('name_en') in {'Ray of Frost', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp', 'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt'}:
         from services.combat_spell_visibility_service import spell_visibility_modifiers
         unseen_attacker, unseen_target = spell_visibility_modifiers(caster, target, origin, point, grid_data)
         attacker_advantage = attacker_advantage or unseen_attacker
@@ -382,6 +382,7 @@ async def resolve_ai_spell_action(
     missile_plan = deepcopy((resumed or {}).get('magic_missile_plan'))
     orb_plan = deepcopy((resumed or {}).get('chromatic_orb_plan'))
     single_attack = deepcopy((resumed or {}).get('single_attack'))
+    from services.combat_single_spell_service import bind_fire_bolt_damage, require_fire_bolt_damage
     from services.combat_banishment_service import is_banished
     if not resumed and is_banished(caster):
         return None
@@ -393,6 +394,8 @@ async def resolve_ai_spell_action(
         spell_target = resumed['spell_target']
         spell_data = deepcopy(resumed['spell_data'])
         saved_spell_name(resumed, snapshot=spell_data)
+        if single_attack and spell_data.get('name_en') == 'Fire Bolt':
+            character_level = require_fire_bolt_damage(spell_data)['character_level']
         spell_level = resumed['spell_level']
         spell_mod = resumed['spell_mod']
         spell_save_dc = resumed['spell_save_dc']
@@ -465,6 +468,11 @@ async def resolve_ai_spell_action(
                     saved=(declaration or {}).get(CAST_KEY), paid=bool(ready_cast))
         except (HTTPException, ValueError):
             return None
+        if single_attack and spell_data.get('name_en') == 'Fire Bolt':
+            if single_snapshot:
+                character_level = require_fire_bolt_damage(spell_data)['character_level']
+            else:
+                spell_data = bind_fire_bolt_damage(spell_data, character_level)
         casting_derived = spell_derived(caster, spell_data, actor_derived)
         spell_mod = _spell_modifier(casting_derived)
         spell_save_dc = casting_derived.get("spell_save_dc", 13)
@@ -509,7 +517,8 @@ async def resolve_ai_spell_action(
                     session=session, caster=caster, caster_id=_caster_id(caster),
                     target_ids=[str(spell_target)] if spell_target else [], enemies=enemies,
                     positions=positions or {}, grid=grid_data or {},
-                    spell_range=18 if orb_plan else 12, max_targets=1,
+                    spell_range=24 if spell_data.get('name_en') == 'Fire Bolt' else 18 if orb_plan else 12,
+                    max_targets=1,
                     require_visible=bool(orb_plan))
             except HTTPException:
                 return None

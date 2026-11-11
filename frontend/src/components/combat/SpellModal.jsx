@@ -1,4 +1,6 @@
 import SpellRayPicker from './SpellRayPicker'
+import FireBoltTargetPicker from './FireBoltTargetPicker'
+import { isFireBolt } from '../../utils/fireBolt'
 import SpellMissilePicker from './SpellMissilePicker'
 import { spellMissileCount, spellMissileTargets, spellMissileDisabledReason } from '../../utils/spellMissiles'
 import { chromaticOrbElements, isChromaticOrb, chromaticOrbChoiceError } from '../../utils/chromaticOrb'
@@ -76,6 +78,9 @@ export default function SpellModal({
   const [banishChoice, setBanishChoice] = useState(null)
   const [acidChoice, setAcidChoice] = useState(null)
   const [orbChoice, setOrbChoice] = useState(null)
+  const [fireBoltChoice, setFireBoltChoice] = useState(null)
+  const fireBolt = isFireBolt(selectedSpell)
+  const fireBoltObjectId = fireBolt && fireBoltChoice?.spell === selectedSpell?.name ? fireBoltChoice.id : ''
   const orb = isChromaticOrb(selectedSpell)
   const orbDamageType = orbChoice && orbChoice.spell === selectedSpell?.name ? orbChoice.value : ''
   const orbError = chromaticOrbChoiceError(selectedSpell, orb ? orbDamageType : null)
@@ -87,7 +92,7 @@ export default function SpellModal({
   const banishKey = `${selectedSpell?.name}:${level}`
   const banishIds = useMemo(() => banishChoice?.key === banishKey ? banishChoice.ids : selectedTarget ? [selectedTarget] : [],
     [banishChoice, banishKey, selectedTarget])
-  const primaryTarget = banishing ? banishIds[0] || null : acidSplash ? acidIds[0] || null : selectedTarget
+  const primaryTarget = fireBoltObjectId || (banishing ? banishIds[0] || null : acidSplash ? acidIds[0] || null : selectedTarget)
   const rayCount = spellRayCount(selectedSpell, level)
   const missileCount = spellMissileCount(selectedSpell, level)
   const missileKey = `${selectedSpell?.name}:${level}`
@@ -216,11 +221,14 @@ export default function SpellModal({
           combat={combat}
           playerId={playerId}
           selectedTarget={selectedTarget}
+          fireBoltObjectId={fireBoltObjectId}
           selectedSpell={selectedSpell}
           setSelectedSpell={setSelectedSpell}
           onSpellHover={onSpellHover}
         />
 
+        {fireBolt && <FireBoltTargetPicker combat={combat} creatureId={selectedTarget} objectId={fireBoltObjectId}
+          onChange={id => setFireBoltChoice({ spell: selectedSpell.name, id })} />}
         {orb && <div className="spell-metamagic">
           <label>繁彩球伤害类型
             <select aria-label="繁彩球伤害类型" value={orbDamageType}
@@ -294,12 +302,13 @@ export default function SpellModal({
           disabledReason={effectiveCastDisabledReason}
           selectedSpell={selectedSpell}
           level={level}
-          onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash || orb
-            ? onCast(spell, castLevel, { ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
+          onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash || orb || fireBoltObjectId
+            ? onCast(spell, castLevel, { ...(fireBoltObjectId ? { target_ids: [fireBoltObjectId] } : {}), ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}
         />}
-        <ReadySpellControl spell={selectedSpell} level={level} targetId={primaryTarget} playerId={playerId}
+        <ReadySpellControl spell={selectedSpell} level={level} targetId={fireBolt ? selectedTarget : primaryTarget} playerId={playerId}
+          spellTargetId={fireBoltObjectId || undefined}
           rayTargeting={rayMode}
           spellDamageType={orb ? orbDamageType : undefined}
           combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled || selectionUnavailable} onReady={onReady} />

@@ -3719,6 +3719,13 @@ export interface components {
             } | null;
             objective_progress?: components["schemas"]["ObjectiveProgress"] | null;
             /**
+             * Objects
+             * @default []
+             */
+            objects: {
+                [key: string]: unknown;
+            }[];
+            /**
              * Reaction Pending
              * @default false
              */
@@ -5606,6 +5613,8 @@ export interface components {
             spell_level: number;
             /** Spell Name */
             spell_name?: string | null;
+            /** Spell Target Id */
+            spell_target_id?: string | null;
             /** Target Id */
             target_id?: string | null;
             /**

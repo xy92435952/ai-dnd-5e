@@ -91,6 +91,8 @@ async def offer_ready_trigger(session, combat, actor, target, ready, old_pos, *,
                         'spell': '消耗反应；释放已保留的法术能量，不重复扣法术位',
                         'move': '消耗反应；沿已准备的路线移动，途中仍可能触发借机攻击',
                     }[action_type]}]}
+            if ready.get('spell_target_id'):
+                prompt['context'] += f"释放将攻击物体{ready.get('spell_target_name') or '原目标'}。"
             if action_type == 'attack':
                 from services.combat_reaction_attack_maneuver_service import project_launch_options
                 prompt['default_attack_maneuver'] = ready.get('attack_maneuver')

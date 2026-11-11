@@ -8,6 +8,7 @@ from schemas.long_casting_reaction import ExplorationReactionClock
 from schemas.instant_counterspell import InstantCounterWindow
 from schemas.exploration_activity import ExplorationActivity
 from schemas.physical_damage import PhysicalDamage, PhysicalScene, PhysicalPart, PhysicalCreature, MendingContactPreparation
+from schemas.object_combat import ObjectCombatProfile
 
 
 class DomainModel(BaseModel):
@@ -75,6 +76,13 @@ class WorldEntity(DomainModel):
     physical_damage: PhysicalDamage | None = None
     physical_part: PhysicalPart | None = None
     physical_creature: PhysicalCreature | None = None
+    object_combat: ObjectCombatProfile | None = None
+
+    @model_validator(mode='after')
+    def object_profile_kind(self):
+        if self.object_combat is not None and self.kind != 'object':
+            raise ValueError('Object combat statistics require a physical object')
+        return self
 
 
 class RestConditions(DomainModel):
@@ -92,6 +100,8 @@ class WorldPatch(DomainModel):
 
     @model_validator(mode='after')
     def no_inferred_physical_damage(self):
+        if any(entity.object_combat is not None for entity in self.entities):
+            raise ValueError('Object combat statistics must come from trusted mechanics or authored world data')
         if any(entity.physical_damage is not None or entity.physical_part is not None
                 or entity.physical_creature is not None for entity in self.entities):
             raise ValueError('Physical damage must come from trusted mechanics or authored world data, not narrative patches')

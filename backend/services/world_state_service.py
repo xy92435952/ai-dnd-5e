@@ -18,6 +18,7 @@ def initialize_module_world(session, module_content: dict, *, authored_physical=
             entity.pop('physical_damage', None)
             entity.pop('physical_part', None)
             entity.pop('physical_creature', None)
+            entity.pop('object_combat', None)
     state = read_gameplay_state(session)
     state.world = WorldState.model_validate(raw)
     write_gameplay_state(session, state)
@@ -55,6 +56,11 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
             values.pop('physical_damage', None)
             values.pop('physical_part', None)
             values.pop('physical_creature', None)
+            values.pop('object_combat', None)
+            if current.object_combat is not None:
+                # A narrative rename/mood cannot convert an authoritative object
+                # into a creature or erase its HP/ignition/application ledger.
+                values['kind'] = current.kind
             if 'location_id' in values and values['location_id'] != current.location_id:
                 state.world.physical_scene = None
             values["state"] = {**current.state, **entity.state}
@@ -68,6 +74,13 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
                         values['state'][key] = current.state[key]
                     else:
                         values['state'].pop(key, None)
+            if current.object_combat is not None:
+                defaults = {'current_plane': None, 'present': True, 'departed': False, 'banishment_status': None}
+                previous = (current.location_id, *(current.state.get(key, default) for key, default in defaults.items()))
+                following = (values.get('location_id', current.location_id),
+                    *(values['state'].get(key, default) for key, default in defaults.items()))
+                if previous != following:
+                    current.object_combat.geometry_revision += 1
             # Optional profile fields are serialized with defaults in saved
             # events. A location/mood/HP patch must not erase other mechanics.
             incoming_stats = values.pop('statistics', None)

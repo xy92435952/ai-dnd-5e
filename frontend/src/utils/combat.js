@@ -1,4 +1,5 @@
 import { isBanished } from './banishment'
+import { isFireBolt, fireBoltObjectError } from './fireBolt'
 import { isArmorOfAgathys } from './armorOfAgathys'
 import { DEFAULT_SKILL_BAR } from '../data/combat'
 import { createSpellReferences } from './spellReferences'
@@ -289,7 +290,8 @@ export function getSpellCastDisabledReason({
   const needsSelectedTarget = !isAoe && (skillRequiresTarget(spell) || ['damage', 'control'].includes(spellType))
   if (needsSelectedTarget && !selectedTarget) return '请先选择一个目标再施法'
 
-  const targetIssue = getSpellTargetEntityIssue({
+  const objectTarget = isFireBolt(spell) && selectedTargetId && !combat?.entities?.[selectedTargetId]
+  const targetIssue = objectTarget ? fireBoltObjectError({ combat, id: selectedTargetId, playerId }) : getSpellTargetEntityIssue({
     spell,
     targetId: selectedTargetId,
     entities: combat?.entities || {},
@@ -374,6 +376,12 @@ function normalizeEntityStateUpdate(targetId, update = {}) {
   const resolvedTargetId = targetId || update.target_id || update.entity_id
   const rawHp = update.hp_current ?? update.new_hp ?? update.hp
   const normalized = { target_id: resolvedTargetId }
+  if (update.target_kind === 'object') {
+    normalized.target_kind = 'object'
+    if (Number.isFinite(update.hp_max)) normalized.hp_max = update.hp_max
+    if (typeof update.burning === 'boolean') normalized.burning = update.burning
+    if (typeof update.destroyed === 'boolean') normalized.destroyed = update.destroyed
+  }
 
   if (rawHp !== null && rawHp !== undefined) {
     normalized.hp_current = Math.max(0, rawHp)
@@ -407,6 +415,18 @@ export function applyEntityStateUpdate(combat, targetIdOrUpdate, maybeUpdate) {
       ? maybeUpdate
       : { hp_current: maybeUpdate })
   if (!update?.target_id) return combat
+
+  if (update.target_kind === 'object') {
+    if (!combat.objects?.some(object => object.id === update.target_id)) return combat
+    return { ...combat, objects: combat.objects.map(object => {
+      if (object.id !== update.target_id) return object
+      const next = { ...object }
+      for (const key of ['hp_current', 'hp_max', 'burning', 'destroyed']) {
+        if (key in update) next[key] = update[key]
+      }
+      return next
+    }) }
+  }
 
   const current = combat.entities?.[update.target_id]
   if (!current) return combat

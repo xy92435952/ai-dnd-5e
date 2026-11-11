@@ -20,6 +20,7 @@ class CombatStartCell(DomainModel):
 class AuthoredCombatStart(DomainModel):
     party: list[CombatStartCell] = Field(min_length=1, max_length=6)
     enemies: dict[str, list[CombatStartCell]] = Field(min_length=1, max_length=20)
+    objects: dict[str, CombatStartCell] = Field(default_factory=dict, max_length=100)
 
     @model_validator(mode='after')
     def validate_cells(self):
@@ -109,6 +110,16 @@ class AuthoredContent(DomainModel):
         if world.physical_scene is not None:
             raise ValueError('physical_scene belongs to a save; author scenes.physical_space instead')
         for index, scene in enumerate(self.scenes):
+            location_id = scene.id or f'scene_{index}'
+            if scene.combat_start and scene.combat_start.objects:
+                location = world.entities.get(location_id)
+                if location is None or location.kind != 'location':
+                    raise ValueError('combat objects need a world location with the same scene id')
+                for identity in scene.combat_start.objects:
+                    entity = world.entities.get(identity)
+                    if (entity is None or entity.kind != 'object' or entity.object_combat is None
+                            or entity.location_id != location_id):
+                        raise ValueError('combat objects require an authored object profile at this location')
             if scene.physical_space is None:
                 continue
             location_id = scene.id or f'scene_{index}'
@@ -122,6 +133,14 @@ class AuthoredContent(DomainModel):
                 if entity.state.get('current_plane', scene.physical_space.plane) != scene.physical_space.plane:
                     raise ValueError('physical_space and positioned entity planes must agree')
         for entity in world.entities.values():
+            if entity.object_combat:
+                profile = entity.object_combat
+                if profile.burning or profile.applications or profile.geometry_revision:
+                    raise ValueError('Object ignition and damage receipts belong to runtime mechanics')
+                if profile.carrier_entity_id:
+                    carrier = world.entities.get(profile.carrier_entity_id)
+                    if carrier is None or carrier.kind != 'npc' or carrier.location_id != entity.location_id:
+                        raise ValueError('Object carrier must be an explicitly identified NPC at this location')
             if entity.physical_creature is not None:
                 raise ValueError('Physical creature bindings belong to a save, not an authored world')
             if entity.physical_damage is not None and not (entity.kind == 'object' or

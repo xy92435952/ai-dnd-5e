@@ -113,6 +113,9 @@ async def confirm_pending_spell(
             complete_pending_spell_func=complete_pending_spell_func, save_origin=save_origin,
             resume_counterspell=resume_counterspell)
     from copy import deepcopy
+    if spell.get('name_en') == 'Fire Bolt' and (pending.get('single_attack') or pending.get('fire_bolt_object_plan')):
+        from services.combat_spell_prepare_service import require_single_cast_snapshot
+        require_single_cast_snapshot(pending.get('single_cast_snapshot'))
     from services.cantrip_scaling_service import spell_damage_level
     character_level = pending.get('character_level') or spell_damage_level(caster)
     pending['character_level'] = character_level
@@ -131,6 +134,7 @@ async def confirm_pending_spell(
     if pending.get('chromatic_orb_plan'):
         from services.combat_chromatic_orb_service import bind_chromatic_orb_plan
         spell = bind_chromatic_orb_plan(spell, pending['chromatic_orb_plan'])
+    object_plan = pending.get('fire_bolt_object_plan')
     from services.rule_support_service import spell_admission_error
     from services.third_caster_learning_service import third_caster_spell_access_error
     support_error = spell_admission_error(runtime_spell_name, spell) or (
@@ -171,6 +175,10 @@ async def confirm_pending_spell(
                         positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                         grid=dict(getattr(combat_obj, 'grid_data', None) or {}), spell_range=spell['range'],
                         require_visible=spell.get('name_en') == 'Chromatic Orb')
+                if object_plan:
+                    from services.combat_object_service import prepare_fire_bolt_object
+                    object_plan = prepare_fire_bolt_object(session, combat_obj, caster, resolved_core_targets[0])
+                    pending['fire_bolt_object_plan'] = object_plan
             from services.cantrip_source_service import bind_spell, CAST_KEY
             spell = bind_spell(caster, spell, spell_name=runtime_spell_name, saved=pending.get(CAST_KEY),
                 paid=bool(resolution or pending.get('cast_costs_paid') or pending.get('slot_already_consumed')))
@@ -242,7 +250,7 @@ async def confirm_pending_spell(
 
     if spell_type == "damage" and not is_aoe and not target_ids:
         raise HTTPException(400, "请选择一个法术目标")
-    if not saved_acid:
+    if not saved_acid and not object_plan:
         await collect_spell_target_names(db, target_ids, enemies, session=session)
     if spell_type == "heal":
         await validate_ordinary_healing_targets(db, target_ids, enemies, session=session)
@@ -325,17 +333,21 @@ async def confirm_pending_spell(
     if pending.get('attack_roll_deferred') and pending.get('attack_roll') is None:
         # Costs and the entire casting counter chain precede the attack.
         # Legacy pending spells retain their already-persisted attack exactly.
+        if object_plan:
+            from services.combat_object_service import prepare_fire_bolt_object
+            pending['fire_bolt_object_plan'] = prepare_fire_bolt_object(session, combat_obj, caster, target_ids[0])
         from services.combat_spell_roll_service import build_spell_ability_context
         from services.combat_spell_prepare_service import roll_spell_attack
         pending['attack_roll'] = await roll_spell_attack(db, combat_obj=combat_obj,
             session=session, caster=caster, caster_id=caster_entity_id, spell=spell,
             target_id=target_ids[0], enemies=enemies,
-            ability_context=build_spell_ability_context(spell_derived(caster, spell)))
+            ability_context=build_spell_ability_context((pending.get('single_cast_snapshot') or {}).get('derived')
+                or spell_derived(caster, spell)))
         pending.update(hit=pending['attack_roll']['hit'], is_crit=pending['attack_roll']['is_crit'])
     attack_roll = pending.get('attack_roll')
     attack_hit = attack_roll.get('hit') if isinstance(attack_roll, dict) else None
     is_crit = bool(attack_roll.get('is_crit')) if isinstance(attack_roll, dict) else False
-    if (not pending.get('magic_missile_plan') and (not resolution or resume_counterspell)
+    if (not object_plan and not pending.get('magic_missile_plan') and (not resolution or resume_counterspell)
             and save_origin and combat_obj is not None and session is not None):
         from services.combat_spell_hit_reaction_service import stage_spell_hit
         await stage_spell_hit(db, session=session, combat=combat_obj, caster=caster,
@@ -387,7 +399,7 @@ async def confirm_pending_spell(
                     'target': resolved_bardic_target_id}})
     damage_checkpoint, before_damage, after_damage = None, None, None
     from services.combat_ready_spell_damage_service import supports_ready_damage
-    ready_damage = bool(not pending.get('single_attack') and save_origin and save_origin.get('source') == 'ready_spell'
+    ready_damage = bool(not object_plan and not pending.get('single_attack') and save_origin and save_origin.get('source') == 'ready_spell'
         and supports_ready_damage(combat_obj, save_origin.get('ready_action'), spell))
     if ready_damage and 'ready_contact' not in pending:
         from services.combat_ready_contact_service import capture_ready_contact
@@ -414,7 +426,11 @@ async def confirm_pending_spell(
                     pending=pending, spell=spell, cast_state=checkpoint_cast_state,
                     checkpoint=checkpoint, application=application)
     apply_effects = apply_confirmed_spell_effects
-    if is_acid_splash(spell):
+    if object_plan:
+        from services.combat_fire_bolt_object_spell_service import apply_object_spell
+        async def apply_effects(db, **arguments):
+            return await apply_object_spell(db, pending=pending, **arguments)
+    elif is_acid_splash(spell):
         from services.combat_acid_splash_service import apply_acid_targets
         async def apply_effects(db, **arguments):
             return await apply_acid_targets(db, pending=pending, cast_state=resolution,

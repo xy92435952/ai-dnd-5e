@@ -2859,6 +2859,15 @@
               }
             ]
           },
+          "objects": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Objects",
+            "type": "array"
+          },
           "reaction_pending": {
             "default": false,
             "title": "Reaction Pending",
@@ -8351,6 +8360,19 @@
               }
             ],
             "title": "Spell Name"
+          },
+          "spell_target_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spell Target Id"
           },
           "target_id": {
             "anyOf": [

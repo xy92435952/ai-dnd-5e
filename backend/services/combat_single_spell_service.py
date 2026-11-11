@@ -1,6 +1,6 @@
 """Saved one-hit spell injury, independent rider, concentration and aftermath.
 
-Only new explicitly marked P3 casts use this adapter. A single_attack owns one
+Only new explicitly marked casts use this adapter. A single_attack owns one
 target and receipt history; it is neither a ray allocation nor an Acid sequence.
 """
 from copy import deepcopy
@@ -9,7 +9,39 @@ from fastapi import HTTPException
 
 
 def is_single_spell(spell):
-    return spell.get('rules_version', '5e_2014') == '5e_2014' and spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness'}
+    return spell.get('rules_version', '5e_2014') == '5e_2014' and spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt'}
+
+
+def _fire_bolt_dice(character_level):
+    return f'{1 + sum(character_level >= threshold for threshold in (5, 11, 17))}d10'
+
+
+def bind_fire_bolt_damage(spell, character_level):
+    """Freeze a new creature cast's total-level growth; never repair paid facts."""
+    if (spell.get('name_en') != 'Fire Bolt' or spell.get('level') != 0
+            or spell.get('rules_version', '5e_2014') != '5e_2014'
+            or type(character_level) is not int or character_level < 1):
+        raise HTTPException(409, '火焰射线的施法等级事实不完整，请核实存档。')
+    bound = deepcopy(spell)
+    dice = _fire_bolt_dice(character_level)
+    bound.update(damage_dice=dice, damage_type='fire', fire_bolt_damage_snapshot={
+        'version': 1, 'character_level': character_level, 'damage_dice': dice, 'damage_type': 'fire'})
+    return bound
+
+
+def require_fire_bolt_damage(spell):
+    """Validate the original saved cantrip facts without consulting live state."""
+    saved = spell.get('fire_bolt_damage_snapshot')
+    level = saved.get('character_level') if isinstance(saved, dict) else None
+    if (spell.get('name_en') != 'Fire Bolt' or spell.get('level') != 0
+            or spell.get('rules_version', '5e_2014') != '5e_2014'
+            or not isinstance(saved, dict) or type(saved.get('version')) is not int
+            or saved['version'] != 1 or type(level) is not int or level < 1
+            or saved.get('damage_dice') != _fire_bolt_dice(level)
+            or spell.get('damage_dice') != saved['damage_dice']
+            or saved.get('damage_type') != 'fire' or spell.get('damage_type') != 'fire'):
+        raise HTTPException(409, '原火焰射线伤害事实不完整，请核实存档。')
+    return deepcopy(saved)
 
 
 def single_target(pending):
@@ -20,11 +52,40 @@ def new_single_attack(target_id):
     return {'version': 1, 'hit_id': str(uuid4()), 'target_id': str(target_id), 'reactions': []}
 
 
+async def populate_single_miss_target(db, *, application, target_id, enemies):
+    """Publish a blocked hit's current defender state without creating an injury."""
+    if application.target_state is not None:
+        return
+    from services.combat_core_spell_service import resolve_target
+    from services.combat_enemy_damage_service import enemy_target_state
+    from services.combat_temporary_hp_service import build_character_target_state
+    from services.dnd_rules import get_temporary_hp, get_wild_shape_hp
+    target = await resolve_target(db, enemies, target_id)
+    if target is None:
+        return
+    if isinstance(target, dict):
+        state = enemy_target_state(target)
+    else:
+        state = {**build_character_target_state(target), 'target_name': target.name,
+            'spell_slots': dict(target.spell_slots or {}),
+            'condition_durations': deepcopy(target.condition_durations or {}),
+            'temporary_hp': get_temporary_hp(target), 'wild_shape_hp': get_wild_shape_hp(target)}
+    application.target_state = {**state, 'damage': 0}
+    application.target_new_hp = state['new_hp']
+
+
 def resolve_single_damage(pending, spell):
     """Use the paid declaration's facts even before its first damage roll."""
     if spell.get('name_en') == 'Chromatic Orb':
         from services.combat_chromatic_orb_service import resolve_chromatic_orb_damage
         return resolve_chromatic_orb_damage(pending.get('chromatic_orb_plan'))
+    if spell.get('name_en') == 'Fire Bolt':
+        saved = require_fire_bolt_damage(spell)
+        from services.dnd_rules import roll_dice
+        base = roll_dice(saved['damage_dice'])
+        amount = base['total']
+        return amount, {'base_roll': base, 'extra_rolls': [], 'total': amount,
+            'damage_components': [{'damage': amount, 'damage_type': 'fire', 'magical': True}]}
     if (spell.get('name_en') != 'Ray of Sickness' or spell.get('level') != 1
             or not spell.get('damage_dice') or not spell.get('upcast_dice')):
         raise HTTPException(409, '原单次法术伤害事实不完整，请核实存档。')
@@ -108,6 +169,9 @@ async def apply_character_single(db, *, pending, cast_state, caster, **kwargs):
         defer_concentration=True, defer_enemy_concentration=True)
     kwargs['resolve_damage'] = lambda *_args: resolve_single_damage(pending, spell)
     result = await apply_confirmed_spell_effects(db, **kwargs)
+    if kwargs.get('attack_hit') is False:
+        await populate_single_miss_target(db, application=result,
+            target_id=single_target(pending), enemies=kwargs['enemies'])
     if checkpoint.get('application'):
         for key, value in checkpoint['application'].items():
             setattr(result, key, deepcopy(value))

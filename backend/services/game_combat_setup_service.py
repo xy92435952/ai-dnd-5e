@@ -280,7 +280,8 @@ async def init_combat(
     grid_data.update(_authored_battlefield(module, session.game_state or {}))
     from services.banishment_reentry_geometry_service import reentry_grid
     grid_data = reentry_grid(session, grid_data, sites=return_sites)
-    positions = (_authored_start_positions(session.game_state, module, present_characters, present_enemies)
+    authored_positions = _authored_start_positions(session.game_state, module, present_characters, present_enemies)
+    positions = (authored_positions
         or _initial_combat_positions(present_characters, present_enemies, encounter_template,
             grid_data=grid_data, reserved_cells=reserved_cells))
     if pending_here(session):
@@ -339,6 +340,8 @@ async def init_combat(
     )
     session.game_state = state
     flag_modified(session, "game_state")
+    from services.combat_object_service import bind_authored_combat_objects
+    bind_authored_combat_objects(session, combat, module, authored_positions=authored_positions is not None)
     # Reconcile after replacement too: the outgoing roster may only now have
     # become offboard, and a world event can already have ended its source.
     # Zero elapsed time checks validity without charging a new round.

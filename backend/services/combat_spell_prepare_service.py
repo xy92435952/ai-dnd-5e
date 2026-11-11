@@ -54,16 +54,19 @@ def require_single_cast_snapshot(snapshot):
     value = snapshot if isinstance(snapshot, dict) else {}
     spell, derived, context = (value.get(key) for key in ('spell', 'derived', 'spell_context'))
     valid = (isinstance(spell, dict) and is_single_spell(spell) and spell.get('type') == 'damage'
-        and type(spell.get('level')) is int and spell['level'] == 1
+        and type(spell.get('level')) is int and spell['level'] == (0 if spell.get('name_en') == 'Fire Bolt' else 1)
         and type(spell.get('range')) is int and spell['range'] > 0
         and all(isinstance(spell.get(key), str) and re.fullmatch(r'[1-9]\d*d[1-9]\d*(?:[+-]\d+)?', spell[key])
-            for key in ('damage_dice', 'upcast_dice'))
+            for key in (('damage_dice',) if spell.get('name_en') == 'Fire Bolt' else ('damage_dice', 'upcast_dice')))
         and isinstance(spell.get('damage_type'), str) and bool(spell['damage_type'])
         and isinstance(derived, dict) and type(derived.get('spell_attack_bonus')) is int
         and type(derived.get('spell_save_dc')) is int and derived['spell_save_dc'] > 0
         and isinstance(context, dict) and type(context.get('spell_mod')) is int
         and type(context.get('spell_save_dc')) is int and context['spell_save_dc'] == derived['spell_save_dc'])
     if valid:
+        if spell.get('name_en') == 'Fire Bolt':
+            from services.combat_single_spell_service import require_fire_bolt_damage
+            require_fire_bolt_damage(spell)
         expected = build_spell_resolution_context(derived)
         valid = all(key in context and context[key] == val for key, val in expected.items())
     if not valid:
@@ -127,6 +130,10 @@ async def prepare_spell_roll(
     from services.metamagic_service import tune_spell
     if not release_readied_spell:
         spell = tune_spell(caster, spell, metamagic)
+        if spell.get('name_en') == 'Fire Bolt':
+            from services.combat_single_spell_service import bind_fire_bolt_damage
+            from services.cantrip_scaling_service import spell_damage_level
+            spell = bind_fire_bolt_damage(spell, spell_damage_level(caster))
     is_cantrip = spell["level"] == 0
     from services.combat_chromatic_orb_service import prepare_chromatic_orb_plan, bind_chromatic_orb_plan
     orb_plan = chromatic_orb_plan if release_readied_spell else prepare_chromatic_orb_plan(spell, spell_level, spell_damage_type)
@@ -184,7 +191,12 @@ async def prepare_spell_roll(
         positions=dict(combat_obj.entity_positions or {}) if combat_obj else {},
         grid=dict(getattr(combat_obj, 'grid_data', None) or {}))
     from services.combat_single_spell_service import is_single_spell
-    if is_single_spell(spell):
+    from services.combat_fire_bolt_object_spell_service import is_object_target
+    object_plan = None
+    if spell.get('name_en') == 'Fire Bolt' and len(raw_ids) == 1 and is_object_target(session, raw_ids[0]):
+        from services.combat_object_service import prepare_fire_bolt_object
+        object_plan = prepare_fire_bolt_object(session, combat_obj, caster, raw_ids[0])
+    if is_single_spell(spell) and not object_plan:
         from services.combat_spell_target_service import validate_creature_spell_targets
         await validate_creature_spell_targets(db, session=session, caster=caster, caster_id=caster_id,
             target_ids=raw_ids, enemies=enemies, positions=dict(combat_obj.entity_positions or {}),
@@ -218,7 +230,8 @@ async def prepare_spell_roll(
     )
     if blocked_charmer_id:
         raise CombatSpellRollError(400, CHARMED_HARMFUL_SPELL_ERROR)
-    target_names = await collect_spell_target_names(db, raw_ids, enemies, session=session)
+    target_names = ([object_plan['target_snapshot']['name']] if object_plan
+        else await collect_spell_target_names(db, raw_ids, enemies, session=session))
     if not release_readied_spell:
         from services.spell_material_service import plan_session_spell_material
         await plan_session_spell_material(db, session, caster, spell, enemies=enemies, target_ids=raw_ids)
@@ -229,6 +242,8 @@ async def prepare_spell_roll(
             combat=combat_obj, enemies=enemies, targets=planned_rays, check_casting=not release_readied_spell)
 
     positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
+    if object_plan:
+        positions[raw_ids[0]] = object_plan['target_snapshot']['position']
     validate_spell_range(
         target_ids=[] if core_spell_kind(spell_name, spell) == 'sleep' else raw_ids,
         positions=positions,
@@ -253,11 +268,11 @@ async def prepare_spell_roll(
     elif spell_attack_required:
         # An unpaid proposal must not roll or consume an attack-only benefit.
         # Ready releases have already passed their declaration counter window.
-        if await _resolve_spell_attack_target(db, raw_ids[0], enemies, session=session) is None:
+        if not object_plan and await _resolve_spell_attack_target(db, raw_ids[0], enemies, session=session) is None:
             raise CombatSpellRollError(400, "Target does not exist")
 
     from services.cantrip_scaling_service import spell_damage_level
-    character_level = spell_damage_level(caster)
+    character_level = (spell.get('fire_bolt_damage_snapshot') or {}).get('character_level') or spell_damage_level(caster)
     preview = build_spell_roll_preview(
         spell_name=spell_name,
         spell_level=spell_level,
@@ -294,13 +309,20 @@ async def prepare_spell_roll(
         pending_spell['attack_roll_deferred'] = True
     if missile_plan:
         pending_spell['magic_missile_plan'] = missile_plan
-    if is_single_spell(spell) and (not release_readied_spell or single_spell_policy == 1):
+    if object_plan:
+        pending_spell['fire_bolt_object_plan'] = object_plan
+    if is_single_spell(spell) and not object_plan and (not release_readied_spell or single_spell_policy == 1):
         from services.combat_single_spell_service import new_single_attack
         pending_spell['single_attack'] = new_single_attack(raw_ids[0])
     if orb_plan:
         pending_spell['chromatic_orb_plan'] = orb_plan
     if saved_single:
         pending_spell['single_cast_snapshot'] = deepcopy(saved_single)
+    elif spell.get('name_en') == 'Fire Bolt' and not release_readied_spell:
+        from services.combat_spell_resolution_service import build_spell_resolution_context
+        original_derived = spell_derived(caster, spell)
+        pending_spell['single_cast_snapshot'] = {'spell': deepcopy(spell),
+            'derived': deepcopy(original_derived), 'spell_context': build_spell_resolution_context(original_derived)}
     if planned_rays is not None:
         pending_spell['ray_sequence'] = {'targets': planned_rays, 'index': 0, 'results': [], 'reactions': []}
         if ray_targeting:
@@ -339,13 +361,21 @@ async def roll_spell_attack(db, *, combat_obj, session, caster, caster_id, spell
     if get_turn_state is None:
         from services.combat_turn_state_service import get_turn_state
     ability_context = ability_context or build_spell_ability_context(get_effective_derived(caster))
-    target = await _resolve_spell_attack_target(db, target_id, enemies, session=session)
+    from services.combat_fire_bolt_object_spell_service import is_object_target
+    object_attack = spell.get('name_en') == 'Fire Bolt' and is_object_target(session, target_id)
+    if object_attack:
+        from services.combat_object_service import object_target
+        target = object_target(session, combat_obj, caster, target_id)
+    else:
+        target = await _resolve_spell_attack_target(db, target_id, enemies, session=session)
     if target is None:
         raise CombatSpellRollError(400, "Target does not exist")
 
     target_conditions = list(target.get("conditions") or [])
     from services.combat_grid_service import chebyshev_distance
     positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
+    if object_attack:
+        positions[str(target_id)] = target['position']
     origin, point = positions.get(str(caster_id)), positions.get(str(target_id))
     distance = chebyshev_distance(origin, point) if origin and point else None
     target_turn_state = get_turn_state(combat_obj, target_id) if combat_obj else {}
@@ -369,19 +399,19 @@ async def roll_spell_attack(db, *, combat_obj, session, caster, caster_id, spell
         from services.combat_shocking_grasp_service import wearing_metal_armor
         if wearing_metal_armor(target):
             attacker_advantage_sources.append('shocking grasp: metal armor')
-    if spell.get('name_en') in {'Ray of Frost', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp', 'Chromatic Orb', 'Ray of Sickness'}:
+    if spell.get('name_en') in {'Ray of Frost', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp', 'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt'}:
         from services.combat_spell_visibility_service import spell_visibility_modifiers
         unseen_attacker, unseen_target = spell_visibility_modifiers(caster, target, origin, point,
             getattr(combat_obj, 'grid_data', None))
-        if unseen_attacker:
+        if unseen_attacker and not object_attack:
             attacker_advantage_sources.append('unseen attacker')
         if unseen_target:
             attacker_disadvantage_sources.append('unseen target')
     from services.combat_distracting_service import consume_distracting, REASON
-    if await consume_distracting(db, session=session, combat=combat_obj, target_id=target_id, attacker_id=caster_id, enemies=enemies, snapshot=target):
+    if not object_attack and await consume_distracting(db, session=session, combat=combat_obj, target_id=target_id, attacker_id=caster_id, enemies=enemies, snapshot=target):
         attacker_advantage_sources.append(REASON)
     from services.combat_feinting_service import consume_feint, attach_feint, REASON as FEINT_REASON
-    feint = consume_feint(caster, target_id, combat_obj)
+    feint = None if object_attack else consume_feint(caster, target_id, combat_obj)
     if feint:
         attacker_advantage_sources.append(FEINT_REASON)
     attacker_advantage = bool(attacker_advantage_sources)
@@ -390,6 +420,8 @@ async def roll_spell_attack(db, *, combat_obj, session, caster, caster_id, spell
     defense_disadvantage = bool(defense_disadvantage_sources)
     is_ranged_spell_attack = spell_attack_is_ranged(spell)
     positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
+    if object_attack:
+        positions[str(target_id)] = target['position']
     from services.combat_attack_modifier_service import ranged_spell_close_penalty
     if is_ranged_spell_attack and ranged_spell_close_penalty(caster, enemies, positions,
             getattr(combat_obj, 'grid_data', None), get_effective_derived(caster), session):

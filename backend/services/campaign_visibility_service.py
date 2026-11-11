@@ -10,6 +10,7 @@ from services.character_visibility import CharacterView, viewer_matches_characte
 from services.gameplay_domain import public_gameplay_state
 from services.entity_visual_service import public_entity_portrait
 from services.player_action_text import public_check_context
+from services.combat_public_projection_service import public_combat_payload
 
 
 HIDDEN_STATUS_VALUES = {
@@ -205,7 +206,8 @@ def public_log_entry(
 ) -> dict[str, Any]:
     if not isinstance(log_entry, dict):
         return {}
-    entry = _public_ready_action_log_entry(log_entry, viewer_character_id=viewer_character_id)
+    entry = _public_ready_action_log_entry(
+        public_combat_payload(log_entry), viewer_character_id=viewer_character_id)
     if not isinstance(campaign_state, dict):
         return entry
 

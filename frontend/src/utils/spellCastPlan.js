@@ -11,6 +11,7 @@ import { spellDamageDice } from './cantripScaling'
 import { isBanishment } from './banishment'
 import { isAcidSplash } from './acidSplash'
 import { isArmorOfAgathys } from './armorOfAgathys'
+import { isFireBolt, fireBoltObject } from './fireBolt'
 import { requiresSpellConsent } from './spellConsent'
 
 const SLOT_LABELS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
@@ -895,7 +896,8 @@ export function buildSpellCastPlan({
     }
   } else {
     const targetId = nonAoeTargetId(spell, selectedTarget, playerId)
-    const targetLabel = targetId ? (isArmorOfAgathys(spell) ? `自身（${entityName(combat, targetId)}）` : entityName(combat, targetId))
+    const object = isFireBolt(spell) ? fireBoltObject(combat, targetId) : null
+    const targetLabel = targetId ? (object ? `${object.name || '物体'}（物体）` : isArmorOfAgathys(spell) ? `自身（${entityName(combat, targetId)}）` : entityName(combat, targetId))
       : `需要选择${targetKindLabel(spell)}`
     targetImpactChips = buildTargetImpactChips(combat, targetId)
     rulePreflight = spellRulePreflight({ spell, combat, playerId, targetId })

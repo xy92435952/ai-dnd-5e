@@ -901,6 +901,7 @@ export function useCombatPageActions({
     handleReadyAttack: options => handleCheckAction({ kind: 'ready_attack', targetId: selectedTarget, ...options }),
     handleReadySpell: (spell, level, targetId, placement = {}) => handleCheckAction({ kind: 'ready_spell', targetId,
       spellName: spell.name, spellLevel: spell.level === 0 ? 0 : level,
+      ...(placement.spell_target_id ? { spellTargetId: placement.spell_target_id } : {}),
       ...(placement.ray_targeting ? { rayTargeting: placement.ray_targeting } : {}),
       ...(placement.spell_damage_type ? { spellDamageType: placement.spell_damage_type } : {}) }),
     cuttingWordsConfirm,

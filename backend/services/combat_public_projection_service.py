@@ -1,0 +1,16 @@
+"""Pure recursive removal of private combat frames from public payloads."""
+
+def public_combat_payload(prompt):
+    # The server keeps the original save/Ready/movement context. The client
+    # submits only its decision and trigger id, never this continuation. Clean
+    # nested receipts as well, including the single-player HTTP/WS fast paths.
+    if isinstance(prompt, list):
+        return [public_combat_payload(value) for value in prompt]
+    if not isinstance(prompt, dict):
+        return prompt
+    if prompt.get('trigger') == 'return_checkpoint':
+        return None  # Internal route suspension, never a player decision.
+    continuation = prompt.get('continuation')
+    private = isinstance(continuation, dict) and continuation.get('kind') == 'spell_save'
+    return {key: public_combat_payload(value) for key, value in prompt.items()
+            if not (private and key == 'continuation') and key not in {'_concentration_instance', '_concentration_instance_id', 'condition_sources', '_condition_time_bookmarks', 'condition_clock', '_condition_save_source', '_sustained_damage_context', 'pending_temporary_hp_resolution', 'temporary_hp_resolution', 'temporary_hp_decision', 'ai_weapon_origin', 'ai_return_key', '_ai_incoming_return', '_movement_return_after', 'magic_missile_plan', 'magic_missile_policy', 'missile_sequence', 'missile_damage', 'missile_cast_state', 'chromatic_orb_plan', 'single_spell_policy', 'single_attack', 'single_damage', 'single_cast_state', 'single_cast_snapshot', 'fire_bolt_damage_snapshot', 'fire_bolt_object_plan', 'fire_bolt_object_damage', '_object_bindings'}}

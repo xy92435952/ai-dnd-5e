@@ -5,9 +5,10 @@ import { spellRayCount } from '../../utils/spellRays'
 import { spellMaterialReason } from '../../utils/spellMaterials'
 import { spellConsentReason } from '../../utils/spellConsent'
 import { chromaticOrbChoiceError } from '../../utils/chromaticOrb'
+import { isFireBolt, fireBoltObject, fireBoltObjectError } from '../../utils/fireBolt'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
-  metamagic, disabled, onReady, rayTargeting, spellDamageType }) {
+  metamagic, disabled, onReady, rayTargeting, spellDamageType, spellTargetId }) {
   if (!spell || !onReady) return null
   if (spell.support?.combat_mode === 'long_casting') return <div className="spell-modal-actions">
     <button type="button" className="btn-fantasy" disabled>准备【{spell.name}】</button>
@@ -17,6 +18,8 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const turn = combat?.turn_states?.[playerId] || {}
   const target = combat?.entities?.[targetId]
   const rays = spellRayCount(spell, level)
+  const objectId = isFireBolt(spell) ? spellTargetId : null
+  const object = fireBoltObject(combat, objectId)
   const slot = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][level - 1]
   const reason = disabled ? '请先完成当前操作'
     : isBanished(actor) || isBanished(target) ? '离场生物不能准备或成为触发目标'
@@ -30,15 +33,18 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : actor?.conditions?.includes('silenced') ? '沉默中无法准备需要言语成分的法术'
     : actor?.class_resources?.wild_shape_active && (actor.level || 1) < 18 ? '野性变身中不能准备法术'
     : spell.level > 0 && !(slots?.[slot] > 0) ? '没有所选环级的法术位'
-    : chromaticOrbChoiceError(spell, spellDamageType) || spellMaterialReason(spell, actor) || spellConsentReason(spell, combat, playerId, targetId)
+    : (objectId ? fireBoltObjectError({ combat, id: objectId, playerId, checkRange: false }) : '')
+      || chromaticOrbChoiceError(spell, spellDamageType) || spellMaterialReason(spell, actor) || spellConsentReason(spell, combat, playerId, targetId)
   return <div className="spell-modal-actions" aria-label="准备所选法术">
     <button type="button" className="btn-fantasy" disabled={Boolean(reason)} title={reason || '消耗动作准备，目标移动时再选择是否释放'}
-      onClick={() => spellDamageType ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { spell_damage_type: spellDamageType })
+      onClick={() => objectId ? onReady(spell, 0, targetId, { spell_target_id: objectId })
+        : spellDamageType ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { spell_damage_type: spellDamageType })
         : rays && rayTargeting ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { ray_targeting: rayTargeting }) : onReady(spell, spell.level === 0 ? 0 : level, targetId)}>准备【{spell.name}】</button>
     <div className="spell-modal-action-status">
       {reason || `等待${target.name || '目标'}移动时选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
       {isArmorOfAgathys(spell) && ' 释放时只为你自己提供临时生命，移动生物只是触发目标。'}
       {isAcidSplash(spell) && ' 释放时保留移动触发目标，可再选一个与其相距不超过 5 尺的可见生物。'}
+      {objectId && ` 释放时攻击物体【${object?.name || '原物体'}】；${target?.name || '当前生物'}仅作为移动触发者。`}
       {' '}现在消耗动作{spell.level > 0 ? '和一个所选环级法术位' : ''}，并开始专注；触发时消耗反应。
       射程在释放时检查；未释放或失去专注不会退还法术位。
       准备时可能被反制；后续释放不会再次触发施法反制。

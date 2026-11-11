@@ -12,9 +12,9 @@
     "4": 7
   },
   "support_counts": {
-    "complete": 9,
+    "complete": 10,
     "narrative": 5,
-    "simplified": 24,
+    "simplified": 23,
     "unsupported": 10
   },
   "missing_source_metadata_count": 45,
@@ -707,40 +707,55 @@
         "can_use_restricted_slot": false
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "用一个动作向120尺内一名生物或一个物体作远程法术攻击。命中造成1d10火焰伤害，角色总等级5／11／17级增至2／3／4d10；暴击加倍伤害骰。未穿戴或携带的可燃物体被命中时点燃。",
         "combat_mode": "action",
         "limitations": [
-          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
-          "物质材料和仪式施法流程尚未完整实现。"
+          "需要言语和姿势，不消耗法术位；生物攻击处理双方视线、掩护及已知位置，物体只使用当前场景公开且已有明确耐久与位置的目标。",
+          "物体伤害按场景明确的火焰抗性、免疫、易伤和伤害门槛处理；穿戴或携带物仍可被攻击，但不自动点燃，也不使持有者受到伤害或触发其受伤反应。",
+          "项目裁定：保存点燃状态，后续燃烧按明确场景规则或主持裁定处理；未配置时不自动逐轮扣血或蔓延，驱散魔法不熄灭实际火焰。",
+          "支持普通及AI生物施法、玩家准备法术的释放和恢复；玩家可分别选择移动触发者与受术物体。敌方既存准备法术仅支持生物目标，不新增自主物体准备策略。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-firebolt-145.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_spell_application_service.py",
         "backend/services/combat_spell_effect_service.py",
-        "backend/services/combat_spell_prepare_service.py"
+        "backend/services/combat_spell_prepare_service.py",
+        "backend/services/combat_object_service.py",
+        "backend/services/combat_fire_bolt_object_spell_service.py",
+        "backend/services/combat_single_spell_service.py",
+        "backend/services/combat_ai_single_spell_service.py",
+        "backend/services/combat_ready_action_service.py"
       ],
       "evidence": [
         "backend/tests/integration/test_authoritative_combat_spells.py",
-        "backend/tests/unit/test_combat_spell_application_service.py"
+        "backend/tests/unit/test_combat_spell_application_service.py",
+        "backend/tests/unit/test_firebolt_object.py",
+        "backend/tests/integration/test_firebolt_object.py",
+        "backend/tests/unit/test_fire_bolt_145.py",
+        "backend/tests/integration/test_fire_bolt_145.py",
+        "backend/tests/integration/test_fire_bolt_objects_145.py",
+        "backend/tests/integration/test_fire_bolt_counter_145.py",
+        "backend/tests/integration/test_fire_bolt_enemy_ready_145.py",
+        "frontend/src/components/combat/__tests__/FireBolt.transport.test.jsx",
+        "docs/eldritch-e01-firebolt-145.md"
       ],
       "behavior_review": {
-        "target_cost": "已接动作/附赠动作、法术位、攻击或豁免、伤害类型；普通非范围伤害只准一个目标。没有逐法术成分或物体目标验证。",
-        "duration_end": "瞬时伤害写HP；伤害后附带状态、持续攻击等不能从描述自动实现，逐项差异见gaps。",
-        "persistence_replay": "普通两步施法有pending_spell和命令回执；并不能证明未实现的附效会恢复。需按各法术补刷新/中断验收。",
-        "multiplayer": "共用角色归属与法术豁免选择；AI/准备/普通入口存在不同续行分支，逐法术组合待验。",
-        "ui": "SpellModal/SpellCastPlan显示通用掷骰和目标；缺少本行特殊效果的独立操作/反馈。"
+        "target_cost": "已核官方2014 Legacy正文与SRD5.1。120尺生物或物体，远程法术攻击；V/S/动作，无位，角色总等级1/5/11/17为1/2/3/4d10火伤及暴击。物体需可信作者AC/HP/可燃性与场景位置绑定，不从叙事或名称推断；公开已知几何、掩护与生物双向视线均验。",
+        "duration_end": "瞬时火伤，独立世界物体HP与命中点燃保存；穿戴/携带只排除点燃，不排除攻击。实际零伤命中仍点燃合格可燃物；不调用持有者受伤/专注。第十项用户裁定：后续燃烧由明确场景规则或主持处理，无配置不自动扣血/蔓延；实际火焰不是可驱散持续法术。",
+        "persistence_replay": "新普通/AI/Ready保存原成长、攻击属性及单次伤害；新标记缺原快照409，旧无标记不补造。Shield/Absorb、初始Counter及counter-counter沿原命令恢复；物体幂等伤害/点燃与外层回滚、离场重入的几何版本不重置已存HP。",
+        "multiplayer": "当前操作者和原回执沿既有权限；公开投影隐藏物体机械档案、私有几何绑定和施法快照。玩家Ready分开保存移动触发者与受术物体；敌既存生物Ready保留，显式敌物体Ready帧拒绝且不误打触发者，不宣称敌自主物体准备。",
+        "ui": "145真实普通与Ready物体选择、代价/确认、命中与点燃结果、保存刷新见验收文档；桌面/390及实际请求传输由当批证据绑定。目标卡、射程含明确高度、物体结果和移动触发者分离均有针对检查。"
       },
-      "gaps": [
-        "生物伤害/成长可用；物体目标及未穿戴可燃物点燃没有权威场景效果。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.25,
         0.5
@@ -17639,14 +17654,14 @@
   "metadata_mismatch_count": 1,
   "review_counts": {
     "bounded_acceptance": 2,
-    "code_review_requires_work": 38,
-    "complete_acceptance": 9,
+    "code_review_requires_work": 37,
+    "complete_acceptance": 10,
     "not_implemented": 143
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "34f8e49ab7ac119773ba19c1650e09cf7e276d7c5e4189cf317b2135502649dd",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "efba978498f8b1376d4c1dc6cffdd30ebb39a36af40b012051b89dbc0198901b",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "6a1556c95e51231291d94cf5097ea1dedecfae8d4fc09f9048c92fd875452d4f",
     "backend/scripts/eldritch_spell_audit_plan.py": "922f4d841d0cadc2ef3ecacc1ed5fcf89b0a3d3121b9efeed1d263795a22f8a9",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

@@ -267,6 +267,7 @@ class CombatStateResponse(BaseModel):
     entity_positions: dict[str, Any] = {}
     grid_data: dict[str, Any] = {}
     entities: dict[str, EntitySnapshot] = {}
+    objects: list[dict[str, Any]] = []
     ground_items: list[dict[str, Any]] = []
     spell_consents: list[SpellConsentView] = []
     turn_states: dict[str, Any] = {}

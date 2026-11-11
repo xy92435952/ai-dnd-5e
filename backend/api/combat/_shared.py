@@ -5,6 +5,8 @@ api.combat._shared — 战斗模块的共享常量 / 单例 / 辅助函数。
 """
 import asyncio
 
+from services.combat_public_projection_service import public_combat_payload as _public_spell_save_prompt
+
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -228,6 +230,7 @@ async def _build_combat_snapshot(
     from services.encounter_objectives import objective_progress
     from services.spell_consent_service import public_consents
     from services.combat_banishment_hooks import public_banishments
+    from services.combat_object_service import public_combat_objects
     for entity_id, status in public_banishments(combat).items():
         if entity_id in entities:
             entities[entity_id]["banishment"] = status
@@ -242,6 +245,7 @@ async def _build_combat_snapshot(
         ],
         "combat_revision": int(session.combat_revision or 0),
         "entities": entities,
+        "objects": public_combat_objects(session, combat, viewer_character_id=viewer_character_id),
         "ground_items": list(ground.values()),
         "spell_consents": await public_consents(db, session, combat, await roster.party(), viewer_ids),
         "turn_states": _project_turn_states_for_viewer(
@@ -500,20 +504,6 @@ def _inject_current_entity_id(payload: dict, combat: CombatState | None) -> dict
     return payload
 
 
-def _public_spell_save_prompt(prompt):
-    # The server keeps the original save/Ready/movement context. The client
-    # submits only its decision and trigger id, never this continuation. Clean
-    # nested receipts as well, including the single-player HTTP/WS fast paths.
-    if isinstance(prompt, list):
-        return [_public_spell_save_prompt(value) for value in prompt]
-    if not isinstance(prompt, dict):
-        return prompt
-    if prompt.get('trigger') == 'return_checkpoint':
-        return None  # Internal route suspension, never a player decision.
-    continuation = prompt.get('continuation')
-    private = isinstance(continuation, dict) and continuation.get('kind') == 'spell_save'
-    return {key: _public_spell_save_prompt(value) for key, value in prompt.items()
-            if not (private and key == 'continuation') and key not in {'_concentration_instance', '_concentration_instance_id', 'condition_sources', '_condition_time_bookmarks', 'condition_clock', '_condition_save_source', '_sustained_damage_context', 'pending_temporary_hp_resolution', 'temporary_hp_resolution', 'temporary_hp_decision', 'ai_weapon_origin', 'ai_return_key', '_ai_incoming_return', '_movement_return_after', 'magic_missile_plan', 'magic_missile_policy', 'missile_sequence', 'missile_damage', 'missile_cast_state', 'chromatic_orb_plan', 'single_spell_policy', 'single_attack', 'single_damage', 'single_cast_state', 'single_cast_snapshot'}}
 
 
 def _project_combat_event_for_viewer(
