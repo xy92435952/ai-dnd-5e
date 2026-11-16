@@ -161,6 +161,10 @@ export function buildSpellAoePreview(spell) {
     template,
     spellName: spell.name,
   }
+  if (spellNameMatches(spell, 'Shatter')) {
+    preview.radius = 2
+    preview.shatter = true
+  }
   if (spell.type) preview.spellType = String(spell.type).toLowerCase()
   if (template === 'cube') preview.size = Math.max(1, radius)
   return preview
@@ -320,6 +324,11 @@ export function getSpellCastDisabledReason({
   }
 
   if (isAoe && combat) {
+    // Public creatures are only a preview: scene objects and their eligibility
+    // are authoritative on the server, including objects not visible here.
+    if (spellNameMatches(spell, 'Shatter')) {
+      return shatterCenterIssue(combat, playerId, aoeHover)
+    }
     const targetIds = collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover, level })
     if (!targetIds.length) return '法术范围内没有可结算目标'
   }
@@ -355,6 +364,7 @@ export function collectSpellCastTargetIds({
     aoePreview: buildSpellAoePreview(spell),
     aoeHover: centerKey,
     origin: playerPos,
+    gridData: combat?.grid_data,
   })
   if (!cells.ring.size) return []
 
@@ -665,7 +675,7 @@ export function buildThreatCells({ showThreat, entityPositions = {}, entities = 
  * @param {{ aoePreview: { radius?: number, template?: string, size?: number } | null, aoeHover: string | null, origin?: {x:number,y:number} | null }} args
  * @returns {{ center:string|null, ring:Set<string>, template:string|null }}
  */
-export function buildAoeCells({ aoePreview, aoeHover, origin = null }) {
+export function buildAoeCells({ aoePreview, aoeHover, origin = null, gridData = {} }) {
   const out = { center: null, ring: new Set(), template: null }
   if (!aoePreview || !aoeHover) return out
 
@@ -681,6 +691,19 @@ export function buildAoeCells({ aoePreview, aoeHover, origin = null }) {
   const radius = aoePreview.radius || 1
 
   out.center = `${cx}_${cy}`
+  if (aoePreview.shatter) {
+    if (!Number.isInteger(cx) || !Number.isInteger(cy) || cx < 0 || cx >= 20 || cy < 0 || cy >= 12
+      || shatterBlockingTerrain(gridData?.[out.center])) return out
+    // Project ruling: 5-ft cell centers within 10 ft; no half-cell allowance.
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const x = cx + dx, y = cy + dy
+        if (dx * dx + dy * dy > 4 || x < 0 || x >= 20 || y < 0 || y >= 12) continue
+        if (!shatterPathBlocked(gridData, center, { x, y })) out.ring.add(`${x}_${y}`)
+      }
+    }
+    return out
+  }
   if (template === 'cube') {
     const half = Math.max(0, Math.floor(((aoePreview.size || radius || 1) - 1) / 2))
     for (let dy = -half; dy <= half; dy++) {
@@ -713,6 +736,36 @@ export function buildAoeCells({ aoePreview, aoeHover, origin = null }) {
     }
   }
   return out
+}
+
+function shatterBlockingTerrain(value) {
+  return ['wall', 'blocking', 'blocker', 'opaque', 'total_cover'].includes(getGridTerrainKind(value))
+}
+
+function shatterCenterIssue(combat, playerId, centerKey) {
+  const parts = typeof centerKey === 'string' && /^\d+_\d+$/.test(centerKey) ? centerKey.split('_').map(Number) : []
+  const [x, y] = parts
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= 20 || y < 0 || y >= 12) return '请选择战场内有效的碎裂术中心'
+  const origin = combat.entity_positions?.[playerId]
+  if (!Number.isInteger(origin?.x) || !Number.isInteger(origin?.y) || (origin.z !== undefined && origin.z !== 0)) {
+    return '缺少可用的二维战场位置，请刷新战场'
+  }
+  if (Math.max(Math.abs(x - origin.x), Math.abs(y - origin.y)) > 12) return '碎裂术中心必须位于 60 尺内'
+  if (shatterBlockingTerrain(combat.grid_data?.[centerKey]) || shatterPathBlocked(combat.grid_data, origin, { x, y })) {
+    return '碎裂术中心被墙体阻断，请重新选择'
+  }
+  return ''
+}
+
+function shatterPathBlocked(gridData, origin, point) {
+  const dx = point.x - origin.x, dy = point.y - origin.y
+  const steps = Math.max(Math.abs(dx), Math.abs(dy))
+  // Match the server path: exclude origin, include endpoint, JS rounding.
+  for (let index = 1; index <= steps; index++) {
+    const key = `${origin.x + Math.round(dx * index / steps)}_${origin.y + Math.round(dy * index / steps)}`
+    if (shatterBlockingTerrain(gridData?.[key])) return true
+  }
+  return false
 }
 
 function normalizeTemplateDirection({ from, to }) {

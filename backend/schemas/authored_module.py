@@ -77,6 +77,8 @@ class AuthoredContent(DomainModel):
     @model_validator(mode="after")
     def validate_authoring(self):
         for monster in self.monsters:
+            if monster.get('inorganic_body') is not None and type(monster['inorganic_body']) is not bool:
+                raise ValueError('An inorganic body requires an explicit boolean author fact')
             if 'ai_behavior' in monster:
                 EnemyBehavior.model_validate(monster['ai_behavior'])
             if monster.get('physical_damage') is not None:

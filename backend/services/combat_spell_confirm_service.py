@@ -113,6 +113,14 @@ async def confirm_pending_spell(
             complete_pending_spell_func=complete_pending_spell_func, save_origin=save_origin,
             resume_counterspell=resume_counterspell)
     from copy import deepcopy
+    from services.combat_area_cast_service import require_area_cast, resolve_area_damage
+    from services.combat_area_spell_service import require_area_plan
+    area_plan = require_area_plan(pending) if any(key in pending for key in ('area_spell_policy', 'area_plan', 'area_cast_snapshot')) else None
+    area_snapshot = require_area_cast(pending.get('area_cast_snapshot')) if area_plan else None
+    if area_snapshot:
+        if pending.get('spell_level') != area_snapshot['spell_level']:
+            raise HTTPException(409, '原碎裂术环位已改变。')
+        spell = deepcopy(area_snapshot['spell'])
     if spell.get('name_en') == 'Fire Bolt' and (pending.get('single_attack') or pending.get('fire_bolt_object_plan')):
         from services.combat_spell_prepare_service import require_single_cast_snapshot
         require_single_cast_snapshot(pending.get('single_cast_snapshot'))
@@ -179,6 +187,12 @@ async def confirm_pending_spell(
                     from services.combat_object_service import prepare_fire_bolt_object
                     object_plan = prepare_fire_bolt_object(session, combat_obj, caster, resolved_core_targets[0])
                     pending['fire_bolt_object_plan'] = object_plan
+                if area_plan:
+                    from services.combat_area_target_service import prepare_shatter_area
+                    area_plan = await prepare_shatter_area(db, session=session, combat=combat_obj,
+                        caster=caster, caster_id=caster_entity_id, center=pending.get('aoe_center'), enemies=enemies)
+                    pending['area_plan'] = area_plan
+                    resolved_core_targets = list(area_plan['creature_ids'])
             from services.cantrip_source_service import bind_spell, CAST_KEY
             spell = bind_spell(caster, spell, spell_name=runtime_spell_name, saved=pending.get(CAST_KEY),
                 paid=bool(resolution or pending.get('cast_costs_paid') or pending.get('slot_already_consumed')))
@@ -187,7 +201,7 @@ async def confirm_pending_spell(
             from services.combat_presence_service import require_present, require_entity_ids_present
             # Initial Counterspell has paid costs and a cast frame, but no
             # formed effect. Only saved saves/injuries bypass live presence.
-            saved_acid = bool(is_acid_splash(spell) and (pending.get('acid_sequence')
+            saved_acid = bool((is_acid_splash(spell) or area_plan) and (pending.get('acid_sequence') or pending.get('area_sequence')
                 or resolution and resolution.get('phase')))
             saved_missile = bool((pending.get('missile_sequence') or {}).get('shared_damage'))
             saved_single = bool((pending.get('single_damage') or {}).get('application'))
@@ -310,6 +324,8 @@ async def confirm_pending_spell(
     from services.dnd_rules import get_effective_derived
     from services.cantrip_source_service import spell_derived
     spell_context = build_spell_resolution_context(spell_derived(caster, spell))
+    if area_snapshot:
+        spell_context = deepcopy(area_snapshot['spell_context'])
     if pending.get('single_cast_snapshot'):
         spell_context = deepcopy(pending['single_cast_snapshot']['spell_context'])
     if resolution and resolution.get('spell_context'):
@@ -347,7 +363,7 @@ async def confirm_pending_spell(
     attack_roll = pending.get('attack_roll')
     attack_hit = attack_roll.get('hit') if isinstance(attack_roll, dict) else None
     is_crit = bool(attack_roll.get('is_crit')) if isinstance(attack_roll, dict) else False
-    if (not object_plan and not pending.get('magic_missile_plan') and (not resolution or resume_counterspell)
+    if (not area_plan and not object_plan and not pending.get('magic_missile_plan') and (not resolution or resume_counterspell)
             and save_origin and combat_obj is not None and session is not None):
         from services.combat_spell_hit_reaction_service import stage_spell_hit
         await stage_spell_hit(db, session=session, combat=combat_obj, caster=caster,
@@ -361,7 +377,7 @@ async def confirm_pending_spell(
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
-        if is_acid_splash(spell) or resolution or await needs_human_spell_save_phase(db, session, target_ids,
+        if area_plan or is_acid_splash(spell) or resolution or await needs_human_spell_save_phase(db, session, target_ids,
                 include_bardic=save_origin.get('source') == 'ready_spell'):
             if not resolution:
                 resolution = {'origin': deepcopy(save_origin), 'phase': None, 'spell_resource': spell_resource,
@@ -374,7 +390,8 @@ async def confirm_pending_spell(
                 caster_id=caster_entity_id, spell_name=spell_name, spell=spell, target_ids=target_ids,
                 spell_save_dc=spell_context['spell_save_dc'], origin=save_origin, phase=resolution['phase'],
                 use_bardic_inspiration=use_bardic_inspiration, bardic_inspiration_roll=bardic_inspiration_roll,
-                bardic_target_id=resolved_bardic_target_id, enemies=enemies)
+                bardic_target_id=resolved_bardic_target_id, enemies=enemies,
+                shatter_inorganic_ids=area_plan['inorganic_ids'] if area_plan else None)
             resolution['phase'] = phase
             pending['save_resolution'] = resolution
             pending['slot_already_consumed'] = True
@@ -399,7 +416,7 @@ async def confirm_pending_spell(
                     'target': resolved_bardic_target_id}})
     damage_checkpoint, before_damage, after_damage = None, None, None
     from services.combat_ready_spell_damage_service import supports_ready_damage
-    ready_damage = bool(not object_plan and not pending.get('single_attack') and save_origin and save_origin.get('source') == 'ready_spell'
+    ready_damage = bool(not area_plan and not object_plan and not pending.get('single_attack') and save_origin and save_origin.get('source') == 'ready_spell'
         and supports_ready_damage(combat_obj, save_origin.get('ready_action'), spell))
     if ready_damage and 'ready_contact' not in pending:
         from services.combat_ready_contact_service import capture_ready_contact
@@ -426,7 +443,11 @@ async def confirm_pending_spell(
                     pending=pending, spell=spell, cast_state=checkpoint_cast_state,
                     checkpoint=checkpoint, application=application)
     apply_effects = apply_confirmed_spell_effects
-    if object_plan:
+    if area_plan:
+        from services.combat_area_spell_service import apply_area_targets
+        async def apply_effects(db, **arguments):
+            return await apply_area_targets(db, pending=pending, cast_state=resolution, caster=caster, **arguments)
+    elif object_plan:
         from services.combat_fire_bolt_object_spell_service import apply_object_spell
         async def apply_effects(db, **arguments):
             return await apply_object_spell(db, pending=pending, **arguments)
@@ -478,7 +499,7 @@ async def confirm_pending_spell(
         use_bardic_inspiration=use_bardic_inspiration,
         bardic_inspiration_roll=bardic_inspiration_roll,
         bardic_target_id=resolved_bardic_target_id,
-        resolve_damage=lambda _name, *args: spell_service_obj.resolve_damage(runtime_spell_name, *args, character_level=character_level),
+        resolve_damage=lambda _name, *args: resolve_area_damage(area_snapshot) if area_plan else spell_service_obj.resolve_damage(runtime_spell_name, *args, character_level=character_level),
         resolve_heal=lambda _name, *args: spell_service_obj.resolve_heal(runtime_spell_name, *args),
         resolved_saves=resolved_saves,
         damage_checkpoint=damage_checkpoint,
@@ -492,7 +513,7 @@ async def confirm_pending_spell(
         from services.combat_temporary_hp_choice_service import complete_temporary_hp_choice
         decision = pending['temporary_hp_decision']
         complete_temporary_hp_choice(combat_obj, decision['recipient_id'], decision['pending_reaction_id'])
-    if (not (pending.get('ray_sequence') or pending.get('acid_sequence') or pending.get('missile_sequence')) and spell_application.target_state
+    if (not (pending.get('area_sequence') or pending.get('ray_sequence') or pending.get('acid_sequence') or pending.get('missile_sequence')) and spell_application.target_state
             and 'damage' in spell_application.target_state):
         spell_application.result_damage = spell_application.target_state['damage']
     if spell_application.enemies_changed:
@@ -618,7 +639,7 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
         target_id=target_ids[0] if target_ids else None,
         target_new_hp=spell_application.target_new_hp,
         target_state=spell_application.target_state,
-        target_results=deepcopy(spell_application.aoe_results) if pending.get('acid_sequence') or pending.get('missile_sequence') else [],
+        target_results=deepcopy(spell_application.aoe_results) if pending.get('area_sequence') or pending.get('acid_sequence') or pending.get('missile_sequence') else [],
         aoe_results=spell_application.aoe_results,
         resurrection_results=spell_application.resurrection_results,
         remaining_slots=new_slots,
@@ -635,7 +656,7 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
             "damage": spell_application.result_damage,
             "heal": spell_application.result_heal,
             "aoe": spell_application.aoe_results,
-            **({'target_results': deepcopy(spell_application.aoe_results)} if pending.get('acid_sequence') or pending.get('missile_sequence') else {}),
+            **({'target_results': deepcopy(spell_application.aoe_results)} if pending.get('area_sequence') or pending.get('acid_sequence') or pending.get('missile_sequence') else {}),
             "target_state": spell_application.target_state,
             "save_result": (
                 (spell_application.target_state or {}).get("save")

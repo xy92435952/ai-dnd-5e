@@ -107,6 +107,7 @@ export default function SpellModal({
   const needsPoint = teleport || Boolean(selectedSpell?.aoe || selectedSpell?.hp_pool_dice)
   const selectedPoint = pointChoice && pointChoice.spell === selectedSpell?.name ? pointChoice.key : null
   const effectiveAoe = needsPoint ? (selectedPoint || aoeHover) : aoeHover
+  const shatter = spellNameMatches(selectedSpell, 'Shatter')
 
   const slotLabel = (lvl) => ['1st','2nd','3rd','4th','5th','6th','7th','8th','9th'][lvl-1] || `${lvl}th`
   const caster = (playerId ? combat?.entities?.[playerId] : combat?.player) || null
@@ -255,6 +256,7 @@ export default function SpellModal({
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
           teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : effectiveAoe}
           onChange={key => setPointChoice({ spell: selectedSpell.name, key })} />}
+        {shatter && <p role="status">碎裂术按格子中心计算 10 尺圆形范围，墙体阻断；也可能影响友军和自己。范围内的全体生物及非魔法、未穿戴携带的合格物体均会结算。</p>}
         {missileCount ? <SpellMissilePicker id={castPlanId} targets={missileTargets} combat={combat}
           bonus={metamagic === 'quickened'} onChange={(index, value) => setMissileChoice({ key: missileKey,
             targets: missileTargets.map((target, i) => i === index ? value : target) })} />
@@ -309,6 +311,7 @@ export default function SpellModal({
         />}
         <ReadySpellControl spell={selectedSpell} level={level} targetId={fireBolt ? selectedTarget : primaryTarget} playerId={playerId}
           spellTargetId={fireBoltObjectId || undefined}
+          aoeCenter={effectiveAoe}
           rayTargeting={rayMode}
           spellDamageType={orb ? orbDamageType : undefined}
           combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled || selectionUnavailable} onReady={onReady} />

@@ -237,7 +237,7 @@ export function getPendingReactionPrompt(turnState, playerId) {
     && attackReaction.can_react === true
   if (turnState.reaction_used && !closingAbsentAttack) return null
 
-  if (['incoming_attack', 'magic_missile'].includes(attackReaction?.trigger) && attackReaction.can_react !== false) {
+  if (['incoming_attack', 'magic_missile', 'area_shared_damage'].includes(attackReaction?.trigger) && attackReaction.can_react !== false) {
     const targetId = attackReaction.attacker_id || attackReaction.target_id || null
     return normalizePendingReactionPrompt({
       ...attackReaction,

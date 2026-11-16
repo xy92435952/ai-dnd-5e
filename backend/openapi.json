@@ -8208,6 +8208,19 @@
             "title": "Action Type",
             "type": "string"
           },
+          "aoe_center": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aoe Center"
+          },
           "attack_maneuver": {
             "anyOf": [
               {

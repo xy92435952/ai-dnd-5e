@@ -430,10 +430,38 @@ function formatTargetSaveResults(dice = {}) {
   })
 }
 
+function formatSavedCuttingWords(dice = {}) {
+  const source = [dice, dice.dice, dice.dice_detail].find(value => Array.isArray(value?.cutting_words_choices))
+  if (!source) return []
+  const entries = []
+  for (const choice of source.cutting_words_choices) {
+    if (!choice || typeof choice !== 'object') continue
+    const name = choice.reactor_name || '诗人'
+    if (choice.reaction_type === 'decline') {
+      entries.push(`${name}：放弃切割之语${choice.spent === false && choice.reaction_spent === false ? '；未消耗反应或吟游激励' : ''}`)
+      continue
+    }
+    if (choice.reaction_type !== 'cutting_words_damage' || !Number.isFinite(choice.roll)) continue
+    const facts = [`切割之语 · ${name}：${choice.die ? `${choice.die} = ` : '原骰 '}${choice.roll}`]
+    if (choice.reaction_spent === true) facts.push('消耗反应')
+    if (choice.spent === true) facts.push('消耗 1 次吟游激励')
+    if (Number.isFinite(choice.uses_remaining)) facts.push(`当时剩余 ${choice.uses_remaining} 次`)
+    entries.push(facts.join('；'))
+  }
+  if (source.cutting_words_aggregation === 'max' && Number.isFinite(source.shared_damage_reduction)) {
+    entries.push(`共享伤害：各诗人原骰取最大值，不累加；实际减值 ${source.shared_damage_reduction}`)
+  }
+  return entries
+}
+
 function buildDiceSections(dice = null) {
   if (!dice || typeof dice !== 'object') return []
   const displayDice = normalizeHazardDice(dice) || dice
-  const entries = formatTargetSaveResults(displayDice)
+  const entries = [...formatTargetSaveResults(displayDice), ...formatSavedCuttingWords(displayDice)]
+  const objects = displayDice.object_results || displayDice.dice?.object_results || displayDice.dice_detail?.object_results
+  for (const object of Array.isArray(objects) ? objects : []) {
+    entries.push(`物体 ${object.name || '未命名物体'}：${localizedDamageType(object.damage_type) || ''}伤害 ${object.damage ?? '?'}；剩余 HP ${object.hp_current ?? '?'}/${object.hp_max ?? '?'}`)
+  }
   const banished = displayDice.banishment_results || displayDice.dice?.banishment_results || displayDice.dice_detail?.banishment_results
   const banishmentLabels = { active: '暂时离场', returned: '已返场', return_pending: '等待返场空格', departed: '已完整放逐离场', saved: '未被放逐' }
   for (const target of banished || []) {

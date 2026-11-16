@@ -49,6 +49,7 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
     seq = ((saved.get('hit_resolution') or {}).get('single_attack')
         or (saved.get('hit_resolution') or {}).get('missile_sequence')
         or (saved.get('hit_resolution') or {}).get('acid_sequence')
+        or (saved.get('hit_resolution') or {}).get('area_sequence')
         or (saved.get('hit_resolution') or {}).get('ray_sequence'))
     if seq is not None:
         from services.combat_ray_spell_service import remember_ray_choice
@@ -76,6 +77,7 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
             # the original AI receipt. Retain it once a real defense was chosen.
             # Pure save/concentration continuations keep their existing boundary.
             acid_defense = bool(((saved.get('hit_resolution') or {}).get('acid_sequence')
+                or (saved.get('hit_resolution') or {}).get('area_sequence')
                 or (saved.get('hit_resolution') or {}).get('single_attack')
                 or (saved.get('hit_resolution') or {}).get('missile_sequence'))
                 and saved.get('hit_reaction'))
@@ -124,7 +126,7 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
                 await refresh_ray_aftermath_receipts(db, session, combat, seq, response)
             from services.combat_acid_splash_service import is_acid_splash
             acid = is_acid_splash(((saved.get('hit_resolution') or saved.get('save_resolution') or {}).get('spell_data') or {}))
-            if result.get('return_spell') or saved.get('damage_concentration') or acid or (saved.get('hit_resolution') or {}).get('missile_sequence') or (saved.get('hit_resolution') or {}).get('single_attack'):
+            if result.get('return_spell') or saved.get('damage_concentration') or acid or (saved.get('hit_resolution') or {}).get('area_sequence') or (saved.get('hit_resolution') or {}).get('missile_sequence') or (saved.get('hit_resolution') or {}).get('single_attack'):
                 await sync_ai_spell_choices(db, session=session, combat=combat, saved=saved, result=result)
                 from services.combat_command_service import combat_receipt
                 response = combat_receipt(session, f'reaction:{req.pending_reaction_id}').response
@@ -143,6 +145,7 @@ async def sync_ai_spell_choices(db, *, session, combat, saved, result):
     sequence = ((saved.get('hit_resolution') or {}).get('single_attack')
         or (saved.get('hit_resolution') or {}).get('missile_sequence')
         or (saved.get('hit_resolution') or {}).get('acid_sequence')
+        or (saved.get('hit_resolution') or {}).get('area_sequence')
         or (saved.get('hit_resolution') or {}).get('ray_sequence') or {})
     choices = {row['pending_reaction_id']: row for row in sequence.get('reactions', [])}
     choices.update({row['pending_reaction_id']: row for row in saved.get('return_receipts', [])})

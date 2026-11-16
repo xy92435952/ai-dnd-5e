@@ -354,6 +354,7 @@ export const gameApi = {
       ...(options.moveToX != null ? { move_to_x: options.moveToX, move_to_y: options.moveToY } : {}),
       ...(options.spellName ? { spell_name: options.spellName, spell_level: options.spellLevel || 0 } : {}),
       ...(options.spellTargetId ? { spell_target_id: options.spellTargetId } : {}),
+      ...(options.aoeCenter ? { aoe_center: options.aoeCenter } : {}),
       ...(options.rayTargeting ? { ray_targeting: options.rayTargeting } : {}),
       ...(options.spellDamageType ? { spell_damage_type: options.spellDamageType } : {}),
       ...(options.isRanged != null ? { is_ranged: options.isRanged } : {}),

@@ -13,7 +13,7 @@ class ObjectDamageResult(BaseModel):
     hp_current: int = Field(ge=0)
     hp_max: int = Field(ge=1)
     damage: int = Field(ge=0)
-    damage_type: Literal['fire'] = 'fire'
+    damage_type: Literal['fire', 'thunder'] = 'fire'
     burning: bool
     ignited: bool
     destroyed: bool
@@ -23,7 +23,9 @@ class ObjectDamageApplication(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     combat_id: str
     requested_damage: int = Field(ge=0)
-    hit: bool
+    hit: bool | None = None
+    damage_type: Literal['fire', 'thunder'] = 'fire'
+    snapshot_fingerprint: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
     result: ObjectDamageResult
 
 
@@ -38,6 +40,9 @@ class ObjectCombatProfile(BaseModel):
     worn_or_carried: bool
     damage_threshold: int = Field(default=0, ge=0, le=1000000)
     fire_response: Literal['normal', 'resistant', 'immune', 'vulnerable'] = 'normal'
+    # Unknown in pre-Shatter saves; absence is never a nonmagical/normal fact.
+    magical: bool | None = None
+    thunder_response: Literal['normal', 'resistant', 'immune', 'vulnerable'] | None = None
     # Only a uniquely identified world NPC can supply a moving carrier position.
     carrier_entity_id: str | None = Field(default=None, min_length=1, max_length=100)
     # Runtime mechanics only. No unspecified recurring burn damage or spread.

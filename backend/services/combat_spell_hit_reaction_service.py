@@ -26,11 +26,21 @@ class SpellHitPending(Exception):
 
 
 async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_state, damage_checkpoint=None, after_prompt=None):
+    from services.combat_area_spell_service import area_target
     from services.combat_acid_splash_service import acid_target
     from services.combat_magic_missile_service import missile_target
     acid = bool(pending.get('acid_sequence'))
+    area = bool(pending.get('area_sequence'))
     darts = bool(pending.get('missile_sequence'))
-    current_target = missile_target(pending) if darts else acid_target(pending) if acid else pending['target_ids'][0]
+    if pending.get('area_plan') and not area and not after_prompt and damage_checkpoint is None:
+        return  # An area has no attack/Shield stage, including an object-only area.
+    shared_choice = (after_prompt or {}).get('trigger') == 'area_shared_damage'
+    ids = pending.get('target_ids') or []
+    current_target = ((after_prompt or {}).get('reactor_character_id') if shared_choice else
+        area_target(pending) if area else missile_target(pending) if darts else
+        acid_target(pending) if acid else ids[0] if ids else None)
+    if current_target is None:
+        return
     choosing_target = (after_prompt or {}).get('trigger') == 'ray_target_choice'
     if cast_state['origin'].get('source') == 'ready_spell':
         if not after_prompt and not cast_state['origin'].get('allow_hit_reactions', True):
@@ -46,11 +56,11 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
         is_magic_missile, magic_missile_trigger, shield_blocks_magic_missile,
     )
     missile = is_magic_missile(pending['spell_name'], spell)
-    if (cast_state['origin'].get('source') != 'spell_confirm' or pending.get('is_aoe')
-            or (not acid and not choosing_target and not missile and (not spell_requires_attack_roll(pending['spell_name'], spell)
+    if (cast_state['origin'].get('source') != 'spell_confirm' or pending.get('is_aoe') and not area
+            or (not area and not acid and not choosing_target and not missile and (not spell_requires_attack_roll(pending['spell_name'], spell)
                 or not (pending.get('attack_roll') or {}).get('hit')))
-            or (not acid and not darts and len(pending.get('target_ids') or []) != 1)
-            or (acid and damage_checkpoint is None and after_prompt is None)):
+            or (not area and not acid and not darts and len(pending.get('target_ids') or []) != 1)
+            or ((acid or area) and damage_checkpoint is None and after_prompt is None)):
         return
     target = caster if choosing_target else await db.get(Character, current_target)
     if (not target or str(target.session_id) != str(session.id)
@@ -63,7 +73,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
             spell_name=pending['spell_name'], sequence=pending.get('ray_sequence'))
     elif missile:
         incoming = magic_missile_trigger(caster, target, spell_name=pending['spell_name'])
-    elif not choosing_target and not acid:
+    elif not choosing_target and not acid and not area:
         incoming = capture_incoming_hit(target, attacker_id=caster.id, attacker_name=caster.name,
             attack_roll=pending['attack_roll'], damage=0, damage_type=None,
             is_ranged=spell_attack_is_ranged(spell))
@@ -79,7 +89,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
         return
     pending['slot_already_consumed'] = True
     pending['pending_defense'] = True
-    pending['pending_concentration'] = bool(after_prompt and after_prompt.get('ray_wait_kind') not in {'after_damage', 'target'}
+    pending['pending_concentration'] = bool(after_prompt and not shared_choice and after_prompt.get('ray_wait_kind') not in {'after_damage', 'target'}
         and ((after_prompt or {}).get('continuation') or {}).get('kind') != 'spell_save')
     pending['pending_after_damage'] = bool(after_prompt and after_prompt.get('ray_wait_kind') == 'after_damage')
     state = get_turn_state(combat, caster.id)  # Preserve the prompt when targeting oneself.
@@ -93,6 +103,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
 
 
 async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense=None):
+    from services.combat_area_spell_service import area_target
     from services.combat_acid_splash_service import acid_target
     from services.combat_magic_missile_service import missile_target
     target_state = get_turn_state(combat, character.id)
@@ -105,7 +116,7 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
             or frame.get('reactor_id') != str(character.id) or req.pending_spell_id
             or frame.get('pending_reaction_id') != req.pending_reaction_id
             or not pending or frame.get('pending_spell_id') != pending.get('pending_spell_id')
-            or (missile_target(pending) != str(character.id) if pending.get('missile_sequence') else acid_target(pending) != str(character.id) if pending.get('acid_sequence')
+            or (area_target(pending) != str(character.id) if pending.get('area_sequence') else missile_target(pending) != str(character.id) if pending.get('missile_sequence') else acid_target(pending) != str(character.id) if pending.get('acid_sequence')
                 else pending.get('target_ids') != [str(character.id)])):
         raise HTTPException(409, '原法术的命中确认已变化，请刷新。')
     damage_choice = incoming.get('resolution_stage') == 'before_damage'
@@ -139,7 +150,7 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
     elif damage_choice and not cancelled and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=target_state,
-            incoming=incoming, req=req, checkpoint=pending['single_damage' if pending.get('single_attack') else 'missile_damage' if pending.get('missile_sequence') else 'acid_damage' if pending.get('acid_sequence') else 'ray_damage'])
+            incoming=incoming, req=req, checkpoint=pending['area_damage' if pending.get('area_sequence') else 'single_damage' if pending.get('single_attack') else 'missile_damage' if pending.get('missile_sequence') else 'acid_damage' if pending.get('acid_sequence') else 'ray_damage'])
     target_state.pop('pending_attack_reaction', None)
     save_turn_state(combat, character.id, target_state)
     state = get_turn_state(combat, caster_id)
@@ -156,6 +167,11 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
     if pending.get('missile_sequence') and not cancelled and not absent:
         from services.combat_magic_missile_continuation_service import resume_missile_reaction
         return await resume_missile_reaction(db, session=session, combat=combat, caster=caster,
+            character=character, pending=pending, req=req, effect=effect, cast_state=frame['cast_state'])
+
+    if pending.get('area_sequence') and not cancelled:
+        from services.combat_area_spell_continuation_service import resume_area_reaction
+        return await resume_area_reaction(db, session=session, combat=combat, caster=caster,
             character=character, pending=pending, req=req, effect=effect, cast_state=frame['cast_state'])
 
     if pending.get('acid_sequence') and not cancelled:
@@ -248,7 +264,7 @@ def apply_paid_spell_defense(character, combat, hit, incoming, req, paid):
             effect.update(payment['absorption'], **apply_absorb_elements_state(character,
                 payment['absorption']['damage_type'], payment['slot_level'], combat=combat))
     if incoming.get('resolution_stage') == 'before_damage':
-        hit['single_damage' if 'single_attack' in hit else 'missile_damage' if 'missile_sequence' in hit else 'acid_damage' if 'acid_sequence' in hit else 'ready_damage' if 'ready_damage' in hit else 'ray_damage'].update(resolved=True, incoming=deepcopy(incoming),
+        hit['area_damage' if 'area_sequence' in hit else 'single_damage' if 'single_attack' in hit else 'missile_damage' if 'missile_sequence' in hit else 'acid_damage' if 'acid_sequence' in hit else 'ready_damage' if 'ready_damage' in hit else 'ray_damage'].update(resolved=True, incoming=deepcopy(incoming),
             reaction_type=req.reaction_type, reaction_effect=deepcopy(effect))
     return effect
 

@@ -1,5 +1,17 @@
 # AGENTS.md — AI 跑团平台维护入口
 
+2026-11-16最新：第146批Shatter已完成独立联合签收，完整 **11/135**；本地提交及最终文件哈希见接手聊天 `outputs/ai-dnd-e01-146/evidence-summary.json`。第十一项用户裁定：格中心欧氏距离≤10尺，墙体自中心阻断；当前同平面无遮挡13格。普通/AI/玩家及敌既存Ready、可信无机CON劣势、非魔法未穿戴携带物体、共享骰与CW原事实持久化已接。继续前读 `docs/eldritch-e01-shatter-146.md` 和并行计划；下一包E01 Burning Hands，Toll正文门禁不变，不提前E02。下文146实施中和145“最新”均为历史。
+
+146原完整UI `c-ui-first-failed.json` 29/30永久保留：CW个别原骰/费用未进GameLog。修后新HTTP、实际GET渲染与新隔离TCP/只读桌面390组成联合证据，`c-ui-postfix-verification.json` 31/31通过，不能称原UI或同版完整重演通过。新TCP第一次最终GET rows=False原样保留，缺前像不能精确归因；后续实际全行/哈希GET稳定。没有原始WS帧。正式去重/新增/失败分类见current-test-index-final；非同版全库，不累计旧批。
+
+146原DB `work/ai-dnd-e01-146/ui/acceptance.db` 两session：普通1d206010-a209-edca-88d1-13080373a55a，箱18/30、同伴94/无机88；Ready633eefd3-9db6-8145-8156-c31ceb4bf06b，箱21/30、Bard100/移动5/6，CW6、激励剩1。均未点燃，10骰，17POST=8预测+7原命令+2原回执。修后新DB在postfix/ui，Ready09173c29-68dd-859b-9a5f-cae8f3503401，箱21/30、原CW详情持久、4骰、5原命令+1回执；其普通场景未玩。禁止重seed/重施放；最终浏览器只读刷新0POST。原8117/3117及新8118/3118已停；两Tabbit任务finish保留页面，原tab590727026。十张图已目视，其中原CW桌面遮罩图仅归档。
+
+既有十项裁定不再问；仅本地开发/提交、不推送部署、不调用真实模型/生图、不动真人存档/API配置。Goal最近paused，本地继续授权有效，不另建替代或因146签收标整Goal完成。E01剩余→E02–E13→F→G及57扩展/101子职保持。
+
+2026-11-16最新：用户已回答第十一项项目裁定：碎裂术按格中心欧氏直线距离≤10尺（含边界），完全掩护从法术中心阻断。backend shatter_member门槛已解除并实现dx²+dy²≤4；当前已知同平面无遮挡13格。A正移除同轴替身做原生HTTP，C六项原生HTTP，B同步前端范围预览，root真实UI/证据/提交。146仍未提交、完整仍10/135，不把此前组件绿当最终签收。下文“尚未答复/409门槛”为此前历史，不能再次询问同一裁定。
+
+> 2026-11-15进行中：第146批冻结为 **Shatter一项**，见[146实施合同](docs/eldritch-e01-shatter-146.md)。基线仍为145的`cab14feb`，当前工作区有146未提交改动，不得按下文145“干净”重新开工或回退。官方2014正文已核，Toll门禁不变；完整计数仍 **10/135**。方格范围裁定已向用户询问（中心直线距离圆形/保留方格距离近似），尚未答复；`combat_area_target_service.shatter_member`故意保留409门槛，不得自行选默认、把同轴几何替身父链测试冒充正式范围验收。A区域执行器/续行及独立共享Cutting Words窗口，B可信对象/作者无机事实/前端，C独立审计与验收，root公共接线/生成/整合。证据仅接手聊天`outputs/ai-dnd-e01-146`，脚本`work/ai-dnd-e01-146`；已有真红和有限绿不覆盖，最终真实HTTP/浏览器/提交尚未完成。十项原裁定保持，未新建或结束Goal，旧145及更早现场未操作。
+
 > 2026-11-11最新：[第145批](docs/eldritch-e01-firebolt-145.md)完成E01 Fire Bolt生物/可信场景物体、原AC/HP、点燃、玩家Ready与物体选择UI，完整 **10/135**。第十项用户裁定：保存点燃，后续按明确场景/主持规则，无配置不自动逐轮伤害/蔓延。新增敌Ready显式物体目标保护，不转打移动生物；不声称敌自主物体Ready或任意背包物转目标。会话历史日志私有Ready快照泄露已修，原UI失败/24处观察保留，修后同DB四GET/纯刷新及57项独立检查通过；卡片误用同伴AC已修并留原图。最终去重202后端/250前端（82/7新增），15份JUnit；current-test-index-closeout、c-ui-postfix、ui/a-runtime-binding及evidence-summary在接手聊天outputs/ai-dnd-firebolt-145，跨时点联合验收非同版全库。现场两箱24/22HP、点燃、两同伴100HP，6骰及原请求重放不重付；03:02:05UTC核路径停8116/3116，Tabbit finish保留590726994，不重seed/重施法。下一步E01剩余/Toll来源门禁，E02–E13→F→G及57扩展/101子职保持。工具Goal最近实查paused，本地授权有效，不另建或将整Goal完成；以下144及更早待办均为历史。
 
 > 2026-11-10最新：[第144批](docs/eldritch-e01-p3-144.md)完成P3两项：Chromatic Orb、Ray of Sickness，完整计数 **9/135**。普通/AI/Ready原单次施法、六元素/单颗50gp钻石、独立毒豁免及原caster期限已接；第九项用户裁定为致病射线战后沿六秒时钟、未推进保留、重入不重置。真实界面修复目录来源枚举、元素漏传、反应完成等待锁和日志身份，终审另修首次prepare私有字段投影。原UI隐私失败保留，修后独立TCP首次/重放及HTTP回归联合签收，不能称旧响应或同版全库全绿。最终证据见接手聊天outputs/ai-dnd-p3-144的current-test-index-final、ui/verification-postfix、ui/runtime-binding-postfix及evidence-summary。下一包E01 Fire Bolt物体/点燃/Ready/UI，Toll可读正文门禁保留；E02–E13→F→G、57扩展/101子职不缩减。工具Goal最近实查paused，本地继续授权有效。以下143及更早数量/待办为历史。

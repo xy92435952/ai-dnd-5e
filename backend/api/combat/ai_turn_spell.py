@@ -91,6 +91,8 @@ def find_resumable_spell_reaction(combat, actor_id: str):
 
 
 async def _refresh_hit_defender(db, resolution, session=None):
+    if getattr(resolution, 'area_spell_complete', False) and not resolution.spell_target:
+        return  # An object-only area has no injured creature to refresh.
     if getattr(resolution, 'target_results', None):
         from services.combat_ai_ray_service import target_snapshot
         for target in resolution.target_results:
@@ -302,6 +304,12 @@ async def handle_ai_spell_action(
         if acid:
             from services.combat_acid_splash_service import acid_results
             visible = acid_results(waiting.context)
+        area = waiting.context.get('area_sequence')
+        objects = []
+        if area:
+            from services.combat_area_spell_service import area_results, public_area_objects
+            visible = area_results(waiting.context)
+            objects = public_area_objects(waiting.context)
         missile = waiting.context.get('missile_sequence')
         if missile:
             from services.combat_magic_missile_service import missile_results
@@ -326,10 +334,12 @@ async def handle_ai_spell_action(
             'pending_after_damage': aftermath,
             'actor_id': actor_id, 'actor_name': actor_name,
             'narration': f'{actor_name}施放{waiting.context["spell_name"]}，{progress}等待{decision_label}选择。',
-            'damage': single_state.get('damage', 0) if single_state else sum(r['damage'] for r in visible),
+            'damage': single_state.get('damage', 0) if single_state else sum(r['damage'] for r in [*visible, *objects]),
             **({'target_state': single_state} if single_state else {}),
-            **({'target_results': deepcopy(visible)} if acid or missile else
+            **({'target_results': deepcopy(visible)} if area or acid or missile else
                 {'target_results': ray_target_results(visible)} if seq else {}),
+            **({'object_results': objects, 'dice_detail': {**deepcopy(area['shared_damage']['dice']),
+                'target_results': deepcopy(visible), 'object_results': objects}} if area else {}),
             'player_targeted': True, 'player_can_react': True, 'reaction_prompt': waiting.prompt,
             'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
             'combat_over': False, 'entity_positions': dict(combat.entity_positions or {})})
@@ -341,7 +351,7 @@ async def handle_ai_spell_action(
     if is_enemy:
         enemy = next((e for e in enemies if str(e.get('id')) == str(actor_id)), enemy)
     from services.combat_ai_spell_concentration_service import advance_ai_spell_concentration
-    prompt = None if spell_resolution.single_attack_complete else await advance_ai_spell_concentration(
+    prompt = None if spell_resolution.single_attack_complete or spell_resolution.area_spell_complete else await advance_ai_spell_concentration(
         db, session=session, combat=combat, actor_id=actor_id, saved=cast_saved, resolution=spell_resolution)
     if prompt:
         from dataclasses import asdict

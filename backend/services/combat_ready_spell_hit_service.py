@@ -31,12 +31,15 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
         spell, spell_name, target_id, attack_roll, context, engine, damage_checkpoint=None, after_prompt=None):
     missile = is_magic_missile(spell_name, spell)
     choosing_target = (after_prompt or {}).get('trigger') == 'ray_target_choice'
+    shared_choice = (after_prompt or {}).get('trigger') == 'area_shared_damage'
     initial_save = ((after_prompt or {}).get('continuation') or {}).get('kind') == 'spell_save'
     temporary_hp_choice = (after_prompt or {}).get('trigger') == 'temporary_hp_choice'
     acid_after_damage = bool((context.get('pending') or context).get('acid_sequence') and after_prompt)
-    if initial_save or temporary_hp_choice:
+    area = bool((context.get('pending') or context).get('area_plan'))
+    area_after_damage = bool((context.get('pending') or context).get('area_sequence') and after_prompt)
+    if initial_save or temporary_hp_choice or shared_choice:
         target_id = after_prompt['reactor_character_id']
-    if not combat or spell.get('aoe') or (damage_checkpoint is None and not initial_save and not temporary_hp_choice and not choosing_target and not missile and not acid_after_damage and not (attack_roll or {}).get('hit')):
+    if not combat or spell.get('aoe') and not area or (damage_checkpoint is None and not initial_save and not temporary_hp_choice and not choosing_target and not missile and not acid_after_damage and not area_after_damage and not (attack_roll or {}).get('hit')):
         return
     target = await db.get(Character, caster_id if choosing_target else target_id)
     if (not target or str(target.session_id) != str(session.id)
@@ -49,7 +52,7 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
             spell_name=spell_name, sequence=(context.get('pending') or context).get('ray_sequence'))
     elif missile:
         incoming = magic_missile_trigger(SimpleNamespace(id=caster_id, name=caster_name), target, spell_name=spell_name)
-    elif not choosing_target and not initial_save and not temporary_hp_choice and not acid_after_damage:
+    elif not choosing_target and not initial_save and not temporary_hp_choice and not acid_after_damage and not area_after_damage:
         from services.combat_spell_roll_service import spell_attack_is_ranged
         incoming = capture_incoming_hit(target, attacker_id=caster_id, attacker_name=caster_name,
             attack_roll=attack_roll, damage=0, damage_type=None, is_ranged=spell_attack_is_ranged(spell))
@@ -106,7 +109,13 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     acid = bool(acid_pending.get('acid_sequence'))
     darts = bool(acid_pending.get('missile_sequence'))
     single = bool(acid_pending.get('single_attack'))
-    if acid:
+    if area:
+        from services.combat_area_spell_service import area_results, public_area_objects
+        targets = area_results(acid_pending)
+        objects = public_area_objects(acid_pending)
+        damage = sum(row.get('damage', 0) for row in [*targets, *objects])
+        latest_target = next((row for row in targets if row['target_id'] == target_id), None)
+    elif acid:
         from services.combat_acid_splash_service import acid_results
         targets = acid_results(acid_pending)
         damage = sum(row.get('damage', 0) for row in targets)
@@ -125,6 +134,8 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     decision = ('吟游激励' if after_prompt.get('trigger') == 'spell_save' else '法术豁免不屈') if initial_save else '伤后反应' if aftermath else '专注不屈' if after_prompt else '伤害减免' if damage_checkpoint is not None else '护盾术'
     if choosing_target:
         decision = '下一束目标'
+    elif shared_choice:
+        decision = '共享伤害切割之语'
     elif temporary_hp_choice:
         decision = '临时生命池'
     state = get_turn_state(combat, caster_id)
@@ -148,11 +159,15 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
         'target_id': str(target_id), 'target_name': (latest_target or {}).get('target_name', target.name) if choosing_target else target.name, 'spell_name': spell_name,
         'spell_level': ready_action.get('spell_level', 0), 'attack_result': deepcopy(attack_roll),
         'damage': damage, 'heal': 0, 'awaiting_damage': True, 'pending_defense': True,
-        'pending_concentration': bool(after_prompt) and not initial_save and not temporary_hp_choice and not aftermath and not choosing_target, 'pending_after_damage': aftermath,
+        'pending_concentration': bool(after_prompt) and not initial_save and not temporary_hp_choice and not aftermath and not choosing_target and not shared_choice, 'pending_after_damage': aftermath,
         'pending_save': initial_save or temporary_hp_choice,
         **({'dice_detail': {'rays': completed}, 'target_results': targets,
             'target_state': latest_target,
             'target_new_hp': (latest_target or {}).get('new_hp')} if seq else {}),
+        **({'target_results': targets, 'object_results': objects, 'target_state': latest_target,
+            'target_new_hp': (latest_target or {}).get('new_hp'),
+            'dice_detail': {**deepcopy((acid_pending.get('area_sequence') or {}).get('shared_damage', {}).get('dice') or {}),
+                'target_results': targets, 'object_results': objects}} if area else {}),
         **({'target_results': targets, 'target_state': latest_target,
             'target_new_hp': (latest_target or {}).get('new_hp'),
             'dice_detail': {**deepcopy(acid_pending['acid_sequence']['shared_damage']['dice']),
@@ -218,6 +233,7 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req, paid_d
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=ts,
             incoming=incoming, req=req, checkpoint=(context.get('pending') or context)[
+                'area_damage' if 'area_sequence' in (context.get('pending') or context) else
                 'single_damage' if 'single_attack' in (context.get('pending') or context) else
                 'missile_damage' if 'missile_sequence' in (context.get('pending') or context) else
                 'acid_damage' if 'acid_sequence' in (context.get('pending') or context) else
@@ -330,7 +346,7 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
         if not caster or str(caster.session_id) != str(session.id):
             raise HTTPException(409, '原准备法术的施法者已离场，请刷新。')
         pending = context['pending']
-        if pending.get('acid_sequence') or pending.get('missile_sequence') or pending.get('single_attack'):
+        if pending.get('area_sequence') or pending.get('acid_sequence') or pending.get('missile_sequence') or pending.get('single_attack'):
             # Saved return frames can carry the earlier DEX/CON receipts only
             # inside pending. Do not replace those references with an empty list.
             context['ready_receipts'] = acid_ready_receipts(context)
@@ -343,7 +359,7 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
             result = await confirm_pending_spell(db, session_id=str(session.id), combat_obj=combat,
                 caster=caster, caster_entity_id=caster_id, pending=pending, spell=spell,
                 state=session.game_state or {}, enemies=enemies, damage_values=None, session=session)
-        if req is not None and not effect.get('ray_target_choice'):
+        if req is not None and not effect.get('ray_target_choice') and not effect.get('area_shared_damage'):
             refresh_defender(result, character, req, effect)
         ready_result = finish_character_ready_spell(db=db, session=session, combat=combat, actor=caster,
             actor_id=caster_id, moving_id=ready['target_id'], ready_action=ready, spell=spell,
@@ -361,7 +377,7 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
             all_characters=[_character_ai_spell_snapshot(c) for c in await CharacterRoster(db, session).party()],
             combat=combat, ready_cast=ready,
             **({'resume_save': context} if frame.get('initial_save') else {'resume_hit': context}))
-        if req is not None:
+        if req is not None and not effect.get('area_shared_damage'):
             refresh_defender(result, character, req, effect)
         ready_result = finish_enemy_ready_spell(db=db, session=session, combat=combat, actor_id=caster_id,
             moving_id=str(character.id), ready_action=ready, spell=spell, enemy_actor=caster,

@@ -37,7 +37,8 @@ async def needs_human_spell_save_phase(db, session, target_ids, *, include_bardi
 
 async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name, spell,
         target_ids, spell_save_dc, origin, phase=None, use_bardic_inspiration=False,
-        bardic_inspiration_roll=None, bardic_target_id=None, enemies=None, d20_roller=None):
+        bardic_inspiration_roll=None, bardic_target_id=None, enemies=None, d20_roller=None,
+        shatter_inorganic_ids=None):
     ability = spell.get('save')
     if not ability:
         return None, None
@@ -46,6 +47,8 @@ async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name
     if phase is None:
         phase = {'signature': deepcopy(signature), 'remaining': list(signature['targets']),
             'results': {}, 'bardic_spent': False}
+        if shatter_inorganic_ids is not None:
+            phase['shatter_inorganic_ids'] = list(shatter_inorganic_ids)
         from services.combat_acid_splash_service import is_acid_splash
         if is_acid_splash(spell):
             from services.combat_spell_cover_service import analyze_spell_save_cover
@@ -82,7 +85,8 @@ async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name
             combat=combat, session=session, d20_roller=d20_roller, allow_auto_indomitable=not immune,
             allow_legendary_resistance=not immune,
             save_cover_bonus=cover_bonus, poison_save=bool(spell.get('poison_save')
-                or condition == 'poisoned' or spell.get('name_en') == 'Poison Spray'))
+                or condition == 'poisoned' or spell.get('name_en') == 'Poison Spray'),
+            shatter_inorganic=target_id in phase.get('shatter_inorganic_ids', []))
         phase['bardic_spent'] = bardic_state['spent']
         phase['results'][target_id] = saved
         if (origin.get('source') == 'ready_spell' or origin.get('single_rider')) and character is not None and not immune:

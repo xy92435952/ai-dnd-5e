@@ -504,6 +504,12 @@ async def _use_reaction(
         from services.combat_weapon_dice_choice_service import resolve_active_choice
         response = await resolve_active_choice(db, session=session, combat=combat, character=player, req=req)
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
+    if (ts.get('pending_attack_reaction') or {}).get('trigger') == 'area_shared_damage':
+        from services.combat_area_cutting_words_service import resolve_area_shared_damage
+        from api.combat._shared import _project_combat_event_for_user
+        response = await resolve_area_shared_damage(db, session=session, combat=combat,
+            character=player, req=req, user_id=user_id)
+        return await _project_combat_event_for_user(db, session, user_id, response)
     if (ts.get('pending_attack_reaction') or {}).get('trigger') == 'ray_target_choice':
         from services.combat_ray_target_service import resolve_ray_target_choice
         response = await resolve_ray_target_choice(db, session=session, combat=combat,

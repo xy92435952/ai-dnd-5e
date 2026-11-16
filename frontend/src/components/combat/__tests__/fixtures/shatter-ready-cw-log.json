@@ -1,0 +1,92 @@
+{
+  "id": "3846391c-cc5e-4010-a005-e73ae7b7d609",
+  "role": "player",
+  "content": "测试战士 的准备动作触发：Outside Bard 1 移动时施放 碎裂术，造成 6 伤害。区域伤害已结算。",
+  "log_type": "combat",
+  "dice_result": {
+    "type": "ready_action",
+    "action_type": "spell",
+    "applied": true,
+    "trigger": "target_moves",
+    "trigger_match": "any_movement",
+    "condition_text": "当 Outside Bard 1 移动时施放 碎裂术",
+    "actor_id": "b5115891-d5f4-41f5-ab01-9270d2027365",
+    "actor_name": "测试战士",
+    "target_id": "a4e1eb18-aad4-4ad2-a077-cc4400ce7dd2",
+    "target_name": "Outside Bard 1",
+    "spell_name": "碎裂术",
+    "spell_level": 2,
+    "dice": {
+      "base_roll": {
+        "rolls": [
+          3,
+          3,
+          3
+        ],
+        "bonus": 0,
+        "total": 9,
+        "notation": "3d8",
+        "is_crit": false,
+        "is_fumble": false
+      },
+      "extra_rolls": [],
+      "total": 9,
+      "damage_components": [
+        {
+          "damage": 9,
+          "damage_type": "thunder",
+          "magical": true
+        }
+      ],
+      "target_results": [],
+      "object_results": [
+        {
+          "id": "crate",
+          "name": "Wooden crate",
+          "target_kind": "object",
+          "hp_before": 18,
+          "hp_current": 12,
+          "hp_max": 18,
+          "damage": 6,
+          "damage_type": "thunder",
+          "burning": false,
+          "ignited": false,
+          "destroyed": false
+        }
+      ],
+      "shared_damage_reduction": 3,
+      "cutting_words_choices": [
+        {
+          "reactor_id": "6b5b3005-1e35-4620-9236-6f737ae55065",
+          "reaction_type": "cutting_words_damage",
+          "reactor_name": "Outside Bard 0",
+          "die": "d8",
+          "roll": 3,
+          "spent": true,
+          "uses_remaining": 1,
+          "reaction_spent": true,
+          "damage_roll_before": 9,
+          "damage_roll_after": 6,
+          "damage_prevented": 3
+        }
+      ],
+      "cutting_words_aggregation": "max",
+      "mechanical_summary": "区域伤害已结算。"
+    },
+    "target_results": [],
+    "attack": null,
+    "damage": 6,
+    "heal": 0,
+    "target_state": null,
+    "save_result": null,
+    "aoe": [],
+    "reaction_used": true,
+    "slot_already_consumed": true,
+    "slot_key": "2nd",
+    "slots_remaining": 2
+  },
+  "visibility": {},
+  "table_reason": "",
+  "table_decision": {},
+  "created_at": "2026-11-16T01:06:05.424158"
+}

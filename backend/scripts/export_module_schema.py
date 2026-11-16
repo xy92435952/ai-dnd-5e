@@ -25,6 +25,9 @@ for section, identity in (("npcs", "entity_id"), ("monsters", "id")):
         "then": {"required": [identity], "properties": {identity: {"type": "string", "minLength": 1, "maxLength": 100}}},
     })
 schema['$defs']['AuthoredContent']['properties']['monsters']['items']['properties']['ai_behavior'] = {'$ref': '#/$defs/EnemyBehavior'}
+schema['$defs']['AuthoredContent']['properties']['monsters']['items']['properties']['inorganic_body'] = {
+    'anyOf': [{'type': 'boolean'}, {'type': 'null'}],
+    'description': 'Explicit trusted author fact for Shatter. Names and creature types do not establish body material.'}
 schema['$defs']['AuthoredContent']['properties']['monsters']['items']['properties']['physical_damage'] = {
     'anyOf': [{'$ref':'#/$defs/PhysicalDamage'}, {'type':'null'}],
     'description':'Only explicit construct templates with unique IDs. Runtime validation rejects shared fragment references and conflicting world identities.'}

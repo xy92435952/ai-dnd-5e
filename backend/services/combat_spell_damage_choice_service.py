@@ -23,6 +23,8 @@ def damage_trigger(target, *, caster_id, caster_name, attack_roll, spell, checkp
         is_ranged=spell_attack_is_ranged(spell), damage_components=checkpoint['components'])
     incoming.update(hit_confirmed=True, damage_rolled=True, damage_source='spell', spell_name=spell_name,
         is_attack=bool(attack_roll))
+    if checkpoint.get('area_shared_cutting_words_complete'):
+        incoming['area_shared_cutting_words_complete'] = True
     if 'raw_damage_effective' in checkpoint:
         incoming['damage_roll_before'] = checkpoint['raw_damage_effective']
     if sequence:
@@ -33,6 +35,8 @@ def damage_trigger(target, *, caster_id, caster_name, attack_roll, spell, checkp
 def validate_spell_damage_reaction(*, character, combat, state, incoming, req):
     from services.combat_action_rules_service import can_take_reaction
     from services.combat_reaction_prompt_service import build_reaction_prompt
+    if incoming.get('area_shared_cutting_words_complete') and req.reaction_type == 'cutting_words_damage':
+        raise HTTPException(409, '本次区域伤害的共享切割之语窗口已结束。')
     _, _, prompt = build_reaction_prompt(character, state, character.id,
         incoming['attacker_name'], incoming['attacker_id'], incoming['incoming_damage'],
         SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)

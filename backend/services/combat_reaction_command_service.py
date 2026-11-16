@@ -171,6 +171,12 @@ async def project_pending_reactions(db, combat, turn_states=None):
             pending = state.get(key)
             if not isinstance(pending, dict):
                 continue
+            if pending.get('trigger') == 'area_shared_damage':
+                from models import Session
+                from services.combat_area_cutting_words_service import project_area_shared_damage
+                session = await db.get(Session, combat.session_id)
+                state[key] = await project_area_shared_damage(db, session, combat, actor, pending)
+                continue
             if pending.get('trigger') == 'ray_target_choice':
                 from models import Session
                 from services.combat_ray_target_service import project_ray_target_choice

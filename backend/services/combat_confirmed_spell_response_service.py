@@ -24,12 +24,17 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         decision = '选择下一束目标或停止剩余射线'
     if prompt.get('trigger') == 'spell_cast':
         decision = '施放反制法术'
+    if prompt.get('trigger') == 'area_shared_damage':
+        decision = '使用切割之语降低共享伤害骰'
     if prompt.get('trigger') == 'temporary_hp_choice':
         decision = '保留原临时生命或接受新生命池'
     narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否{decision}。'
     sequence = pending.get('ray_sequence')
     target_results = []
-    if pending.get('acid_sequence'):
+    if pending.get('area_sequence'):
+        from services.combat_area_spell_service import area_results
+        target_results = area_results(pending)
+    elif pending.get('acid_sequence'):
         from services.combat_acid_splash_service import acid_results
         target_results = acid_results(pending)
     elif pending.get('missile_sequence'):
@@ -50,7 +55,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         'pending_after_damage': bool(pending.get('pending_after_damage')),
         'pending_spell_id': pending['pending_spell_id'], 'target_id': reactor_id,
         'target_name': prompt['reactor_name'], 'player_can_react': caster_id == reactor_id,
-        **({'target_results': target_results} if pending.get('acid_sequence') or pending.get('missile_sequence') else {}),
+        **({'target_results': target_results} if pending.get('area_sequence') or pending.get('acid_sequence') or pending.get('missile_sequence') else {}),
         'reaction_prompt': prompt if caster_id == reactor_id else None,
         'actor_state': actor_state, 'caster_state': actor_state,
         **({'target_results': target_results, 'ray_progress': {'current': sequence['index'] + 1,
@@ -64,6 +69,15 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         actor_state=actor_state, caster_state=actor_state, player_can_react=True, reaction_prompt=prompt,
         target_results=target_results, target_state=single_target,
         target_new_hp=(single_target or {}).get('new_hp'), damage=(single_target or {}).get('damage', 0))
+    if pending.get('area_sequence'):
+        from services.combat_area_spell_service import public_area_objects
+        objects = public_area_objects(pending)
+        damage = sum(row.get('damage', 0) for row in [*target_results, *objects])
+        dice = {**deepcopy(pending['area_sequence']['shared_damage']['dice']),
+            'target_results': target_results, 'object_results': objects}
+        response.update(damage=damage, object_results=objects, dice_detail=dice)
+        event.damage = damage
+        event.dice_result = {'type': 'spell', 'dice': dice, 'damage': damage}
     return response, event
 
 
@@ -158,4 +172,7 @@ def build_confirmed_spell_response(db, *, session, combat, caster, confirmed, na
         combat_over=confirmed.combat_over,
         outcome=confirmed.outcome,
     )
+    if 'object_results' in (confirmed.dice_detail or {}):
+        from copy import deepcopy
+        response_payload['object_results'] = deepcopy(confirmed.dice_detail['object_results'])
     return response_payload, event

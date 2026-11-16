@@ -6,9 +6,10 @@ import { spellMaterialReason } from '../../utils/spellMaterials'
 import { spellConsentReason } from '../../utils/spellConsent'
 import { chromaticOrbChoiceError } from '../../utils/chromaticOrb'
 import { isFireBolt, fireBoltObject, fireBoltObjectError } from '../../utils/fireBolt'
+import { spellNameMatches } from '../../utils/combat'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
-  metamagic, disabled, onReady, rayTargeting, spellDamageType, spellTargetId }) {
+  metamagic, disabled, onReady, rayTargeting, spellDamageType, spellTargetId, aoeCenter }) {
   if (!spell || !onReady) return null
   if (spell.support?.combat_mode === 'long_casting') return <div className="spell-modal-actions">
     <button type="button" className="btn-fantasy" disabled>准备【{spell.name}】</button>
@@ -18,15 +19,18 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const turn = combat?.turn_states?.[playerId] || {}
   const target = combat?.entities?.[targetId]
   const rays = spellRayCount(spell, level)
+  const shatter = spellNameMatches(spell, 'Shatter')
+  const validCenter = typeof aoeCenter === 'string' && /^\d+_\d+$/.test(aoeCenter)
   const objectId = isFireBolt(spell) ? spellTargetId : null
   const object = fireBoltObject(combat, objectId)
   const slot = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][level - 1]
   const reason = disabled ? '请先完成当前操作'
     : isBanished(actor) || isBanished(target) ? '离场生物不能准备或成为触发目标'
     : spell.support?.combat_mode === 'unavailable' ? '此法术尚未接入战斗效果'
-    : spell.aoe || spell.teleport_range || spell.hp_pool_dice || (/self|自身/i.test(String(spell.range)) && !isArmorOfAgathys(spell)) ? '当前准备法术使用单个触发目标'
+    : (spell.aoe && !shatter) || spell.teleport_range || spell.hp_pool_dice || (/self|自身/i.test(String(spell.range)) && !isArmorOfAgathys(spell)) ? '当前准备法术使用单个触发目标'
     : /bonus|reaction|附赠|反应/i.test(spell.casting_time || '') ? '准备法术的施法时间必须为一个动作'
     : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
+    : shatter && !validCenter ? '先选择碎裂术的固定范围中心'
     : metamagic ? '准备法术暂不支持超魔组合，请选择普通施法'
     : turn.action_used ? '本回合动作已使用'
     : spell.level > 0 && turn.bonus_spell_cast ? '本回合施放附赠动作法术后只能再施放动作戏法'
@@ -38,12 +42,14 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   return <div className="spell-modal-actions" aria-label="准备所选法术">
     <button type="button" className="btn-fantasy" disabled={Boolean(reason)} title={reason || '消耗动作准备，目标移动时再选择是否释放'}
       onClick={() => objectId ? onReady(spell, 0, targetId, { spell_target_id: objectId })
+        : shatter ? onReady(spell, level, targetId, { aoe_center: aoeCenter })
         : spellDamageType ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { spell_damage_type: spellDamageType })
         : rays && rayTargeting ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { ray_targeting: rayTargeting }) : onReady(spell, spell.level === 0 ? 0 : level, targetId)}>准备【{spell.name}】</button>
     <div className="spell-modal-action-status">
       {reason || `等待${target.name || '目标'}移动时选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
       {isArmorOfAgathys(spell) && ' 释放时只为你自己提供临时生命，移动生物只是触发目标。'}
       {isAcidSplash(spell) && ' 释放时保留移动触发目标，可再选一个与其相距不超过 5 尺的可见生物。'}
+      {shatter && validCenter && ` 释放时以固定中心 (${aoeCenter.replace('_', ', ')}) 结算当时范围内的全体生物，以及非魔法且未穿戴、未携带的合格物体；移动生物只是触发者。`}
       {objectId && ` 释放时攻击物体【${object?.name || '原物体'}】；${target?.name || '当前生物'}仅作为移动触发者。`}
       {' '}现在消耗动作{spell.level > 0 ? '和一个所选环级法术位' : ''}，并开始专注；触发时消耗反应。
       射程在释放时检查；未释放或失去专注不会退还法术位。

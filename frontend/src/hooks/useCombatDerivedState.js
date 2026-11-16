@@ -83,8 +83,8 @@ export function useCombatDerivedState({
   const playerPos = effectivePlayerId ? entityPositions[effectivePlayerId] : null
 
   const aoeCells = useMemo(() =>
-    buildAoeCells({ aoePreview, aoeHover: aoeLockedCenter || aoeHover, origin: playerPos }),
-  [aoePreview, aoeHover, aoeLockedCenter, playerPos])
+    buildAoeCells({ aoePreview, aoeHover: aoeLockedCenter || aoeHover, origin: playerPos, gridData: combat?.grid_data }),
+  [aoePreview, aoeHover, aoeLockedCenter, playerPos, combat?.grid_data])
 
   const cam = getCameraWindow({
     playerPos,

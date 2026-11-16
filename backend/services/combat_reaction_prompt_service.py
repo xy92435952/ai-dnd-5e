@@ -193,7 +193,7 @@ def build_reaction_prompt(
     if pending_reaction.get('is_attack') is False and stage == 'before_damage':
         # Fixed retaliation is damage, not a new attack or a damage roll.
         allowed = {'absorb_elements'}
-        if pending_reaction.get('damage_rolled'):
+        if pending_reaction.get('damage_rolled') and not pending_reaction.get('area_shared_cutting_words_complete'):
             allowed.add('cutting_words_damage')
         available_reactions = [item for item in available_reactions if item['type'] in allowed]
 

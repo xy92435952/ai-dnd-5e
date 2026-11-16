@@ -64,7 +64,15 @@ async def begin_ai_spell_return(db, *, session, combat, actor_id, actor_name, sa
             dice_result=_build_ai_spell_dice_result(resolution, saved['decision']))
     elif not result:
         context = saved['hit_resolution']
-        if context.get('single_attack'):
+        if context.get('area_sequence'):
+            from services.combat_area_spell_service import area_results, public_area_objects
+            rows, objects = area_results(context), public_area_objects(context)
+            response.update(damage=sum(row.get('damage', 0) for row in [*rows, *objects]),
+                target_results=rows, object_results=objects,
+                dice_result={'type': 'ai_spell', 'dice': {
+                    **deepcopy(context['area_sequence']['shared_damage']['dice']),
+                    'target_results': rows, 'object_results': objects}})
+        elif context.get('single_attack'):
             from services.combat_banishment_return_ray_service import single_return_application
             from services.combat_single_spell_service import refresh_single_results
             await refresh_single_results(db, session=session, pending=context,

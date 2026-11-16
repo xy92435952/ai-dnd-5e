@@ -52,12 +52,16 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
     pending = deepcopy(pending)
     pending['save_resolution']['phase'] = accept_spell_save_choice(continuation, save)
     from services.combat_spell_reference_service import saved_spell_name
-    spell = spell_service.get(saved_spell_name(pending, snapshot=resolution.get('spell')))
+    if pending.get('area_plan'):
+        from services.combat_area_cast_service import require_area_cast
+        spell = require_area_cast(pending.get('area_cast_snapshot'))['spell']
+    else:
+        spell = spell_service.get(saved_spell_name(pending, snapshot=resolution.get('spell')))
     if spell is None:
         raise HTTPException(409, '原法术定义暂不可用，请刷新。')
     from services.combat_acid_splash_service import is_acid_splash
-    if is_acid_splash(spell):
-        pending.setdefault('acid_save_choices', []).append({'actor_id': str(character.id),
+    if pending.get('area_plan') or is_acid_splash(spell):
+        pending.setdefault('area_save_choices' if pending.get('area_plan') else 'acid_save_choices', []).append({'actor_id': str(character.id),
             'key': f'reaction:{req.pending_reaction_id}', 'payload': reaction_command_payload(req),
             'pending_reaction_id': req.pending_reaction_id, 'kind': req.reaction_type,
             'effect': {'save': deepcopy(save)},
@@ -104,10 +108,10 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
             'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
-    if pending.get('acid_sequence'):
+    if pending.get('area_sequence') or pending.get('acid_sequence'):
         from services.combat_ray_spell_service import sync_ray_choice_receipts
         await sync_ray_choice_receipts(db, session=session, combat=combat, caster=caster,
-            sequence=pending['acid_sequence'], response=caster_response, prompt=next_prompt)
+            sequence=pending.get('area_sequence') or pending['acid_sequence'], response=caster_response, prompt=next_prompt)
         # Preserve the current save decision's own die/result in its response.
         remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
             actor_id=str(character.id), payload=reaction_command_payload(req), response=response)

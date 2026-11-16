@@ -117,6 +117,14 @@ async def ready_action(
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
         spell = validate_ready_spell(spell_name, req.spell_level)
+        from services.combat_area_cast_service import is_shatter, capture_area_cast
+        if req.aoe_center is not None and not is_shatter(spell):
+            raise HTTPException(400, '当前只有准备碎裂术支持固定法术中心。')
+        if is_shatter(spell):
+            from services.combat_area_target_service import area_point
+            # Ready holds the paid spell. Range, paths and actual occupants are
+            # checked on release; the caster can move after declaring it.
+            area_point(req.aoe_center)
         object_target_info = None
         if req.spell_target_id is not None:
             if spell.get('name_en') != 'Fire Bolt':
@@ -158,6 +166,7 @@ async def ready_action(
             from services.cantrip_scaling_service import spell_damage_level
             spell = bind_fire_bolt_damage(spell, spell_damage_level(actor))
         single_snapshot = None
+        area_snapshot = capture_area_cast(actor, spell, effective_spell_level) if is_shatter(spell) else None
         if spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt'}:
             from services.cantrip_source_service import spell_derived
             from services.combat_spell_resolution_service import build_spell_resolution_context
@@ -205,6 +214,8 @@ async def ready_action(
         )
         if material_plan:
             ready_payload['material_cost'] = material_receipt(material_plan)
+        if area_snapshot:
+            ready_payload.update(area_spell_policy=1, area_cast_snapshot=area_snapshot, aoe_center=req.aoe_center)
         if object_target_info:
             ready_payload['spell_target_id'] = req.spell_target_id
             ready_payload['spell_target_name'] = object_target_info['name']
@@ -222,6 +233,8 @@ async def ready_action(
         narration = f"{actor.name} 准备法术：{ready_payload['condition_text']}。"
         if object_target_info:
             narration += f"释放时攻击物体{object_target_info['name']}。"
+        if area_snapshot:
+            narration += f"释放时以固定位置{req.aoe_center}为中心，结算当时范围内所有生物和合格物体。"
     elif req.action_type == "move":
         from services.combat_ready_movement_service import plan_character_ready_move
         move_validation = await plan_character_ready_move(db, session=session, combat=combat, actor=actor,

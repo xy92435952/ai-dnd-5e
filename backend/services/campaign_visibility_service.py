@@ -126,6 +126,7 @@ def public_game_state(
         enemy.pop('equipment', None)
         enemy.pop('physical_damage', None)
         enemy.pop('physical_entity_id', None)
+        enemy.pop('inorganic_body', None)
         enemy.pop('physical_weapons_version', None)
         enemy.pop('stat_block_armor', None)
         enemy.pop('condition_sources', None)

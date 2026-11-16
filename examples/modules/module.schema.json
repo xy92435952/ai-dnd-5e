@@ -49,6 +49,14 @@
           "minProperties": 1,
           "title": "Enemies",
           "type": "object"
+        },
+        "objects": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CombatStartCell"
+          },
+          "maxProperties": 100,
+          "title": "Objects",
+          "type": "object"
         }
       },
       "required": [
@@ -201,6 +209,17 @@
               },
               "ai_behavior": {
                 "$ref": "#/$defs/EnemyBehavior"
+              },
+              "inorganic_body": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Explicit trusted author fact for Shatter. Names and creature types do not establish body material."
               },
               "physical_damage": {
                 "anyOf": [
@@ -893,6 +912,270 @@
       "title": "MilestoneRequirement",
       "type": "object"
     },
+    "ObjectCombatProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "material": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Material",
+          "type": "string"
+        },
+        "ac": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Ac",
+          "type": "integer"
+        },
+        "hp_max": {
+          "maximum": 1000000,
+          "minimum": 1,
+          "title": "Hp Max",
+          "type": "integer"
+        },
+        "hp_current": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Hp Current",
+          "type": "integer"
+        },
+        "flammable": {
+          "title": "Flammable",
+          "type": "boolean"
+        },
+        "worn_or_carried": {
+          "title": "Worn Or Carried",
+          "type": "boolean"
+        },
+        "damage_threshold": {
+          "default": 0,
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Damage Threshold",
+          "type": "integer"
+        },
+        "fire_response": {
+          "default": "normal",
+          "enum": [
+            "normal",
+            "resistant",
+            "immune",
+            "vulnerable"
+          ],
+          "title": "Fire Response",
+          "type": "string"
+        },
+        "magical": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Magical"
+        },
+        "thunder_response": {
+          "anyOf": [
+            {
+              "enum": [
+                "normal",
+                "resistant",
+                "immune",
+                "vulnerable"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Thunder Response"
+        },
+        "carrier_entity_id": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Carrier Entity Id"
+        },
+        "burning": {
+          "default": false,
+          "title": "Burning",
+          "type": "boolean"
+        },
+        "geometry_revision": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Geometry Revision",
+          "type": "integer"
+        },
+        "applications": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ObjectDamageApplication"
+          },
+          "title": "Applications",
+          "type": "object"
+        }
+      },
+      "required": [
+        "material",
+        "ac",
+        "hp_max",
+        "hp_current",
+        "flammable",
+        "worn_or_carried"
+      ],
+      "title": "ObjectCombatProfile",
+      "type": "object"
+    },
+    "ObjectDamageApplication": {
+      "additionalProperties": false,
+      "properties": {
+        "combat_id": {
+          "title": "Combat Id",
+          "type": "string"
+        },
+        "requested_damage": {
+          "minimum": 0,
+          "title": "Requested Damage",
+          "type": "integer"
+        },
+        "hit": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hit"
+        },
+        "damage_type": {
+          "default": "fire",
+          "enum": [
+            "fire",
+            "thunder"
+          ],
+          "title": "Damage Type",
+          "type": "string"
+        },
+        "snapshot_fingerprint": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Fingerprint"
+        },
+        "result": {
+          "$ref": "#/$defs/ObjectDamageResult"
+        }
+      },
+      "required": [
+        "combat_id",
+        "requested_damage",
+        "result"
+      ],
+      "title": "ObjectDamageApplication",
+      "type": "object"
+    },
+    "ObjectDamageResult": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "target_kind": {
+          "const": "object",
+          "default": "object",
+          "title": "Target Kind",
+          "type": "string"
+        },
+        "hp_before": {
+          "minimum": 0,
+          "title": "Hp Before",
+          "type": "integer"
+        },
+        "hp_current": {
+          "minimum": 0,
+          "title": "Hp Current",
+          "type": "integer"
+        },
+        "hp_max": {
+          "minimum": 1,
+          "title": "Hp Max",
+          "type": "integer"
+        },
+        "damage": {
+          "minimum": 0,
+          "title": "Damage",
+          "type": "integer"
+        },
+        "damage_type": {
+          "default": "fire",
+          "enum": [
+            "fire",
+            "thunder"
+          ],
+          "title": "Damage Type",
+          "type": "string"
+        },
+        "burning": {
+          "title": "Burning",
+          "type": "boolean"
+        },
+        "ignited": {
+          "title": "Ignited",
+          "type": "boolean"
+        },
+        "destroyed": {
+          "title": "Destroyed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "hp_before",
+        "hp_current",
+        "hp_max",
+        "damage",
+        "burning",
+        "ignited",
+        "destroyed"
+      ],
+      "title": "ObjectDamageResult",
+      "type": "object"
+    },
     "ObjectiveCell": {
       "additionalProperties": false,
       "properties": {
@@ -1379,6 +1662,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/PhysicalCreature"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "object_combat": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectCombatProfile"
             },
             {
               "type": "null"

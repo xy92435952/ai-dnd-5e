@@ -36,13 +36,18 @@ async def stage_ready_ray_return(db, *, session, combat, caster_id, caster_name,
         pending['return_between_rays'] = between
     from services.combat_ray_concentration_service import visible_ray_results
     from services.combat_ray_spell_service import ray_target_results
+    area = bool(pending.get('area_sequence'))
     acid = bool(pending.get('acid_sequence'))
     darts = bool(pending.get('missile_sequence'))
     single = bool(pending.get('single_attack'))
-    if acid or darts or single:
+    if area or acid or darts or single:
         from services.combat_ready_spell_hit_service import acid_ready_receipts
         context['ready_receipts'] = acid_ready_receipts(context)
-        if single:
+        if area:
+            from services.combat_area_spell_service import area_results, public_area_objects
+            rows = area_results(pending)
+            targets = rows
+        elif single:
             from services.combat_banishment_return_ray_service import single_return_application
             from services.combat_single_spell_service import refresh_single_results
             await refresh_single_results(db, session=session, pending=pending,
@@ -57,7 +62,7 @@ async def stage_ready_ray_return(db, *, session, combat, caster_id, caster_name,
             from services.combat_acid_splash_service import acid_results
             rows = acid_results(pending)
         target_results = deepcopy(rows)
-        dice_detail = {**(dice_detail if single else deepcopy(pending['missile_sequence' if darts else 'acid_sequence']['shared_damage']['dice'])), 'target_results': target_results}
+        dice_detail = {**(dice_detail if single else deepcopy(pending['area_sequence' if area else 'missile_sequence' if darts else 'acid_sequence']['shared_damage']['dice'])), 'target_results': target_results}
     else:
         seq = pending['ray_sequence']
         rows = visible_ray_results(seq, pending.get('ray_damage'), pending.get('attack_roll'))
@@ -89,6 +94,11 @@ async def stage_ready_ray_return(db, *, session, combat, caster_id, caster_name,
         'pending_after_damage': False, 'reaction_prompt': None, 'turn_state': public_move_state(state),
         'target_results': target_results, 'dice_detail': dice_detail,
         'narration': f'{caster_name}的准备法术先完成放逐返场后果，再继续原法术与移动。'}
+    if area:
+        objects = public_area_objects(pending)
+        result['object_results'] = objects
+        result['damage'] += sum(row.get('damage', 0) for row in objects)
+        result['dice_detail']['object_results'] = objects
     if actor_state:
         result.update(actor_state=actor_state, concentration_ended=True)
     state[FRAME] = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
@@ -142,9 +152,9 @@ async def sync_ready_return_receipts(db, session, combat, frame, result):
     from services.combat_command_service import combat_receipt, remember_combat_response
     context = frame['context']
     saved = context.get('pending') or context
-    seq = saved.get('single_attack') or saved.get('missile_sequence') or saved.get('acid_sequence') or saved.get('ray_sequence') or {}
+    seq = saved.get('area_sequence') or saved.get('single_attack') or saved.get('missile_sequence') or saved.get('acid_sequence') or saved.get('ray_sequence') or {}
     receipts = seq.get('reactions', context.get('ready_receipts', []))
-    if saved.get('acid_sequence') or saved.get('missile_sequence') or saved.get('single_attack'):
+    if saved.get('area_sequence') or saved.get('acid_sequence') or saved.get('missile_sequence') or saved.get('single_attack'):
         from services.combat_ready_spell_hit_service import acid_ready_receipts
         # Acid's sequence owns damage choices while Ready owns its saved DEX/
         # CON choices, including older nested return frames. All references

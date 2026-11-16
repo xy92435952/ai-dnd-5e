@@ -1,0 +1,91 @@
+{
+  "id": "1a4eb542-b650-4fb0-8a08-b17a952330d1",
+  "role": "player",
+  "content": "测试战士施放碎裂术。区域伤害已结算。",
+  "log_type": "combat",
+  "dice_result": {
+    "dice": {
+      "base_roll": {
+        "rolls": [
+          1,
+          1,
+          1
+        ],
+        "bonus": 0,
+        "total": 3,
+        "notation": "3d8",
+        "is_crit": false,
+        "is_fumble": false
+      },
+      "extra_rolls": [],
+      "total": 3,
+      "damage_components": [
+        {
+          "damage": 3,
+          "damage_type": "thunder",
+          "magical": true
+        }
+      ],
+      "target_results": [],
+      "object_results": [
+        {
+          "id": "crate",
+          "name": "Wooden crate",
+          "target_kind": "object",
+          "hp_before": 18,
+          "hp_current": 18,
+          "hp_max": 18,
+          "damage": 0,
+          "damage_type": "thunder",
+          "burning": false,
+          "ignited": false,
+          "destroyed": false
+        }
+      ],
+      "shared_damage_reduction": 3,
+      "cutting_words_choices": [
+        {
+          "reactor_id": "206297ab-d9c4-418b-b28a-7181da8e2d1b",
+          "reaction_type": "cutting_words_damage",
+          "reactor_name": "Outside Bard 0",
+          "die": "d8",
+          "roll": 5,
+          "spent": true,
+          "uses_remaining": 1,
+          "reaction_spent": true,
+          "damage_roll_before": 3,
+          "damage_roll_after": 0,
+          "damage_prevented": 3
+        },
+        {
+          "reactor_id": "dffffb04-4a4c-42d9-bf20-7a94f6bfa9d8",
+          "reaction_type": "cutting_words_damage",
+          "reactor_name": "Outside Bard 1",
+          "die": "d8",
+          "roll": 2,
+          "spent": true,
+          "uses_remaining": 1,
+          "reaction_spent": true,
+          "damage_roll_before": 0,
+          "damage_roll_after": 0,
+          "damage_prevented": 0
+        }
+      ],
+      "cutting_words_aggregation": "max",
+      "mechanical_summary": "区域伤害已结算。"
+    },
+    "damage": 0,
+    "heal": 0,
+    "aoe": [],
+    "target_results": [],
+    "target_state": null,
+    "save_result": null,
+    "resurrection": [],
+    "attack": null,
+    "concentration_effect_updates": []
+  },
+  "visibility": {},
+  "table_reason": "",
+  "table_decision": {},
+  "created_at": "2026-11-16T01:06:00.436675"
+}

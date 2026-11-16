@@ -145,6 +145,8 @@ def build_enemy_from_module(monster: dict, *, authored_physical=False) -> dict:
         enemy["source_monster_id"] = monster["id"]
         enemy["visual"] = deepcopy(monster["visual"])
     enemy["legendary_resistances_remaining"] = monster.get("legendary_resistances_remaining")
+    if authored_physical and type(monster.get('inorganic_body')) is bool:
+        enemy['inorganic_body'] = monster['inorganic_body']
     if authored_physical and monster.get('physical_damage') is not None:
         from schemas.physical_damage import authored_construct_damage
         enemy['physical_damage'] = authored_construct_damage(monster).model_dump(mode='json')

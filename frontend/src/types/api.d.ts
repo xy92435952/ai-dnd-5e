@@ -5579,6 +5579,8 @@ export interface components {
              * @default attack
              */
             action_type: string;
+            /** Aoe Center */
+            aoe_center?: string | null;
             /** Attack Maneuver */
             attack_maneuver?: ("precision" | "lunging") | null;
             /** Combat Id */

@@ -106,11 +106,21 @@ async def prepare_spell_roll(
     chromatic_orb_plan: dict | None = None,
     single_spell_policy: int | None = None,
     single_cast_snapshot: dict | None = None,
+    area_spell_policy: int | None = None,
+    area_cast_snapshot: dict | None = None,
 ) -> PreparedSpellRoll:
+    from services.combat_area_cast_service import is_shatter, require_area_cast, capture_area_cast
+    saved_area = require_area_cast(area_cast_snapshot) if release_readied_spell and area_spell_policy == 1 else None
+    if saved_area:
+        spell = deepcopy(saved_area['spell'])
+        if spell_level != saved_area['spell_level']:
+            raise HTTPException(409, '原准备碎裂术环位已改变。')
     saved_single = (require_single_cast_snapshot(single_cast_snapshot)
         if release_readied_spell and single_spell_policy == 1 else None)
     if saved_single:
         spell = deepcopy(saved_single['spell'])
+    if release_readied_spell and is_shatter(spell) and not saved_area:
+        raise HTTPException(409, '原准备碎裂术缺少完整的施法快照。')
     from services.spell_reference_service import canonical_spell_name
     try:
         spell_name = canonical_spell_name(spell_name, None if release_readied_spell else caster)
@@ -177,6 +187,12 @@ async def prepare_spell_roll(
         effective_target_id = caster_id
 
     raw_ids = collect_spell_target_ids(effective_target_id, effective_target_ids, enemies, is_aoe=is_aoe)
+    area_plan = None
+    if is_shatter(spell) and (not release_readied_spell or area_spell_policy == 1):
+        from services.combat_area_target_service import prepare_shatter_area
+        area_plan = await prepare_shatter_area(db, session=session, combat=combat_obj, caster=caster,
+            caster_id=caster_id, center=aoe_center, enemies=enemies)
+        raw_ids = list(area_plan['creature_ids'])
     from services.combat_magic_missile_service import is_magic_missile, prepare_magic_missile_plan
     missile_plan = None
     if is_magic_missile(spell_name, spell) and (not release_readied_spell or magic_missile_policy == {
@@ -245,15 +261,15 @@ async def prepare_spell_roll(
     if object_plan:
         positions[raw_ids[0]] = object_plan['target_snapshot']['position']
     validate_spell_range(
-        target_ids=[] if core_spell_kind(spell_name, spell) == 'sleep' else raw_ids,
+        target_ids=[] if area_plan or core_spell_kind(spell_name, spell) == 'sleep' else raw_ids,
         positions=positions,
         caster_id=caster_id,
         spell_range_ft=spell.get("range", 0),
     )
 
     from services.cantrip_source_service import bind_spell, spell_derived, CAST_KEY
-    spell = deepcopy(saved_single['spell']) if saved_single else bind_spell(caster, spell, spell_name=spell_name, paid=release_readied_spell)
-    ability_context = build_spell_ability_context(saved_single['derived'] if saved_single else spell_derived(caster, spell))
+    spell = deepcopy(saved_area['spell']) if saved_area else deepcopy(saved_single['spell']) if saved_single else bind_spell(caster, spell, spell_name=spell_name, paid=release_readied_spell)
+    ability_context = build_spell_ability_context(saved_area['derived'] if saved_area else saved_single['derived'] if saved_single else spell_derived(caster, spell))
     spell_attack_required = (
         bool(raw_ids)
         and not is_aoe
@@ -311,6 +327,10 @@ async def prepare_spell_roll(
         pending_spell['magic_missile_plan'] = missile_plan
     if object_plan:
         pending_spell['fire_bolt_object_plan'] = object_plan
+    if area_plan:
+        pending_spell['area_spell_policy'] = 1
+        pending_spell['area_plan'] = area_plan
+        pending_spell['area_cast_snapshot'] = saved_area or capture_area_cast(caster, spell, spell_level)
     if is_single_spell(spell) and not object_plan and (not release_readied_spell or single_spell_policy == 1):
         from services.combat_single_spell_service import new_single_attack
         pending_spell['single_attack'] = new_single_attack(raw_ids[0])

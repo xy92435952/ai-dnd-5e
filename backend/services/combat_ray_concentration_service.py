@@ -84,13 +84,13 @@ def concentration_response(response, effect):
 def load_ray_frame(combat, origin):
     caster_id, family = origin['caster_id'], origin['family']
     state = get_turn_state(combat, caster_id)
-    if family in {'character', 'acid', 'missile', 'single'}:
+    if family in {'character', 'acid', 'missile', 'single', 'area'}:
         frame = deepcopy(state.get('pending_spell_hit') or {})
         context = {'pending': deepcopy(state.get('pending_spell') or {}), 'cast_state': frame.get('cast_state')}
-    elif family in {'ai', 'acid_ai', 'missile_ai', 'single_ai'}:
+    elif family in {'ai', 'acid_ai', 'missile_ai', 'single_ai', 'area_ai'}:
         frame = deepcopy(state.get('ai_spell_continuation') or {})
         context = frame.get('hit_resolution') or {}
-    elif family in {'ready', 'ready_damage', 'acid_ready', 'acid_ready_ai', 'missile_ready', 'single_ready', 'missile_ready_ai', 'single_ready_ai'}:
+    elif family in {'ready', 'ready_damage', 'acid_ready', 'acid_ready_ai', 'missile_ready', 'single_ready', 'missile_ready_ai', 'single_ready_ai', 'area_ready', 'area_ready_ai'}:
         frame = deepcopy(state.get('pending_ready_spell_hit') or {})
         context = frame.get('context') or {}
     else:
@@ -193,6 +193,11 @@ async def continue_ray_frame(db, *, session, combat, character, req, origin, fra
         caster = await db.get(Character, caster_id)
         return await resume_missile_reaction(db, session=session, combat=combat, caster=caster,
             character=character, pending=pending, req=req, effect=effect, cast_state=context['cast_state'])
+    if family == 'area':
+        from services.combat_area_spell_continuation_service import resume_area_reaction
+        caster = await db.get(Character, caster_id)
+        return await resume_area_reaction(db, session=session, combat=combat, caster=caster,
+            character=character, pending=pending, req=req, effect=effect, cast_state=context['cast_state'])
     if family == 'acid':
         from services.combat_acid_splash_service import resume_acid_reaction
         caster = await db.get(Character, caster_id)
@@ -211,7 +216,7 @@ async def continue_ray_frame(db, *, session, combat, character, req, origin, fra
         pending.pop('pending_defense', None)
         return await resume_ray_reaction(db, session=session, combat=combat, caster=caster,
             character=character, pending=pending, req=req, effect=effect, cast_state=context['cast_state'])
-    if family in {'ai', 'acid_ai', 'missile_ai', 'single_ai'}:
+    if family in {'ai', 'acid_ai', 'missile_ai', 'single_ai', 'area_ai'}:
         from services.combat_ai_spell_save_decision_service import resume_paid_ai_cast
         return await resume_paid_ai_cast(db, session=session, combat=combat, character=character,
             req=req, saved=frame, caster_id=caster_id, user_id=user_id, effect=effect, save=save)

@@ -1,0 +1,84 @@
+"""Authoritative Shatter targets, independent of a client's selected creatures."""
+from copy import deepcopy
+
+from fastapi import HTTPException
+
+from services.combat_core_spell_service import resolve_target, field
+from services.combat_spell_cover_service import parse_grid_position
+from services.combat_grid_service import chebyshev_distance
+from services.combat_tactical_service import terrain_kind
+from services.combat_movement_cost_service import build_movement_path_cells
+
+SOLID_AREA_TERRAIN = {'wall', 'blocking', 'blocker', 'opaque', 'total_cover'}
+
+
+def area_point(value):
+    if isinstance(value, dict) and (any(type(value.get(k)) is not int for k in ('x', 'y'))
+            or value.get('z', 0) != 0):
+        raise HTTPException(400, '碎裂术当前需要明确的同一平面战场位置。')
+    point = parse_grid_position(value)
+    if point is None or not (0 <= point['x'] < 20 and 0 <= point['y'] < 12):
+        raise HTTPException(400, '请选择战场内有效的碎裂术中心。')
+    return point
+
+
+def shatter_member(center, point):
+    # User ruling 2026-11-16: grid-centre Euclidean distance, inclusive 10 ft.
+    # This is the project's planar discretisation, not a general RAW grid rule.
+    return (point['x'] - center['x']) ** 2 + (point['y'] - center['y']) ** 2 <= 4
+
+
+def shatter_path_blocked(grid, origin, point):
+    # The legacy attack-cover helper treats a wall as a cover bonus. A spell
+    # area instead needs a clear path from its origin; sight alone is irrelevant.
+    return any(terrain_kind((grid or {}).get(cell['cell'])) in SOLID_AREA_TERRAIN
+        for cell in build_movement_path_cells(origin, point))
+
+
+def validate_shatter_center(combat, caster, caster_id, center):
+    from services.combat_presence_service import require_present
+    require_present(caster, status_code=400)
+    if combat is None:
+        raise HTTPException(400, '碎裂术需要当前战场。')
+    origin = area_point((combat.entity_positions or {}).get(str(caster_id)))
+    center = area_point(center)
+    if (chebyshev_distance(origin, center) > 12
+            or terrain_kind((combat.grid_data or {}).get(f"{center['x']}_{center['y']}")) in SOLID_AREA_TERRAIN
+            or shatter_path_blocked(combat.grid_data or {}, origin, center)):
+        raise HTTPException(400, '碎裂术中心必须位于60尺内，且不能被完全掩护阻断。')
+    return center
+
+
+async def prepare_shatter_area(db, *, session, combat, caster, caster_id, center, enemies):
+    from services.combat_banishment_service import is_banished
+    from services.dnd_rules import get_life_state
+    from services.weapon_bond_service import plane_of
+    from services.combat_shatter_material_service import shatter_inorganic_body
+    from services.combat_area_object_service import collect_bound_area_objects, prepare_shatter_object_targets
+    from services.session_access_service import assert_character_in_session
+    center = validate_shatter_center(combat, caster, caster_id, center)
+    grid, positions = combat.grid_data or {}, combat.entity_positions or {}
+    creatures, inorganic = [], []
+    identities = list(dict.fromkeys([str(row['character_id']) for row in combat.turn_order or []
+        if isinstance(row, dict) and row.get('character_id')] + [str(key) for key in positions]))
+    for identity in identities:
+        actor = await resolve_target(db, enemies, identity)
+        if actor is None or is_banished(actor) or get_life_state(actor) == 'dead':
+            continue
+        if not isinstance(actor, dict):
+            await assert_character_in_session(actor, session, db)
+        if plane_of(actor) != plane_of(caster) or field(actor, 'present', True) is False:
+            continue
+        point = area_point(positions.get(identity))
+        if shatter_member(center, point) and not shatter_path_blocked(grid, center, point):
+            creatures.append(identity)
+            if shatter_inorganic_body(actor):
+                inorganic.append(identity)
+    object_ids = []
+    for row in collect_bound_area_objects(session, combat):
+        point = area_point(row['position'])
+        if shatter_member(center, point) and not shatter_path_blocked(grid, center, point):
+            object_ids.append(row['id'])
+    objects = prepare_shatter_object_targets(session, combat, object_ids)
+    return {'version': 1, 'center': deepcopy(center), 'creature_ids': creatures,
+        'inorganic_ids': inorganic, 'objects': objects}

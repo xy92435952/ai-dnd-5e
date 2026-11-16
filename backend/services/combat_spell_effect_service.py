@@ -383,6 +383,7 @@ async def roll_spell_save(
     resolved_saves=None,
     save_cover_bonus=0,
     poison_save=False,
+    shatter_inorganic=False,
 ):
     """Roll a per-target spell save result, or return None for spells without saves."""
     if not save_ability:
@@ -409,7 +410,7 @@ async def roll_spell_save(
     poison_sources = poison_save_advantage_sources(target_enemy or target_character) if poison_save else []
     if poison_sources:
         roll_options['advantage'] = True
-    if strike:
+    if strike or shatter_inorganic:
         roll_options['disadvantage'] = True
     def describe(detail):
         if poison_sources:
@@ -421,6 +422,8 @@ async def roll_spell_save(
         if strike:
             detail['eldritch_strike'] = True
             detail['condition_disadvantage_reasons'] = [*detail.get('condition_disadvantage_reasons', []), 'eldritch_strike']
+        if shatter_inorganic:
+            detail['condition_disadvantage_reasons'] = [*detail.get('condition_disadvantage_reasons', []), 'shatter_inorganic']
         return detail
     if target_enemy:
         save_detail = describe(roll_saving_throw(target_enemy, save_ability, spell_save_dc, **roll_options))

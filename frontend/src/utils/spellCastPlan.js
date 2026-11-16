@@ -582,7 +582,7 @@ function nonAoeTargetId(spell, selectedTarget, playerId) {
   return selectedTarget || null
 }
 
-function aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement }) {
+function aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement, visibleOnly = false }) {
   if (!hasPlacement) {
     return {
       key: 'target',
@@ -591,6 +591,10 @@ function aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement }) {
       tone: 'warning',
       title: '先在战场上选择或锁定范围落点。',
     }
+  }
+  if (visibleOnly) {
+    return { key: 'target', label: '预估', value: `当前可见生物 ${aoeBreakdown?.total || 0}`,
+      tone: aoeBreakdown?.risk ? 'warning' : 'ready', title: '场景物体由施法结算确认。' }
   }
   if (!aoeBreakdown?.total) {
     return {
@@ -640,7 +644,9 @@ function buildAoeWarnings({ spell, aoeBreakdown, hasPlacement, excludedNames = [
     return warnings
   }
 
-  if (!aoeBreakdown?.total) {
+  if (spellNameMatches(spell, 'Shatter')) {
+    warnings.push({ key: 'scene-objects', label: '场景物体', detail: '场景物体由施法结算确认。', tone: 'warning' })
+  } else if (!aoeBreakdown?.total) {
     warnings.push({
       key: 'empty',
       label: '空范围',
@@ -787,6 +793,7 @@ export function buildSpellCastPlan({
     rows.push({ label: '落点', value: destination ? `(${destination.replace('_', ', ')}) · 附赠动作` : '请选择可见空格' })
     rows.push({ label: '移动', value: '不消耗移动力，不触发借机攻击' })
   } else if (spell.aoe) {
+    const shatter = spellNameMatches(spell, 'Shatter')
     const template = getAoeTemplateType(spell)
     const targetIds = collectSpellCastTargetIds({
       spell,
@@ -818,7 +825,7 @@ export function buildSpellCastPlan({
     }
     placementPreflight = aoePlacementPreflight({ aoePlacement, hasPlacement })
     aoeBreakdown = buildAoeBreakdown({ spell, combat, targetIds, playerId })
-    targetPreflight = aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement })
+    targetPreflight = aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement, visibleOnly: shatter })
     const saveDefenseSummary = buildSpellSaveDefenseGroupSummary({ spell, combat, playerId, targetIds })
     rulePreflight = spellRulePreflight({
       spell,
@@ -856,7 +863,7 @@ export function buildSpellCastPlan({
       })
     }
     rows.push({
-      label: '命中单位',
+      label: shatter ? '可见生物' : '命中单位',
       value: targetIds.length
         ? `${targetIds.length}${maxTargets ? `/${maxTargets}` : ''} 个：${names.join('、')}`
         : (aoeHover ? '0 个' : '待确认'),
