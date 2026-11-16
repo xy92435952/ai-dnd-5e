@@ -576,4 +576,3 @@ async def test_axis_enemy_ready_shared_words_resumes_original_mover_not_bard(
     assert (await client.post(url+'/reaction', headers=headers, json=answer)).json() == done.json()
     await assert_persisted_shared_words(client, db_session, session, headers, [bard], [3], 9,
         'a-cw-log-enemy-ready')
-

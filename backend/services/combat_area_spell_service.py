@@ -301,5 +301,3 @@ async def after_area_damage(db, *, session, combat, caster, pending, spell, cast
             return await stage_hook(prompt)
         await stage_spell_hit(db, session=session, combat=combat, caster=caster,
             pending=pending, spell=spell, cast_state=cast_state, after_prompt=prompt)
-
-

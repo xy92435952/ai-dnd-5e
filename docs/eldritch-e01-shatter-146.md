@@ -48,7 +48,7 @@ CW最终GameLog保存各Bard的原姓名、die/roll、实际消耗、当时剩�
 
 原8张图全部目视；其中一张CW桌面图含自动先攻覆盖层，只算归档，不充作清晰CW视觉证据。修后1280×900和390×844两图均目视可读。原自动化定位/超时错误保留，无盲重放玩法。
 
-原8117/3117服务已核身份停止，Tabbit Shatter146UI finish确认并保留tab590727026。修后8118/3118在01:13:46UTC核身份停止，无监听/残留进程；Shatter146CW finish成功保留页签。源码从各自runtime-binding-start到closeout未变化，之后仅支持标签/审计目录/文档收尾，具体哈希由最终总证据绑定。
+原8117/3117服务已核身份停止，Tabbit Shatter146UI finish确认并保留tab590727026。修后8118/3118在01:13:46UTC核身份停止，无监听/残留进程；Shatter146CW finish成功保留页签。源码从各自runtime-binding-start到closeout未变化，后续为支持标签/审计目录/文档收尾及四份Python文件末尾空行清理；`final-whitespace.json`保留首个本地提交的检查失败、前后哈希与AST等价证明，不改写原测试时点。具体哈希由最终总证据绑定。
 
 ## 下一步与授权
 

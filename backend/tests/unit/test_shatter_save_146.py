@@ -168,4 +168,3 @@ async def test_object_only_area_skips_initial_creature_attack_defense_stage(orig
         cast_state={'origin': {'source': origin, 'ready_action': {'area_spell_policy': 1}}})
     assert result is None and pending == before
     db.get.assert_not_called()
-

@@ -460,4 +460,3 @@ async def test_ready_can_declare_distant_center_then_move_into_range_before_real
     assert frozen == (session.game_state, session.combat_revision, combat.turn_states,
         combat.entity_positions, caster.spell_slots, caster.hp_current, mover.hp_current)
     assert rolls.call_count == count
-
