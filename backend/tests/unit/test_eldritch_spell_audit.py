@@ -28,7 +28,7 @@ def test_first_spell_acceptance_has_evidence_and_keeps_historical_estimates():
     complete = [row for row in report['rows'] if row['review_status'] == 'complete_acceptance']
     assert {row['name_en'] for row in complete} == {'Acid Splash', 'Poison Spray', 'Ray of Frost',
         'Magic Missile', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp',
-        'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt', 'Shatter'}
+        'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt', 'Shatter', 'Burning Hands'}
     for row in complete:
         assert row['full_acceptance'] in row['evidence'] and not row['gaps']
         assert row['runtime_support']['status'] == 'complete'
@@ -39,6 +39,7 @@ def test_first_spell_acceptance_has_evidence_and_keeps_historical_estimates():
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-p3-144.md)') == 2
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-firebolt-145.md)') == 1
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-shatter-146.md)') == 1
+    assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-burning-hands-147.md)') == 1
     assert report['goal_complete'] is False
 
 

@@ -12,6 +12,17 @@ from services.combat_movement_cost_service import build_movement_path_cells
 SOLID_AREA_TERRAIN = {'wall', 'blocking', 'blocker', 'opaque', 'total_cover'}
 
 
+async def prepare_area_spell(db, *, spell, direction=None, include_origin=False, **kwargs):
+    if spell.get('name_en') == 'Burning Hands':
+        from services.combat_burning_hands_target_service import prepare_burning_hands_area
+        return await prepare_burning_hands_area(db, direction=direction, include_origin=include_origin, **kwargs)
+    if spell.get('name_en') == 'Shatter':
+        if direction is not None or include_origin:
+            raise HTTPException(400, '碎裂术不能指定锥形朝向或原点选择。')
+        return await prepare_shatter_area(db, **kwargs)
+    raise HTTPException(400, '当前法术不支持此范围入口。')
+
+
 def area_point(value):
     if isinstance(value, dict) and (any(type(value.get(k)) is not int for k in ('x', 'y'))
             or value.get('z', 0) != 0):

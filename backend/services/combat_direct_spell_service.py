@@ -169,8 +169,8 @@ async def cast_direct_spell(
         raise CombatDirectSpellError(400, f"未知法术：{spell_name}")
 
     from services.combat_ray_spell_service import is_ray_spell
-    from services.combat_area_cast_service import is_shatter
-    if is_shatter(spell):
+    from services.combat_area_cast_service import is_supported_area_spell
+    if is_supported_area_spell(spell):
         raise CombatDirectSpellError(400, '碎裂术需要范围结算，请使用正式施法命令。')
     if is_ray_spell(spell):
         raise CombatDirectSpellError(400, '灼热射线需要逐束结算，请使用两段施法入口。')

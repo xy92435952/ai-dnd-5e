@@ -22,7 +22,7 @@
 | 0 · 电击抓握 / Shocking Grasp | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
 | 0 · 法力打击 / Toll the Dead | XGE | simplified | 目前固定d8成长，未执行目录描述的受伤目标切换d12；施法时目标HP快照未接入。XGE正文尚待官方来源核实。 |
 | 1 · 吸收元素 / Absorb Elements | XGE | simplified | 已有抗性到下回合开始、近战附伤和过期；非射线伤害入口仍有反应缺口，选环仅自动最低。 |
-| 1 · 灼热之手 / Burning Hands | PHB2014 | simplified | 锥形与DEX半伤已有通用处理；所有生物收集、引燃可燃物及成分双手要求未完整落实。 |
+| 1 · 灼热之手 / Burning Hands | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-burning-hands-147.md) |
 | 1 · 繁彩球 / Chromatic Orb | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |
 | 1 · 侦测魔法 / Detect Magic | PHB2014 | narrative | 10分钟专注、30尺感知/动作查看可见灵光、穿透材料限制、仪式及私有发现未执行。 |
 | 1 · 跌落之羽 / Feather Fall | PHB2014 | simplified | 实际类白名单只含Bard/Sorcerer/Wizard，阻止已学此术的奥法骑士/诡术师；陷阱一次免伤未建60尺每轮下降/1分钟状态。 |

@@ -118,6 +118,17 @@ def validate_spell_components(caster, spell, *, others=()):
     if definition is None:
         return
     validate_component_parts(caster, definition['components'], others=others)
+    if definition['spell_id'] == '5e_2014:spell:burning-hands' and 'S' in definition['components']:
+        # Project ruling 2026-11-16: both hands perform this spell's gesture.
+        # Only actual weapon/shield occupation is waived by War Caster.
+        from services.combat_held_item_service import held_items
+        hands = occupied_casting_hands(caster, others)
+        if _war_caster_hand(caster):
+            shield = (field(caster, 'equipment', {}) or {}).get('shield')
+            hands -= sum(row['category'] == 'weapon' for row in held_items(caster))
+            hands -= int(isinstance(shield, dict) and shield.get('equipped') is not False)
+        if hands > 0:
+            raise HTTPException(400, '燃烧之手需要双手完成姿势；请先收起物品或结束擒抱。战争施法者仅豁免武器和盾牌占手。')
 
 
 def validate_component_parts(caster, parts, *, others=()):

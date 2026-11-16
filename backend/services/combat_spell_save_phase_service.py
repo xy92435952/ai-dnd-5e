@@ -38,7 +38,7 @@ async def needs_human_spell_save_phase(db, session, target_ids, *, include_bardi
 async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name, spell,
         target_ids, spell_save_dc, origin, phase=None, use_bardic_inspiration=False,
         bardic_inspiration_roll=None, bardic_target_id=None, enemies=None, d20_roller=None,
-        shatter_inorganic_ids=None):
+        shatter_inorganic_ids=None, area_save_cover=None):
     ability = spell.get('save')
     if not ability:
         return None, None
@@ -49,6 +49,10 @@ async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name
             'results': {}, 'bardic_spent': False}
         if shatter_inorganic_ids is not None:
             phase['shatter_inorganic_ids'] = list(shatter_inorganic_ids)
+        if area_save_cover is not None:
+            # Area membership and its release geometry were saved before any
+            # Counterspell/save choice. Never recompute that paid geometry.
+            phase['save_cover'] = deepcopy(area_save_cover)
         from services.combat_acid_splash_service import is_acid_splash
         if is_acid_splash(spell):
             from services.combat_spell_cover_service import analyze_spell_save_cover

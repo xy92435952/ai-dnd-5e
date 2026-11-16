@@ -79,6 +79,9 @@ export default function SpellModal({
   const [acidChoice, setAcidChoice] = useState(null)
   const [orbChoice, setOrbChoice] = useState(null)
   const [fireBoltChoice, setFireBoltChoice] = useState(null)
+  const [originChoice, setOriginChoice] = useState(null)
+  const burningHands = spellNameMatches(selectedSpell, 'Burning Hands')
+  const includeOrigin = burningHands && originChoice?.spell === selectedSpell?.name && originChoice.include === true
   const fireBolt = isFireBolt(selectedSpell)
   const fireBoltObjectId = fireBolt && fireBoltChoice?.spell === selectedSpell?.name ? fireBoltChoice.id : ''
   const orb = isChromaticOrb(selectedSpell)
@@ -102,7 +105,10 @@ export default function SpellModal({
   const rayTargets = spellRayTargets(selectedSpell, level, rayChoice?.key === rayKey ? rayChoice.targets : null, selectedTarget)
   const submittedRayTargets = rayMode === 'sequential' ? rayTargets.slice(0, 1) : rayTargets
   const metamagic = metaChoice?.spell === selectedSpell?.name ? (metaChoice?.value || '') : ''
-  const effectiveSpell = useMemo(() => metamagic === 'quickened' ? { ...selectedSpell, casting_time: 'bonus_action' } : selectedSpell, [selectedSpell, metamagic])
+  const effectiveSpell = useMemo(() => !selectedSpell ? selectedSpell : {
+    ...selectedSpell, ...(metamagic === 'quickened' ? { casting_time: 'bonus_action' } : {}),
+    ...(burningHands ? { area_include_origin: includeOrigin } : {}),
+  }, [selectedSpell, metamagic, burningHands, includeOrigin])
   const teleport = Boolean(selectedSpell?.teleport_range)
   const needsPoint = teleport || Boolean(selectedSpell?.aoe || selectedSpell?.hp_pool_dice)
   const selectedPoint = pointChoice && pointChoice.spell === selectedSpell?.name ? pointChoice.key : null
@@ -257,6 +263,14 @@ export default function SpellModal({
           teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : effectiveAoe}
           onChange={key => setPointChoice({ spell: selectedSpell.name, key })} />}
         {shatter && <p role="status">碎裂术按格子中心计算 10 尺圆形范围，墙体阻断；也可能影响友军和自己。范围内的全体生物及非魔法、未穿戴携带的合格物体均会结算。</p>}
+        {burningHands && <div>
+          <p role="status">灼热之手沿所选八方向形成 15 尺锥形，格中心落在锥内才纳入，墙体阻断。范围内所有生物分别豁免，友军也会受影响；未穿戴、未携带的可燃物体会被点燃，不造成物体伤害。</p>
+          <p>姿势成分需要双手；战争施法者仅放宽持武器或盾牌的手，真正免除姿势成分时无需手势。当前资格以角色的施法限制为准。</p>
+          <label><input type="checkbox" checked={includeOrigin} onChange={event => {
+            setOriginChoice({ spell: selectedSpell.name, include: event.target.checked })
+            onSpellHover?.({ ...selectedSpell, area_include_origin: event.target.checked })
+          }} />包含施法者所在格</label>
+        </div>}
         {missileCount ? <SpellMissilePicker id={castPlanId} targets={missileTargets} combat={combat}
           bonus={metamagic === 'quickened'} onChange={(index, value) => setMissileChoice({ key: missileKey,
             targets: missileTargets.map((target, i) => i === index ? value : target) })} />
@@ -305,13 +319,14 @@ export default function SpellModal({
           selectedSpell={selectedSpell}
           level={level}
           onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash || orb || fireBoltObjectId
-            ? onCast(spell, castLevel, { ...(fireBoltObjectId ? { target_ids: [fireBoltObjectId] } : {}), ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
+            ? onCast(spell, castLevel, { ...(fireBoltObjectId ? { target_ids: [fireBoltObjectId] } : {}), ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(burningHands ? { area_include_origin: includeOrigin } : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}
         />}
         <ReadySpellControl spell={selectedSpell} level={level} targetId={fireBolt ? selectedTarget : primaryTarget} playerId={playerId}
           spellTargetId={fireBoltObjectId || undefined}
           aoeCenter={effectiveAoe}
+          areaIncludeOrigin={includeOrigin}
           rayTargeting={rayMode}
           spellDamageType={orb ? orbDamageType : undefined}
           combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled || selectionUnavailable} onReady={onReady} />

@@ -1999,6 +1999,8 @@ describe('useCombatPageActions websocket sync', () => {
       radius: 3,
       template: 'cone',
       spellName: 'Burning Hands',
+      burningHands: true,
+      includeOrigin: false,
     })
     expect(deps.setAoeHover).toHaveBeenCalledWith('7_4')
 

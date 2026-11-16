@@ -902,6 +902,8 @@ export function useCombatPageActions({
     handleReadySpell: (spell, level, targetId, placement = {}) => handleCheckAction({ kind: 'ready_spell', targetId,
       spellName: spell.name, spellLevel: spell.level === 0 ? 0 : level,
       ...(placement.aoe_center ? { aoeCenter: placement.aoe_center } : {}),
+      ...(placement.aoe_direction ? { aoeDirection: placement.aoe_direction } : {}),
+      ...(typeof placement.area_include_origin === 'boolean' ? { areaIncludeOrigin: placement.area_include_origin } : {}),
       ...(placement.spell_target_id ? { spellTargetId: placement.spell_target_id } : {}),
       ...(placement.ray_targeting ? { rayTargeting: placement.ray_targeting } : {}),
       ...(placement.spell_damage_type ? { spellDamageType: placement.spell_damage_type } : {}) }),

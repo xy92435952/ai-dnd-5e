@@ -188,9 +188,10 @@ async def confirm_pending_spell(
                     object_plan = prepare_fire_bolt_object(session, combat_obj, caster, resolved_core_targets[0])
                     pending['fire_bolt_object_plan'] = object_plan
                 if area_plan:
-                    from services.combat_area_target_service import prepare_shatter_area
-                    area_plan = await prepare_shatter_area(db, session=session, combat=combat_obj,
-                        caster=caster, caster_id=caster_entity_id, center=pending.get('aoe_center'), enemies=enemies)
+                    from services.combat_area_target_service import prepare_area_spell
+                    area_plan = await prepare_area_spell(db, spell=spell, session=session, combat=combat_obj,
+                        caster=caster, caster_id=caster_entity_id, center=pending.get('aoe_center'), enemies=enemies,
+                        direction=area_plan.get('direction'), include_origin=area_plan.get('include_origin', False))
                     pending['area_plan'] = area_plan
                     resolved_core_targets = list(area_plan['creature_ids'])
             from services.cantrip_source_service import bind_spell, CAST_KEY
@@ -391,7 +392,8 @@ async def confirm_pending_spell(
                 spell_save_dc=spell_context['spell_save_dc'], origin=save_origin, phase=resolution['phase'],
                 use_bardic_inspiration=use_bardic_inspiration, bardic_inspiration_roll=bardic_inspiration_roll,
                 bardic_target_id=resolved_bardic_target_id, enemies=enemies,
-                shatter_inorganic_ids=area_plan['inorganic_ids'] if area_plan else None)
+                shatter_inorganic_ids=area_plan['inorganic_ids'] if area_plan else None,
+                area_save_cover=area_plan.get('save_cover') if area_plan else None)
             resolution['phase'] = phase
             pending['save_resolution'] = resolution
             pending['slot_already_consumed'] = True

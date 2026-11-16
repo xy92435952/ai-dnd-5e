@@ -644,7 +644,7 @@ function buildAoeWarnings({ spell, aoeBreakdown, hasPlacement, excludedNames = [
     return warnings
   }
 
-  if (spellNameMatches(spell, 'Shatter')) {
+  if (spellNameMatches(spell, 'Shatter') || spellNameMatches(spell, 'Burning Hands')) {
     warnings.push({ key: 'scene-objects', label: '场景物体', detail: '场景物体由施法结算确认。', tone: 'warning' })
   } else if (!aoeBreakdown?.total) {
     warnings.push({
@@ -794,6 +794,7 @@ export function buildSpellCastPlan({
     rows.push({ label: '移动', value: '不消耗移动力，不触发借机攻击' })
   } else if (spell.aoe) {
     const shatter = spellNameMatches(spell, 'Shatter')
+    const burningHands = spellNameMatches(spell, 'Burning Hands')
     const template = getAoeTemplateType(spell)
     const targetIds = collectSpellCastTargetIds({
       spell,
@@ -825,7 +826,7 @@ export function buildSpellCastPlan({
     }
     placementPreflight = aoePlacementPreflight({ aoePlacement, hasPlacement })
     aoeBreakdown = buildAoeBreakdown({ spell, combat, targetIds, playerId })
-    targetPreflight = aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement, visibleOnly: shatter })
+    targetPreflight = aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement, visibleOnly: shatter || burningHands })
     const saveDefenseSummary = buildSpellSaveDefenseGroupSummary({ spell, combat, playerId, targetIds })
     rulePreflight = spellRulePreflight({
       spell,
@@ -863,7 +864,7 @@ export function buildSpellCastPlan({
       })
     }
     rows.push({
-      label: shatter ? '可见生物' : '命中单位',
+      label: shatter || burningHands ? '可见生物' : '命中单位',
       value: targetIds.length
         ? `${targetIds.length}${maxTargets ? `/${maxTargets}` : ''} 个：${names.join('、')}`
         : (aoeHover ? '0 个' : '待确认'),

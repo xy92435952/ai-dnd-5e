@@ -382,7 +382,7 @@ async def resolve_ai_spell_action(
     missile_plan = deepcopy((resumed or {}).get('magic_missile_plan'))
     orb_plan = deepcopy((resumed or {}).get('chromatic_orb_plan'))
     single_attack = deepcopy((resumed or {}).get('single_attack'))
-    from services.combat_area_cast_service import is_shatter, require_area_cast, capture_area_cast
+    from services.combat_area_cast_service import is_supported_area_spell, require_area_cast, capture_area_cast
     from services.combat_area_spell_service import require_area_plan
     area_plan = deepcopy(require_area_plan(resumed)) if resumed and any(key in resumed for key in ('area_spell_policy', 'area_plan', 'area_cast_snapshot')) else None
     area_snapshot = require_area_cast((resumed or {}).get('area_cast_snapshot')) if area_plan else None
@@ -450,8 +450,8 @@ async def resolve_ai_spell_action(
         spell_level = resolve_ai_spell_level(decision, spell_data)
         if area_snapshot and spell_level != area_snapshot['spell_level']:
             from fastapi import HTTPException
-            raise HTTPException(409, '原准备碎裂术环位已改变。')
-        if ready_cast and is_shatter(spell_data) and not area_snapshot:
+            raise HTTPException(409, '原准备范围法术环位已改变。')
+        if ready_cast and is_supported_area_spell(spell_data) and not area_snapshot:
             return None  # Legacy paid Ready records never gain new area facts.
 
         from services.combat_single_spell_service import is_single_spell, new_single_attack
@@ -493,7 +493,7 @@ async def resolve_ai_spell_action(
             spell_mod = single_snapshot['spell_context']['spell_mod']
             spell_save_dc = single_snapshot['spell_context']['spell_save_dc']
             bonus_healing = single_snapshot['spell_context']['bonus_healing']
-        if is_shatter(spell_data):
+        if is_supported_area_spell(spell_data):
             area_snapshot = area_snapshot or capture_area_cast(caster, spell_data, spell_level, casting_derived)
             spell_mod = area_snapshot['spell_context']['spell_mod']
             spell_save_dc = area_snapshot['spell_context']['spell_save_dc']
@@ -528,11 +528,13 @@ async def resolve_ai_spell_action(
                 return None
         planned_area = None
         if area_snapshot:
-            from services.combat_area_target_service import prepare_shatter_area
+            from services.combat_area_target_service import prepare_area_spell
             center = (ready_cast or {}).get('aoe_center') if ready_cast else decision.get('aoe_center') or (positions or {}).get(str(spell_target))
             try:
-                area_plan = await prepare_shatter_area(db, session=session, combat=combat, caster=caster,
-                    caster_id=_caster_id(caster), center=center, enemies=enemies)
+                area_plan = await prepare_area_spell(db, spell=spell_data, session=session, combat=combat, caster=caster,
+                    caster_id=_caster_id(caster), center=center, enemies=enemies,
+                    direction=(ready_cast or {}).get('aoe_direction'),
+                    include_origin=(ready_cast or decision).get('area_include_origin', False))
             except HTTPException:
                 return None
             core_targets = list(area_plan['creature_ids'])
@@ -758,7 +760,8 @@ async def resolve_ai_spell_action(
                 caster_id=caster_id, spell_name=spell_name, spell=spell_data, target_ids=saved['target_ids'],
                 spell_save_dc=spell_save_dc, origin=saved['origin'], phase=saved['phase'],
                 enemies=enemies, d20_roller=roll_dice_func,
-                shatter_inorganic_ids=area_plan['inorganic_ids'] if area_plan else None)
+                shatter_inorganic_ids=area_plan['inorganic_ids'] if area_plan else None,
+                area_save_cover=area_plan.get('save_cover') if area_plan else None)
             saved['phase'] = phase
             if prompt:
                 if ready_cast:

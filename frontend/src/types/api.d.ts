@@ -5581,6 +5581,10 @@ export interface components {
             action_type: string;
             /** Aoe Center */
             aoe_center?: string | null;
+            /** Aoe Direction */
+            aoe_direction?: string | null;
+            /** Area Include Origin */
+            area_include_origin?: boolean | null;
             /** Attack Maneuver */
             attack_maneuver?: ("precision" | "lunging") | null;
             /** Combat Id */
@@ -6481,6 +6485,8 @@ export interface components {
         SpellRequest: {
             /** Aoe Center */
             aoe_center?: string | null;
+            /** Area Include Origin */
+            area_include_origin?: boolean | null;
             /** Bardic Inspiration Roll */
             bardic_inspiration_roll?: number | null;
             /** Bardic Target Id */
@@ -6520,6 +6526,8 @@ export interface components {
         SpellRollRequest: {
             /** Aoe Center */
             aoe_center?: string | null;
+            /** Area Include Origin */
+            area_include_origin?: boolean | null;
             /** Caster Id */
             caster_id: string;
             /** Combat Id */

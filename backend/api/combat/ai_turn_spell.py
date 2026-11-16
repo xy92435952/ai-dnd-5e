@@ -334,7 +334,7 @@ async def handle_ai_spell_action(
             'pending_after_damage': aftermath,
             'actor_id': actor_id, 'actor_name': actor_name,
             'narration': f'{actor_name}施放{waiting.context["spell_name"]}，{progress}等待{decision_label}选择。',
-            'damage': single_state.get('damage', 0) if single_state else sum(r['damage'] for r in [*visible, *objects]),
+            'damage': single_state.get('damage', 0) if single_state else sum(r.get('damage', 0) for r in [*visible, *objects]),
             **({'target_state': single_state} if single_state else {}),
             **({'target_results': deepcopy(visible)} if area or acid or missile else
                 {'target_results': ray_target_results(visible)} if seq else {}),

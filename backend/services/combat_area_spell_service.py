@@ -10,7 +10,8 @@ from fastapi import HTTPException
 
 def is_area_spell(spell):
     return ((spell or {}).get('rules_version', '5e_2014') == '5e_2014'
-        and ((spell or {}).get('name_en') == 'Shatter' or (spell or {}).get('name') in {'Shatter', '碎裂术'}))
+        and ((spell or {}).get('name_en') in {'Shatter', 'Burning Hands'}
+            or (spell or {}).get('name') in {'Shatter', '碎裂术', 'Burning Hands', '灼热之手'}))
 
 
 def require_area_plan(pending):
@@ -21,7 +22,11 @@ def require_area_plan(pending):
     objects = plan.get('objects')
     inorganic = plan.get('inorganic_ids')
     center = plan.get('center')
-    if (plan.get('version') != 1 or not isinstance(ids, list)
+    burning = plan.get('version') == 2 and plan.get('kind') == 'burning_hands'
+    direction = plan.get('direction')
+    if ((plan.get('version') != 1 and not burning)
+            or plan.get('version') == 1 and plan.get('kind') not in (None, 'shatter')
+            or not isinstance(ids, list)
             or any(not isinstance(key, str) or not key for key in ids)
             or len(ids) != len(set(ids)) or not isinstance(objects, list)
             or any(not isinstance(row, dict) for row in objects)
@@ -31,6 +36,16 @@ def require_area_plan(pending):
             or not isinstance(center, dict)
             or any(type(center.get(axis)) is not int for axis in ('x', 'y'))):
         raise HTTPException(409, '区域法术缺少原范围计划，请刷新。')
+    if burning and (inorganic or not isinstance(direction, dict)
+            or any(type(direction.get(axis)) is not int or direction[axis] not in {-1, 0, 1} for axis in ('x', 'y'))
+            or not (direction['x'] or direction['y']) or type(plan.get('include_origin')) is not bool):
+        raise HTTPException(409, '灼热之手缺少原锥形方向或范围选择，请刷新。')
+    cover = plan.get('save_cover')
+    if burning and (not isinstance(cover, dict) or set(cover) != set(ids)
+            or any(value is not None and (not isinstance(value, dict)
+                or type(value.get('bonus')) is not int or value['bonus'] not in {0, 2, 5})
+                for value in cover.values())):
+        raise HTTPException(409, '灼热之手缺少原目标的掩护记录，请刷新。')
     return plan
 
 
@@ -68,6 +83,10 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
     session, combat = kwargs['session'], kwargs['combat']
     caller_enemies = kwargs['enemies']
     plan = require_area_plan(pending)
+    from services.combat_area_cast_service import is_burning_hands
+    burning = plan.get('kind') == 'burning_hands'
+    if burning != is_burning_hands(kwargs['spell']):
+        raise HTTPException(409, '原区域法术与范围计划不一致，请刷新。')
     if list(kwargs['target_ids']) != plan['creature_ids']:
         raise HTTPException(409, '区域法术的原生物目标已改变，请刷新。')
     if set(kwargs.get('resolved_saves') or {}) != set(plan['creature_ids']):
@@ -81,14 +100,21 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
     if sequence['targets'] != kwargs['target_ids']:
         raise HTTPException(409, '区域法术的原目标已改变，请刷新。')
     if 'shared_damage' not in sequence:
-        raw, dice = kwargs['resolve_damage'](kwargs['spell_name'], kwargs['spell_level'], kwargs['spell_mod'])
-        sequence['shared_damage'] = {'raw': raw, 'dice': deepcopy(dice)}
+        if burning and not sequence['targets']:
+            # Burning Hands only ignites objects; no creature means no damage
+            # event or damage roll for Cutting Words to reduce.
+            sequence['shared_damage'] = {'raw': 0, 'dice': {}, 'damage_event': False}
+        else:
+            raw, dice = kwargs['resolve_damage'](kwargs['spell_name'], kwargs['spell_level'], kwargs['spell_mod'])
+            sequence['shared_damage'] = {'raw': raw, 'dice': deepcopy(dice)}
     pending['area_cast_state'] = deepcopy(cast_state)
     if pending.get('area_damage'):
         sequence['checkpoints'][area_target(pending)] = pending['area_damage']
     if sequence.get('phase') == 'defenses':
         from services.combat_area_cutting_words_service import advance_area_shared_damage
-        if shared_damage_hook:
+        if sequence['shared_damage'].get('damage_event') is False:
+            pass
+        elif shared_damage_hook:
             await shared_damage_hook()
         else:
             prompt = await advance_area_shared_damage(db, session=session, combat=combat,
@@ -136,6 +162,11 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
             amount = max(0, sequence['shared_damage']['raw'] - sequence['shared_damage'].get('reduction', 0))
             if apply_objects_hook:
                 sequence['object_results'] = deepcopy(await apply_objects_hook(amount))
+            elif burning:
+                from services.combat_burning_hands_object_service import apply_burning_hands_ignition
+                sequence['object_results'] = [apply_burning_hands_ignition(session, combat, snapshot,
+                    application_id=f"area:{sequence['event_id']}:{snapshot['id']}")
+                    for snapshot in plan['objects']]
             else:
                 from services.combat_area_object_service import apply_shatter_object_damage
                 sequence['object_results'] = [apply_shatter_object_damage(session, combat, snapshot,
@@ -179,7 +210,8 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
                 if sequence['shared_damage'].get('reduction') else {}),
             **({'cutting_words_choices': words, 'cutting_words_aggregation': 'max',
                 'shared_damage_reduction': sequence['shared_damage'].get('reduction', 0)} if words else {}),
-            'mechanical_summary': '区域伤害已结算。'},
+            'mechanical_summary': ('区域点燃已结算。' if sequence['shared_damage'].get('damage_event') is False
+                else '区域伤害已结算。')},
         enemies_changed=any(row.get('is_enemy') for row in rows))
     result.object_results = objects
     return result

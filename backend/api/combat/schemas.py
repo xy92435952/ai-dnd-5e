@@ -188,6 +188,8 @@ class ReadyActionRequest(BaseModel):
     spell_level: int = 0
     spell_target_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
     aoe_center: Optional[str] = Field(default=None, min_length=3, max_length=40)
+    aoe_direction: Optional[str] = Field(default=None, min_length=3, max_length=5)
+    area_include_origin: Optional[StrictBool] = None
     spell_damage_type: Optional[Literal['acid', 'cold', 'fire', 'lightning', 'poison', 'thunder']] = None
     ray_targeting: Optional[Literal['planned', 'sequential']] = None
     move_to_x: Optional[int] = None
@@ -202,7 +204,7 @@ class ReadyActionRequest(BaseModel):
 
     @model_validator(mode='after')
     def evasive_move_only(self):
-        if self.aoe_center is not None and self.action_type != 'spell':
+        if (self.aoe_center is not None or self.aoe_direction is not None or self.area_include_origin is not None) and self.action_type != 'spell':
             raise ValueError('法术中心只适用于准备法术')
         if self.spell_target_id is not None and self.action_type != 'spell':
             raise ValueError('独立法术目标只适用于准备法术')
@@ -294,6 +296,7 @@ class SpellRequest(BaseModel):
     target_id: Optional[str] = None
     target_ids: Optional[list[str]] = None
     aoe_center: Optional[str] = None
+    area_include_origin: Optional[StrictBool] = None
     destination: Optional[str] = None
     metamagic: Optional[str] = None
     use_bardic_inspiration: bool = False
@@ -318,6 +321,7 @@ class SpellRollRequest(BaseModel):
     target_id:   Optional[str]       = None
     target_ids:  Optional[list[str]] = None
     aoe_center:  Optional[str]       = None
+    area_include_origin: Optional[StrictBool] = None
     destination: Optional[str] = None
     metamagic: Optional[str] = None
     ray_targeting: Optional[Literal['planned', 'sequential']] = None

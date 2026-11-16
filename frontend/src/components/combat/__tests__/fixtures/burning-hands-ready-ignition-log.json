@@ -1,0 +1,60 @@
+{
+  "id": "622a13fa-1e75-4163-b606-412d4c03d123",
+  "role": "player",
+  "content": "准备燃烧法师 的准备动作触发：触发吟游诗人 移动时施放 灼热之手。区域点燃已结算。",
+  "log_type": "combat",
+  "dice_result": {
+    "type": "ready_action",
+    "action_type": "spell",
+    "applied": true,
+    "trigger": "target_moves",
+    "trigger_match": "any_movement",
+    "condition_text": "当 触发吟游诗人 移动时施放 灼热之手",
+    "actor_id": "5346df5d-c425-da89-224f-0050f7a16f73",
+    "actor_name": "准备燃烧法师",
+    "target_id": "a1397c90-70fd-604f-b9bc-05f73af0e39b",
+    "target_name": "触发吟游诗人",
+    "spell_name": "灼热之手",
+    "spell_level": 1,
+    "dice": {
+      "target_results": [],
+      "object_results": [
+        {
+          "id": "ready-wooden-chest",
+          "name": "场景木箱",
+          "target_kind": "object",
+          "effect": "ignition",
+          "burning": true,
+          "ignited": true,
+          "hp_before": 30,
+          "hp_current": 30,
+          "hp_max": 30
+        }
+      ],
+      "mechanical_summary": "区域点燃已结算。"
+    },
+    "target_results": [],
+    "attack": null,
+    "damage": 0,
+    "heal": 0,
+    "target_state": null,
+    "save_result": null,
+    "aoe": [],
+    "reaction_used": true,
+    "actor_state": {
+      "target_id": "5346df5d-c425-da89-224f-0050f7a16f73",
+      "entity_id": "5346df5d-c425-da89-224f-0050f7a16f73",
+      "target_name": "准备燃烧法师",
+      "concentration": null
+    },
+    "concentration_ended": true,
+    "concentration_spell_name": "准备法术: 灼热之手",
+    "slot_already_consumed": true,
+    "slot_key": "1st",
+    "slots_remaining": 3
+  },
+  "visibility": {},
+  "table_reason": "",
+  "table_decision": {},
+  "created_at": "2026-11-16T07:22:42.056642"
+}

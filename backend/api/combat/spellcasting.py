@@ -19,6 +19,7 @@ async def cast_spell(session_id: str, req: SpellRequest, db: AsyncSession = Depe
         spell_name=req.spell_name, spell_level=req.spell_level,
         target_id=req.target_id, target_ids=req.target_ids, aoe_center=req.aoe_center,
         destination=req.destination, metamagic=req.metamagic,
+        area_include_origin=req.area_include_origin,
         spell_damage_type=req.spell_damage_type,
     ), db, user_id, direct=True)
     result = await spell_confirm(session_id, SpellConfirmRequest(

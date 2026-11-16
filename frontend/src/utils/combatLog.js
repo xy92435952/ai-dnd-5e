@@ -454,12 +454,35 @@ function formatSavedCuttingWords(dice = {}) {
   return entries
 }
 
+function isPureBurningHandsIgnition(dice) {
+  if (!dice || dice.type === 'ready_trigger'
+      || !['burning hands', '灼热之手', '燃烧之手'].includes(String(dice.spell_name || '').trim().toLowerCase())) return false
+  const objects = dice.object_results || dice.dice?.object_results || dice.dice_detail?.object_results
+  if (!Array.isArray(objects) || !objects.length || !objects.every(object => object?.effect === 'ignition')) return false
+  const hasFacts = value => Array.isArray(value) ? value.length > 0 : value != null && value !== false
+  // A pure ignition receipt has no creature event or roll. Zero aggregates are
+  // transport defaults, not damage; retain them whenever actual roll facts exist.
+  return [dice, dice.dice, dice.dice_detail].filter(Boolean).every(layer => (
+    !['target_results', 'aoe_results', 'aoe', 'targets', 'attack', 'attack_roll',
+      'save_result', 'saving_throw', 'save', 'damage_roll', 'base_roll', 'rolls', 'd20',
+      'damage_components', 'damage_resolution_components', 'cutting_words_choices']
+      .some(key => hasFacts(layer[key]))
+    && !hasFacts(layer.special?.targets)
+    && ['damage', 'total_damage', 'total'].every(key => layer[key] == null || layer[key] === 0)
+  ))
+}
+
 function buildDiceSections(dice = null) {
   if (!dice || typeof dice !== 'object') return []
   const displayDice = normalizeHazardDice(dice) || dice
+  const pureIgnition = isPureBurningHandsIgnition(displayDice)
   const entries = [...formatTargetSaveResults(displayDice), ...formatSavedCuttingWords(displayDice)]
   const objects = displayDice.object_results || displayDice.dice?.object_results || displayDice.dice_detail?.object_results
   for (const object of Array.isArray(objects) ? objects : []) {
+    if (object.effect === 'ignition') {
+      entries.push(`物体 ${object.name || '未命名物体'}：${object.ignited ? '已点燃' : object.burning ? '保持燃烧' : '未燃烧'}；HP ${object.hp_current ?? '?'}/${object.hp_max ?? '?'}（未受物体伤害）`)
+      continue
+    }
     entries.push(`物体 ${object.name || '未命名物体'}：${localizedDamageType(object.damage_type) || ''}伤害 ${object.damage ?? '?'}；剩余 HP ${object.hp_current ?? '?'}/${object.hp_max ?? '?'}`)
   }
   const banished = displayDice.banishment_results || displayDice.dice?.banishment_results || displayDice.dice_detail?.banishment_results
@@ -512,7 +535,7 @@ function buildDiceSections(dice = null) {
   }
 
   const damage = formatDamageValue(displayDice.damage)
-  if (damage !== null) entries.push(`伤害 ${damage}`)
+  if (damage !== null && !pureIgnition) entries.push(`伤害 ${damage}`)
   const hitRiderRolls = displayDice.dice?.hit_rider_rolls || displayDice.damage_roll?.hit_rider_rolls || []
   for (const roll of hitRiderRolls) {
     if (roll?.source === 'absorb_elements' && Array.isArray(roll.rolls) && Number.isFinite(roll.total)) {
@@ -589,11 +612,11 @@ function buildDiceSections(dice = null) {
   }
 
   const totalDamage = formatDamageValue(displayDice.total_damage)
-  if (totalDamage !== null && totalDamage !== damage) {
+  if (totalDamage !== null && totalDamage !== damage && !pureIgnition) {
     entries.push(`实际伤害 ${totalDamage}`)
   }
 
-  return [...entries, ...formatGenericDice(displayDice)]
+  return [...entries, ...(pureIgnition ? [] : formatGenericDice(displayDice))]
 }
 
 function buildAttackFeedback(attack = {}) {
@@ -1112,6 +1135,7 @@ export function buildCombatLogView(log = {}) {
     formatCuttingWordsRule(dice?.cutting_words),
   ])
   const diceEntries = buildDiceSections(dice)
+  const pureIgnition = isPureBurningHandsIgnition(dice)
   const state = normalizeStateChanges(log.state_changes)
   const narration = log.content ? [log.content] : []
   const feedback = buildCombatFeedback({ dice, state })
@@ -1135,7 +1159,7 @@ export function buildCombatLogView(log = {}) {
     roleLabel: resolveRoleLabel(log.role),
     sections: compact([
       rules.length ? { kind: 'rules', label: '规则', items: rules } : null,
-      diceEntries.length ? { kind: 'dice', label: '骰子', items: diceEntries } : null,
+      diceEntries.length ? { kind: pureIgnition ? 'effect' : 'dice', label: pureIgnition ? '效果' : '骰子', items: diceEntries } : null,
       narration.length ? { kind: 'narration', label: '叙事', items: narration } : null,
       state.length ? { kind: 'state', label: '状态', items: state } : null,
     ]),

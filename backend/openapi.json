@@ -8221,6 +8221,30 @@
             ],
             "title": "Aoe Center"
           },
+          "aoe_direction": {
+            "anyOf": [
+              {
+                "maxLength": 5,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aoe Direction"
+          },
+          "area_include_origin": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Include Origin"
+          },
           "attack_maneuver": {
             "anyOf": [
               {
@@ -10620,6 +10644,17 @@
             ],
             "title": "Aoe Center"
           },
+          "area_include_origin": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Include Origin"
+          },
           "bardic_inspiration_roll": {
             "anyOf": [
               {
@@ -10765,6 +10800,17 @@
               }
             ],
             "title": "Aoe Center"
+          },
+          "area_include_origin": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Include Origin"
           },
           "caster_id": {
             "title": "Caster Id",

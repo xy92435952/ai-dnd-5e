@@ -239,7 +239,7 @@ def validate_ready_spell(spell_name: str | None, spell_level: int) -> dict[str, 
         raise HTTPException(400, slot_error)
     if spell_action_cost(spell) != "action":
         raise HTTPException(400, "当前准备法术仅支持施法时间为动作的法术")
-    if spell.get("aoe") and spell.get('name_en') != 'Shatter':
+    if spell.get("aoe") and spell.get('name_en') not in {'Shatter', 'Burning Hands'}:
         raise HTTPException(400, "当前准备法术仅支持单体法术")
     return spell
 
@@ -1351,14 +1351,15 @@ async def _resolve_enemy_ready_spell(
     from services.combat_spell_prepare_service import require_single_cast_snapshot
     saved_single = (require_single_cast_snapshot(ready_action.get('single_cast_snapshot'))
         if ready_action.get('single_spell_policy') == 1 else None)
-    from services.combat_area_cast_service import is_shatter, require_area_cast
+    from services.combat_area_cast_service import is_supported_area_spell, require_area_cast
     saved_area = (require_area_cast(ready_action.get('area_cast_snapshot'))
         if ready_action.get('area_spell_policy') == 1 else None)
-    if saved_area and (spell_level != saved_area['spell_level'] or not ready_action.get('aoe_center')):
-        raise HTTPException(409, '原准备碎裂术缺少原中心或环位不一致。')
+    if saved_area:
+        from services.combat_burning_hands_target_service import validate_saved_area_aim
+        validate_saved_area_aim(ready_action, saved_area, spell_level)
     try:
         spell = saved_area['spell'] if saved_area else saved_single['spell'] if saved_single else validate_ready_spell(spell_name, spell_level)
-        if is_shatter(spell) and not saved_area:
+        if is_supported_area_spell(spell) and not saved_area:
             raise HTTPException(400, '旧准备范围法术没有完整原始快照，不能从当前目录补齐。')
     except HTTPException as exc:
         return fail_ready_spell(getattr(exc, "detail", str(exc)))
@@ -1681,14 +1682,15 @@ async def _resolve_ready_spell(
     from services.combat_spell_prepare_service import require_single_cast_snapshot
     saved_single = (require_single_cast_snapshot(ready_action.get('single_cast_snapshot'))
         if ready_action.get('single_spell_policy') == 1 else None)
-    from services.combat_area_cast_service import is_shatter, require_area_cast
+    from services.combat_area_cast_service import is_supported_area_spell, require_area_cast
     saved_area = (require_area_cast(ready_action.get('area_cast_snapshot'))
         if ready_action.get('area_spell_policy') == 1 else None)
-    if saved_area and (spell_level != saved_area['spell_level'] or not ready_action.get('aoe_center')):
-        raise HTTPException(409, '原准备碎裂术缺少原中心或环位不一致。')
+    if saved_area:
+        from services.combat_burning_hands_target_service import validate_saved_area_aim
+        validate_saved_area_aim(ready_action, saved_area, spell_level)
     try:
         spell = saved_area['spell'] if saved_area else saved_single['spell'] if saved_single else validate_ready_spell(spell_name, spell_level)
-        if is_shatter(spell) and not saved_area:
+        if is_supported_area_spell(spell) and not saved_area:
             raise HTTPException(400, '旧准备范围法术没有完整原始快照，不能从当前目录补齐。')
         if allow_incoming_reactions:
             await ready_action_before_release(db, session, combat, actor, moving_id, ready_action, old_pos)
@@ -1970,6 +1972,8 @@ async def _resolve_ready_spell_attack(
         area_spell_policy=(ready_action or {}).get('area_spell_policy'),
         area_cast_snapshot=(ready_action or {}).get('area_cast_snapshot'),
         aoe_center=(ready_action or {}).get('aoe_center'),
+        aoe_direction=(ready_action or {}).get('aoe_direction'),
+        area_include_origin=(ready_action or {}).get('area_include_origin'),
     )
     pending_spell = dict(prepared.pending_spell)
     # Resolve/validate with today's catalog, but continue the paid declaration's

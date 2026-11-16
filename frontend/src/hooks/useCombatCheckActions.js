@@ -62,6 +62,8 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
           if (intent.spellDamageType) body.spell_damage_type = intent.spellDamageType
           if (intent.spellTargetId) body.spell_target_id = intent.spellTargetId
           if (intent.aoeCenter) body.aoe_center = intent.aoeCenter
+          if (intent.aoeDirection) body.aoe_direction = intent.aoeDirection
+          if (typeof intent.areaIncludeOrigin === 'boolean') body.area_include_origin = intent.areaIncludeOrigin
         } else if (intent.kind === 'move') {
           Object.assign(body,{entity_id:actorId,to_x:intent.x,to_y:intent.y})
           if (intent.evasiveFootwork) body.evasive_footwork = true
@@ -95,6 +97,8 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
           ...(command.kind === 'ready_spell' ? { actionType: 'spell', spellName: command.body.spell_name,
             spellLevel: command.body.spell_level,
             ...(command.body.aoe_center ? { aoeCenter: command.body.aoe_center } : {}),
+            ...(command.body.aoe_direction ? { aoeDirection: command.body.aoe_direction } : {}),
+            ...(typeof command.body.area_include_origin === 'boolean' ? { areaIncludeOrigin: command.body.area_include_origin } : {}),
             ...(command.body.spell_target_id ? { spellTargetId: command.body.spell_target_id } : {}),
             ...(command.body.spell_damage_type ? { spellDamageType: command.body.spell_damage_type } : {}),
             ...(command.body.ray_targeting ? { rayTargeting: command.body.ray_targeting } : {}) } : {}) })

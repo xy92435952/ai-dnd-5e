@@ -12,9 +12,9 @@
     "4": 7
   },
   "support_counts": {
-    "complete": 11,
+    "complete": 12,
     "narrative": 5,
-    "simplified": 22,
+    "simplified": 21,
     "unsupported": 10
   },
   "missing_source_metadata_count": 45,
@@ -24,7 +24,7 @@
     "3": 4,
     "4": 3
   },
-  "source_sha256": "01c79d6be456a13a61b0a846d84619186ae9255a405265d7fca6783a99fb8fda",
+  "source_sha256": "234e7a5b0b5d4814892bba38f806687807c8dbee8d7d07ac78629f65a8990e92",
   "limits": [
     "Public index verifies names/levels/schools/book membership, not full rule text or executable coverage.",
     "Only Wizard membership audited; other classes in current catalog may include erroneous subclass-expanded lists.",
@@ -2993,40 +2993,58 @@
         "can_use_restricted_slot": true
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "用一个动作从自己向所选方向喷射15尺锥形火焰；范围内所有生物作敏捷豁免，失败受3d6火焰伤害，成功减半，每升一环增加1d6。未穿戴或携带的可燃物体被点燃。",
         "combat_mode": "action",
         "limitations": [
-          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
-          "物质材料和仪式施法流程尚未完整实现。"
+          "采用当前二维5尺方格；项目裁定沿八方向按格中心落入长15尺、末端宽15尺的锥形判定，边界计入，墙体阻断。默认不包含施法者所在格，可明确选择包含；友军和仍存活的0HP生物也受影响。",
+          "需要言语和姿势；项目裁定双手须可用，战争施法者仅免武器或盾牌占手，擒抱、救援及其他持物仍限制手势。真正免除姿势成分时无需手势；当前未开放本法术的精妙施法入口。",
+          "生物共享一次伤害骰，分别处理敏捷掩护、豁免与防御选择。物体不受本法术伤害，不排除魔法物体；纯点燃不掷伤害骰，也不产生切割之语窗口。点燃须有可信场景资料，无配置不自动逐轮伤害或蔓延。",
+          "支持普通、AI及玩家准备法术；准备时保存方向和原点选项，释放时从施法者当时的位置判定。移动生物只是触发者。敌方既存准备法术可恢复释放，不新增自主准备策略。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-burning-hands-147.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_spell_aoe_geometry_service.py",
         "backend/services/combat_spell_target_service.py",
-        "backend/services/combat_spell_application_service.py"
+        "backend/services/combat_spell_application_service.py",
+        "backend/services/combat_burning_hands_target_service.py",
+        "backend/services/combat_burning_hands_object_service.py",
+        "backend/services/combat_area_cast_service.py",
+        "backend/services/combat_area_spell_service.py",
+        "backend/services/combat_ai_area_spell_service.py",
+        "backend/services/spell_component_service.py"
       ],
       "evidence": [
         "backend/tests/unit/test_combat_spell_aoe_geometry_service.py",
-        "backend/tests/integration/test_authoritative_combat_spells.py"
+        "backend/tests/integration/test_authoritative_combat_spells.py",
+        "backend/tests/unit/test_burning_hands_geometry_147.py",
+        "backend/tests/unit/test_burning_hands_components_147.py",
+        "backend/tests/unit/test_burning_hands_area_147.py",
+        "backend/tests/unit/test_burning_hands_objects_147.py",
+        "backend/tests/integration/test_burning_hands_area_147.py",
+        "backend/tests/integration/test_burning_hands_objects_147.py",
+        "backend/tests/integration/test_burning_hands_147_acceptance.py",
+        "frontend/src/components/combat/__tests__/BurningHands.geometry.test.jsx",
+        "frontend/src/components/combat/__tests__/BurningHands.transport.test.jsx",
+        "frontend/src/components/combat/__tests__/BurningHands.objectLog.test.jsx",
+        "docs/eldritch-e01-burning-hands-147.md"
       ],
       "behavior_review": {
-        "target_cost": "范围模板仅过滤已传入目标；未传目标时收集敌人，不保证区域内所有生物含友军；一次扣动作/法术位。",
-        "duration_end": "通用伤害/状态可写入；持久区域、地形和进入/离开/回合触发不由aoe标记生成。",
-        "persistence_replay": "施法/豁免的通用回执可用；尚无本法术区域实体的完整保存/恢复证据。",
-        "multiplayer": "目标玩家豁免有持久选择；区域对象归属、后续移动触发和所有施法入口需验。",
-        "ui": "SpellPointPicker给出落点和范围预览；服务端实际目标集合及场景后续区域需一致性验收。"
+        "target_cost": "官方2014正文已核。自身15尺锥形内全体生物DEX半伤，3d6火焰每高环+1d6，V/S/动作/一次法术位。第十二项裁定为八方向格中心锥形，墙体阻断；第十三项双手S与War Caster仅免武器盾占手、真实免S免手势。",
+        "duration_end": "瞬时共享生物伤害，原DEX掩护冻结，友军/0HP/原点明确选择；可信未穿戴携带可燃物直接点燃，不排除魔法物体，不造成物体伤害，纯点燃零骰无CW。后续燃烧沿第十项既定场景政策。",
+        "persistence_replay": "新v2区域保存原方向/原点/全名单/掩护，原DC/骰式/元素保存，缺新事实409不从实时目录补造；旧Shatter v1兼容。三阶段原费用、共享CW取最大、减伤/专注后果、事务/回执与公共投影沿原父链。",
+        "multiplayer": "普通/AI/玩家及敌既存Ready真实入口已验，当前权限与host转移续行有效。Ready保存相对方向，释放用当时caster原点，触发者独立；已付不重复检查手势或扣位，不新增敌自主准备策略。",
+        "ui": "147普通范围/友军混合豁免与Ready纯点燃均完成真实界面，原confirm/反应回执和四GET全行一致。纯点燃原UI多显示伤害0的失败保留，前端修复以实际GET渲染及同DB只读桌面/390刷新补证；非原版全流程重演，无原始WS帧。"
       },
-      "gaps": [
-        "锥形与DEX半伤已有通用处理；所有生物收集、引燃可燃物及成分双手要求未完整落实。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.25,
         0.5
@@ -17670,14 +17688,14 @@
   "metadata_mismatch_count": 1,
   "review_counts": {
     "bounded_acceptance": 2,
-    "code_review_requires_work": 36,
-    "complete_acceptance": 11,
+    "code_review_requires_work": 35,
+    "complete_acceptance": 12,
     "not_implemented": 143
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "34f8e49ab7ac119773ba19c1650e09cf7e276d7c5e4189cf317b2135502649dd",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "acd03ac4d2a2ffd7d84707fbb9d0af97d22bbecab6acd65ec770bb7bd95510d4",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "b2fa9902d0bd178f5f3fd5b5c3c68925a9a4cfc034ea9984dc028742e15b0670",
     "backend/scripts/eldritch_spell_audit_plan.py": "922f4d841d0cadc2ef3ecacc1ed5fcf89b0a3d3121b9efeed1d263795a22f8a9",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
