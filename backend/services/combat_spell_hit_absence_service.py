@@ -20,6 +20,7 @@ def saved_spell_defense_kind(pending, combat=None):
         # A later absence does not turn this paid save spell into a cancelled hit.
         from services.combat_blight_cast_service import formed_blight_damage
         if (saved.get('area_sequence') or saved.get('acid_sequence') or formed_blight_damage(saved)
+                or (saved.get('toll_target_facts') and (saved.get('single_damage') or {}).get('rolled'))
                 or (saved.get('missile_sequence') or {}).get('shared_damage')):
             return None
         return 'spell_hit'

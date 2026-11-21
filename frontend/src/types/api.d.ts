@@ -6367,7 +6367,7 @@ export interface components {
              * Verification
              * @enum {string}
              */
-            verification: "official_component_header_only" | "user_provided_translation_component_header";
+            verification: "official_component_header_only" | "user_provided_translation_component_header" | "third_party_hosted_original_book_component_header";
         };
         /** SpellConfirmRequest */
         SpellConfirmRequest: {

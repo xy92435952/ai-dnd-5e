@@ -53,9 +53,10 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
     pending['save_resolution']['phase'] = accept_spell_save_choice(continuation, save)
     from services.combat_spell_reference_service import saved_spell_name
     from services.combat_blight_cast_service import saved_blight_cast
-    blight_cast = saved_blight_cast(pending)
-    if blight_cast:
-        spell = blight_cast['spell']
+    from services.combat_toll_cast_service import saved_toll_cast
+    original_cast = saved_blight_cast(pending) or saved_toll_cast(pending)
+    if original_cast:
+        spell = original_cast['spell']
     elif pending.get('area_plan'):
         from services.combat_area_cast_service import require_area_cast
         spell = require_area_cast(pending.get('area_cast_snapshot'))['spell']
@@ -64,7 +65,7 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
     if spell is None:
         raise HTTPException(409, '原法术定义暂不可用，请刷新。')
     from services.combat_acid_splash_service import is_acid_splash
-    if pending.get('area_plan') or is_acid_splash(spell) or blight_cast:
+    if pending.get('area_plan') or is_acid_splash(spell) or original_cast:
         choice = {'actor_id': str(character.id),
             'key': f'reaction:{req.pending_reaction_id}', 'payload': reaction_command_payload(req),
             'pending_reaction_id': req.pending_reaction_id, 'kind': req.reaction_type,
@@ -72,10 +73,10 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
             **({'dice_roll': {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']),
                 'rolls': deepcopy(save['indomitable']['rolls']), 'count': len(save['indomitable']['rolls']),
                 'label': '不屈：法术豁免'}} if save.get('indomitable') else {})}
-        if blight_cast:
+        if original_cast:
             sequence = pending.get('single_attack')
             if not isinstance(sequence, dict) or not isinstance(sequence.get('reactions'), list):
-                raise HTTPException(409, '原枯萎术结算记录不完整，请核实存档。')
+                raise HTTPException(409, '原法术的单目标结算记录不完整，请核实存档。')
             from services.combat_ray_spell_service import remember_ray_choice
             remember_ray_choice(sequence, choice)
         else:
@@ -120,7 +121,7 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
             'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
-    sequence = pending.get('area_sequence') or pending.get('acid_sequence') or (pending.get('single_attack') if blight_cast else None)
+    sequence = pending.get('area_sequence') or pending.get('acid_sequence') or (pending.get('single_attack') if original_cast else None)
     if sequence:
         from services.combat_ray_spell_service import sync_ray_choice_receipts
         await sync_ray_choice_receipts(db, session=session, combat=combat, caster=caster,

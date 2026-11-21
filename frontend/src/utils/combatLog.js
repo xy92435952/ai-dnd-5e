@@ -1,3 +1,4 @@
+import { savedTollRoll } from './tollTheDead'
 import { buildHazardDiceResult, localizedDamageType, localizedSaveAbility } from './combatHazards'
 import { buildCombatRuleTags } from './combatRuleTags'
 import { damageOriginWarnings } from './damageOrigin'
@@ -514,6 +515,8 @@ function buildDiceSections(dice = null) {
   const displayDice = normalizeHazardDice(dice) || dice
   const pureIgnition = isPureAreaEffect(displayDice)
   const entries = [...formatTargetSaveResults(displayDice), ...formatSavedCreaturePushes(displayDice), ...formatSavedCuttingWords(displayDice)]
+  const tollRoll = savedTollRoll(displayDice)
+  if (tollRoll) entries.push(`原伤害骰 ${tollRoll.notation} (${tollRoll.rolls.join(' + ')}) = ${tollRoll.total}`)
   const line = savedLineDetail(displayDice)
   if (line) {
     entries.push(`直线原点 (${line.area_origin.x}, ${line.area_origin.y}) · 方向 (${line.area_direction.x}, ${line.area_direction.y})`)

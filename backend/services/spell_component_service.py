@@ -22,12 +22,13 @@ def build_component_index(document):
         raise ValueError('Unknown component manifest version')
     index = {}
     for row in document['entries']:
-        from services.spell_source_evidence_service import reviewed_translation_header
+        from services.spell_source_evidence_service import reviewed_translation_header, reviewed_original_book_header
         source = document['sources'].get(row.get('source_key'), {})
         verified = (row['verification'] == 'official_component_header_only' and source.get('url') in {
                 'https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf',
                 'https://www.dndbeyond.com/spells/2368-absorb-elements'}
-            or reviewed_translation_header(row, source, kind='component'))
+            or reviewed_translation_header(row, source, kind='component')
+            or reviewed_original_book_header(row, source, kind='component'))
         identity = identity_for_id(row['spell_id'])
         parts = row['components']
         if (not identity or row['spell_id'] in index or row['rules_version'] != '5e_2014'

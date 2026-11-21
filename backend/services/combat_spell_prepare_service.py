@@ -114,6 +114,7 @@ async def prepare_spell_roll(
     blight_spell_policy: int | None = None,
     blight_cast_snapshot: dict | None = None,
     blight_plant_target: bool = False,
+    saved_toll: dict | None = None,
 ) -> PreparedSpellRoll:
     from services.combat_blight_cast_service import saved_blight_cast, validate_blight_creature
     from services.combat_blight_service import is_blight, capture_blight_cast
@@ -123,6 +124,10 @@ async def prepare_spell_roll(
             'blight_cast_snapshot': blight_cast_snapshot, 'spell_level': spell_level})
         spell = deepcopy(saved_blight['spell'])
     new_blight = bool(saved_blight or (not release_readied_spell and is_blight(spell)))
+    from services.combat_toll_the_dead_service import is_toll, capture_toll_cast
+    if saved_toll:
+        spell = deepcopy(saved_toll['spell'])
+    new_toll = bool(saved_toll or (not release_readied_spell and is_toll(spell)))
     from services.combat_area_cast_service import is_supported_area_spell, require_area_cast, capture_area_cast
     saved_area = require_area_cast(area_cast_snapshot) if release_readied_spell and area_spell_policy == 1 else None
     if saved_area:
@@ -233,12 +238,12 @@ async def prepare_spell_roll(
     if spell.get('name_en') == 'Fire Bolt' and len(raw_ids) == 1 and is_object_target(session, raw_ids[0]):
         from services.combat_object_service import prepare_fire_bolt_object
         object_plan = prepare_fire_bolt_object(session, combat_obj, caster, raw_ids[0])
-    if is_single_spell(spell) and not object_plan:
+    if new_toll or (is_single_spell(spell) and not object_plan):
         from services.combat_spell_target_service import validate_creature_spell_targets
         await validate_creature_spell_targets(db, session=session, caster=caster, caster_id=caster_id,
             target_ids=raw_ids, enemies=enemies, positions=dict(combat_obj.entity_positions or {}),
             grid=dict(combat_obj.grid_data or {}), spell_range=spell['range'],
-            require_visible=spell.get('name_en') == 'Chromatic Orb')
+            require_visible=new_toll or spell.get('name_en') == 'Chromatic Orb')
     if new_blight:
         if len(raw_ids) == 1 and (blight_plant_target or is_object_target(session, raw_ids[0])):
             from services.combat_blight_plant_service import prepare_blight_plant
@@ -370,6 +375,11 @@ async def prepare_spell_roll(
         else:
             from services.combat_single_spell_service import new_single_attack
             pending_spell['single_attack'] = new_single_attack(raw_ids[0])
+    if new_toll:
+        from services.combat_single_spell_service import new_single_attack
+        pending_spell.update(toll_spell_policy=1,
+            toll_cast_snapshot=saved_toll or capture_toll_cast(caster, spell, spell_level),
+            single_attack=new_single_attack(raw_ids[0]))
     if is_single_spell(spell) and not object_plan and (not release_readied_spell or single_spell_policy == 1):
         from services.combat_single_spell_service import new_single_attack
         pending_spell['single_attack'] = new_single_attack(raw_ids[0])

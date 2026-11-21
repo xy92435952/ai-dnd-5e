@@ -61,7 +61,7 @@ Fireball|M|区域全体目标、绕角/点燃与伤害半值
 Lightning Bolt|M|自身原点、100尺线模板、阻挡与全部目标
 Ice Storm|L|300尺射程、混合伤害及到下回合结束的地形
 Blight|M|植物最大伤害/劣势，亡灵构装与非生物植物
-Toll the Dead|S|受伤目标骰型与施法时HP快照，先核实XGE正文
+Toll the Dead|S|受伤目标骰型与原目标HP快照，正文与勘误已单项核实
 Frostbite|M|豁免伤害和下一次武器攻击劣势的消费时钟
 Gust|M|生物推移、物体和环境效果分支
 Infestation|M|毒伤后随机位移与不能移动的合法结果
@@ -305,12 +305,14 @@ def implementation_plan(row):
         'Absorb Elements', 'Toll the Dead', 'Shadow Blade'} else 'Goal12'
     source_pending = row['rule_text_review'] == 'index_verified_full_2014_text_pending'
     authorized_translation = row['rule_text_review'] == 'user_authorized_phb_2014_translation_verified'
+    reviewed_original_book = row['rule_text_review'] == 'third_party_hosted_original_2014_book_verified'
     return {**item, 'phase': phase, 'estimate_days': [minimum, maximum],
         'estimate_status': 'engineering_range_not_elapsed_time',
         'estimate_confidence': 'low_source_text_pending' if source_pending else 'medium_dependency_sensitive',
         'depends_on': [*BATCHES[item['batch']]['depends_on'], item['batch'] + '-shared'],
         'risk': BATCHES[item['batch']]['risk'],
         'source_gate': '已按本批用户授权核对所提供PHB2014社区中译对应页；来源不是官方英文原页，此授权不扩大到其他法术。' if authorized_translation else
+                       '已核对第三方托管的2017年XGE原书第169页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。' if reviewed_original_book else
                        '取得/核对官方2014正文与勘误后才实现本行；公开索引不够。' if source_pending else
                        '实施前逐项读取官方SRD5.1对应正文并核对PHB2014勘误；不得使用5.2规则。',
         'acceptance_required': ['合法/非法目标及不扣费失败', '动作/法术位/材料只消费一次',

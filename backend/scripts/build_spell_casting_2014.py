@@ -59,12 +59,14 @@ def build(srd_text):
     covered = {row['spell_id'] for row in entries}
     if len(entries) != 123 or len(scope) != 135 or len(covered) != 123:
         raise ValueError('Reviewed E roster changed; review before rebuilding')
-    return {'manifest_version': 1, 'rules_version': '5e_2014', 'attribution': audit['attribution'],
+    from scripts.spell_reviewed_header_supplements import add_reviewed_headers
+    document = {'manifest_version': 1, 'rules_version': '5e_2014', 'attribution': audit['attribution'],
         'scope': 'E casting-time headers only; ritual eligibility and spell execution are separate',
         'source': {'url': audit['source_url'], 'pdf_sha256': audit['sha256'], 'text_sha256': expected},
         'entries': sorted(entries, key=lambda row: row['spell_id']),
         'pending': [{'spell_id': row['spell_id'], 'reason': 'official_casting_text_not_reviewed'}
                     for row in sorted(scope, key=lambda row: row['spell_id']) if row['spell_id'] not in covered]}
+    return add_reviewed_headers(document, kind='casting')
 
 
 if __name__ == '__main__':

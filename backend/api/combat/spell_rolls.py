@@ -106,7 +106,11 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
         from services.combat_spell_roll_service import spell_requires_attack_roll
         if spell_requires_attack_roll(spell_name, spell) and not spell.get('aoe'):
             raise HTTPException(400, '该法术需要先进行法术攻击检定，请使用 spell-roll 流程')
-    err = spell_service.validate_slot_level(spell_name, req.spell_level)
+    from services.combat_toll_the_dead_service import is_toll
+    # Older clients submit level 1 even for a cantrip. Keep the original
+    # request for receipt matching and use the actual level for execution.
+    spell_level = 0 if is_toll(spell) else req.spell_level
+    err = spell_service.validate_slot_level(spell_name, spell_level)
     if err:
         raise HTTPException(400, err)
 
@@ -132,7 +136,7 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
             caster=caster,
             caster_id=req.caster_id,
             spell_name=spell_name,
-            spell_level=req.spell_level,
+            spell_level=spell_level,
             spell=spell,
             target_id=req.target_id,
             target_ids=req.target_ids,
@@ -160,7 +164,7 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
         "actor_id": str(req.caster_id),
         "actor_name": caster.name,
         "spell_name": spell_name,
-        "spell_level": req.spell_level,
+        "spell_level": spell_level,
         "spell_type": spell["type"],
         "damage_dice": prepared.damage_dice,
         "heal_dice": prepared.heal_dice,
@@ -205,7 +209,7 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
         "action": "spell_roll",
         "narration": narration,
         "spell_name": req.spell_name,
-        "spell_level": req.spell_level,
+        "spell_level": spell_level,
         "spell_type": spell["type"],
         "damage_dice": prepared.damage_dice,
         "heal_dice": prepared.heal_dice,
@@ -314,11 +318,13 @@ async def spell_confirm(
 
     from services.combat_spell_reference_service import saved_spell_name
     from services.combat_blight_cast_service import saved_blight_cast
-    blight_cast = saved_blight_cast(pending)
+    from services.combat_toll_cast_service import saved_toll_cast
+    toll_cast = saved_toll_cast(pending)
+    original_cast = saved_blight_cast(pending) or toll_cast
     spell_name = saved_spell_name(pending,
-        snapshot=blight_cast['spell'] if blight_cast else (pending.get('save_resolution') or pending.get('hit_resolution') or {}).get('spell'))
+        snapshot=original_cast['spell'] if original_cast else (pending.get('save_resolution') or pending.get('hit_resolution') or {}).get('spell'))
 
-    spell = blight_cast['spell'] if blight_cast else spell_service.get(spell_name)
+    spell = original_cast['spell'] if original_cast else spell_service.get(spell_name)
     if not spell:
         raise HTTPException(400, f"未知法术：{spell_name}")
 
@@ -327,7 +333,7 @@ async def spell_confirm(
     unsupported = bool(spell_admission_error(spell_name, spell))
     pending["confirmation_payload"] = payload
     _save_ts(combat_obj, caster_entity_id, {**_get_ts(combat_obj, caster_entity_id), "pending_spell": pending})
-    if session.is_multiplayer and not req.use_bardic_inspiration and not unsupported:
+    if session.is_multiplayer and not req.use_bardic_inspiration and not unsupported and not toll_cast:
         prompt = await build_pending_bardic_spell_save_reaction(
             db,
             session=session,

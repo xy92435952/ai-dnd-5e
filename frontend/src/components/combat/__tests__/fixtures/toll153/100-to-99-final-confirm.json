@@ -1,0 +1,387 @@
+{
+  "success": true,
+  "action": null,
+  "log_msg": null,
+  "log_id": "c8e27d1f-db19-4d72-adee-0a5734220292",
+  "log_role": "player",
+  "dice_result": {
+    "dice": {
+      "base_roll": {
+        "rolls": [
+          3,
+          3
+        ],
+        "bonus": 0,
+        "total": 6,
+        "notation": "2d12",
+        "is_crit": false,
+        "is_fumble": false
+      },
+      "extra_rolls": [],
+      "total": 6,
+      "character_level": 5,
+      "damage_roll_available": true,
+      "damage_components": [
+        {
+          "damage": 6,
+          "damage_type": "necrotic",
+          "magical": true
+        }
+      ],
+      "spell_name": "Toll the Dead"
+    },
+    "damage": 6,
+    "heal": 0,
+    "aoe": [],
+    "target_state": {
+      "target_id": "target",
+      "target_name": "target",
+      "hp_current": 93,
+      "new_hp": 93,
+      "conditions": [],
+      "condition_durations": {},
+      "temporary_hp": 0,
+      "concentration": null,
+      "life_state": "alive",
+      "is_enemy": true,
+      "damage": 6,
+      "save": {
+        "ability": "wis",
+        "d20": 1,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 1,
+        "dc": 15,
+        "success": false,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 6,
+      "damage_type": "necrotic",
+      "resistance_applied": false,
+      "damage_components": [
+        {
+          "damage": 6,
+          "damage_type": "necrotic",
+          "magical": true,
+          "damage_before_resistance": 6,
+          "resistance_applied": false
+        }
+      ],
+      "damage_result": {
+        "damage": 6,
+        "hp_before": 99,
+        "hp_after": 93,
+        "temporary_hp_before": 0,
+        "temporary_hp_after": 0,
+        "damage_to_temporary_hp": 0,
+        "damage_to_hp": 6
+      },
+      "base_damage": 6,
+      "evasion_applied": false,
+      "evasion_failed_half": false
+    },
+    "save_result": {
+      "ability": "wis",
+      "d20": 1,
+      "other_roll": null,
+      "modifier": 0,
+      "condition_modifier": 0,
+      "roll_modifiers": [],
+      "total": 1,
+      "dc": 15,
+      "success": false,
+      "advantage": false,
+      "disadvantage": false,
+      "exhaustion_disadvantage": false,
+      "condition_disadvantage_reasons": [],
+      "auto_fail": false,
+      "auto_fail_reasons": []
+    },
+    "resurrection": [],
+    "attack": null,
+    "concentration_effect_updates": [],
+    "counterspell_events": [],
+    "total": 6
+  },
+  "hit": null,
+  "damage": 6,
+  "is_crit": null,
+  "target_hp_current": null,
+  "attacker_hp_current": null,
+  "combat_over": false,
+  "outcome": null,
+  "pending_save": false,
+  "pending_defense": false,
+  "pending_damage": false,
+  "pending_concentration": false,
+  "pending_retaliation": false,
+  "pending_riposte": false,
+  "pending_after_damage": false,
+  "pending_movement": false,
+  "pending_maneuver": false,
+  "awaiting_attack": false,
+  "attack_roll_resumed": false,
+  "attack_maneuver_resolved": false,
+  "attack_save_resolved": false,
+  "raw_damage": null,
+  "damage_components": null,
+  "damage_resolution_components": null,
+  "maneuver_effect": null,
+  "maneuver": null,
+  "maneuver_damage": null,
+  "sweeping_attack": null,
+  "reaction_prompt": null,
+  "combat_id": "d6f55fb4-6d1e-402d-81fa-75da589b01dc",
+  "combat_revision": 3,
+  "narration": "✨ 测试战士 施放了【法力打击】（戏法），造成 6 点伤害！",
+  "heal": 0,
+  "target_id": "target",
+  "target_new_hp": 93,
+  "target_state": {
+    "target_id": "target",
+    "target_name": "target",
+    "hp_current": 93,
+    "new_hp": 93,
+    "conditions": [],
+    "condition_durations": {},
+    "temporary_hp": 0,
+    "concentration": null,
+    "life_state": "alive",
+    "is_enemy": true,
+    "damage": 6,
+    "save": {
+      "ability": "wis",
+      "d20": 1,
+      "other_roll": null,
+      "modifier": 0,
+      "condition_modifier": 0,
+      "roll_modifiers": [],
+      "total": 1,
+      "dc": 15,
+      "success": false,
+      "advantage": false,
+      "disadvantage": false,
+      "exhaustion_disadvantage": false,
+      "condition_disadvantage_reasons": [],
+      "auto_fail": false,
+      "auto_fail_reasons": []
+    },
+    "damage_before_resistance": 6,
+    "damage_type": "necrotic",
+    "resistance_applied": false,
+    "damage_components": [
+      {
+        "damage": 6,
+        "damage_type": "necrotic",
+        "magical": true,
+        "damage_before_resistance": 6,
+        "resistance_applied": false
+      }
+    ],
+    "damage_result": {
+      "damage": 6,
+      "hp_before": 99,
+      "hp_after": 93,
+      "temporary_hp_before": 0,
+      "temporary_hp_after": 0,
+      "damage_to_temporary_hp": 0,
+      "damage_to_hp": 6
+    },
+    "base_damage": 6,
+    "evasion_applied": false,
+    "evasion_failed_half": false
+  },
+  "target_results": [],
+  "actor_state": {
+    "target_id": "77faec56-d1c2-428d-8189-30e0834d0dd7",
+    "entity_id": "77faec56-d1c2-428d-8189-30e0834d0dd7",
+    "target_name": "测试战士",
+    "spell_slots": {
+      "1st": 3,
+      "2nd": 2
+    },
+    "class_resources": {},
+    "concentration": null
+  },
+  "caster_state": {
+    "target_id": "77faec56-d1c2-428d-8189-30e0834d0dd7",
+    "entity_id": "77faec56-d1c2-428d-8189-30e0834d0dd7",
+    "target_name": "测试战士",
+    "spell_slots": {
+      "1st": 3,
+      "2nd": 2
+    },
+    "class_resources": {},
+    "concentration": null
+  },
+  "class_resources": {},
+  "spell_resource": null,
+  "aoe_results": [],
+  "resurrection_results": [],
+  "concentration_effect_updates": [],
+  "remaining_slots": {
+    "1st": 3,
+    "2nd": 2
+  },
+  "dice_detail": {
+    "base_roll": {
+      "rolls": [
+        3,
+        3
+      ],
+      "bonus": 0,
+      "total": 6,
+      "notation": "2d12",
+      "is_crit": false,
+      "is_fumble": false
+    },
+    "extra_rolls": [],
+    "total": 6,
+    "character_level": 5,
+    "damage_roll_available": true,
+    "damage_components": [
+      {
+        "damage": 6,
+        "damage_type": "necrotic",
+        "magical": true
+      }
+    ],
+    "spell_name": "Toll the Dead"
+  },
+  "log_dice_result": {
+    "dice": {
+      "base_roll": {
+        "rolls": [
+          3,
+          3
+        ],
+        "bonus": 0,
+        "total": 6,
+        "notation": "2d12",
+        "is_crit": false,
+        "is_fumble": false
+      },
+      "extra_rolls": [],
+      "total": 6,
+      "character_level": 5,
+      "damage_roll_available": true,
+      "damage_components": [
+        {
+          "damage": 6,
+          "damage_type": "necrotic",
+          "magical": true
+        }
+      ],
+      "spell_name": "Toll the Dead"
+    },
+    "damage": 6,
+    "heal": 0,
+    "aoe": [],
+    "target_state": {
+      "target_id": "target",
+      "target_name": "target",
+      "hp_current": 93,
+      "new_hp": 93,
+      "conditions": [],
+      "condition_durations": {},
+      "temporary_hp": 0,
+      "concentration": null,
+      "life_state": "alive",
+      "is_enemy": true,
+      "damage": 6,
+      "save": {
+        "ability": "wis",
+        "d20": 1,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 1,
+        "dc": 15,
+        "success": false,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 6,
+      "damage_type": "necrotic",
+      "resistance_applied": false,
+      "damage_components": [
+        {
+          "damage": 6,
+          "damage_type": "necrotic",
+          "magical": true,
+          "damage_before_resistance": 6,
+          "resistance_applied": false
+        }
+      ],
+      "damage_result": {
+        "damage": 6,
+        "hp_before": 99,
+        "hp_after": 93,
+        "temporary_hp_before": 0,
+        "temporary_hp_after": 0,
+        "damage_to_temporary_hp": 0,
+        "damage_to_hp": 6
+      },
+      "base_damage": 6,
+      "evasion_applied": false,
+      "evasion_failed_half": false
+    },
+    "save_result": {
+      "ability": "wis",
+      "d20": 1,
+      "other_roll": null,
+      "modifier": 0,
+      "condition_modifier": 0,
+      "roll_modifiers": [],
+      "total": 1,
+      "dc": 15,
+      "success": false,
+      "advantage": false,
+      "disadvantage": false,
+      "exhaustion_disadvantage": false,
+      "condition_disadvantage_reasons": [],
+      "auto_fail": false,
+      "auto_fail_reasons": []
+    },
+    "resurrection": [],
+    "attack": null,
+    "concentration_effect_updates": [],
+    "counterspell_events": [],
+    "total": 6
+  },
+  "turn_state": {
+    "action_used": true,
+    "bonus_action_used": false,
+    "reaction_used": false,
+    "movement_used": 0,
+    "movement_max": 6,
+    "base_movement_max": 6,
+    "speed_allowances": 1,
+    "disengaged": false,
+    "being_helped": false,
+    "dodging": false,
+    "attacks_made": 0,
+    "attacks_max": 1,
+    "additional_actions_remaining": 0,
+    "attacks_previous_actions": 0
+  },
+  "is_concentration": false,
+  "is_aoe": false,
+  "concentration_check": null,
+  "concentration_checks": [],
+  "wild_magic_surge": null,
+  "wild_magic_check": null,
+  "pending_spell_id": "bac1a344-52ff-49ed-b061-08f2e79670e4"
+}

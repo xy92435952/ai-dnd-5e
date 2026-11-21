@@ -74,12 +74,22 @@ async def populate_single_miss_target(db, *, application, target_id, enemies):
     application.target_new_hp = state['new_hp']
 
 
-def resolve_single_damage(pending, spell):
+def resolve_single_damage(pending, spell, *, resolved_saves=None):
     """Use the paid declaration's facts even before its first damage roll."""
     if pending.get('blight_spell_policy') == 1:
         from services.combat_blight_cast_service import saved_blight_cast
         from services.combat_blight_service import resolve_blight_damage
         return resolve_blight_damage(saved_blight_cast(pending), pending.get('blight_target_facts'))
+    if pending.get('toll_spell_policy') == 1:
+        from services.combat_toll_cast_service import saved_toll_cast
+        from services.combat_toll_the_dead_service import resolve_toll_damage
+        save = (resolved_saves or {}).get(single_target(pending))
+        if not isinstance(save, dict) or type(save.get('success')) is not bool:
+            raise HTTPException(409, '原亡者丧钟缺少已结算的感知豁免。')
+        if save['success']:
+            return 0, {'spell_name': 'Toll the Dead', 'total': 0, 'damage_roll_available': False}
+        damage, detail = resolve_toll_damage(saved_toll_cast(pending), pending.get('toll_target_facts'))
+        return damage, {**detail, 'spell_name': 'Toll the Dead'}
     if spell.get('name_en') == 'Chromatic Orb':
         from services.combat_chromatic_orb_service import resolve_chromatic_orb_damage
         return resolve_chromatic_orb_damage(pending.get('chromatic_orb_plan'))
@@ -173,7 +183,8 @@ async def apply_character_single(db, *, pending, cast_state, caster, **kwargs):
             pending=pending, spell=spell, cast_state=cast_state, checkpoint=saved, application=application)
     kwargs.update(damage_checkpoint=checkpoint, before_damage=defense, after_damage=aftermath,
         defer_concentration=True, defer_enemy_concentration=True)
-    kwargs['resolve_damage'] = lambda *_args: resolve_single_damage(pending, spell)
+    kwargs['resolve_damage'] = lambda *_args: resolve_single_damage(
+        pending, spell, resolved_saves=kwargs.get('resolved_saves'))
     result = await apply_confirmed_spell_effects(db, **kwargs)
     if kwargs.get('attack_hit') is False:
         await populate_single_miss_target(db, application=result,

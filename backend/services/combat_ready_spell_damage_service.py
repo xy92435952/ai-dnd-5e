@@ -13,7 +13,7 @@ def supports_ready_damage(combat, ready, spell):
     from services.combat_banishment_return_ready_spell_service import ready_parent_durable
     if ((ready or {}).get('magic_missile_policy') or {}).get('version') == 2:
         return False  # The saved v2 engine owns each individual dart consequence.
-    if (ready or {}).get('blight_spell_policy') == 1:
+    if (ready or {}).get('blight_spell_policy') == 1 or (ready or {}).get('toll_spell_policy') == 1:
         return False  # The single-target resolver owns the original effect and aftermath.
     if (ready or {}).get('single_spell_policy') == 1:
         from services.combat_single_spell_service import is_single_spell

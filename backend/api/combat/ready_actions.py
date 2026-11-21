@@ -118,6 +118,7 @@ async def ready_action(
             raise HTTPException(409, str(exc)) from exc
         spell = validate_ready_spell(spell_name, req.spell_level)
         from services.combat_blight_service import is_blight, capture_blight_cast
+        from services.combat_toll_the_dead_service import is_toll, capture_toll_cast
         from services.combat_area_cast_service import is_shatter, is_burning_hands, is_thunderwave, is_supported_area_spell, capture_area_cast
         lightning_bolt = spell.get('name_en') == 'Lightning Bolt'
         directional_area = is_burning_hands(spell) or is_thunderwave(spell) or lightning_bolt
@@ -157,6 +158,8 @@ async def ready_action(
             if not is_ray_spell(spell):
                 raise HTTPException(400, '只有灼热射线可以选择逐束目标模式。')
         effective_spell_level = int(req.spell_level or int(spell.get("level", 0) or 0) or 0)
+        if is_toll(spell):
+            effective_spell_level = 0
         from services.combat_chromatic_orb_service import prepare_chromatic_orb_plan, bind_chromatic_orb_plan
         orb_plan = prepare_chromatic_orb_plan(spell, effective_spell_level, req.spell_damage_type)
         if orb_plan:
@@ -189,6 +192,7 @@ async def ready_action(
         single_snapshot = None
         area_snapshot = capture_area_cast(actor, spell, effective_spell_level) if is_supported_area_spell(spell) else None
         blight_snapshot = capture_blight_cast(actor, spell, effective_spell_level) if is_blight(spell) else None
+        toll_snapshot = capture_toll_cast(actor, spell, effective_spell_level) if is_toll(spell) else None
         if spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt'}:
             from services.cantrip_source_service import spell_derived
             from services.combat_spell_resolution_service import build_spell_resolution_context
@@ -246,6 +250,8 @@ async def ready_action(
                 ready_payload['aoe_center'] = req.aoe_center
         if blight_snapshot:
             ready_payload.update(blight_spell_policy=1, blight_cast_snapshot=blight_snapshot)
+        if toll_snapshot:
+            ready_payload.update(toll_spell_policy=1, toll_cast_snapshot=toll_snapshot)
         if object_target_info:
             ready_payload['spell_target_id'] = req.spell_target_id
             ready_payload['spell_target_name'] = ('场景植物' if blight_snapshot and not object_target_info['public_visible']

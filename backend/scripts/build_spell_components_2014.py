@@ -96,7 +96,8 @@ def build(srd_pdf, srd_text, absorb_html):
              or entry['canonical_name'] in {'Absorb Elements', 'Shadow Blade', 'Toll the Dead'}]
     if len(entries) != 124 or len(scope) != 135 or len(covered) != len(entries):
         raise ValueError('Reviewed E roster changed; audit the scope before regenerating')
-    return {'manifest_version': 1, 'rules_version': '5e_2014', 'attribution': audit['attribution'],
+    from scripts.spell_reviewed_header_supplements import add_reviewed_headers
+    document = {'manifest_version': 1, 'rules_version': '5e_2014', 'attribution': audit['attribution'],
         'scope': 'E: PHB2014 Wizard 0-4 and the three existing XGE spells; components only',
         'sources': {'srd51': {'url': audit['source_url'], 'sha256': audit['sha256'],
                             'extracted_text_sha256': sha256(srd_text).hexdigest()},
@@ -104,6 +105,7 @@ def build(srd_pdf, srd_text, absorb_html):
         'entries': sorted(entries, key=lambda entry: entry['spell_id']),
         'pending': [{'spell_id': entry['spell_id'], 'reason': 'official_component_text_not_reviewed'}
                     for entry in sorted(scope, key=lambda entry: entry['spell_id']) if entry['spell_id'] not in covered]}
+    return add_reviewed_headers(document, kind='component')
 
 
 def main():

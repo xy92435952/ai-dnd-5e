@@ -32,7 +32,8 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
     acid = bool(pending.get('acid_sequence'))
     area = bool(pending.get('area_sequence'))
     darts = bool(pending.get('missile_sequence'))
-    blight_damage = pending.get('blight_spell_policy') == 1 and (damage_checkpoint is not None or after_prompt)
+    save_damage = (pending.get('blight_spell_policy') == 1 or pending.get('toll_spell_policy') == 1) and (
+        damage_checkpoint is not None or after_prompt)
     if pending.get('area_plan') and not area and not after_prompt and damage_checkpoint is None:
         return  # An area has no attack/Shield stage, including an object-only area.
     shared_choice = (after_prompt or {}).get('trigger') == 'area_shared_damage'
@@ -58,7 +59,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
     )
     missile = is_magic_missile(pending['spell_name'], spell)
     if (cast_state['origin'].get('source') != 'spell_confirm' or pending.get('is_aoe') and not area
-            or (not area and not acid and not choosing_target and not missile and not blight_damage and (not spell_requires_attack_roll(pending['spell_name'], spell)
+            or (not area and not acid and not choosing_target and not missile and not save_damage and (not spell_requires_attack_roll(pending['spell_name'], spell)
                 or not (pending.get('attack_roll') or {}).get('hit')))
             or (not area and not acid and not darts and len(pending.get('target_ids') or []) != 1)
             or ((acid or area) and damage_checkpoint is None and after_prompt is None)):
@@ -74,7 +75,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
             spell_name=pending['spell_name'], sequence=pending.get('ray_sequence'))
     elif missile:
         incoming = magic_missile_trigger(caster, target, spell_name=pending['spell_name'])
-    elif not choosing_target and not acid and not area and not blight_damage:
+    elif not choosing_target and not acid and not area and not save_damage:
         incoming = capture_incoming_hit(target, attacker_id=caster.id, attacker_name=caster.name,
             attack_roll=pending['attack_roll'], damage=0, damage_type=None,
             is_ranged=spell_attack_is_ranged(spell))

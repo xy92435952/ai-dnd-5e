@@ -14,7 +14,7 @@ def manifest():
 
 def test_reviewed_counts_do_not_grant_execution_or_ritual_rights():
     rows = build_casting_index(manifest())
-    assert len(rows) == 125 and len(manifest()['pending']) == 10
+    assert len(rows) == 126 and len(manifest()['pending']) == 9
     assert sum(row['kind'] == 'long' for row in rows.values()) == 16
     assert sum(row['ritual'] for row in rows.values()) == 13
     from services.spell_service import spell_service
@@ -22,7 +22,7 @@ def test_reviewed_counts_do_not_grant_execution_or_ritual_rights():
     assert spell_service.get('Mending') is None
     assert spell_admission_error('操控死者', spell_service.get('操控死者'))
     assert casting_definition({'name_en': 'Animate Dead', 'level': 5}) is None
-    for name in ['Absorb Elements', 'Shadow Blade', 'Toll the Dead', 'Blade Ward', 'Invented']:
+    for name in ['Absorb Elements', 'Shadow Blade', 'Blade Ward', 'Invented']:
         assert casting_definition({'name_en': name}) is None
     assert casting_definition({'name_en': 'Mending', 'rules_version': '5e_2024'}) is None
 

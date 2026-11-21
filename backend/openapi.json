@@ -10334,7 +10334,8 @@
           "verification": {
             "enum": [
               "official_component_header_only",
-              "user_provided_translation_component_header"
+              "user_provided_translation_component_header",
+              "third_party_hosted_original_book_component_header"
             ],
             "title": "Verification",
             "type": "string"

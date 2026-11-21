@@ -1354,14 +1354,16 @@ async def _resolve_enemy_ready_spell(
         if ready_action.get('single_spell_policy') == 1 else None)
     from services.combat_area_cast_service import is_supported_area_spell, require_area_cast
     from services.combat_blight_cast_service import saved_blight_cast
+    from services.combat_toll_cast_service import saved_toll_cast
     saved_blight = saved_blight_cast(ready_action)
+    saved_toll = saved_toll_cast(ready_action)
     saved_area = (require_area_cast(ready_action.get('area_cast_snapshot'))
         if ready_action.get('area_spell_policy') == 1 else None)
     if saved_area:
         from services.combat_burning_hands_target_service import validate_saved_area_aim
         validate_saved_area_aim(ready_action, saved_area, spell_level)
     try:
-        original_cast = saved_area or saved_single or saved_blight
+        original_cast = saved_area or saved_single or saved_blight or saved_toll
         spell = original_cast['spell'] if original_cast else validate_ready_spell(spell_name, spell_level)
         if is_supported_area_spell(spell) and not saved_area:
             raise HTTPException(400, '旧准备范围法术没有完整原始快照，不能从当前目录补齐。')
@@ -1688,14 +1690,16 @@ async def _resolve_ready_spell(
         if ready_action.get('single_spell_policy') == 1 else None)
     from services.combat_area_cast_service import is_supported_area_spell, require_area_cast
     from services.combat_blight_cast_service import saved_blight_cast
+    from services.combat_toll_cast_service import saved_toll_cast
     saved_blight = saved_blight_cast(ready_action)
+    saved_toll = saved_toll_cast(ready_action)
     saved_area = (require_area_cast(ready_action.get('area_cast_snapshot'))
         if ready_action.get('area_spell_policy') == 1 else None)
     if saved_area:
         from services.combat_burning_hands_target_service import validate_saved_area_aim
         validate_saved_area_aim(ready_action, saved_area, spell_level)
     try:
-        original_cast = saved_area or saved_single or saved_blight
+        original_cast = saved_area or saved_single or saved_blight or saved_toll
         spell = original_cast['spell'] if original_cast else validate_ready_spell(spell_name, spell_level)
         if is_supported_area_spell(spell) and not saved_area:
             raise HTTPException(400, '旧准备范围法术没有完整原始快照，不能从当前目录补齐。')
@@ -1954,6 +1958,7 @@ async def _resolve_ready_spell_attack(
     from services.combat_temporary_hp_service import is_armor_of_agathys
     release_targets = ([str(actor_id)] if is_armor_of_agathys(spell_name, spell)
         else ready_action.get('_release_target_ids') or [target_id])
+    from services.combat_toll_cast_service import saved_toll_cast
     prepared = await prepare_spell_roll(
         db,
         combat_obj=combat,
@@ -1985,6 +1990,7 @@ async def _resolve_ready_spell_attack(
         blight_cast_snapshot=(ready_action or {}).get('blight_cast_snapshot'),
         blight_plant_target=bool((ready_action or {}).get('blight_spell_policy') == 1
             and (ready_action or {}).get('spell_target_id')),
+        saved_toll=saved_toll_cast(ready_action),
         aoe_center=(ready_action or {}).get('aoe_center'),
         aoe_direction=(ready_action or {}).get('aoe_direction'),
         area_include_origin=(ready_action or {}).get('area_include_origin'),

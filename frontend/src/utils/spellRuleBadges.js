@@ -1,3 +1,4 @@
+import { isTollTheDead, tollDamagePreview } from './tollTheDead'
 import { spellDamageDice } from './cantripScaling'
 import { isArmorOfAgathys } from './armorOfAgathys'
 import { requiresSpellConsent } from './spellConsent'
@@ -9,6 +10,7 @@ function isMagicMissile(spell = {}) {
 
 // New-cast presentation only; retain the saved/catalog formula for historical casts.
 export function spellRuleDamageOutput(spell, caster) {
+  if (isTollTheDead(spell)) return tollDamagePreview(spell, caster)
   return isMagicMissile(spell) ? '1d4+1／枚（共享骰）' : spellDamageDice(spell, caster)
 }
 
@@ -81,6 +83,7 @@ function requiresAttackRoll(spell = {}) {
 }
 
 function effectPreview(spell = {}, { caster } = {}) {
+  if (isTollTheDead(spell)) return `坏死伤害 ${tollDamagePreview(spell, caster)}；由服务器按原目标状态确定`
   if (isMagicMissile(spell)) return '每枚伤害 1d4+1 · 全部飞弹共用一次伤害骰'
   if (isArmorOfAgathys(spell)) return '自身临时生命；已有临时生命时选择保留或替换'
   if (spell.support?.combat_mode === 'long_casting') return '修补一处物理破损，不恢复生命或魔力'
@@ -106,7 +109,7 @@ function resolvePreview(spell = {}, { caster = null } = {}) {
     return [
       `${abilityLabel(save)}豁免`,
       dc !== null ? `DC ${dc}` : '',
-      spell.half_on_save ? '成功减半' : '',
+      spell.half_on_save ? '成功减半' : isTollTheDead(spell) ? '成功不受伤害' : '',
     ].filter(Boolean).join(' · ')
   }
   if (requiresAttackRoll(spell)) {

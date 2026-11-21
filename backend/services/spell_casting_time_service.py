@@ -24,11 +24,11 @@ def build_casting_index(document):
         raise ValueError('Unknown casting manifest version')
     index = {}
     for row in document['entries']:
-        from services.spell_source_evidence_service import reviewed_translation_header
+        from services.spell_source_evidence_service import reviewed_translation_header, reviewed_original_book_header
         source = (document.get('additional_sources') or {}).get(row.get('source_key'), {})
         verified = (row['verification'] == 'official_casting_header_only'
             and row['source_url'].split('#')[0] == document['source']['url']) or reviewed_translation_header(
-                row, source, kind='casting')
+                row, source, kind='casting') or reviewed_original_book_header(row, source, kind='casting')
         if (not identity_for_id(row['spell_id']) or row['spell_id'] in index
                 or row['rules_version'] != '5e_2014' or type(row['level']) is not int
                 or not 0 <= row['level'] <= 4 or type(row['ritual']) is not bool

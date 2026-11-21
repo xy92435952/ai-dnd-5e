@@ -51,8 +51,10 @@ async def resolve_ai_single_spell(db, *, session, combat, caster, caster_id,
 
     from services.combat_spell_reference_service import saved_spell_name
     runtime_name = saved_spell_name(context, snapshot=spell)
-    resolve_damage = lambda *_args: resolve_single_damage(context, spell)
+    resolved_saves = context.get('resolved_saves')
+    resolve_damage = lambda *_args: resolve_single_damage(context, spell, resolved_saves=resolved_saves)
     blight_facts = context.get('blight_target_facts') or {}
+    toll_facts = context.get('toll_target_facts')
     if blight_facts.get('branch') == 'unaffected':
         from services.combat_single_spell_service import apply_unaffected_blight
         application = await apply_unaffected_blight(db, pending=context, spell=spell, enemies=enemies)
@@ -63,7 +65,7 @@ async def resolve_ai_single_spell(db, *, session, combat, caster, caster_id,
             spell_name=context['spell_name'], spell_level=context['spell_level'],
             spell_mod=context['spell_mod'], bonus_healing=False, spell=spell, damage_values=None,
             spell_save_dc=context['spell_save_dc'], is_crit=bool((attack or {}).get('is_crit')),
-            attack_hit=(attack or {}).get('hit'), attack_roll=attack, resolved_saves=context.get('resolved_saves') if blight_facts else None,
+            attack_hit=(attack or {}).get('hit'), attack_roll=attack, resolved_saves=resolved_saves,
             resolve_damage=resolve_damage,
             resolve_heal=lambda _name, *args: spell_service_obj.resolve_heal(runtime_name, *args),
             damage_checkpoint=checkpoint, before_damage=before_damage, after_damage=after_damage,
@@ -81,9 +83,11 @@ async def resolve_ai_single_spell(db, *, session, combat, caster, caster_id,
     summary = '法术攻击未命中。' if not (attack or {}).get('hit') else f'法术攻击命中，造成{actual}点伤害。'
     if blight_facts:
         summary = '目标不受枯萎术影响。' if blight_facts['branch'] == 'unaffected' else f'体质豁免结算，造成{actual}点坏死伤害。'
+    if toll_facts:
+        summary = f'感知豁免结算，造成{actual}点坏死伤害。'
     return AiSpellResolution(spell_name=context['spell_name'], spell_level=context['spell_level'],
         spell_target=context['spell_target'], spell_data=spell, is_cantrip=spell.get('level') == 0,
-        attack_roll=deepcopy(attack), spell_attack_required=not bool(blight_facts), damage=actual,
+        attack_roll=deepcopy(attack), spell_attack_required=not bool(blight_facts or toll_facts), damage=actual,
         damage_type=spell.get('damage_type'), dice_detail=deepcopy(application.dice_detail),
         target_state=target_state or None, target_new_hp=application.target_new_hp,
         single_attack_complete=True,

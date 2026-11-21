@@ -115,6 +115,20 @@ async def confirm_pending_spell(
     from copy import deepcopy
     from services.combat_area_cast_service import require_area_cast, resolve_area_damage
     from services.combat_area_spell_service import require_area_plan
+    from services.combat_toll_cast_service import saved_toll_cast, capture_toll_creature
+    toll_cast = saved_toll_cast(pending)
+    toll_facts = pending.get('toll_target_facts')
+    if toll_cast:
+        spell = deepcopy(toll_cast['spell'])
+        targets = pending.get('target_ids') or []
+        if (toll_cast['caster_id'] != str(caster_entity_id) or len(targets) != 1
+                or (pending.get('single_attack') or {}).get('target_id') != str(targets[0])):
+            raise HTTPException(409, '原亡者丧钟施法者或目标已改变，请刷新。')
+        if toll_facts is not None:
+            from services.combat_toll_the_dead_service import require_toll_target
+            toll_facts = require_toll_target(toll_facts, target_id=targets[0])
+        elif (pending.get('save_resolution') or {}).get('phase') or (pending.get('single_damage') or {}).get('rolled'):
+            raise HTTPException(409, '原亡者丧钟缺少目标生命事实，请刷新。')
     from services.combat_blight_cast_service import saved_blight_cast, validate_blight_creature, capture_blight_creature, blight_save_disadvantage
     blight_cast = saved_blight_cast(pending)
     blight_facts = pending.get('blight_target_facts')
@@ -204,7 +218,7 @@ async def confirm_pending_spell(
                         target_ids=resolved_core_targets, enemies=enemies,
                         positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                         grid=dict(getattr(combat_obj, 'grid_data', None) or {}), spell_range=spell['range'],
-                        require_visible=spell.get('name_en') == 'Chromatic Orb')
+                        require_visible=bool(toll_cast) or spell.get('name_en') == 'Chromatic Orb')
                 if object_plan:
                     from services.combat_object_service import prepare_fire_bolt_object
                     object_plan = prepare_fire_bolt_object(session, combat_obj, caster, resolved_core_targets[0])
@@ -229,9 +243,9 @@ async def confirm_pending_spell(
                 or resolution and resolution.get('phase')))
             saved_missile = bool((pending.get('missile_sequence') or {}).get('shared_damage'))
             saved_single = bool((pending.get('single_damage') or {}).get('application'))
-            if not (saved_acid or saved_missile or saved_single or blight_facts):
+            if not (saved_acid or saved_missile or saved_single or blight_facts or toll_facts):
                 require_present(caster)
-            if session is not None and not (saved_acid or saved_missile or saved_single or blight_facts):
+            if session is not None and not (saved_acid or saved_missile or saved_single or blight_facts or toll_facts):
                 await require_entity_ids_present(db, session, enemies, resolved_core_targets)
             from services.metamagic_service import tune_spell
             if not resolution and not pending.get('cast_costs_paid'):
@@ -356,6 +370,8 @@ async def confirm_pending_spell(
         spell_context = deepcopy(pending['single_cast_snapshot']['spell_context'])
     if resolution and resolution.get('spell_context'):
         spell_context = resolution['spell_context']
+    if toll_cast:
+        spell_context = deepcopy(toll_cast['spell_context'])
     if (not resolution and not pending.get('counterspell_checked') and save_origin
             and save_origin.get('source') == 'spell_confirm' and combat_obj is not None and session is not None):
         from services.instant_counterspell_service import stage
@@ -402,13 +418,16 @@ async def confirm_pending_spell(
         blight_facts = await capture_blight_creature(db, session=session, combat=combat_obj, caster=caster,
             caster_id=caster_entity_id, target_ids=target_ids, enemies=enemies)
         pending['blight_target_facts'] = blight_facts
+    if toll_cast and toll_facts is None:
+        pending['toll_target_facts'] = await capture_toll_creature(db, session=session, combat=combat_obj,
+            caster=caster, caster_id=caster_entity_id, target_ids=target_ids, enemies=enemies)
     blight_has_save = not blight_plant and (not blight_facts or blight_facts['branch'] != 'unaffected')
     resolved_saves = None
     if save_origin and combat_obj is not None and session is not None and spell.get('save') and blight_has_save and not (pending.get('ready_damage') or {}).get('rolled'):
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
-        if area_plan or blight_cast or is_acid_splash(spell) or resolution or await needs_human_spell_save_phase(db, session, target_ids,
+        if area_plan or blight_cast or toll_cast or is_acid_splash(spell) or resolution or await needs_human_spell_save_phase(db, session, target_ids,
                 include_bardic=save_origin.get('source') == 'ready_spell'):
             if not resolution:
                 resolution = {'origin': deepcopy(save_origin), 'phase': None, 'spell_resource': spell_resource,

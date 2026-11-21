@@ -20,7 +20,7 @@
 | 0 · 预知 / Prestidigitation | PHB2014 | narrative | 不同效果时限、最多三个持续效果、物体变化和主动解除未执行；中文“预知”误导用途。 |
 | 0 · 霜能射线 / Ray of Frost | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p1-142.md) |
 | 0 · 电击抓握 / Shocking Grasp | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
-| 0 · 法力打击 / Toll the Dead | XGE | simplified | 目前固定d8成长，未执行目录描述的受伤目标切换d12；施法时目标HP快照未接入。XGE正文尚待官方来源核实。 |
+| 0 · 法力打击 / Toll the Dead | XGE | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-toll-153.md) |
 | 1 · 吸收元素 / Absorb Elements | XGE | simplified | 已有抗性到下回合开始、近战附伤和过期；非射线伤害入口仍有反应缺口，选环仅自动最低。 |
 | 1 · 灼热之手 / Burning Hands | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-burning-hands-147.md) |
 | 1 · 繁彩球 / Chromatic Orb | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |
@@ -280,7 +280,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 0 · Shocking Grasp | Goal3.1-E/E01 | 0.25–0.5 | 金属护甲优势、命中禁反应与结束 | SRD5.1可读，实施前逐项复核 |
 | 0 · Sword Burst | Goal12/E01 | 0.5–1 | 自身范围所有目标与成长 | 官方2014全文待取得/核实 |
 | 0 · Thunderclap | Goal12/E01 | 0.5–1 | 自身周边所有生物与可闻距离 | 官方2014全文待取得/核实 |
-| 0 · Toll the Dead | Goal3.1-E/E01 | 0.25–0.5 | 受伤目标骰型与施法时HP快照，先核实XGE正文 | 官方2014全文待取得/核实 |
+| 0 · Toll the Dead | Goal3.1-E/E01 | 0.25–0.5 | 受伤目标骰型与原目标HP快照，正文与勘误已单项核实 | 原书2014正文及勘误已核（第三方托管） |
 | 0 · True Strike | Goal3.1-E/E03 | 0.5–1 | 指定目标、下一回合首攻击优势与专注 | SRD5.1可读，实施前逐项复核 |
 | 1 · Absorb Elements | Goal3.1-E/E02 | 0.5–1 | 所有元素受伤入口、可选环级和下回合首近战附伤 | 官方2014全文待取得/核实 |
 | 1 · Alarm | Goal3.1-E/E09 | 1–2 | 长施法/仪式、区域/指定豁免者、私有/声音警报和世界时钟 | SRD5.1可读，实施前逐项复核 |

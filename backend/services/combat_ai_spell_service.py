@@ -389,6 +389,11 @@ async def resolve_ai_spell_action(
     from services.combat_blight_service import is_blight, capture_blight_cast, require_blight_target
     blight_cast = saved_blight_cast(resumed if resumed else ready_cast)
     blight_facts = (resumed or {}).get('blight_target_facts')
+    from services.combat_toll_cast_service import saved_toll_cast, capture_toll_creature
+    from services.combat_toll_the_dead_service import is_toll, capture_toll_cast, require_toll_target
+    from fastapi import HTTPException
+    toll_cast = saved_toll_cast(resumed or ready_cast)
+    toll_facts = (resumed or {}).get('toll_target_facts')
     from services.combat_area_cast_service import is_supported_area_spell, require_area_cast, capture_area_cast
     from services.combat_area_spell_service import require_area_plan
     area_plan = deepcopy(require_area_plan(resumed)) if resumed and any(key in resumed for key in ('area_spell_policy', 'area_plan', 'area_cast_snapshot')) else None
@@ -411,6 +416,14 @@ async def resolve_ai_spell_action(
             elif resume_save or resume_hit:
                 from fastapi import HTTPException
                 raise HTTPException(409, '原枯萎术缺少目标事实，请刷新。')
+        if toll_cast:
+            spell_data = deepcopy(toll_cast['spell'])
+            if not single_attack or single_attack.get('target_id') != str(spell_target):
+                raise HTTPException(409, '原亡者丧钟的目标已改变，请刷新。')
+            if toll_facts is not None:
+                toll_facts = require_toll_target(toll_facts, target_id=spell_target)
+            elif resume_save or resume_hit:
+                raise HTTPException(409, '原亡者丧钟缺少目标生命事实，请刷新。')
         saved_spell_name(resumed, snapshot=spell_data)
         if single_attack and spell_data.get('name_en') == 'Fire Bolt':
             character_level = require_fire_bolt_damage(spell_data)['character_level']
@@ -448,7 +461,7 @@ async def resolve_ai_spell_action(
             from services.combat_spell_prepare_service import require_single_cast_snapshot
             single_snapshot = require_single_cast_snapshot(ready_cast.get('single_cast_snapshot'))
             actor_derived = deepcopy(single_snapshot['derived'])
-        original_cast = area_snapshot or single_snapshot or blight_cast
+        original_cast = area_snapshot or single_snapshot or blight_cast or toll_cast
         spell_data = deepcopy(original_cast['spell']) if original_cast else spell_service_obj.get(spell_name)
         if not spell_data:
             return None
@@ -463,12 +476,16 @@ async def resolve_ai_spell_action(
             except HTTPException:
                 return None
         spell_level = resolve_ai_spell_level(decision, spell_data)
+        if not ready_cast and is_toll(spell_data):
+            spell_level = 0
         if area_snapshot and spell_level != area_snapshot['spell_level']:
             from fastapi import HTTPException
             raise HTTPException(409, '原准备范围法术环位已改变。')
         if blight_cast and spell_level != blight_cast['spell_level']:
             from fastapi import HTTPException
             raise HTTPException(409, '原准备枯萎术环位已改变。')
+        if toll_cast and spell_level != toll_cast['spell_level']:
+            raise HTTPException(409, '原准备亡者丧钟环级已改变。')
         if ready_cast and is_supported_area_spell(spell_data) and not area_snapshot:
             return None  # Legacy paid Ready records never gain new area facts.
 
@@ -519,6 +536,10 @@ async def resolve_ai_spell_action(
         if blight_cast or (not ready_cast and is_blight(spell_data) and combat is not None):
             blight_cast = blight_cast or capture_blight_cast(caster, spell_data, spell_level, casting_derived)
             spell_save_dc = blight_cast['spell_context']['spell_save_dc']
+            single_attack = new_single_attack(spell_target)
+        if toll_cast or (not ready_cast and is_toll(spell_data) and combat is not None):
+            toll_cast = toll_cast or capture_toll_cast(caster, spell_data, spell_level, casting_derived)
+            spell_save_dc = toll_cast['spell_context']['spell_save_dc']
             single_attack = new_single_attack(spell_target)
         is_cantrip = spell_data.get("level", 0) == 0
         spell_type = spell_data.get("type", "damage")
@@ -578,7 +599,7 @@ async def resolve_ai_spell_action(
                     positions=positions or {}, grid=grid_data or {},
                     spell_range=24 if spell_data.get('name_en') == 'Fire Bolt' else 18 if orb_plan else 12,
                     max_targets=1,
-                    require_visible=bool(orb_plan))
+                    require_visible=bool(orb_plan or toll_cast))
             except HTTPException:
                 return None
         if spell_data.get('name_en') in {'Acid Splash', 'Poison Spray', 'Ray of Frost', 'Chill Touch', 'Shocking Grasp'} and combat is not None:
@@ -705,7 +726,12 @@ async def resolve_ai_spell_action(
                 flag_modified_func=flag_modified_func,
             )
 
-    blight_fields = ({'blight_spell_policy': 1, 'blight_cast_snapshot': deepcopy(blight_cast)} if blight_cast else {})
+    original_save_fields = ({'blight_spell_policy': 1, 'blight_cast_snapshot': deepcopy(blight_cast)} if blight_cast else {})
+    if toll_cast:
+        if toll_cast['caster_id'] != str(caster_id):
+            raise HTTPException(409, '原亡者丧钟施法者已改变，请刷新。')
+        spell_save_dc = toll_cast['spell_context']['spell_save_dc']
+        original_save_fields.update(toll_spell_policy=1, toll_cast_snapshot=deepcopy(toll_cast))
     if not resumed and not ready_cast and counter_origin is not None:
         from services.ai_counterspell_service import stage
         context = {'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
@@ -714,7 +740,7 @@ async def resolve_ai_spell_action(
             'bonus_healing': bonus_healing, 'planned_area': list(planned_area) if planned_area is not None else None,
             'target_ids': list(core_targets), 'actor_derived': deepcopy(actor_derived),
             'allow_hit_reactions': allow_hit_reactions,
-            **blight_fields,
+            **original_save_fields,
             **({'chromatic_orb_plan': deepcopy(orb_plan)} if orb_plan else {}),
             **({'single_attack': deepcopy(single_attack)} if single_attack else {}),
             **({'area_spell_policy': 1, 'area_plan': deepcopy(area_plan), 'area_cast_snapshot': deepcopy(area_snapshot)} if area_plan else {}),
@@ -756,7 +782,8 @@ async def resolve_ai_spell_action(
             spell_service_obj=spell_service_obj, roll_dice_func=roll_dice_func, resume_hit=resume_hit)
 
     if (resume_hit and not area_plan and not resume_hit.get('ray_sequence') and not is_acid_splash(spell_data)
-            and not formed_blight_damage(resume_hit) and not (resume_hit.get('single_damage') or {}).get('application')):
+            and not formed_blight_damage(resume_hit) and not toll_facts
+            and not (resume_hit.get('single_damage') or {}).get('application')):
         from services.combat_spell_hit_absence_service import cancelled_ai_spell_hit
         cancelled_hit = await cancelled_ai_spell_hit(db, session=session, caster=caster,
             saved=resume_hit, enemies=enemies)
@@ -767,9 +794,15 @@ async def resolve_ai_spell_action(
         if blight_facts is None:
             blight_facts = await capture_blight_creature(db, session=session, combat=combat, caster=caster,
                 caster_id=caster_id, target_ids=[str(spell_target)], enemies=enemies)
-        blight_fields['blight_target_facts'] = deepcopy(blight_facts)
+        original_save_fields['blight_target_facts'] = deepcopy(blight_facts)
+    if toll_cast:
+        if toll_facts is None:
+            toll_facts = await capture_toll_creature(db, session=session, combat=combat, caster=caster,
+                caster_id=caster_id, target_ids=[str(spell_target)], enemies=enemies)
+        original_save_fields['toll_target_facts'] = deepcopy(toll_facts)
+    saved_single_save = bool(blight_cast or toll_cast)
     blight_has_save = not blight_facts or blight_facts['branch'] != 'unaffected'
-    if combat is not None and blight_has_save and not ((area_plan or blight_cast or is_acid_splash(spell_data)) and resolved_saves is not None) and not ((resume_hit or {}).get('ready_damage') or {}).get('rolled') and (not ready_cast or core_kind == 'banishment' or spell_type == 'damage') and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
+    if combat is not None and blight_has_save and not ((area_plan or saved_single_save or is_acid_splash(spell_data)) and resolved_saves is not None) and not ((resume_hit or {}).get('ready_damage') or {}).get('rolled') and (not ready_cast or core_kind == 'banishment' or spell_type == 'damage') and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
@@ -782,7 +815,7 @@ async def resolve_ai_spell_action(
                 and (planned_area is None or str(item['id']) in planned_area)][:4]
         else:
             target_ids = [str(spell_target)] if spell_target else []
-        if area_plan or blight_cast or is_acid_splash(spell_data) or resume_save or await needs_human_spell_save_phase(db, session, target_ids, include_bardic=bool(ready_cast)):
+        if area_plan or saved_single_save or is_acid_splash(spell_data) or resume_save or await needs_human_spell_save_phase(db, session, target_ids, include_bardic=bool(ready_cast)):
             saved = deepcopy(resume_save) if resume_save else {
                 'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
                 **execution_identity_fields(spell_name, spell_data),
@@ -790,10 +823,10 @@ async def resolve_ai_spell_action(
                 'character_level': character_level,
                 'bonus_healing': bonus_healing, 'planned_area': list(planned_area) if planned_area is not None else None,
                 'target_ids': target_ids, 'phase': None,
-                **blight_fields,
+                **original_save_fields,
                 **({'single_attack': deepcopy(single_attack), 'ready_cast': deepcopy(ready_cast),
                     'actor_derived': deepcopy(actor_derived), 'allow_hit_reactions': allow_hit_reactions}
-                    if blight_cast else {}),
+                    if saved_single_save else {}),
                 **({'area_spell_policy': 1, 'area_plan': deepcopy(area_plan), 'area_cast_snapshot': deepcopy(area_snapshot)} if area_plan else {}),
                 'origin': {'source': 'ready_spell' if ready_cast else 'ai_spell',
                     'caster_id': caster_id, 'turn_token': turn_token(combat),
@@ -892,8 +925,8 @@ async def resolve_ai_spell_action(
                 'ready_receipts': deepcopy((resumed or {}).get('ready_receipts', [])),
                 'ready_cast': deepcopy(ready_cast), 'actor_derived': deepcopy(actor_derived),
                 'allow_hit_reactions': allow_hit_reactions,
-                **blight_fields,
-                **({'resolved_saves': deepcopy(resolved_saves)} if blight_cast else {}),
+                **original_save_fields,
+                **({'resolved_saves': deepcopy(resolved_saves)} if saved_single_save else {}),
                 **({'single_attack': deepcopy(single_attack), 'target_ids': [str(spell_target)]} if single_attack else {}),
                 **({'chromatic_orb_plan': deepcopy(orb_plan)} if orb_plan else {}),
             }

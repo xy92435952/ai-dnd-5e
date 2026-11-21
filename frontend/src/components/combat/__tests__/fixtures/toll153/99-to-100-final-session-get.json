@@ -1,0 +1,624 @@
+{
+  "session_id": "a55249e9-6e5a-46ae-967b-3af4399a7ea0",
+  "pending_activity": null,
+  "session_revision": 1,
+  "combat_revision": 3,
+  "save_name": "pytest 存档",
+  "module_id": "83d13df7-3769-4066-afca-80c933a45897",
+  "module_name": "测试模组",
+  "current_scene": "测试场景",
+  "combat_active": true,
+  "game_state": {
+    "companion_ids": [
+      "8b1ac3db-f16d-4559-a2f2-dc29f43b0b70"
+    ],
+    "scene_index": 0,
+    "flags": {},
+    "enemies": [
+      {
+        "id": "target",
+        "name": "target",
+        "hp_current": 94,
+        "ability_scores": {
+          "dex": 10,
+          "con": 10
+        },
+        "derived": {
+          "hp_max": 100,
+          "ac": 10,
+          "ability_modifiers": {
+            "dex": 0,
+            "con": 0
+          }
+        },
+        "conditions": [],
+        "condition_durations": {},
+        "type": "humanoid"
+      },
+      {
+        "id": "keepalive",
+        "name": "keepalive",
+        "hp_current": 100,
+        "ability_scores": {
+          "dex": 10,
+          "con": 10
+        },
+        "derived": {
+          "hp_max": 100,
+          "ac": 10,
+          "ability_modifiers": {
+            "dex": 0,
+            "con": 0
+          }
+        },
+        "conditions": [],
+        "condition_durations": {},
+        "type": "humanoid"
+      }
+    ],
+    "gameplay": {
+      "schema_version": 1,
+      "rules": {
+        "ruleset_id": "dnd5e-2014",
+        "version": 1,
+        "house_rules": {
+          "ability_check_critical_outcomes": false
+        },
+        "spell_sources": {
+          "rules_version": "5e_2014",
+          "scope": "wizard_0_4",
+          "allowed_books": [
+            "PHB2014",
+            "XGE"
+          ]
+        }
+      },
+      "world": {
+        "clock": {
+          "subminute_rounds": 0,
+          "elapsed_minutes": 0,
+          "last_long_rest_started": {}
+        },
+        "entities": {},
+        "facts": {},
+        "events": {},
+        "rest_conditions": {
+          "rest_allowed": true,
+          "can_sleep": true,
+          "food_available": true,
+          "water_available": true
+        },
+        "location_rest_conditions": {}
+      },
+      "controllers": {
+        "a822b1e9-22bb-4f28-bcdc-6191c20af534": {
+          "kind": "human",
+          "user_id": "814d103a-d9da-479a-8bea-8a58092d243f",
+          "owner_user_id": "814d103a-d9da-479a-8bea-8a58092d243f",
+          "policy": "manual"
+        },
+        "8b1ac3db-f16d-4559-a2f2-dc29f43b0b70": {
+          "kind": "human",
+          "user_id": "814d103a-d9da-479a-8bea-8a58092d243f",
+          "owner_user_id": "814d103a-d9da-479a-8bea-8a58092d243f",
+          "policy": "manual"
+        }
+      },
+      "pending_rest": null,
+      "hit_dice_window": null,
+      "progression": {
+        "mode": "milestone",
+        "milestones": [],
+        "level_caps": {}
+      }
+    },
+    "location_graph": {
+      "version": 1,
+      "current_location_id": "scene_0",
+      "nodes": [
+        {
+          "id": "scene_0",
+          "name": "第一章",
+          "description": "测试场景",
+          "order": 0,
+          "source": "module_scene",
+          "visited": true
+        }
+      ],
+      "edges": []
+    },
+    "loot_pool": {
+      "version": 1,
+      "items": []
+    },
+    "thrown_weapon_recovery_pool": {
+      "version": 1,
+      "items": []
+    },
+    "npcs": []
+  },
+  "player": {
+    "gender": "unspecified",
+    "gender_label": "",
+    "appearance_description": "",
+    "portrait": {
+      "source": "auto",
+      "asset_id": null,
+      "crop": {
+        "x": 0.5,
+        "y": 0.0,
+        "zoom": 1.8
+      }
+    },
+    "appearance_revision": 0,
+    "presence": {
+      "present": true,
+      "status": "present",
+      "reason": null
+    },
+    "id": "a822b1e9-22bb-4f28-bcdc-6191c20af534",
+    "name": "测试战士",
+    "race": "Human",
+    "char_class": "Wizard",
+    "level": 17,
+    "hp_current": 100,
+    "hit_dice_remaining": 17,
+    "hp_max": 100,
+    "base_hp_max": 100,
+    "ac": 12,
+    "is_player": true,
+    "spell_slots": {
+      "1st": 3,
+      "2nd": 2
+    },
+    "proficient_skills": [
+      "运动",
+      "感知"
+    ],
+    "proficient_saves": [
+      "int",
+      "wis"
+    ],
+    "conditions": [],
+    "condition_durations": {},
+    "death_saves": null,
+    "life_state": "alive",
+    "derived": {
+      "hp_max": 100,
+      "ac": 12,
+      "calculated_ac": 12,
+      "initiative": 0,
+      "remarkable_athlete_initiative_bonus": 0,
+      "proficiency_bonus": 3,
+      "attack_bonus": 6,
+      "attack_bonus_override": null,
+      "ranged_attack_bonus": 3,
+      "melee_damage_bonus": 0,
+      "spell_save_dc": 99,
+      "spell_attack_bonus": 7,
+      "spell_ability": "int",
+      "ability_modifiers": {
+        "str": 3,
+        "dex": 0,
+        "con": 0,
+        "int": 4,
+        "wis": 1,
+        "cha": -1
+      },
+      "saving_throws": {
+        "str": 3,
+        "dex": 0,
+        "con": 0,
+        "int": 7,
+        "wis": 4,
+        "cha": -1
+      },
+      "spell_slots_max": {
+        "1st": 4,
+        "2nd": 3,
+        "3rd": 2
+      },
+      "hit_die": 6,
+      "caster_type": "full",
+      "cantrips_count": 4,
+      "crit_threshold": 20,
+      "bonus_healing": false,
+      "subclass_effects": {},
+      "fighting_style": null,
+      "fighting_styles": [],
+      "two_weapon_fighting": false,
+      "style_effects": {},
+      "equipped_weapon_damage": null,
+      "equipped_weapon_type": null,
+      "armor_proficiencies": [],
+      "weapon_proficiencies": [
+        "dagger",
+        "dart",
+        "sling",
+        "quarterstaff",
+        "light_crossbow"
+      ],
+      "feat_effects": {},
+      "base_speed": 30,
+      "movement_speed": 30,
+      "movement_speed_squares": 6,
+      "passive_perception": 11,
+      "darkvision": 0,
+      "speed": 30,
+      "base_hp_max": 100,
+      "weapon_grip_options": [],
+      "jump": {
+        "strength": 16,
+        "running_long_jump_feet": 16,
+        "standing_long_jump_feet": 8.0,
+        "champion_running_bonus_feet": 0,
+        "running_high_jump_feet": 6,
+        "standing_high_jump_feet": 3.0,
+        "run_up_feet": 10,
+        "grid_feet": 5
+      },
+      "cantrip_casting": {
+        "法力打击": {
+          "spell_save_dc": 99,
+          "spell_attack_bonus": 7,
+          "spell_ability": "int",
+          "learning_source": "class:Wizard"
+        }
+      },
+      "pact_tome": {
+        "eligible": false,
+        "other_boon": false,
+        "selected": [],
+        "book_present": false,
+        "book_id": null,
+        "book_state": null,
+        "replacement_scheduled": false,
+        "ability": "cha",
+        "error": null
+      },
+      "magical_secrets": {
+        "eligible": false,
+        "grants": [],
+        "error": null
+      }
+    },
+    "concentration": null,
+    "known_spells": [],
+    "cantrips": [
+      "法力打击"
+    ],
+    "equipment": {},
+    "fighting_style": null,
+    "temporary_hp": 0,
+    "wild_shape_hp": 0,
+    "class_resources": {},
+    "prepared_spells": [],
+    "subclass": null,
+    "personality": null,
+    "backstory": null,
+    "speech_style": null,
+    "combat_preference": null,
+    "catchphrase": null,
+    "session_id": "a55249e9-6e5a-46ae-967b-3af4399a7ea0",
+    "preparation": {
+      "available": false,
+      "source": null,
+      "reason": "战斗中不能更换准备法术",
+      "minutes_per_spell_level": 1
+    }
+  },
+  "companions": [
+    {
+      "gender": "unspecified",
+      "gender_label": "",
+      "appearance_description": "",
+      "portrait": {
+        "source": "auto",
+        "asset_id": null,
+        "crop": {
+          "x": 0.5,
+          "y": 0.0,
+          "zoom": 1.8
+        }
+      },
+      "appearance_revision": 0,
+      "presence": {
+        "present": true,
+        "status": "present",
+        "reason": null
+      },
+      "id": "8b1ac3db-f16d-4559-a2f2-dc29f43b0b70",
+      "name": "Shield defender",
+      "race": "Human",
+      "char_class": "Wizard",
+      "level": 5,
+      "hp_current": 100,
+      "hit_dice_remaining": 5,
+      "hp_max": 100,
+      "base_hp_max": 100,
+      "ac": 12,
+      "is_player": false,
+      "spell_slots": {
+        "3rd": 2
+      },
+      "proficient_skills": [],
+      "proficient_saves": [],
+      "conditions": [],
+      "condition_durations": {},
+      "death_saves": null,
+      "life_state": "alive",
+      "derived": {
+        "hp_max": 100,
+        "ac": 12,
+        "calculated_ac": 12,
+        "initiative": 0,
+        "remarkable_athlete_initiative_bonus": 0,
+        "proficiency_bonus": 3,
+        "attack_bonus": 6,
+        "attack_bonus_override": null,
+        "ranged_attack_bonus": 3,
+        "melee_damage_bonus": 0,
+        "spell_save_dc": 15,
+        "spell_attack_bonus": 7,
+        "spell_ability": "int",
+        "ability_modifiers": {
+          "str": 3,
+          "dex": 0,
+          "con": 0,
+          "int": 4,
+          "wis": 1,
+          "cha": -1
+        },
+        "saving_throws": {
+          "str": 3,
+          "dex": 0,
+          "con": 0,
+          "int": 7,
+          "wis": 4,
+          "cha": -1
+        },
+        "spell_slots_max": {
+          "1st": 4,
+          "2nd": 3,
+          "3rd": 2
+        },
+        "hit_die": 6,
+        "caster_type": "full",
+        "cantrips_count": 4,
+        "crit_threshold": 20,
+        "bonus_healing": false,
+        "subclass_effects": {},
+        "fighting_style": null,
+        "fighting_styles": [],
+        "two_weapon_fighting": false,
+        "style_effects": {},
+        "equipped_weapon_damage": null,
+        "equipped_weapon_type": null,
+        "armor_proficiencies": [],
+        "weapon_proficiencies": [
+          "dagger",
+          "dart",
+          "sling",
+          "quarterstaff",
+          "light_crossbow"
+        ],
+        "feat_effects": {},
+        "base_speed": 30,
+        "movement_speed": 30,
+        "movement_speed_squares": 6,
+        "passive_perception": 11,
+        "darkvision": 0,
+        "speed": 30,
+        "base_hp_max": 100,
+        "weapon_grip_options": [],
+        "jump": {
+          "strength": 16,
+          "running_long_jump_feet": 16,
+          "standing_long_jump_feet": 8.0,
+          "champion_running_bonus_feet": 0,
+          "running_high_jump_feet": 6,
+          "standing_high_jump_feet": 3.0,
+          "run_up_feet": 10,
+          "grid_feet": 5
+        },
+        "cantrip_casting": {},
+        "pact_tome": {
+          "eligible": false,
+          "other_boon": false,
+          "selected": [],
+          "book_present": false,
+          "book_id": null,
+          "book_state": null,
+          "replacement_scheduled": false,
+          "ability": "cha",
+          "error": null
+        },
+        "magical_secrets": {
+          "eligible": false,
+          "grants": [],
+          "error": null
+        }
+      },
+      "concentration": null,
+      "known_spells": [
+        "Counterspell"
+      ],
+      "cantrips": [],
+      "equipment": {},
+      "fighting_style": null,
+      "temporary_hp": 0,
+      "wild_shape_hp": 0,
+      "class_resources": {},
+      "prepared_spells": [
+        "Counterspell"
+      ],
+      "subclass": null,
+      "personality": null,
+      "backstory": null,
+      "speech_style": null,
+      "combat_preference": null,
+      "catchphrase": null,
+      "session_id": "a55249e9-6e5a-46ae-967b-3af4399a7ea0",
+      "preparation": {
+        "available": false,
+        "source": null,
+        "reason": "战斗中不能更换准备法术",
+        "minutes_per_spell_level": 1
+      }
+    }
+  ],
+  "controlled_character_ids": [
+    "a822b1e9-22bb-4f28-bcdc-6191c20af534",
+    "8b1ac3db-f16d-4559-a2f2-dc29f43b0b70"
+  ],
+  "logs": [
+    {
+      "id": "adb8ffe4-34c1-403b-806d-8cfb8290f323",
+      "role": "player",
+      "content": "测试战士 prepares 法力打击 toward target.",
+      "log_type": "combat",
+      "dice_result": {
+        "type": "spell_prepare",
+        "actor_id": "a822b1e9-22bb-4f28-bcdc-6191c20af534",
+        "actor_name": "测试战士",
+        "spell_name": "法力打击",
+        "spell_level": 0,
+        "spell_type": "damage",
+        "damage_dice": "2d8",
+        "heal_dice": "",
+        "save_type": "wis",
+        "save_dc": 15,
+        "is_cantrip": true,
+        "is_aoe": false,
+        "is_concentration": false,
+        "target_count": 1,
+        "spell_attack_required": false,
+        "attack_roll": null,
+        "hit": null,
+        "is_crit": null
+      },
+      "visibility": {},
+      "table_reason": "",
+      "table_decision": {},
+      "created_at": "2026-11-21T12:10:18.603975"
+    },
+    {
+      "id": "55d8e7b3-ccb9-4c9d-bad2-5940f768ed26",
+      "role": "player",
+      "content": "✨ 测试战士 施放了【法力打击】（戏法），造成 6 点伤害！",
+      "log_type": "combat",
+      "dice_result": {
+        "dice": {
+          "base_roll": {
+            "rolls": [
+              3,
+              3
+            ],
+            "bonus": 0,
+            "total": 6,
+            "notation": "2d8",
+            "is_crit": false,
+            "is_fumble": false
+          },
+          "extra_rolls": [],
+          "total": 6,
+          "character_level": 5,
+          "damage_roll_available": true,
+          "damage_components": [
+            {
+              "damage": 6,
+              "damage_type": "necrotic",
+              "magical": true
+            }
+          ],
+          "spell_name": "Toll the Dead"
+        },
+        "damage": 6,
+        "heal": 0,
+        "aoe": [],
+        "target_state": {
+          "target_id": "target",
+          "target_name": "target",
+          "hp_current": 94,
+          "new_hp": 94,
+          "conditions": [],
+          "condition_durations": {},
+          "temporary_hp": 0,
+          "concentration": null,
+          "life_state": "alive",
+          "is_enemy": true,
+          "damage": 6,
+          "save": {
+            "ability": "wis",
+            "d20": 1,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 1,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 6,
+          "damage_type": "necrotic",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 6,
+              "damage_type": "necrotic",
+              "magical": true,
+              "damage_before_resistance": 6,
+              "resistance_applied": false
+            }
+          ],
+          "damage_result": {
+            "damage": 6,
+            "hp_before": 100,
+            "hp_after": 94,
+            "temporary_hp_before": 0,
+            "temporary_hp_after": 0,
+            "damage_to_temporary_hp": 0,
+            "damage_to_hp": 6
+          },
+          "base_damage": 6,
+          "evasion_applied": false,
+          "evasion_failed_half": false
+        },
+        "save_result": {
+          "ability": "wis",
+          "d20": 1,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 1,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "resurrection": [],
+        "attack": null,
+        "concentration_effect_updates": [],
+        "counterspell_events": []
+      },
+      "visibility": {},
+      "table_reason": "",
+      "table_decision": {},
+      "created_at": "2026-11-21T12:10:18.917542"
+    }
+  ],
+  "campaign_state": {},
+  "is_multiplayer": false,
+  "room_code": null
+}

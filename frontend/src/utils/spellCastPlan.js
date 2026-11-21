@@ -1,3 +1,4 @@
+import { isTollTheDead, tollDamagePreview } from './tollTheDead'
 import {
   aoeRadiusCells,
   collectSpellCastTargetIds,
@@ -410,7 +411,7 @@ function spellHasHalfOnSave(spell = {}) {
 }
 
 function isFirstSaveCantrip(spell) {
-  return isAcidSplash(spell) || spellNameMatches(spell, 'Poison Spray') || spellNameMatches(spell, '毒液喷射')
+  return isTollTheDead(spell) || isAcidSplash(spell) || spellNameMatches(spell, 'Poison Spray') || spellNameMatches(spell, '毒液喷射')
 }
 
 function spellRequiresAttackRoll(spell = {}) {
@@ -450,7 +451,7 @@ function buildRuleRows({ spell, combat, playerId, castLevel, baseLevel }) {
   if (isArmorOfAgathys(spell)) rows.push({ label: '判定', value: '无需攻击或豁免' })
   if (spell.level === 0 && spell.cantrip_scale && spell.type === 'damage') {
     const caster = combat?.entities?.[playerId] || combat?.player || combat?.actor || {}
-    rows.push({ label: '伤害', value: `${spellDamageDice(spell, caster)} · 按角色等级成长` })
+    rows.push({ label: '伤害', value: `${isTollTheDead(spell) ? tollDamagePreview(spell, caster) : spellDamageDice(spell, caster)} · 按角色等级成长` })
   }
   const derived = casterDerived(combat, playerId)
   const save = spellSaveAbility(spell)

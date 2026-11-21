@@ -20,6 +20,10 @@ def test_authorized_translation_rows_do_not_claim_srd_or_promote_other_sources(m
     pages = {'Chromatic Orb': (175, 174), 'Ray of Sickness': (218, 217)}
     for row in report['rows']:
         name = row['name_en']
+        if name == 'Toll the Dead':
+            assert row['rule_text_review'] == 'third_party_hosted_original_2014_book_verified'
+            assert row['rule_text_evidence']['provenance'] == 'third_party_hosted_original_book'
+            continue
         if name not in pages:
             expected = ('official_SRD_5_1_available' if row.get('srd_5_1')
                         else 'index_verified_full_2014_text_pending')

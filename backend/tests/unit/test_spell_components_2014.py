@@ -16,10 +16,10 @@ def manifest():
 
 def test_reviewed_roster_remains_separate_from_pending_and_execution():
     data = manifest()
-    assert len(build_component_index(data)) == 126
-    assert len(data['pending']) == 9
+    assert len(build_component_index(data)) == 127
+    assert len(data['pending']) == 8
     assert 'Creative Commons Attribution 4.0' in data['attribution']
-    for name in ['Shadow Blade', 'Toll the Dead', 'Blade Ward', 'Made Up Spell']:
+    for name in ['Shadow Blade', 'Blade Ward', 'Made Up Spell']:
         assert component_definition({'name_en': name}) is None
     assert component_definition({'name_en': 'Animate Dead', 'level': 5}) is None
     assert component_definition({'name_en': 'Shield', 'rules_version': '5e_2024'}) is None

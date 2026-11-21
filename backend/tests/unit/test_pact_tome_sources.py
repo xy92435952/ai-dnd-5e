@@ -25,7 +25,7 @@ def test_supplement_identity_and_component_boundaries(name):
 
 def test_learning_options_disclose_unverified_tome_casting():
     rules=build_character_options(spell_service)['pact_tome_rules']
-    pending={name for name,s in SPELL_REGISTRY.items() if s['name_en'] in ('Thorn Whip','Toll the Dead')}
+    pending={name for name,s in SPELL_REGISTRY.items() if s['name_en'] == 'Thorn Whip'}
     assert len(rules['cantrips'])==21 and set(rules['unavailable'])==pending
 
 def test_resistance_uses_a_warlock_focus_only_with_an_actual_tome_origin():
