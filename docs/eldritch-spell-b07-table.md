@@ -47,7 +47,7 @@
 | 3 · 恐惧术 / Fear | PHB2014 | simplified | 已有来源恐惧/视线下劣势与无视线回合末豁免；丢持物、必须Dash远离、安全无路例外未形成完整强制行动链。 |
 | 3 · 火球术 / Fireball | PHB2014 | simplified | DEX半伤/伤害成长已有；范围所有生物、绕角扩散与可燃物点燃仍需修补/验收。 |
 | 3 · 飞行术 / Fly | PHB2014 | unsupported | 60尺飞行、立体位置/坠落、升环多人及专注断开后的降落没有可达完整施法流程。 |
-| 3 · 闪电箭 / Lightning Bolt | PHB2014 | simplified | 目录range=30格相当150尺，但正文线长100尺；自身原点/方向、100尺线所有生物及点燃需结构化校验。 |
+| 3 · 闪电箭 / Lightning Bolt | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-lightning-bolt-150.md) |
 | 3 · 缓慢术 / Slow | PHB2014 | unsupported | 存在通用slowed重复豁免帮助器但未准入/映射施法；至多6目标、-2AC/DEX豁免、单次攻击和延迟施法均待接。 |
 | 3 · 吸血鬼之触 / Vampiric Touch | PHB2014 | simplified | 只结算初次伤害；按实际伤害一半自疗、专注期间动作续击不重复扣位及失效后的禁止续击均未接入。 |
 | 4 · 驱逐术 / Banishment | PHB2014 | simplified | C已验公开入口及重连/返场/离场；限定二维20×12、十轮、未知原生位面视为本位面，战外/跨位面寻回未实现。 |

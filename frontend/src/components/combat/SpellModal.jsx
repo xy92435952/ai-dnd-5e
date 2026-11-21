@@ -83,7 +83,8 @@ export default function SpellModal({
   const [faceOffsetChoice, setFaceOffsetChoice] = useState(null)
   const burningHands = spellNameMatches(selectedSpell, 'Burning Hands')
   const thunderwave = spellNameMatches(selectedSpell, 'Thunderwave')
-  const includeOrigin = (burningHands || thunderwave) && originChoice?.spell === selectedSpell?.name && originChoice.include === true
+  const lightningBolt = spellNameMatches(selectedSpell, 'Lightning Bolt')
+  const includeOrigin = (burningHands || thunderwave || lightningBolt) && originChoice?.spell === selectedSpell?.name && originChoice.include === true
   const faceOffsetText = faceOffsetChoice && faceOffsetChoice.spell === selectedSpell?.name ? faceOffsetChoice.value : '0'
   const faceOffsetFt = faceOffsetText.trim() === '' ? NaN : Number(faceOffsetText)
   const fireBolt = isFireBolt(selectedSpell)
@@ -111,9 +112,9 @@ export default function SpellModal({
   const metamagic = metaChoice?.spell === selectedSpell?.name ? (metaChoice?.value || '') : ''
   const effectiveSpell = useMemo(() => !selectedSpell ? selectedSpell : {
     ...selectedSpell, ...(metamagic === 'quickened' ? { casting_time: 'bonus_action' } : {}),
-    ...(burningHands || thunderwave ? { area_include_origin: includeOrigin } : {}),
+    ...(burningHands || thunderwave || lightningBolt ? { area_include_origin: includeOrigin } : {}),
     ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}),
-  }, [selectedSpell, metamagic, burningHands, thunderwave, includeOrigin, faceOffsetFt])
+  }, [selectedSpell, metamagic, burningHands, thunderwave, lightningBolt, includeOrigin, faceOffsetFt])
   const teleport = Boolean(selectedSpell?.teleport_range)
   const needsPoint = teleport || Boolean(selectedSpell?.aoe || selectedSpell?.hp_pool_dice)
   const selectedPoint = pointChoice && pointChoice.spell === selectedSpell?.name ? pointChoice.key : null
@@ -265,7 +266,7 @@ export default function SpellModal({
         {acidSplash && <AcidSplashTargetPicker combat={combat} ids={acidIds}
           onChange={ids => setAcidChoice({ key: acidKey, ids })} />}
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
-          directional={thunderwave}
+          directional={thunderwave || lightningBolt} allowBlockedDirection={lightningBolt}
           teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : effectiveAoe}
           onChange={key => setPointChoice({ spell: selectedSpell.name, key })} />}
         {shatter && <p role="status">碎裂术按格子中心计算 10 尺圆形范围，墙体阻断；也可能影响友军和自己。范围内的全体生物及非魔法、未穿戴携带的合格物体均会结算。</p>}
@@ -275,6 +276,14 @@ export default function SpellModal({
           <label><input type="checkbox" checked={includeOrigin} onChange={event => {
             setOriginChoice({ spell: selectedSpell.name, include: event.target.checked })
             onSpellHover?.({ ...selectedSpell, area_include_origin: event.target.checked })
+          }} />包含施法者所在格</label>
+        </div>}
+        {lightningBolt && <div>
+          <p role="status">闪电箭沿所选八方向形成 100 尺长、5 尺宽的直线，格中心与边界计入，实墙及封闭墙角阻断。范围内所有生物分别进行敏捷豁免，友军也会受影响。</p>
+          <p>未穿戴、未携带的可燃物体会被点燃，不造成物体伤害；合格物体由服务器结算。</p>
+          <label><input type="checkbox" checked={includeOrigin} onChange={event => {
+            setOriginChoice({ spell: selectedSpell.name, include: event.target.checked })
+            onSpellHover?.({ ...effectiveSpell, area_include_origin: event.target.checked })
           }} />包含施法者所在格</label>
         </div>}
         {thunderwave && <div>
@@ -341,7 +350,7 @@ export default function SpellModal({
           selectedSpell={selectedSpell}
           level={level}
           onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash || orb || fireBoltObjectId
-            ? onCast(spell, castLevel, { ...(fireBoltObjectId ? { target_ids: [fireBoltObjectId] } : {}), ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(burningHands || thunderwave ? { area_include_origin: includeOrigin } : {}), ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}), ...(metamagic ? { metamagic } : {}) })
+            ? onCast(spell, castLevel, { ...(fireBoltObjectId ? { target_ids: [fireBoltObjectId] } : {}), ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(burningHands || thunderwave || lightningBolt ? { area_include_origin: includeOrigin } : {}), ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}
         />}

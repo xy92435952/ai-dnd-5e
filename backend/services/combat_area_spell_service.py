@@ -11,8 +11,8 @@ from fastapi import HTTPException
 
 def is_area_spell(spell):
     return ((spell or {}).get('rules_version', '5e_2014') == '5e_2014'
-        and ((spell or {}).get('name_en') in {'Shatter', 'Burning Hands', 'Thunderwave'}
-            or (spell or {}).get('name') in {'Shatter', '碎裂术', 'Burning Hands', '灼热之手', 'Thunderwave', '雷鸣波'}))
+        and ((spell or {}).get('name_en') in {'Shatter', 'Burning Hands', 'Thunderwave', 'Lightning Bolt'}
+            or (spell or {}).get('name') in {'Shatter', '碎裂术', 'Burning Hands', '灼热之手', 'Thunderwave', '雷鸣波', 'Lightning Bolt', '闪电箭'}))
 
 
 def require_area_plan(pending):
@@ -25,8 +25,9 @@ def require_area_plan(pending):
     center = plan.get('center')
     burning = plan.get('version') == 2 and plan.get('kind') == 'burning_hands'
     thunderwave = plan.get('version') == 3 and plan.get('kind') == 'thunderwave'
+    lightning = plan.get('version') == 5 and plan.get('kind') == 'lightning_bolt'
     direction = plan.get('direction')
-    if ((plan.get('version') != 1 and not burning and not thunderwave)
+    if ((plan.get('version') != 1 and not burning and not thunderwave and not lightning)
             or plan.get('version') == 1 and plan.get('kind') not in (None, 'shatter')
             or not isinstance(ids, list)
             or any(not isinstance(key, str) or not key for key in ids)
@@ -38,10 +39,12 @@ def require_area_plan(pending):
             or not isinstance(center, dict)
             or any(type(center.get(axis)) is not int for axis in ('x', 'y'))):
         raise HTTPException(409, '区域法术缺少原范围计划，请刷新。')
-    if (burning or thunderwave) and (inorganic or not isinstance(direction, dict)
+    if (burning or thunderwave or lightning) and (inorganic or not isinstance(direction, dict)
             or any(type(direction.get(axis)) is not int or direction[axis] not in {-1, 0, 1} for axis in ('x', 'y'))
             or not (direction['x'] or direction['y']) or type(plan.get('include_origin')) is not bool):
         raise HTTPException(409, '区域法术缺少原方向或范围选择，请刷新。')
+    if lightning and not (0 <= center['x'] < 20 and 0 <= center['y'] < 12):
+        raise HTTPException(409, '闪电箭缺少有效的原施法起点，请刷新。')
     if thunderwave:
         origins, offset = plan.get('push_origins'), plan.get('face_offset_ft')
         if (type(offset) not in (int, float) or not isfinite(offset) or not -7.5 <= offset <= 7.5
@@ -53,11 +56,11 @@ def require_area_plan(pending):
                     for point in origins.values())):
             raise HTTPException(409, '雷鸣波缺少原范围偏移或推离起点，请刷新。')
     cover = plan.get('save_cover')
-    if burning and (not isinstance(cover, dict) or set(cover) != set(ids)
+    if (burning or lightning) and (not isinstance(cover, dict) or set(cover) != set(ids)
             or any(value is not None and (not isinstance(value, dict)
                 or type(value.get('bonus')) is not int or value['bonus'] not in {0, 2, 5})
                 for value in cover.values())):
-        raise HTTPException(409, '灼热之手缺少原目标的掩护记录，请刷新。')
+        raise HTTPException(409, '区域法术缺少原目标的掩护记录，请刷新。')
     return plan
 
 
@@ -95,10 +98,12 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
     session, combat = kwargs['session'], kwargs['combat']
     caller_enemies = kwargs['enemies']
     plan = require_area_plan(pending)
-    from services.combat_area_cast_service import is_burning_hands, is_thunderwave
+    from services.combat_area_cast_service import is_burning_hands, is_thunderwave, is_lightning_bolt
     burning = plan.get('kind') == 'burning_hands'
     thunderwave = plan.get('kind') == 'thunderwave'
-    if burning != is_burning_hands(kwargs['spell']) or thunderwave != is_thunderwave(kwargs['spell']):
+    lightning = plan.get('kind') == 'lightning_bolt'
+    if (burning != is_burning_hands(kwargs['spell']) or thunderwave != is_thunderwave(kwargs['spell'])
+            or lightning != is_lightning_bolt(kwargs['spell'])):
         raise HTTPException(409, '原区域法术与范围计划不一致，请刷新。')
     if list(kwargs['target_ids']) != plan['creature_ids']:
         raise HTTPException(409, '区域法术的原生物目标已改变，请刷新。')
@@ -120,7 +125,7 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
             sequence['sound_effect'] = await apply_thunderwave_sound(db, session=session,
                 combat=combat, caster=caster, pending=pending)
     if 'shared_damage' not in sequence:
-        if (burning or thunderwave) and not sequence['targets']:
+        if (burning or thunderwave or lightning) and not sequence['targets']:
             # Ignition and object displacement have no damage roll. The caller
             # separately owns Thunderwave's once-per-cast audible effect.
             sequence['shared_damage'] = {'raw': 0, 'dice': {}, 'damage_event': False}
@@ -187,6 +192,11 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
                 sequence['object_results'] = [apply_burning_hands_ignition(session, combat, snapshot,
                     application_id=f"area:{sequence['event_id']}:{snapshot['id']}")
                     for snapshot in plan['objects']]
+            elif lightning:
+                from services.combat_lightning_bolt_object_service import apply_lightning_bolt_ignition
+                sequence['object_results'] = [apply_lightning_bolt_ignition(session, combat, snapshot,
+                    application_id=f"area:{sequence['event_id']}:{snapshot['id']}")
+                    for snapshot in plan['objects']]
             else:
                 from services.combat_area_object_service import apply_shatter_object_damage
                 sequence['object_results'] = [apply_shatter_object_damage(session, combat, snapshot,
@@ -237,6 +247,7 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
         target_state=rows[0] if rows else None,
         target_new_hp=rows[0].get('new_hp') if rows else None, aoe_results=rows,
         dice_detail={**deepcopy(sequence['shared_damage']['dice']), 'target_results': rows, 'object_results': objects,
+            **({'area_origin': deepcopy(plan['center']), 'area_direction': deepcopy(plan['direction'])} if lightning else {}),
             **({'sound_effect': deepcopy(sequence['sound_effect'])} if thunderwave else {}),
             **({'shared_damage_reduction': sequence['shared_damage']['reduction']}
                 if sequence['shared_damage'].get('reduction') else {}),

@@ -1,0 +1,2114 @@
+{
+  "success": true,
+  "action": null,
+  "log_msg": null,
+  "log_id": "3e820a11-2709-4e5d-adc2-b6f97ac856db",
+  "log_role": "player",
+  "dice_result": {
+    "dice": {
+      "base_roll": {
+        "rolls": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "bonus": 0,
+        "total": 24,
+        "notation": "8d6",
+        "is_crit": false,
+        "is_fumble": false
+      },
+      "extra_rolls": [],
+      "total": 24,
+      "damage_components": [
+        {
+          "damage": 24,
+          "damage_type": "lightning",
+          "magical": true
+        }
+      ],
+      "target_results": [
+        {
+          "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+          "target_name": "Burning Ward",
+          "damage": 5,
+          "new_hp": 95,
+          "hp_current": 95,
+          "death_saves": null,
+          "conditions": [
+            "lightning_resistance"
+          ],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": null,
+          "class_resources": {
+            "indomitable_remaining": 1,
+            "absorb_elements": {
+              "damage_type": "lightning",
+              "damage_dice": "1d6",
+              "slot_level": 1,
+              "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+              "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+              "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+              "eligible_turn_token": null
+            }
+          },
+          "save": {
+            "ability": "dex",
+            "d20": 20,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 20,
+            "dc": 15,
+            "success": true,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 10,
+          "damage_type": "lightning",
+          "resistance_applied": true,
+          "damage_components": [
+            {
+              "damage_type": "lightning",
+              "damage_before_resistance": 10,
+              "damage_after_resistance": 5,
+              "resistance_applied": true,
+              "damage_before_reaction": 10,
+              "reaction_reduction": 0,
+              "damage": 5
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 1
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "target",
+          "target_name": "Target",
+          "hp_current": 95,
+          "new_hp": 95,
+          "conditions": [],
+          "condition_durations": {},
+          "temporary_hp": 0,
+          "concentration": null,
+          "life_state": "alive",
+          "is_enemy": true,
+          "damage": 5,
+          "save": {
+            "ability": "dex",
+            "d20": 1,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 1,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 10,
+          "damage_type": "lightning",
+          "resistance_applied": true,
+          "damage_components": [
+            {
+              "damage": 5,
+              "damage_type": "lightning",
+              "magical": true,
+              "damage_before_save": 20,
+              "damage_before_resistance": 10,
+              "resistance_applied": true
+            }
+          ],
+          "damage_result": {
+            "damage": 5,
+            "hp_before": 100,
+            "hp_after": 95,
+            "temporary_hp_before": 0,
+            "temporary_hp_after": 0,
+            "damage_to_temporary_hp": 0,
+            "damage_to_hp": 5
+          },
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": true
+        }
+      ],
+      "object_results": [],
+      "area_origin": {
+        "x": 2,
+        "y": 5
+      },
+      "area_direction": {
+        "x": 1,
+        "y": 0
+      },
+      "shared_damage_reduction": 4,
+      "cutting_words_choices": [
+        {
+          "reactor_id": "688ae3af-5c6f-485c-b196-d16a17d69056",
+          "reaction_type": "cutting_words_damage",
+          "reactor_name": "Outside Words",
+          "die": "d8",
+          "roll": 4,
+          "spent": true,
+          "uses_remaining": 1,
+          "reaction_spent": true,
+          "damage_roll_before": 24,
+          "damage_roll_after": 20,
+          "damage_prevented": 4
+        }
+      ],
+      "cutting_words_aggregation": "max",
+      "mechanical_summary": "区域伤害已结算。"
+    },
+    "damage": 10,
+    "heal": 0,
+    "aoe": [
+      {
+        "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+        "target_name": "Burning Ward",
+        "damage": 5,
+        "new_hp": 95,
+        "hp_current": 95,
+        "death_saves": null,
+        "conditions": [
+          "lightning_resistance"
+        ],
+        "condition_durations": {},
+        "life_state": "alive",
+        "concentration": null,
+        "class_resources": {
+          "indomitable_remaining": 1,
+          "absorb_elements": {
+            "damage_type": "lightning",
+            "damage_dice": "1d6",
+            "slot_level": 1,
+            "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+            "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+            "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+            "eligible_turn_token": null
+          }
+        },
+        "save": {
+          "ability": "dex",
+          "d20": 20,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 20,
+          "dc": 15,
+          "success": true,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 10,
+        "damage_type": "lightning",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage_type": "lightning",
+            "damage_before_resistance": 10,
+            "damage_after_resistance": 5,
+            "resistance_applied": true,
+            "damage_before_reaction": 10,
+            "reaction_reduction": 0,
+            "damage": 5
+          }
+        ],
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false,
+        "spell_slots": {
+          "1st": 1
+        },
+        "temporary_hp": 0,
+        "wild_shape_hp": 0
+      },
+      {
+        "target_id": "target",
+        "target_name": "Target",
+        "hp_current": 95,
+        "new_hp": 95,
+        "conditions": [],
+        "condition_durations": {},
+        "temporary_hp": 0,
+        "concentration": null,
+        "life_state": "alive",
+        "is_enemy": true,
+        "damage": 5,
+        "save": {
+          "ability": "dex",
+          "d20": 1,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 1,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 10,
+        "damage_type": "lightning",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage": 5,
+            "damage_type": "lightning",
+            "magical": true,
+            "damage_before_save": 20,
+            "damage_before_resistance": 10,
+            "resistance_applied": true
+          }
+        ],
+        "damage_result": {
+          "damage": 5,
+          "hp_before": 100,
+          "hp_after": 95,
+          "temporary_hp_before": 0,
+          "temporary_hp_after": 0,
+          "damage_to_temporary_hp": 0,
+          "damage_to_hp": 5
+        },
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": true
+      }
+    ],
+    "target_results": [
+      {
+        "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+        "target_name": "Burning Ward",
+        "damage": 5,
+        "new_hp": 95,
+        "hp_current": 95,
+        "death_saves": null,
+        "conditions": [
+          "lightning_resistance"
+        ],
+        "condition_durations": {},
+        "life_state": "alive",
+        "concentration": null,
+        "class_resources": {
+          "indomitable_remaining": 1,
+          "absorb_elements": {
+            "damage_type": "lightning",
+            "damage_dice": "1d6",
+            "slot_level": 1,
+            "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+            "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+            "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+            "eligible_turn_token": null
+          }
+        },
+        "save": {
+          "ability": "dex",
+          "d20": 20,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 20,
+          "dc": 15,
+          "success": true,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 10,
+        "damage_type": "lightning",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage_type": "lightning",
+            "damage_before_resistance": 10,
+            "damage_after_resistance": 5,
+            "resistance_applied": true,
+            "damage_before_reaction": 10,
+            "reaction_reduction": 0,
+            "damage": 5
+          }
+        ],
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false,
+        "spell_slots": {
+          "1st": 1
+        },
+        "temporary_hp": 0,
+        "wild_shape_hp": 0
+      },
+      {
+        "target_id": "target",
+        "target_name": "Target",
+        "hp_current": 95,
+        "new_hp": 95,
+        "conditions": [],
+        "condition_durations": {},
+        "temporary_hp": 0,
+        "concentration": null,
+        "life_state": "alive",
+        "is_enemy": true,
+        "damage": 5,
+        "save": {
+          "ability": "dex",
+          "d20": 1,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 1,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 10,
+        "damage_type": "lightning",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage": 5,
+            "damage_type": "lightning",
+            "magical": true,
+            "damage_before_save": 20,
+            "damage_before_resistance": 10,
+            "resistance_applied": true
+          }
+        ],
+        "damage_result": {
+          "damage": 5,
+          "hp_before": 100,
+          "hp_after": 95,
+          "temporary_hp_before": 0,
+          "temporary_hp_after": 0,
+          "damage_to_temporary_hp": 0,
+          "damage_to_hp": 5
+        },
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": true
+      }
+    ],
+    "target_state": {
+      "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+      "target_name": "Burning Ward",
+      "damage": 5,
+      "new_hp": 95,
+      "hp_current": 95,
+      "death_saves": null,
+      "conditions": [
+        "lightning_resistance"
+      ],
+      "condition_durations": {},
+      "life_state": "alive",
+      "concentration": null,
+      "class_resources": {
+        "indomitable_remaining": 1,
+        "absorb_elements": {
+          "damage_type": "lightning",
+          "damage_dice": "1d6",
+          "slot_level": 1,
+          "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+          "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+          "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+          "eligible_turn_token": null
+        }
+      },
+      "save": {
+        "ability": "dex",
+        "d20": 20,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 20,
+        "dc": 15,
+        "success": true,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 10,
+      "damage_type": "lightning",
+      "resistance_applied": true,
+      "damage_components": [
+        {
+          "damage_type": "lightning",
+          "damage_before_resistance": 10,
+          "damage_after_resistance": 5,
+          "resistance_applied": true,
+          "damage_before_reaction": 10,
+          "reaction_reduction": 0,
+          "damage": 5
+        }
+      ],
+      "base_damage": 24,
+      "evasion_applied": false,
+      "evasion_failed_half": false,
+      "spell_slots": {
+        "1st": 1
+      },
+      "temporary_hp": 0,
+      "wild_shape_hp": 0
+    },
+    "save_result": {
+      "ability": "dex",
+      "d20": 20,
+      "other_roll": null,
+      "modifier": 0,
+      "condition_modifier": 0,
+      "roll_modifiers": [],
+      "total": 20,
+      "dc": 15,
+      "success": true,
+      "advantage": false,
+      "disadvantage": false,
+      "exhaustion_disadvantage": false,
+      "condition_disadvantage_reasons": [],
+      "auto_fail": false,
+      "auto_fail_reasons": []
+    },
+    "resurrection": [],
+    "attack": null,
+    "concentration_effect_updates": [],
+    "total": 10
+  },
+  "hit": null,
+  "damage": 10,
+  "is_crit": null,
+  "target_hp_current": null,
+  "attacker_hp_current": null,
+  "combat_over": false,
+  "outcome": null,
+  "pending_save": false,
+  "pending_defense": false,
+  "pending_damage": false,
+  "pending_concentration": false,
+  "pending_retaliation": false,
+  "pending_riposte": false,
+  "pending_after_damage": false,
+  "pending_movement": false,
+  "pending_maneuver": false,
+  "awaiting_attack": false,
+  "attack_roll_resumed": false,
+  "attack_maneuver_resolved": false,
+  "attack_save_resolved": false,
+  "raw_damage": null,
+  "damage_components": null,
+  "damage_resolution_components": null,
+  "maneuver_effect": null,
+  "maneuver": null,
+  "maneuver_damage": null,
+  "sweeping_attack": null,
+  "reaction_prompt": null,
+  "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+  "combat_revision": 5,
+  "narration": "测试战士施放闪电箭。区域伤害已结算。",
+  "heal": 0,
+  "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+  "target_new_hp": 95,
+  "target_state": {
+    "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+    "target_name": "Burning Ward",
+    "damage": 5,
+    "new_hp": 95,
+    "hp_current": 95,
+    "death_saves": null,
+    "conditions": [
+      "lightning_resistance"
+    ],
+    "condition_durations": {},
+    "life_state": "alive",
+    "concentration": null,
+    "class_resources": {
+      "indomitable_remaining": 1,
+      "absorb_elements": {
+        "damage_type": "lightning",
+        "damage_dice": "1d6",
+        "slot_level": 1,
+        "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+        "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+        "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+        "eligible_turn_token": null
+      }
+    },
+    "save": {
+      "ability": "dex",
+      "d20": 20,
+      "other_roll": null,
+      "modifier": 0,
+      "condition_modifier": 0,
+      "roll_modifiers": [],
+      "total": 20,
+      "dc": 15,
+      "success": true,
+      "advantage": false,
+      "disadvantage": false,
+      "exhaustion_disadvantage": false,
+      "condition_disadvantage_reasons": [],
+      "auto_fail": false,
+      "auto_fail_reasons": []
+    },
+    "damage_before_resistance": 10,
+    "damage_type": "lightning",
+    "resistance_applied": true,
+    "damage_components": [
+      {
+        "damage_type": "lightning",
+        "damage_before_resistance": 10,
+        "damage_after_resistance": 5,
+        "resistance_applied": true,
+        "damage_before_reaction": 10,
+        "reaction_reduction": 0,
+        "damage": 5
+      }
+    ],
+    "base_damage": 24,
+    "evasion_applied": false,
+    "evasion_failed_half": false,
+    "spell_slots": {
+      "1st": 1
+    },
+    "temporary_hp": 0,
+    "wild_shape_hp": 0
+  },
+  "target_results": [
+    {
+      "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+      "target_name": "Burning Ward",
+      "damage": 5,
+      "new_hp": 95,
+      "hp_current": 95,
+      "death_saves": null,
+      "conditions": [
+        "lightning_resistance"
+      ],
+      "condition_durations": {},
+      "life_state": "alive",
+      "concentration": null,
+      "class_resources": {
+        "indomitable_remaining": 1,
+        "absorb_elements": {
+          "damage_type": "lightning",
+          "damage_dice": "1d6",
+          "slot_level": 1,
+          "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+          "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+          "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+          "eligible_turn_token": null
+        }
+      },
+      "save": {
+        "ability": "dex",
+        "d20": 20,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 20,
+        "dc": 15,
+        "success": true,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 10,
+      "damage_type": "lightning",
+      "resistance_applied": true,
+      "damage_components": [
+        {
+          "damage_type": "lightning",
+          "damage_before_resistance": 10,
+          "damage_after_resistance": 5,
+          "resistance_applied": true,
+          "damage_before_reaction": 10,
+          "reaction_reduction": 0,
+          "damage": 5
+        }
+      ],
+      "base_damage": 24,
+      "evasion_applied": false,
+      "evasion_failed_half": false,
+      "spell_slots": {
+        "1st": 1
+      },
+      "temporary_hp": 0,
+      "wild_shape_hp": 0
+    },
+    {
+      "target_id": "target",
+      "target_name": "Target",
+      "hp_current": 95,
+      "new_hp": 95,
+      "conditions": [],
+      "condition_durations": {},
+      "temporary_hp": 0,
+      "concentration": null,
+      "life_state": "alive",
+      "is_enemy": true,
+      "damage": 5,
+      "save": {
+        "ability": "dex",
+        "d20": 1,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 1,
+        "dc": 15,
+        "success": false,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 10,
+      "damage_type": "lightning",
+      "resistance_applied": true,
+      "damage_components": [
+        {
+          "damage": 5,
+          "damage_type": "lightning",
+          "magical": true,
+          "damage_before_save": 20,
+          "damage_before_resistance": 10,
+          "resistance_applied": true
+        }
+      ],
+      "damage_result": {
+        "damage": 5,
+        "hp_before": 100,
+        "hp_after": 95,
+        "temporary_hp_before": 0,
+        "temporary_hp_after": 0,
+        "damage_to_temporary_hp": 0,
+        "damage_to_hp": 5
+      },
+      "base_damage": 24,
+      "evasion_applied": false,
+      "evasion_failed_half": true
+    }
+  ],
+  "actor_state": {
+    "target_id": "63a1b5cb-473e-485d-8db5-915b19722f89",
+    "entity_id": "63a1b5cb-473e-485d-8db5-915b19722f89",
+    "target_name": "测试战士",
+    "spell_slots": {
+      "3rd": 2
+    },
+    "class_resources": {},
+    "concentration": null
+  },
+  "caster_state": {
+    "target_id": "63a1b5cb-473e-485d-8db5-915b19722f89",
+    "entity_id": "63a1b5cb-473e-485d-8db5-915b19722f89",
+    "target_name": "测试战士",
+    "spell_slots": {
+      "3rd": 2
+    },
+    "class_resources": {},
+    "concentration": null
+  },
+  "class_resources": {},
+  "spell_resource": null,
+  "aoe_results": [
+    {
+      "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+      "target_name": "Burning Ward",
+      "damage": 5,
+      "new_hp": 95,
+      "hp_current": 95,
+      "death_saves": null,
+      "conditions": [
+        "lightning_resistance"
+      ],
+      "condition_durations": {},
+      "life_state": "alive",
+      "concentration": null,
+      "class_resources": {
+        "indomitable_remaining": 1,
+        "absorb_elements": {
+          "damage_type": "lightning",
+          "damage_dice": "1d6",
+          "slot_level": 1,
+          "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+          "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+          "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+          "eligible_turn_token": null
+        }
+      },
+      "save": {
+        "ability": "dex",
+        "d20": 20,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 20,
+        "dc": 15,
+        "success": true,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 10,
+      "damage_type": "lightning",
+      "resistance_applied": true,
+      "damage_components": [
+        {
+          "damage_type": "lightning",
+          "damage_before_resistance": 10,
+          "damage_after_resistance": 5,
+          "resistance_applied": true,
+          "damage_before_reaction": 10,
+          "reaction_reduction": 0,
+          "damage": 5
+        }
+      ],
+      "base_damage": 24,
+      "evasion_applied": false,
+      "evasion_failed_half": false,
+      "spell_slots": {
+        "1st": 1
+      },
+      "temporary_hp": 0,
+      "wild_shape_hp": 0
+    },
+    {
+      "target_id": "target",
+      "target_name": "Target",
+      "hp_current": 95,
+      "new_hp": 95,
+      "conditions": [],
+      "condition_durations": {},
+      "temporary_hp": 0,
+      "concentration": null,
+      "life_state": "alive",
+      "is_enemy": true,
+      "damage": 5,
+      "save": {
+        "ability": "dex",
+        "d20": 1,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 1,
+        "dc": 15,
+        "success": false,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 10,
+      "damage_type": "lightning",
+      "resistance_applied": true,
+      "damage_components": [
+        {
+          "damage": 5,
+          "damage_type": "lightning",
+          "magical": true,
+          "damage_before_save": 20,
+          "damage_before_resistance": 10,
+          "resistance_applied": true
+        }
+      ],
+      "damage_result": {
+        "damage": 5,
+        "hp_before": 100,
+        "hp_after": 95,
+        "temporary_hp_before": 0,
+        "temporary_hp_after": 0,
+        "damage_to_temporary_hp": 0,
+        "damage_to_hp": 5
+      },
+      "base_damage": 24,
+      "evasion_applied": false,
+      "evasion_failed_half": true
+    }
+  ],
+  "resurrection_results": [],
+  "concentration_effect_updates": [],
+  "remaining_slots": {
+    "3rd": 2
+  },
+  "dice_detail": {
+    "base_roll": {
+      "rolls": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "bonus": 0,
+      "total": 24,
+      "notation": "8d6",
+      "is_crit": false,
+      "is_fumble": false
+    },
+    "extra_rolls": [],
+    "total": 24,
+    "damage_components": [
+      {
+        "damage": 24,
+        "damage_type": "lightning",
+        "magical": true
+      }
+    ],
+    "target_results": [
+      {
+        "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+        "target_name": "Burning Ward",
+        "damage": 5,
+        "new_hp": 95,
+        "hp_current": 95,
+        "death_saves": null,
+        "conditions": [
+          "lightning_resistance"
+        ],
+        "condition_durations": {},
+        "life_state": "alive",
+        "concentration": null,
+        "class_resources": {
+          "indomitable_remaining": 1,
+          "absorb_elements": {
+            "damage_type": "lightning",
+            "damage_dice": "1d6",
+            "slot_level": 1,
+            "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+            "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+            "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+            "eligible_turn_token": null
+          }
+        },
+        "save": {
+          "ability": "dex",
+          "d20": 20,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 20,
+          "dc": 15,
+          "success": true,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 10,
+        "damage_type": "lightning",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage_type": "lightning",
+            "damage_before_resistance": 10,
+            "damage_after_resistance": 5,
+            "resistance_applied": true,
+            "damage_before_reaction": 10,
+            "reaction_reduction": 0,
+            "damage": 5
+          }
+        ],
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false,
+        "spell_slots": {
+          "1st": 1
+        },
+        "temporary_hp": 0,
+        "wild_shape_hp": 0
+      },
+      {
+        "target_id": "target",
+        "target_name": "Target",
+        "hp_current": 95,
+        "new_hp": 95,
+        "conditions": [],
+        "condition_durations": {},
+        "temporary_hp": 0,
+        "concentration": null,
+        "life_state": "alive",
+        "is_enemy": true,
+        "damage": 5,
+        "save": {
+          "ability": "dex",
+          "d20": 1,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 1,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 10,
+        "damage_type": "lightning",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage": 5,
+            "damage_type": "lightning",
+            "magical": true,
+            "damage_before_save": 20,
+            "damage_before_resistance": 10,
+            "resistance_applied": true
+          }
+        ],
+        "damage_result": {
+          "damage": 5,
+          "hp_before": 100,
+          "hp_after": 95,
+          "temporary_hp_before": 0,
+          "temporary_hp_after": 0,
+          "damage_to_temporary_hp": 0,
+          "damage_to_hp": 5
+        },
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": true
+      }
+    ],
+    "object_results": [],
+    "area_origin": {
+      "x": 2,
+      "y": 5
+    },
+    "area_direction": {
+      "x": 1,
+      "y": 0
+    },
+    "shared_damage_reduction": 4,
+    "cutting_words_choices": [
+      {
+        "reactor_id": "688ae3af-5c6f-485c-b196-d16a17d69056",
+        "reaction_type": "cutting_words_damage",
+        "reactor_name": "Outside Words",
+        "die": "d8",
+        "roll": 4,
+        "spent": true,
+        "uses_remaining": 1,
+        "reaction_spent": true,
+        "damage_roll_before": 24,
+        "damage_roll_after": 20,
+        "damage_prevented": 4
+      }
+    ],
+    "cutting_words_aggregation": "max",
+    "mechanical_summary": "区域伤害已结算。"
+  },
+  "log_dice_result": {
+    "dice": {
+      "base_roll": {
+        "rolls": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "bonus": 0,
+        "total": 24,
+        "notation": "8d6",
+        "is_crit": false,
+        "is_fumble": false
+      },
+      "extra_rolls": [],
+      "total": 24,
+      "damage_components": [
+        {
+          "damage": 24,
+          "damage_type": "lightning",
+          "magical": true
+        }
+      ],
+      "target_results": [
+        {
+          "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+          "target_name": "Burning Ward",
+          "damage": 5,
+          "new_hp": 95,
+          "hp_current": 95,
+          "death_saves": null,
+          "conditions": [
+            "lightning_resistance"
+          ],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": null,
+          "class_resources": {
+            "indomitable_remaining": 1,
+            "absorb_elements": {
+              "damage_type": "lightning",
+              "damage_dice": "1d6",
+              "slot_level": 1,
+              "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+              "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+              "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+              "eligible_turn_token": null
+            }
+          },
+          "save": {
+            "ability": "dex",
+            "d20": 20,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 20,
+            "dc": 15,
+            "success": true,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 10,
+          "damage_type": "lightning",
+          "resistance_applied": true,
+          "damage_components": [
+            {
+              "damage_type": "lightning",
+              "damage_before_resistance": 10,
+              "damage_after_resistance": 5,
+              "resistance_applied": true,
+              "damage_before_reaction": 10,
+              "reaction_reduction": 0,
+              "damage": 5
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 1
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "target",
+          "target_name": "Target",
+          "hp_current": 95,
+          "new_hp": 95,
+          "conditions": [],
+          "condition_durations": {},
+          "temporary_hp": 0,
+          "concentration": null,
+          "life_state": "alive",
+          "is_enemy": true,
+          "damage": 5,
+          "save": {
+            "ability": "dex",
+            "d20": 1,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 1,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 10,
+          "damage_type": "lightning",
+          "resistance_applied": true,
+          "damage_components": [
+            {
+              "damage": 5,
+              "damage_type": "lightning",
+              "magical": true,
+              "damage_before_save": 20,
+              "damage_before_resistance": 10,
+              "resistance_applied": true
+            }
+          ],
+          "damage_result": {
+            "damage": 5,
+            "hp_before": 100,
+            "hp_after": 95,
+            "temporary_hp_before": 0,
+            "temporary_hp_after": 0,
+            "damage_to_temporary_hp": 0,
+            "damage_to_hp": 5
+          },
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": true
+        }
+      ],
+      "object_results": [],
+      "area_origin": {
+        "x": 2,
+        "y": 5
+      },
+      "area_direction": {
+        "x": 1,
+        "y": 0
+      },
+      "shared_damage_reduction": 4,
+      "cutting_words_choices": [
+        {
+          "reactor_id": "688ae3af-5c6f-485c-b196-d16a17d69056",
+          "reaction_type": "cutting_words_damage",
+          "reactor_name": "Outside Words",
+          "die": "d8",
+          "roll": 4,
+          "spent": true,
+          "uses_remaining": 1,
+          "reaction_spent": true,
+          "damage_roll_before": 24,
+          "damage_roll_after": 20,
+          "damage_prevented": 4
+        }
+      ],
+      "cutting_words_aggregation": "max",
+      "mechanical_summary": "区域伤害已结算。"
+    },
+    "damage": 10,
+    "heal": 0,
+    "aoe": [
+      {
+        "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+        "target_name": "Burning Ward",
+        "damage": 5,
+        "new_hp": 95,
+        "hp_current": 95,
+        "death_saves": null,
+        "conditions": [
+          "lightning_resistance"
+        ],
+        "condition_durations": {},
+        "life_state": "alive",
+        "concentration": null,
+        "class_resources": {
+          "indomitable_remaining": 1,
+          "absorb_elements": {
+            "damage_type": "lightning",
+            "damage_dice": "1d6",
+            "slot_level": 1,
+            "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+            "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+            "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+            "eligible_turn_token": null
+          }
+        },
+        "save": {
+          "ability": "dex",
+          "d20": 20,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 20,
+          "dc": 15,
+          "success": true,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 10,
+        "damage_type": "lightning",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage_type": "lightning",
+            "damage_before_resistance": 10,
+            "damage_after_resistance": 5,
+            "resistance_applied": true,
+            "damage_before_reaction": 10,
+            "reaction_reduction": 0,
+            "damage": 5
+          }
+        ],
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false,
+        "spell_slots": {
+          "1st": 1
+        },
+        "temporary_hp": 0,
+        "wild_shape_hp": 0
+      },
+      {
+        "target_id": "target",
+        "target_name": "Target",
+        "hp_current": 95,
+        "new_hp": 95,
+        "conditions": [],
+        "condition_durations": {},
+        "temporary_hp": 0,
+        "concentration": null,
+        "life_state": "alive",
+        "is_enemy": true,
+        "damage": 5,
+        "save": {
+          "ability": "dex",
+          "d20": 1,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 1,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 10,
+        "damage_type": "lightning",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage": 5,
+            "damage_type": "lightning",
+            "magical": true,
+            "damage_before_save": 20,
+            "damage_before_resistance": 10,
+            "resistance_applied": true
+          }
+        ],
+        "damage_result": {
+          "damage": 5,
+          "hp_before": 100,
+          "hp_after": 95,
+          "temporary_hp_before": 0,
+          "temporary_hp_after": 0,
+          "damage_to_temporary_hp": 0,
+          "damage_to_hp": 5
+        },
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": true
+      }
+    ],
+    "target_results": [
+      {
+        "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+        "target_name": "Burning Ward",
+        "damage": 5,
+        "new_hp": 95,
+        "hp_current": 95,
+        "death_saves": null,
+        "conditions": [
+          "lightning_resistance"
+        ],
+        "condition_durations": {},
+        "life_state": "alive",
+        "concentration": null,
+        "class_resources": {
+          "indomitable_remaining": 1,
+          "absorb_elements": {
+            "damage_type": "lightning",
+            "damage_dice": "1d6",
+            "slot_level": 1,
+            "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+            "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+            "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+            "eligible_turn_token": null
+          }
+        },
+        "save": {
+          "ability": "dex",
+          "d20": 20,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 20,
+          "dc": 15,
+          "success": true,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 10,
+        "damage_type": "lightning",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage_type": "lightning",
+            "damage_before_resistance": 10,
+            "damage_after_resistance": 5,
+            "resistance_applied": true,
+            "damage_before_reaction": 10,
+            "reaction_reduction": 0,
+            "damage": 5
+          }
+        ],
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false,
+        "spell_slots": {
+          "1st": 1
+        },
+        "temporary_hp": 0,
+        "wild_shape_hp": 0
+      },
+      {
+        "target_id": "target",
+        "target_name": "Target",
+        "hp_current": 95,
+        "new_hp": 95,
+        "conditions": [],
+        "condition_durations": {},
+        "temporary_hp": 0,
+        "concentration": null,
+        "life_state": "alive",
+        "is_enemy": true,
+        "damage": 5,
+        "save": {
+          "ability": "dex",
+          "d20": 1,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 1,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 10,
+        "damage_type": "lightning",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage": 5,
+            "damage_type": "lightning",
+            "magical": true,
+            "damage_before_save": 20,
+            "damage_before_resistance": 10,
+            "resistance_applied": true
+          }
+        ],
+        "damage_result": {
+          "damage": 5,
+          "hp_before": 100,
+          "hp_after": 95,
+          "temporary_hp_before": 0,
+          "temporary_hp_after": 0,
+          "damage_to_temporary_hp": 0,
+          "damage_to_hp": 5
+        },
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": true
+      }
+    ],
+    "target_state": {
+      "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+      "target_name": "Burning Ward",
+      "damage": 5,
+      "new_hp": 95,
+      "hp_current": 95,
+      "death_saves": null,
+      "conditions": [
+        "lightning_resistance"
+      ],
+      "condition_durations": {},
+      "life_state": "alive",
+      "concentration": null,
+      "class_resources": {
+        "indomitable_remaining": 1,
+        "absorb_elements": {
+          "damage_type": "lightning",
+          "damage_dice": "1d6",
+          "slot_level": 1,
+          "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+          "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+          "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+          "eligible_turn_token": null
+        }
+      },
+      "save": {
+        "ability": "dex",
+        "d20": 20,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 20,
+        "dc": 15,
+        "success": true,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 10,
+      "damage_type": "lightning",
+      "resistance_applied": true,
+      "damage_components": [
+        {
+          "damage_type": "lightning",
+          "damage_before_resistance": 10,
+          "damage_after_resistance": 5,
+          "resistance_applied": true,
+          "damage_before_reaction": 10,
+          "reaction_reduction": 0,
+          "damage": 5
+        }
+      ],
+      "base_damage": 24,
+      "evasion_applied": false,
+      "evasion_failed_half": false,
+      "spell_slots": {
+        "1st": 1
+      },
+      "temporary_hp": 0,
+      "wild_shape_hp": 0
+    },
+    "save_result": {
+      "ability": "dex",
+      "d20": 20,
+      "other_roll": null,
+      "modifier": 0,
+      "condition_modifier": 0,
+      "roll_modifiers": [],
+      "total": 20,
+      "dc": 15,
+      "success": true,
+      "advantage": false,
+      "disadvantage": false,
+      "exhaustion_disadvantage": false,
+      "condition_disadvantage_reasons": [],
+      "auto_fail": false,
+      "auto_fail_reasons": []
+    },
+    "resurrection": [],
+    "attack": null,
+    "concentration_effect_updates": [],
+    "total": 10
+  },
+  "turn_state": {
+    "action_used": true,
+    "bonus_action_used": false,
+    "reaction_used": false,
+    "movement_used": 0,
+    "movement_max": 6,
+    "base_movement_max": 6,
+    "speed_allowances": 1,
+    "disengaged": false,
+    "being_helped": false,
+    "dodging": false,
+    "attacks_made": 0,
+    "attacks_max": 1,
+    "additional_actions_remaining": 0,
+    "attacks_previous_actions": 0,
+    "leveled_action_spell_cast": true
+  },
+  "is_concentration": false,
+  "is_aoe": true,
+  "concentration_check": null,
+  "concentration_checks": [],
+  "wild_magic_surge": null,
+  "wild_magic_check": null,
+  "object_results": [],
+  "pending_spell_id": "398e8328-8849-4842-ace7-b2c21ba1308d",
+  "spell_name": "闪电箭",
+  "spell_level": 3,
+  "spell_result": {
+    "dice": {
+      "base_roll": {
+        "rolls": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "bonus": 0,
+        "total": 24,
+        "notation": "8d6",
+        "is_crit": false,
+        "is_fumble": false
+      },
+      "extra_rolls": [],
+      "total": 24,
+      "damage_components": [
+        {
+          "damage": 24,
+          "damage_type": "lightning",
+          "magical": true
+        }
+      ],
+      "target_results": [
+        {
+          "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+          "target_name": "Burning Ward",
+          "damage": 5,
+          "new_hp": 95,
+          "hp_current": 95,
+          "death_saves": null,
+          "conditions": [
+            "lightning_resistance"
+          ],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": null,
+          "class_resources": {
+            "indomitable_remaining": 1,
+            "absorb_elements": {
+              "damage_type": "lightning",
+              "damage_dice": "1d6",
+              "slot_level": 1,
+              "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+              "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+              "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+              "eligible_turn_token": null
+            }
+          },
+          "save": {
+            "ability": "dex",
+            "d20": 20,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 20,
+            "dc": 15,
+            "success": true,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 10,
+          "damage_type": "lightning",
+          "resistance_applied": true,
+          "damage_components": [
+            {
+              "damage_type": "lightning",
+              "damage_before_resistance": 10,
+              "damage_after_resistance": 5,
+              "resistance_applied": true,
+              "damage_before_reaction": 10,
+              "reaction_reduction": 0,
+              "damage": 5
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 1
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "target",
+          "target_name": "Target",
+          "hp_current": 95,
+          "new_hp": 95,
+          "conditions": [],
+          "condition_durations": {},
+          "temporary_hp": 0,
+          "concentration": null,
+          "life_state": "alive",
+          "is_enemy": true,
+          "damage": 5,
+          "save": {
+            "ability": "dex",
+            "d20": 1,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 1,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 10,
+          "damage_type": "lightning",
+          "resistance_applied": true,
+          "damage_components": [
+            {
+              "damage": 5,
+              "damage_type": "lightning",
+              "magical": true,
+              "damage_before_save": 20,
+              "damage_before_resistance": 10,
+              "resistance_applied": true
+            }
+          ],
+          "damage_result": {
+            "damage": 5,
+            "hp_before": 100,
+            "hp_after": 95,
+            "temporary_hp_before": 0,
+            "temporary_hp_after": 0,
+            "damage_to_temporary_hp": 0,
+            "damage_to_hp": 5
+          },
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": true
+        }
+      ],
+      "object_results": [],
+      "area_origin": {
+        "x": 2,
+        "y": 5
+      },
+      "area_direction": {
+        "x": 1,
+        "y": 0
+      },
+      "shared_damage_reduction": 4,
+      "cutting_words_choices": [
+        {
+          "reactor_id": "688ae3af-5c6f-485c-b196-d16a17d69056",
+          "reaction_type": "cutting_words_damage",
+          "reactor_name": "Outside Words",
+          "die": "d8",
+          "roll": 4,
+          "spent": true,
+          "uses_remaining": 1,
+          "reaction_spent": true,
+          "damage_roll_before": 24,
+          "damage_roll_after": 20,
+          "damage_prevented": 4
+        }
+      ],
+      "cutting_words_aggregation": "max",
+      "mechanical_summary": "区域伤害已结算。"
+    },
+    "damage": 10,
+    "heal": 0,
+    "aoe": [
+      {
+        "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+        "target_name": "Burning Ward",
+        "damage": 5,
+        "new_hp": 95,
+        "hp_current": 95,
+        "death_saves": null,
+        "conditions": [
+          "lightning_resistance"
+        ],
+        "condition_durations": {},
+        "life_state": "alive",
+        "concentration": null,
+        "class_resources": {
+          "indomitable_remaining": 1,
+          "absorb_elements": {
+            "damage_type": "lightning",
+            "damage_dice": "1d6",
+            "slot_level": 1,
+            "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+            "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+            "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+            "eligible_turn_token": null
+          }
+        },
+        "save": {
+          "ability": "dex",
+          "d20": 20,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 20,
+          "dc": 15,
+          "success": true,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 10,
+        "damage_type": "lightning",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage_type": "lightning",
+            "damage_before_resistance": 10,
+            "damage_after_resistance": 5,
+            "resistance_applied": true,
+            "damage_before_reaction": 10,
+            "reaction_reduction": 0,
+            "damage": 5
+          }
+        ],
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false,
+        "spell_slots": {
+          "1st": 1
+        },
+        "temporary_hp": 0,
+        "wild_shape_hp": 0
+      },
+      {
+        "target_id": "target",
+        "target_name": "Target",
+        "hp_current": 95,
+        "new_hp": 95,
+        "conditions": [],
+        "condition_durations": {},
+        "temporary_hp": 0,
+        "concentration": null,
+        "life_state": "alive",
+        "is_enemy": true,
+        "damage": 5,
+        "save": {
+          "ability": "dex",
+          "d20": 1,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 1,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 10,
+        "damage_type": "lightning",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage": 5,
+            "damage_type": "lightning",
+            "magical": true,
+            "damage_before_save": 20,
+            "damage_before_resistance": 10,
+            "resistance_applied": true
+          }
+        ],
+        "damage_result": {
+          "damage": 5,
+          "hp_before": 100,
+          "hp_after": 95,
+          "temporary_hp_before": 0,
+          "temporary_hp_after": 0,
+          "damage_to_temporary_hp": 0,
+          "damage_to_hp": 5
+        },
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": true
+      }
+    ],
+    "target_results": [
+      {
+        "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+        "target_name": "Burning Ward",
+        "damage": 5,
+        "new_hp": 95,
+        "hp_current": 95,
+        "death_saves": null,
+        "conditions": [
+          "lightning_resistance"
+        ],
+        "condition_durations": {},
+        "life_state": "alive",
+        "concentration": null,
+        "class_resources": {
+          "indomitable_remaining": 1,
+          "absorb_elements": {
+            "damage_type": "lightning",
+            "damage_dice": "1d6",
+            "slot_level": 1,
+            "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+            "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+            "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+            "eligible_turn_token": null
+          }
+        },
+        "save": {
+          "ability": "dex",
+          "d20": 20,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 20,
+          "dc": 15,
+          "success": true,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 10,
+        "damage_type": "lightning",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage_type": "lightning",
+            "damage_before_resistance": 10,
+            "damage_after_resistance": 5,
+            "resistance_applied": true,
+            "damage_before_reaction": 10,
+            "reaction_reduction": 0,
+            "damage": 5
+          }
+        ],
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false,
+        "spell_slots": {
+          "1st": 1
+        },
+        "temporary_hp": 0,
+        "wild_shape_hp": 0
+      },
+      {
+        "target_id": "target",
+        "target_name": "Target",
+        "hp_current": 95,
+        "new_hp": 95,
+        "conditions": [],
+        "condition_durations": {},
+        "temporary_hp": 0,
+        "concentration": null,
+        "life_state": "alive",
+        "is_enemy": true,
+        "damage": 5,
+        "save": {
+          "ability": "dex",
+          "d20": 1,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 1,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 10,
+        "damage_type": "lightning",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage": 5,
+            "damage_type": "lightning",
+            "magical": true,
+            "damage_before_save": 20,
+            "damage_before_resistance": 10,
+            "resistance_applied": true
+          }
+        ],
+        "damage_result": {
+          "damage": 5,
+          "hp_before": 100,
+          "hp_after": 95,
+          "temporary_hp_before": 0,
+          "temporary_hp_after": 0,
+          "damage_to_temporary_hp": 0,
+          "damage_to_hp": 5
+        },
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": true
+      }
+    ],
+    "target_state": {
+      "target_id": "f3d7eee7-feb2-4e4a-8fe3-f6e31c3d46e8",
+      "target_name": "Burning Ward",
+      "damage": 5,
+      "new_hp": 95,
+      "hp_current": 95,
+      "death_saves": null,
+      "conditions": [
+        "lightning_resistance"
+      ],
+      "condition_durations": {},
+      "life_state": "alive",
+      "concentration": null,
+      "class_resources": {
+        "indomitable_remaining": 1,
+        "absorb_elements": {
+          "damage_type": "lightning",
+          "damage_dice": "1d6",
+          "slot_level": 1,
+          "combat_id": "be844062-c46f-497b-8a20-87bed8e169f1",
+          "cast_id": "87b9e1ac-d02e-46ae-8ea5-a45768931124",
+          "cast_turn_token": "1:0:63a1b5cb-473e-485d-8db5-915b19722f89",
+          "eligible_turn_token": null
+        }
+      },
+      "save": {
+        "ability": "dex",
+        "d20": 20,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 20,
+        "dc": 15,
+        "success": true,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 10,
+      "damage_type": "lightning",
+      "resistance_applied": true,
+      "damage_components": [
+        {
+          "damage_type": "lightning",
+          "damage_before_resistance": 10,
+          "damage_after_resistance": 5,
+          "resistance_applied": true,
+          "damage_before_reaction": 10,
+          "reaction_reduction": 0,
+          "damage": 5
+        }
+      ],
+      "base_damage": 24,
+      "evasion_applied": false,
+      "evasion_failed_half": false,
+      "spell_slots": {
+        "1st": 1
+      },
+      "temporary_hp": 0,
+      "wild_shape_hp": 0
+    },
+    "save_result": {
+      "ability": "dex",
+      "d20": 20,
+      "other_roll": null,
+      "modifier": 0,
+      "condition_modifier": 0,
+      "roll_modifiers": [],
+      "total": 20,
+      "dc": 15,
+      "success": true,
+      "advantage": false,
+      "disadvantage": false,
+      "exhaustion_disadvantage": false,
+      "condition_disadvantage_reasons": [],
+      "auto_fail": false,
+      "auto_fail_reasons": []
+    },
+    "resurrection": [],
+    "attack": null,
+    "concentration_effect_updates": [],
+    "total": 10
+  }
+}

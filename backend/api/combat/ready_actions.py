@@ -118,10 +118,12 @@ async def ready_action(
             raise HTTPException(409, str(exc)) from exc
         spell = validate_ready_spell(spell_name, req.spell_level)
         from services.combat_area_cast_service import is_shatter, is_burning_hands, is_thunderwave, is_supported_area_spell, capture_area_cast
+        lightning_bolt = spell.get('name_en') == 'Lightning Bolt'
+        directional_area = is_burning_hands(spell) or is_thunderwave(spell) or lightning_bolt
         if req.aoe_center is not None and not is_shatter(spell):
             raise HTTPException(400, '当前只有准备碎裂术支持固定法术中心。')
-        if (req.aoe_direction is not None or req.area_include_origin is not None) and not (is_burning_hands(spell) or is_thunderwave(spell)):
-            raise HTTPException(400, '只有燃烧之手或雷鸣波可指定范围朝向及原点选择。')
+        if (req.aoe_direction is not None or req.area_include_origin is not None) and not directional_area:
+            raise HTTPException(400, '该准备法术不支持范围朝向及原点选择。')
         if req.area_face_offset_ft is not None and not is_thunderwave(spell):
             raise HTTPException(400, '只有雷鸣波可指定出发面偏移。')
         if is_thunderwave(spell):
@@ -131,6 +133,9 @@ async def ready_action(
         if is_burning_hands(spell):
             from services.combat_burning_hands_target_service import burning_direction
             burning_direction(req.aoe_direction)
+        if lightning_bolt:
+            from services.combat_lightning_bolt_target_service import lightning_bolt_direction
+            lightning_bolt_direction(req.aoe_direction)
         if is_shatter(spell):
             from services.combat_area_target_service import area_point
             # Ready holds the paid spell. Range, paths and actual occupants are
@@ -227,7 +232,7 @@ async def ready_action(
             ready_payload['material_cost'] = material_receipt(material_plan)
         if area_snapshot:
             ready_payload.update(area_spell_policy=1, area_cast_snapshot=area_snapshot)
-            if is_burning_hands(spell) or is_thunderwave(spell):
+            if directional_area:
                 ready_payload.update(aoe_direction=req.aoe_direction, area_include_origin=bool(req.area_include_origin))
                 if is_thunderwave(spell):
                     ready_payload['area_face_offset_ft'] = 0 if req.area_face_offset_ft is None else req.area_face_offset_ft
@@ -253,6 +258,8 @@ async def ready_action(
         if area_snapshot:
             if is_thunderwave(spell):
                 narration += f"释放时从施法者当时位置向{req.aoe_direction}方向形成15尺立方范围，侧向偏移{ready_payload['area_face_offset_ft']}尺。"
+            elif lightning_bolt:
+                narration += f"释放时从施法者当时位置向{req.aoe_direction}方向形成100尺直线，结算生物豁免与可燃物点燃。"
             else:
                 narration += (f"释放时从施法者当时位置向{req.aoe_direction}方向形成锥形，结算所有范围内生物并点燃合格可燃物。"
                     if is_burning_hands(spell) else f"释放时以固定位置{req.aoe_center}为中心，结算当时范围内所有生物和合格物体。")

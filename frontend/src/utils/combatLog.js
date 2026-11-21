@@ -413,7 +413,7 @@ function formatGenericDice(dice = {}) {
 
 function savedTargetSaves(dice = {}) {
   const targets = dice?.target_results ?? dice?.dice?.target_results
-  if (!Array.isArray(targets) || targets.length <= 1) return []
+  if (!Array.isArray(targets) || !targets.length || (targets.length === 1 && !savedLineDetail(dice))) return []
   return targets.some(target => typeof target?.save?.success === 'boolean') ? targets : []
 }
 
@@ -471,12 +471,22 @@ function formatSavedCuttingWords(dice = {}) {
   return entries
 }
 
+function savedLineDetail(dice) {
+  return [dice, dice?.dice, dice?.dice_detail].find(layer => {
+    const origin = layer?.area_origin, direction = layer?.area_direction
+    return Number.isInteger(origin?.x) && Number.isInteger(origin?.y)
+      && Number.isInteger(direction?.x) && Number.isInteger(direction?.y)
+      && Math.abs(direction.x) <= 1 && Math.abs(direction.y) <= 1 && Boolean(direction.x || direction.y)
+  })
+}
+
 function isPureAreaEffect(dice) {
   if (!dice || dice.type === 'ready_trigger') return false
   const spell = String(dice.spell_name || '').trim().toLowerCase()
   const objects = dice.object_results || dice.dice?.object_results || dice.dice_detail?.object_results
   const sound = dice.sound_effect || dice.dice?.sound_effect || dice.dice_detail?.sound_effect
-  const ignition = ['burning hands', '灼热之手', '燃烧之手'].includes(spell)
+  const ignition = (['burning hands', '灼热之手', '燃烧之手', 'lightning bolt', '闪电箭'].includes(spell)
+      || (!spell && Boolean(savedLineDetail(dice))))
     && Array.isArray(objects) && objects.length > 0 && objects.every(object => object?.effect === 'ignition')
   const thunderwave = ['thunderwave', '雷鸣波'].includes(spell)
     && sound?.effect === 'thunderous_boom' && sound.range_ft === 300
@@ -500,6 +510,15 @@ function buildDiceSections(dice = null) {
   const displayDice = normalizeHazardDice(dice) || dice
   const pureIgnition = isPureAreaEffect(displayDice)
   const entries = [...formatTargetSaveResults(displayDice), ...formatSavedCreaturePushes(displayDice), ...formatSavedCuttingWords(displayDice)]
+  const line = savedLineDetail(displayDice)
+  if (line) {
+    entries.push(`直线原点 (${line.area_origin.x}, ${line.area_origin.y}) · 方向 (${line.area_direction.x}, ${line.area_direction.y})`)
+    for (const roll of [line.base_roll, ...(line.extra_rolls || [])].filter(Boolean)) {
+      if (roll.notation && Array.isArray(roll.rolls) && Number.isFinite(roll.total)) {
+        entries.push(`原共享骰 ${roll.notation} (${roll.rolls.join(' + ')}) = ${roll.total}`)
+      }
+    }
+  }
   const sound = displayDice.sound_effect || displayDice.dice?.sound_effect || displayDice.dice_detail?.sound_effect
   if (sound?.effect === 'thunderous_boom' && Number.isFinite(sound.range_ft)) {
     entries.push(`雷鸣巨响：可在 ${sound.range_ft} 尺内听见`)

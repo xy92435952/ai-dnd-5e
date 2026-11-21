@@ -22,7 +22,8 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const shatter = spellNameMatches(spell, 'Shatter')
   const burningHands = spellNameMatches(spell, 'Burning Hands')
   const thunderwave = spellNameMatches(spell, 'Thunderwave')
-  const direction = burningHands || thunderwave ? burningHandsDirection(combat?.entity_positions?.[playerId], aoeCenter) : null
+  const lightningBolt = spellNameMatches(spell, 'Lightning Bolt')
+  const direction = burningHands || thunderwave || lightningBolt ? burningHandsDirection(combat?.entity_positions?.[playerId], aoeCenter) : null
   const validCenter = typeof aoeCenter === 'string' && /^\d+_\d+$/.test(aoeCenter)
   const objectId = isFireBolt(spell) ? spellTargetId : null
   const object = fireBoltObject(combat, objectId)
@@ -30,11 +31,11 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const reason = disabled ? '请先完成当前操作'
     : isBanished(actor) || isBanished(target) ? '离场生物不能准备或成为触发目标'
     : spell.support?.combat_mode === 'unavailable' ? '此法术尚未接入战斗效果'
-    : (spell.aoe && !shatter && !burningHands && !thunderwave) || spell.teleport_range || spell.hp_pool_dice || (/self|自身/i.test(String(spell.range)) && !isArmorOfAgathys(spell) && !burningHands && !thunderwave) ? '当前准备法术使用单个触发目标'
+    : (spell.aoe && !shatter && !burningHands && !thunderwave && !lightningBolt) || spell.teleport_range || spell.hp_pool_dice || (/self|自身/i.test(String(spell.range)) && !isArmorOfAgathys(spell) && !burningHands && !thunderwave && !lightningBolt) ? '当前准备法术使用单个触发目标'
     : /bonus|reaction|附赠|反应/i.test(spell.casting_time || '') ? '准备法术的施法时间必须为一个动作'
     : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
     : shatter && !validCenter ? '先选择碎裂术的固定范围中心'
-    : burningHands && !direction ? '先选择不同于施法者所在格的方向点'
+    : (burningHands || lightningBolt) && !direction ? '先选择不同于施法者所在格的方向点'
     : thunderwave && thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt) ? thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt)
     : metamagic ? '准备法术暂不支持超魔组合，请选择普通施法'
     : turn.action_used ? '本回合动作已使用'
@@ -48,7 +49,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     <button type="button" className="btn-fantasy" disabled={Boolean(reason)} title={reason || '消耗动作准备，目标移动时再选择是否释放'}
       onClick={() => objectId ? onReady(spell, 0, targetId, { spell_target_id: objectId })
         : shatter ? onReady(spell, level, targetId, { aoe_center: aoeCenter })
-        : burningHands ? onReady(spell, level, targetId, { aoe_direction: direction, area_include_origin: areaIncludeOrigin })
+        : burningHands || lightningBolt ? onReady(spell, level, targetId, { aoe_direction: direction, area_include_origin: areaIncludeOrigin })
         : thunderwave ? onReady(spell, level, targetId, { aoe_direction: direction, area_include_origin: areaIncludeOrigin, area_face_offset_ft: areaFaceOffsetFt })
         : spellDamageType ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { spell_damage_type: spellDamageType })
         : rays && rayTargeting ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { ray_targeting: rayTargeting }) : onReady(spell, spell.level === 0 ? 0 : level, targetId)}>准备【{spell.name}】</button>
@@ -58,6 +59,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       {isAcidSplash(spell) && ' 释放时保留移动触发目标，可再选一个与其相距不超过 5 尺的可见生物。'}
       {shatter && validCenter && ` 释放时以固定中心 (${aoeCenter.replace('_', ', ')}) 结算当时范围内的全体生物，以及非魔法且未穿戴、未携带的合格物体；移动生物只是触发者。`}
       {burningHands && direction && ` 保存所选方向 (${direction.replace('_', ', ')})；释放时以你当时的位置为原点，按此方向结算锥内所有生物及可燃物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；移动生物只是触发者。`}
+      {lightningBolt && direction && ` 保存方向 (${direction.replace('_', ', ')})；释放时以你当时的位置为原点，结算长 100 尺、宽 5 尺线内全体生物与可燃物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；移动生物只是触发者。`}
       {thunderwave && direction && ` 保存方向 (${direction.replace('_', ', ')}) 和范围侧向偏移 ${areaFaceOffsetFt} 尺；释放时以你当时的位置为原点，结算立方内全部生物和完全在范围内的未固定物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；你不被自己推离，移动生物只是触发者。`}
       {objectId && ` 释放时攻击物体【${object?.name || '原物体'}】；${target?.name || '当前生物'}仅作为移动触发者。`}
       {' '}现在消耗动作{spell.level > 0 ? '和一个所选环级法术位' : ''}，并开始专注；触发时消耗反应。

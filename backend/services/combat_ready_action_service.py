@@ -239,7 +239,8 @@ def validate_ready_spell(spell_name: str | None, spell_level: int) -> dict[str, 
         raise HTTPException(400, slot_error)
     if spell_action_cost(spell) != "action":
         raise HTTPException(400, "当前准备法术仅支持施法时间为动作的法术")
-    if spell.get("aoe") and spell.get('name_en') not in {'Shatter', 'Burning Hands', 'Thunderwave'}:
+    from services.combat_area_cast_service import is_supported_area_spell
+    if spell.get("aoe") and not is_supported_area_spell(spell):
         raise HTTPException(400, "当前准备法术仅支持单体法术")
     return spell
 

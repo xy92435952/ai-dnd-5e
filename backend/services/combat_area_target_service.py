@@ -22,6 +22,9 @@ async def prepare_area_spell(db, *, spell, direction=None, include_origin=False,
     if spell.get('name_en') == 'Burning Hands':
         from services.combat_burning_hands_target_service import prepare_burning_hands_area
         return await prepare_burning_hands_area(db, direction=direction, include_origin=include_origin, **kwargs)
+    if spell.get('name_en') == 'Lightning Bolt':
+        from services.combat_lightning_bolt_target_service import prepare_lightning_bolt_area
+        return await prepare_lightning_bolt_area(db, direction=direction, include_origin=include_origin, **kwargs)
     if spell.get('name_en') == 'Shatter':
         if direction is not None or include_origin:
             raise HTTPException(400, '碎裂术不能指定锥形朝向或原点选择。')

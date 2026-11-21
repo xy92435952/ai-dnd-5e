@@ -17,8 +17,12 @@ def is_thunderwave(spell):
     return isinstance(spell, dict) and spell.get('name_en') == 'Thunderwave'
 
 
+def is_lightning_bolt(spell):
+    return isinstance(spell, dict) and spell.get('name_en') == 'Lightning Bolt'
+
+
 def is_supported_area_spell(spell):
-    return is_shatter(spell) or is_burning_hands(spell) or is_thunderwave(spell)
+    return is_shatter(spell) or is_burning_hands(spell) or is_thunderwave(spell) or is_lightning_bolt(spell)
 
 
 def capture_area_cast(caster, spell, spell_level, derived=None):
@@ -34,8 +38,10 @@ def require_area_cast(snapshot):
     value = snapshot if isinstance(snapshot, dict) else {}
     spell, derived, context = (value.get(key) for key in ('spell', 'derived', 'spell_context'))
     base_level, save, damage_type = ((1, 'dex', 'fire') if is_burning_hands(spell)
-        else (1, 'con', 'thunder') if is_thunderwave(spell) else (2, 'con', 'thunder'))
-    valid = (value.get('version') == 1 and isinstance(spell, dict) and is_supported_area_spell(spell)
+        else (1, 'con', 'thunder') if is_thunderwave(spell)
+        else (3, 'dex', 'lightning') if is_lightning_bolt(spell) else (2, 'con', 'thunder'))
+    valid = (value.get('version') == 1 and isinstance(spell, dict)
+        and (is_supported_area_spell(spell) or is_lightning_bolt(spell))
         and type(value.get('spell_level')) is int and base_level <= value['spell_level'] <= 9
         and spell.get('level') == base_level and spell.get('save') == save
         and spell.get('damage_type') == damage_type and spell.get('half_on_save') is True
@@ -44,6 +50,8 @@ def require_area_cast(snapshot):
         and isinstance(derived, dict) and isinstance(context, dict)
         and type(context.get('spell_save_dc')) is int and context['spell_save_dc'] > 0
         and context['spell_save_dc'] == derived.get('spell_save_dc'))
+    if valid and is_lightning_bolt(spell):
+        valid = spell.get('damage_dice') == '8d6' and spell.get('upcast_dice') == '1d6'
     if valid:
         from services.combat_spell_resolution_service import build_spell_resolution_context
         valid = context == build_spell_resolution_context(derived)

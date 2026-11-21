@@ -144,6 +144,7 @@ export function aoeRadiusCells(spell) {
 }
 
 export function getAoeTemplateType(spell = {}) {
+  if (spellNameMatches(spell, 'Lightning Bolt')) return 'line'
   const text = `${spell.template || ''} ${spell.shape || ''} ${spell.name || ''} ${spell.name_en || ''} ${spell.desc || ''}`.toLowerCase()
   if (/cone|锥/.test(text)) return 'cone'
   if (/line|直线/.test(text)) return 'line'
@@ -177,6 +178,12 @@ export function buildSpellAoePreview(spell) {
     preview.thunderwave = true
     preview.includeOrigin = spell.area_include_origin === true
     preview.faceOffsetFt = spell.area_face_offset_ft ?? 0
+  }
+  if (spellNameMatches(spell, 'Lightning Bolt')) {
+    preview.radius = 20
+    preview.template = 'line'
+    preview.lightningBolt = true
+    preview.includeOrigin = spell.area_include_origin === true
   }
   if (spell.type) preview.spellType = String(spell.type).toLowerCase()
   if (template === 'cube') preview.size = Math.max(1, radius)
@@ -342,7 +349,7 @@ export function getSpellCastDisabledReason({
     if (spellNameMatches(spell, 'Shatter')) {
       return shatterCenterIssue(combat, playerId, aoeHover)
     }
-    if (spellNameMatches(spell, 'Burning Hands')) {
+    if (spellNameMatches(spell, 'Burning Hands') || spellNameMatches(spell, 'Lightning Bolt')) {
       return burningHandsDirection(combat?.entity_positions?.[playerId], aoeHover)
         ? '' : '请选择不同于施法者所在格的有效方向点'
     }
@@ -711,6 +718,23 @@ export function buildAoeCells({ aoePreview, aoeHover, origin = null, gridData = 
   const radius = aoePreview.radius || 1
 
   out.center = `${cx}_${cy}`
+  if (aoePreview.lightningBolt) {
+    const direction = burningHandsDirection(origin, aoeHover)
+    if (!direction) return out
+    const [dx, dy] = direction.split('_').map(Number)
+    const normSquared = dx * dx + dy * dy
+    out.center = `${originPos.x}_${originPos.y}`
+    for (let x = 0; x < 20; x++) {
+      for (let y = 0; y < 12; y++) {
+        const vx = x - originPos.x, vy = y - originPos.y
+        const forward = vx * dx + vy * dy, lateral = vx * dy - vy * dx
+        const member = vx === 0 && vy === 0 ? aoePreview.includeOrigin === true
+          : forward > 0 && forward * forward <= 400 * normSquared && 4 * lateral * lateral <= normSquared
+        if (member && !lightningBoltPathBlocked(gridData, originPos, { x, y })) out.ring.add(`${x}_${y}`)
+      }
+    }
+    return out
+  }
   if (aoePreview.thunderwave) {
     if (thunderwaveAimIssue(origin, aoeHover, aoePreview.faceOffsetFt ?? 0)) return out
     const [dx, dy] = burningHandsDirection(origin, aoeHover).split('_').map(Number)
@@ -823,6 +847,19 @@ function shatterPathBlocked(gridData, origin, point) {
   for (let index = 1; index <= steps; index++) {
     const key = `${origin.x + Math.round(dx * index / steps)}_${origin.y + Math.round(dy * index / steps)}`
     if (shatterBlockingTerrain(gridData?.[key])) return true
+  }
+  return false
+}
+
+function lightningBoltPathBlocked(gridData, origin, point) {
+  const dx = point.x - origin.x, dy = point.y - origin.y
+  const steps = Math.max(Math.abs(dx), Math.abs(dy))
+  const solid = (x, y) => shatterBlockingTerrain(gridData?.[`${x}_${y}`])
+  let previous = origin
+  for (let index = 1; index <= steps; index++) {
+    const x = origin.x + Math.round(dx * index / steps), y = origin.y + Math.round(dy * index / steps)
+    if (solid(x, y) || (x !== previous.x && y !== previous.y && solid(x, previous.y) && solid(previous.x, y))) return true
+    previous = { x, y }
   }
   return false
 }

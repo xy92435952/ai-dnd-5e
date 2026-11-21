@@ -30,6 +30,9 @@ def validate_saved_area_aim(ready, snapshot, spell_level):
     if snapshot['spell'].get('name_en') == 'Thunderwave':
         from services.combat_thunderwave_target_service import validate_thunderwave_aim
         validate_thunderwave_aim(ready)
+    elif snapshot['spell'].get('name_en') == 'Lightning Bolt':
+        from services.combat_lightning_bolt_target_service import validate_lightning_bolt_aim
+        validate_lightning_bolt_aim(ready)
     elif snapshot['spell'].get('name_en') == 'Burning Hands':
         if type(ready.get('area_include_origin')) is not bool:
             raise HTTPException(409, '原准备燃烧之手缺少原点选择，不能从当前目标补齐。')
