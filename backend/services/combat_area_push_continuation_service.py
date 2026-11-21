@@ -1,0 +1,285 @@
+"""A forced area displacement returns to its own paid spell, never an attack."""
+from contextlib import nullcontext
+from contextvars import ContextVar
+from copy import deepcopy
+
+from fastapi import HTTPException
+
+from services.combat_death_save_service import turn_token
+from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame
+from services.combat_turn_state_service import get_turn_state
+
+_resolving = ContextVar('area_push_child', default=None)
+
+
+def resolving_area_push_child(combat, req):
+    # Only suppress the unrelated pending-attack gate inside a validated parent.
+    # The child still performs its own current reaction/resource authorization.
+    return _resolving.get() == (str(combat.id), str(req.character_id), req.pending_reaction_id)
+
+
+async def allows_area_push_defense(db, session, combat, state, req):
+    """The external paid-defense bridge runs before the movement wrapper."""
+    from services.movement_defense_counterspell_service import owns_defense_request
+    from services.movement_rebuke_counterspell_service import owns_request
+    from services.movement_rebuke_parent_service import chain
+    if not (await owns_defense_request(db, session, combat, state, req)
+            or await owns_request(db, session, combat, state, req)):
+        return False
+    incoming = state.get('pending_attack_reaction') or {}
+    owner = incoming.get('movement_owner_id')
+    frame = movement_frame(combat, owner) if owner else None
+    if not frame or chain(combat, owner, validate_root=False)[-1][1].get('kind') != 'area_push':
+        return False
+    await require_area_push_parent(db, session, combat, owner, frame)
+    return True
+
+
+def push_depth(cast_state):
+    ready = cast_state['origin'].get('ready_action') or {}
+    return int(ready.get('_movement_depth', -1)) + 1
+
+
+def area_push_origin(combat, pending, cast_state, target_id):
+    seq = pending['area_sequence']
+    state = seq['push_state']
+    progress = state['progress'][target_id]
+    return {'source': 'area_push', 'family': state['family'], 'caster_id': state['caster_id'],
+        'event_id': seq['event_id'], 'movement_owner_id': target_id,
+        'movement_depth': push_depth(cast_state), 'cursor': progress['cursor']}
+
+
+def save_area_push_frame(combat, pending, cast_state, prompt=None):
+    seq = pending['area_sequence']
+    state = seq['push_state']
+    owner = state['targets'][state['index']]
+    progress = state['progress'][owner]
+    frame = {'kind': 'area_push', 'depth': push_depth(cast_state), 'turn_token': turn_token(combat),
+        'origin': deepcopy((combat.entity_positions or {}).get(owner)), 'phase': progress['phase'],
+        'source': {'kind': 'area_push', 'caster_id': state['caster_id'], 'event_id': seq['event_id'],
+            'family': state['family']}, 'pending': deepcopy(pending), 'cast_state': deepcopy(cast_state),
+        'ready_actions': deepcopy(progress['result']['ready_action_results']), 'opportunities': [],
+        'prompt': deepcopy(prompt)}
+    previous = movement_frame(combat, owner, frame['depth']) or {}
+    if previous and (previous.get('kind') != 'area_push' or previous.get('source') != frame['source']):
+        raise HTTPException(409, '区域推离原父帧已被替换，请刷新。')
+    for key in ('child_receipts', 'protection_receipts'):
+        if previous.get(key):
+            frame[key] = deepcopy(previous[key])
+    save_movement_frame(combat, owner, frame)
+    return frame
+
+
+async def pause_area_push(db, *, session, combat, caster, pending, cast_state, prompt):
+    from services.combat_core_spell_service import field
+    seq = pending['area_sequence']
+    state = seq['push_state']
+    owner = state['targets'][state['index']]
+    progress = state['progress'][owner]
+    prompt = {**deepcopy(prompt), 'movement_owner_id': owner, 'area_push_pending': True}
+    progress['waiting_prompt'] = deepcopy(prompt)
+    progress['result']['pending_movement'] = True
+    from services.combat_active_aftermath_service import live_target_state
+    from services.combat_pushing_service import _entity
+    target = await _entity(db, session, list((session.game_state or {}).get('enemies', [])), owner)
+    applied = seq['checkpoints'][owner]['application']['target_state']
+    applied.update(**live_target_state(target), position=deepcopy(combat.entity_positions.get(owner)),
+        forced_movement=deepcopy(progress['result']))
+    applied['new_hp'] = applied['hp_current']
+    save_area_push_frame(combat, pending, cast_state, prompt)
+    pending['pending_movement'] = True
+    if state['family'] in {'area_ai', 'area_ready_ai'}:
+        pending['spell_target'] = prompt['reactor_character_id']
+        if state['family'] == 'area_ready_ai':
+            from services.combat_ready_spell_hit_service import stage_ready_spell_hit
+            await stage_ready_spell_hit(db, session=session, combat=combat, caster_id=state['caster_id'],
+                caster_name=field(caster, 'name'), ready_action=pending['ready_cast'],
+                spell=pending['spell_data'], spell_name=pending['spell_name'], target_id=pending['spell_target'],
+                attack_roll=None, context=pending, engine='enemy', after_prompt=prompt)
+        else:
+            from services.combat_ai_spell_hit_service import stage_ai_spell_hit
+            await stage_ai_spell_hit(db, session=session, combat=combat, caster_id=state['caster_id'],
+                caster_name=field(caster, 'name'), context=pending, after_prompt=prompt)
+    else:
+        from services.combat_spell_hit_reaction_service import stage_spell_hit
+        await stage_spell_hit(db, session=session, combat=combat, caster=caster, pending=pending,
+            spell=cast_state['spell'], cast_state=cast_state, after_prompt=prompt)
+    raise HTTPException(409, '区域推离的原后续选择无法保存，请刷新。')
+
+
+def validate_area_push_cast_state(frame, parent, saved):
+    family = (frame.get('source') or {}).get('family')
+    cast = frame.get('cast_state')
+    if (family not in {'area', 'area_ai', 'area_ready', 'area_ready_ai'}
+            or not isinstance(cast, dict) or not cast
+            or cast != saved.get('area_cast_state')
+            or family == 'area' and cast != parent.get('cast_state')
+            or family == 'area_ready' and cast != (parent.get('context') or {}).get('cast_state')
+            or family in {'area_ready', 'area_ready_ai'}
+                and (cast.get('origin') or {}).get('ready_action') != parent.get('ready_action')):
+        raise HTTPException(409, '区域推离的原施法上下文或请求身份已改变，请刷新。')
+
+
+async def require_area_push_parent(db, session, combat, owner_id, frame):
+    from services.combat_ready_move_continuation_service import parent_frames
+    chain = await parent_frames(db, session, combat, owner_id, frame)
+    root_owner, root = chain[-1]
+    source = root.get('source') or {}
+    pending = root.get('pending') or {}
+    seq = pending.get('area_sequence') or {}
+    state = seq.get('push_state') or {}
+    family, caster_id = source.get('family'), source.get('caster_id')
+    ts = get_turn_state(combat, caster_id)
+    parent = deepcopy(ts.get('ai_spell_continuation' if family == 'area_ai' else
+        'pending_ready_spell_hit' if family in {'area_ready', 'area_ready_ai'} else 'pending_spell_hit') or {})
+    saved = (parent.get('hit_resolution') if family == 'area_ai' else
+        (parent.get('context') or {}).get('pending') or parent.get('context') if family in {'area_ready', 'area_ready_ai'}
+        else ts.get('pending_spell')) or {}
+    validate_area_push_cast_state(root, parent, saved)
+    if (root.get('kind') != 'area_push' or root.get('turn_token') != turn_token(combat)
+            or seq.get('event_id') != source.get('event_id') or seq.get('phase') != 'displacements'
+            or saved.get('area_sequence') != seq
+            or any(saved.get(key) != pending.get(key) for key in
+                ('area_plan', 'area_cast_snapshot', 'target_ids', 'resolved_saves', 'spell_level'))
+            or parent.get('turn_token') != turn_token(combat) or state.get('caster_id') != caster_id
+            or state.get('family') != family or not 0 <= state.get('index', -1) < len(state.get('targets', []))
+            or state['targets'][state['index']] != root_owner):
+        raise HTTPException(409, '区域推离的原施法、回合或父链已改变，请刷新。')
+    return chain, root_owner, root, parent
+
+
+async def resume_area_push_hazard(db, *, session, combat, character, req, continuation, save):
+    from services.combat_hazard_absence_service import hazard_position_matches
+    from services.combat_hazard_concentration_service import apply_hazard_with_concentration
+    from services.combat_hazard_decision_service import hazard_choice_response
+    from services.combat_hazard_service import hazard_result_to_log_text
+    owner = continuation['movement_owner_id']
+    frame = movement_frame(combat, owner, continuation['movement_depth'])
+    if not frame:
+        raise HTTPException(409, '区域推离的危险格记录已缺失，请刷新。')
+    _, _, frame, _ = await require_area_push_parent(db, session, combat, owner, frame)
+    seq = frame['pending']['area_sequence']
+    progress = seq['push_state']['progress'][owner]
+    if (str(character.id) != owner or continuation['event_id'] != seq['event_id']
+            or progress['phase'] != 'hazard' or progress['cursor'] != continuation['cursor']
+            or not hazard_position_matches(combat, character, continuation)):
+        raise HTTPException(409, '区域推离危险格的原位置或选择已改变，请刷新。')
+    result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
+        character=character, continuation=continuation, save=save, req=req)
+    if prompt:
+        progress['waiting_prompt'] = deepcopy(prompt)
+        frame['prompt'] = deepcopy(prompt)
+    else:
+        progress.pop('waiting_prompt', None)
+        progress['result']['hazards'].append(deepcopy(result))
+        progress['phase'] = frame['phase'] = 'ready'
+        frame['prompt'] = None
+    save_movement_frame(combat, owner, frame)
+    return hazard_choice_response(character, req, result, save, hazard_result_to_log_text(result),
+        prompt=prompt, concentration=bool(continuation.get('completed_hazard')))
+
+
+async def advance_area_push_frame(db, session, combat, owner_id, frame, waiting):
+    progress = frame['pending']['area_sequence']['push_state']['progress'][owner_id]
+    entries = deepcopy(frame['ready_actions'])
+    if not waiting:
+        entries = [entry for entry in entries if not entry.get('awaiting_attack') and not entry.get('awaiting_return')]
+        for entry in entries:
+            entry.pop('reaction_prompt', None)
+            entry['awaiting_attack'] = False
+            entry['awaiting_return'] = False
+        progress.pop('waiting_prompt', None)
+        take_movement_frame(combat, owner_id, frame['depth'])
+    else:
+        progress['waiting_prompt'] = deepcopy(waiting)
+        frame['prompt'] = deepcopy(waiting)
+        save_movement_frame(combat, owner_id, frame)
+    progress['result']['ready_action_results'] = entries
+    progress['result']['pending_movement'] = bool(waiting)
+    return progress['result']
+
+
+async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, user_id,
+        resolve_reaction, riposte_origin=None, protection_trigger=None):
+    from models import Character
+    from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
+    from services.combat_move_continuation_service import movement_waiting_prompt, refresh_movement_hit_state
+    from services.combat_ready_move_continuation_service import advance_movement_chain
+    from services.combat_reaction_command_service import project_pending_reactions
+    from services.combat_ray_concentration_service import continue_ray_frame
+    chain, root_owner, root, parent = await require_area_push_parent(db, session, combat, owner_id, frame)
+    with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
+        token = _resolving.set((str(combat.id), str(req.character_id), req.pending_reaction_id))
+        try:
+            child = await resolve_reaction(str(session.id), req.model_copy(deep=True), db, user_id)
+        finally:
+            _resolving.reset(token)
+        if child.get('pending_counterspell'):
+            # The exact counter window owns this still-waiting child. Do not
+            # normalize or advance the parent behind its saved identity.
+            response = child
+        else:
+            from services.combat_move_continuation_service import record_settled_movement_hit
+            settled = (child.get('reaction_effect') or {}).get('incoming_attack')
+            active_target = ((frame.get('ready_actions') or [{}])[-1].get('target_id')
+                if frame.get('phase') == 'ready' else owner_id)
+            if settled and str((settled.get('target_state') or {}).get('target_id')) == str(active_target):
+                record_settled_movement_hit(combat, owner_id, settled)
+            await refresh_movement_hit_state(db, combat, owner_id, req.character_id, child)
+            from services.combat_movement_sweeping_service import resume_movement_sweeps
+            from services.combat_movement_pushing_service import resume_movement_pushes
+            from services.combat_movement_maneuvering_service import resume_movement_maneuvering
+            await resume_movement_sweeps(db, session=session, combat=combat, owner_id=owner_id, settled=settled)
+            await resume_movement_pushes(db, session=session, combat=combat, owner_id=owner_id)
+            await resume_movement_maneuvering(db, session=session, combat=combat, owner_id=owner_id)
+            frame = movement_frame(combat, owner_id)
+            waiting = movement_waiting_prompt(await project_pending_reactions(db, combat), owner_id, combat=combat)
+            _, root, _ = await advance_movement_chain(db, session=session, combat=combat,
+                owner_id=owner_id, frame=frame, waiting=waiting, user_id=user_id)
+            pending, cast_state = root['pending'], root['cast_state']
+            source = root['source']
+            from services.combat_ray_spell_service import remember_ray_choice
+            from services.combat_command_service import combat_receipt
+            for _, saved in chain:
+                for origin in [*saved.get('child_receipts', []), *saved.get('protection_receipts', [])]:
+                    record = combat_receipt(session, origin['key'])
+                    remember_ray_choice(pending['area_sequence'], {**origin,
+                        'effect': deepcopy((record.response or {}).get('reaction_effect', {})) if record else {}})
+            context = {'pending': pending, 'cast_state': cast_state}
+            if source['family'] == 'area_ai':
+                parent['hit_resolution'] = pending
+            elif source['family'] == 'area_ready_ai':
+                context = pending
+            elif source['family'] == 'area_ready':
+                context = {**parent['context'], **context}
+            reactor = await db.get(Character, req.character_id)
+            response = await continue_ray_frame(db, session=session, combat=combat, character=reactor,
+                req=req, origin=source, frame=parent, context=context, pending=pending,
+                effect={**deepcopy(child.get('reaction_effect') or {}), 'area_push_child': True}, user_id=user_id)
+            if (source['family'] in {'area_ready', 'area_ready_ai'}
+                    and pending['area_sequence'].get('displacements_complete')):
+                # The released spell was itself a child of an older movement.
+                # Complete that actual parent only after all saved pushes finish.
+                ready = parent['ready_action']
+                outer_owner = str(ready.get('_movement_owner_id') or ready['target_id'])
+                outer = movement_frame(combat, outer_owner, ready.get('_movement_depth', 0))
+                if outer:
+                    live = (combat.entity_positions or {}).get(outer_owner)
+                    if live is not None:
+                        outer['origin'] = deepcopy(live)
+                    else:
+                        outer['banished_during_ready'] = True
+                    for trigger in outer.get('ready_triggers') or []:
+                        identity = str(trigger.get('target_id'))
+                        if identity in pending['area_sequence']['push_state']['targets']:
+                            trigger['displaced_to'] = deepcopy((combat.entity_positions or {}).get(identity))
+                    save_movement_frame(combat, outer_owner, outer)
+                    from services.combat_move_continuation_service import finish_movement_reaction
+                    async def settled_child(_session_id, _req, _db, _user):
+                        return response
+                    response = await finish_movement_reaction(db, session_id=str(session.id),
+                        req=req, user_id=user_id, resolve_reaction=settled_child,
+                        saved_defense_owner=outer_owner)
+    from services.state_revision_service import commit_revisioned
+    await commit_revisioned(db, session, session_changed=bool(response.get('combat_over')), combat_changed=True)
+    return response

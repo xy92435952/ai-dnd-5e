@@ -912,6 +912,45 @@
       "title": "MilestoneRequirement",
       "type": "object"
     },
+    "ObjectBattlePosition": {
+      "additionalProperties": false,
+      "properties": {
+        "location_id": {
+          "title": "Location Id",
+          "type": "string"
+        },
+        "plane": {
+          "title": "Plane",
+          "type": "string"
+        },
+        "layout_fingerprint": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Layout Fingerprint",
+          "type": "string"
+        },
+        "geometry_revision": {
+          "minimum": 0,
+          "title": "Geometry Revision",
+          "type": "integer"
+        },
+        "position": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Position",
+          "type": "object"
+        }
+      },
+      "required": [
+        "location_id",
+        "plane",
+        "layout_fingerprint",
+        "geometry_revision",
+        "position"
+      ],
+      "title": "ObjectBattlePosition",
+      "type": "object"
+    },
     "ObjectCombatProfile": {
       "additionalProperties": false,
       "properties": {
@@ -1001,6 +1040,29 @@
           "default": null,
           "title": "Thunder Response"
         },
+        "secured": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Secured"
+        },
+        "footprint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectFootprint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "carrier_entity_id": {
           "anyOf": [
             {
@@ -1031,6 +1093,24 @@
             "$ref": "#/$defs/ObjectDamageApplication"
           },
           "title": "Applications",
+          "type": "object"
+        },
+        "battle_position": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectBattlePosition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "movement_applications": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ObjectMovementApplication"
+          },
+          "title": "Movement Applications",
           "type": "object"
         }
       },
@@ -1174,6 +1254,189 @@
         "destroyed"
       ],
       "title": "ObjectDamageResult",
+      "type": "object"
+    },
+    "ObjectFootprint": {
+      "additionalProperties": false,
+      "description": "Whole authored planar rectangle, centred at the battle position.",
+      "properties": {
+        "width_ft": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000,
+          "title": "Width Ft",
+          "type": "number"
+        },
+        "depth_ft": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000,
+          "title": "Depth Ft",
+          "type": "number"
+        }
+      },
+      "required": [
+        "width_ft",
+        "depth_ft"
+      ],
+      "title": "ObjectFootprint",
+      "type": "object"
+    },
+    "ObjectMovementApplication": {
+      "additionalProperties": false,
+      "description": "Paid source snapshot staged before creature movement, then resolved once.",
+      "properties": {
+        "combat_id": {
+          "title": "Combat Id",
+          "type": "string"
+        },
+        "snapshot_fingerprint": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Snapshot Fingerprint",
+          "type": "string"
+        },
+        "plan_fingerprint": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Plan Fingerprint"
+        },
+        "staged_position": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Staged Position",
+          "type": "object"
+        },
+        "staged_geometry_revision": {
+          "minimum": 0,
+          "title": "Staged Geometry Revision",
+          "type": "integer"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectMovementResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "combat_id",
+        "snapshot_fingerprint",
+        "staged_position",
+        "staged_geometry_revision"
+      ],
+      "title": "ObjectMovementApplication",
+      "type": "object"
+    },
+    "ObjectMovementResult": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "target_kind": {
+          "const": "object",
+          "default": "object",
+          "title": "Target Kind",
+          "type": "string"
+        },
+        "effect": {
+          "const": "forced_movement",
+          "default": "forced_movement",
+          "title": "Effect",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "moved",
+            "blocked",
+            "cancelled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "from": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "From",
+          "type": "object"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "To"
+        },
+        "path": {
+          "items": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "title": "Path",
+          "type": "array"
+        },
+        "requested_distance_ft": {
+          "const": 10,
+          "default": 10,
+          "title": "Requested Distance Ft",
+          "type": "integer"
+        },
+        "distance_ft": {
+          "maximum": 10,
+          "minimum": 0,
+          "title": "Distance Ft",
+          "type": "integer"
+        },
+        "blocked_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blocked By"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "status",
+        "from",
+        "to",
+        "path",
+        "distance_ft"
+      ],
+      "title": "ObjectMovementResult",
       "type": "object"
     },
     "ObjectiveCell": {

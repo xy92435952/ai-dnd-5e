@@ -31,15 +31,26 @@ def supports(incoming, combat):
 def capture_parent(combat, incoming, payload):
     owner = incoming['movement_owner_id']
     frame = movement_frame(combat, owner)
-    return {'parent_kind': 'movement_hit', 'movement_owner_id': owner,
+    result = {'parent_kind': 'movement_hit', 'movement_owner_id': owner,
         'movement_depth': frame.get('depth', 0), 'movement_parent': movement_identity(frame),
         # Keep the caller's exact payload. Trigger binding may have filled in
         # req.target_id; using that mutated request would poison later receipts.
         'request': deepcopy(payload)}
+    from services.movement_rebuke_parent_service import chain, snapshot
+    if chain(combat, owner, validate_root=False)[-1][1].get('kind') == 'area_push':
+        result['movement_chain'] = snapshot(combat, owner)
+    return result
 
 
 def parent_matches(combat, window):
     context = window.cast_state
+    if 'movement_chain' in context:
+        from fastapi import HTTPException
+        from services.movement_rebuke_parent_service import snapshot
+        try:
+            return snapshot(combat, context['movement_owner_id'], context['movement_depth']) == context['movement_chain']
+        except HTTPException:
+            return False
     return movement_identity(movement_frame(combat, context['movement_owner_id'],
         context['movement_depth'])) == context['movement_parent']
 
@@ -66,7 +77,12 @@ async def continue_cast(db, session, combat, window):
     context = window.cast_state
     valid = matches(session, combat, window) and not context.get('closing_combat')
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
-        if valid:
+        if valid and window.reactor_id and (context.get('movement_chain') or {}).get('area_spell'):
+            # The existing push frame owns the unfinished hit. Until the
+            # counter stack closes, keep that frame exactly as captured.
+            response, _ = await resolve_cast(db, session, combat, window)
+            response['pending_movement'] = True
+        elif valid:
             async def resume_saved_hit(_session_id, _request, _db, _user_id):
                 response, _ = await resolve_cast(db, session, combat, window)
                 return response

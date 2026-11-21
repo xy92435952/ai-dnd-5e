@@ -5583,6 +5583,8 @@ export interface components {
             aoe_center?: string | null;
             /** Aoe Direction */
             aoe_direction?: string | null;
+            /** Area Face Offset Ft */
+            area_face_offset_ft?: number | null;
             /** Area Include Origin */
             area_include_origin?: boolean | null;
             /** Attack Maneuver */
@@ -6485,6 +6487,8 @@ export interface components {
         SpellRequest: {
             /** Aoe Center */
             aoe_center?: string | null;
+            /** Area Face Offset Ft */
+            area_face_offset_ft?: number | null;
             /** Area Include Origin */
             area_include_origin?: boolean | null;
             /** Bardic Inspiration Roll */
@@ -6526,6 +6530,8 @@ export interface components {
         SpellRollRequest: {
             /** Aoe Center */
             aoe_center?: string | null;
+            /** Area Face Offset Ft */
+            area_face_offset_ft?: number | null;
             /** Area Include Origin */
             area_include_origin?: boolean | null;
             /** Caster Id */

@@ -137,7 +137,8 @@ class AuthoredContent(DomainModel):
         for entity in world.entities.values():
             if entity.object_combat:
                 profile = entity.object_combat
-                if profile.burning or profile.applications or profile.geometry_revision:
+                if (profile.burning or profile.applications or profile.geometry_revision
+                        or profile.battle_position is not None or profile.movement_applications):
                     raise ValueError('Object ignition and damage receipts belong to runtime mechanics')
                 if profile.carrier_entity_id:
                     carrier = world.entities.get(profile.carrier_entity_id)

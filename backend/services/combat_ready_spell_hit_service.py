@@ -37,7 +37,8 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     acid_after_damage = bool((context.get('pending') or context).get('acid_sequence') and after_prompt)
     area = bool((context.get('pending') or context).get('area_plan'))
     area_after_damage = bool((context.get('pending') or context).get('area_sequence') and after_prompt)
-    if initial_save or temporary_hp_choice or shared_choice:
+    area_push = bool((after_prompt or {}).get('area_push_pending'))
+    if initial_save or temporary_hp_choice or shared_choice or area_push:
         target_id = after_prompt['reactor_character_id']
     if not combat or spell.get('aoe') and not area or (damage_checkpoint is None and not initial_save and not temporary_hp_choice and not choosing_target and not missile and not acid_after_damage and not area_after_damage and not (attack_roll or {}).get('hit')):
         return
@@ -138,6 +139,8 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
         decision = '共享伤害切割之语'
     elif temporary_hp_choice:
         decision = '临时生命池'
+    elif area_push:
+        decision = '区域推离后续'
     state = get_turn_state(combat, caster_id)
     # Releasing Ready spends its reaction now, even if Shield later blocks it.
     state['reaction_used'] = True
@@ -159,8 +162,10 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
         'target_id': str(target_id), 'target_name': (latest_target or {}).get('target_name', target.name) if choosing_target else target.name, 'spell_name': spell_name,
         'spell_level': ready_action.get('spell_level', 0), 'attack_result': deepcopy(attack_roll),
         'damage': damage, 'heal': 0, 'awaiting_damage': True, 'pending_defense': True,
-        'pending_concentration': bool(after_prompt) and not initial_save and not temporary_hp_choice and not aftermath and not choosing_target and not shared_choice, 'pending_after_damage': aftermath,
-        'pending_save': initial_save or temporary_hp_choice,
+        'pending_concentration': (bool((after_prompt.get('continuation') or {}).get('hazard_concentration')) if area_push
+            else bool(after_prompt) and not initial_save and not temporary_hp_choice and not aftermath and not choosing_target and not shared_choice), 'pending_after_damage': aftermath,
+        'pending_save': initial_save or temporary_hp_choice or area_push and prompt.get('trigger') in {'failed_saving_throw', 'spell_save', 'reaction_saving_throw'},
+        **({'pending_movement': True} if area_push else {}),
         **({'dice_detail': {'rays': completed}, 'target_results': targets,
             'target_state': latest_target,
             'target_new_hp': (latest_target or {}).get('new_hp')} if seq else {}),

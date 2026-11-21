@@ -533,8 +533,9 @@ async def resolve_ai_spell_action(
             try:
                 area_plan = await prepare_area_spell(db, spell=spell_data, session=session, combat=combat, caster=caster,
                     caster_id=_caster_id(caster), center=center, enemies=enemies,
-                    direction=(ready_cast or {}).get('aoe_direction'),
-                    include_origin=(ready_cast or decision).get('area_include_origin', False))
+                    direction=(ready_cast or decision).get('aoe_direction'),
+                    include_origin=(ready_cast or decision).get('area_include_origin', False),
+                    face_offset_ft=(ready_cast or decision).get('area_face_offset_ft'))
             except HTTPException:
                 return None
             core_targets = list(area_plan['creature_ids'])

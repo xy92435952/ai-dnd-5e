@@ -52,9 +52,10 @@ export default function SpellCastPlan({ plan, onResetAoeCenter = null, id = unde
         </div>
       )}
       {plan.aoePlacement?.canReset && onResetAoeCenter && (
-        <div className="spell-placement-actions" aria-label="范围落点操作">
-          <button type="button" onClick={onResetAoeCenter} title="清除当前范围落点，重新在战场选择">
-            重新选择落点
+        <div className="spell-placement-actions" aria-label={plan.aoePlacement.directional ? '方向点操作' : '范围落点操作'}>
+          <button type="button" onClick={onResetAoeCenter}
+            title={plan.aoePlacement.directional ? '清除当前方向点，重新选择相对施法者的方向' : '清除当前范围落点，重新在战场选择'}>
+            {plan.aoePlacement.directional ? '重新选择方向点' : '重新选择落点'}
           </button>
         </div>
       )}

@@ -582,14 +582,14 @@ function nonAoeTargetId(spell, selectedTarget, playerId) {
   return selectedTarget || null
 }
 
-function aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement, visibleOnly = false }) {
+function aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement, visibleOnly = false, directional = false }) {
   if (!hasPlacement) {
     return {
       key: 'target',
       label: '目标',
-      value: '待确认落点',
+      value: directional ? '待确认方向点' : '待确认落点',
       tone: 'warning',
-      title: '先在战场上选择或锁定范围落点。',
+      title: directional ? '先选择或锁定相对施法者的方向点。' : '先在战场上选择或锁定范围落点。',
     }
   }
   if (visibleOnly) {
@@ -621,30 +621,35 @@ function aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement, visibleOnl
 }
 
 function aoePlacementPreflight({ aoePlacement, hasPlacement }) {
+  const directional = aoePlacement?.directional
   return {
     key: 'placement',
-    label: '落点',
-    value: aoePlacement?.label || '待确认落点',
+    label: directional ? '方向点' : '落点',
+    value: aoePlacement?.label || (directional ? '待确认方向点' : '待确认落点'),
     tone: hasPlacement ? 'ready' : 'warning',
     title: hasPlacement
       ? '当前范围落点或方向点已经可用于预览结算。'
-      : '先在战场上选择或锁定范围落点。',
+      : directional ? '先选择或锁定相对施法者的方向点。' : '先在战场上选择或锁定范围落点。',
   }
 }
 
 function buildAoeWarnings({ spell, aoeBreakdown, hasPlacement, excludedNames = [] }) {
   const warnings = []
+  const thunderwave = spellNameMatches(spell, 'Thunderwave')
   if (!hasPlacement) {
     warnings.push({
       key: 'placement',
-      label: '落点',
-      detail: '先在战场上选择范围中心或方向点。',
+      label: thunderwave ? '方向点' : '落点',
+      detail: thunderwave ? '先选择相对施法者的方向点。' : '先在战场上选择范围中心或方向点。',
       tone: 'warning',
     })
     return warnings
   }
 
-  if (spellNameMatches(spell, 'Shatter') || spellNameMatches(spell, 'Burning Hands')) {
+  if (thunderwave) {
+    warnings.push({ key: 'scene-objects', label: aoeBreakdown?.total ? '场景物体与声响' : '未见范围内生物',
+      detail: '合格物体由服务器结算；施法仍会产生 300 尺内可闻的雷鸣声。', tone: 'info' })
+  } else if (spellNameMatches(spell, 'Shatter') || spellNameMatches(spell, 'Burning Hands')) {
     warnings.push({ key: 'scene-objects', label: '场景物体', detail: '场景物体由施法结算确认。', tone: 'warning' })
   } else if (!aoeBreakdown?.total) {
     warnings.push({
@@ -795,6 +800,7 @@ export function buildSpellCastPlan({
   } else if (spell.aoe) {
     const shatter = spellNameMatches(spell, 'Shatter')
     const burningHands = spellNameMatches(spell, 'Burning Hands')
+    const thunderwave = spellNameMatches(spell, 'Thunderwave')
     const template = getAoeTemplateType(spell)
     const targetIds = collectSpellCastTargetIds({
       spell,
@@ -817,16 +823,17 @@ export function buildSpellCastPlan({
     const names = targetIds.map(id => entityName(combat, id))
     const excludedTargetIds = uncappedTargetIds.slice(targetIds.length)
     const excludedNames = excludedTargetIds.map(id => entityName(combat, id))
-    const direction = areaDirectionLabel({ template, aoeHover, combat, playerId })
+    const direction = areaDirectionLabel({ template: thunderwave ? 'cone' : template, aoeHover, combat, playerId })
     const hasPlacement = Boolean(aoeHover) || template === 'aura'
     aoePlacement = {
       locked: Boolean(aoeLockedCenter),
       canReset: Boolean(aoeLockedCenter),
-      label: placementLabel({ template, aoeHover, aoeLockedCenter }),
+      directional: thunderwave,
+      label: placementLabel({ template: thunderwave ? 'cone' : template, aoeHover, aoeLockedCenter }),
     }
     placementPreflight = aoePlacementPreflight({ aoePlacement, hasPlacement })
     aoeBreakdown = buildAoeBreakdown({ spell, combat, targetIds, playerId })
-    targetPreflight = aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement, visibleOnly: shatter || burningHands })
+    targetPreflight = aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement, visibleOnly: shatter || burningHands || thunderwave, directional: thunderwave })
     const saveDefenseSummary = buildSpellSaveDefenseGroupSummary({ spell, combat, playerId, targetIds })
     rulePreflight = spellRulePreflight({
       spell,
@@ -850,11 +857,12 @@ export function buildSpellCastPlan({
     warnings = buildAoeWarnings({ spell, aoeBreakdown, hasPlacement, excludedNames })
     rows.push({
       label: '区域',
-      value: `${templateLabel(template)} · ${aoeRadiusCells(spell) * 5} 尺 · ${areaAnchorLabel(aoeHover, template)}`,
+      value: thunderwave ? `15 尺立方 · 从施法者所在格向所选方向延伸 · 侧向偏移 ${spell.area_face_offset_ft ?? 0} 尺`
+        : `${templateLabel(template)} · ${aoeRadiusCells(spell) * 5} 尺 · ${areaAnchorLabel(aoeHover, template)}`,
     })
     rows.push({
       label: '放置',
-      value: placementLabel({ template, aoeHover, aoeLockedCenter }),
+      value: placementLabel({ template: thunderwave ? 'cone' : template, aoeHover, aoeLockedCenter }),
       tone: aoeHover || template === 'aura' ? 'ready' : 'warning',
     })
     if (direction) {
@@ -864,7 +872,7 @@ export function buildSpellCastPlan({
       })
     }
     rows.push({
-      label: shatter || burningHands ? '可见生物' : '命中单位',
+      label: shatter || burningHands || thunderwave ? '可见生物' : '命中单位',
       value: targetIds.length
         ? `${targetIds.length}${maxTargets ? `/${maxTargets}` : ''} 个：${names.join('、')}`
         : (aoeHover ? '0 个' : '待确认'),

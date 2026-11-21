@@ -80,8 +80,12 @@ export default function SpellModal({
   const [orbChoice, setOrbChoice] = useState(null)
   const [fireBoltChoice, setFireBoltChoice] = useState(null)
   const [originChoice, setOriginChoice] = useState(null)
+  const [faceOffsetChoice, setFaceOffsetChoice] = useState(null)
   const burningHands = spellNameMatches(selectedSpell, 'Burning Hands')
-  const includeOrigin = burningHands && originChoice?.spell === selectedSpell?.name && originChoice.include === true
+  const thunderwave = spellNameMatches(selectedSpell, 'Thunderwave')
+  const includeOrigin = (burningHands || thunderwave) && originChoice?.spell === selectedSpell?.name && originChoice.include === true
+  const faceOffsetText = faceOffsetChoice && faceOffsetChoice.spell === selectedSpell?.name ? faceOffsetChoice.value : '0'
+  const faceOffsetFt = faceOffsetText.trim() === '' ? NaN : Number(faceOffsetText)
   const fireBolt = isFireBolt(selectedSpell)
   const fireBoltObjectId = fireBolt && fireBoltChoice?.spell === selectedSpell?.name ? fireBoltChoice.id : ''
   const orb = isChromaticOrb(selectedSpell)
@@ -107,8 +111,9 @@ export default function SpellModal({
   const metamagic = metaChoice?.spell === selectedSpell?.name ? (metaChoice?.value || '') : ''
   const effectiveSpell = useMemo(() => !selectedSpell ? selectedSpell : {
     ...selectedSpell, ...(metamagic === 'quickened' ? { casting_time: 'bonus_action' } : {}),
-    ...(burningHands ? { area_include_origin: includeOrigin } : {}),
-  }, [selectedSpell, metamagic, burningHands, includeOrigin])
+    ...(burningHands || thunderwave ? { area_include_origin: includeOrigin } : {}),
+    ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}),
+  }, [selectedSpell, metamagic, burningHands, thunderwave, includeOrigin, faceOffsetFt])
   const teleport = Boolean(selectedSpell?.teleport_range)
   const needsPoint = teleport || Boolean(selectedSpell?.aoe || selectedSpell?.hp_pool_dice)
   const selectedPoint = pointChoice && pointChoice.spell === selectedSpell?.name ? pointChoice.key : null
@@ -260,6 +265,7 @@ export default function SpellModal({
         {acidSplash && <AcidSplashTargetPicker combat={combat} ids={acidIds}
           onChange={ids => setAcidChoice({ key: acidKey, ids })} />}
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
+          directional={thunderwave}
           teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : effectiveAoe}
           onChange={key => setPointChoice({ spell: selectedSpell.name, key })} />}
         {shatter && <p role="status">碎裂术按格子中心计算 10 尺圆形范围，墙体阻断；也可能影响友军和自己。范围内的全体生物及非魔法、未穿戴携带的合格物体均会结算。</p>}
@@ -270,6 +276,22 @@ export default function SpellModal({
             setOriginChoice({ spell: selectedSpell.name, include: event.target.checked })
             onSpellHover?.({ ...selectedSpell, area_include_origin: event.target.checked })
           }} />包含施法者所在格</label>
+        </div>}
+        {thunderwave && <div>
+          <p role="status">雷鸣波从施法者所在格向所选八方向形成 15 尺立方，格中心与边界计入，墙体阻断。范围内全部生物进行体质豁免；失败受伤并推离 10 尺，成功减半且不推离。也会影响友军。</p>
+          <p>完全在范围内且未固定的可信场景物体自动推移，不造成物体伤害。空域也可施放；雷鸣巨响可在 300 尺内听见。</p>
+          <label>范围侧向偏移（尺）<input type="number" min="-7.5" max="7.5" step="any" value={faceOffsetText}
+            onChange={event => {
+              const value = event.target.value
+              setFaceOffsetChoice({ spell: selectedSpell.name, value })
+              onSpellHover?.({ ...effectiveSpell, area_face_offset_ft: value.trim() === '' ? NaN : Number(value) })
+            }} /></label>
+          <small>出发面中心向朝向右侧偏移；可选 -7.5 至 7.5 尺。</small>
+          <label><input type="checkbox" checked={includeOrigin} onChange={event => {
+            setOriginChoice({ spell: selectedSpell.name, include: event.target.checked })
+            onSpellHover?.({ ...effectiveSpell, area_include_origin: event.target.checked })
+          }} />包含施法者所在格</label>
+          {includeOrigin && <p>你也承受正常伤害与豁免，但不会被自己推离。</p>}
         </div>}
         {missileCount ? <SpellMissilePicker id={castPlanId} targets={missileTargets} combat={combat}
           bonus={metamagic === 'quickened'} onChange={(index, value) => setMissileChoice({ key: missileKey,
@@ -319,7 +341,7 @@ export default function SpellModal({
           selectedSpell={selectedSpell}
           level={level}
           onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash || orb || fireBoltObjectId
-            ? onCast(spell, castLevel, { ...(fireBoltObjectId ? { target_ids: [fireBoltObjectId] } : {}), ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(burningHands ? { area_include_origin: includeOrigin } : {}), ...(metamagic ? { metamagic } : {}) })
+            ? onCast(spell, castLevel, { ...(fireBoltObjectId ? { target_ids: [fireBoltObjectId] } : {}), ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(burningHands || thunderwave ? { area_include_origin: includeOrigin } : {}), ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}
         />}
@@ -327,6 +349,7 @@ export default function SpellModal({
           spellTargetId={fireBoltObjectId || undefined}
           aoeCenter={effectiveAoe}
           areaIncludeOrigin={includeOrigin}
+          areaFaceOffsetFt={faceOffsetFt}
           rayTargeting={rayMode}
           spellDamageType={orb ? orbDamageType : undefined}
           combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled || selectionUnavailable} onReady={onReady} />

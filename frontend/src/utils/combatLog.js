@@ -430,6 +430,23 @@ function formatTargetSaveResults(dice = {}) {
   })
 }
 
+function formatSavedCreaturePushes(dice = {}) {
+  const targets = dice.target_results || dice.dice?.target_results || dice.dice_detail?.target_results
+  return (Array.isArray(targets) ? targets : []).flatMap(target => {
+    const push = target?.forced_movement
+    if (push?.effect !== 'forced_movement' || !Number.isFinite(push.distance_ft)) return []
+    const details = [`${target.target_name || target.target_id || '目标'}：${push.distance_ft > 0 ? `推移 ${push.distance_ft} 尺` : '未推移'}`]
+    if (push.distance_ft > 0 && [push.from?.x, push.from?.y, push.to?.x, push.to?.y].every(Number.isFinite)) {
+      details.push(`(${push.from.x}, ${push.from.y}) → (${push.to.x}, ${push.to.y})`)
+    }
+    const reason = { no_direction: '没有推离方向', obstacle: '路径受阻', occupied: '前方被占据',
+      boundary: '到达地图边界', interrupted: '推移已中断', participant_absent: '目标已离场' }[push.blocked_by]
+    if (reason) details.push(reason)
+    if (push.pending_movement === true) details.push('等待后续结算')
+    return [details.join('；')]
+  })
+}
+
 function formatSavedCuttingWords(dice = {}) {
   const source = [dice, dice.dice, dice.dice_detail].find(value => Array.isArray(value?.cutting_words_choices))
   if (!source) return []
@@ -454,13 +471,19 @@ function formatSavedCuttingWords(dice = {}) {
   return entries
 }
 
-function isPureBurningHandsIgnition(dice) {
-  if (!dice || dice.type === 'ready_trigger'
-      || !['burning hands', '灼热之手', '燃烧之手'].includes(String(dice.spell_name || '').trim().toLowerCase())) return false
+function isPureAreaEffect(dice) {
+  if (!dice || dice.type === 'ready_trigger') return false
+  const spell = String(dice.spell_name || '').trim().toLowerCase()
   const objects = dice.object_results || dice.dice?.object_results || dice.dice_detail?.object_results
-  if (!Array.isArray(objects) || !objects.length || !objects.every(object => object?.effect === 'ignition')) return false
+  const sound = dice.sound_effect || dice.dice?.sound_effect || dice.dice_detail?.sound_effect
+  const ignition = ['burning hands', '灼热之手', '燃烧之手'].includes(spell)
+    && Array.isArray(objects) && objects.length > 0 && objects.every(object => object?.effect === 'ignition')
+  const thunderwave = ['thunderwave', '雷鸣波'].includes(spell)
+    && sound?.effect === 'thunderous_boom' && sound.range_ft === 300
+    && (!objects || Array.isArray(objects) && objects.every(object => object?.effect === 'forced_movement'))
+  if (!ignition && !thunderwave) return false
   const hasFacts = value => Array.isArray(value) ? value.length > 0 : value != null && value !== false
-  // A pure ignition receipt has no creature event or roll. Zero aggregates are
+  // A pure area-effect receipt has no creature event or roll. Zero aggregates are
   // transport defaults, not damage; retain them whenever actual roll facts exist.
   return [dice, dice.dice, dice.dice_detail].filter(Boolean).every(layer => (
     !['target_results', 'aoe_results', 'aoe', 'targets', 'attack', 'attack_roll',
@@ -475,12 +498,23 @@ function isPureBurningHandsIgnition(dice) {
 function buildDiceSections(dice = null) {
   if (!dice || typeof dice !== 'object') return []
   const displayDice = normalizeHazardDice(dice) || dice
-  const pureIgnition = isPureBurningHandsIgnition(displayDice)
-  const entries = [...formatTargetSaveResults(displayDice), ...formatSavedCuttingWords(displayDice)]
+  const pureIgnition = isPureAreaEffect(displayDice)
+  const entries = [...formatTargetSaveResults(displayDice), ...formatSavedCreaturePushes(displayDice), ...formatSavedCuttingWords(displayDice)]
+  const sound = displayDice.sound_effect || displayDice.dice?.sound_effect || displayDice.dice_detail?.sound_effect
+  if (sound?.effect === 'thunderous_boom' && Number.isFinite(sound.range_ft)) {
+    entries.push(`雷鸣巨响：可在 ${sound.range_ft} 尺内听见`)
+  }
   const objects = displayDice.object_results || displayDice.dice?.object_results || displayDice.dice_detail?.object_results
   for (const object of Array.isArray(objects) ? objects : []) {
     if (object.effect === 'ignition') {
       entries.push(`物体 ${object.name || '未命名物体'}：${object.ignited ? '已点燃' : object.burning ? '保持燃烧' : '未燃烧'}；HP ${object.hp_current ?? '?'}/${object.hp_max ?? '?'}（未受物体伤害）`)
+      continue
+    }
+    if (object.effect === 'forced_movement') {
+      const name = object.name || '未命名物体'
+      if (object.status === 'cancelled') entries.push(`物体 ${name}：原位置已变，未重新推移`)
+      else if (object.distance_ft === 0) entries.push(`物体 ${name}：未移动（路径受阻）`)
+      else entries.push(`物体 ${name}：推移 ${object.distance_ft ?? '?'} 尺；(${object.from?.x ?? '?'}, ${object.from?.y ?? '?'}) → (${object.to?.x ?? '?'}, ${object.to?.y ?? '?'})`)
       continue
     }
     entries.push(`物体 ${object.name || '未命名物体'}：${localizedDamageType(object.damage_type) || ''}伤害 ${object.damage ?? '?'}；剩余 HP ${object.hp_current ?? '?'}/${object.hp_max ?? '?'}`)
@@ -1135,7 +1169,7 @@ export function buildCombatLogView(log = {}) {
     formatCuttingWordsRule(dice?.cutting_words),
   ])
   const diceEntries = buildDiceSections(dice)
-  const pureIgnition = isPureBurningHandsIgnition(dice)
+  const pureIgnition = isPureAreaEffect(dice)
   const state = normalizeStateChanges(log.state_changes)
   const narration = log.content ? [log.content] : []
   const feedback = buildCombatFeedback({ dice, state })

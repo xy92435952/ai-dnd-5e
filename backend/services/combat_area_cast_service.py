@@ -13,8 +13,12 @@ def is_burning_hands(spell):
     return isinstance(spell, dict) and spell.get('name_en') == 'Burning Hands'
 
 
+def is_thunderwave(spell):
+    return isinstance(spell, dict) and spell.get('name_en') == 'Thunderwave'
+
+
 def is_supported_area_spell(spell):
-    return is_shatter(spell) or is_burning_hands(spell)
+    return is_shatter(spell) or is_burning_hands(spell) or is_thunderwave(spell)
 
 
 def capture_area_cast(caster, spell, spell_level, derived=None):
@@ -29,7 +33,8 @@ def capture_area_cast(caster, spell, spell_level, derived=None):
 def require_area_cast(snapshot):
     value = snapshot if isinstance(snapshot, dict) else {}
     spell, derived, context = (value.get(key) for key in ('spell', 'derived', 'spell_context'))
-    base_level, save, damage_type = (1, 'dex', 'fire') if is_burning_hands(spell) else (2, 'con', 'thunder')
+    base_level, save, damage_type = ((1, 'dex', 'fire') if is_burning_hands(spell)
+        else (1, 'con', 'thunder') if is_thunderwave(spell) else (2, 'con', 'thunder'))
     valid = (value.get('version') == 1 and isinstance(spell, dict) and is_supported_area_spell(spell)
         and type(value.get('spell_level')) is int and base_level <= value['spell_level'] <= 9
         and spell.get('level') == base_level and spell.get('save') == save

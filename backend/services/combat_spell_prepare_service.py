@@ -107,6 +107,7 @@ async def prepare_spell_roll(
     single_spell_policy: int | None = None,
     single_cast_snapshot: dict | None = None,
     area_include_origin: bool | None = None,
+    area_face_offset_ft: float | None = None,
     aoe_direction: str | dict | None = None,
     area_spell_policy: int | None = None,
     area_cast_snapshot: dict | None = None,
@@ -190,13 +191,15 @@ async def prepare_spell_roll(
 
     raw_ids = collect_spell_target_ids(effective_target_id, effective_target_ids, enemies, is_aoe=is_aoe)
     area_plan = None
-    if (area_include_origin is not None or aoe_direction is not None) and spell.get('name_en') != 'Burning Hands':
-        raise HTTPException(400, '只有燃烧之手可指定锥形原点或朝向。')
+    if area_face_offset_ft is not None and spell.get('name_en') != 'Thunderwave':
+        raise HTTPException(400, '只有雷鸣波可指定出发面偏移。')
+    if (area_include_origin is not None or aoe_direction is not None) and spell.get('name_en') not in {'Burning Hands', 'Thunderwave'}:
+        raise HTTPException(400, '只有燃烧之手或雷鸣波可指定范围原点或朝向。')
     if is_supported_area_spell(spell) and (not release_readied_spell or area_spell_policy == 1):
         from services.combat_area_target_service import prepare_area_spell
         area_plan = await prepare_area_spell(db, spell=spell, session=session, combat=combat_obj, caster=caster,
             caster_id=caster_id, center=aoe_center, enemies=enemies, direction=aoe_direction,
-            include_origin=bool(area_include_origin))
+            include_origin=bool(area_include_origin), face_offset_ft=area_face_offset_ft)
         raw_ids = list(area_plan['creature_ids'])
     from services.combat_magic_missile_service import is_magic_missile, prepare_magic_missile_plan
     missile_plan = None

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { getGridTerrainKind } from '../../utils/combat'
 import './SpellPointPicker.css'
 
-export default function SpellPointPicker({ combat, playerId, teleport = false, sleep = false, value, onChange }) {
+export default function SpellPointPicker({ combat, playerId, teleport = false, sleep = false, directional = false, value, onChange }) {
   const origin = combat?.entity_positions?.[playerId]
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   if (!origin) return <p role="status">战场位置尚未同步，请刷新后选择落点。</p>
@@ -10,9 +10,9 @@ export default function SpellPointPicker({ combat, playerId, teleport = false, s
   const top = Math.max(0, Math.min(5, origin.y - 3 + offset.y))
   const occupants = Object.fromEntries(Object.entries(combat?.entity_positions || {}).map(([id, p]) => [`${p.x}_${p.y}`, id]))
   const cells = Array.from({ length: 49 }, (_, i) => ({ x: left + i % 7, y: top + Math.floor(i / 7) }))
-  return <section className="spell-point-picker" aria-label={teleport ? '选择瞬移落点' : '选择法术中心'}>
+  return <section className="spell-point-picker" aria-label={teleport ? '选择瞬移落点' : directional ? '选择法术方向' : '选择法术中心'}>
     <div className="spell-point-nav">
-      <strong>{teleport ? '瞬移落点 · 30 尺' : sleep ? '睡眠中心 · 半径 20 尺' : '范围中心或方向点'}</strong>
+      <strong>{teleport ? '瞬移落点 · 30 尺' : sleep ? '睡眠中心 · 半径 20 尺' : directional ? '选择相对施法者的方向点' : '范围中心或方向点'}</strong>
       <button type="button" aria-label="地图向左" onClick={() => setOffset(o => ({ ...o, x: left - origin.x }))} disabled={left === 0}>←</button>
       <button type="button" aria-label="地图向上" onClick={() => setOffset(o => ({ ...o, y: top - origin.y }))} disabled={top === 0}>↑</button>
       <button type="button" aria-label="地图向下" onClick={() => setOffset(o => ({ ...o, y: top + 6 - origin.y }))} disabled={top === 5}>↓</button>

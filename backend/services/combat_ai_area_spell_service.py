@@ -60,7 +60,7 @@ async def resolve_ai_area_spell(db, *, session, combat, caster, caster_id, actor
 
     application = await apply_area_targets(db, pending=context, cast_state=cast_state, caster=caster,
         before_damage_hook=before_damage, after_damage_hook=after_damage, persist_progress_hook=progress,
-        shared_damage_hook=shared_damage,
+        shared_damage_hook=shared_damage, family='area_ready_ai' if ready else 'area_ai',
         session=session, combat=combat, session_id=session.id, caster_id=caster_id,
         enemies=enemies, target_ids=context['target_ids'], is_aoe=False, spell_type='damage',
         spell_name=context['spell_name'], spell_level=context['spell_level'],

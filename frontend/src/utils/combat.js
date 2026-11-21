@@ -171,6 +171,13 @@ export function buildSpellAoePreview(spell) {
     preview.burningHands = true
     preview.includeOrigin = spell.area_include_origin === true
   }
+  if (spellNameMatches(spell, 'Thunderwave')) {
+    preview.radius = 3
+    preview.template = 'cube'
+    preview.thunderwave = true
+    preview.includeOrigin = spell.area_include_origin === true
+    preview.faceOffsetFt = spell.area_face_offset_ft ?? 0
+  }
   if (spell.type) preview.spellType = String(spell.type).toLowerCase()
   if (template === 'cube') preview.size = Math.max(1, radius)
   return preview
@@ -338,6 +345,9 @@ export function getSpellCastDisabledReason({
     if (spellNameMatches(spell, 'Burning Hands')) {
       return burningHandsDirection(combat?.entity_positions?.[playerId], aoeHover)
         ? '' : '请选择不同于施法者所在格的有效方向点'
+    }
+    if (spellNameMatches(spell, 'Thunderwave')) {
+      return thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeHover, spell.area_face_offset_ft ?? 0)
     }
     const targetIds = collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover, level })
     if (!targetIds.length) return '法术范围内没有可结算目标'
@@ -701,6 +711,25 @@ export function buildAoeCells({ aoePreview, aoeHover, origin = null, gridData = 
   const radius = aoePreview.radius || 1
 
   out.center = `${cx}_${cy}`
+  if (aoePreview.thunderwave) {
+    if (thunderwaveAimIssue(origin, aoeHover, aoePreview.faceOffsetFt ?? 0)) return out
+    const [dx, dy] = burningHandsDirection(origin, aoeHover).split('_').map(Number)
+    const norm = Math.hypot(dx, dy)
+    out.center = `${originPos.x}_${originPos.y}`
+    for (let y = originPos.y - 5; y <= originPos.y + 5; y++) {
+      for (let x = originPos.x - 5; x <= originPos.x + 5; x++) {
+        if (x < 0 || x >= 20 || y < 0 || y >= 12) continue
+        const vx = x - originPos.x, vy = y - originPos.y
+        const forward = (vx * dx + vy * dy) / norm
+        const side = (vy * dx - vx * dy) / norm
+        const member = vx === 0 && vy === 0 ? aoePreview.includeOrigin === true
+          : forward >= -1e-9 && forward <= 3 + 1e-9 && Math.abs(side - (aoePreview.faceOffsetFt ?? 0) / 5) <= 1.5 + 1e-9
+        if (member && !shatterBlockingTerrain(gridData?.[`${x}_${y}`])
+          && !shatterPathBlocked(gridData, originPos, { x, y })) out.ring.add(`${x}_${y}`)
+      }
+    }
+    return out
+  }
   if (aoePreview.burningHands) {
     const direction = burningHandsDirection(origin, aoeHover)
     if (!direction) return out
@@ -803,6 +832,13 @@ function normalizeTemplateDirection({ from, to }) {
   const dy = Math.sign((to?.y ?? from.y) - from.y)
   if (dx === 0 && dy === 0) return null
   return { x: dx, y: dy }
+}
+
+export function thunderwaveAimIssue(origin, pointKey, faceOffsetFt = 0) {
+  if (typeof faceOffsetFt !== 'number' || !Number.isFinite(faceOffsetFt) || Math.abs(faceOffsetFt) > 7.5) {
+    return '范围侧向偏移必须是 -7.5 至 7.5 尺之间的数值'
+  }
+  return burningHandsDirection(origin, pointKey) ? '' : '请选择不同于施法者所在格的有效方向点'
 }
 
 export function burningHandsDirection(origin, pointKey) {

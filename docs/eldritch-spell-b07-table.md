@@ -31,7 +31,7 @@
 | 1 · 致病射线 / Ray of Sickness | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |
 | 1 · 护盾 / Shield | PHB2014 | simplified | 多个普通/AI/准备入口已有持久选择和1–9环选环；怪物决策、完整成分与其他资源来源待补。 |
 | 1 · 睡眠 / Sleep | PHB2014 | simplified | 有HP池、友军排序、免疫、叫醒/受伤解除；装备掉落、物体/位置细节和全部入口组合未完整。 |
-| 1 · 雷鸣波 / Thunderwave | PHB2014 | simplified | 只结算CON伤害；失败推10尺、无人持有物品位移与300尺声响未落实，模板原点需复验。 |
+| 1 · 雷鸣波 / Thunderwave | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-thunderwave-148.md) |
 | 2 · 失明/耳聋 / Blindness/Deafness | PHB2014 | simplified | 映射固定blinded，没有deafened选择；升环目标上限未专门校验，需独立来源与重复豁免测试。 |
 | 2 · 隐形术 / Invisibility | PHB2014 | unsupported | 升环多人、装备随身隐形、攻击/施法结束、发现与不可见目标交互未接成施法链。 |
 | 2 · 幻象分身 / Mirror Image | PHB2014 | unsupported | 描述误把转移d20阈值写成分身AC；需3/2/1分身转移、10+DEX的分身AC与感官例外。 |

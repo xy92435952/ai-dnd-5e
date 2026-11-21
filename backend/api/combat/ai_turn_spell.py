@@ -322,13 +322,23 @@ async def handle_ai_spell_action(
         aftermath = waiting.prompt.get('ray_wait_kind') == 'after_damage'
         rider_save = bool(single and (waiting.prompt.get('continuation') or {}).get('kind') == 'spell_save')
         concentrating = waiting.prompt.get('trigger') == 'failed_saving_throw' and defense and not aftermath and not rider_save
+        area_push = bool(waiting.prompt.get('area_push_pending'))
+        if area_push:
+            concentrating = bool((waiting.prompt.get('continuation') or {}).get('hazard_concentration'))
+            defense = (waiting.prompt.get('trigger') == 'incoming_attack'
+                and waiting.prompt.get('resolution_stage') == 'before_damage')
         if concentrating:
             decision_label = '专注不屈'
         elif aftermath:
             decision_label = '伤后反应与豁免'
         elif rider_save:
             decision_label = '命中附效豁免'
-        return merge_spell_prefix(cast_saved, {'action': 'reaction_prompt', 'pending_save': True,
+        elif area_push:
+            decision_label = ('环境豁免' if waiting.prompt.get('trigger') == 'failed_saving_throw'
+                else '受击防御' if defense else '推离途中的反应')
+        return merge_spell_prefix(cast_saved, {'action': 'reaction_prompt',
+            'pending_save': not area_push or waiting.prompt.get('trigger') == 'failed_saving_throw',
+            **({'pending_movement': True} if area_push else {}),
             'pending_defense': defense and not (single and (rider_save or concentrating or aftermath)),
             'pending_concentration': concentrating,
             'pending_after_damage': aftermath,
@@ -339,6 +349,7 @@ async def handle_ai_spell_action(
             **({'target_results': deepcopy(visible)} if area or acid or missile else
                 {'target_results': ray_target_results(visible)} if seq else {}),
             **({'object_results': objects, 'dice_detail': {**deepcopy(area['shared_damage']['dice']),
+                **({'sound_effect': deepcopy(area['sound_effect'])} if area.get('sound_effect') else {}),
                 'target_results': deepcopy(visible), 'object_results': objects}} if area else {}),
             'player_targeted': True, 'player_can_react': True, 'reaction_prompt': waiting.prompt,
             'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,

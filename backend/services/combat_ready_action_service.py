@@ -239,7 +239,7 @@ def validate_ready_spell(spell_name: str | None, spell_level: int) -> dict[str, 
         raise HTTPException(400, slot_error)
     if spell_action_cost(spell) != "action":
         raise HTTPException(400, "当前准备法术仅支持施法时间为动作的法术")
-    if spell.get("aoe") and spell.get('name_en') not in {'Shatter', 'Burning Hands'}:
+    if spell.get("aoe") and spell.get('name_en') not in {'Shatter', 'Burning Hands', 'Thunderwave'}:
         raise HTTPException(400, "当前准备法术仅支持单体法术")
     return spell
 
@@ -1974,6 +1974,7 @@ async def _resolve_ready_spell_attack(
         aoe_center=(ready_action or {}).get('aoe_center'),
         aoe_direction=(ready_action or {}).get('aoe_direction'),
         area_include_origin=(ready_action or {}).get('area_include_origin'),
+        area_face_offset_ft=(ready_action or {}).get('area_face_offset_ft'),
     )
     pending_spell = dict(prepared.pending_spell)
     # Resolve/validate with today's catalog, but continue the paid declaration's

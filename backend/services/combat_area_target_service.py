@@ -12,7 +12,13 @@ from services.combat_movement_cost_service import build_movement_path_cells
 SOLID_AREA_TERRAIN = {'wall', 'blocking', 'blocker', 'opaque', 'total_cover'}
 
 
-async def prepare_area_spell(db, *, spell, direction=None, include_origin=False, **kwargs):
+async def prepare_area_spell(db, *, spell, direction=None, include_origin=False, face_offset_ft=None, **kwargs):
+    if spell.get('name_en') == 'Thunderwave':
+        from services.combat_thunderwave_target_service import prepare_thunderwave_area
+        return await prepare_thunderwave_area(db, direction=direction, include_origin=include_origin,
+            face_offset_ft=0 if face_offset_ft is None else face_offset_ft, **kwargs)
+    if face_offset_ft is not None:
+        raise HTTPException(400, '只有雷鸣波可指定出发面偏移。')
     if spell.get('name_en') == 'Burning Hands':
         from services.combat_burning_hands_target_service import prepare_burning_hands_area
         return await prepare_burning_hands_area(db, direction=direction, include_origin=include_origin, **kwargs)

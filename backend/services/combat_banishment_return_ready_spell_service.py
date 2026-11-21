@@ -21,7 +21,7 @@ def ready_parent_durable(combat, ready):
     owner, depth = (ready or {}).get('_movement_owner_id'), (ready or {}).get('_movement_depth', 0)
     parent = movement_frame(combat, owner, depth) if owner else None
     return bool(owner and (_ordinary_owner.get() == owner or (owner, depth) in _return_route_frames.get()
-        or parent and (parent.get('route') or parent.get('kind') in {'reaction', 'pushing', 'banishment_return'}))
+        or parent and (parent.get('route') or parent.get('kind') in {'reaction', 'pushing', 'area_push', 'banishment_return'}))
     )
 
 

@@ -1,0 +1,612 @@
+{
+  "combat": {
+    "session_id": "b0a7d3e3-17ed-3b73-14a7-76a69dbdce6c",
+    "combat_id": "14f8f4ff-c2de-353a-ff7b-8cba5a21c5ee",
+    "combat_revision": 0,
+    "objective_progress": null,
+    "reaction_pending": false,
+    "turn_order": [
+      {
+        "character_id": "b6860052-3e2f-bb0a-7919-ed8ce8494bd9",
+        "name": "准备雷鸣法师",
+        "initiative": 20,
+        "is_enemy": false,
+        "is_player": true
+      },
+      {
+        "character_id": "88073043-46c6-9281-4ca1-810de53778d7",
+        "name": "触发吟游诗人",
+        "initiative": 19,
+        "is_enemy": false,
+        "is_player": true
+      },
+      {
+        "character_id": "ready-keepalive",
+        "name": "场景观察敌人",
+        "initiative": 5,
+        "is_enemy": true,
+        "is_player": false
+      }
+    ],
+    "current_turn_index": 0,
+    "round_number": 1,
+    "entity_positions": {
+      "b6860052-3e2f-bb0a-7919-ed8ce8494bd9": {
+        "x": 4,
+        "y": 5
+      },
+      "88073043-46c6-9281-4ca1-810de53778d7": {
+        "x": 8,
+        "y": 8
+      },
+      "ready-keepalive": {
+        "x": 12,
+        "y": 9
+      }
+    },
+    "grid_data": {},
+    "entities": {
+      "b6860052-3e2f-bb0a-7919-ed8ce8494bd9": {
+        "id": "b6860052-3e2f-bb0a-7919-ed8ce8494bd9",
+        "name": "准备雷鸣法师",
+        "is_player": true,
+        "is_enemy": false,
+        "hp_current": 100,
+        "hp_max": 100,
+        "base_hp_max": 100,
+        "ac": 12,
+        "conditions": [],
+        "condition_durations": {},
+        "death_saves": null,
+        "life_state": "alive",
+        "spell_material_status": {
+          "5e_2014:spell:mage-armor": "缺少施法材料：鞣制皮革；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:stoneskin": "缺少施法材料或价值不足：价值100金币的钻石粉；金币、材料包与法器不能替代其中有价或消耗的部分。",
+          "5e_2014:spell:absorb-elements": null,
+          "5e_2014:spell:chromatic-orb": "缺少施法材料或价值不足：单颗价值至少50金币的钻石；金币、材料包与法器不能替代其中有价或消耗的部分。",
+          "5e_2014:spell:ray-of-sickness": null,
+          "5e_2014:spell:mending": "缺少施法材料：两块磁石；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:fire-bolt": null,
+          "5e_2014:spell:sacred-flame": null,
+          "5e_2014:spell:chill-touch": null,
+          "5e_2014:spell:eldritch-blast": null,
+          "5e_2014:spell:poison-spray": null,
+          "5e_2014:spell:shocking-grasp": null,
+          "5e_2014:spell:acid-splash": null,
+          "5e_2014:spell:ray-of-frost": null,
+          "5e_2014:spell:vicious-mockery": null,
+          "5e_2014:spell:guidance": null,
+          "5e_2014:spell:resistance": "缺少施法材料：一件微型斗篷；可使用材料包替代。",
+          "5e_2014:spell:minor-illusion": "缺少施法材料：少许羊毛；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:dancing-lights": "缺少施法材料：少许磷、榆木或一只萤火虫；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:spare-the-dying": null,
+          "5e_2014:spell:mage-hand": null,
+          "5e_2014:spell:light": "缺少施法材料：一只萤火虫或发光苔藓；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:prestidigitation": null,
+          "5e_2014:spell:druidcraft": null,
+          "5e_2014:spell:magic-missile": null,
+          "5e_2014:spell:burning-hands": null,
+          "5e_2014:spell:shield": null,
+          "5e_2014:spell:detect-magic": null,
+          "5e_2014:spell:sleep": "缺少施法材料：少许细沙、玫瑰花瓣或一只蟋蟀；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:feather-fall": "缺少施法材料：一根小羽毛或一片绒羽；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:thunderwave": null,
+          "5e_2014:spell:spider-climb": "缺少施法材料：一滴沥青与一只蜘蛛；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:mirror-image": null,
+          "5e_2014:spell:invisibility": "缺少施法材料：包在阿拉伯胶中的睫毛；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:scorching-ray": null,
+          "5e_2014:spell:shatter": "缺少施法材料：一片云母；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:misty-step": null,
+          "5e_2014:spell:web": "缺少施法材料：少许蜘蛛网；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:blindness-deafness": null,
+          "5e_2014:spell:fireball": "缺少施法材料：蝙蝠粪与硫磺制成的小球；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:lightning-bolt": "缺少施法材料：少许毛皮，以及琥珀、晶体或玻璃制成的棒；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:fear": "缺少施法材料：一根白色羽毛或母鸡心脏；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:fly": "缺少施法材料：鸟类的一根飞羽；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:dispel-magic": null,
+          "5e_2014:spell:counterspell": null,
+          "5e_2014:spell:slow": "缺少施法材料：一滴糖蜜；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:vampiric-touch": null,
+          "5e_2014:spell:ice-storm": "缺少施法材料：少许尘土与几滴水；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:banishment": "缺少施法材料：使所选目标厌恶的物品；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:greater-invisibility": null,
+          "5e_2014:spell:polymorph": "缺少施法材料：一只毛虫茧；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:blight": null,
+          "5e_2014:spell:confusion": "缺少施法材料：三个坚果壳；可使用材料包替代，也可使用本职业可用的施法法器。"
+        },
+        "spell_casting_block_reason": null,
+        "derived": {
+          "hp_max": 100,
+          "ac": 12,
+          "calculated_ac": 12,
+          "initiative": 2,
+          "remarkable_athlete_initiative_bonus": 0,
+          "proficiency_bonus": 3,
+          "attack_bonus": 3,
+          "attack_bonus_override": null,
+          "ranged_attack_bonus": 5,
+          "melee_damage_bonus": 0,
+          "spell_save_dc": 15,
+          "spell_attack_bonus": 7,
+          "spell_ability": "int",
+          "ability_modifiers": {
+            "str": 0,
+            "dex": 2,
+            "con": 2,
+            "int": 4,
+            "wis": 0,
+            "cha": 0
+          },
+          "saving_throws": {
+            "str": 0,
+            "dex": 2,
+            "con": 2,
+            "int": 7,
+            "wis": 3,
+            "cha": 0
+          },
+          "spell_slots_max": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 2
+          },
+          "hit_die": 6,
+          "caster_type": "full",
+          "cantrips_count": 4,
+          "crit_threshold": 20,
+          "bonus_healing": false,
+          "subclass_effects": {},
+          "fighting_style": null,
+          "fighting_styles": [],
+          "two_weapon_fighting": false,
+          "style_effects": {},
+          "equipped_weapon_damage": null,
+          "equipped_weapon_type": null,
+          "armor_proficiencies": [],
+          "weapon_proficiencies": [
+            "dagger",
+            "dart",
+            "sling",
+            "quarterstaff",
+            "light_crossbow"
+          ],
+          "feat_effects": {},
+          "base_speed": 30,
+          "movement_speed": 30,
+          "movement_speed_squares": 6,
+          "passive_perception": 10,
+          "darkvision": 0,
+          "speed": 30,
+          "base_hp_max": 100,
+          "weapon_grip_options": [],
+          "jump": {
+            "strength": 10,
+            "running_long_jump_feet": 10,
+            "standing_long_jump_feet": 5.0,
+            "champion_running_bonus_feet": 0,
+            "running_high_jump_feet": 3,
+            "standing_high_jump_feet": 1.5,
+            "run_up_feet": 10,
+            "grid_feet": 5
+          },
+          "cantrip_casting": {},
+          "pact_tome": {
+            "eligible": false,
+            "other_boon": false,
+            "selected": [],
+            "book_present": false,
+            "book_id": null,
+            "book_state": null,
+            "replacement_scheduled": false,
+            "ability": "cha",
+            "error": null
+          },
+          "magical_secrets": {
+            "eligible": false,
+            "grants": [],
+            "error": null
+          }
+        },
+        "gender": "unspecified",
+        "gender_label": "",
+        "appearance_description": "",
+        "portrait": {
+          "source": "auto",
+          "asset_id": null,
+          "crop": {
+            "x": 0.5,
+            "y": 0,
+            "zoom": 1.8
+          }
+        },
+        "appearance_revision": 0,
+        "temporary_hp": 0,
+        "wild_shape_hp": 0,
+        "concentration": null,
+        "class_resources": {
+          "arcane_recovery_used": false
+        },
+        "char_class": "Wizard",
+        "level": 5,
+        "feats": [],
+        "known_spells": [
+          "雷鸣波"
+        ],
+        "prepared_spells": [
+          "雷鸣波"
+        ],
+        "cantrips": [],
+        "controller": {
+          "kind": "human",
+          "user_id": "b053c0a3-d02d-8839-88a3-f00dd25389e9",
+          "owner_user_id": "b053c0a3-d02d-8839-88a3-f00dd25389e9",
+          "policy": "manual"
+        }
+      },
+      "88073043-46c6-9281-4ca1-810de53778d7": {
+        "id": "88073043-46c6-9281-4ca1-810de53778d7",
+        "name": "触发吟游诗人",
+        "is_player": true,
+        "is_enemy": false,
+        "hp_current": 100,
+        "hp_max": 100,
+        "base_hp_max": 100,
+        "ac": 13,
+        "conditions": [],
+        "condition_durations": {},
+        "death_saves": null,
+        "life_state": "alive",
+        "spell_material_status": {
+          "5e_2014:spell:mage-armor": "缺少施法材料：鞣制皮革；可使用材料包替代。",
+          "5e_2014:spell:stoneskin": "缺少施法材料或价值不足：价值100金币的钻石粉；金币、材料包与法器不能替代其中有价或消耗的部分。",
+          "5e_2014:spell:absorb-elements": null,
+          "5e_2014:spell:chromatic-orb": "缺少施法材料或价值不足：单颗价值至少50金币的钻石；金币、材料包与法器不能替代其中有价或消耗的部分。",
+          "5e_2014:spell:ray-of-sickness": null,
+          "5e_2014:spell:mending": "缺少施法材料：两块磁石；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:fire-bolt": null,
+          "5e_2014:spell:sacred-flame": null,
+          "5e_2014:spell:chill-touch": null,
+          "5e_2014:spell:eldritch-blast": null,
+          "5e_2014:spell:poison-spray": null,
+          "5e_2014:spell:shocking-grasp": null,
+          "5e_2014:spell:acid-splash": null,
+          "5e_2014:spell:ray-of-frost": null,
+          "5e_2014:spell:vicious-mockery": null,
+          "5e_2014:spell:guidance": null,
+          "5e_2014:spell:resistance": "缺少施法材料：一件微型斗篷；可使用材料包替代。",
+          "5e_2014:spell:minor-illusion": "缺少施法材料：少许羊毛；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:dancing-lights": "缺少施法材料：少许磷、榆木或一只萤火虫；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:spare-the-dying": null,
+          "5e_2014:spell:mage-hand": null,
+          "5e_2014:spell:light": "缺少施法材料：一只萤火虫或发光苔藓；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:prestidigitation": null,
+          "5e_2014:spell:druidcraft": null,
+          "5e_2014:spell:magic-missile": null,
+          "5e_2014:spell:burning-hands": null,
+          "5e_2014:spell:shield": null,
+          "5e_2014:spell:detect-magic": null,
+          "5e_2014:spell:sleep": "缺少施法材料：少许细沙、玫瑰花瓣或一只蟋蟀；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:feather-fall": "缺少施法材料：一根小羽毛或一片绒羽；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:thunderwave": null,
+          "5e_2014:spell:spider-climb": "缺少施法材料：一滴沥青与一只蜘蛛；可使用材料包替代。",
+          "5e_2014:spell:mirror-image": null,
+          "5e_2014:spell:invisibility": "缺少施法材料：包在阿拉伯胶中的睫毛；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:scorching-ray": null,
+          "5e_2014:spell:shatter": "缺少施法材料：一片云母；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:misty-step": null,
+          "5e_2014:spell:web": "缺少施法材料：少许蜘蛛网；可使用材料包替代。",
+          "5e_2014:spell:blindness-deafness": null,
+          "5e_2014:spell:fireball": "缺少施法材料：蝙蝠粪与硫磺制成的小球；可使用材料包替代。",
+          "5e_2014:spell:lightning-bolt": "缺少施法材料：少许毛皮，以及琥珀、晶体或玻璃制成的棒；可使用材料包替代。",
+          "5e_2014:spell:fear": "缺少施法材料：一根白色羽毛或母鸡心脏；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:fly": "缺少施法材料：鸟类的一根飞羽；可使用材料包替代。",
+          "5e_2014:spell:dispel-magic": null,
+          "5e_2014:spell:counterspell": null,
+          "5e_2014:spell:slow": "缺少施法材料：一滴糖蜜；可使用材料包替代。",
+          "5e_2014:spell:vampiric-touch": null,
+          "5e_2014:spell:ice-storm": "缺少施法材料：少许尘土与几滴水；可使用材料包替代。",
+          "5e_2014:spell:banishment": "缺少施法材料：使所选目标厌恶的物品；可使用材料包替代。",
+          "5e_2014:spell:greater-invisibility": null,
+          "5e_2014:spell:polymorph": "缺少施法材料：一只毛虫茧；可使用材料包替代，也可使用本职业可用的施法法器。",
+          "5e_2014:spell:blight": null,
+          "5e_2014:spell:confusion": "缺少施法材料：三个坚果壳；可使用材料包替代，也可使用本职业可用的施法法器。"
+        },
+        "spell_casting_block_reason": null,
+        "derived": {
+          "hp_max": 100,
+          "ac": 13,
+          "calculated_ac": 13,
+          "initiative": 2,
+          "remarkable_athlete_initiative_bonus": 0,
+          "proficiency_bonus": 3,
+          "attack_bonus": 3,
+          "attack_bonus_override": null,
+          "ranged_attack_bonus": 5,
+          "melee_damage_bonus": 0,
+          "spell_save_dc": 14,
+          "spell_attack_bonus": 6,
+          "spell_ability": "cha",
+          "ability_modifiers": {
+            "str": 0,
+            "dex": 2,
+            "con": 2,
+            "int": 4,
+            "wis": 0,
+            "cha": 3
+          },
+          "saving_throws": {
+            "str": 0,
+            "dex": 5,
+            "con": 2,
+            "int": 4,
+            "wis": 0,
+            "cha": 6
+          },
+          "spell_slots_max": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 2
+          },
+          "hit_die": 8,
+          "caster_type": "full",
+          "cantrips_count": 3,
+          "crit_threshold": 20,
+          "bonus_healing": false,
+          "subclass_effects": {
+            "bardic_inspiration": true,
+            "inspiration_die": "d8",
+            "lore_bard": true,
+            "cutting_words": true
+          },
+          "fighting_style": null,
+          "fighting_styles": [],
+          "two_weapon_fighting": false,
+          "style_effects": {},
+          "equipped_weapon_damage": null,
+          "equipped_weapon_type": null,
+          "armor_proficiencies": [
+            "light"
+          ],
+          "weapon_proficiencies": [
+            "simple",
+            "hand_crossbow",
+            "longsword",
+            "rapier",
+            "shortsword"
+          ],
+          "feat_effects": {},
+          "base_speed": 30,
+          "movement_speed": 30,
+          "movement_speed_squares": 6,
+          "passive_perception": 10,
+          "darkvision": 0,
+          "speed": 30,
+          "base_hp_max": 100,
+          "weapon_grip_options": [],
+          "jump": {
+            "strength": 10,
+            "running_long_jump_feet": 10,
+            "standing_long_jump_feet": 5.0,
+            "champion_running_bonus_feet": 0,
+            "running_high_jump_feet": 3,
+            "standing_high_jump_feet": 1.5,
+            "run_up_feet": 10,
+            "grid_feet": 5
+          },
+          "cantrip_casting": {},
+          "pact_tome": {
+            "eligible": false,
+            "other_boon": false,
+            "selected": [],
+            "book_present": false,
+            "book_id": null,
+            "book_state": null,
+            "replacement_scheduled": false,
+            "ability": "cha",
+            "error": null
+          },
+          "magical_secrets": {
+            "eligible": true,
+            "grants": [],
+            "error": null,
+            "record_error": false,
+            "ordinary_remaining": {
+              "known_spells": 8,
+              "cantrips": 3
+            }
+          }
+        },
+        "gender": "unspecified",
+        "gender_label": "",
+        "appearance_description": "",
+        "portrait": {
+          "source": "auto",
+          "asset_id": null,
+          "crop": {
+            "x": 0.5,
+            "y": 0,
+            "zoom": 1.8
+          }
+        },
+        "appearance_revision": 0,
+        "temporary_hp": 0,
+        "wild_shape_hp": 0,
+        "concentration": null,
+        "class_resources": {
+          "bardic_inspiration_remaining": 2
+        },
+        "char_class": "Bard",
+        "level": 5,
+        "feats": [],
+        "known_spells": [],
+        "prepared_spells": [],
+        "cantrips": [],
+        "controller": {
+          "kind": "human",
+          "user_id": "b053c0a3-d02d-8839-88a3-f00dd25389e9",
+          "owner_user_id": "b053c0a3-d02d-8839-88a3-f00dd25389e9",
+          "policy": "manual"
+        }
+      },
+      "ready-keepalive": {
+        "id": "ready-keepalive",
+        "name": "场景观察敌人",
+        "is_player": false,
+        "is_enemy": true,
+        "hp_current": 100,
+        "hp_max": 100,
+        "base_hp_max": null,
+        "ac": 10,
+        "conditions": [],
+        "condition_durations": {},
+        "death_saves": null,
+        "life_state": null,
+        "spell_material_status": null,
+        "spell_casting_block_reason": null,
+        "derived": {
+          "hp_max": 100,
+          "ac": 10,
+          "speed": 30
+        },
+        "temporary_hp": 0,
+        "concentration": null
+      }
+    },
+    "objects": [
+      {
+        "id": "ready-wooden-chest",
+        "name": "场景木箱",
+        "target_kind": "object",
+        "hp_current": 30,
+        "hp_max": 30,
+        "burning": false,
+        "destroyed": false,
+        "position": {
+          "x": 6,
+          "y": 5
+        }
+      }
+    ],
+    "ground_items": [],
+    "spell_consents": [],
+    "turn_states": {
+      "b6860052-3e2f-bb0a-7919-ed8ce8494bd9": {
+        "action_used": false,
+        "bonus_action_used": false,
+        "reaction_used": false,
+        "movement_used": 0,
+        "movement_max": 6,
+        "base_movement_max": 6,
+        "speed_allowances": 1,
+        "disengaged": false,
+        "being_helped": false,
+        "dodging": false,
+        "attacks_made": 0,
+        "attacks_max": 1,
+        "additional_actions_remaining": 0,
+        "attacks_previous_actions": 0
+      },
+      "88073043-46c6-9281-4ca1-810de53778d7": {
+        "action_used": false,
+        "bonus_action_used": false,
+        "reaction_used": false,
+        "movement_used": 0,
+        "movement_max": 6,
+        "base_movement_max": 6,
+        "speed_allowances": 1,
+        "disengaged": false,
+        "being_helped": false,
+        "dodging": false,
+        "attacks_made": 0,
+        "attacks_max": 1,
+        "additional_actions_remaining": 0,
+        "attacks_previous_actions": 0
+      },
+      "ready-keepalive": {
+        "action_used": false,
+        "bonus_action_used": false,
+        "reaction_used": false,
+        "movement_used": 0,
+        "movement_max": 6,
+        "base_movement_max": 6,
+        "speed_allowances": 1,
+        "disengaged": false,
+        "being_helped": false,
+        "dodging": false,
+        "attacks_made": 0,
+        "attacks_max": 1,
+        "additional_actions_remaining": 0,
+        "attacks_previous_actions": 0
+      }
+    },
+    "lair_action_prompt": null,
+    "legendary_action_prompt": null
+  },
+  "spell": {
+    "name": "雷鸣波",
+    "level": 1,
+    "type": "damage",
+    "support": {
+      "status": "simplified",
+      "label": "简化支持",
+      "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+      "combat_mode": "action",
+      "limitations": [
+        "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+        "物质材料和仪式施法流程尚未完整实现。"
+      ],
+      "rules_version": "5e_2014",
+      "scope": "当前游戏实现"
+    },
+    "identity": {
+      "spell_id": "5e_2014:spell:thunderwave",
+      "canonical_name": "Thunderwave",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Thunderwave",
+        "雷鸣波"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2278-thunderwave"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    "component_definition": {
+      "spell_id": "5e_2014:spell:thunderwave",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=187",
+      "verification": "official_component_header_only"
+    },
+    "name_en": "Thunderwave",
+    "school": "塑能",
+    "casting_time": "action",
+    "range": 3,
+    "concentration": false,
+    "save": "con",
+    "aoe": true,
+    "half_on_save": true,
+    "damage_type": "thunder",
+    "damage_dice": "2d8",
+    "upcast_dice": "1d8",
+    "desc": "自身发源的15尺立方范围；范围内所有生物CON豁免，失败受2d8雷鸣伤害并向远离施法者方向推10尺，成功伤害减半且不推。完全在范围内的未固定物体自动推10尺；产生300尺内可闻的雷鸣声。升环：每高一环多1d8。",
+    "classes": [
+      "Bard",
+      "Cleric",
+      "Druid",
+      "Sorcerer",
+      "Warlock",
+      "Wizard"
+    ]
+  },
+  "caster_id": "b6860052-3e2f-bb0a-7919-ed8ce8494bd9",
+  "ward_id": "88073043-46c6-9281-4ca1-810de53778d7"
+}

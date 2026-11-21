@@ -4,6 +4,8 @@ WorldEntity is the sole HP/ignition ledger. All writes join the caller's command
 transaction; reads never migrate saves or reconstruct a missing battle binding.
 """
 from copy import deepcopy
+from hashlib import sha256
+import json
 from math import isfinite
 
 from fastapi import HTTPException
@@ -106,15 +108,27 @@ def bind_authored_combat_objects(session, combat, module, *, authored_positions)
     revisions = {}
     ids = []
     plane = plane_of(None, session)
+    layout_fingerprint = sha256(json.dumps({'location_id': location, 'plane': plane,
+        'combat_start': layout.model_dump(mode='json'), 'battlefield': scene.get('battlefield')},
+        ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
     for identity, cell in layout.objects.items():
         entity = state.world.entities.get(identity)
         if (entity is None or entity.kind != 'object' or entity.object_combat is None
-                or entity.object_combat.geometry_revision != 0
                 or not _present(entity, session) or identity in (combat.entity_positions or {})
                 or str(entity.state.get('current_plane') or plane).casefold() != plane.casefold()):
             continue
-        point = (_carrier_position(session, combat, state, entity) if entity.object_combat.carrier_entity_id
-            else cell.model_dump())
+        profile = entity.object_combat
+        saved = profile.battle_position
+        if saved is not None:
+            if (saved.location_id, saved.plane, saved.layout_fingerprint, saved.geometry_revision) != (
+                    location, plane, layout_fingerprint, profile.geometry_revision):
+                continue
+            point = _point(saved.position)
+        elif profile.geometry_revision != 0:
+            continue
+        else:
+            point = (_carrier_position(session, combat, state, entity) if profile.carrier_entity_id
+                else cell.model_dump())
         if point is not None:
             ids.append(identity)
             positions[identity] = point
@@ -123,7 +137,8 @@ def bind_authored_combat_objects(session, combat, module, *, authored_positions)
         return False
     combat.grid_data = {**(combat.grid_data or {}), BINDINGS: {
         'version': 1, 'location_id': location, 'plane': plane, 'object_ids': ids,
-        'positions': positions, 'geometry_revisions': revisions}}
+        'positions': positions, 'geometry_revisions': revisions,
+        'layout_fingerprint': layout_fingerprint}}
     flag_modified(combat, 'grid_data')
     return True
 

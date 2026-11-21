@@ -602,10 +602,13 @@ async def _use_reaction(
     if ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('kind') == 'maneuver_save':
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
         return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)
+    from services.combat_area_push_continuation_service import resolving_area_push_child, allows_area_push_defense
+    area_push_child = resolving_area_push_child(combat, req) or await allows_area_push_defense(db, session, combat, ts, req)
     from services.combat_pushing_move_continuation_service import resolving_pushing_child
     from services.movement_defense_counterspell_service import allows_paid_pushing_attack
     from services.movement_rebuke_counterspell_service import allows_paid_pushing_rebuke
     if (not active_after_damage and not ray_after_damage and not resolving_pushing_child(combat, req)
+            and not area_push_child
             and not await allows_paid_pushing_attack(db, session, combat, ts, req)
             and not await allows_paid_pushing_rebuke(db, session, combat, ts, req)):
         assert_no_pending_attack(combat)
@@ -631,7 +634,7 @@ async def _use_reaction(
     if req.pending_spell_id and not (is_bardic_spell_save or is_bardic_spell_save_decline):
         raise HTTPException(409, "未找到该法术的待处理豁免选择")
     if not (is_bardic_spell_save or is_bardic_spell_save_decline):
-        if not ray_after_damage:
+        if not ray_after_damage and not area_push_child:
             assert_no_pending_spell(combat)
         if req.reaction_type != "decline" and not cancel_reaction:
             try:

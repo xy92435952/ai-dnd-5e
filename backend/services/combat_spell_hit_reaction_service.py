@@ -36,7 +36,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
         return  # An area has no attack/Shield stage, including an object-only area.
     shared_choice = (after_prompt or {}).get('trigger') == 'area_shared_damage'
     ids = pending.get('target_ids') or []
-    current_target = ((after_prompt or {}).get('reactor_character_id') if shared_choice else
+    current_target = ((after_prompt or {}).get('reactor_character_id') if shared_choice or (after_prompt or {}).get('area_push_pending') else
         area_target(pending) if area else missile_target(pending) if darts else
         acid_target(pending) if acid else ids[0] if ids else None)
     if current_target is None:
@@ -89,7 +89,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
         return
     pending['slot_already_consumed'] = True
     pending['pending_defense'] = True
-    pending['pending_concentration'] = bool(after_prompt and not shared_choice and after_prompt.get('ray_wait_kind') not in {'after_damage', 'target'}
+    pending['pending_concentration'] = bool(after_prompt and not shared_choice and not after_prompt.get('area_push_pending') and after_prompt.get('ray_wait_kind') not in {'after_damage', 'target'}
         and ((after_prompt or {}).get('continuation') or {}).get('kind') != 'spell_save')
     pending['pending_after_damage'] = bool(after_prompt and after_prompt.get('ray_wait_kind') == 'after_damage')
     state = get_turn_state(combat, caster.id)  # Preserve the prompt when targeting oneself.

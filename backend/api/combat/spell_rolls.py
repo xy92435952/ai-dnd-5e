@@ -78,7 +78,8 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
     payload = req.model_dump(exclude={"d20_value", "second_d20_value"}
         | ({'ray_targeting'} if req.ray_targeting is None else set())
         | ({'spell_damage_type'} if req.spell_damage_type is None else set())
-        | ({'area_include_origin'} if req.area_include_origin is None else set()))
+        | ({'area_include_origin'} if req.area_include_origin is None else set())
+        | ({'area_face_offset_ft'} if req.area_face_offset_ft is None else set()))
     replay = await replay_for_current_operator(db, session, user_id, receipt_key, payload)
     if replay is not None:
         return replay
@@ -137,6 +138,7 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
             target_ids=req.target_ids,
             aoe_center=req.aoe_center,
             area_include_origin=req.area_include_origin,
+            area_face_offset_ft=req.area_face_offset_ft,
             destination=req.destination, metamagic=req.metamagic,
             ray_targeting=req.ray_targeting,
             **({'spell_damage_type': req.spell_damage_type} if req.spell_damage_type is not None else {}),

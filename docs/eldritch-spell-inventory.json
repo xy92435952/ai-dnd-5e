@@ -12,9 +12,9 @@
     "4": 7
   },
   "support_counts": {
-    "complete": 12,
+    "complete": 13,
     "narrative": 5,
-    "simplified": 21,
+    "simplified": 20,
     "unsupported": 10
   },
   "missing_source_metadata_count": 45,
@@ -24,7 +24,7 @@
     "3": 4,
     "4": 3
   },
-  "source_sha256": "234e7a5b0b5d4814892bba38f806687807c8dbee8d7d07ac78629f65a8990e92",
+  "source_sha256": "85ed57f6de0a21ffbb7f637c86c7db8be0d7a8474935c5bb32a0f2aa0b733ad8",
   "limits": [
     "Public index verifies names/levels/schools/book membership, not full rule text or executable coverage.",
     "Only Wizard membership audited; other classes in current catalog may include erroneous subclass-expanded lists.",
@@ -5866,40 +5866,54 @@
         "can_use_restricted_slot": true
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "一个动作从自身发出雷鸣波，形成15尺立方范围。范围内所有生物作体质豁免，失败受2d8雷鸣伤害并向外推10尺，成功伤害减半。每升一环增加1d8。",
         "combat_mode": "action",
         "limitations": [
-          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
-          "物质材料和仪式施法流程尚未完整实现。"
+          "在当前二维战场从八方向选定立方，可调整出发面偏移；按格中心及边界取范围，墙体阻断。默认排除施法者原点，可纳入受伤，自己没有推离方向。",
+          "需要言语和姿势。整次施法共享伤害骰，先完成伤害与后果，再依保存先攻逐个推离。推移沿5尺格处理占位、墙体和边界，并可触发危险及准备反应。",
+          "完全在范围内的未固定物体自动推移，需要可信的场景位置及尺寸。物体不受雷鸣波伤害。空范围也会发出300尺内可闻的响声；位置暴露沿当前全局隐藏状态处理。",
+          "支持普通、AI及玩家准备施法。准备时保存相对方向和偏移，释放时从施法者当时的位置计算。敌方已保存的准备法术也可释放。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-thunderwave-148.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_spell_aoe_geometry_service.py",
         "backend/services/combat_spell_target_service.py",
-        "backend/services/combat_spell_application_service.py"
+        "backend/services/combat_spell_application_service.py",
+        "backend/services/combat_thunderwave_target_service.py",
+        "backend/services/combat_area_spell_service.py",
+        "backend/services/combat_area_push_service.py",
+        "backend/services/combat_area_push_continuation_service.py",
+        "backend/services/combat_thunderwave_object_service.py",
+        "backend/services/combat_thunderwave_sound_service.py"
       ],
       "evidence": [
         "backend/tests/unit/test_combat_spell_aoe_geometry_service.py",
-        "backend/tests/integration/test_authoritative_combat_spells.py"
+        "backend/tests/integration/test_authoritative_combat_spells.py",
+        "backend/tests/integration/test_thunderwave_148_acceptance.py",
+        "backend/tests/integration/test_thunderwave_area_148.py",
+        "backend/tests/integration/test_thunderwave_nested_148.py",
+        "backend/tests/integration/test_thunderwave_objects_148.py",
+        "backend/tests/unit/test_thunderwave_parent_audit_148.py",
+        "frontend/src/components/combat/__tests__/Thunderwave.readyPlan.test.jsx",
+        "docs/eldritch-e01-thunderwave-148.md"
       ],
       "behavior_review": {
-        "target_cost": "范围模板仅过滤已传入目标；未传目标时收集敌人，不保证区域内所有生物含友军；一次扣动作/法术位。",
-        "duration_end": "通用伤害/状态可写入；持久区域、地形和进入/离开/回合触发不由aoe标记生成。",
-        "persistence_replay": "施法/豁免的通用回执可用；尚无本法术区域实体的完整保存/恢复证据。",
-        "multiplayer": "目标玩家豁免有持久选择；区域对象归属、后续移动触发和所有施法入口需验。",
-        "ui": "SpellPointPicker给出落点和范围预览；服务端实际目标集合及场景后续区域需一致性验收。"
+        "target_cost": "第14裁定：八向15尺立方、边界及任意面偏移、原点可选，墙自原点阻断。所有范围生物CON，V/S、一个动作/原环位，2d8共享雷鸣伤害、升环+1d8。",
+        "duration_end": "第15裁定：全体伤害后按原先攻逐格推失败者，冲突先停，自纳入无推离方向。完整未固定物体移位无HP伤，响声300尺，空范围合法。",
+        "persistence_replay": "普通/AI/Ready保存原施法、范围、共享骰和各原豁免。推离与环境/返场/准备反应续行绑定原位置、步骤、父身份及回执，原成本及位移只结算一次。",
+        "multiplayer": "真人选择、原AI意图、控制权交接、玩家及敌既存Ready释放，公开状态隐藏执行帧、作者物体账本及听众名单。",
+        "ui": "148两场真实普通/Ready现场验收，独立桌面与390战报、施法原回执与修后只读刷新。纯物体预览由原公开载荷复验。"
       },
-      "gaps": [
-        "只结算CON伤害；失败推10尺、无人持有物品位移与300尺声响未落实，模板原点需复验。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.5,
         1.0
@@ -17688,14 +17702,14 @@
   "metadata_mismatch_count": 1,
   "review_counts": {
     "bounded_acceptance": 2,
-    "code_review_requires_work": 35,
-    "complete_acceptance": 12,
+    "code_review_requires_work": 34,
+    "complete_acceptance": 13,
     "not_implemented": 143
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "34f8e49ab7ac119773ba19c1650e09cf7e276d7c5e4189cf317b2135502649dd",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "b2fa9902d0bd178f5f3fd5b5c3c68925a9a4cfc034ea9984dc028742e15b0670",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "d5280fbec8a4d4e21793a1414648f5a1087923a5651bc4a358b3a8d8a072768f",
     "backend/scripts/eldritch_spell_audit_plan.py": "922f4d841d0cadc2ef3ecacc1ed5fcf89b0a3d3121b9efeed1d263795a22f8a9",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

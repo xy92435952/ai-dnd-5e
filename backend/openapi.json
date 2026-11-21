@@ -8234,6 +8234,19 @@
             ],
             "title": "Aoe Direction"
           },
+          "area_face_offset_ft": {
+            "anyOf": [
+              {
+                "maximum": 7.5,
+                "minimum": -7.5,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Face Offset Ft"
+          },
           "area_include_origin": {
             "anyOf": [
               {
@@ -10644,6 +10657,19 @@
             ],
             "title": "Aoe Center"
           },
+          "area_face_offset_ft": {
+            "anyOf": [
+              {
+                "maximum": 7.5,
+                "minimum": -7.5,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Face Offset Ft"
+          },
           "area_include_origin": {
             "anyOf": [
               {
@@ -10800,6 +10826,19 @@
               }
             ],
             "title": "Aoe Center"
+          },
+          "area_face_offset_ft": {
+            "anyOf": [
+              {
+                "maximum": 7.5,
+                "minimum": -7.5,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Face Offset Ft"
           },
           "area_include_origin": {
             "anyOf": [

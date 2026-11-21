@@ -4,14 +4,15 @@ The caller owns costs, initial saves, area membership and the outer transaction.
 This service never reselects targets or reconstructs an old paid area from live data.
 """
 from copy import deepcopy
+from math import isfinite
 from uuid import uuid4
 from fastapi import HTTPException
 
 
 def is_area_spell(spell):
     return ((spell or {}).get('rules_version', '5e_2014') == '5e_2014'
-        and ((spell or {}).get('name_en') in {'Shatter', 'Burning Hands'}
-            or (spell or {}).get('name') in {'Shatter', '碎裂术', 'Burning Hands', '灼热之手'}))
+        and ((spell or {}).get('name_en') in {'Shatter', 'Burning Hands', 'Thunderwave'}
+            or (spell or {}).get('name') in {'Shatter', '碎裂术', 'Burning Hands', '灼热之手', 'Thunderwave', '雷鸣波'}))
 
 
 def require_area_plan(pending):
@@ -23,8 +24,9 @@ def require_area_plan(pending):
     inorganic = plan.get('inorganic_ids')
     center = plan.get('center')
     burning = plan.get('version') == 2 and plan.get('kind') == 'burning_hands'
+    thunderwave = plan.get('version') == 3 and plan.get('kind') == 'thunderwave'
     direction = plan.get('direction')
-    if ((plan.get('version') != 1 and not burning)
+    if ((plan.get('version') != 1 and not burning and not thunderwave)
             or plan.get('version') == 1 and plan.get('kind') not in (None, 'shatter')
             or not isinstance(ids, list)
             or any(not isinstance(key, str) or not key for key in ids)
@@ -36,10 +38,20 @@ def require_area_plan(pending):
             or not isinstance(center, dict)
             or any(type(center.get(axis)) is not int for axis in ('x', 'y'))):
         raise HTTPException(409, '区域法术缺少原范围计划，请刷新。')
-    if burning and (inorganic or not isinstance(direction, dict)
+    if (burning or thunderwave) and (inorganic or not isinstance(direction, dict)
             or any(type(direction.get(axis)) is not int or direction[axis] not in {-1, 0, 1} for axis in ('x', 'y'))
             or not (direction['x'] or direction['y']) or type(plan.get('include_origin')) is not bool):
-        raise HTTPException(409, '灼热之手缺少原锥形方向或范围选择，请刷新。')
+        raise HTTPException(409, '区域法术缺少原方向或范围选择，请刷新。')
+    if thunderwave:
+        origins, offset = plan.get('push_origins'), plan.get('face_offset_ft')
+        if (type(offset) not in (int, float) or not isfinite(offset) or not -7.5 <= offset <= 7.5
+                or not (0 <= center['x'] < 20 and 0 <= center['y'] < 12)
+                or not isinstance(origins, dict) or set(origins) != set(ids)
+                or any(not isinstance(point, dict)
+                    or any(type(point.get(axis)) is not int for axis in ('x', 'y'))
+                    or not (0 <= point['x'] < 20 and 0 <= point['y'] < 12)
+                    for point in origins.values())):
+            raise HTTPException(409, '雷鸣波缺少原范围偏移或推离起点，请刷新。')
     cover = plan.get('save_cover')
     if burning and (not isinstance(cover, dict) or set(cover) != set(ids)
             or any(value is not None and (not isinstance(value, dict)
@@ -76,16 +88,17 @@ def area_results(pending):
 
 async def apply_area_targets(db, *, pending, cast_state, caster,
         before_damage_hook=None, after_damage_hook=None, persist_progress_hook=None, apply_objects_hook=None,
-        shared_damage_hook=None, family=None, **kwargs):
+        shared_damage_hook=None, displacement_hook=None, sound_hook=None, family=None, **kwargs):
     """One shared damage roll, frozen saves, and one durable injury per target."""
     from services.combat_spell_application_service import apply_confirmed_spell_effects, SpellApplicationResult
     from services.combat_turn_state_service import get_turn_state, save_turn_state
     session, combat = kwargs['session'], kwargs['combat']
     caller_enemies = kwargs['enemies']
     plan = require_area_plan(pending)
-    from services.combat_area_cast_service import is_burning_hands
+    from services.combat_area_cast_service import is_burning_hands, is_thunderwave
     burning = plan.get('kind') == 'burning_hands'
-    if burning != is_burning_hands(kwargs['spell']):
+    thunderwave = plan.get('kind') == 'thunderwave'
+    if burning != is_burning_hands(kwargs['spell']) or thunderwave != is_thunderwave(kwargs['spell']):
         raise HTTPException(409, '原区域法术与范围计划不一致，请刷新。')
     if list(kwargs['target_ids']) != plan['creature_ids']:
         raise HTTPException(409, '区域法术的原生物目标已改变，请刷新。')
@@ -99,10 +112,17 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
         'reactions': deepcopy(pending.get('area_save_choices') or [])})
     if sequence['targets'] != kwargs['target_ids']:
         raise HTTPException(409, '区域法术的原目标已改变，请刷新。')
+    if thunderwave and 'sound_effect' not in sequence:
+        if sound_hook:
+            sequence['sound_effect'] = deepcopy(await sound_hook())
+        else:
+            from services.combat_thunderwave_sound_service import apply_thunderwave_sound
+            sequence['sound_effect'] = await apply_thunderwave_sound(db, session=session,
+                combat=combat, caster=caster, pending=pending)
     if 'shared_damage' not in sequence:
-        if burning and not sequence['targets']:
-            # Burning Hands only ignites objects; no creature means no damage
-            # event or damage roll for Cutting Words to reduce.
+        if (burning or thunderwave) and not sequence['targets']:
+            # Ignition and object displacement have no damage roll. The caller
+            # separately owns Thunderwave's once-per-cast audible effect.
             sequence['shared_damage'] = {'raw': 0, 'dice': {}, 'damage_event': False}
         else:
             raw, dice = kwargs['resolve_damage'](kwargs['spell_name'], kwargs['spell_level'], kwargs['spell_mod'])
@@ -158,7 +178,7 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
                 'use_bardic_inspiration': False})
             checkpoint['application'] = {key: deepcopy(getattr(application, key)) for key in (
                 'result_damage', 'dice_detail', 'target_state', 'target_new_hp', 'enemies_changed')}
-        if 'object_results' not in sequence:
+        if not thunderwave and 'object_results' not in sequence:
             amount = max(0, sequence['shared_damage']['raw'] - sequence['shared_damage'].get('reduction', 0))
             if apply_objects_hook:
                 sequence['object_results'] = deepcopy(await apply_objects_hook(amount))
@@ -196,7 +216,18 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
             state = get_turn_state(combat, caster.id)
             state['pending_spell'] = deepcopy(pending)
             save_turn_state(combat, caster.id, state)
-    rows = deepcopy(sequence['results'])
+    if thunderwave and not sequence.get('displacements_complete'):
+        sequence['phase'] = 'displacements'
+        if displacement_hook:
+            sequence['object_results'] = deepcopy(await displacement_hook())
+        else:
+            from services.combat_area_push_service import advance_area_pushes
+            await advance_area_pushes(db, session=session, combat=combat, caster=caster,
+                pending=pending, cast_state=cast_state, family=family)
+        sequence['displacements_complete'] = True
+        sequence['phase'] = 'complete'
+        pending.pop('pending_movement', None)
+    rows = area_results(pending) if thunderwave else deepcopy(sequence['results'])
     caller_enemies[:] = list((session.game_state or {}).get('enemies', kwargs['enemies']))
     damage = sum(row.get('damage', 0) for row in rows)
     objects = public_area_objects(pending)
@@ -206,11 +237,13 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
         target_state=rows[0] if rows else None,
         target_new_hp=rows[0].get('new_hp') if rows else None, aoe_results=rows,
         dice_detail={**deepcopy(sequence['shared_damage']['dice']), 'target_results': rows, 'object_results': objects,
+            **({'sound_effect': deepcopy(sequence['sound_effect'])} if thunderwave else {}),
             **({'shared_damage_reduction': sequence['shared_damage']['reduction']}
                 if sequence['shared_damage'].get('reduction') else {}),
             **({'cutting_words_choices': words, 'cutting_words_aggregation': 'max',
                 'shared_damage_reduction': sequence['shared_damage'].get('reduction', 0)} if words else {}),
-            'mechanical_summary': ('区域点燃已结算。' if sequence['shared_damage'].get('damage_event') is False
+            'mechanical_summary': ('区域雷鸣波已结算，产生300尺内可闻的雷鸣声。' if thunderwave else
+                '区域点燃已结算。' if sequence['shared_damage'].get('damage_event') is False
                 else '区域伤害已结算。')},
         enemies_changed=any(row.get('is_enemy') for row in rows))
     result.object_results = objects

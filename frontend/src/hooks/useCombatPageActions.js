@@ -904,6 +904,7 @@ export function useCombatPageActions({
       ...(placement.aoe_center ? { aoeCenter: placement.aoe_center } : {}),
       ...(placement.aoe_direction ? { aoeDirection: placement.aoe_direction } : {}),
       ...(typeof placement.area_include_origin === 'boolean' ? { areaIncludeOrigin: placement.area_include_origin } : {}),
+      ...(typeof placement.area_face_offset_ft === 'number' ? { areaFaceOffsetFt: placement.area_face_offset_ft } : {}),
       ...(placement.spell_target_id ? { spellTargetId: placement.spell_target_id } : {}),
       ...(placement.ray_targeting ? { rayTargeting: placement.ray_targeting } : {}),
       ...(placement.spell_damage_type ? { spellDamageType: placement.spell_damage_type } : {}) }),

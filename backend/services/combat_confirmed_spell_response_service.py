@@ -15,11 +15,15 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         'concentration': caster.concentration}
     defense = bool(pending.get('pending_defense'))
     concentrating = bool(pending.get('pending_concentration'))
+    area_push = bool(prompt.get('area_push_pending'))
+    if area_push:
+        defense = prompt.get('trigger') == 'incoming_attack' and prompt.get('resolution_stage') == 'before_damage'
+        concentrating = bool((prompt.get('continuation') or {}).get('hazard_concentration'))
     decision = ('使用伤害减免' if prompt.get('resolution_stage') == 'before_damage' else '施放护盾术') if defense and not concentrating else '使用不屈'
     if pending.get('pending_after_damage'):
         decision = '完成伤后反应与豁免'
     if (prompt.get('continuation') or {}).get('kind') == 'spell_save':
-        decision = '完成中毒豁免选择'
+        decision = '完成法术豁免选择'
     if prompt.get('trigger') == 'ray_target_choice':
         decision = '选择下一束目标或停止剩余射线'
     if prompt.get('trigger') == 'spell_cast':
@@ -28,6 +32,10 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         decision = '使用切割之语降低共享伤害骰'
     if prompt.get('trigger') == 'temporary_hp_choice':
         decision = '保留原临时生命或接受新生命池'
+    if area_push:
+        decision = ('完成专注豁免' if concentrating else '完成受击防御选择' if defense
+            else '完成环境豁免' if prompt.get('trigger') == 'failed_saving_throw'
+            else '完成推离途中的反应选择')
     narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否{decision}。'
     sequence = pending.get('ray_sequence')
     target_results = []
@@ -49,7 +57,8 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     single_application = (pending.get('single_damage') or {}).get('application') or {}
     single_target = deepcopy(single_application.get('target_state'))
     response = {'combat_id': str(combat.id), 'combat_revision': int(session.combat_revision or 0) + 1,
-        'action': 'reaction_prompt', 'pending_save': True, 'narration': narration,
+        'action': 'reaction_prompt', 'pending_save': not area_push or prompt.get('trigger') == 'failed_saving_throw', 'narration': narration,
+        **({'pending_movement': True} if area_push else {}),
         **({'pending_defense': True} if defense else {}),
         'pending_concentration': concentrating,
         'pending_after_damage': bool(pending.get('pending_after_damage')),
@@ -74,6 +83,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         objects = public_area_objects(pending)
         damage = sum(row.get('damage', 0) for row in [*target_results, *objects])
         dice = {**deepcopy(pending['area_sequence']['shared_damage']['dice']),
+            **({'sound_effect': deepcopy(pending['area_sequence']['sound_effect'])} if pending['area_sequence'].get('sound_effect') else {}),
             'target_results': target_results, 'object_results': objects}
         response.update(damage=damage, object_results=objects, dice_detail=dice)
         event.damage = damage

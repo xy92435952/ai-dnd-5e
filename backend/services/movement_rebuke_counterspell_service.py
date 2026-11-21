@@ -39,7 +39,10 @@ async def capture_parent(db, session, combat, incoming, payload):
     frame = movement_frame(combat, owner)
     from services.combat_ready_move_continuation_service import parent_frames
     from services.movement_rebuke_parent_service import snapshot
-    await parent_frames(db, session, combat, owner, frame)
+    frames = await parent_frames(db, session, combat, owner, frame)
+    if frames[-1][1].get('kind') == 'area_push':
+        from services.combat_area_push_continuation_service import require_area_push_parent
+        await require_area_push_parent(db, session, combat, owner, frame)
     return {'parent_kind': 'movement_rebuke', 'movement_owner_id': owner,
         'movement_chain': snapshot(combat, owner),
         'movement_depth': frame.get('depth', 0), 'movement_parent': movement_identity(frame),
@@ -101,7 +104,10 @@ async def continue_cast(db, session, combat, window):
     context = window.cast_state
     valid = matches(session, combat, window) and not context.get('closing_combat')
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
-        if valid:
+        if valid and window.reactor_id and (context.get('movement_chain') or {}).get('area_spell'):
+            response, _ = await resolve_cast(db, session, combat, window)
+            response['pending_movement'] = True
+        elif valid:
             async def resume_saved_move(_session_id, _request, _db, _user_id):
                 response, _ = await resolve_cast(db, session, combat, window)
                 return response

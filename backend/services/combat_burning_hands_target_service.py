@@ -27,7 +27,10 @@ def direction_from_point(origin, point):
 def validate_saved_area_aim(ready, snapshot, spell_level):
     if spell_level != snapshot['spell_level']:
         raise HTTPException(409, '原准备范围法术环位不一致。')
-    if snapshot['spell'].get('name_en') == 'Burning Hands':
+    if snapshot['spell'].get('name_en') == 'Thunderwave':
+        from services.combat_thunderwave_target_service import validate_thunderwave_aim
+        validate_thunderwave_aim(ready)
+    elif snapshot['spell'].get('name_en') == 'Burning Hands':
         if type(ready.get('area_include_origin')) is not bool:
             raise HTTPException(409, '原准备燃烧之手缺少原点选择，不能从当前目标补齐。')
         try:

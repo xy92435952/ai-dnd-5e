@@ -9,7 +9,7 @@ from services.combat_turn_state_service import get_turn_state
 from services.ready_spell_defense_counterspell_service import movement_identity
 
 
-def chain(combat, owner, depth=None):
+def chain(combat, owner, depth=None, *, validate_root=True):
     frames = []
     while True:
         frame = movement_frame(combat, owner, depth)
@@ -24,9 +24,10 @@ def chain(combat, owner, depth=None):
             raise HTTPException(409, '原移动父层级无效，请刷新。')
         owner = source['parent_owner_id']
     root = frames[-1][1]
-    if not (root.get('kind') is None and not root.get('source') or
+    if validate_root and not (root.get('kind') is None and not root.get('source') or
             root.get('kind') == 'reaction' and root.get('source', {}).get('kind') == 'maneuver' or
             root.get('kind') == 'pushing' and root.get('source', {}).get('kind') == 'pushing' or
+            root.get('kind') == 'area_push' and root.get('source', {}).get('kind') == 'area_push' or
             root.get('kind') == 'banishment_return' and not root.get('source')):
         raise HTTPException(409, '本次反制尚不能恢复该移动来源。')
     return frames
@@ -89,4 +90,37 @@ def snapshot(combat, owner, depth=None):
         aftermath.pop('receipts', None)
         aftermath['pushing'] = {'owner_id': root_owner, 'depth': root.get('depth', 0)}
         result['attack'] = {'owner_id': source['owner_id'], 'frame': aftermath}
+    if root.get('kind') == 'area_push':
+        result['area_spell'] = area_spell_snapshot(combat, root_owner, root)
     return result
+
+
+def area_spell_snapshot(combat, owner, frame):
+    """Bind the actual saved spell, not merely an equal movement event ID."""
+    source = frame.get('source') or {}
+    pending = frame.get('pending') or {}
+    sequence = pending.get('area_sequence') or {}
+    state = sequence.get('push_state') or {}
+    family, caster_id = source.get('family'), source.get('caster_id')
+    ts = get_turn_state(combat, caster_id)
+    parent = ts.get('ai_spell_continuation' if family == 'area_ai' else
+        'pending_ready_spell_hit' if family in {'area_ready', 'area_ready_ai'} else 'pending_spell_hit') or {}
+    if family == 'area_ai':
+        saved = parent.get('hit_resolution') or {}
+    elif family in {'area_ready', 'area_ready_ai'}:
+        saved = (parent.get('context') or {}).get('pending') or parent.get('context') or {}
+    else:
+        saved = ts.get('pending_spell') or {}
+    keys = ('area_plan', 'area_cast_snapshot', 'area_sequence', 'target_ids', 'resolved_saves', 'spell_level')
+    from services.combat_area_push_continuation_service import validate_area_push_cast_state
+    validate_area_push_cast_state(frame, parent, saved)
+    if (family not in {'area', 'area_ai', 'area_ready', 'area_ready_ai'}
+            or frame.get('turn_token') != turn_token(combat) or parent.get('turn_token') != turn_token(combat)
+            or sequence.get('phase') != 'displacements' or sequence.get('event_id') != source.get('event_id')
+            or state.get('caster_id') != caster_id or state.get('family') != family
+            or not 0 <= state.get('index', -1) < len(state.get('targets', []))
+            or state['targets'][state['index']] != owner
+            or any(saved.get(key) != pending.get(key) for key in keys)):
+        raise HTTPException(409, '雷鸣波推离所属的原施法或保存结算已改变，请刷新。')
+    return {'caster_id': caster_id, 'family': family,
+        'saved': {key: deepcopy(saved.get(key)) for key in (*keys, 'area_cast_state')}}

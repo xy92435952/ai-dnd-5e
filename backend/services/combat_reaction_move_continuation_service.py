@@ -29,6 +29,11 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
     from services.combat_maneuvering_service import finish_maneuver_movement
     chain = await parent_frames(db, session, combat, owner_id, frame)
     root_owner, root_frame = chain[-1]
+    if root_frame.get('kind') == 'area_push':
+        from services.combat_area_push_continuation_service import finish_area_push_child
+        return await finish_area_push_child(db, session=session, combat=combat, frame=frame,
+            owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,
+            riposte_origin=riposte_origin, protection_trigger=protection_trigger)
     if root_frame.get('kind') == 'pushing':
         from services.combat_pushing_move_continuation_service import finish_pushing_move_child
         return await finish_pushing_move_child(db, session=session, combat=combat, frame=frame,
