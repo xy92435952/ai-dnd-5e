@@ -51,7 +51,7 @@
 | 3 · 缓慢术 / Slow | PHB2014 | unsupported | 存在通用slowed重复豁免帮助器但未准入/映射施法；至多6目标、-2AC/DEX豁免、单次攻击和延迟施法均待接。 |
 | 3 · 吸血鬼之触 / Vampiric Touch | PHB2014 | simplified | 只结算初次伤害；按实际伤害一半自疗、专注期间动作续击不重复扣位及失效后的禁止续击均未接入。 |
 | 4 · 驱逐术 / Banishment | PHB2014 | simplified | C已验公开入口及重连/返场/离场；限定二维20×12、十轮、未知原生位面视为本位面，战外/跨位面寻回未实现。 |
-| 4 · 枯萎 / Blight | PHB2014 | simplified | CON半伤已有；亡灵/构装无效、植物生物劣势且最大伤害、非生物植物枯萎未执行。 |
+| 4 · 枯萎 / Blight | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-blight-151.md) |
 | 4 · 混乱术 / Confusion | PHB2014 | unsupported | 有confused回合表服务但目录未准入/映射；不能当已施放。须接范围/升环、首次豁免、状态来源及随机行动父命令恢复。 |
 | 4 · 高等隐形 / Greater Invisibility | PHB2014 | unsupported | 通用invisible不等于本法术；须接愿意触及目标、1分钟专注、不会因攻击/施法结束及感官差异。 |
 | 4 · 冰风暴 / Ice Storm | PHB2014 | simplified | 双类型伤害及升环钝击已有；目录射程150尺应为300尺，困难地形到施法者下一回合结束未实现。 |

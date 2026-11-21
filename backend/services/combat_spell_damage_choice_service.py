@@ -21,7 +21,9 @@ def damage_trigger(target, *, caster_id, caster_name, attack_roll, spell, checkp
         attack_roll=attack_roll or {'hit': True}, damage=checkpoint['save_damage']['damage'],
         damage_type=resolve_spell_damage_type(spell.get('name'), spell),
         is_ranged=spell_attack_is_ranged(spell), damage_components=checkpoint['components'])
-    incoming.update(hit_confirmed=True, damage_rolled=True, damage_source='spell', spell_name=spell_name,
+    incoming.update(hit_confirmed=True,
+        damage_rolled=(checkpoint.get('dice_detail') or {}).get('damage_roll_available', True),
+        damage_source='spell', spell_name=spell_name,
         is_attack=bool(attack_roll))
     if checkpoint.get('area_shared_cutting_words_complete'):
         incoming['area_shared_cutting_words_complete'] = True

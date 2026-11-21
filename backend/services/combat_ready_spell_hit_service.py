@@ -37,10 +37,11 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     acid_after_damage = bool((context.get('pending') or context).get('acid_sequence') and after_prompt)
     area = bool((context.get('pending') or context).get('area_plan'))
     area_after_damage = bool((context.get('pending') or context).get('area_sequence') and after_prompt)
+    blight_after_damage = bool((context.get('pending') or context).get('blight_target_facts') and after_prompt)
     area_push = bool((after_prompt or {}).get('area_push_pending'))
     if initial_save or temporary_hp_choice or shared_choice or area_push:
         target_id = after_prompt['reactor_character_id']
-    if not combat or spell.get('aoe') and not area or (damage_checkpoint is None and not initial_save and not temporary_hp_choice and not choosing_target and not missile and not acid_after_damage and not area_after_damage and not (attack_roll or {}).get('hit')):
+    if not combat or spell.get('aoe') and not area or (damage_checkpoint is None and not initial_save and not temporary_hp_choice and not choosing_target and not missile and not acid_after_damage and not area_after_damage and not blight_after_damage and not (attack_roll or {}).get('hit')):
         return
     target = await db.get(Character, caster_id if choosing_target else target_id)
     if (not target or str(target.session_id) != str(session.id)
@@ -53,7 +54,7 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
             spell_name=spell_name, sequence=(context.get('pending') or context).get('ray_sequence'))
     elif missile:
         incoming = magic_missile_trigger(SimpleNamespace(id=caster_id, name=caster_name), target, spell_name=spell_name)
-    elif not choosing_target and not initial_save and not temporary_hp_choice and not acid_after_damage and not area_after_damage:
+    elif not choosing_target and not initial_save and not temporary_hp_choice and not acid_after_damage and not area_after_damage and not blight_after_damage:
         from services.combat_spell_roll_service import spell_attack_is_ranged
         incoming = capture_incoming_hit(target, attacker_id=caster_id, attacker_name=caster_name,
             attack_roll=attack_roll, damage=0, damage_type=None, is_ranged=spell_attack_is_ranged(spell))

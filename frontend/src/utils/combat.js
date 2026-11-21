@@ -1,5 +1,6 @@
 import { isBanished } from './banishment'
 import { isFireBolt, fireBoltObjectError } from './fireBolt'
+import { isBlight, blightPlantError } from './blightPlants'
 import { isArmorOfAgathys } from './armorOfAgathys'
 import { DEFAULT_SKILL_BAR } from '../data/combat'
 import { createSpellReferences } from './spellReferences'
@@ -315,7 +316,9 @@ export function getSpellCastDisabledReason({
   if (needsSelectedTarget && !selectedTarget) return '请先选择一个目标再施法'
 
   const objectTarget = isFireBolt(spell) && selectedTargetId && !combat?.entities?.[selectedTargetId]
-  const targetIssue = objectTarget ? fireBoltObjectError({ combat, id: selectedTargetId, playerId }) : getSpellTargetEntityIssue({
+  const plantTarget = isBlight(spell) && selectedTargetId && !combat?.entities?.[selectedTargetId]
+  const targetIssue = plantTarget ? blightPlantError({ combat, id: selectedTargetId, playerId })
+    : objectTarget ? fireBoltObjectError({ combat, id: selectedTargetId, playerId }) : getSpellTargetEntityIssue({
     spell,
     targetId: selectedTargetId,
     entities: combat?.entities || {},
@@ -413,11 +416,12 @@ function normalizeEntityStateUpdate(targetId, update = {}) {
   const resolvedTargetId = targetId || update.target_id || update.entity_id
   const rawHp = update.hp_current ?? update.new_hp ?? update.hp
   const normalized = { target_id: resolvedTargetId }
-  if (update.target_kind === 'object') {
-    normalized.target_kind = 'object'
+  if (update.target_kind === 'object' || update.target_kind === 'plant') {
+    normalized.target_kind = update.target_kind
     if (Number.isFinite(update.hp_max)) normalized.hp_max = update.hp_max
     if (typeof update.burning === 'boolean') normalized.burning = update.burning
     if (typeof update.destroyed === 'boolean') normalized.destroyed = update.destroyed
+    if (typeof update.withered === 'boolean') normalized.withered = update.withered
   }
 
   if (rawHp !== null && rawHp !== undefined) {
@@ -452,6 +456,25 @@ export function applyEntityStateUpdate(combat, targetIdOrUpdate, maybeUpdate) {
       ? maybeUpdate
       : { hp_current: maybeUpdate })
   if (!update?.target_id) return combat
+
+  if (update.target_kind === 'plant') {
+    if (!combat.plants?.some(plant => plant.id === update.target_id)) return combat
+    const plants = combat.plants.map(plant => {
+      if (plant.id !== update.target_id) return plant
+      const next = { ...plant }
+      for (const key of ['hp_current', 'hp_max', 'withered', 'position']) {
+        if (key in update) next[key] = update[key]
+      }
+      return next
+    })
+    // A plant/object is one world identity and has one authoritative HP pool.
+    const objects = 'hp_current' in update && combat.objects?.some(object => object.id === update.target_id)
+      ? combat.objects.map(object => object.id === update.target_id ? { ...object,
+        hp_current: update.hp_current, destroyed: update.hp_current === 0,
+        ...('hp_max' in update ? { hp_max: update.hp_max } : {}),
+      } : object) : combat.objects
+    return { ...combat, plants, ...(objects ? { objects } : {}) }
+  }
 
   if (update.target_kind === 'object') {
     if (!combat.objects?.some(object => object.id === update.target_id)) return combat

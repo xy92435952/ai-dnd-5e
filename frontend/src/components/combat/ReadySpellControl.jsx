@@ -6,6 +6,7 @@ import { spellMaterialReason } from '../../utils/spellMaterials'
 import { spellConsentReason } from '../../utils/spellConsent'
 import { chromaticOrbChoiceError } from '../../utils/chromaticOrb'
 import { isFireBolt, fireBoltObject, fireBoltObjectError } from '../../utils/fireBolt'
+import { isBlight, blightPlant, blightPlantError } from '../../utils/blightPlants'
 import { burningHandsDirection, spellNameMatches, thunderwaveAimIssue } from '../../utils/combat'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
@@ -27,6 +28,8 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const validCenter = typeof aoeCenter === 'string' && /^\d+_\d+$/.test(aoeCenter)
   const objectId = isFireBolt(spell) ? spellTargetId : null
   const object = fireBoltObject(combat, objectId)
+  const plantId = isBlight(spell) ? spellTargetId : null
+  const plant = blightPlant(combat, plantId)
   const slot = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][level - 1]
   const reason = disabled ? '请先完成当前操作'
     : isBanished(actor) || isBanished(target) ? '离场生物不能准备或成为触发目标'
@@ -43,11 +46,13 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : actor?.conditions?.includes('silenced') ? '沉默中无法准备需要言语成分的法术'
     : actor?.class_resources?.wild_shape_active && (actor.level || 1) < 18 ? '野性变身中不能准备法术'
     : spell.level > 0 && !(slots?.[slot] > 0) ? '没有所选环级的法术位'
-    : (objectId ? fireBoltObjectError({ combat, id: objectId, playerId, checkRange: false }) : '')
+    : (plantId ? blightPlantError({ combat, id: plantId, playerId, checkRange: false })
+      : objectId ? fireBoltObjectError({ combat, id: objectId, playerId, checkRange: false }) : '')
       || chromaticOrbChoiceError(spell, spellDamageType) || spellMaterialReason(spell, actor) || spellConsentReason(spell, combat, playerId, targetId)
   return <div className="spell-modal-actions" aria-label="准备所选法术">
     <button type="button" className="btn-fantasy" disabled={Boolean(reason)} title={reason || '消耗动作准备，目标移动时再选择是否释放'}
-      onClick={() => objectId ? onReady(spell, 0, targetId, { spell_target_id: objectId })
+      onClick={() => plantId ? onReady(spell, level, targetId, { spell_target_id: plantId })
+        : objectId ? onReady(spell, 0, targetId, { spell_target_id: objectId })
         : shatter ? onReady(spell, level, targetId, { aoe_center: aoeCenter })
         : burningHands || lightningBolt ? onReady(spell, level, targetId, { aoe_direction: direction, area_include_origin: areaIncludeOrigin })
         : thunderwave ? onReady(spell, level, targetId, { aoe_direction: direction, area_include_origin: areaIncludeOrigin, area_face_offset_ft: areaFaceOffsetFt })
@@ -62,6 +67,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       {lightningBolt && direction && ` 保存方向 (${direction.replace('_', ', ')})；释放时以你当时的位置为原点，结算长 100 尺、宽 5 尺线内全体生物与可燃物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；移动生物只是触发者。`}
       {thunderwave && direction && ` 保存方向 (${direction.replace('_', ', ')}) 和范围侧向偏移 ${areaFaceOffsetFt} 尺；释放时以你当时的位置为原点，结算立方内全部生物和完全在范围内的未固定物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；你不被自己推离，移动生物只是触发者。`}
       {objectId && ` 释放时攻击物体【${object?.name || '原物体'}】；${target?.name || '当前生物'}仅作为移动触发者。`}
+      {plantId && ` 释放时作用于植物【${plant?.name || '原植物'}】，届时检查视线与射程；${target?.name || '当前生物'}仅作为移动触发者。`}
       {' '}现在消耗动作{spell.level > 0 ? '和一个所选环级法术位' : ''}，并开始专注；触发时消耗反应。
       射程在释放时检查；未释放或失去专注不会退还法术位。
       准备时可能被反制；后续释放不会再次触发施法反制。

@@ -1353,13 +1353,16 @@ async def _resolve_enemy_ready_spell(
     saved_single = (require_single_cast_snapshot(ready_action.get('single_cast_snapshot'))
         if ready_action.get('single_spell_policy') == 1 else None)
     from services.combat_area_cast_service import is_supported_area_spell, require_area_cast
+    from services.combat_blight_cast_service import saved_blight_cast
+    saved_blight = saved_blight_cast(ready_action)
     saved_area = (require_area_cast(ready_action.get('area_cast_snapshot'))
         if ready_action.get('area_spell_policy') == 1 else None)
     if saved_area:
         from services.combat_burning_hands_target_service import validate_saved_area_aim
         validate_saved_area_aim(ready_action, saved_area, spell_level)
     try:
-        spell = saved_area['spell'] if saved_area else saved_single['spell'] if saved_single else validate_ready_spell(spell_name, spell_level)
+        original_cast = saved_area or saved_single or saved_blight
+        spell = original_cast['spell'] if original_cast else validate_ready_spell(spell_name, spell_level)
         if is_supported_area_spell(spell) and not saved_area:
             raise HTTPException(400, '旧准备范围法术没有完整原始快照，不能从当前目录补齐。')
     except HTTPException as exc:
@@ -1684,13 +1687,16 @@ async def _resolve_ready_spell(
     saved_single = (require_single_cast_snapshot(ready_action.get('single_cast_snapshot'))
         if ready_action.get('single_spell_policy') == 1 else None)
     from services.combat_area_cast_service import is_supported_area_spell, require_area_cast
+    from services.combat_blight_cast_service import saved_blight_cast
+    saved_blight = saved_blight_cast(ready_action)
     saved_area = (require_area_cast(ready_action.get('area_cast_snapshot'))
         if ready_action.get('area_spell_policy') == 1 else None)
     if saved_area:
         from services.combat_burning_hands_target_service import validate_saved_area_aim
         validate_saved_area_aim(ready_action, saved_area, spell_level)
     try:
-        spell = saved_area['spell'] if saved_area else saved_single['spell'] if saved_single else validate_ready_spell(spell_name, spell_level)
+        original_cast = saved_area or saved_single or saved_blight
+        spell = original_cast['spell'] if original_cast else validate_ready_spell(spell_name, spell_level)
         if is_supported_area_spell(spell) and not saved_area:
             raise HTTPException(400, '旧准备范围法术没有完整原始快照，不能从当前目录补齐。')
         if allow_incoming_reactions:
@@ -1840,10 +1846,13 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
 
     damage_text = f"，造成 {result.damage} 伤害" if result.damage else ""
     heal_text = f"，恢复 {result.heal} HP" if result.heal else ""
+    object_text = ''
+    if ready_action.get('spell_target_id'):
+        object_text = '，对场景植物施法' if ready_action.get('blight_spell_policy') == 1 else '，攻击物体' + target_name
     narration = (
         f"{actor.name} 的准备动作触发："
         f"{ready_action.get('target_name') or moving_id} 移动时施放 {spell_name}"
-        f"{('，攻击物体' + target_name) if ready_action.get('spell_target_id') else ''}"
+        f"{object_text}"
         f"{damage_text}{heal_text}。"
     )
     target_state = result.target_state
@@ -1972,6 +1981,10 @@ async def _resolve_ready_spell_attack(
         single_cast_snapshot=(ready_action or {}).get('single_cast_snapshot'),
         area_spell_policy=(ready_action or {}).get('area_spell_policy'),
         area_cast_snapshot=(ready_action or {}).get('area_cast_snapshot'),
+        blight_spell_policy=(ready_action or {}).get('blight_spell_policy'),
+        blight_cast_snapshot=(ready_action or {}).get('blight_cast_snapshot'),
+        blight_plant_target=bool((ready_action or {}).get('blight_spell_policy') == 1
+            and (ready_action or {}).get('spell_target_id')),
         aoe_center=(ready_action or {}).get('aoe_center'),
         aoe_direction=(ready_action or {}).get('aoe_direction'),
         area_include_origin=(ready_action or {}).get('area_include_origin'),

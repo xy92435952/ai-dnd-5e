@@ -76,6 +76,10 @@ async def populate_single_miss_target(db, *, application, target_id, enemies):
 
 def resolve_single_damage(pending, spell):
     """Use the paid declaration's facts even before its first damage roll."""
+    if pending.get('blight_spell_policy') == 1:
+        from services.combat_blight_cast_service import saved_blight_cast
+        from services.combat_blight_service import resolve_blight_damage
+        return resolve_blight_damage(saved_blight_cast(pending), pending.get('blight_target_facts'))
     if spell.get('name_en') == 'Chromatic Orb':
         from services.combat_chromatic_orb_service import resolve_chromatic_orb_damage
         return resolve_chromatic_orb_damage(pending.get('chromatic_orb_plan'))
@@ -157,6 +161,8 @@ async def apply_character_single(db, *, pending, cast_state, caster, **kwargs):
     from services.combat_spell_hit_reaction_service import stage_spell_hit
     from services.combat_spell_application_service import apply_confirmed_spell_effects
     session, combat, spell = kwargs['session'], kwargs['combat'], kwargs['spell']
+    if (pending.get('blight_target_facts') or {}).get('branch') == 'unaffected':
+        return await apply_unaffected_blight(db, pending=pending, spell=spell, enemies=kwargs['enemies'])
     pending['single_cast_state'] = deepcopy(cast_state)
     checkpoint = pending.setdefault('single_damage', {})
     async def defense(saved):
@@ -176,6 +182,15 @@ async def apply_character_single(db, *, pending, cast_state, caster, **kwargs):
         for key, value in checkpoint['application'].items():
             setattr(result, key, deepcopy(value))
     return result
+
+
+async def apply_unaffected_blight(db, *, pending, spell, enemies):
+    from services.combat_spell_application_service import SpellApplicationResult
+    _, detail = resolve_single_damage(pending, spell)
+    detail['mechanical_summary'] = '目标不受枯萎术影响。'
+    application = SpellApplicationResult(dice_detail=detail)
+    await populate_single_miss_target(db, application=application, target_id=single_target(pending), enemies=enemies)
+    return application
 
 
 async def after_single_damage(db, *, session, combat, caster, pending, spell, cast_state, checkpoint, application,

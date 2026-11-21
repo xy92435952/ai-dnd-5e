@@ -2868,6 +2868,15 @@
             "title": "Objects",
             "type": "array"
           },
+          "plants": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Plants",
+            "type": "array"
+          },
           "reaction_pending": {
             "default": false,
             "title": "Reaction Pending",

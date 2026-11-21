@@ -3726,6 +3726,13 @@ export interface components {
                 [key: string]: unknown;
             }[];
             /**
+             * Plants
+             * @default []
+             */
+            plants: {
+                [key: string]: unknown;
+            }[];
+            /**
              * Reaction Pending
              * @default false
              */

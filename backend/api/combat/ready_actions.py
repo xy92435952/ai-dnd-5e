@@ -117,6 +117,7 @@ async def ready_action(
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
         spell = validate_ready_spell(spell_name, req.spell_level)
+        from services.combat_blight_service import is_blight, capture_blight_cast
         from services.combat_area_cast_service import is_shatter, is_burning_hands, is_thunderwave, is_supported_area_spell, capture_area_cast
         lightning_bolt = spell.get('name_en') == 'Lightning Bolt'
         directional_area = is_burning_hands(spell) or is_thunderwave(spell) or lightning_bolt
@@ -143,10 +144,14 @@ async def ready_action(
             area_point(req.aoe_center)
         object_target_info = None
         if req.spell_target_id is not None:
-            if spell.get('name_en') != 'Fire Bolt':
-                raise HTTPException(400, '只有准备火焰射线可以指定独立物体目标。')
-            from services.combat_object_service import object_target
-            object_target_info = object_target(session, combat, actor, req.spell_target_id, validate_range=False)
+            if is_blight(spell):
+                from services.combat_blight_plant_service import prepare_blight_plant
+                object_target_info = prepare_blight_plant(session, combat, actor, req.spell_target_id, validate_range=False)
+            elif spell.get('name_en') == 'Fire Bolt':
+                from services.combat_object_service import object_target
+                object_target_info = object_target(session, combat, actor, req.spell_target_id, validate_range=False)
+            else:
+                raise HTTPException(400, '该准备法术不支持独立的场景目标。')
         if req.ray_targeting:
             from services.combat_ray_spell_service import is_ray_spell
             if not is_ray_spell(spell):
@@ -183,6 +188,7 @@ async def ready_action(
             spell = bind_fire_bolt_damage(spell, spell_damage_level(actor))
         single_snapshot = None
         area_snapshot = capture_area_cast(actor, spell, effective_spell_level) if is_supported_area_spell(spell) else None
+        blight_snapshot = capture_blight_cast(actor, spell, effective_spell_level) if is_blight(spell) else None
         if spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt'}:
             from services.cantrip_source_service import spell_derived
             from services.combat_spell_resolution_service import build_spell_resolution_context
@@ -238,9 +244,12 @@ async def ready_action(
                     ready_payload['area_face_offset_ft'] = 0 if req.area_face_offset_ft is None else req.area_face_offset_ft
             else:
                 ready_payload['aoe_center'] = req.aoe_center
+        if blight_snapshot:
+            ready_payload.update(blight_spell_policy=1, blight_cast_snapshot=blight_snapshot)
         if object_target_info:
             ready_payload['spell_target_id'] = req.spell_target_id
-            ready_payload['spell_target_name'] = object_target_info['name']
+            ready_payload['spell_target_name'] = ('场景植物' if blight_snapshot and not object_target_info['public_visible']
+                else object_target_info['name'])
         if orb_plan:
             ready_payload['chromatic_orb_plan'] = orb_plan
         if spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt'}:
@@ -254,7 +263,8 @@ async def ready_action(
             ready_payload['ray_targeting'] = req.ray_targeting
         narration = f"{actor.name} 准备法术：{ready_payload['condition_text']}。"
         if object_target_info:
-            narration += f"释放时攻击物体{object_target_info['name']}。"
+            action_label = '对场景植物施法' if blight_snapshot else '攻击物体'
+            narration += f"释放时{action_label}{ready_payload['spell_target_name']}。"
         if area_snapshot:
             if is_thunderwave(spell):
                 narration += f"释放时从施法者当时位置向{req.aoe_direction}方向形成15尺立方范围，侧向偏移{ready_payload['area_face_offset_ft']}尺。"

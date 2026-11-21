@@ -231,6 +231,7 @@ async def _build_combat_snapshot(
     from services.spell_consent_service import public_consents
     from services.combat_banishment_hooks import public_banishments
     from services.combat_object_service import public_combat_objects
+    from services.combat_blight_plant_service import public_combat_plants
     for entity_id, status in public_banishments(combat).items():
         if entity_id in entities:
             entities[entity_id]["banishment"] = status
@@ -246,6 +247,7 @@ async def _build_combat_snapshot(
         "combat_revision": int(session.combat_revision or 0),
         "entities": entities,
         "objects": public_combat_objects(session, combat, viewer_character_id=viewer_character_id),
+        "plants": public_combat_plants(session, combat, viewer_character_id=viewer_character_id),
         "ground_items": list(ground.values()),
         "spell_consents": await public_consents(db, session, combat, await roster.party(), viewer_ids),
         "turn_states": _project_turn_states_for_viewer(

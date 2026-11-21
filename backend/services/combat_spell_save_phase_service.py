@@ -38,12 +38,14 @@ async def needs_human_spell_save_phase(db, session, target_ids, *, include_bardi
 async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name, spell,
         target_ids, spell_save_dc, origin, phase=None, use_bardic_inspiration=False,
         bardic_inspiration_roll=None, bardic_target_id=None, enemies=None, d20_roller=None,
-        shatter_inorganic_ids=None, area_save_cover=None):
+        shatter_inorganic_ids=None, area_save_cover=None, additional_disadvantage=None):
     ability = spell.get('save')
     if not ability:
         return None, None
     signature = {'caster_id': str(caster_id), 'spell_name': spell_name, 'save_ability': ability,
         'save_dc': spell_save_dc, 'targets': list(dict.fromkeys(str(key) for key in target_ids)), 'origin': origin}
+    if additional_disadvantage:
+        signature['save_disadvantage'] = dict(additional_disadvantage)
     if phase is None:
         phase = {'signature': deepcopy(signature), 'remaining': list(signature['targets']),
             'results': {}, 'bardic_spent': False}
@@ -90,7 +92,8 @@ async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name
             allow_legendary_resistance=not immune,
             save_cover_bonus=cover_bonus, poison_save=bool(spell.get('poison_save')
                 or condition == 'poisoned' or spell.get('name_en') == 'Poison Spray'),
-            shatter_inorganic=target_id in phase.get('shatter_inorganic_ids', []))
+            shatter_inorganic=target_id in phase.get('shatter_inorganic_ids', []),
+            additional_disadvantage=(signature.get('save_disadvantage') or {}).get(target_id))
         phase['bardic_spent'] = bardic_state['spent']
         phase['results'][target_id] = saved
         if (origin.get('source') == 'ready_spell' or origin.get('single_rider')) and character is not None and not immune:

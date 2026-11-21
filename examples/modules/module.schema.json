@@ -548,6 +548,38 @@
       "title": "BattlefieldCell",
       "type": "object"
     },
+    "BlightPlantApplication": {
+      "additionalProperties": false,
+      "properties": {
+        "combat_id": {
+          "title": "Combat Id",
+          "type": "string"
+        },
+        "snapshot_fingerprint": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Snapshot Fingerprint",
+          "type": "string"
+        },
+        "outcome_fingerprint": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Outcome Fingerprint",
+          "type": "string"
+        },
+        "result": {
+          "additionalProperties": true,
+          "title": "Result",
+          "type": "object"
+        }
+      },
+      "required": [
+        "combat_id",
+        "snapshot_fingerprint",
+        "outcome_fingerprint",
+        "result"
+      ],
+      "title": "BlightPlantApplication",
+      "type": "object"
+    },
     "CombatStartCell": {
       "additionalProperties": false,
       "properties": {
@@ -1688,6 +1720,116 @@
       "title": "PhysicalScene",
       "type": "object"
     },
+    "PlantProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "magical": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Magical"
+        },
+        "con_save_bonus": {
+          "anyOf": [
+            {
+              "maximum": 30,
+              "minimum": -30,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Con Save Bonus"
+        },
+        "necrotic_response": {
+          "anyOf": [
+            {
+              "enum": [
+                "normal",
+                "resistant",
+                "immune",
+                "vulnerable"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Necrotic Response"
+        },
+        "hp_current": {
+          "anyOf": [
+            {
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hp Current"
+        },
+        "hp_max": {
+          "anyOf": [
+            {
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hp Max"
+        },
+        "damage_threshold": {
+          "default": 0,
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Damage Threshold",
+          "type": "integer"
+        },
+        "withered": {
+          "default": false,
+          "title": "Withered",
+          "type": "boolean"
+        },
+        "geometry_revision": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Geometry Revision",
+          "type": "integer"
+        },
+        "applications": {
+          "additionalProperties": {
+            "$ref": "#/$defs/BlightPlantApplication"
+          },
+          "title": "Applications",
+          "type": "object"
+        }
+      },
+      "title": "PlantProfile",
+      "type": "object"
+    },
     "RestConditions": {
       "additionalProperties": false,
       "properties": {
@@ -1936,6 +2078,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ObjectCombatProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "plant": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlantProfile"
             },
             {
               "type": "null"

@@ -9,6 +9,7 @@ from schemas.instant_counterspell import InstantCounterWindow
 from schemas.exploration_activity import ExplorationActivity
 from schemas.physical_damage import PhysicalDamage, PhysicalScene, PhysicalPart, PhysicalCreature, MendingContactPreparation
 from schemas.object_combat import ObjectCombatProfile
+from schemas.plant import PlantProfile
 
 
 class DomainModel(BaseModel):
@@ -77,11 +78,20 @@ class WorldEntity(DomainModel):
     physical_part: PhysicalPart | None = None
     physical_creature: PhysicalCreature | None = None
     object_combat: ObjectCombatProfile | None = None
+    plant: PlantProfile | None = None
 
     @model_validator(mode='after')
     def object_profile_kind(self):
         if self.object_combat is not None and self.kind != 'object':
             raise ValueError('Object combat statistics require a physical object')
+        if self.plant is not None:
+            if self.kind != 'object':
+                raise ValueError('Noncreature plant facts require a world object')
+            if self.object_combat is not None and self.plant.hp_current is not None:
+                raise ValueError('A plant/object has one HP owner: object_combat')
+            if (self.object_combat is not None and self.object_combat.magical is not None
+                    and self.plant.magical is not None and self.object_combat.magical != self.plant.magical):
+                raise ValueError('Explicit object and plant magical facts must agree')
         return self
 
 
@@ -100,6 +110,8 @@ class WorldPatch(DomainModel):
 
     @model_validator(mode='after')
     def no_inferred_physical_damage(self):
+        if any(entity.plant is not None for entity in self.entities):
+            raise ValueError('Plant facts must come from trusted mechanics or authored world data')
         if any(entity.object_combat is not None for entity in self.entities):
             raise ValueError('Object combat statistics must come from trusted mechanics or authored world data')
         if any(entity.physical_damage is not None or entity.physical_part is not None

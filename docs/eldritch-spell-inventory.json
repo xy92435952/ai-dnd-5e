@@ -12,9 +12,9 @@
     "4": 7
   },
   "support_counts": {
-    "complete": 14,
+    "complete": 15,
     "narrative": 5,
-    "simplified": 19,
+    "simplified": 18,
     "unsupported": 10
   },
   "missing_source_metadata_count": 45,
@@ -24,7 +24,7 @@
     "3": 4,
     "4": 3
   },
-  "source_sha256": "b0a207cefcacc94cf8572341d06918a33de388a800d134d51fcceba5b1b08826",
+  "source_sha256": "e2166f779148dd17a7e5d71f76dd441b999dfadf64975a18d5ac15ffa1114376",
   "limits": [
     "Public index verifies names/levels/schools/book membership, not full rule text or executable coverage.",
     "Only Wizard membership audited; other classes in current catalog may include erroneous subclass-expanded lists.",
@@ -14247,7 +14247,6 @@
         "level": 4,
         "school": "死灵",
         "classes": [
-          "Cleric",
           "Druid",
           "Sorcerer",
           "Warlock",
@@ -14256,40 +14255,50 @@
         "can_use_restricted_slot": false
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "用一个动作选择30尺内可见目标。生物作体质豁免，失败受8d8坏死伤害，成功减半。每升一环增加1d8。亡灵和构装体不受影响。",
         "combat_mode": "action",
         "limitations": [
-          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
-          "物质材料和仪式施法流程尚未完整实现。"
+          "需要言语和姿势。植物生物及魔法植物作劣势体质豁免，以固定最大伤害结算，成功减半。",
+          "可信场景内的非魔法非生物植物直接枯死。魔法场景植物使用已记录的体质、耐久与坏死伤害响应。",
+          "支持普通施法、AI生物施法、玩家准备及敌方既存准备的生物目标。玩家可准备以独立场景植物为受术者。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-blight-151.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_spell_application_service.py",
         "backend/services/combat_spell_effect_service.py",
-        "backend/services/combat_spell_prepare_service.py"
+        "backend/services/combat_spell_prepare_service.py",
+        "backend/services/combat_blight_service.py",
+        "backend/services/combat_blight_cast_service.py",
+        "backend/services/combat_blight_plant_service.py",
+        "backend/services/combat_spell_save_phase_service.py"
       ],
       "evidence": [
         "backend/tests/integration/test_authoritative_combat_spells.py",
-        "backend/tests/unit/test_combat_spell_application_service.py"
+        "backend/tests/unit/test_combat_spell_application_service.py",
+        "backend/tests/unit/test_blight_creatures_151.py",
+        "backend/tests/unit/test_blight_plants_151.py",
+        "backend/tests/integration/test_blight_defense_151.py",
+        "backend/tests/integration/test_blight_151_acceptance.py",
+        "frontend/src/components/combat/__tests__/Blight.plants.test.jsx",
+        "docs/eldritch-e01-blight-151.md"
       ],
       "behavior_review": {
-        "target_cost": "已接动作/附赠动作、法术位、攻击或豁免、伤害类型；普通非范围伤害只准一个目标。没有逐法术成分或物体目标验证。",
-        "duration_end": "瞬时伤害写HP；伤害后附带状态、持续攻击等不能从描述自动实现，逐项差异见gaps。",
-        "persistence_replay": "普通两步施法有pending_spell和命令回执；并不能证明未实现的附效会恢复。需按各法术补刷新/中断验收。",
-        "multiplayer": "共用角色归属与法术豁免选择；AI/准备/普通入口存在不同续行分支，逐法术组合待验。",
-        "ui": "SpellModal/SpellCastPlan显示通用掷骰和目标；缺少本行特殊效果的独立操作/反馈。"
+        "target_cost": "四环起，一个动作和V/S，30尺内可见单目标。8d8坏死伤害，CON成功半伤，每升一环+1d8。可信场景植物在原场地和位置内选择。",
+        "duration_end": "瞬时。亡灵与构装无效，植物生物和魔法植物劣势加原最大值，非魔法非生物植物直接枯死。实际伤害后果沿原单次结算。",
+        "persistence_replay": "保存原法术位、DC、骰式、目标类型与豁免，场景植物使用唯一耐久及幂等账本。原回执恢复不追加费用、掷骰或伤害；旧已付无标记走原保存合同。",
+        "multiplayer": "普通及AI生物、玩家准备及敌既存生物准备原生HTTP。植物作者事实、绑定及快照隐藏。准备移动触发者与受术植物独立。",
+        "ui": "151正式浏览器各施一次普通魔法植物及准备普通植物，桌面及窄屏显示实际豁免、坏死伤害与纯枯死。"
       },
-      "gaps": [
-        "CON半伤已有；亡灵/构装无效、植物生物劣势且最大伤害、非生物植物枯萎未执行。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.25,
         0.5
@@ -17714,14 +17723,14 @@
   "metadata_mismatch_count": 1,
   "review_counts": {
     "bounded_acceptance": 2,
-    "code_review_requires_work": 33,
-    "complete_acceptance": 14,
+    "code_review_requires_work": 32,
+    "complete_acceptance": 15,
     "not_implemented": 143
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "34f8e49ab7ac119773ba19c1650e09cf7e276d7c5e4189cf317b2135502649dd",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "61227a29aca8fc2d54fca79ce110ec3b3aad18e106e1c027857872c4bcce70e6",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "e03084da25af30f96c0685010b5ffac2036216003586c45e4e41d4053cbce122",
     "backend/scripts/eldritch_spell_audit_plan.py": "922f4d841d0cadc2ef3ecacc1ed5fcf89b0a3d3121b9efeed1d263795a22f8a9",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

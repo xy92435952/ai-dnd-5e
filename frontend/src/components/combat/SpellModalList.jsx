@@ -2,6 +2,7 @@ import React from 'react'
 import { isBanishment } from '../../utils/banishment'
 import { isArmorOfAgathys } from '../../utils/armorOfAgathys'
 import { isFireBolt, fireBoltObject } from '../../utils/fireBolt'
+import { isBlight, blightPlant } from '../../utils/blightPlants'
 import { requiresSpellConsent } from '../../utils/spellConsent'
 import RuleSupportNote from '../RuleSupportNote'
 import { SpellIcon, HeartIcon } from '../Icons'
@@ -19,6 +20,7 @@ export default function SpellModalList({
   playerId = null,
   selectedTarget = null,
   fireBoltObjectId = null,
+  blightPlantId = null,
   selectedSpell,
   setSelectedSpell,
   onSpellHover,
@@ -52,7 +54,13 @@ export default function SpellModalList({
         const previewRows = buildSpellRulePreview(spell, { caster })
         const objectId = isSel && isFireBolt(spell) ? fireBoltObjectId : null
         const object = objectId ? fireBoltObject(combat, objectId) : null
-        const targetFit = objectId ? [{ key: 'object-target',
+        const plantId = isSel && isBlight(spell) ? blightPlantId : null
+        const plant = plantId ? blightPlant(combat, plantId) : null
+        const targetFit = plantId ? [{ key: 'plant-target',
+          label: plant ? `目标 ${plant.name || '植物'}（植物）` : '原植物已不在当前列表',
+          tone: plant && !plant.withered ? 'good' : 'warning',
+          title: '非魔法植物自动枯死；魔法植物进行体质劣势豁免并结算最大伤害。性质由服务器确认。' }]
+          : objectId ? [{ key: 'object-target',
           label: object ? `目标 ${object.name || '物体'}（物体）` : '原物体已不在当前列表',
           tone: object ? 'good' : 'warning',
           title: '物体的防御与伤害由服务器结算；准备施法的移动生物仅作为触发者。' }]

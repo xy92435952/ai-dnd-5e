@@ -115,6 +115,21 @@ async def confirm_pending_spell(
     from copy import deepcopy
     from services.combat_area_cast_service import require_area_cast, resolve_area_damage
     from services.combat_area_spell_service import require_area_plan
+    from services.combat_blight_cast_service import saved_blight_cast, validate_blight_creature, capture_blight_creature, blight_save_disadvantage
+    blight_cast = saved_blight_cast(pending)
+    blight_facts = pending.get('blight_target_facts')
+    blight_plant = pending.get('blight_plant_snapshot')
+    if blight_cast:
+        spell = deepcopy(blight_cast['spell'])
+        if blight_plant and (pending.get('single_attack') or pending.get('target_ids') != [blight_plant.get('id')]):
+            raise HTTPException(409, '原枯萎术的植物目标已经改变，请刷新。')
+        if not (pending.get('single_attack') or blight_plant):
+            raise HTTPException(409, '原枯萎术缺少目标路径，请刷新。')
+        if blight_facts is not None:
+            from services.combat_blight_service import require_blight_target
+            blight_facts = require_blight_target(blight_facts, target_id=(pending.get('target_ids') or [None])[0])
+        elif (pending.get('save_resolution') or {}).get('phase') or (pending.get('single_damage') or {}).get('rolled'):
+            raise HTTPException(409, '原枯萎术缺少目标事实，请刷新。')
     area_plan = require_area_plan(pending) if any(key in pending for key in ('area_spell_policy', 'area_plan', 'area_cast_snapshot')) else None
     area_snapshot = require_area_cast(pending.get('area_cast_snapshot')) if area_plan else None
     if area_snapshot:
@@ -176,7 +191,14 @@ async def confirm_pending_spell(
                         spell_level=pending['spell_level'], target_ids=resolved_core_targets, enemies=enemies,
                         positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                         grid=dict(getattr(combat_obj, 'grid_data', None) or {}))
-                if pending.get('single_attack'):
+                if blight_plant:
+                    from services.combat_blight_plant_service import prepare_blight_plant
+                    blight_plant = prepare_blight_plant(session, combat_obj, caster, resolved_core_targets[0])
+                    pending['blight_plant_snapshot'] = blight_plant
+                elif blight_cast:
+                    await validate_blight_creature(db, session=session, combat=combat_obj, caster=caster,
+                        caster_id=caster_entity_id, target_ids=resolved_core_targets, enemies=enemies)
+                elif pending.get('single_attack'):
                     from services.combat_spell_target_service import validate_creature_spell_targets
                     await validate_creature_spell_targets(db, session=session, caster=caster, caster_id=caster_entity_id,
                         target_ids=resolved_core_targets, enemies=enemies,
@@ -207,9 +229,9 @@ async def confirm_pending_spell(
                 or resolution and resolution.get('phase')))
             saved_missile = bool((pending.get('missile_sequence') or {}).get('shared_damage'))
             saved_single = bool((pending.get('single_damage') or {}).get('application'))
-            if not (saved_acid or saved_missile or saved_single):
+            if not (saved_acid or saved_missile or saved_single or blight_facts):
                 require_present(caster)
-            if session is not None and not (saved_acid or saved_missile or saved_single):
+            if session is not None and not (saved_acid or saved_missile or saved_single or blight_facts):
                 await require_entity_ids_present(db, session, enemies, resolved_core_targets)
             from services.metamagic_service import tune_spell
             if not resolution and not pending.get('cast_costs_paid'):
@@ -266,7 +288,7 @@ async def confirm_pending_spell(
 
     if spell_type == "damage" and not is_aoe and not target_ids:
         raise HTTPException(400, "请选择一个法术目标")
-    if not saved_acid and not object_plan:
+    if not saved_acid and not object_plan and not blight_plant:
         await collect_spell_target_names(db, target_ids, enemies, session=session)
     if spell_type == "heal":
         await validate_ordinary_healing_targets(db, target_ids, enemies, session=session)
@@ -328,6 +350,8 @@ async def confirm_pending_spell(
     spell_context = build_spell_resolution_context(spell_derived(caster, spell))
     if area_snapshot:
         spell_context = deepcopy(area_snapshot['spell_context'])
+    if blight_cast:
+        spell_context = deepcopy(blight_cast['spell_context'])
     if pending.get('single_cast_snapshot'):
         spell_context = deepcopy(pending['single_cast_snapshot']['spell_context'])
     if resolution and resolution.get('spell_context'):
@@ -374,12 +398,17 @@ async def confirm_pending_spell(
                 'concentration_effect_updates': concentration_effect_updates,
                 'bardic': {'use': use_bardic_inspiration, 'roll': bardic_inspiration_roll,
                     'target': resolved_bardic_target_id}})
+    if blight_cast and not blight_plant and blight_facts is None:
+        blight_facts = await capture_blight_creature(db, session=session, combat=combat_obj, caster=caster,
+            caster_id=caster_entity_id, target_ids=target_ids, enemies=enemies)
+        pending['blight_target_facts'] = blight_facts
+    blight_has_save = not blight_plant and (not blight_facts or blight_facts['branch'] != 'unaffected')
     resolved_saves = None
-    if save_origin and combat_obj is not None and session is not None and spell.get('save') and not (pending.get('ready_damage') or {}).get('rolled'):
+    if save_origin and combat_obj is not None and session is not None and spell.get('save') and blight_has_save and not (pending.get('ready_damage') or {}).get('rolled'):
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
-        if area_plan or is_acid_splash(spell) or resolution or await needs_human_spell_save_phase(db, session, target_ids,
+        if area_plan or blight_cast or is_acid_splash(spell) or resolution or await needs_human_spell_save_phase(db, session, target_ids,
                 include_bardic=save_origin.get('source') == 'ready_spell'):
             if not resolution:
                 resolution = {'origin': deepcopy(save_origin), 'phase': None, 'spell_resource': spell_resource,
@@ -394,7 +423,8 @@ async def confirm_pending_spell(
                 use_bardic_inspiration=use_bardic_inspiration, bardic_inspiration_roll=bardic_inspiration_roll,
                 bardic_target_id=resolved_bardic_target_id, enemies=enemies,
                 shatter_inorganic_ids=area_plan['inorganic_ids'] if area_plan else None,
-                area_save_cover=area_plan.get('save_cover') if area_plan else None)
+                area_save_cover=area_plan.get('save_cover') if area_plan else None,
+                additional_disadvantage=blight_save_disadvantage(blight_facts))
             resolution['phase'] = phase
             pending['save_resolution'] = resolution
             pending['slot_already_consumed'] = True
@@ -454,6 +484,10 @@ async def confirm_pending_spell(
         from services.combat_fire_bolt_object_spell_service import apply_object_spell
         async def apply_effects(db, **arguments):
             return await apply_object_spell(db, pending=pending, **arguments)
+    elif blight_plant:
+        from services.combat_blight_cast_service import apply_blight_plant_effect
+        async def apply_effects(db, **arguments):
+            return apply_blight_plant_effect(session, combat_obj, pending=pending, cast=blight_cast)
     elif is_acid_splash(spell):
         from services.combat_acid_splash_service import apply_acid_targets
         async def apply_effects(db, **arguments):
@@ -527,8 +561,9 @@ async def confirm_pending_spell(
 
     if defer_cast_completion:
         return spell_application
+    visible_ids = [] if blight_plant and not blight_plant['public_visible'] else target_ids
     return await finish_pending_spell(db, session_id=session_id, session=session, combat_obj=combat_obj,
-        caster=caster, caster_entity_id=caster_entity_id, pending={**pending, 'target_ids': target_ids}, spell=spell,
+        caster=caster, caster_entity_id=caster_entity_id, pending={**pending, 'target_ids': visible_ids}, spell=spell,
         spell_application=spell_application, enemies=enemies, new_slots=new_slots,
         spell_resource=spell_resource, concentration_effect_updates=concentration_effect_updates,
         complete_pending_spell_func=complete_pending_spell_func,

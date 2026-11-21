@@ -1,6 +1,7 @@
 import { isBanishment, banishmentTargetError } from '../utils/banishment'
 import { isAcidSplash, acidSplashTargetError } from '../utils/acidSplash'
 import { isFireBolt } from '../utils/fireBolt'
+import { isBlight } from '../utils/blightPlants'
 import { spellRayCount, spellRayTargets, spellRayDisabledReason } from '../utils/spellRays'
 import { spellMissileCount, spellMissileTargets, spellMissileDisabledReason } from '../utils/spellMissiles'
 import { useCombatAudio } from '../audio/useCombatAudio'
@@ -90,14 +91,18 @@ export function useCombatSpellFlow({
       const acidError = acidIds ? acidSplashTargetError({ ids: acidIds, playerId, combat }) : ''
       const missiles = spellMissileCount(spell, level) ? spellMissileTargets(spell, level, placement.target_ids, selectedTarget) : null
       const fireBoltTargets = isFireBolt(spell) && placement.target_ids ? placement.target_ids : null
+      const blightTargets = isBlight(spell) && placement.target_ids ? placement.target_ids : null
+      if (blightTargets && (!Array.isArray(blightTargets) || blightTargets.length !== 1)) {
+        setError('枯萎术只能选择一个受术目标'); return
+      }
       if (fireBoltTargets && (!Array.isArray(fireBoltTargets) || fireBoltTargets.length !== 1)) {
         setError('火焰射线只能选择一个攻击目标'); return
       }
       const missileError = missiles ? spellMissileDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, playerId, combat }, missiles) : ''
-      const blocked = chromaticOrbChoiceError(spell, placement.spell_damage_type) || missileError || acidError || banishError || rayError || getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...areaSpell, casting_time: 'bonus_action' } : areaSpell, level, available, selectedTarget: fireBoltTargets?.[0] || missiles?.[0] || acidIds?.[0] || banishIds?.[0] || rays?.[0] || selectedTarget, playerId, combat,
+      const blocked = chromaticOrbChoiceError(spell, placement.spell_damage_type) || missileError || acidError || banishError || rayError || getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...areaSpell, casting_time: 'bonus_action' } : areaSpell, level, available, selectedTarget: blightTargets?.[0] || fireBoltTargets?.[0] || missiles?.[0] || acidIds?.[0] || banishIds?.[0] || rays?.[0] || selectedTarget, playerId, combat,
         aoeHover: center, destination: placement.destination })
       if (blocked) { setError(blocked); return }
-      const targetIds = fireBoltTargets || missiles || acidIds || banishIds || rays || collectSpellCastTargetIds({ spell: areaSpell, selectedTarget, playerId, combat, aoeHover: center, level })
+      const targetIds = blightTargets || fireBoltTargets || missiles || acidIds || banishIds || rays || collectSpellCastTargetIds({ spell: areaSpell, selectedTarget, playerId, combat, aoeHover: center, level })
       const bardicTarget = targetIds.includes(selectedTarget) ? selectedTarget : (targetIds.length === 1 ? targetIds[0] : null)
       const bardicEntity = combat?.entities?.[bardicTarget] || (caster?.id === bardicTarget ? caster : null)
       const useBardic = Boolean(useBardicSpellSave && (spell.save || spell.save_ability || spell.saving_throw)

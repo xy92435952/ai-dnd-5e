@@ -491,7 +491,10 @@ function isPureAreaEffect(dice) {
   const thunderwave = ['thunderwave', '雷鸣波'].includes(spell)
     && sound?.effect === 'thunderous_boom' && sound.range_ft === 300
     && (!objects || Array.isArray(objects) && objects.every(object => object?.effect === 'forced_movement'))
-  if (!ignition && !thunderwave) return false
+  const wither = Array.isArray(objects) && objects.length > 0
+    && objects.every(object => object?.target_kind === 'plant' && object.effect === 'wither'
+      && object.withered === true && object.damage == null && object.save == null && object.hp_current == null)
+  if (!ignition && !thunderwave && !wither) return false
   const hasFacts = value => Array.isArray(value) ? value.length > 0 : value != null && value !== false
   // A pure area-effect receipt has no creature event or roll. Zero aggregates are
   // transport defaults, not damage; retain them whenever actual roll facts exist.
@@ -499,7 +502,8 @@ function isPureAreaEffect(dice) {
     !['target_results', 'aoe_results', 'aoe', 'targets', 'attack', 'attack_roll',
       'save_result', 'saving_throw', 'save', 'damage_roll', 'base_roll', 'rolls', 'd20',
       'damage_components', 'damage_resolution_components', 'cutting_words_choices']
-      .some(key => hasFacts(layer[key]))
+      .some(key => hasFacts(layer[key]) && !(wither && ['attack', 'attack_roll'].includes(key)
+        && typeof layer[key] === 'object' && Object.keys(layer[key]).length === 0))
     && !hasFacts(layer.special?.targets)
     && ['damage', 'total_damage', 'total'].every(key => layer[key] == null || layer[key] === 0)
   ))
@@ -525,6 +529,15 @@ function buildDiceSections(dice = null) {
   }
   const objects = displayDice.object_results || displayDice.dice?.object_results || displayDice.dice_detail?.object_results
   for (const object of Array.isArray(objects) ? objects : []) {
+    if (object.target_kind === 'plant') {
+      if (object.effect === 'wither') entries.push(`植物 ${object.name || '未命名植物'}：${object.withered ? '已枯死' : '未枯死'}`)
+      else if (object.effect === 'damage') {
+        const save = object.save
+        if (save) entries.push(`植物 ${object.name || '未命名植物'}：体质豁免 ${save.total ?? '?'} / DC ${save.dc ?? '?'}：${save.success ? '成功' : '失败'}`)
+        entries.push(`植物 ${object.name || '未命名植物'}：坏死伤害 ${object.damage ?? '?'}；剩余 HP ${object.hp_current ?? '?'}/${object.hp_max ?? '?'}`)
+      }
+      continue
+    }
     if (object.effect === 'ignition') {
       entries.push(`物体 ${object.name || '未命名物体'}：${object.ignited ? '已点燃' : object.burning ? '保持燃烧' : '未燃烧'}；HP ${object.hp_current ?? '?'}/${object.hp_max ?? '?'}（未受物体伤害）`)
       continue

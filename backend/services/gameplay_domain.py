@@ -102,6 +102,7 @@ def public_gameplay_state(session, *, viewer_character_id: CharacterView = None)
         entity.pop('physical_part', None)
         entity.pop('physical_creature', None)
         entity.pop('object_combat', None)
+        entity.pop('plant', None)
         if entity.get('state', {}).get('banishment_status') in {'active', 'return_pending', 'departed'}:
             entity['state'].pop('current_plane', None)
             entity['state'].pop('native_plane', None)

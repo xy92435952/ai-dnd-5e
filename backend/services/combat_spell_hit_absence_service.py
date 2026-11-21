@@ -18,7 +18,9 @@ def saved_spell_defense_kind(pending, combat=None):
         saved = context.get('pending') or context
         # Acid has already fixed every save and its one shared damage roll.
         # A later absence does not turn this paid save spell into a cancelled hit.
-        if saved.get('area_sequence') or saved.get('acid_sequence') or (saved.get('missile_sequence') or {}).get('shared_damage'):
+        from services.combat_blight_cast_service import formed_blight_damage
+        if (saved.get('area_sequence') or saved.get('acid_sequence') or formed_blight_damage(saved)
+                or (saved.get('missile_sequence') or {}).get('shared_damage')):
             return None
         return 'spell_hit'
     return None

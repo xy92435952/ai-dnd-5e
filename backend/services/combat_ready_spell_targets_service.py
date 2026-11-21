@@ -21,6 +21,11 @@ def is_banishment_ready(ready):
 
 
 async def validate_release_targets(db, session, combat, actor, ready, selected):
+    from services.combat_blight_cast_service import saved_blight_cast
+    if saved_blight_cast(ready):
+        if selected is not None:
+            raise HTTPException(409, '准备的枯萎术使用原受术者，不支持额外目标。')
+        return None
     if is_magic_missile_ready(ready):
         from services.combat_magic_missile_service import prepare_magic_missile_plan
         ids = selected if selected is not None else [str(ready['target_id'])]
@@ -54,6 +59,9 @@ async def validate_release_targets(db, session, combat, actor, ready, selected):
 
 
 async def release_target_prompt(db, session, combat, actor, ready):
+    from services.combat_blight_cast_service import saved_blight_cast
+    if saved_blight_cast(ready):
+        return None
     if is_magic_missile_ready(ready):
         trigger_id = str(ready['target_id'])
         count = int(ready['spell_level']) + 2

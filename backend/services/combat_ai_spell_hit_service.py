@@ -26,7 +26,8 @@ async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, con
     missile = is_magic_missile(context['spell_name'], spell)
     acid_damage = bool(context.get('acid_sequence') and (damage_checkpoint is not None or after_prompt))
     area_damage = bool(context.get('area_sequence') and (damage_checkpoint is not None or after_prompt))
-    if not combat or spell.get('aoe') and not area_damage or (not area_damage and not acid_damage and not missile and not (roll or {}).get('hit')):
+    blight_damage = bool(context.get('blight_target_facts') and (damage_checkpoint is not None or after_prompt))
+    if not combat or spell.get('aoe') and not area_damage or (not area_damage and not acid_damage and not blight_damage and not missile and not (roll or {}).get('hit')):
         return
     target = await db.get(Character, context['spell_target'])
     if (not target or str(target.session_id) != str(session.id)
@@ -40,7 +41,7 @@ async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, con
     elif missile:
         incoming = magic_missile_trigger(SimpleNamespace(id=caster_id, name=caster_name), target,
             spell_name=context['spell_name'])
-    elif not acid_damage and not area_damage:
+    elif not acid_damage and not area_damage and not blight_damage:
         incoming = capture_incoming_hit(target, attacker_id=caster_id, attacker_name=caster_name,
             attack_roll=roll, damage=0, damage_type=None, is_ranged=spell_attack_is_ranged(spell))
     else:

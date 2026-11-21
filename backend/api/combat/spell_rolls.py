@@ -313,10 +313,12 @@ async def spell_confirm(
     await assert_character_in_session(caster, session, db)
 
     from services.combat_spell_reference_service import saved_spell_name
+    from services.combat_blight_cast_service import saved_blight_cast
+    blight_cast = saved_blight_cast(pending)
     spell_name = saved_spell_name(pending,
-        snapshot=(pending.get('save_resolution') or pending.get('hit_resolution') or {}).get('spell'))
+        snapshot=blight_cast['spell'] if blight_cast else (pending.get('save_resolution') or pending.get('hit_resolution') or {}).get('spell'))
 
-    spell = spell_service.get(spell_name)
+    spell = blight_cast['spell'] if blight_cast else spell_service.get(spell_name)
     if not spell:
         raise HTTPException(400, f"未知法术：{spell_name}")
 

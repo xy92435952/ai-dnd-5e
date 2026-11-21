@@ -19,6 +19,7 @@ def initialize_module_world(session, module_content: dict, *, authored_physical=
             entity.pop('physical_part', None)
             entity.pop('physical_creature', None)
             entity.pop('object_combat', None)
+            entity.pop('plant', None)
     state = read_gameplay_state(session)
     state.world = WorldState.model_validate(raw)
     write_gameplay_state(session, state)
@@ -57,7 +58,8 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
             values.pop('physical_part', None)
             values.pop('physical_creature', None)
             values.pop('object_combat', None)
-            if current.object_combat is not None:
+            values.pop('plant', None)
+            if current.object_combat is not None or current.plant is not None:
                 # A narrative rename/mood cannot convert an authoritative object
                 # into a creature or erase its HP/ignition/application ledger.
                 values['kind'] = current.kind
@@ -74,13 +76,16 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
                         values['state'][key] = current.state[key]
                     else:
                         values['state'].pop(key, None)
-            if current.object_combat is not None:
+            if current.object_combat is not None or current.plant is not None:
                 defaults = {'current_plane': None, 'present': True, 'departed': False, 'banishment_status': None}
                 previous = (current.location_id, *(current.state.get(key, default) for key, default in defaults.items()))
                 following = (values.get('location_id', current.location_id),
                     *(values['state'].get(key, default) for key, default in defaults.items()))
                 if previous != following:
-                    current.object_combat.geometry_revision += 1
+                    if current.object_combat is not None:
+                        current.object_combat.geometry_revision += 1
+                    if current.plant is not None:
+                        current.plant.geometry_revision += 1
             # Optional profile fields are serialized with defaults in saved
             # events. A location/mood/HP patch must not erase other mechanics.
             incoming_stats = values.pop('statistics', None)

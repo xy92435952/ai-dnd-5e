@@ -111,7 +111,18 @@ async def prepare_spell_roll(
     aoe_direction: str | dict | None = None,
     area_spell_policy: int | None = None,
     area_cast_snapshot: dict | None = None,
+    blight_spell_policy: int | None = None,
+    blight_cast_snapshot: dict | None = None,
+    blight_plant_target: bool = False,
 ) -> PreparedSpellRoll:
+    from services.combat_blight_cast_service import saved_blight_cast, validate_blight_creature
+    from services.combat_blight_service import is_blight, capture_blight_cast
+    saved_blight = None
+    if release_readied_spell and (blight_spell_policy is not None or blight_cast_snapshot is not None):
+        saved_blight = saved_blight_cast({'blight_spell_policy': blight_spell_policy,
+            'blight_cast_snapshot': blight_cast_snapshot, 'spell_level': spell_level})
+        spell = deepcopy(saved_blight['spell'])
+    new_blight = bool(saved_blight or (not release_readied_spell and is_blight(spell)))
     from services.combat_area_cast_service import is_supported_area_spell, require_area_cast, capture_area_cast
     saved_area = require_area_cast(area_cast_snapshot) if release_readied_spell and area_spell_policy == 1 else None
     if saved_area:
@@ -218,6 +229,7 @@ async def prepare_spell_roll(
     from services.combat_single_spell_service import is_single_spell
     from services.combat_fire_bolt_object_spell_service import is_object_target
     object_plan = None
+    plant_plan = None
     if spell.get('name_en') == 'Fire Bolt' and len(raw_ids) == 1 and is_object_target(session, raw_ids[0]):
         from services.combat_object_service import prepare_fire_bolt_object
         object_plan = prepare_fire_bolt_object(session, combat_obj, caster, raw_ids[0])
@@ -227,6 +239,13 @@ async def prepare_spell_roll(
             target_ids=raw_ids, enemies=enemies, positions=dict(combat_obj.entity_positions or {}),
             grid=dict(combat_obj.grid_data or {}), spell_range=spell['range'],
             require_visible=spell.get('name_en') == 'Chromatic Orb')
+    if new_blight:
+        if len(raw_ids) == 1 and (blight_plant_target or is_object_target(session, raw_ids[0])):
+            from services.combat_blight_plant_service import prepare_blight_plant
+            plant_plan = prepare_blight_plant(session, combat_obj, caster, raw_ids[0])
+        else:
+            await validate_blight_creature(db, session=session, combat=combat_obj, caster=caster,
+                caster_id=caster_id, target_ids=raw_ids, enemies=enemies)
     from services.combat_ray_spell_service import ray_targets
     if ray_targeting and spell.get('name_en') != 'Scorching Ray':
         raise CombatSpellRollError(400, '只有灼热射线可以选择逐束目标模式。')
@@ -255,7 +274,7 @@ async def prepare_spell_roll(
     )
     if blocked_charmer_id:
         raise CombatSpellRollError(400, CHARMED_HARMFUL_SPELL_ERROR)
-    target_names = ([object_plan['target_snapshot']['name']] if object_plan
+    target_names = ([plant_plan['name']] if plant_plan else [object_plan['target_snapshot']['name']] if object_plan
         else await collect_spell_target_names(db, raw_ids, enemies, session=session))
     if not release_readied_spell:
         from services.spell_material_service import plan_session_spell_material
@@ -269,6 +288,8 @@ async def prepare_spell_roll(
     positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
     if object_plan:
         positions[raw_ids[0]] = object_plan['target_snapshot']['position']
+    if plant_plan:
+        positions[raw_ids[0]] = plant_plan['position']
     validate_spell_range(
         target_ids=[] if area_plan or core_spell_kind(spell_name, spell) == 'sleep' else raw_ids,
         positions=positions,
@@ -277,8 +298,9 @@ async def prepare_spell_roll(
     )
 
     from services.cantrip_source_service import bind_spell, spell_derived, CAST_KEY
-    spell = deepcopy(saved_area['spell']) if saved_area else deepcopy(saved_single['spell']) if saved_single else bind_spell(caster, spell, spell_name=spell_name, paid=release_readied_spell)
-    ability_context = build_spell_ability_context(saved_area['derived'] if saved_area else saved_single['derived'] if saved_single else spell_derived(caster, spell))
+    original_cast = saved_area or saved_single or saved_blight
+    spell = deepcopy(original_cast['spell']) if original_cast else bind_spell(caster, spell, spell_name=spell_name, paid=release_readied_spell)
+    ability_context = build_spell_ability_context(original_cast['derived'] if original_cast else spell_derived(caster, spell))
     spell_attack_required = (
         bool(raw_ids)
         and not is_aoe
@@ -340,6 +362,14 @@ async def prepare_spell_roll(
         pending_spell['area_spell_policy'] = 1
         pending_spell['area_plan'] = area_plan
         pending_spell['area_cast_snapshot'] = saved_area or capture_area_cast(caster, spell, spell_level)
+    if new_blight:
+        pending_spell['blight_spell_policy'] = 1
+        pending_spell['blight_cast_snapshot'] = saved_blight or capture_blight_cast(caster, spell, spell_level)
+        if plant_plan:
+            pending_spell['blight_plant_snapshot'] = plant_plan
+        else:
+            from services.combat_single_spell_service import new_single_attack
+            pending_spell['single_attack'] = new_single_attack(raw_ids[0])
     if is_single_spell(spell) and not object_plan and (not release_readied_spell or single_spell_policy == 1):
         from services.combat_single_spell_service import new_single_attack
         pending_spell['single_attack'] = new_single_attack(raw_ids[0])

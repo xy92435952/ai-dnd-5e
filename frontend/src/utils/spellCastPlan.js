@@ -12,6 +12,7 @@ import { isBanishment } from './banishment'
 import { isAcidSplash } from './acidSplash'
 import { isArmorOfAgathys } from './armorOfAgathys'
 import { isFireBolt, fireBoltObject } from './fireBolt'
+import { isBlight, blightPlant } from './blightPlants'
 import { requiresSpellConsent } from './spellConsent'
 
 const SLOT_LABELS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
@@ -355,6 +356,11 @@ function spellSaveDefenseGroupRow({ spell, combat, playerId, targetIds }) {
 }
 
 function spellRulePreflight({ spell, combat, playerId, targetId, defenseSummary = null }) {
+  if (isBlight(spell) && blightPlant(combat, targetId)) return {
+    key: 'rule', label: '植物判定', tone: 'ready',
+    value: '非魔法植物自动枯死；魔法植物体质劣势豁免、最大坏死伤害，成功减半',
+    title: '按服务器保存的植物性质结算，不从名称或材质推断。',
+  }
   const save = spellSaveAbility(spell)
   if (save) {
     const dc = spellSaveDcValue(spell, combat, playerId)
@@ -746,6 +752,7 @@ export function buildSpellCastPlan({
   const caster = (playerId ? combat?.entities?.[playerId] : null) || combat?.player || null
   const magicInitiate = getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel })
   const usesMagicInitiate = !cantrip && magicInitiate.canUse
+  const selectedPlant = isBlight(spell) && blightPlant(combat, selectedTarget)
   const rows = [
     {
       label: '消耗',
@@ -755,9 +762,11 @@ export function buildSpellCastPlan({
           ? magicInitiateCostLabel(magicInitiate.remaining)
           : slotCostLabel(slots, castLevel),
     },
-    { label: '效果', value: effectLabel(spell) },
+    { label: '效果', value: selectedPlant ? '植物枯萎；具体性质由施法结算确认' : effectLabel(spell) },
   ]
-  rows.push(...buildRuleRows({ spell, combat, playerId, castLevel, baseLevel }))
+  if (selectedPlant) rows.push({ label: '植物判定',
+    value: '非魔法植物自动枯死；魔法植物体质劣势豁免、最大坏死伤害，成功减半' })
+  else rows.push(...buildRuleRows({ spell, combat, playerId, castLevel, baseLevel }))
 
   let aoeBreakdown = null
   let aoePlacement = null
@@ -919,7 +928,8 @@ export function buildSpellCastPlan({
   } else {
     const targetId = nonAoeTargetId(spell, selectedTarget, playerId)
     const object = isFireBolt(spell) ? fireBoltObject(combat, targetId) : null
-    const targetLabel = targetId ? (object ? `${object.name || '物体'}（物体）` : isArmorOfAgathys(spell) ? `自身（${entityName(combat, targetId)}）` : entityName(combat, targetId))
+    const plant = isBlight(spell) ? blightPlant(combat, targetId) : null
+    const targetLabel = targetId ? (plant ? `${plant.name || '植物'}（植物）` : object ? `${object.name || '物体'}（物体）` : isArmorOfAgathys(spell) ? `自身（${entityName(combat, targetId)}）` : entityName(combat, targetId))
       : `需要选择${targetKindLabel(spell)}`
     targetImpactChips = buildTargetImpactChips(combat, targetId)
     rulePreflight = spellRulePreflight({ spell, combat, playerId, targetId })

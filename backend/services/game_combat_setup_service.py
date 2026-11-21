@@ -344,6 +344,8 @@ async def init_combat(
     flag_modified(session, "game_state")
     from services.combat_object_service import bind_authored_combat_objects
     bind_authored_combat_objects(session, combat, module, authored_positions=authored_positions is not None)
+    from services.combat_blight_plant_service import bind_authored_combat_plants
+    bind_authored_combat_plants(session, combat, module, authored_positions=authored_positions is not None)
     # Reconcile after replacement too: the outgoing roster may only now have
     # become offboard, and a world event can already have ended its source.
     # Zero elapsed time checks validity without charging a new round.

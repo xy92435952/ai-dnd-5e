@@ -119,7 +119,8 @@ class AuthoredContent(DomainModel):
                     raise ValueError('combat objects need a world location with the same scene id')
                 for identity in scene.combat_start.objects:
                     entity = world.entities.get(identity)
-                    if (entity is None or entity.kind != 'object' or entity.object_combat is None
+                    if (entity is None or entity.kind != 'object'
+                            or (entity.object_combat is None and entity.plant is None)
                             or entity.location_id != location_id):
                         raise ValueError('combat objects require an authored object profile at this location')
             if scene.physical_space is None:
@@ -135,6 +136,8 @@ class AuthoredContent(DomainModel):
                 if entity.state.get('current_plane', scene.physical_space.plane) != scene.physical_space.plane:
                     raise ValueError('physical_space and positioned entity planes must agree')
         for entity in world.entities.values():
+            if entity.plant and (entity.plant.withered or entity.plant.applications or entity.plant.geometry_revision):
+                raise ValueError('Plant withering and application receipts belong to runtime mechanics')
             if entity.object_combat:
                 profile = entity.object_combat
                 if (profile.burning or profile.applications or profile.geometry_revision

@@ -268,6 +268,7 @@ class CombatStateResponse(BaseModel):
     grid_data: dict[str, Any] = {}
     entities: dict[str, EntitySnapshot] = {}
     objects: list[dict[str, Any]] = []
+    plants: list[dict[str, Any]] = []
     ground_items: list[dict[str, Any]] = []
     spell_consents: list[SpellConsentView] = []
     turn_states: dict[str, Any] = {}

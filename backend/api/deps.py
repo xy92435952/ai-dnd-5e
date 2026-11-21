@@ -239,6 +239,7 @@ def serialize_combat(combat: CombatState) -> dict:
     grid.pop('_boss_return_resolution', None)
     grid.pop('_spell_consents', None)
     grid.pop('_object_bindings', None)
+    grid.pop('_plant_bindings', None)
     # The author-only resolution text and reward references are not battlefield clues.
     objective = grid.get('_authored_objective')
     if isinstance(objective, dict) and isinstance(objective.get('definition'), dict):

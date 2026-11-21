@@ -132,7 +132,9 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
             area_save = saved.get('save_resolution') or {}
             area_save_complete = (area_save.get('area_spell_policy') == 1
                 and isinstance(area_save.get('area_plan'), dict) and not result.get('pending_save'))
-            if result.get('return_spell') or saved.get('damage_concentration') or acid or area_save_complete or (saved.get('hit_resolution') or {}).get('area_sequence') or (saved.get('hit_resolution') or {}).get('missile_sequence') or (saved.get('hit_resolution') or {}).get('single_attack'):
+            blight_save_complete = (area_save.get('blight_spell_policy') == 1
+                and isinstance(area_save.get('blight_target_facts'), dict) and not result.get('pending_save'))
+            if result.get('return_spell') or saved.get('damage_concentration') or acid or area_save_complete or blight_save_complete or (saved.get('hit_resolution') or {}).get('area_sequence') or (saved.get('hit_resolution') or {}).get('missile_sequence') or (saved.get('hit_resolution') or {}).get('single_attack'):
                 await sync_ai_spell_choices(db, session=session, combat=combat, saved=saved, result=result)
                 from services.combat_command_service import combat_receipt
                 response = combat_receipt(session, f'reaction:{req.pending_reaction_id}').response
