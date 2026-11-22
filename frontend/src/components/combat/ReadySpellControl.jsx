@@ -7,7 +7,8 @@ import { spellConsentReason } from '../../utils/spellConsent'
 import { chromaticOrbChoiceError } from '../../utils/chromaticOrb'
 import { isFireBolt, fireBoltObject, fireBoltObjectError } from '../../utils/fireBolt'
 import { isBlight, blightPlant, blightPlantError } from '../../utils/blightPlants'
-import { burningHandsDirection, spellNameMatches, thunderwaveAimIssue } from '../../utils/combat'
+import { burningHandsDirection, fireballSpreadRule, spellNameMatches, thunderwaveAimIssue } from '../../utils/combat'
+import { hasIceStormCylinder, parseIceStormCenter } from '../../utils/iceStorm'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
   metamagic, disabled, onReady, rayTargeting, spellDamageType, spellTargetId, aoeCenter, areaIncludeOrigin = false, areaFaceOffsetFt = 0 }) {
@@ -21,11 +22,16 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const target = combat?.entities?.[targetId]
   const rays = spellRayCount(spell, level)
   const shatter = spellNameMatches(spell, 'Shatter')
+  const fireball = spellNameMatches(spell, 'Fireball')
   const burningHands = spellNameMatches(spell, 'Burning Hands')
   const thunderwave = spellNameMatches(spell, 'Thunderwave')
   const lightningBolt = spellNameMatches(spell, 'Lightning Bolt')
+  const iceStorm = hasIceStormCylinder(spell)
+  const iceStormCenter = iceStorm ? parseIceStormCenter(aoeCenter) : null
   const direction = burningHands || thunderwave || lightningBolt ? burningHandsDirection(combat?.entity_positions?.[playerId], aoeCenter) : null
   const validCenter = typeof aoeCenter === 'string' && /^\d+_\d+$/.test(aoeCenter)
+  const centerCoordinates = validCenter ? aoeCenter.split('_').map(Number) : []
+  const validFireballCenter = validCenter && centerCoordinates[0] < 20 && centerCoordinates[1] < 12
   const objectId = isFireBolt(spell) ? spellTargetId : null
   const object = fireBoltObject(combat, objectId)
   const plantId = isBlight(spell) ? spellTargetId : null
@@ -34,10 +40,13 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const reason = disabled ? '请先完成当前操作'
     : isBanished(actor) || isBanished(target) ? '离场生物不能准备或成为触发目标'
     : spell.support?.combat_mode === 'unavailable' ? '此法术尚未接入战斗效果'
-    : (spell.aoe && !shatter && !burningHands && !thunderwave && !lightningBolt) || spell.teleport_range || spell.hp_pool_dice || (/self|自身/i.test(String(spell.range)) && !isArmorOfAgathys(spell) && !burningHands && !thunderwave && !lightningBolt) ? '当前准备法术使用单个触发目标'
+    : fireball && !fireballSpreadRule(spell) ? '当前尚未开放火球术准备'
+    : (spell.aoe && !shatter && !fireball && !burningHands && !thunderwave && !lightningBolt && !iceStorm) || spell.teleport_range || spell.hp_pool_dice || (/self|自身/i.test(String(spell.range)) && !isArmorOfAgathys(spell) && !burningHands && !thunderwave && !lightningBolt) ? '当前准备法术使用单个触发目标'
     : /bonus|reaction|附赠|反应/i.test(spell.casting_time || '') ? '准备法术的施法时间必须为一个动作'
     : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
     : shatter && !validCenter ? '先选择碎裂术的固定范围中心'
+    : fireball && !validFireballCenter ? '先选择棋盘内的火球术爆点'
+    : iceStorm && !iceStormCenter ? '先选择冰风暴的固定圆心'
     : (burningHands || lightningBolt) && !direction ? '先选择不同于施法者所在格的方向点'
     : thunderwave && thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt) ? thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt)
     : metamagic ? '准备法术暂不支持超魔组合，请选择普通施法'
@@ -53,7 +62,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     <button type="button" className="btn-fantasy" disabled={Boolean(reason)} title={reason || '消耗动作准备，目标移动时再选择是否释放'}
       onClick={() => plantId ? onReady(spell, level, targetId, { spell_target_id: plantId })
         : objectId ? onReady(spell, 0, targetId, { spell_target_id: objectId })
-        : shatter ? onReady(spell, level, targetId, { aoe_center: aoeCenter })
+        : shatter || fireball || iceStorm ? onReady(spell, level, targetId, { aoe_center: aoeCenter })
         : burningHands || lightningBolt ? onReady(spell, level, targetId, { aoe_direction: direction, area_include_origin: areaIncludeOrigin })
         : thunderwave ? onReady(spell, level, targetId, { aoe_direction: direction, area_include_origin: areaIncludeOrigin, area_face_offset_ft: areaFaceOffsetFt })
         : spellDamageType ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { spell_damage_type: spellDamageType })
@@ -63,6 +72,8 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       {isArmorOfAgathys(spell) && ' 释放时只为你自己提供临时生命，移动生物只是触发目标。'}
       {isAcidSplash(spell) && ' 释放时保留移动触发目标，可再选一个与其相距不超过 5 尺的可见生物。'}
       {shatter && validCenter && ` 释放时以固定中心 (${aoeCenter.replace('_', ', ')}) 结算当时范围内的全体生物，以及非魔法且未穿戴、未携带的合格物体；移动生物只是触发者。`}
+      {iceStormCenter && ` 释放时验证固定圆心 (${iceStormCenter.x}, ${iceStormCenter.y}，高度 ${iceStormCenter.z} 尺) 并结算当时范围；移动生物只是触发者。`}
+      {fireball && validFireballCenter && ` 保存所选爆点 (${aoeCenter.replace('_', ', ')})；释放时检查射程与路径，以实际爆点结算当时受影响的全体生物，并点燃未穿戴、未携带的可燃物体；移动生物只是触发者。`}
       {burningHands && direction && ` 保存所选方向 (${direction.replace('_', ', ')})；释放时以你当时的位置为原点，按此方向结算锥内所有生物及可燃物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；移动生物只是触发者。`}
       {lightningBolt && direction && ` 保存方向 (${direction.replace('_', ', ')})；释放时以你当时的位置为原点，结算长 100 尺、宽 5 尺线内全体生物与可燃物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；移动生物只是触发者。`}
       {thunderwave && direction && ` 保存方向 (${direction.replace('_', ', ')}) 和范围侧向偏移 ${areaFaceOffsetFt} 尺；释放时以你当时的位置为原点，结算立方内全部生物和完全在范围内的未固定物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；你不被自己推离，移动生物只是触发者。`}

@@ -89,7 +89,8 @@ def ai_move_toward(
 
     if steps_taken == 0:
         return None
-    return {"x": current_x, "y": current_y, "steps": steps_taken}
+    return {"x": current_x, "y": current_y, "steps": steps_taken,
+        **({'z': actor_position['z']} if 'z' in actor_position else {})}
 
 
 def has_adjacent_enemy(entity_id: str, enemies: list[dict[str, Any]], positions: dict[str, Any]) -> bool:

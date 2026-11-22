@@ -572,7 +572,11 @@ async def resolve_ai_spell_action(
         planned_area = None
         if area_snapshot:
             from services.combat_area_target_service import prepare_area_spell
-            center = (ready_cast or {}).get('aoe_center') if ready_cast else decision.get('aoe_center') or (positions or {}).get(str(spell_target))
+            center = (ready_cast or decision).get('aoe_center')
+            if center is None and not ready_cast:
+                center = (positions or {}).get(str(spell_target))
+                if spell_data.get('name_en') == 'Ice Storm' and isinstance(center, dict):
+                    center = {'x': center.get('x'), 'y': center.get('y')}
             try:
                 area_plan = await prepare_area_spell(db, spell=spell_data, session=session, combat=combat, caster=caster,
                     caster_id=_caster_id(caster), center=center, enemies=enemies,

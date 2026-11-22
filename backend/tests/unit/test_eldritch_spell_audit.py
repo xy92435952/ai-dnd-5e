@@ -29,7 +29,11 @@ def test_first_spell_acceptance_has_evidence_and_keeps_historical_estimates():
     assert {row['name_en'] for row in complete} == {'Acid Splash', 'Poison Spray', 'Ray of Frost',
         'Magic Missile', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp',
         'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt', 'Shatter', 'Burning Hands', 'Thunderwave',
-        'Lightning Bolt', 'Blight', 'Toll the Dead'}
+        'Fireball', 'Lightning Bolt', 'Blight', 'Ice Storm', 'Toll the Dead'}
+    core_e01 = [row for row in report['rows'] if row['implementation_plan']['phase'] == 'Goal3.1-E'
+        and row['implementation_plan']['batch'] == 'E01']
+    assert len(core_e01) == 18
+    assert all(row['review_status'] == 'complete_acceptance' for row in core_e01)
     for row in complete:
         assert row['full_acceptance'] in row['evidence'] and not row['gaps']
         assert row['runtime_support']['status'] == 'complete'
@@ -42,8 +46,10 @@ def test_first_spell_acceptance_has_evidence_and_keeps_historical_estimates():
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-shatter-146.md)') == 1
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-burning-hands-147.md)') == 1
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-thunderwave-148.md)') == 1
+    assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-fireball-149.md)') == 1
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-lightning-bolt-150.md)') == 1
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-blight-151.md)') == 1
+    assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-ice-storm-152.md)') == 1
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-toll-153.md)') == 1
     assert report['goal_complete'] is False
 

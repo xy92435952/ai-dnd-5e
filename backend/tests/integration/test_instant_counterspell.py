@@ -137,13 +137,17 @@ async def test_unavailable_enemy_never_spends(client, db_session, counter_battle
     s, c, combat, headers, _ = counter_battle
     enemies = deepcopy(s.game_state['enemies'])
     enemy = enemies[0]
-    if invalid == 'missing_position':
-        # A distinct countercaster has no position; the spell's own target stays valid.
+    if invalid in {'missing_position', 'wall'}:
+        # Keep the spell's own target legal while testing the countercaster.
         enemy['id'] = 'counter'
         enemies.append({'id': 'target', 'name': 'Target', 'hp_current': 100, 'derived': {'hp_max': 100, 'ac': 10}})
+    if invalid == 'wall':
+        combat.entity_positions = {**combat.entity_positions,
+            'target': {'x': 5, 'y': 6}, 'counter': {'x': 7, 'y': 5}}
+        combat.turn_order = [*combat.turn_order, {'character_id': 'counter', 'is_enemy': True}]
+        combat.grid_data = {'6_5': 'wall'}
     if invalid == 'far': combat.entity_positions = {**combat.entity_positions, 'target': {'x': 18, 'y': 5}}
     if invalid == 'height': combat.entity_positions = {**combat.entity_positions, 'target': {'x': 6, 'y': 5, 'z': 61.0}}
-    if invalid == 'wall': combat.grid_data = {'6_5': 'wall'}
     if invalid == 'blinded': enemy['conditions'] = ['blinded']
     if invalid == 'invisible': c.conditions = ['invisible']
     if invalid == 'hands': enemy['equipment'] = {'weapons': [{'name': 'Dagger', 'equipped': True}], 'shield': {'name': 'Shield'}}

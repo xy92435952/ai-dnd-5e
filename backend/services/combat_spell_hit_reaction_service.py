@@ -58,7 +58,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
         is_magic_missile, magic_missile_trigger, shield_blocks_magic_missile,
     )
     missile = is_magic_missile(pending['spell_name'], spell)
-    if (cast_state['origin'].get('source') != 'spell_confirm' or pending.get('is_aoe') and not area
+    if (cast_state['origin'].get('source') not in {'spell_confirm', 'ready_wild_magic'} or pending.get('is_aoe') and not area
             or (not area and not acid and not choosing_target and not missile and not save_damage and (not spell_requires_attack_roll(pending['spell_name'], spell)
                 or not (pending.get('attack_roll') or {}).get('hit')))
             or (not area and not acid and not darts and len(pending.get('target_ids') or []) != 1)

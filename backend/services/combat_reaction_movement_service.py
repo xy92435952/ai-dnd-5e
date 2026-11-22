@@ -18,7 +18,8 @@ from services.combat_grapple_rules_service import grapple_sources, entity_size
 from services.combat_grapple_drag_service import apply_grapple_drag_positions, _grid_dimensions
 from services.combat_movement_rules_service import validate_frightened_movement, remove_condition_alias, MovementRuleError
 from services.combat_pushing_service import _hazard_damage, _release_separated_grapples
-from services.combat_tactical_service import terrain_kind, WALL_TERRAIN, TOTAL_COVER_TERRAIN, DIFFICULT_TERRAIN
+from services.combat_tactical_service import terrain_kind, WALL_TERRAIN, TOTAL_COVER_TERRAIN
+from services.combat_movement_cost_service import difficult_terrain_at
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.combat_turn_limits_service import entity_speed
 from services.dnd_rules import normalize_conditions, has_speed_zero_condition, get_exhaustion_level
@@ -30,6 +31,10 @@ from services.combat_banishment_return_reaction_move_service import reaction_ret
 
 def _distance(a, b):
     return max(abs(a['x'] - b['x']), abs(a['y'] - b['y']))
+
+
+def _same_cell(first, second):
+    return (first.get('x'), first.get('y')) == (second.get('x'), second.get('y'))
 
 
 def _point(point):
@@ -104,7 +109,7 @@ def _step(session, combat, actor, context, positions, destination, *, final, cra
     occupied = False
     dragged_ids = {row['id'] for row in context['dragged']}
     for identity, point in positions.items():
-        if str(identity) == str(movement_value(actor, 'id', None)) or str(identity) in dragged_ids or point != destination:
+        if str(identity) == str(movement_value(actor, 'id', None)) or str(identity) in dragged_ids or not _same_cell(point, destination):
             continue
         entity = context['entities'].get(str(identity))
         if entity is not None and plane_of(actor, session) != plane_of(entity, session):
@@ -124,7 +129,7 @@ def _step(session, combat, actor, context, positions, destination, *, final, cra
         if after == destination:
             raise HTTPException(400, '移动者与被拖拽的目标需要各自的停留位置。')
         for identity, point in positions.items():
-            if str(identity) in dragged_ids | {str(movement_value(actor, 'id', None))} or point != after:
+            if str(identity) in dragged_ids | {str(movement_value(actor, 'id', None))} or not _same_cell(point, after):
                 continue
             entity = context['entities'].get(str(identity))
             if entity is None or plane_of(dragged['entity'], session) == plane_of(entity, session):
@@ -132,13 +137,15 @@ def _step(session, combat, actor, context, positions, destination, *, final, cra
         drag_targets.append({'target_id': dragged['id'], 'target_name': dragged['name'], 'from': dict(before),
             'to': after, 'applied': True, 'rescue': bool(dragged.get('rescue'))})
     drag = {'applied': True, 'targets': drag_targets} if drag_targets else None
-    difficult = occupied or terrain_kind(grid.get(f"{destination['x']}_{destination['y']}")) in DIFFICULT_TERRAIN
+    difficult = occupied or difficult_terrain_at(grid, f"{destination['x']}_{destination['y']}",
+        position={**origin, **destination})
     own_state = get_turn_state(combat, movement_value(actor, 'id', None))
     if _own_turn(combat, actor) and own_state.get('mobile_ignores_difficult_terrain'):
         difficult = False
     cost = 5 * (1 + int(difficult) + int(crawling))
     after = apply_grapple_drag_positions(positions, drag)
-    return cost, {**after, str(movement_value(actor, 'id', None)): dict(destination)}, drag
+    reached = {**destination, **({'z': origin['z']} if 'z' in origin else {})}
+    return cost, {**after, str(movement_value(actor, 'id', None)): reached}, drag
 
 
 async def plan_reaction_movement(db, *, session, combat, actor, path, stand_up=False, evasive_footwork=False, speed_fraction=Fraction(1, 2)):

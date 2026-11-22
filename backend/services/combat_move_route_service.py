@@ -18,8 +18,14 @@ from services.combat_movement_frame_service import movement_frame, save_movement
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 
 
-def _point(value):
-    return {key: value[key] for key in ('x', 'y')}
+def _point(value, origin=None):
+    height = value if 'z' in value else (origin or {})
+    return {**{key: value[key] for key in ('x', 'y')},
+        **({'z': height['z']} if 'z' in height else {})}
+
+
+def _same_cell(first, second):
+    return (first.get('x'), first.get('y')) == (second.get('x'), second.get('y'))
 
 
 async def _plan(db, session, combat, req, actor):
@@ -33,7 +39,8 @@ async def _plan(db, session, combat, req, actor):
     from services.combat_jump_service import plan_long_jump
 
     positions = deepcopy(combat.entity_positions or {})
-    start, end = positions[req.entity_id], {'x': req.to_x, 'y': req.to_y}
+    start = positions[req.entity_id]
+    end = _point({'x': req.to_x, 'y': req.to_y}, start)
     grid = combat.grid_data or {}
     if not (0 <= req.to_x < 20 and 0 <= req.to_y < 12) or movement_blocked_cells(grid, start, end):
         raise HTTPException(400, '移动路线超出地图或被障碍阻挡。')
@@ -58,7 +65,7 @@ async def _plan(db, session, combat, req, actor):
     context = await movement_occupants(db, session, combat, actor, positions)
     legs, old, occupied_extra = [], start, 0
     for index, cell in enumerate(plan['path'][:ground_count]):
-        point = _point(cell)
+        point = _point(cell, start)
         error = _terrain_error(grid, old, point)
         if error:
             raise HTTPException(400, error)
@@ -68,7 +75,7 @@ async def _plan(db, session, combat, req, actor):
             raise HTTPException(400, '恐惧状态下不能主动靠近恐惧来源。') from exc
         occupied = False
         for identity, other in positions.items():
-            if identity == req.entity_id or other != point:
+            if identity == req.entity_id or not _same_cell(other, point):
                 continue
             entity = context['entities'].get(str(identity))
             if entity is not None and plane_of(actor, session) != plane_of(entity, session):
@@ -91,7 +98,7 @@ async def _plan(db, session, combat, req, actor):
         air_path = plan['path'][ground_count:]
         before = jump['takeoff']
         for index, cell in enumerate(air_path):
-            point = _point(cell)
+            point = _point(cell, start)
             legs.append({'to': point, 'air_step': {'index': index, 'last': index == len(air_path) - 1},
                 'jump_breakdown': {**build_movement_cost_breakdown({}, before, point), 'jump': deepcopy(jump)}})
             before = point
@@ -382,7 +389,7 @@ async def _next_leg_error(db, session, combat, actor, leg):
         context = await movement_occupants(db, session, combat, actor, positions)
         occupied = False
         for identity, pos in positions.items():
-            if identity == str(movement_value(actor, 'id', None)) or pos != point:
+            if identity == str(movement_value(actor, 'id', None)) or not _same_cell(pos, point):
                 continue
             entity = context['entities'].get(str(identity))
             if entity is not None and plane_of(actor, session) != plane_of(entity, session):
@@ -391,7 +398,7 @@ async def _next_leg_error(db, session, combat, actor, leg):
                 return 'route_changed'
             occupied = True
         leg.update(pass_through=occupied, occupied_difficult=occupied)
-    if not leg.get('pass_through') and any(identity != str(movement_value(actor, 'id', None)) and pos == point for identity, pos in positions.items()):
+    if not leg.get('pass_through') and any(identity != str(movement_value(actor, 'id', None)) and _same_cell(pos, point) for identity, pos in positions.items()):
         return 'route_changed'
     drag = build_grapple_drag_result(actor_id=str(movement_value(actor, 'id', None)), actor_from=old, actor_to=point, positions=positions,
         targets=await _get_grapple_drag_candidates(db, session, movement_value(actor, 'id', None), positions), grid_data=combat.grid_data or {})

@@ -33,6 +33,12 @@ def validate_saved_area_aim(ready, snapshot, spell_level):
     elif snapshot['spell'].get('name_en') == 'Lightning Bolt':
         from services.combat_lightning_bolt_target_service import validate_lightning_bolt_aim
         validate_lightning_bolt_aim(ready)
+    elif snapshot['spell'].get('name_en') == 'Fireball':
+        from services.combat_fireball_target_service import fireball_point
+        try:
+            fireball_point(ready.get('aoe_center'))
+        except HTTPException:
+            raise HTTPException(409, '原准备火球术缺少有效的原爆点选择。') from None
     elif snapshot['spell'].get('name_en') == 'Burning Hands':
         if type(ready.get('area_include_origin')) is not bool:
             raise HTTPException(409, '原准备燃烧之手缺少原点选择，不能从当前目标补齐。')
@@ -40,6 +46,12 @@ def validate_saved_area_aim(ready, snapshot, spell_level):
             burning_direction(ready.get('aoe_direction'))
         except HTTPException:
             raise HTTPException(409, '原准备燃烧之手缺少原朝向，不能从当前目标补齐。') from None
+    elif snapshot['spell'].get('name_en') == 'Ice Storm':
+        from services.combat_ice_storm_target_service import ice_storm_point
+        try:
+            ice_storm_point(ready.get('aoe_center'))
+        except HTTPException:
+            raise HTTPException(409, '原准备冰风暴缺少有效的圆心。') from None
     elif not ready.get('aoe_center'):
         raise HTTPException(409, '原准备碎裂术缺少原中心或环位不一致。')
 

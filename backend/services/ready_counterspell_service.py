@@ -21,10 +21,13 @@ def hold_matches(caster, window):
 
 async def stage(db, *, session, combat, caster, ready, receipt_key, payload, concentration_effect_updates):
     identity = str(uuid4())
+    from services.combat_wild_magic_ready_service import capture_ready_wild_magic
+    wild_snapshot = capture_ready_wild_magic(caster, ready)
     window = InstantCounterWindow(engine='ready', combat_id=str(combat.id), turn_token=turn_token(combat),
         caster_id=str(caster.id), pending_spell_id=identity, pending_snapshot=deepcopy(ready),
         concentration_id=(caster.class_resources or {}).get(INSTANCE_KEY, {}).get('id'),
         cast_state={'origin': {'receipt_key': receipt_key or f'ready-cast:{identity}', 'payload': payload},
+            **({'wild_magic_declaration_snapshot': wild_snapshot} if wild_snapshot else {}),
             'actor_name': caster.name, 'concentration_effect_updates': deepcopy(concentration_effect_updates)},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
             spell_name=ready['spell_name'], spell_level=ready['spell_level'])])
@@ -74,6 +77,12 @@ async def continue_cast(db, session, combat, window):
             'counterspelled': window.outcome == 'countered', 'cancelled': window.outcome != 'resolved',
             'counterspell_events': deepcopy(window.events),
             **({'ready_action': ready} if window.outcome == 'resolved' else {})}
+        if window.outcome == 'resolved':
+            from services.combat_wild_magic_ready_service import begin_ready_wild_magic
+            child = await begin_ready_wild_magic(db, session=session, combat=combat,
+                caster=caster, ready=ready, window=window)
+            if child is not None:
+                return child
         db.add(GameLog(session_id=session.id, role='player', content=narration, log_type='combat', dice_result=dice))
     held = not waiting and window.outcome == 'resolved'
     actor_state = build_ready_spell_actor_state(caster) if owned else None

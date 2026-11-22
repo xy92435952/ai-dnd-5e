@@ -183,12 +183,12 @@ _BUILTIN_REGISTRY: dict[str, dict] = {
 
     # ── 4环 ──────────────────────────────────────────────
     "冰风暴": {
-        "type": "damage", "level": 4, "school": "咒法",
-        "casting_time": "action", "range": 30, "concentration": False,
-        "save": "dex", "aoe": True, "half_on_save": True,
+        "name_en": "Ice Storm", "type": "damage", "level": 4, "school": "塑能",
+        "casting_time": "action", "range": 60, "concentration": False,
+        "save": "dex", "aoe": True, "aoe_radius_tiles": 4, "half_on_save": True,
         "damage_dice": "2d8+4d6",  # 2d8钝击+4d6冰冷
         "upcast_dice": "1d8",
-        "desc": "半径20尺区域，目标需DEX豁免，失败受2d8钝击+4d6冰冷伤害，成功减半。升环：多1d8。",
+        "desc": "选择300尺内一点，结算半径20尺、高40尺圆柱。敏捷豁免失败受2d8钝击和4d6冷冻伤害，成功减半。冰雹困难地形持续至原施法者下回合结束。升环仅增加1d8钝击。",
         "classes": ["Druid","Sorcerer","Wizard"],
     },
 

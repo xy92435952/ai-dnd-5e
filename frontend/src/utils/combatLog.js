@@ -2,6 +2,7 @@ import { savedTollRoll } from './tollTheDead'
 import { buildHazardDiceResult, localizedDamageType, localizedSaveAbility } from './combatHazards'
 import { buildCombatRuleTags } from './combatRuleTags'
 import { damageOriginWarnings } from './damageOrigin'
+import { savedWildFireball, wildFireballApplied, wildFireballReadyAlias, wildFireballRolls, wildFireballTargetStates } from './wildMagicFireball'
 
 export function appendEndSaveLogs(addLog, result) {
   if (!Array.isArray(result?.end_save_logs)) return false
@@ -412,21 +413,25 @@ function formatGenericDice(dice = {}) {
   return entries
 }
 
-function savedTargetSaves(dice = {}) {
-  const targets = dice?.target_results ?? dice?.dice?.target_results
-  if (!Array.isArray(targets) || !targets.length || (targets.length === 1 && !savedLineDetail(dice))) return []
+function savedTargetSaves(dice = {}, minimum = savedLineDetail(dice) || savedIceStormResult(dice) ? 1 : 2) {
+  const targets = dice?.target_results ?? dice?.dice?.target_results ?? dice?.dice_detail?.target_results
+  if (!Array.isArray(targets) || targets.length < minimum) return []
   return targets.some(target => typeof target?.save?.success === 'boolean') ? targets : []
 }
 
-function formatTargetSaveResults(dice = {}) {
-  return savedTargetSaves(dice).flatMap(target => {
+function formatTargetSaveResults(dice = {}, minimum) {
+  const iceStorm = savedIceStormResult(dice)
+  return savedTargetSaves(dice, minimum).flatMap(target => {
     const save = target?.save
     if (typeof save?.success !== 'boolean') return []
     const details = [
       `${target.target_name || target.target_id || '目标'}：${localizedSaveAbility(save.ability)}豁免 ${save.total ?? '?'} / DC ${save.dc ?? '?'}，${save.success ? '成功' : '失败'}`,
     ]
     if (Number.isFinite(save.cover_bonus) && save.cover_bonus > 0) details.push(`掩护 +${save.cover_bonus}`)
-    if (Number.isFinite(target.damage)) details.push(`伤害 ${target.damage}`)
+    if (Number.isFinite(target.damage)) {
+      const breakdown = iceStorm ? formatIceStormTargetDamage(target) : ''
+      details.push(`伤害 ${target.damage}${breakdown}`)
+    }
     return [details.join('；')]
   })
 }
@@ -481,13 +486,37 @@ function savedLineDetail(dice) {
   })
 }
 
+function savedIceStormResult(dice) {
+  return [dice, dice?.dice, dice?.dice_detail].find(layer =>
+    layer?.terrain_effect?.effect === 'ice_storm' && Array.isArray(layer.terrain_effect.cells))
+}
+
+function formatIceStormTargetDamage(target) {
+  const components = target.damage_components
+  if (!Array.isArray(components) || !components.length
+    || !components.every(part => ['bludgeoning', 'cold'].includes(part?.damage_type) && Number.isFinite(part.damage))
+    || components.reduce((sum, part) => sum + part.damage, 0) !== target.damage) return ''
+  const types = components.map(part =>
+    `${localizedDamageType(part.damage_type)} ${part.damage}${part.resistance_applied ? ' · 抗性' : ''}`)
+  return `（${types.join('，')}）`
+}
+
+function savedAreaCenter(dice) {
+  const center = dice?.area_center || dice?.dice?.area_center || dice?.dice_detail?.area_center
+  return Number.isInteger(center?.x) && Number.isInteger(center?.y)
+    && center.x >= 0 && center.x < 20 && center.y >= 0 && center.y < 12 ? center : null
+}
+
 function isPureAreaEffect(dice) {
   if (!dice || dice.type === 'ready_trigger') return false
   const spell = String(dice.spell_name || '').trim().toLowerCase()
   const objects = dice.object_results || dice.dice?.object_results || dice.dice_detail?.object_results
   const sound = dice.sound_effect || dice.dice?.sound_effect || dice.dice_detail?.sound_effect
-  const ignition = (['burning hands', '灼热之手', '燃烧之手', 'lightning bolt', '闪电箭'].includes(spell)
-      || (!spell && Boolean(savedLineDetail(dice))))
+  // Ordinary saved area receipts may omit the spell name inside dice_result.
+  // An explicit saved center plus ignition-only facts still identifies an effect;
+  // real creature/save/damage facts below always preserve the dice display.
+  const ignition = (['burning hands', '灼热之手', '燃烧之手', 'lightning bolt', '闪电箭', 'fireball', '火球术'].includes(spell)
+      || (!spell && (savedLineDetail(dice) || savedAreaCenter(dice))))
     && Array.isArray(objects) && objects.length > 0 && objects.every(object => object?.effect === 'ignition')
   const thunderwave = ['thunderwave', '雷鸣波'].includes(spell)
     && sound?.effect === 'thunderous_boom' && sound.range_ft === 300
@@ -495,7 +524,8 @@ function isPureAreaEffect(dice) {
   const wither = Array.isArray(objects) && objects.length > 0
     && objects.every(object => object?.target_kind === 'plant' && object.effect === 'wither'
       && object.withered === true && object.damage == null && object.save == null && object.hp_current == null)
-  if (!ignition && !thunderwave && !wither) return false
+  const iceStorm = savedIceStormResult(dice)
+  if (!ignition && !thunderwave && !wither && !iceStorm) return false
   const hasFacts = value => Array.isArray(value) ? value.length > 0 : value != null && value !== false
   // A pure area-effect receipt has no creature event or roll. Zero aggregates are
   // transport defaults, not damage; retain them whenever actual roll facts exist.
@@ -503,7 +533,7 @@ function isPureAreaEffect(dice) {
     !['target_results', 'aoe_results', 'aoe', 'targets', 'attack', 'attack_roll',
       'save_result', 'saving_throw', 'save', 'damage_roll', 'base_roll', 'rolls', 'd20',
       'damage_components', 'damage_resolution_components', 'cutting_words_choices']
-      .some(key => hasFacts(layer[key]) && !(wither && ['attack', 'attack_roll'].includes(key)
+      .some(key => hasFacts(layer[key]) && !((wither || iceStorm) && ['attack', 'attack_roll'].includes(key)
         && typeof layer[key] === 'object' && Object.keys(layer[key]).length === 0))
     && !hasFacts(layer.special?.targets)
     && ['damage', 'total_damage', 'total'].every(key => layer[key] == null || layer[key] === 0)
@@ -513,7 +543,7 @@ function isPureAreaEffect(dice) {
 function buildDiceSections(dice = null) {
   if (!dice || typeof dice !== 'object') return []
   const displayDice = normalizeHazardDice(dice) || dice
-  const pureIgnition = isPureAreaEffect(displayDice)
+  const pureAreaEffect = isPureAreaEffect(displayDice)
   const entries = [...formatTargetSaveResults(displayDice), ...formatSavedCreaturePushes(displayDice), ...formatSavedCuttingWords(displayDice)]
   const tollRoll = savedTollRoll(displayDice)
   if (tollRoll) entries.push(`原伤害骰 ${tollRoll.notation} (${tollRoll.rolls.join(' + ')}) = ${tollRoll.total}`)
@@ -526,9 +556,27 @@ function buildDiceSections(dice = null) {
       }
     }
   }
+  const center = savedAreaCenter(displayDice)
+  if (center) {
+    entries.push(`实际爆点：(${center.x}, ${center.y})`)
+  }
   const sound = displayDice.sound_effect || displayDice.dice?.sound_effect || displayDice.dice_detail?.sound_effect
   if (sound?.effect === 'thunderous_boom' && Number.isFinite(sound.range_ft)) {
     entries.push(`雷鸣巨响：可在 ${sound.range_ft} 尺内听见`)
+  }
+  const iceStormResult = savedIceStormResult(displayDice)
+  const sharedRolls = iceStormResult?.damage_components
+  for (const part of Array.isArray(sharedRolls) ? sharedRolls : []) {
+    if (!part?.notation || !Array.isArray(part.rolls) || !part.rolls.length || !Number.isFinite(part.damage)) continue
+    const label = part.source === 'upcast' ? '升环共享骰' : '原共享骰'
+    entries.push(`${label} · ${localizedDamageType(part.damage_type)} ${part.notation} (${part.rolls.join(' + ')}) = ${part.damage}`)
+  }
+  const iceStorm = iceStormResult?.terrain_effect
+  if (iceStorm?.cells.length) {
+    const height = [iceStorm.min_z, iceStorm.max_z].every(Number.isFinite)
+      ? `，高度 ${iceStorm.min_z}–${iceStorm.max_z} 尺` : ''
+    const expiry = iceStorm.expires_on === 'caster_turn_end' ? '，持续至原施法者下回合结束' : ''
+    entries.push(`冰雹困难地形：${iceStorm.cells.length} 格${height}${expiry}`)
   }
   const objects = displayDice.object_results || displayDice.dice?.object_results || displayDice.dice_detail?.object_results
   for (const object of Array.isArray(objects) ? objects : []) {
@@ -604,7 +652,7 @@ function buildDiceSections(dice = null) {
   }
 
   const damage = formatDamageValue(displayDice.damage)
-  if (damage !== null && !pureIgnition) entries.push(`伤害 ${damage}`)
+  if (damage !== null && !pureAreaEffect) entries.push(`伤害 ${damage}`)
   const hitRiderRolls = displayDice.dice?.hit_rider_rolls || displayDice.damage_roll?.hit_rider_rolls || []
   for (const roll of hitRiderRolls) {
     if (roll?.source === 'absorb_elements' && Array.isArray(roll.rolls) && Number.isFinite(roll.total)) {
@@ -681,11 +729,11 @@ function buildDiceSections(dice = null) {
   }
 
   const totalDamage = formatDamageValue(displayDice.total_damage)
-  if (totalDamage !== null && totalDamage !== damage && !pureIgnition) {
+  if (totalDamage !== null && totalDamage !== damage && !pureAreaEffect) {
     entries.push(`实际伤害 ${totalDamage}`)
   }
 
-  return [...entries, ...(pureIgnition ? [] : formatGenericDice(displayDice))]
+  return [...entries, ...(pureAreaEffect ? [] : formatGenericDice(displayDice))]
 }
 
 function buildAttackFeedback(attack = {}) {
@@ -1023,6 +1071,14 @@ function normalizeImpactSummary(items = []) {
 }
 
 export function buildCombatResultImpactSummary(result = {}) {
+  const parent = wildFireballReadyAlias(result) ? [] : singleResultImpactSummary(result)
+  const child = savedWildFireball(result)
+  return [...parent, ...(wildFireballApplied(child) ? singleResultImpactSummary({ target_results: child.target_results }).map(chip => ({
+    ...chip, key: `wild-fireball:${chip.key}`, label: `狂野火球 · ${chip.label}`,
+  })) : [])]
+}
+
+function singleResultImpactSummary(result = {}) {
   if (!result || typeof result !== 'object') return []
 
   const targets = uniqueResultTargets(result)
@@ -1144,8 +1200,10 @@ export function buildCombatStateChangeSummary(result = {}, options = {}) {
     && reactionEffect.hp_after_reaction !== undefined
   )
   const entries = [
-    ...(hasReactionHpRollback ? [] : summarizeTargetResult(result, options)),
+    ...(hasReactionHpRollback || wildFireballReadyAlias(result) ? [] : summarizeTargetResult(result, options)),
     ...summarizeReactionHpResult(result, options),
+    ...wildFireballTargetStates(result).flatMap(item => summarizeTargetResult(item))
+      .map(message => `狂野火球：${message}`),
   ]
   if (options.includeReactionRules !== false) {
     entries.push(formatReactionPreventionRule(reactionEffect))
@@ -1203,8 +1261,9 @@ export function buildCombatLogView(log = {}) {
     formatReactionPreventionRule(log.reaction_effect || (dice?.type === 'reaction' ? dice : null)),
     formatCuttingWordsRule(dice?.cutting_words),
   ])
-  const diceEntries = buildDiceSections(dice)
-  const pureIgnition = isPureAreaEffect(dice)
+  const diceEntries = wildFireballReadyAlias(dice) ? [] : buildDiceSections(dice)
+  const wildEntries = wildFireballLogEntries(dice)
+  const pureAreaEffect = isPureAreaEffect(dice)
   const state = normalizeStateChanges(log.state_changes)
   const narration = log.content ? [log.content] : []
   const feedback = buildCombatFeedback({ dice, state })
@@ -1228,9 +1287,25 @@ export function buildCombatLogView(log = {}) {
     roleLabel: resolveRoleLabel(log.role),
     sections: compact([
       rules.length ? { kind: 'rules', label: '规则', items: rules } : null,
-      diceEntries.length ? { kind: pureIgnition ? 'effect' : 'dice', label: pureIgnition ? '效果' : '骰子', items: diceEntries } : null,
+      diceEntries.length ? { kind: pureAreaEffect ? 'effect' : 'dice', label: pureAreaEffect ? '效果' : '骰子', items: diceEntries } : null,
+      wildEntries.length ? { kind: 'wild-fireball', label: '狂野火球', items: wildEntries } : null,
       narration.length ? { kind: 'narration', label: '叙事', items: narration } : null,
       state.length ? { kind: 'state', label: '状态', items: state } : null,
     ]),
   }
+}
+
+function wildFireballLogEntries(dice) {
+  const child = savedWildFireball(dice)
+  if (!child) return []
+  if (child.status === 'countered' || child.status === 'not_cast') {
+    return [`火球术${child.status === 'countered' ? '被反制' : '未施放'}；母法术结算保留`,
+      ...(typeof child.detail === 'string' ? [child.detail] : [])]
+  }
+  if (!wildFireballApplied(child)) return []
+  const rolls = wildFireballRolls(dice).map(roll =>
+    `共享火焰伤害骰 ${roll.notation} (${roll.rolls.join('+')}) = ${roll.total}`)
+  return [...singleResultImpactSummary({ target_results: child.target_results }).map(chip => chip.label), ...rolls,
+    ...(child.target_results?.length === 1 ? formatTargetSaveResults(child, 1) : []),
+    ...buildDiceSections({ dice: child.dice, target_results: child.target_results })]
 }

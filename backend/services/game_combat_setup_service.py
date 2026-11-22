@@ -201,6 +201,8 @@ async def init_combat(
     from services.combat_ray_sickness_service import advance_world_ray_sickness
     await advance_world_chill_touch(db, session)
     await advance_world_ray_sickness(db, session)
+    from services.combat_ice_storm_terrain_service import advance_world_ice_storm_terrain
+    advance_world_ice_storm_terrain(session)
     from services.combat_shocking_grasp_service import advance_world_shocking_grasp
     await advance_world_shocking_grasp(db, session)
     from services.banishment_reentry_occupancy_service import retain_legacy_site_identities
@@ -360,6 +362,7 @@ async def init_combat(
     await advance_world_ray_of_frost(db, session, combat=combat)
     await advance_world_chill_touch(db, session, combat=combat)
     await advance_world_ray_sickness(db, session, combat=combat)
+    advance_world_ice_storm_terrain(session, combat=combat)
     await advance_world_shocking_grasp(db, session, combat=combat)
 
 

@@ -1,4 +1,5 @@
 import { isBanished } from './banishment'
+import { wildFireballTargetStates } from './wildMagicFireball'
 import { isFireBolt, fireBoltObjectError } from './fireBolt'
 import { isBlight, blightPlantError } from './blightPlants'
 import { isArmorOfAgathys } from './armorOfAgathys'
@@ -6,6 +7,8 @@ import { DEFAULT_SKILL_BAR } from '../data/combat'
 import { createSpellReferences } from './spellReferences'
 import { spellMaterialReason } from './spellMaterials'
 import { requiresSpellConsent, spellConsentReason } from './spellConsent'
+import { getTerrainOverlayDetails } from './movementCost'
+import { hasIceStormCylinder, isWithinIceStormHeight, previewIceStormShape } from './iceStorm'
 
 /**
  * utils/combat.js — 战斗场景下用到的纯工具函数。
@@ -139,12 +142,14 @@ export function computeSkillStats(skill, player, target, hoverTarget) {
 export function aoeRadiusCells(spell) {
   if (!spell || !spell.aoe) return 0
   if (Number(spell.radius) > 0) return Number(spell.radius)
+  if (Number(spell.aoe_radius_tiles) > 0) return Number(spell.aoe_radius_tiles)
   const m = (spell.desc || '').match(/(\d+)\s*尺/)
   if (m) return Math.max(1, Math.round(parseInt(m[1]) / 5))
   return 3
 }
 
 export function getAoeTemplateType(spell = {}) {
+  if (hasIceStormCylinder(spell)) return 'cylinder'
   if (spellNameMatches(spell, 'Lightning Bolt')) return 'line'
   const text = `${spell.template || ''} ${spell.shape || ''} ${spell.name || ''} ${spell.name_en || ''} ${spell.desc || ''}`.toLowerCase()
   if (/cone|锥/.test(text)) return 'cone'
@@ -162,6 +167,11 @@ export function buildSpellAoePreview(spell) {
     radius,
     template,
     spellName: spell.name,
+  }
+  if (fireballSpreadRule(spell)) {
+    preview.radius = 4
+    preview.template = 'sphere'
+    preview.fireballSpreadRule = fireballSpreadRule(spell)
   }
   if (spellNameMatches(spell, 'Shatter')) {
     preview.radius = 2
@@ -186,9 +196,18 @@ export function buildSpellAoePreview(spell) {
     preview.lightningBolt = true
     preview.includeOrigin = spell.area_include_origin === true
   }
+  if (hasIceStormCylinder(spell)) {
+    preview.radius = 4
+    preview.originHeight = spell.ice_storm_origin_height === 40 ? 40 : 0
+  }
   if (spell.type) preview.spellType = String(spell.type).toLowerCase()
   if (template === 'cube') preview.size = Math.max(1, radius)
   return preview
+}
+
+export function fireballSpreadRule(spell) {
+  return spellNameMatches(spell, 'Fireball') && ['radius_only', 'route_limit'].includes(spell?.fireball_spread_rule)
+    ? spell.fireball_spread_rule : null
 }
 
 function readPositiveInteger(value) {
@@ -349,8 +368,17 @@ export function getSpellCastDisabledReason({
   if (isAoe && combat) {
     // Public creatures are only a preview: scene objects and their eligibility
     // are authoritative on the server, including objects not visible here.
+    if (fireballSpreadRule(spell)) {
+      const cells = buildAoeCells({ aoePreview: buildSpellAoePreview(spell), aoeHover,
+        origin: combat.entity_positions?.[playerId], gridData: combat.grid_data })
+      return cells.center ? '' : '缺少可用的二维战场位置，请重新选择火球术爆点'
+    }
     if (spellNameMatches(spell, 'Shatter')) {
       return shatterCenterIssue(combat, playerId, aoeHover)
+    }
+    if (hasIceStormCylinder(spell)) {
+      return previewIceStormShape(aoeHover, combat.entity_positions?.[playerId], combat.grid_data)
+        ? '' : '请选择 300 尺内有效的冰风暴圆心'
     }
     if (spellNameMatches(spell, 'Burning Hands') || spellNameMatches(spell, 'Lightning Bolt')) {
       return burningHandsDirection(combat?.entity_positions?.[playerId], aoeHover)
@@ -400,6 +428,7 @@ export function collectSpellCastTargetIds({
 
   const targetIds = Object.entries(entityPositions)
     .filter(([, pos]) => pos && cells.ring.has(`${pos.x}_${pos.y}`))
+    .filter(([, pos]) => !hasIceStormCylinder(spell) || isWithinIceStormHeight(pos))
     .filter(([entityId]) => {
       const entity = entities[entityId]
       if (!entity || isCombatEntityDead(entity)) return false
@@ -565,6 +594,7 @@ export function applyActionResultEntityStates(combat, result = {}) {
   updated = applyEntityStateUpdates(updated, result.aoe_results || [])
   updated = applyEntityStateUpdates(updated, result.target_results || [])
   updated = applyEntityStateUpdates(updated, result.resurrection_results || [])
+  updated = applyEntityStateUpdates(updated, wildFireballTargetStates(result))
   if (result.actor_state) updated = applyEntityStateUpdate(updated, result.actor_state)
   if (result.caster_state && result.caster_state !== result.actor_state) {
     updated = applyEntityStateUpdate(updated, result.caster_state)
@@ -731,6 +761,11 @@ export function buildAoeCells({ aoePreview, aoeHover, origin = null, gridData = 
 
   const template = aoePreview.template || 'sphere'
   out.template = template
+  if (template === 'cylinder') {
+    const key = aoePreview.originHeight === 40 && /^\d+_\d+$/.test(aoeHover) ? `${aoeHover}_40` : aoeHover
+    const shape = previewIceStormShape(key, origin, gridData)
+    return shape ? { ...out, center: `${shape.center.x}_${shape.center.y}`, ring: shape.cells } : out
+  }
   const [hx, hy] = aoeHover.split('_').map(Number)
   const originPos = origin && Number.isFinite(origin.x) && Number.isFinite(origin.y)
     ? { x: Number(origin.x), y: Number(origin.y) }
@@ -757,6 +792,9 @@ export function buildAoeCells({ aoePreview, aoeHover, origin = null, gridData = 
       }
     }
     return out
+  }
+  if (['radius_only', 'route_limit'].includes(aoePreview.fireballSpreadRule)) {
+    return fireballPreviewCells({ origin, point: { x: hx, y: hy }, gridData, rule: aoePreview.fireballSpreadRule })
   }
   if (aoePreview.thunderwave) {
     if (thunderwaveAimIssue(origin, aoeHover, aoePreview.faceOffsetFt ?? 0)) return out
@@ -846,6 +884,47 @@ export function buildAoeCells({ aoePreview, aoeHover, origin = null, gridData = 
 
 function shatterBlockingTerrain(value) {
   return ['wall', 'blocking', 'blocker', 'opaque', 'total_cover'].includes(getGridTerrainKind(value))
+}
+
+function fireballStepBlocked(gridData, from, to) {
+  if (shatterBlockingTerrain(gridData?.[`${to.x}_${to.y}`])) return true
+  return from.x !== to.x && from.y !== to.y
+    && shatterBlockingTerrain(gridData?.[`${to.x}_${from.y}`])
+    && shatterBlockingTerrain(gridData?.[`${from.x}_${to.y}`])
+}
+
+function fireballPreviewCells({ origin, point, gridData, rule }) {
+  const out = { center: null, ring: new Set(), template: 'sphere' }
+  const planar = p => Number.isInteger(p?.x) && Number.isInteger(p?.y)
+    && p.x >= 0 && p.x < 20 && p.y >= 0 && p.y < 12 && (p.z === undefined || p.z === 0)
+  if (!planar(origin) || !planar(point)) return out
+  const dx = point.x - origin.x, dy = point.y - origin.y
+  const steps = Math.max(Math.abs(dx), Math.abs(dy))
+  if (steps > 30) return out
+  let center = { x: origin.x, y: origin.y }
+  // Match the saved server flight path: JS rounding, stop on the near side.
+  for (let index = 1; index <= steps; index++) {
+    const next = { x: origin.x + Math.round(dx * index / steps), y: origin.y + Math.round(dy * index / steps) }
+    if (fireballStepBlocked(gridData, center, next)) break
+    center = next
+  }
+  out.center = `${center.x}_${center.y}`
+  const queue = [{ ...center, distance: 0 }]
+  const visited = new Set([out.center])
+  for (let index = 0; index < queue.length; index++) {
+    const current = queue[index]
+    if (rule === 'radius_only' || current.distance <= 4) out.ring.add(`${current.x}_${current.y}`)
+    for (let x = Math.max(0, current.x - 1); x < Math.min(20, current.x + 2); x++) {
+      for (let y = Math.max(0, current.y - 1); y < Math.min(12, current.y + 2); y++) {
+        const key = `${x}_${y}`
+        if (visited.has(key) || (x - center.x) ** 2 + (y - center.y) ** 2 > 16
+          || fireballStepBlocked(gridData, current, { x, y })) continue
+        visited.add(key)
+        queue.push({ x, y, distance: current.distance + 1 })
+      }
+    }
+  }
+  return out
 }
 
 function shatterCenterIssue(combat, playerId, centerKey) {
@@ -982,6 +1061,12 @@ export function buildGridTerrainSets(gridData = {}) {
       objectives.add(key)
     }
     if (terrain) terrainDetails[key] = buildGridTerrainDetail(key, value, terrain)
+  }
+  for (const [key, layers] of Object.entries(getTerrainOverlayDetails(gridData))) {
+    const base = terrainDetails[key]
+    terrainDetails[key] = { ...(base || { key, terrain: 'difficult', label: '冰雹', overlayOnly: true }),
+      difficultOverlays: layers }
+    if (!walls.has(key)) hazards.add(key)
   }
   return { walls, hazards, objectives, terrainDetails }
 }

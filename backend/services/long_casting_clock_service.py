@@ -194,6 +194,8 @@ async def advance_combat_clock(db, session, combat, *, previous_round):
     from services.combat_ray_sickness_service import advance_world_ray_sickness
     await advance_world_chill_touch(db, session, combat=combat)
     await advance_world_ray_sickness(db, session, combat=combat)
+    from services.combat_ice_storm_terrain_service import advance_world_ice_storm_terrain
+    advance_world_ice_storm_terrain(session, combat=combat)
     from services.combat_shocking_grasp_service import advance_world_shocking_grasp
     await advance_world_shocking_grasp(db, session, combat=combat)
     from services.banishment_continuation_service import advance_world_banishment_clock
@@ -265,6 +267,11 @@ async def leave_combat_clock(db, session, combat):
     from services.combat_ray_sickness_service import handoff_ray_sickness_sources
     await handoff_chill_touch_sources(db, session, combat, final_elapsed_rounds=final_elapsed)
     await handoff_ray_sickness_sources(db, session, combat, final_elapsed_rounds=final_elapsed)
+    from services.combat_ice_storm_rules import ICE_STORM_POST_COMBAT_POLICY
+    if ICE_STORM_POST_COMBAT_POLICY is not None:
+        from services.combat_ice_storm_terrain_service import handoff_ice_storm_terrain
+        handoff_ice_storm_terrain(session, combat, policy=ICE_STORM_POST_COMBAT_POLICY,
+            final_elapsed_rounds=final_elapsed)
     from services.combat_shocking_grasp_service import handoff_shocking_grasp_sources
     await handoff_shocking_grasp_sources(db, session, combat, final_elapsed_rounds=final_elapsed)
     # Every real exit shares the same ownership transfer, including older exits

@@ -1,6 +1,7 @@
 """AI spell templates use the same geometry as player spell targeting."""
 from fastapi import HTTPException
 
+from services.combat_area_cast_service import is_fireball
 from services.combat_spell_aoe_geometry_service import filter_spell_aoe_targets
 from services.combat_spell_cover_service import parse_grid_position
 from services.combat_tactical_service import get_cover_analysis
@@ -17,8 +18,41 @@ def planned_area_targets(spell, actor_id, target_id, hostiles, friends, position
     if not center or not origin:
         return []
     all_entities = hostiles + friends
+    if is_fireball(spell):
+        from services.combat_fireball_target_service import (
+            FIREBALL_SPREAD_LIMITS, FIREBALL_SPREAD_RULE, fireball_affected_cells,
+        )
+        if FIREBALL_SPREAD_RULE in FIREBALL_SPREAD_LIMITS:
+            try:
+                _, cells = fireball_affected_cells(origin, center, grid_data,
+                    max_spread_steps=FIREBALL_SPREAD_LIMITS[FIREBALL_SPREAD_RULE])
+            except HTTPException:
+                return []
+            affected = set()
+            for entity in all_entities:
+                key = str(entity['id'])
+                point = parse_grid_position(positions.get(key))
+                if point and (point['x'], point['y']) in cells:
+                    affected.add(key)
+            return _hostile_area_targets(affected, hostiles, friends)
+
     from services.combat_area_cast_service import is_supported_area_spell
-    if spell.get('name_en') == 'Lightning Bolt' and is_supported_area_spell(spell):
+    if spell.get('name_en') == 'Ice Storm' and is_supported_area_spell(spell):
+        from services.combat_ice_storm_target_service import (
+            ice_storm_cylinder_contains, ice_storm_terrain_cells, resolve_ice_storm_center,
+        )
+        try:
+            center = resolve_ice_storm_center(origin, {'x': center.get('x'), 'y': center.get('y')}, grid_data or {})
+        except HTTPException:
+            return []
+        cells = set(ice_storm_terrain_cells(center, grid_data or {}))
+        affected = set()
+        for entity in all_entities:
+            identity = str(entity['id'])
+            point = positions.get(identity)
+            if ice_storm_cylinder_contains(center, point) and f"{point['x']}_{point['y']}" in cells:
+                affected.add(identity)
+    elif spell.get('name_en') == 'Lightning Bolt' and is_supported_area_spell(spell):
         from services.combat_area_target_service import area_point
         from services.combat_lightning_bolt_geometry import lightning_bolt_cells
         from services.combat_lightning_bolt_target_service import lightning_bolt_direction
@@ -41,6 +75,11 @@ def planned_area_targets(spell, actor_id, target_id, hostiles, friends, position
             return []
         affected = {key for key in area.target_ids
             if not get_cover_analysis(grid_data or {}, origin, positions.get(key))['blocks_target']}
+    return _hostile_area_targets(affected, hostiles, friends)
+
+
+
+def _hostile_area_targets(affected, hostiles, friends):
     # Do not choose friendly fire. The engine still settles actual saves/damage.
     if affected & {str(e['id']) for e in friends}:
         return []

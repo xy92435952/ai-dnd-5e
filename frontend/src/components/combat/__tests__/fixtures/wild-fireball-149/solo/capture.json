@@ -1,0 +1,75 @@
+{
+  "candidate_rule": "radius_only",
+  "caster_id": "27f30af9-eb06-477b-9ebd-3f37f351aa5f",
+  "ward_id": "a38a4a2a-f460-4e39-9eb1-e5a686cc377f",
+  "command": {
+    "request_id": "05a44096-e7b3-4355-8829-8fc587de9e04",
+    "combat_id": "e2d89157-b436-4a85-8278-2549998d4d8b",
+    "expected_turn_token": "1:0:27f30af9-eb06-477b-9ebd-3f37f351aa5f",
+    "caster_id": "27f30af9-eb06-477b-9ebd-3f37f351aa5f",
+    "spell_name": "魔法飞弹",
+    "spell_level": 1,
+    "target_ids": [
+      "target",
+      "outside",
+      "outside"
+    ]
+  },
+  "confirmation": {
+    "pending_spell_id": "5a20e9a4-d394-4c3c-9606-0ae782236671"
+  },
+  "dice_calls": [
+    [
+      1,
+      4
+    ],
+    [
+      0,
+      19
+    ],
+    [
+      1,
+      20
+    ],
+    [
+      1,
+      6
+    ],
+    [
+      1,
+      6
+    ],
+    [
+      1,
+      6
+    ],
+    [
+      1,
+      6
+    ],
+    [
+      1,
+      6
+    ],
+    [
+      1,
+      6
+    ],
+    [
+      1,
+      6
+    ],
+    [
+      1,
+      6
+    ]
+  ],
+  "files_sha256": {
+    "before.json": "d49592155f1fa847653e6212f472da28304274335ad86dfb8d7c0bf5c4967ae3",
+    "prepared.json": "3be6ff8e00db3e9af1b2abd4e93e24103f49e3a8f3f1572602f43ab016301caa",
+    "resolution.json": "9b880a1690d6015c0d4d3ef441dae70d5e558f1591a8192dd496095ab00ccd42",
+    "parent.json": "9b880a1690d6015c0d4d3ef441dae70d5e558f1591a8192dd496095ab00ccd42",
+    "after.json": "aa0086accbf3db5084615db767716542eb7ffacbc932a9930fb399a6038dbccc",
+    "session.json": "055e43443401f4ef3613ebb1b7dcf277320b7051a1eb5d16b27f3b0f5e62e5c7"
+  }
+}

@@ -1,0 +1,1 @@
+{"name":"火球术","name_en":"Fireball","type":"damage","level":3,"school":"塑能","casting_time":"action","range":30,"concentration":false,"save":"dex","aoe":true,"half_on_save":true,"damage_type":"fire","damage_dice":"8d6","upcast_dice":"1d6","desc":"半径20尺爆炸，范围内目标需DEX豁免，失败受8d6火焰伤害，成功减半。升环：每高一环多1d6。","classes":["Sorcerer","Wizard"]}

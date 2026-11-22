@@ -145,6 +145,7 @@ async def advance_ai_turn(
     current_index = combat.current_turn_index or 0
     if turn_order and _get_ts(combat, turn_order[current_index]['character_id']).get('ai_continue_turn'):
         return {'next_turn_index': current_index, 'ai_turn_continues': True}
+    from services.combat_ice_storm_terrain_service import advance_ice_storm_terrain_turn
     if turn_order:
         from services.long_casting_action_service import finish_long_casting_turn
         await finish_long_casting_turn(db, session, combat, turn_order[current_index]['character_id'])
@@ -155,6 +156,8 @@ async def advance_ai_turn(
         await advance_chill_touch_caster_turn(db, session, combat,
             caster_id=turn_order[current_index]['character_id'], phase='end')
         await advance_ray_sickness_caster_turn(db, session, combat,
+            caster_id=turn_order[current_index]['character_id'], phase='end')
+        advance_ice_storm_terrain_turn(session, combat,
             caster_id=turn_order[current_index]['character_id'], phase='end')
     round_started = next_index == 0
     combat.current_turn_index = next_index
@@ -180,6 +183,7 @@ async def advance_ai_turn(
         await expire_ray_of_frost_source(db, session, combat, source_id=next_entity_id)
         await advance_chill_touch_caster_turn(db, session, combat, caster_id=next_entity_id, phase='start')
         await advance_ray_sickness_caster_turn(db, session, combat, caster_id=next_entity_id, phase='start')
+        advance_ice_storm_terrain_turn(session, combat, caster_id=next_entity_id, phase='start')
         from services.combat_shocking_grasp_service import advance_shocking_grasp_target_start
         await advance_shocking_grasp_target_start(db, session, combat, target_id=next_entity_id)
         await expire_source_maneuvers(db, session, combat, source_id=next_entity_id, phase="start")

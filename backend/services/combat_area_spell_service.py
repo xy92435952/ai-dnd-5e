@@ -26,8 +26,10 @@ def require_area_plan(pending):
     burning = plan.get('version') == 2 and plan.get('kind') == 'burning_hands'
     thunderwave = plan.get('version') == 3 and plan.get('kind') == 'thunderwave'
     lightning = plan.get('version') == 5 and plan.get('kind') == 'lightning_bolt'
+    ice_storm = plan.get('version') == 6 and plan.get('kind') == 'ice_storm'
+    fireball = plan.get('version') == 4 and plan.get('kind') == 'fireball'
     direction = plan.get('direction')
-    if ((plan.get('version') != 1 and not burning and not thunderwave and not lightning)
+    if ((plan.get('version') != 1 and not burning and not thunderwave and not fireball and not lightning and not ice_storm)
             or plan.get('version') == 1 and plan.get('kind') not in (None, 'shatter')
             or not isinstance(ids, list)
             or any(not isinstance(key, str) or not key for key in ids)
@@ -39,12 +41,17 @@ def require_area_plan(pending):
             or not isinstance(center, dict)
             or any(type(center.get(axis)) is not int for axis in ('x', 'y'))):
         raise HTTPException(409, '区域法术缺少原范围计划，请刷新。')
+    if fireball and (inorganic or not (0 <= center['x'] < 20 and 0 <= center['y'] < 12)):
+        raise HTTPException(409, '火球术缺少合法的原爆点或目标记录，请刷新。')
     if (burning or thunderwave or lightning) and (inorganic or not isinstance(direction, dict)
             or any(type(direction.get(axis)) is not int or direction[axis] not in {-1, 0, 1} for axis in ('x', 'y'))
             or not (direction['x'] or direction['y']) or type(plan.get('include_origin')) is not bool):
         raise HTTPException(409, '区域法术缺少原方向或范围选择，请刷新。')
     if lightning and not (0 <= center['x'] < 20 and 0 <= center['y'] < 12):
         raise HTTPException(409, '闪电箭缺少有效的原施法起点，请刷新。')
+    if ice_storm:
+        from services.combat_ice_storm_target_service import validate_saved_ice_storm_plan
+        validate_saved_ice_storm_plan(plan)
     if thunderwave:
         origins, offset = plan.get('push_origins'), plan.get('face_offset_ft')
         if (type(offset) not in (int, float) or not isfinite(offset) or not -7.5 <= offset <= 7.5
@@ -56,7 +63,7 @@ def require_area_plan(pending):
                     for point in origins.values())):
             raise HTTPException(409, '雷鸣波缺少原范围偏移或推离起点，请刷新。')
     cover = plan.get('save_cover')
-    if (burning or lightning) and (not isinstance(cover, dict) or set(cover) != set(ids)
+    if (burning or fireball or lightning or ice_storm) and (not isinstance(cover, dict) or set(cover) != set(ids)
             or any(value is not None and (not isinstance(value, dict)
                 or type(value.get('bonus')) is not int or value['bonus'] not in {0, 2, 5})
                 for value in cover.values())):
@@ -98,12 +105,15 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
     session, combat = kwargs['session'], kwargs['combat']
     caller_enemies = kwargs['enemies']
     plan = require_area_plan(pending)
-    from services.combat_area_cast_service import is_burning_hands, is_thunderwave, is_lightning_bolt
+    from services.combat_area_cast_service import is_burning_hands, is_thunderwave, is_fireball, is_lightning_bolt
+    from services.combat_ice_storm_cast_service import is_ice_storm
     burning = plan.get('kind') == 'burning_hands'
     thunderwave = plan.get('kind') == 'thunderwave'
     lightning = plan.get('kind') == 'lightning_bolt'
+    ice_storm = plan.get('kind') == 'ice_storm'
+    fireball = plan.get('kind') == 'fireball'
     if (burning != is_burning_hands(kwargs['spell']) or thunderwave != is_thunderwave(kwargs['spell'])
-            or lightning != is_lightning_bolt(kwargs['spell'])):
+            or fireball != is_fireball(kwargs['spell']) or lightning != is_lightning_bolt(kwargs['spell']) or ice_storm != is_ice_storm(kwargs['spell'])):
         raise HTTPException(409, '原区域法术与范围计划不一致，请刷新。')
     if list(kwargs['target_ids']) != plan['creature_ids']:
         raise HTTPException(409, '区域法术的原生物目标已改变，请刷新。')
@@ -117,6 +127,10 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
         'reactions': deepcopy(pending.get('area_save_choices') or [])})
     if sequence['targets'] != kwargs['target_ids']:
         raise HTTPException(409, '区域法术的原目标已改变，请刷新。')
+    if ice_storm:
+        order = sequence.setdefault('cutting_words_damage_order', plan['cutting_words_damage_order'])
+        if order != plan['cutting_words_damage_order']:
+            raise HTTPException(409, '原冰风暴的伤害分配规则已改变，请刷新。')
     if thunderwave and 'sound_effect' not in sequence:
         if sound_hook:
             sequence['sound_effect'] = deepcopy(await sound_hook())
@@ -125,9 +139,8 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
             sequence['sound_effect'] = await apply_thunderwave_sound(db, session=session,
                 combat=combat, caster=caster, pending=pending)
     if 'shared_damage' not in sequence:
-        if (burning or thunderwave or lightning) and not sequence['targets']:
-            # Ignition and object displacement have no damage roll. The caller
-            # separately owns Thunderwave's once-per-cast audible effect.
+        if (burning or thunderwave or fireball or lightning or ice_storm) and not sequence['targets']:
+            # Object, terrain and sound effects have no damage roll of their own.
             sequence['shared_damage'] = {'raw': 0, 'dice': {}, 'damage_event': False}
         else:
             raw, dice = kwargs['resolve_damage'](kwargs['spell_name'], kwargs['spell_level'], kwargs['spell_mod'])
@@ -173,6 +186,15 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
         # These are simultaneous injuries. No concentration, retaliation, or
         # arrival may change another target's defenses or HP pools beforehand.
         kwargs['enemies'] = list((session.game_state or {}).get('enemies', kwargs['enemies']))
+        if ice_storm and 'terrain_effect' not in sequence:
+            from services.combat_core_spell_service import field
+            from services.combat_ice_storm_terrain_service import apply_ice_storm_terrain
+            from services.weapon_bond_service import plane_of
+            from services.world_state_service import current_location_id
+            if plan['location_id'] != current_location_id(session) or plan['plane'].casefold() != plane_of(None, session).casefold():
+                raise HTTPException(409, '原冰风暴已离开当前场景或位面。')
+            sequence['terrain_effect'] = apply_ice_storm_terrain(session, combat,
+                caster_id=str(field(caster, 'id')), cells=plan['terrain_cells'], application_id=sequence['event_id'])
         for target_id in sequence['targets']:
             checkpoint = sequence['checkpoints'][target_id]
             application = await apply_confirmed_spell_effects(db, **{**kwargs,
@@ -183,10 +205,15 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
                 'use_bardic_inspiration': False})
             checkpoint['application'] = {key: deepcopy(getattr(application, key)) for key in (
                 'result_damage', 'dice_detail', 'target_state', 'target_new_hp', 'enemies_changed')}
-        if not thunderwave and 'object_results' not in sequence:
+        if not thunderwave and not ice_storm and 'object_results' not in sequence:
             amount = max(0, sequence['shared_damage']['raw'] - sequence['shared_damage'].get('reduction', 0))
             if apply_objects_hook:
                 sequence['object_results'] = deepcopy(await apply_objects_hook(amount))
+            elif fireball:
+                from services.combat_fireball_object_service import apply_fireball_ignition
+                sequence['object_results'] = [apply_fireball_ignition(session, combat, snapshot,
+                    application_id=f"area:{sequence['event_id']}:{snapshot['id']}")
+                    for snapshot in plan['objects']]
             elif burning:
                 from services.combat_burning_hands_object_service import apply_burning_hands_ignition
                 sequence['object_results'] = [apply_burning_hands_ignition(session, combat, snapshot,
@@ -222,7 +249,7 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
             pending.pop(key, None)
         if persist_progress_hook:
             await persist_progress_hook(pending)
-        elif cast_state['origin']['source'] == 'spell_confirm':
+        elif cast_state['origin']['source'] in {'spell_confirm', 'ready_wild_magic'}:
             state = get_turn_state(combat, caster.id)
             state['pending_spell'] = deepcopy(pending)
             save_turn_state(combat, caster.id, state)
@@ -248,12 +275,16 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
         target_new_hp=rows[0].get('new_hp') if rows else None, aoe_results=rows,
         dice_detail={**deepcopy(sequence['shared_damage']['dice']), 'target_results': rows, 'object_results': objects,
             **({'area_origin': deepcopy(plan['center']), 'area_direction': deepcopy(plan['direction'])} if lightning else {}),
+            **({'area_center': deepcopy(plan['center'])} if fireball else {}),
             **({'sound_effect': deepcopy(sequence['sound_effect'])} if thunderwave else {}),
+            **({'area_origin': deepcopy(plan['center']), 'terrain_effect': deepcopy(sequence['terrain_effect'])}
+                if ice_storm else {}),
             **({'shared_damage_reduction': sequence['shared_damage']['reduction']}
                 if sequence['shared_damage'].get('reduction') else {}),
             **({'cutting_words_choices': words, 'cutting_words_aggregation': 'max',
                 'shared_damage_reduction': sequence['shared_damage'].get('reduction', 0)} if words else {}),
             'mechanical_summary': ('区域雷鸣波已结算，产生300尺内可闻的雷鸣声。' if thunderwave else
+                '冰雹形成困难地形，持续至原施法者下回合结束。' if ice_storm else
                 '区域点燃已结算。' if sequence['shared_damage'].get('damage_event') is False
                 else '区域伤害已结算。')},
         enemies_changed=any(row.get('is_enemy') for row in rows))
@@ -281,6 +312,12 @@ async def refresh_area_checkpoint(db, sequence, checkpoint, target_id, arguments
     save = deepcopy(arguments['resolved_saves'][target_id])
     components = resolve_spell_damage_components(arguments['spell_name'], arguments['spell'],
         dice_detail=shared['dice'], total_damage=shared['raw'])
+    ice_storm = 'cutting_words_damage_order' in sequence
+    if ice_storm and reduction:
+        order = sequence['cutting_words_damage_order']
+        if order not in ('bludgeoning', 'cold'):
+            raise HTTPException(409, '原冰风暴缺少已确定的伤害分配规则。')
+        components.sort(key=lambda component: component['damage_type'] != order)
     remaining = reduction
     for component in components:
         removed = min(component['damage'], remaining)
@@ -290,11 +327,15 @@ async def refresh_area_checkpoint(db, sequence, checkpoint, target_id, arguments
     half_on_save = bool(arguments['spell'].get('half_on_save'))
     saved_components = apply_save_to_damage_components(components, save_result=save,
         save_ability=save_ability, half_on_save=half_on_save, target=target)
+    save_damage = resolve_save_damage(amount, save_result=save, save_ability=save_ability,
+        half_on_save=half_on_save, target=target)
+    if ice_storm:
+        save_damage['damage'] = sum(component['damage'] for component in saved_components)
     checkpoint.update(rolled=True, shared_damage_roll=True, area_shared_cutting_words_complete=True,
         raw_damage=shared['raw'], raw_damage_effective=amount,
         dice_detail=deepcopy(shared['dice']), save_result=save, save_ability=save_ability, half_on_save=half_on_save,
         raw_components=deepcopy(components), components=deepcopy(saved_components),
-        save_damage=resolve_save_damage(amount, save_result=save, save_ability=save_ability, half_on_save=half_on_save, target=target))
+        save_damage=save_damage)
     if checkpoint.get('reaction_type') == 'cutting_words_damage':
         checkpoint['reduced_components'] = deepcopy(saved_components)
     if checkpoint.get('incoming'):

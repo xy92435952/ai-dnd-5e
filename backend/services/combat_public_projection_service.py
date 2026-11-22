@@ -12,8 +12,11 @@ def public_combat_payload(prompt):
         return None  # Internal route suspension, never a player decision.
     continuation = prompt.get('continuation')
     private = isinstance(continuation, dict) and continuation.get('kind') == 'spell_save'
-    plant_private = {'blight_spell_policy', 'blight_cast_snapshot', 'blight_target_facts',
+    private_fields = {'blight_spell_policy', 'blight_cast_snapshot', 'blight_target_facts',
         'blight_plant_snapshot', 'blight_plant_save', '_plant_bindings', '_plant_visibility', 'blight_plant_applications',
-        'toll_spell_policy', 'toll_cast_snapshot', 'toll_target_facts'}
-    return {key: public_combat_payload(value) for key, value in prompt.items() if key not in plant_private
+        '_ice_storm_terrain_sources', 'toll_spell_policy', 'toll_cast_snapshot', 'toll_target_facts',
+        'wild_magic_parent', 'wild_magic_cast_state', 'wild_magic_check_turn',
+        'wild_magic_declared', 'wild_magic_ready_parent', 'wild_magic_deferred_resolution',
+        'wild_magic_declaration_snapshot'}
+    return {key: public_combat_payload(value) for key, value in prompt.items() if key not in private_fields
             if not (private and key == 'continuation') and key not in {'_concentration_instance', '_concentration_instance_id', 'condition_sources', '_condition_time_bookmarks', 'condition_clock', '_condition_save_source', '_sustained_damage_context', 'pending_temporary_hp_resolution', 'temporary_hp_resolution', 'temporary_hp_decision', 'ai_weapon_origin', 'ai_return_key', '_ai_incoming_return', '_movement_return_after', 'magic_missile_plan', 'magic_missile_policy', 'missile_sequence', 'missile_damage', 'missile_cast_state', 'chromatic_orb_plan', 'single_spell_policy', 'single_attack', 'single_damage', 'single_cast_state', 'single_cast_snapshot', 'fire_bolt_damage_snapshot', 'fire_bolt_object_plan', 'fire_bolt_object_damage', '_object_bindings', 'area_plan', 'area_cast_snapshot', 'area_spell_policy', 'area_sequence', 'area_damage', 'area_cast_state', 'area_save_choices', 'save_cover', 'inorganic_body', 'shatter_inorganic_ids', 'area_shared_origin', 'area_shared_cutting_words_complete'}}

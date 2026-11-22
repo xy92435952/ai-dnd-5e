@@ -22,8 +22,9 @@ from services.combat_spell_resolution_service import (
 )
 from services.combat_spell_target_service import collect_spell_target_names, validate_ordinary_healing_targets
 from services.combat_wild_magic_service import (
+    WildMagicResolution,
     apply_wild_magic_mechanical_effect,
-    resolve_wild_magic_for_spell,
+    resolve_combat_wild_magic_for_cast,
 )
 from services.dnd_rules import _normalize_class, roll_dice, roll_wild_magic_surge
 from services.magic_initiate_spell_service import (
@@ -98,6 +99,10 @@ async def confirm_pending_spell(
     defer_cast_completion: bool = False,
     resume_counterspell: bool = False,
 ) -> ConfirmedSpellResult:
+    if pending.get('wild_magic_parent'):
+        from services.combat_wild_magic_continuation_service import resume_wild_magic_fireball
+        return await resume_wild_magic_fireball(db, session=session, combat=combat_obj,
+            caster=caster, pending=pending, check_combat_outcome_func=check_combat_outcome_func)
     from services.combat_ray_spell_service import is_ray_spell, confirm_ray_spell
     from services.combat_acid_splash_service import is_acid_splash, validate_first_cantrip_targets
     from services.combat_magic_missile_service import is_magic_missile, prepare_magic_missile_plan
@@ -372,6 +377,10 @@ async def confirm_pending_spell(
         spell_context = resolution['spell_context']
     if toll_cast:
         spell_context = deepcopy(toll_cast['spell_context'])
+    if save_origin and (caster.derived or {}).get('subclass_effects', {}).get('wild_magic'):
+        pending.setdefault('wild_magic_cast_state', {
+            'origin': deepcopy(save_origin), 'spell': deepcopy(spell),
+            'derived': deepcopy(spell_derived(caster, spell)), 'spell_context': deepcopy(spell_context)})
     if (not resolution and not pending.get('counterspell_checked') and save_origin
             and save_origin.get('source') == 'spell_confirm' and combat_obj is not None and session is not None):
         from services.instant_counterspell_service import stage
@@ -580,9 +589,8 @@ async def confirm_pending_spell(
 
     if defer_cast_completion:
         return spell_application
-    visible_ids = [] if blight_plant and not blight_plant['public_visible'] else target_ids
     return await finish_pending_spell(db, session_id=session_id, session=session, combat_obj=combat_obj,
-        caster=caster, caster_entity_id=caster_entity_id, pending={**pending, 'target_ids': visible_ids}, spell=spell,
+        caster=caster, caster_entity_id=caster_entity_id, pending=pending, spell=spell,
         spell_application=spell_application, enemies=enemies, new_slots=new_slots,
         spell_resource=spell_resource, concentration_effect_updates=concentration_effect_updates,
         complete_pending_spell_func=complete_pending_spell_func,
@@ -594,11 +602,12 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
         pending, spell, spell_application, enemies, new_slots, spell_resource=None,
         concentration_effect_updates=None, complete_pending_spell_func=complete_pending_spell,
         roll_dice_func=roll_dice, roll_wild_magic_surge_func=roll_wild_magic_surge,
-        check_combat_outcome_func=None):
+        check_combat_outcome_func=None, wild_magic_resolution=None, wild_magic_child=None):
     """Finalize one cast after all its attacks, including reactions, have settled."""
     concentration_effect_updates = concentration_effect_updates or []
     spell_name, spell_level = pending['spell_name'], pending['spell_level']
-    target_ids = pending['target_ids']
+    blight_plant = pending.get('blight_plant_snapshot')
+    target_ids = [] if blight_plant and not blight_plant['public_visible'] else pending['target_ids']
     is_cantrip, is_aoe = pending['is_cantrip'], pending['is_aoe']
     spell_type, action_cost = pending['spell_type'], pending.get('action_cost', 'action')
     attack_roll = pending.get('attack_roll')
@@ -624,6 +633,37 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
     if spell_application.dice_detail.get('mechanical_summary'):
         mechanical_narration = f"{caster.name}施放{spell_name}。{spell_application.dice_detail['mechanical_summary']}"
 
+    cast_state = pending.get('wild_magic_cast_state') or {}
+    wild_magic = wild_magic_resolution
+    if wild_magic is None:
+        if pending.get('wild_magic_declared'):
+            wild_magic = WildMagicResolution(**{
+                **(pending.get('wild_magic_deferred_resolution') or {}), 'updated_class_resources': None,
+            })
+        else:
+            wild_magic = resolve_combat_wild_magic_for_cast(
+                caster=caster, spell=cast_state.get('spell') or spell, spell_level=spell_level,
+                combat=combat_obj, derived=cast_state.get('derived') or caster.derived,
+                resource_source=pending.get('resource_source'), roll_dice=roll_dice_func,
+                roll_wild_magic_surge=roll_wild_magic_surge_func)
+    if wild_magic.updated_class_resources is not None and wild_magic_resolution is None:
+        caster.class_resources = wild_magic.updated_class_resources
+    from services.combat_wild_magic_continuation_service import is_fireball_surge, begin_wild_magic_fireball
+    from services.combat_area_cast_service import is_supported_area_spell
+    if (wild_magic_resolution is None and is_fireball_surge(wild_magic.surge)
+            and is_supported_area_spell({'name_en': 'Fireball'})
+            and ((pending.get('wild_magic_cast_state') or {}).get('origin') or {}).get('source') == 'spell_confirm'):
+        return await begin_wild_magic_fireball(db, session=session, combat=combat_obj, caster=caster,
+            pending=pending, spell=spell, application=spell_application, wild_magic=wild_magic,
+            spell_resource=spell_resource, concentration_effect_updates=concentration_effect_updates,
+            check_combat_outcome_func=check_combat_outcome_func)
+    if wild_magic_child is not None:
+        child_result = {'spell_name': '火球术', 'spell_level': 3,
+            'damage': wild_magic_child.result_damage, 'target_results': deepcopy(wild_magic_child.aoe_results),
+            'dice': deepcopy(wild_magic_child.dice_detail)}
+        spell_application.dice_detail['wild_magic_fireball'] = child_result
+        wild_magic.surge = {**wild_magic.surge, 'fireball_result': deepcopy(child_result)}
+
     turn_state = complete_pending_spell_func(
         combat_obj,
         caster_entity_id,
@@ -635,17 +675,6 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
     record_war_magic(caster, turn_state, is_cantrip=is_cantrip, action_cost=action_cost)
     if combat_obj is not None and turn_state.get('war_magic_ready'):
         save_turn_state(combat_obj, caster_entity_id, turn_state)
-
-    wild_magic = resolve_wild_magic_for_spell(
-        caster_name=caster.name,
-        is_cantrip=is_cantrip,
-        derived=caster.derived,
-        class_resources=caster.class_resources,
-        roll_dice=roll_dice_func,
-        roll_wild_magic_surge=roll_wild_magic_surge_func,
-    )
-    if wild_magic.updated_class_resources is not None:
-        caster.class_resources = wild_magic.updated_class_resources
 
     wild_magic_logs: list[GameLog] = []
     if wild_magic.log_content:

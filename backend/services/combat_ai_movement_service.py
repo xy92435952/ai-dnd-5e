@@ -82,7 +82,7 @@ def choose_skirmisher_reposition(
         )
         if not candidate:
             break
-        current = {"x": candidate["x"], "y": candidate["y"]}
+        current = {"x": candidate["x"], "y": candidate["y"], **({'z': start['z']} if 'z' in start else {})}
         current_distance = candidate["nearest_party_distance"]
         from services.combat_movement_cost_service import build_movement_cost_breakdown
         steps_taken = build_movement_cost_breakdown(grid_data, start, current)['movement_cost']
@@ -97,6 +97,7 @@ def choose_skirmisher_reposition(
         "from": start,
         "nearest_party_distance": current_distance,
         "reason": "skirmisher_reposition",
+        **({'z': start['z']} if 'z' in start else {}),
     }
 
 
@@ -200,7 +201,7 @@ def _position(positions: dict[str, Any], entity_id: str) -> dict[str, int] | Non
     raw = positions.get(str(entity_id))
     if not isinstance(raw, dict):
         return None
-    return {"x": int(raw.get("x", 0)), "y": int(raw.get("y", 0))}
+    return {"x": int(raw.get("x", 0)), "y": int(raw.get("y", 0)), **({'z': raw['z']} if 'z' in raw else {})}
 
 
 def actor_ignores_opportunity_attacks(actor: dict[str, Any]) -> bool:

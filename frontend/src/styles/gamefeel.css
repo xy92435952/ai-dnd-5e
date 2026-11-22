@@ -7825,6 +7825,7 @@ button.companion-signal-item:focus-visible {
 .battlefield-legend-item.cover i { background: #6f5132; }
 .battlefield-legend-item.cover-path i { background: #f0d060; }
 .battlefield-legend-item.hazard i { background: #f05028; }
+.battlefield-legend-item.difficult i { background: #c6b585; }
 .battlefield-legend-item.objective i { background: #7fe8f8; }
 .battlefield-legend-item.threat i { background: #f04040; }
 .battlefield-legend-item.aoe i { background: #f0d060; }

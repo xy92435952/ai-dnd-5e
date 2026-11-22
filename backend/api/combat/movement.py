@@ -226,6 +226,11 @@ async def _execute_combat_move_segment(
     grapple_drag = None
     ready_action_results = []
     destination = {"x": req.to_x, "y": req.to_y}
+    from services.banishment_return_geometry_service import occupancy_position
+    if not req.jump_mode and occupancy_position(cur) and cur.get('z', 0):
+        destination['z'] = cur['z']
+    from services.combat_ice_storm_terrain_service import sync_ice_storm_terrain
+    sync_ice_storm_terrain(session, combat)
     entity_name = await _get_entity_name(db, session, req.entity_id)
     condition_durations = await _get_moving_condition_durations(db, session, req.entity_id)
     if cur and not resume_ready:

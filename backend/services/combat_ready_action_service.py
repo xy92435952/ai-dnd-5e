@@ -2002,6 +2002,9 @@ async def _resolve_ready_spell_attack(
     pending_spell['spell_name'] = ready_action['spell_name']
     pending_spell['action_cost'] = 'none'  # Ready paid its action at declaration; release is a reaction.
     pending_spell['cast_costs_paid'] = True
+    if ready_action.get('wild_magic_declared'):
+        pending_spell['wild_magic_declared'] = True
+        pending_spell['wild_magic_deferred_resolution'] = deepcopy(ready_action.get('wild_magic_deferred_resolution'))
     if character_level is not None:
         pending_spell['character_level'] = character_level
     if slot_already_consumed:

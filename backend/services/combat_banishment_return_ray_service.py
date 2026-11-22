@@ -31,7 +31,7 @@ async def stage_ray_returns(db, *, session, combat, caster, pending, spell, orig
         return await stage_ready_ray_return(db, session=session, combat=combat,
             caster_id=str(caster.id), caster_name=caster.name, ready=origin['ready_action'], spell=spell,
             context={'pending': pending, 'cast_state': pending.get('area_cast_state') or pending.get('single_cast_state') or pending.get('missile_cast_state') or pending.get('acid_cast_state') or pending.get('ray_cast_state') or {'origin': origin}}, engine='character')
-    if (origin or {}).get('source') != 'spell_confirm' or not has_unfinished_returns(combat):
+    if (origin or {}).get('source') not in {'spell_confirm', 'ready_wild_magic'} or not has_unfinished_returns(combat):
         return
     from services.combat_banishment_return_command_service import start_return_command, save_command_frame, finish_return_command
     from services.combat_ray_concentration_service import visible_ray_results
@@ -105,7 +105,7 @@ async def decorate_ray_return(db, session, combat, pending, response, *, prompt=
     """Keep the cast's original arrivals attached after handoff to another ray choice."""
     from services.combat_banishment_return_command_service import refresh_return_command_receipts, command_frame
     from services.combat_banishment_return_spell_service import refresh_spell_return_state
-    receipt_key = f"spell-confirm:{pending['pending_spell_id']}"
+    receipt_key = (((pending.get('wild_magic_parent') or {}).get('cast_state') or {}).get('origin') or {}).get('receipt_key') or f"spell-confirm:{pending['pending_spell_id']}"
     old = combat_receipt(session, receipt_key)
     previous = (old.response or {}).get('banishment_return') if old else None
     if not response.get('banishment_return') and previous:
@@ -155,7 +155,8 @@ async def resume_ray_after_return(db, session, combat, frame):
             state=session.game_state or {}, enemies=list((session.game_state or {}).get('enemies', [])),
             damage_values=None, save_origin=frame[f'{prefix}_origin'], check_combat_outcome_func=check_and_cleanup_combat_outcome)
         response, event = build_confirmed_spell_response(db, session=session, combat=combat, caster=caster, confirmed=confirmed)
-        response.update(action='spell', pending_save=False, pending_defense=False, pending_concentration=False,
+        response.update(action='ready_action' if frame[f'{prefix}_origin'].get('source') == 'ready_wild_magic' else 'spell',
+            pending_save=False, pending_defense=False, pending_concentration=False,
             pending_after_damage=False, reaction_prompt=None, pending_spell_id=pending['pending_spell_id'])
         response, _ = await begin_spell_return(db, session=session, combat=combat, caster=caster,
             origin=frame[f'{prefix}_origin'], response=response, event=event)

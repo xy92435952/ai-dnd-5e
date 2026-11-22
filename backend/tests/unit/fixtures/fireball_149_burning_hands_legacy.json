@@ -1,0 +1,156 @@
+[
+  {
+    "omit_148_fields": false,
+    "snapshot": {
+      "version": 1,
+      "kind": "burning_hands_ignition",
+      "id": "crate",
+      "name": "Wooden crate",
+      "combat_id": "combat",
+      "session_id": "session",
+      "location_id": "room",
+      "plane": "material",
+      "geometry_revision": 0,
+      "position": {
+        "x": 5,
+        "y": 1
+      },
+      "visibility": {
+        "scope": "party",
+        "character_ids": []
+      },
+      "public_visible": true,
+      "profile": {
+        "version": 1,
+        "material": "wood",
+        "ac": 15,
+        "hp_max": 18,
+        "hp_current": 18,
+        "flammable": true,
+        "worn_or_carried": false,
+        "damage_threshold": 0,
+        "fire_response": "normal",
+        "magical": null,
+        "thunder_response": null,
+        "secured": null,
+        "footprint": null,
+        "carrier_entity_id": null,
+        "burning": false,
+        "geometry_revision": 0,
+        "battle_position": null,
+        "movement_applications": {}
+      }
+    },
+    "result": {
+      "id": "crate",
+      "name": "Wooden crate",
+      "target_kind": "object",
+      "effect": "ignition",
+      "burning": true,
+      "ignited": true,
+      "hp_before": 18,
+      "hp_current": 18,
+      "hp_max": 18,
+      "_object_visibility": {
+        "scope": "party",
+        "character_ids": []
+      },
+      "public_visible": true
+    },
+    "application": {
+      "combat_id": "combat",
+      "requested_damage": 0,
+      "hit": null,
+      "damage_type": "fire",
+      "snapshot_fingerprint": "88f22f12c618ba025cdce6be81b51b531a3691be8f01358a467491e281b690d5",
+      "result": {
+        "id": "crate",
+        "name": "Wooden crate",
+        "target_kind": "object",
+        "hp_before": 18,
+        "hp_current": 18,
+        "hp_max": 18,
+        "damage": 0,
+        "damage_type": "fire",
+        "burning": true,
+        "ignited": true,
+        "destroyed": false
+      }
+    }
+  },
+  {
+    "omit_148_fields": true,
+    "snapshot": {
+      "version": 1,
+      "kind": "burning_hands_ignition",
+      "id": "crate",
+      "name": "Wooden crate",
+      "combat_id": "combat",
+      "session_id": "session",
+      "location_id": "room",
+      "plane": "material",
+      "geometry_revision": 0,
+      "position": {
+        "x": 5,
+        "y": 1
+      },
+      "visibility": {
+        "scope": "party",
+        "character_ids": []
+      },
+      "public_visible": true,
+      "profile": {
+        "version": 1,
+        "material": "wood",
+        "ac": 15,
+        "hp_max": 18,
+        "hp_current": 18,
+        "flammable": true,
+        "worn_or_carried": false,
+        "damage_threshold": 0,
+        "fire_response": "normal",
+        "magical": null,
+        "thunder_response": null,
+        "carrier_entity_id": null,
+        "burning": false,
+        "geometry_revision": 0
+      }
+    },
+    "result": {
+      "id": "crate",
+      "name": "Wooden crate",
+      "target_kind": "object",
+      "effect": "ignition",
+      "burning": true,
+      "ignited": true,
+      "hp_before": 18,
+      "hp_current": 18,
+      "hp_max": 18,
+      "_object_visibility": {
+        "scope": "party",
+        "character_ids": []
+      },
+      "public_visible": true
+    },
+    "application": {
+      "combat_id": "combat",
+      "requested_damage": 0,
+      "hit": null,
+      "damage_type": "fire",
+      "snapshot_fingerprint": "b87e9e92eddb5742d15e002f0ad5cefc78142ca04849c241aad4fc870f2bccb9",
+      "result": {
+        "id": "crate",
+        "name": "Wooden crate",
+        "target_kind": "object",
+        "hp_before": 18,
+        "hp_current": 18,
+        "hp_max": 18,
+        "damage": 0,
+        "damage_type": "fire",
+        "burning": true,
+        "ignited": true,
+        "destroyed": false
+      }
+    }
+  }
+]

@@ -118,6 +118,26 @@ def spell_support(name, spell):
                 '当前二维战场采用八方向与格中心取样，完全掩护阻断，部分掩护计入敏捷豁免。默认排除施法者原点，玩家可主动纳入。',
                 '需要言语、姿势和材料。整次施法共享伤害骰。可信场景物体仅点燃，后续燃烧按场景规则或主持裁定处理。',
                 '支持普通施法、AI、玩家准备释放及敌方既存准备释放。已保存的准备方向从原施法者释放当时的位置起算。'])
+    if canonical == 'Fireball':
+        from services.combat_fireball_target_service import FIREBALL_SPREAD_RULE
+        if FIREBALL_SPREAD_RULE == 'radius_only':
+            return support_entry('complete', '用一个动作在150尺内选点。爆点20尺半径内可达生物分别作敏捷豁免，失败受8d6火焰伤害，成功减半，每升一环增加1d6。',
+                combat_mode='action', limitations=[
+                    '需要言语、姿势和材料。选点受完全掩护阻挡时取近侧实际爆点。采用当前二维5尺方格，按格中心距爆点的直线距离判定半径。火焰可沿开放路径绕角，完全封闭区域被阻隔。',
+                    '生物共享一次伤害骰。未穿戴或携带且有可信场景资料的可燃物点燃，后续按场景规则或主持裁定处理。',
+                    '普通、AI、玩家及敌方既存准备释放可恢复原记录。准备保存选点，释放时重新检查路径。狂野魔法产生的自身火球也使用此范围结算。'])
+    if canonical == 'Ice Storm':
+        from services.combat_ice_storm_rules import (
+            ICE_STORM_CUTTING_WORDS_ORDER, ICE_STORM_POST_COMBAT_POLICY, ice_storm_area_enabled,
+        )
+        if (ICE_STORM_CUTTING_WORDS_ORDER, ICE_STORM_POST_COMBAT_POLICY) == ('bludgeoning', 'world_clock'):
+            return support_entry('complete', '用一个动作在300尺内选点。半径20尺、高40尺圆柱内分别作敏捷豁免，失败受2d8钝击和4d6冷冻伤害，成功减半。每升一环增加1d8钝击。冰雹持续至施法者下回合结束。',
+                combat_mode='action', limitations=[
+                    '需要言语、姿势和材料。当前战场支持选地面底心或40尺顶心，按格中心及已知高度判定，边界计入。完全掩护阻挡，目标按各自掩护与抗性结算。',
+                    '切割之语先扣钝击，剩余减值再扣冷冻。冰雹在空范围也形成困难地形。若战斗提前结束，剩余期限沿现有六秒游戏时钟继续，同地重入沿原期限。',
+                    '支持普通、AI、玩家和敌方既存准备释放及原回执恢复。准备保存固定圆心，移动生物只是触发者。'])
+        if ice_storm_area_enabled():
+            return support_entry('simplified', '以300尺内的选点为圆心，结算半径20尺、高40尺圆柱内的敏捷豁免、钝击与冷冻伤害，并留下短暂冰雹。', combat_mode='action')
     if canonical == 'Blight':
         return support_entry('complete', '用一个动作选择30尺内可见目标。生物作体质豁免，失败受8d8坏死伤害，成功减半。每升一环增加1d8。亡灵和构装体不受影响。', combat_mode='action',
             limitations=['需要言语和姿势。植物生物及魔法植物作劣势体质豁免，以固定最大伤害结算，成功减半。',
@@ -203,10 +223,18 @@ def with_spell_support(name, spell):
     from services.spell_reference_service import public_spell_identity
     from services.spell_material_service import material_requirement
     from services.spell_component_service import component_definition
+    from services.combat_ice_storm_cast_service import is_ice_storm
+    from services.combat_ice_storm_rules import ice_storm_area_enabled
     material = material_requirement(spell)
-    return {'name': name, **spell, 'support': spell_support(name, spell),
+    entry = {'name': name, **spell, 'support': spell_support(name, spell),
+            **({'area_shape': 'cylinder'} if is_ice_storm(spell) and ice_storm_area_enabled() else {}),
             **({'material_component': material} if material else {}),
             'identity': public_spell_identity(name, spell), 'component_definition': component_definition(spell)}
+    if spell.get('name_en') == 'Fireball':
+        from services.combat_fireball_target_service import FIREBALL_SPREAD_RULE, FIREBALL_SPREAD_LIMITS
+        if FIREBALL_SPREAD_RULE in FIREBALL_SPREAD_LIMITS:
+            entry['fireball_spread_rule'] = FIREBALL_SPREAD_RULE
+    return entry
 
 
 def spell_admission_error(name, spell):

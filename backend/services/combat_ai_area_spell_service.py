@@ -73,6 +73,6 @@ async def resolve_ai_area_spell(db, *, session, combat, caster, caster_id, actor
     return AiSpellResolution(spell_name=context['spell_name'], spell_level=context['spell_level'],
         spell_target=first.get('target_id'), spell_data=spell, is_cantrip=False,
         area_spell_complete=True,
-        damage=application.result_damage, damage_type=spell['damage_type'], dice_detail=application.dice_detail,
+        damage=application.result_damage, damage_type=spell.get('damage_type'), dice_detail=application.dice_detail,
         target_results=rows, aoe_results=rows, target_state=first or None, target_new_hp=first.get('new_hp'), target_name=first.get('target_name'),
         mechanical_narration=f"{actor_name}施放{context['spell_name']}。{application.dice_detail['mechanical_summary']}")

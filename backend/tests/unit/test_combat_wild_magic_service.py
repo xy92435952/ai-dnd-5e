@@ -1,9 +1,55 @@
 from types import SimpleNamespace
 
+import pytest
+
 from services.combat_wild_magic_service import (
     apply_wild_magic_mechanical_effect,
+    resolve_combat_wild_magic_for_cast,
     resolve_wild_magic_for_spell,
 )
+
+
+@pytest.mark.parametrize('source,resource,checked', [
+    ({}, None, True),
+    ({'id': 'class:Wizard', 'spellcasting_class': 'Wizard'}, None, False),
+    ({'id': 'class:Sorcerer', 'spellcasting_class': 'Sorcerer'}, None, True),
+    ({}, 'magic_initiate', False),
+])
+def test_combat_wild_magic_uses_the_saved_spell_class_when_known(source, resource, checked):
+    caster = SimpleNamespace(name='术士', char_class='Sorcerer', class_resources={})
+    spell = {'classes': ['Wizard', 'Sorcerer'], 'cantrip_casting': {'source': source}}
+    rolls = []
+
+    def roll(formula):
+        rolls.append(formula)
+        return {'rolls': [12], 'total': 12}
+
+    result = resolve_combat_wild_magic_for_cast(caster=caster, spell=spell, spell_level=1,
+        combat=None, derived={'subclass_effects': {'wild_magic': True}},
+        resource_source=resource, roll_dice=roll,
+        roll_wild_magic_surge=lambda: pytest.fail('A 12 does not surge'))
+    assert (result.check is not None) is checked
+    assert rolls == (['1d20'] if checked else [])
+
+
+def test_combat_wild_magic_check_tracks_the_actual_turn():
+    from models import CombatState
+
+    caster = SimpleNamespace(id='sorcerer', name='术士', char_class='Sorcerer', class_resources={})
+    combat = CombatState(turn_order=[{'character_id': caster.id}, {'character_id': 'ally'}],
+        current_turn_index=0, round_number=1, turn_states={})
+
+    def check():
+        return resolve_combat_wild_magic_for_cast(caster=caster, spell={'classes': ['Sorcerer']},
+            spell_level=1, combat=combat, derived={'subclass_effects': {'wild_magic': True}},
+            roll_dice=lambda _: {'rolls': [12], 'total': 12},
+            roll_wild_magic_surge=lambda: pytest.fail('A 12 does not surge'))
+
+    assert check().check['d20'] == 12
+    assert check().check is None
+    combat.current_turn_index = 1
+    assert check().check['d20'] == 12
+    assert check().check is None
 
 
 def _surge(effect="你恢复 2d10 点生命值", mechanical=None):

@@ -172,6 +172,7 @@ export default function CombatStage({
         showTokens
         walls={walls}
         hazards={hazards}
+        terrainDetails={terrainDetails}
         objectives={objectives}
         threatCells={threatCells}
         aoeCells={aoeCells}

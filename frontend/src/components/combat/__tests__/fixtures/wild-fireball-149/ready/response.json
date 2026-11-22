@@ -1,0 +1,3565 @@
+{
+  "success": true,
+  "action": "ready_action",
+  "log_msg": null,
+  "log_id": "0d434f89-a918-4a10-86c2-185c67f96f2c",
+  "log_role": "player",
+  "dice_result": {
+    "type": "ready_action_declared",
+    "ready_action": {
+      "type": "ready_action",
+      "action_type": "spell",
+      "trigger": "target_moves",
+      "trigger_match": "any_movement",
+      "actor_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+      "actor_name": "测试战士",
+      "target_id": "target",
+      "target_name": "target",
+      "spell_name": "魔法飞弹",
+      "spell_level": 1,
+      "condition_text": "当 target 移动时施放 魔法飞弹",
+      "requires_concentration": true,
+      "spell_identity": {
+        "version": 1,
+        "spell_id": "5e_2014:spell:magic-missile"
+      },
+      "concentration_spell_name": "准备法术: 魔法飞弹",
+      "slot_already_consumed": true,
+      "slot_key": "1st",
+      "slots_remaining": 2,
+      "character_level": 5
+    },
+    "wild_magic_fireball": {
+      "spell_name": "火球术",
+      "spell_level": 3,
+      "damage": 72,
+      "target_results": [
+        {
+          "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+          "target_name": "测试战士",
+          "damage": 24,
+          "new_hp": 76,
+          "hp_current": 76,
+          "death_saves": null,
+          "conditions": [],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": "准备法术: 魔法飞弹",
+          "class_resources": {
+            "tides_of_chaos_used": false
+          },
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 2,
+            "3rd": 1
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+          "target_name": "Shield defender",
+          "damage": 24,
+          "new_hp": 76,
+          "hp_current": 76,
+          "death_saves": null,
+          "conditions": [],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": null,
+          "class_resources": {},
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 3
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "target",
+          "target_name": "target",
+          "hp_current": 76,
+          "new_hp": 76,
+          "conditions": [],
+          "condition_durations": {},
+          "temporary_hp": 0,
+          "concentration": null,
+          "life_state": "alive",
+          "is_enemy": true,
+          "damage": 24,
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "damage_result": {
+            "damage": 24,
+            "hp_before": 100,
+            "hp_after": 76,
+            "temporary_hp_before": 0,
+            "temporary_hp_after": 0,
+            "damage_to_temporary_hp": 0,
+            "damage_to_hp": 24
+          },
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false
+        }
+      ],
+      "dice": {
+        "base_roll": {
+          "rolls": [
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3
+          ],
+          "bonus": 0,
+          "total": 24,
+          "notation": "8d6",
+          "is_crit": false,
+          "is_fumble": false
+        },
+        "extra_rolls": [],
+        "total": 24,
+        "damage_components": [
+          {
+            "damage": 24,
+            "damage_type": "fire",
+            "magical": true
+          }
+        ],
+        "target_results": [
+          {
+            "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+            "target_name": "测试战士",
+            "damage": 24,
+            "new_hp": 76,
+            "hp_current": 76,
+            "death_saves": null,
+            "conditions": [],
+            "condition_durations": {},
+            "life_state": "alive",
+            "concentration": "准备法术: 魔法飞弹",
+            "class_resources": {
+              "tides_of_chaos_used": false
+            },
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false,
+            "spell_slots": {
+              "1st": 2,
+              "3rd": 1
+            },
+            "temporary_hp": 0,
+            "wild_shape_hp": 0
+          },
+          {
+            "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+            "target_name": "Shield defender",
+            "damage": 24,
+            "new_hp": 76,
+            "hp_current": 76,
+            "death_saves": null,
+            "conditions": [],
+            "condition_durations": {},
+            "life_state": "alive",
+            "concentration": null,
+            "class_resources": {},
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false,
+            "spell_slots": {
+              "1st": 3
+            },
+            "temporary_hp": 0,
+            "wild_shape_hp": 0
+          },
+          {
+            "target_id": "target",
+            "target_name": "target",
+            "hp_current": 76,
+            "new_hp": 76,
+            "conditions": [],
+            "condition_durations": {},
+            "temporary_hp": 0,
+            "concentration": null,
+            "life_state": "alive",
+            "is_enemy": true,
+            "damage": 24,
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "damage_result": {
+              "damage": 24,
+              "hp_before": 100,
+              "hp_after": 76,
+              "temporary_hp_before": 0,
+              "temporary_hp_after": 0,
+              "damage_to_temporary_hp": 0,
+              "damage_to_hp": 24
+            },
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false
+          }
+        ],
+        "object_results": [],
+        "area_center": {
+          "x": 4,
+          "y": 5
+        },
+        "mechanical_summary": "区域伤害已结算。"
+      }
+    },
+    "counterspell_events": [],
+    "dice": {
+      "base_roll": {
+        "rolls": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "bonus": 0,
+        "total": 24,
+        "notation": "8d6",
+        "is_crit": false,
+        "is_fumble": false
+      },
+      "extra_rolls": [],
+      "total": 24,
+      "damage_components": [
+        {
+          "damage": 24,
+          "damage_type": "fire",
+          "magical": true
+        }
+      ],
+      "target_results": [
+        {
+          "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+          "target_name": "测试战士",
+          "damage": 24,
+          "new_hp": 76,
+          "hp_current": 76,
+          "death_saves": null,
+          "conditions": [],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": "准备法术: 魔法飞弹",
+          "class_resources": {
+            "tides_of_chaos_used": false
+          },
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 2,
+            "3rd": 1
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+          "target_name": "Shield defender",
+          "damage": 24,
+          "new_hp": 76,
+          "hp_current": 76,
+          "death_saves": null,
+          "conditions": [],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": null,
+          "class_resources": {},
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 3
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "target",
+          "target_name": "target",
+          "hp_current": 76,
+          "new_hp": 76,
+          "conditions": [],
+          "condition_durations": {},
+          "temporary_hp": 0,
+          "concentration": null,
+          "life_state": "alive",
+          "is_enemy": true,
+          "damage": 24,
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "damage_result": {
+            "damage": 24,
+            "hp_before": 100,
+            "hp_after": 76,
+            "temporary_hp_before": 0,
+            "temporary_hp_after": 0,
+            "damage_to_temporary_hp": 0,
+            "damage_to_hp": 24
+          },
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false
+        }
+      ],
+      "object_results": [],
+      "area_center": {
+        "x": 4,
+        "y": 5
+      },
+      "mechanical_summary": "区域伤害已结算。",
+      "wild_magic_fireball": {
+        "spell_name": "火球术",
+        "spell_level": 3,
+        "damage": 72,
+        "target_results": [
+          {
+            "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+            "target_name": "测试战士",
+            "damage": 24,
+            "new_hp": 76,
+            "hp_current": 76,
+            "death_saves": null,
+            "conditions": [],
+            "condition_durations": {},
+            "life_state": "alive",
+            "concentration": "准备法术: 魔法飞弹",
+            "class_resources": {
+              "tides_of_chaos_used": false
+            },
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false,
+            "spell_slots": {
+              "1st": 2,
+              "3rd": 1
+            },
+            "temporary_hp": 0,
+            "wild_shape_hp": 0
+          },
+          {
+            "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+            "target_name": "Shield defender",
+            "damage": 24,
+            "new_hp": 76,
+            "hp_current": 76,
+            "death_saves": null,
+            "conditions": [],
+            "condition_durations": {},
+            "life_state": "alive",
+            "concentration": null,
+            "class_resources": {},
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false,
+            "spell_slots": {
+              "1st": 3
+            },
+            "temporary_hp": 0,
+            "wild_shape_hp": 0
+          },
+          {
+            "target_id": "target",
+            "target_name": "target",
+            "hp_current": 76,
+            "new_hp": 76,
+            "conditions": [],
+            "condition_durations": {},
+            "temporary_hp": 0,
+            "concentration": null,
+            "life_state": "alive",
+            "is_enemy": true,
+            "damage": 24,
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "damage_result": {
+              "damage": 24,
+              "hp_before": 100,
+              "hp_after": 76,
+              "temporary_hp_before": 0,
+              "temporary_hp_after": 0,
+              "damage_to_temporary_hp": 0,
+              "damage_to_hp": 24
+            },
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false
+          }
+        ],
+        "dice": {
+          "base_roll": {
+            "rolls": [
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3
+            ],
+            "bonus": 0,
+            "total": 24,
+            "notation": "8d6",
+            "is_crit": false,
+            "is_fumble": false
+          },
+          "extra_rolls": [],
+          "total": 24,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true
+            }
+          ],
+          "target_results": [
+            {
+              "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+              "target_name": "测试战士",
+              "damage": 24,
+              "new_hp": 76,
+              "hp_current": 76,
+              "death_saves": null,
+              "conditions": [],
+              "condition_durations": {},
+              "life_state": "alive",
+              "concentration": "准备法术: 魔法飞弹",
+              "class_resources": {
+                "tides_of_chaos_used": false
+              },
+              "save": {
+                "ability": "dex",
+                "d20": 10,
+                "other_roll": null,
+                "modifier": 0,
+                "condition_modifier": 0,
+                "roll_modifiers": [],
+                "total": 10,
+                "dc": 15,
+                "success": false,
+                "advantage": false,
+                "disadvantage": false,
+                "exhaustion_disadvantage": false,
+                "condition_disadvantage_reasons": [],
+                "auto_fail": false,
+                "auto_fail_reasons": []
+              },
+              "damage_before_resistance": 24,
+              "damage_type": "fire",
+              "resistance_applied": false,
+              "damage_components": [
+                {
+                  "damage": 24,
+                  "damage_type": "fire",
+                  "magical": true,
+                  "damage_before_resistance": 24,
+                  "resistance_applied": false
+                }
+              ],
+              "base_damage": 24,
+              "evasion_applied": false,
+              "evasion_failed_half": false,
+              "spell_slots": {
+                "1st": 2,
+                "3rd": 1
+              },
+              "temporary_hp": 0,
+              "wild_shape_hp": 0
+            },
+            {
+              "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+              "target_name": "Shield defender",
+              "damage": 24,
+              "new_hp": 76,
+              "hp_current": 76,
+              "death_saves": null,
+              "conditions": [],
+              "condition_durations": {},
+              "life_state": "alive",
+              "concentration": null,
+              "class_resources": {},
+              "save": {
+                "ability": "dex",
+                "d20": 10,
+                "other_roll": null,
+                "modifier": 0,
+                "condition_modifier": 0,
+                "roll_modifiers": [],
+                "total": 10,
+                "dc": 15,
+                "success": false,
+                "advantage": false,
+                "disadvantage": false,
+                "exhaustion_disadvantage": false,
+                "condition_disadvantage_reasons": [],
+                "auto_fail": false,
+                "auto_fail_reasons": []
+              },
+              "damage_before_resistance": 24,
+              "damage_type": "fire",
+              "resistance_applied": false,
+              "damage_components": [
+                {
+                  "damage": 24,
+                  "damage_type": "fire",
+                  "magical": true,
+                  "damage_before_resistance": 24,
+                  "resistance_applied": false
+                }
+              ],
+              "base_damage": 24,
+              "evasion_applied": false,
+              "evasion_failed_half": false,
+              "spell_slots": {
+                "1st": 3
+              },
+              "temporary_hp": 0,
+              "wild_shape_hp": 0
+            },
+            {
+              "target_id": "target",
+              "target_name": "target",
+              "hp_current": 76,
+              "new_hp": 76,
+              "conditions": [],
+              "condition_durations": {},
+              "temporary_hp": 0,
+              "concentration": null,
+              "life_state": "alive",
+              "is_enemy": true,
+              "damage": 24,
+              "save": {
+                "ability": "dex",
+                "d20": 10,
+                "other_roll": null,
+                "modifier": 0,
+                "condition_modifier": 0,
+                "roll_modifiers": [],
+                "total": 10,
+                "dc": 15,
+                "success": false,
+                "advantage": false,
+                "disadvantage": false,
+                "exhaustion_disadvantage": false,
+                "condition_disadvantage_reasons": [],
+                "auto_fail": false,
+                "auto_fail_reasons": []
+              },
+              "damage_before_resistance": 24,
+              "damage_type": "fire",
+              "resistance_applied": false,
+              "damage_components": [
+                {
+                  "damage": 24,
+                  "damage_type": "fire",
+                  "magical": true,
+                  "damage_before_resistance": 24,
+                  "resistance_applied": false
+                }
+              ],
+              "damage_result": {
+                "damage": 24,
+                "hp_before": 100,
+                "hp_after": 76,
+                "temporary_hp_before": 0,
+                "temporary_hp_after": 0,
+                "damage_to_temporary_hp": 0,
+                "damage_to_hp": 24
+              },
+              "base_damage": 24,
+              "evasion_applied": false,
+              "evasion_failed_half": false
+            }
+          ],
+          "object_results": [],
+          "area_center": {
+            "x": 4,
+            "y": 5
+          },
+          "mechanical_summary": "区域伤害已结算。"
+        }
+      }
+    },
+    "damage": 72,
+    "target_results": [
+      {
+        "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+        "target_name": "测试战士",
+        "damage": 24,
+        "new_hp": 76,
+        "hp_current": 76,
+        "death_saves": null,
+        "conditions": [],
+        "condition_durations": {},
+        "life_state": "alive",
+        "concentration": "准备法术: 魔法飞弹",
+        "class_resources": {
+          "tides_of_chaos_used": false
+        },
+        "save": {
+          "ability": "dex",
+          "d20": 10,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 10,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 24,
+        "damage_type": "fire",
+        "resistance_applied": false,
+        "damage_components": [
+          {
+            "damage": 24,
+            "damage_type": "fire",
+            "magical": true,
+            "damage_before_resistance": 24,
+            "resistance_applied": false
+          }
+        ],
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false,
+        "spell_slots": {
+          "1st": 2,
+          "3rd": 1
+        },
+        "temporary_hp": 0,
+        "wild_shape_hp": 0
+      },
+      {
+        "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+        "target_name": "Shield defender",
+        "damage": 24,
+        "new_hp": 76,
+        "hp_current": 76,
+        "death_saves": null,
+        "conditions": [],
+        "condition_durations": {},
+        "life_state": "alive",
+        "concentration": null,
+        "class_resources": {},
+        "save": {
+          "ability": "dex",
+          "d20": 10,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 10,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 24,
+        "damage_type": "fire",
+        "resistance_applied": false,
+        "damage_components": [
+          {
+            "damage": 24,
+            "damage_type": "fire",
+            "magical": true,
+            "damage_before_resistance": 24,
+            "resistance_applied": false
+          }
+        ],
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false,
+        "spell_slots": {
+          "1st": 3
+        },
+        "temporary_hp": 0,
+        "wild_shape_hp": 0
+      },
+      {
+        "target_id": "target",
+        "target_name": "target",
+        "hp_current": 76,
+        "new_hp": 76,
+        "conditions": [],
+        "condition_durations": {},
+        "temporary_hp": 0,
+        "concentration": null,
+        "life_state": "alive",
+        "is_enemy": true,
+        "damage": 24,
+        "save": {
+          "ability": "dex",
+          "d20": 10,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 10,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 24,
+        "damage_type": "fire",
+        "resistance_applied": false,
+        "damage_components": [
+          {
+            "damage": 24,
+            "damage_type": "fire",
+            "magical": true,
+            "damage_before_resistance": 24,
+            "resistance_applied": false
+          }
+        ],
+        "damage_result": {
+          "damage": 24,
+          "hp_before": 100,
+          "hp_after": 76,
+          "temporary_hp_before": 0,
+          "temporary_hp_after": 0,
+          "damage_to_temporary_hp": 0,
+          "damage_to_hp": 24
+        },
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false
+      }
+    ],
+    "total": 72
+  },
+  "hit": null,
+  "damage": 72,
+  "is_crit": null,
+  "target_hp_current": null,
+  "attacker_hp_current": null,
+  "combat_over": false,
+  "outcome": null,
+  "pending_save": false,
+  "pending_defense": false,
+  "pending_damage": false,
+  "pending_concentration": false,
+  "pending_retaliation": false,
+  "pending_riposte": false,
+  "pending_after_damage": false,
+  "pending_movement": false,
+  "pending_maneuver": false,
+  "awaiting_attack": false,
+  "attack_roll_resumed": false,
+  "attack_maneuver_resolved": false,
+  "attack_save_resolved": false,
+  "raw_damage": null,
+  "damage_components": null,
+  "damage_resolution_components": null,
+  "maneuver_effect": null,
+  "maneuver": null,
+  "maneuver_damage": null,
+  "sweeping_attack": null,
+  "reaction_prompt": null,
+  "combat_id": "5ceb04a6-5906-4486-a345-da03d4edb5ff",
+  "combat_revision": 1,
+  "narration": "测试战士准备魔法飞弹时触发狂野魔法。原法术仍保持准备，可在触发时释放。\n\n🌀 混沌反噬！混沌之潮的代价降临——你施放了以自己为中心的火球术（3级）",
+  "heal": 0,
+  "target_id": null,
+  "target_new_hp": null,
+  "target_state": null,
+  "target_results": [
+    {
+      "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+      "target_name": "测试战士",
+      "damage": 24,
+      "new_hp": 76,
+      "hp_current": 76,
+      "death_saves": null,
+      "conditions": [],
+      "condition_durations": {},
+      "life_state": "alive",
+      "concentration": "准备法术: 魔法飞弹",
+      "class_resources": {
+        "tides_of_chaos_used": false
+      },
+      "save": {
+        "ability": "dex",
+        "d20": 10,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 10,
+        "dc": 15,
+        "success": false,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 24,
+      "damage_type": "fire",
+      "resistance_applied": false,
+      "damage_components": [
+        {
+          "damage": 24,
+          "damage_type": "fire",
+          "magical": true,
+          "damage_before_resistance": 24,
+          "resistance_applied": false
+        }
+      ],
+      "base_damage": 24,
+      "evasion_applied": false,
+      "evasion_failed_half": false,
+      "spell_slots": {
+        "1st": 2,
+        "3rd": 1
+      },
+      "temporary_hp": 0,
+      "wild_shape_hp": 0
+    },
+    {
+      "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+      "target_name": "Shield defender",
+      "damage": 24,
+      "new_hp": 76,
+      "hp_current": 76,
+      "death_saves": null,
+      "conditions": [],
+      "condition_durations": {},
+      "life_state": "alive",
+      "concentration": null,
+      "class_resources": {},
+      "save": {
+        "ability": "dex",
+        "d20": 10,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 10,
+        "dc": 15,
+        "success": false,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 24,
+      "damage_type": "fire",
+      "resistance_applied": false,
+      "damage_components": [
+        {
+          "damage": 24,
+          "damage_type": "fire",
+          "magical": true,
+          "damage_before_resistance": 24,
+          "resistance_applied": false
+        }
+      ],
+      "base_damage": 24,
+      "evasion_applied": false,
+      "evasion_failed_half": false,
+      "spell_slots": {
+        "1st": 3
+      },
+      "temporary_hp": 0,
+      "wild_shape_hp": 0
+    },
+    {
+      "target_id": "target",
+      "target_name": "target",
+      "hp_current": 76,
+      "new_hp": 76,
+      "conditions": [],
+      "condition_durations": {},
+      "temporary_hp": 0,
+      "concentration": null,
+      "life_state": "alive",
+      "is_enemy": true,
+      "damage": 24,
+      "save": {
+        "ability": "dex",
+        "d20": 10,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 10,
+        "dc": 15,
+        "success": false,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 24,
+      "damage_type": "fire",
+      "resistance_applied": false,
+      "damage_components": [
+        {
+          "damage": 24,
+          "damage_type": "fire",
+          "magical": true,
+          "damage_before_resistance": 24,
+          "resistance_applied": false
+        }
+      ],
+      "damage_result": {
+        "damage": 24,
+        "hp_before": 100,
+        "hp_after": 76,
+        "temporary_hp_before": 0,
+        "temporary_hp_after": 0,
+        "damage_to_temporary_hp": 0,
+        "damage_to_hp": 24
+      },
+      "base_damage": 24,
+      "evasion_applied": false,
+      "evasion_failed_half": false
+    }
+  ],
+  "actor_state": {
+    "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+    "entity_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+    "target_name": "测试战士",
+    "concentration": "准备法术: 魔法飞弹"
+  },
+  "caster_state": {
+    "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+    "entity_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+    "target_name": "测试战士",
+    "concentration": "准备法术: 魔法飞弹"
+  },
+  "class_resources": null,
+  "spell_resource": null,
+  "aoe_results": [
+    {
+      "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+      "target_name": "测试战士",
+      "damage": 24,
+      "new_hp": 76,
+      "hp_current": 76,
+      "death_saves": null,
+      "conditions": [],
+      "condition_durations": {},
+      "life_state": "alive",
+      "concentration": "准备法术: 魔法飞弹",
+      "class_resources": {
+        "tides_of_chaos_used": false
+      },
+      "save": {
+        "ability": "dex",
+        "d20": 10,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 10,
+        "dc": 15,
+        "success": false,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 24,
+      "damage_type": "fire",
+      "resistance_applied": false,
+      "damage_components": [
+        {
+          "damage": 24,
+          "damage_type": "fire",
+          "magical": true,
+          "damage_before_resistance": 24,
+          "resistance_applied": false
+        }
+      ],
+      "base_damage": 24,
+      "evasion_applied": false,
+      "evasion_failed_half": false,
+      "spell_slots": {
+        "1st": 2,
+        "3rd": 1
+      },
+      "temporary_hp": 0,
+      "wild_shape_hp": 0
+    },
+    {
+      "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+      "target_name": "Shield defender",
+      "damage": 24,
+      "new_hp": 76,
+      "hp_current": 76,
+      "death_saves": null,
+      "conditions": [],
+      "condition_durations": {},
+      "life_state": "alive",
+      "concentration": null,
+      "class_resources": {},
+      "save": {
+        "ability": "dex",
+        "d20": 10,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 10,
+        "dc": 15,
+        "success": false,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 24,
+      "damage_type": "fire",
+      "resistance_applied": false,
+      "damage_components": [
+        {
+          "damage": 24,
+          "damage_type": "fire",
+          "magical": true,
+          "damage_before_resistance": 24,
+          "resistance_applied": false
+        }
+      ],
+      "base_damage": 24,
+      "evasion_applied": false,
+      "evasion_failed_half": false,
+      "spell_slots": {
+        "1st": 3
+      },
+      "temporary_hp": 0,
+      "wild_shape_hp": 0
+    },
+    {
+      "target_id": "target",
+      "target_name": "target",
+      "hp_current": 76,
+      "new_hp": 76,
+      "conditions": [],
+      "condition_durations": {},
+      "temporary_hp": 0,
+      "concentration": null,
+      "life_state": "alive",
+      "is_enemy": true,
+      "damage": 24,
+      "save": {
+        "ability": "dex",
+        "d20": 10,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 10,
+        "dc": 15,
+        "success": false,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 24,
+      "damage_type": "fire",
+      "resistance_applied": false,
+      "damage_components": [
+        {
+          "damage": 24,
+          "damage_type": "fire",
+          "magical": true,
+          "damage_before_resistance": 24,
+          "resistance_applied": false
+        }
+      ],
+      "damage_result": {
+        "damage": 24,
+        "hp_before": 100,
+        "hp_after": 76,
+        "temporary_hp_before": 0,
+        "temporary_hp_after": 0,
+        "damage_to_temporary_hp": 0,
+        "damage_to_hp": 24
+      },
+      "base_damage": 24,
+      "evasion_applied": false,
+      "evasion_failed_half": false
+    }
+  ],
+  "resurrection_results": [],
+  "concentration_effect_updates": [],
+  "remaining_slots": {
+    "1st": 2,
+    "3rd": 1
+  },
+  "dice_detail": {
+    "base_roll": {
+      "rolls": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "bonus": 0,
+      "total": 24,
+      "notation": "8d6",
+      "is_crit": false,
+      "is_fumble": false
+    },
+    "extra_rolls": [],
+    "total": 24,
+    "damage_components": [
+      {
+        "damage": 24,
+        "damage_type": "fire",
+        "magical": true
+      }
+    ],
+    "target_results": [
+      {
+        "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+        "target_name": "测试战士",
+        "damage": 24,
+        "new_hp": 76,
+        "hp_current": 76,
+        "death_saves": null,
+        "conditions": [],
+        "condition_durations": {},
+        "life_state": "alive",
+        "concentration": "准备法术: 魔法飞弹",
+        "class_resources": {
+          "tides_of_chaos_used": false
+        },
+        "save": {
+          "ability": "dex",
+          "d20": 10,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 10,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 24,
+        "damage_type": "fire",
+        "resistance_applied": false,
+        "damage_components": [
+          {
+            "damage": 24,
+            "damage_type": "fire",
+            "magical": true,
+            "damage_before_resistance": 24,
+            "resistance_applied": false
+          }
+        ],
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false,
+        "spell_slots": {
+          "1st": 2,
+          "3rd": 1
+        },
+        "temporary_hp": 0,
+        "wild_shape_hp": 0
+      },
+      {
+        "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+        "target_name": "Shield defender",
+        "damage": 24,
+        "new_hp": 76,
+        "hp_current": 76,
+        "death_saves": null,
+        "conditions": [],
+        "condition_durations": {},
+        "life_state": "alive",
+        "concentration": null,
+        "class_resources": {},
+        "save": {
+          "ability": "dex",
+          "d20": 10,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 10,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 24,
+        "damage_type": "fire",
+        "resistance_applied": false,
+        "damage_components": [
+          {
+            "damage": 24,
+            "damage_type": "fire",
+            "magical": true,
+            "damage_before_resistance": 24,
+            "resistance_applied": false
+          }
+        ],
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false,
+        "spell_slots": {
+          "1st": 3
+        },
+        "temporary_hp": 0,
+        "wild_shape_hp": 0
+      },
+      {
+        "target_id": "target",
+        "target_name": "target",
+        "hp_current": 76,
+        "new_hp": 76,
+        "conditions": [],
+        "condition_durations": {},
+        "temporary_hp": 0,
+        "concentration": null,
+        "life_state": "alive",
+        "is_enemy": true,
+        "damage": 24,
+        "save": {
+          "ability": "dex",
+          "d20": 10,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 10,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 24,
+        "damage_type": "fire",
+        "resistance_applied": false,
+        "damage_components": [
+          {
+            "damage": 24,
+            "damage_type": "fire",
+            "magical": true,
+            "damage_before_resistance": 24,
+            "resistance_applied": false
+          }
+        ],
+        "damage_result": {
+          "damage": 24,
+          "hp_before": 100,
+          "hp_after": 76,
+          "temporary_hp_before": 0,
+          "temporary_hp_after": 0,
+          "damage_to_temporary_hp": 0,
+          "damage_to_hp": 24
+        },
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false
+      }
+    ],
+    "object_results": [],
+    "area_center": {
+      "x": 4,
+      "y": 5
+    },
+    "mechanical_summary": "区域伤害已结算。",
+    "wild_magic_fireball": {
+      "spell_name": "火球术",
+      "spell_level": 3,
+      "damage": 72,
+      "target_results": [
+        {
+          "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+          "target_name": "测试战士",
+          "damage": 24,
+          "new_hp": 76,
+          "hp_current": 76,
+          "death_saves": null,
+          "conditions": [],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": "准备法术: 魔法飞弹",
+          "class_resources": {
+            "tides_of_chaos_used": false
+          },
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 2,
+            "3rd": 1
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+          "target_name": "Shield defender",
+          "damage": 24,
+          "new_hp": 76,
+          "hp_current": 76,
+          "death_saves": null,
+          "conditions": [],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": null,
+          "class_resources": {},
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 3
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "target",
+          "target_name": "target",
+          "hp_current": 76,
+          "new_hp": 76,
+          "conditions": [],
+          "condition_durations": {},
+          "temporary_hp": 0,
+          "concentration": null,
+          "life_state": "alive",
+          "is_enemy": true,
+          "damage": 24,
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "damage_result": {
+            "damage": 24,
+            "hp_before": 100,
+            "hp_after": 76,
+            "temporary_hp_before": 0,
+            "temporary_hp_after": 0,
+            "damage_to_temporary_hp": 0,
+            "damage_to_hp": 24
+          },
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false
+        }
+      ],
+      "dice": {
+        "base_roll": {
+          "rolls": [
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3
+          ],
+          "bonus": 0,
+          "total": 24,
+          "notation": "8d6",
+          "is_crit": false,
+          "is_fumble": false
+        },
+        "extra_rolls": [],
+        "total": 24,
+        "damage_components": [
+          {
+            "damage": 24,
+            "damage_type": "fire",
+            "magical": true
+          }
+        ],
+        "target_results": [
+          {
+            "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+            "target_name": "测试战士",
+            "damage": 24,
+            "new_hp": 76,
+            "hp_current": 76,
+            "death_saves": null,
+            "conditions": [],
+            "condition_durations": {},
+            "life_state": "alive",
+            "concentration": "准备法术: 魔法飞弹",
+            "class_resources": {
+              "tides_of_chaos_used": false
+            },
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false,
+            "spell_slots": {
+              "1st": 2,
+              "3rd": 1
+            },
+            "temporary_hp": 0,
+            "wild_shape_hp": 0
+          },
+          {
+            "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+            "target_name": "Shield defender",
+            "damage": 24,
+            "new_hp": 76,
+            "hp_current": 76,
+            "death_saves": null,
+            "conditions": [],
+            "condition_durations": {},
+            "life_state": "alive",
+            "concentration": null,
+            "class_resources": {},
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false,
+            "spell_slots": {
+              "1st": 3
+            },
+            "temporary_hp": 0,
+            "wild_shape_hp": 0
+          },
+          {
+            "target_id": "target",
+            "target_name": "target",
+            "hp_current": 76,
+            "new_hp": 76,
+            "conditions": [],
+            "condition_durations": {},
+            "temporary_hp": 0,
+            "concentration": null,
+            "life_state": "alive",
+            "is_enemy": true,
+            "damage": 24,
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "damage_result": {
+              "damage": 24,
+              "hp_before": 100,
+              "hp_after": 76,
+              "temporary_hp_before": 0,
+              "temporary_hp_after": 0,
+              "damage_to_temporary_hp": 0,
+              "damage_to_hp": 24
+            },
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false
+          }
+        ],
+        "object_results": [],
+        "area_center": {
+          "x": 4,
+          "y": 5
+        },
+        "mechanical_summary": "区域伤害已结算。"
+      }
+    }
+  },
+  "log_dice_result": {
+    "type": "ready_action_declared",
+    "ready_action": {
+      "type": "ready_action",
+      "action_type": "spell",
+      "trigger": "target_moves",
+      "trigger_match": "any_movement",
+      "actor_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+      "actor_name": "测试战士",
+      "target_id": "target",
+      "target_name": "target",
+      "spell_name": "魔法飞弹",
+      "spell_level": 1,
+      "condition_text": "当 target 移动时施放 魔法飞弹",
+      "requires_concentration": true,
+      "spell_identity": {
+        "version": 1,
+        "spell_id": "5e_2014:spell:magic-missile"
+      },
+      "concentration_spell_name": "准备法术: 魔法飞弹",
+      "slot_already_consumed": true,
+      "slot_key": "1st",
+      "slots_remaining": 2,
+      "character_level": 5
+    },
+    "wild_magic_fireball": {
+      "spell_name": "火球术",
+      "spell_level": 3,
+      "damage": 72,
+      "target_results": [
+        {
+          "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+          "target_name": "测试战士",
+          "damage": 24,
+          "new_hp": 76,
+          "hp_current": 76,
+          "death_saves": null,
+          "conditions": [],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": "准备法术: 魔法飞弹",
+          "class_resources": {
+            "tides_of_chaos_used": false
+          },
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 2,
+            "3rd": 1
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+          "target_name": "Shield defender",
+          "damage": 24,
+          "new_hp": 76,
+          "hp_current": 76,
+          "death_saves": null,
+          "conditions": [],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": null,
+          "class_resources": {},
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 3
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "target",
+          "target_name": "target",
+          "hp_current": 76,
+          "new_hp": 76,
+          "conditions": [],
+          "condition_durations": {},
+          "temporary_hp": 0,
+          "concentration": null,
+          "life_state": "alive",
+          "is_enemy": true,
+          "damage": 24,
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "damage_result": {
+            "damage": 24,
+            "hp_before": 100,
+            "hp_after": 76,
+            "temporary_hp_before": 0,
+            "temporary_hp_after": 0,
+            "damage_to_temporary_hp": 0,
+            "damage_to_hp": 24
+          },
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false
+        }
+      ],
+      "dice": {
+        "base_roll": {
+          "rolls": [
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3
+          ],
+          "bonus": 0,
+          "total": 24,
+          "notation": "8d6",
+          "is_crit": false,
+          "is_fumble": false
+        },
+        "extra_rolls": [],
+        "total": 24,
+        "damage_components": [
+          {
+            "damage": 24,
+            "damage_type": "fire",
+            "magical": true
+          }
+        ],
+        "target_results": [
+          {
+            "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+            "target_name": "测试战士",
+            "damage": 24,
+            "new_hp": 76,
+            "hp_current": 76,
+            "death_saves": null,
+            "conditions": [],
+            "condition_durations": {},
+            "life_state": "alive",
+            "concentration": "准备法术: 魔法飞弹",
+            "class_resources": {
+              "tides_of_chaos_used": false
+            },
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false,
+            "spell_slots": {
+              "1st": 2,
+              "3rd": 1
+            },
+            "temporary_hp": 0,
+            "wild_shape_hp": 0
+          },
+          {
+            "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+            "target_name": "Shield defender",
+            "damage": 24,
+            "new_hp": 76,
+            "hp_current": 76,
+            "death_saves": null,
+            "conditions": [],
+            "condition_durations": {},
+            "life_state": "alive",
+            "concentration": null,
+            "class_resources": {},
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false,
+            "spell_slots": {
+              "1st": 3
+            },
+            "temporary_hp": 0,
+            "wild_shape_hp": 0
+          },
+          {
+            "target_id": "target",
+            "target_name": "target",
+            "hp_current": 76,
+            "new_hp": 76,
+            "conditions": [],
+            "condition_durations": {},
+            "temporary_hp": 0,
+            "concentration": null,
+            "life_state": "alive",
+            "is_enemy": true,
+            "damage": 24,
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "damage_result": {
+              "damage": 24,
+              "hp_before": 100,
+              "hp_after": 76,
+              "temporary_hp_before": 0,
+              "temporary_hp_after": 0,
+              "damage_to_temporary_hp": 0,
+              "damage_to_hp": 24
+            },
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false
+          }
+        ],
+        "object_results": [],
+        "area_center": {
+          "x": 4,
+          "y": 5
+        },
+        "mechanical_summary": "区域伤害已结算。"
+      }
+    },
+    "counterspell_events": [],
+    "dice": {
+      "base_roll": {
+        "rolls": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "bonus": 0,
+        "total": 24,
+        "notation": "8d6",
+        "is_crit": false,
+        "is_fumble": false
+      },
+      "extra_rolls": [],
+      "total": 24,
+      "damage_components": [
+        {
+          "damage": 24,
+          "damage_type": "fire",
+          "magical": true
+        }
+      ],
+      "target_results": [
+        {
+          "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+          "target_name": "测试战士",
+          "damage": 24,
+          "new_hp": 76,
+          "hp_current": 76,
+          "death_saves": null,
+          "conditions": [],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": "准备法术: 魔法飞弹",
+          "class_resources": {
+            "tides_of_chaos_used": false
+          },
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 2,
+            "3rd": 1
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+          "target_name": "Shield defender",
+          "damage": 24,
+          "new_hp": 76,
+          "hp_current": 76,
+          "death_saves": null,
+          "conditions": [],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": null,
+          "class_resources": {},
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 3
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "target",
+          "target_name": "target",
+          "hp_current": 76,
+          "new_hp": 76,
+          "conditions": [],
+          "condition_durations": {},
+          "temporary_hp": 0,
+          "concentration": null,
+          "life_state": "alive",
+          "is_enemy": true,
+          "damage": 24,
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "damage_result": {
+            "damage": 24,
+            "hp_before": 100,
+            "hp_after": 76,
+            "temporary_hp_before": 0,
+            "temporary_hp_after": 0,
+            "damage_to_temporary_hp": 0,
+            "damage_to_hp": 24
+          },
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false
+        }
+      ],
+      "object_results": [],
+      "area_center": {
+        "x": 4,
+        "y": 5
+      },
+      "mechanical_summary": "区域伤害已结算。",
+      "wild_magic_fireball": {
+        "spell_name": "火球术",
+        "spell_level": 3,
+        "damage": 72,
+        "target_results": [
+          {
+            "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+            "target_name": "测试战士",
+            "damage": 24,
+            "new_hp": 76,
+            "hp_current": 76,
+            "death_saves": null,
+            "conditions": [],
+            "condition_durations": {},
+            "life_state": "alive",
+            "concentration": "准备法术: 魔法飞弹",
+            "class_resources": {
+              "tides_of_chaos_used": false
+            },
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false,
+            "spell_slots": {
+              "1st": 2,
+              "3rd": 1
+            },
+            "temporary_hp": 0,
+            "wild_shape_hp": 0
+          },
+          {
+            "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+            "target_name": "Shield defender",
+            "damage": 24,
+            "new_hp": 76,
+            "hp_current": 76,
+            "death_saves": null,
+            "conditions": [],
+            "condition_durations": {},
+            "life_state": "alive",
+            "concentration": null,
+            "class_resources": {},
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false,
+            "spell_slots": {
+              "1st": 3
+            },
+            "temporary_hp": 0,
+            "wild_shape_hp": 0
+          },
+          {
+            "target_id": "target",
+            "target_name": "target",
+            "hp_current": 76,
+            "new_hp": 76,
+            "conditions": [],
+            "condition_durations": {},
+            "temporary_hp": 0,
+            "concentration": null,
+            "life_state": "alive",
+            "is_enemy": true,
+            "damage": 24,
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "damage_result": {
+              "damage": 24,
+              "hp_before": 100,
+              "hp_after": 76,
+              "temporary_hp_before": 0,
+              "temporary_hp_after": 0,
+              "damage_to_temporary_hp": 0,
+              "damage_to_hp": 24
+            },
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false
+          }
+        ],
+        "dice": {
+          "base_roll": {
+            "rolls": [
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3
+            ],
+            "bonus": 0,
+            "total": 24,
+            "notation": "8d6",
+            "is_crit": false,
+            "is_fumble": false
+          },
+          "extra_rolls": [],
+          "total": 24,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true
+            }
+          ],
+          "target_results": [
+            {
+              "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+              "target_name": "测试战士",
+              "damage": 24,
+              "new_hp": 76,
+              "hp_current": 76,
+              "death_saves": null,
+              "conditions": [],
+              "condition_durations": {},
+              "life_state": "alive",
+              "concentration": "准备法术: 魔法飞弹",
+              "class_resources": {
+                "tides_of_chaos_used": false
+              },
+              "save": {
+                "ability": "dex",
+                "d20": 10,
+                "other_roll": null,
+                "modifier": 0,
+                "condition_modifier": 0,
+                "roll_modifiers": [],
+                "total": 10,
+                "dc": 15,
+                "success": false,
+                "advantage": false,
+                "disadvantage": false,
+                "exhaustion_disadvantage": false,
+                "condition_disadvantage_reasons": [],
+                "auto_fail": false,
+                "auto_fail_reasons": []
+              },
+              "damage_before_resistance": 24,
+              "damage_type": "fire",
+              "resistance_applied": false,
+              "damage_components": [
+                {
+                  "damage": 24,
+                  "damage_type": "fire",
+                  "magical": true,
+                  "damage_before_resistance": 24,
+                  "resistance_applied": false
+                }
+              ],
+              "base_damage": 24,
+              "evasion_applied": false,
+              "evasion_failed_half": false,
+              "spell_slots": {
+                "1st": 2,
+                "3rd": 1
+              },
+              "temporary_hp": 0,
+              "wild_shape_hp": 0
+            },
+            {
+              "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+              "target_name": "Shield defender",
+              "damage": 24,
+              "new_hp": 76,
+              "hp_current": 76,
+              "death_saves": null,
+              "conditions": [],
+              "condition_durations": {},
+              "life_state": "alive",
+              "concentration": null,
+              "class_resources": {},
+              "save": {
+                "ability": "dex",
+                "d20": 10,
+                "other_roll": null,
+                "modifier": 0,
+                "condition_modifier": 0,
+                "roll_modifiers": [],
+                "total": 10,
+                "dc": 15,
+                "success": false,
+                "advantage": false,
+                "disadvantage": false,
+                "exhaustion_disadvantage": false,
+                "condition_disadvantage_reasons": [],
+                "auto_fail": false,
+                "auto_fail_reasons": []
+              },
+              "damage_before_resistance": 24,
+              "damage_type": "fire",
+              "resistance_applied": false,
+              "damage_components": [
+                {
+                  "damage": 24,
+                  "damage_type": "fire",
+                  "magical": true,
+                  "damage_before_resistance": 24,
+                  "resistance_applied": false
+                }
+              ],
+              "base_damage": 24,
+              "evasion_applied": false,
+              "evasion_failed_half": false,
+              "spell_slots": {
+                "1st": 3
+              },
+              "temporary_hp": 0,
+              "wild_shape_hp": 0
+            },
+            {
+              "target_id": "target",
+              "target_name": "target",
+              "hp_current": 76,
+              "new_hp": 76,
+              "conditions": [],
+              "condition_durations": {},
+              "temporary_hp": 0,
+              "concentration": null,
+              "life_state": "alive",
+              "is_enemy": true,
+              "damage": 24,
+              "save": {
+                "ability": "dex",
+                "d20": 10,
+                "other_roll": null,
+                "modifier": 0,
+                "condition_modifier": 0,
+                "roll_modifiers": [],
+                "total": 10,
+                "dc": 15,
+                "success": false,
+                "advantage": false,
+                "disadvantage": false,
+                "exhaustion_disadvantage": false,
+                "condition_disadvantage_reasons": [],
+                "auto_fail": false,
+                "auto_fail_reasons": []
+              },
+              "damage_before_resistance": 24,
+              "damage_type": "fire",
+              "resistance_applied": false,
+              "damage_components": [
+                {
+                  "damage": 24,
+                  "damage_type": "fire",
+                  "magical": true,
+                  "damage_before_resistance": 24,
+                  "resistance_applied": false
+                }
+              ],
+              "damage_result": {
+                "damage": 24,
+                "hp_before": 100,
+                "hp_after": 76,
+                "temporary_hp_before": 0,
+                "temporary_hp_after": 0,
+                "damage_to_temporary_hp": 0,
+                "damage_to_hp": 24
+              },
+              "base_damage": 24,
+              "evasion_applied": false,
+              "evasion_failed_half": false
+            }
+          ],
+          "object_results": [],
+          "area_center": {
+            "x": 4,
+            "y": 5
+          },
+          "mechanical_summary": "区域伤害已结算。"
+        }
+      }
+    },
+    "damage": 72,
+    "target_results": [
+      {
+        "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+        "target_name": "测试战士",
+        "damage": 24,
+        "new_hp": 76,
+        "hp_current": 76,
+        "death_saves": null,
+        "conditions": [],
+        "condition_durations": {},
+        "life_state": "alive",
+        "concentration": "准备法术: 魔法飞弹",
+        "class_resources": {
+          "tides_of_chaos_used": false
+        },
+        "save": {
+          "ability": "dex",
+          "d20": 10,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 10,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 24,
+        "damage_type": "fire",
+        "resistance_applied": false,
+        "damage_components": [
+          {
+            "damage": 24,
+            "damage_type": "fire",
+            "magical": true,
+            "damage_before_resistance": 24,
+            "resistance_applied": false
+          }
+        ],
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false,
+        "spell_slots": {
+          "1st": 2,
+          "3rd": 1
+        },
+        "temporary_hp": 0,
+        "wild_shape_hp": 0
+      },
+      {
+        "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+        "target_name": "Shield defender",
+        "damage": 24,
+        "new_hp": 76,
+        "hp_current": 76,
+        "death_saves": null,
+        "conditions": [],
+        "condition_durations": {},
+        "life_state": "alive",
+        "concentration": null,
+        "class_resources": {},
+        "save": {
+          "ability": "dex",
+          "d20": 10,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 10,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 24,
+        "damage_type": "fire",
+        "resistance_applied": false,
+        "damage_components": [
+          {
+            "damage": 24,
+            "damage_type": "fire",
+            "magical": true,
+            "damage_before_resistance": 24,
+            "resistance_applied": false
+          }
+        ],
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false,
+        "spell_slots": {
+          "1st": 3
+        },
+        "temporary_hp": 0,
+        "wild_shape_hp": 0
+      },
+      {
+        "target_id": "target",
+        "target_name": "target",
+        "hp_current": 76,
+        "new_hp": 76,
+        "conditions": [],
+        "condition_durations": {},
+        "temporary_hp": 0,
+        "concentration": null,
+        "life_state": "alive",
+        "is_enemy": true,
+        "damage": 24,
+        "save": {
+          "ability": "dex",
+          "d20": 10,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 10,
+          "dc": 15,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 24,
+        "damage_type": "fire",
+        "resistance_applied": false,
+        "damage_components": [
+          {
+            "damage": 24,
+            "damage_type": "fire",
+            "magical": true,
+            "damage_before_resistance": 24,
+            "resistance_applied": false
+          }
+        ],
+        "damage_result": {
+          "damage": 24,
+          "hp_before": 100,
+          "hp_after": 76,
+          "temporary_hp_before": 0,
+          "temporary_hp_after": 0,
+          "damage_to_temporary_hp": 0,
+          "damage_to_hp": 24
+        },
+        "base_damage": 24,
+        "evasion_applied": false,
+        "evasion_failed_half": false
+      }
+    ],
+    "total": 72
+  },
+  "turn_state": {
+    "action_used": true,
+    "bonus_action_used": false,
+    "reaction_used": false,
+    "movement_used": 0,
+    "movement_max": 6,
+    "base_movement_max": 6,
+    "speed_allowances": 1,
+    "disengaged": false,
+    "being_helped": false,
+    "dodging": false,
+    "attacks_made": 0,
+    "attacks_max": 1,
+    "additional_actions_remaining": 0,
+    "attacks_previous_actions": 0,
+    "leveled_action_spell_cast": true,
+    "ready_action": {
+      "type": "ready_action",
+      "action_type": "spell",
+      "trigger": "target_moves",
+      "trigger_match": "any_movement",
+      "actor_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+      "actor_name": "测试战士",
+      "target_id": "target",
+      "target_name": "target",
+      "spell_name": "魔法飞弹",
+      "spell_level": 1,
+      "condition_text": "当 target 移动时施放 魔法飞弹",
+      "requires_concentration": true,
+      "spell_identity": {
+        "version": 1,
+        "spell_id": "5e_2014:spell:magic-missile"
+      },
+      "concentration_spell_name": "准备法术: 魔法飞弹",
+      "slot_already_consumed": true,
+      "slot_key": "1st",
+      "slots_remaining": 2,
+      "character_level": 5
+    }
+  },
+  "is_concentration": true,
+  "is_aoe": true,
+  "concentration_check": null,
+  "concentration_checks": [],
+  "wild_magic_surge": {
+    "effect": "你施放了以自己为中心的火球术（3级）",
+    "mechanical": {
+      "type": "damage",
+      "damage": "8d6",
+      "damage_type": "火焰",
+      "range": "self_aoe_20ft"
+    },
+    "index": 3,
+    "fireball_result": {
+      "spell_name": "火球术",
+      "spell_level": 3,
+      "damage": 72,
+      "target_results": [
+        {
+          "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+          "target_name": "测试战士",
+          "damage": 24,
+          "new_hp": 76,
+          "hp_current": 76,
+          "death_saves": null,
+          "conditions": [],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": "准备法术: 魔法飞弹",
+          "class_resources": {
+            "tides_of_chaos_used": false
+          },
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 2,
+            "3rd": 1
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+          "target_name": "Shield defender",
+          "damage": 24,
+          "new_hp": 76,
+          "hp_current": 76,
+          "death_saves": null,
+          "conditions": [],
+          "condition_durations": {},
+          "life_state": "alive",
+          "concentration": null,
+          "class_resources": {},
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false,
+          "spell_slots": {
+            "1st": 3
+          },
+          "temporary_hp": 0,
+          "wild_shape_hp": 0
+        },
+        {
+          "target_id": "target",
+          "target_name": "target",
+          "hp_current": 76,
+          "new_hp": 76,
+          "conditions": [],
+          "condition_durations": {},
+          "temporary_hp": 0,
+          "concentration": null,
+          "life_state": "alive",
+          "is_enemy": true,
+          "damage": 24,
+          "save": {
+            "ability": "dex",
+            "d20": 10,
+            "other_roll": null,
+            "modifier": 0,
+            "condition_modifier": 0,
+            "roll_modifiers": [],
+            "total": 10,
+            "dc": 15,
+            "success": false,
+            "advantage": false,
+            "disadvantage": false,
+            "exhaustion_disadvantage": false,
+            "condition_disadvantage_reasons": [],
+            "auto_fail": false,
+            "auto_fail_reasons": []
+          },
+          "damage_before_resistance": 24,
+          "damage_type": "fire",
+          "resistance_applied": false,
+          "damage_components": [
+            {
+              "damage": 24,
+              "damage_type": "fire",
+              "magical": true,
+              "damage_before_resistance": 24,
+              "resistance_applied": false
+            }
+          ],
+          "damage_result": {
+            "damage": 24,
+            "hp_before": 100,
+            "hp_after": 76,
+            "temporary_hp_before": 0,
+            "temporary_hp_after": 0,
+            "damage_to_temporary_hp": 0,
+            "damage_to_hp": 24
+          },
+          "base_damage": 24,
+          "evasion_applied": false,
+          "evasion_failed_half": false
+        }
+      ],
+      "dice": {
+        "base_roll": {
+          "rolls": [
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3
+          ],
+          "bonus": 0,
+          "total": 24,
+          "notation": "8d6",
+          "is_crit": false,
+          "is_fumble": false
+        },
+        "extra_rolls": [],
+        "total": 24,
+        "damage_components": [
+          {
+            "damage": 24,
+            "damage_type": "fire",
+            "magical": true
+          }
+        ],
+        "target_results": [
+          {
+            "target_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+            "target_name": "测试战士",
+            "damage": 24,
+            "new_hp": 76,
+            "hp_current": 76,
+            "death_saves": null,
+            "conditions": [],
+            "condition_durations": {},
+            "life_state": "alive",
+            "concentration": "准备法术: 魔法飞弹",
+            "class_resources": {
+              "tides_of_chaos_used": false
+            },
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false,
+            "spell_slots": {
+              "1st": 2,
+              "3rd": 1
+            },
+            "temporary_hp": 0,
+            "wild_shape_hp": 0
+          },
+          {
+            "target_id": "793e51dd-70ef-4654-8fbc-3c30ba715657",
+            "target_name": "Shield defender",
+            "damage": 24,
+            "new_hp": 76,
+            "hp_current": 76,
+            "death_saves": null,
+            "conditions": [],
+            "condition_durations": {},
+            "life_state": "alive",
+            "concentration": null,
+            "class_resources": {},
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false,
+            "spell_slots": {
+              "1st": 3
+            },
+            "temporary_hp": 0,
+            "wild_shape_hp": 0
+          },
+          {
+            "target_id": "target",
+            "target_name": "target",
+            "hp_current": 76,
+            "new_hp": 76,
+            "conditions": [],
+            "condition_durations": {},
+            "temporary_hp": 0,
+            "concentration": null,
+            "life_state": "alive",
+            "is_enemy": true,
+            "damage": 24,
+            "save": {
+              "ability": "dex",
+              "d20": 10,
+              "other_roll": null,
+              "modifier": 0,
+              "condition_modifier": 0,
+              "roll_modifiers": [],
+              "total": 10,
+              "dc": 15,
+              "success": false,
+              "advantage": false,
+              "disadvantage": false,
+              "exhaustion_disadvantage": false,
+              "condition_disadvantage_reasons": [],
+              "auto_fail": false,
+              "auto_fail_reasons": []
+            },
+            "damage_before_resistance": 24,
+            "damage_type": "fire",
+            "resistance_applied": false,
+            "damage_components": [
+              {
+                "damage": 24,
+                "damage_type": "fire",
+                "magical": true,
+                "damage_before_resistance": 24,
+                "resistance_applied": false
+              }
+            ],
+            "damage_result": {
+              "damage": 24,
+              "hp_before": 100,
+              "hp_after": 76,
+              "temporary_hp_before": 0,
+              "temporary_hp_after": 0,
+              "damage_to_temporary_hp": 0,
+              "damage_to_hp": 24
+            },
+            "base_damage": 24,
+            "evasion_applied": false,
+            "evasion_failed_half": false
+          }
+        ],
+        "object_results": [],
+        "area_center": {
+          "x": 4,
+          "y": 5
+        },
+        "mechanical_summary": "区域伤害已结算。"
+      }
+    }
+  },
+  "wild_magic_check": {
+    "d20": "自动",
+    "triggered": true,
+    "forced": true,
+    "surge_roll": 4
+  },
+  "object_results": [],
+  "ready_action": {
+    "type": "ready_action",
+    "action_type": "spell",
+    "trigger": "target_moves",
+    "trigger_match": "any_movement",
+    "actor_id": "a8bef534-83b6-4398-9f91-3c4b86830039",
+    "actor_name": "测试战士",
+    "target_id": "target",
+    "target_name": "target",
+    "spell_name": "魔法飞弹",
+    "spell_level": 1,
+    "condition_text": "当 target 移动时施放 魔法飞弹",
+    "requires_concentration": true,
+    "spell_identity": {
+      "version": 1,
+      "spell_id": "5e_2014:spell:magic-missile"
+    },
+    "concentration_spell_name": "准备法术: 魔法飞弹",
+    "slot_already_consumed": true,
+    "slot_key": "1st",
+    "slots_remaining": 2,
+    "character_level": 5
+  },
+  "concentration_started": true,
+  "concentration_ended": false,
+  "concentration_spell_name": "准备法术: 魔法飞弹",
+  "pending_counterspell": false
+}

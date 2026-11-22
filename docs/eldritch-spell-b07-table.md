@@ -45,7 +45,7 @@
 | 3 · 反制法术 / Counterspell | PHB2014 | simplified | 实际高环分支是施法属性检定，目录误写“法术攻击”；当前自动选有用最低环，反制链及可选检定/法师特性仍需验。 |
 | 3 · 消除魔法 / Dispel Magic | PHB2014 | simplified | B05已验战场生物逐来源环级驱散；物体/独立场景魔法/战外与额外可选检定仍未实现。 |
 | 3 · 恐惧术 / Fear | PHB2014 | simplified | 已有来源恐惧/视线下劣势与无视线回合末豁免；丢持物、必须Dash远离、安全无路例外未形成完整强制行动链。 |
-| 3 · 火球术 / Fireball | PHB2014 | simplified | DEX半伤/伤害成长已有；范围所有生物、绕角扩散与可燃物点燃仍需修补/验收。 |
+| 3 · 火球术 / Fireball | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-fireball-149.md) |
 | 3 · 飞行术 / Fly | PHB2014 | unsupported | 60尺飞行、立体位置/坠落、升环多人及专注断开后的降落没有可达完整施法流程。 |
 | 3 · 闪电箭 / Lightning Bolt | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-lightning-bolt-150.md) |
 | 3 · 缓慢术 / Slow | PHB2014 | unsupported | 存在通用slowed重复豁免帮助器但未准入/映射施法；至多6目标、-2AC/DEX豁免、单次攻击和延迟施法均待接。 |
@@ -54,7 +54,7 @@
 | 4 · 枯萎 / Blight | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-blight-151.md) |
 | 4 · 混乱术 / Confusion | PHB2014 | unsupported | 有confused回合表服务但目录未准入/映射；不能当已施放。须接范围/升环、首次豁免、状态来源及随机行动父命令恢复。 |
 | 4 · 高等隐形 / Greater Invisibility | PHB2014 | unsupported | 通用invisible不等于本法术；须接愿意触及目标、1分钟专注、不会因攻击/施法结束及感官差异。 |
-| 4 · 冰风暴 / Ice Storm | PHB2014 | simplified | 双类型伤害及升环钝击已有；目录射程150尺应为300尺，困难地形到施法者下一回合结束未实现。 |
+| 4 · 冰风暴 / Ice Storm | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-ice-storm-152.md) |
 | 4 · 变形术 / Polymorph | PHB2014 | unsupported | 兽类CR、愿意/不愿意/变形生物、替换统计、独立HP池/溢出/死亡、装备/动作和解除未接通。 |
 | 4 · 石皮 / Stoneskin | PHB2014 | unsupported | 学派写为变化，官方2014为防护，影响受限名额；描述免疫应为抗性，材料也错写红宝石。禁止将未执行的免材料描述当已批准规则。 |
 

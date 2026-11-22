@@ -24,7 +24,7 @@ import { spellRayCount, spellRayTargets, spellRayDisabledReason } from '../../ut
  *   slots        - { "1st": 2, "2nd": 1, ... } 当前法术位余量
  *   onCast       - (spell, level: number) => void
  *   onClose      - () => void
- *   onSpellHover - (spell|null) => void  可选，用于地图上预览 AoE 半径
+ *   onSpellHover - (spell|null, lockedCenter?) => void  可选，用于地图范围预览
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SpellIcon } from '../Icons'
@@ -34,7 +34,9 @@ import SpellModalActions from './SpellModalActions'
 import ReadySpellControl from './ReadySpellControl'
 import SpellCastPlan from './SpellCastPlan'
 import SpellPointPicker from './SpellPointPicker'
+import { hasIceStormCylinder, previewIceStormShape } from '../../utils/iceStorm'
 import {
+  fireballSpreadRule,
   getMagicInitiateSpellCastInfo,
   getSpellCastDisabledReason,
   spellNameMatches,
@@ -84,9 +86,11 @@ export default function SpellModal({
   const [plantChoice, setPlantChoice] = useState(null)
   const [originChoice, setOriginChoice] = useState(null)
   const [faceOffsetChoice, setFaceOffsetChoice] = useState(null)
+  const [iceStormOriginChoice, setIceStormOriginChoice] = useState(null)
   const burningHands = spellNameMatches(selectedSpell, 'Burning Hands')
   const thunderwave = spellNameMatches(selectedSpell, 'Thunderwave')
   const lightningBolt = spellNameMatches(selectedSpell, 'Lightning Bolt')
+  const iceStorm = hasIceStormCylinder(selectedSpell)
   const includeOrigin = (burningHands || thunderwave || lightningBolt) && originChoice?.spell === selectedSpell?.name && originChoice.include === true
   const faceOffsetText = faceOffsetChoice && faceOffsetChoice.spell === selectedSpell?.name ? faceOffsetChoice.value : '0'
   const faceOffsetFt = faceOffsetText.trim() === '' ? NaN : Number(faceOffsetText)
@@ -123,8 +127,17 @@ export default function SpellModal({
   const teleport = Boolean(selectedSpell?.teleport_range)
   const needsPoint = teleport || Boolean(selectedSpell?.aoe || selectedSpell?.hp_pool_dice)
   const selectedPoint = pointChoice && pointChoice.spell === selectedSpell?.name ? pointChoice.key : null
-  const effectiveAoe = needsPoint ? (selectedPoint || aoeHover) : aoeHover
+  const candidateFireball = Boolean(fireballSpreadRule(selectedSpell))
+  const usesLockedPreview = candidateFireball || iceStorm
+  const lockedCenter = selectedPoint || aoeLockedCenter || null
+  const planarAoe = candidateFireball ? lockedCenter
+    : iceStorm ? (lockedCenter || aoeHover)
+    : needsPoint ? (selectedPoint || aoeHover) : aoeHover
+  const iceStormTop = iceStorm && iceStormOriginChoice === selectedSpell?.name
+  const effectiveAoe = iceStormTop && planarAoe ? `${planarAoe}_40` : planarAoe
+  const iceStormShape = iceStorm ? previewIceStormShape(effectiveAoe, combat?.entity_positions?.[playerId], combat?.grid_data) : null
   const shatter = spellNameMatches(selectedSpell, 'Shatter')
+  const fireball = spellNameMatches(selectedSpell, 'Fireball')
 
   const slotLabel = (lvl) => ['1st','2nd','3rd','4th','5th','6th','7th','8th','9th'][lvl-1] || `${lvl}th`
   const caster = (playerId ? combat?.entities?.[playerId] : combat?.player) || null
@@ -188,13 +201,25 @@ export default function SpellModal({
     combat,
     aoeHover: effectiveAoe,
     destination: teleport ? selectedPoint : null,
-    aoeLockedCenter: selectedPoint || aoeLockedCenter,
+    aoeLockedCenter: selectedPoint ? effectiveAoe : aoeLockedCenter,
     disabledReason: effectiveCastDisabledReason,
   }), [effectiveAoe, aoeLockedCenter, cantrips, effectiveCastDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds, acidSplash, acidIds])
   const castPlanId = 'spell-modal-cast-plan'
   const consent = findSpellConsent(combat, playerId, primaryTarget)
   const showConsent = requiresSpellConsent(selectedSpell) && primaryTarget && primaryTarget !== playerId
     && selectedSpell.support?.combat_mode !== 'unavailable'
+
+  const previewLockedPoint = (center, top = iceStormTop) => {
+    const preview = iceStorm ? { ...effectiveSpell, ice_storm_origin_height: top ? 40 : 0 } : effectiveSpell
+    onSpellHover?.(preview, center)
+  }
+  const selectSpell = spell => {
+    if (usesLockedPreview && lockedCenter && spell?.name !== selectedSpell.name) {
+      setPointChoice(null)
+      onSpellHover?.(null)
+    }
+    setSelectedSpell(spell)
+  }
 
   return (
     <div className="spell-modal-backdrop" onClick={onClose}>
@@ -225,7 +250,7 @@ export default function SpellModal({
         <SpellModalTabs
           level={level}
           setLevel={setLevel}
-          setSelectedSpell={setSelectedSpell}
+          setSelectedSpell={selectSpell}
           cantripCount={cantripList.length}
           spellList={spellList}
           available={tabAvailable}
@@ -242,8 +267,8 @@ export default function SpellModal({
           fireBoltObjectId={fireBoltObjectId}
           blightPlantId={plantId}
           selectedSpell={selectedSpell}
-          setSelectedSpell={setSelectedSpell}
-          onSpellHover={onSpellHover}
+          setSelectedSpell={selectSpell}
+          onSpellHover={usesLockedPreview && lockedCenter ? undefined : onSpellHover}
         />
 
         {fireBolt && <FireBoltTargetPicker combat={combat} creatureId={selectedTarget} objectId={fireBoltObjectId}
@@ -275,9 +300,28 @@ export default function SpellModal({
           onChange={ids => setAcidChoice({ key: acidKey, ids })} />}
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
           directional={thunderwave || lightningBolt} allowBlockedDirection={lightningBolt}
-          teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : effectiveAoe}
-          onChange={key => setPointChoice({ spell: selectedSpell.name, key })} />}
+          allowBlockedCenter={iceStorm} fireball={candidateFireball}
+          teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : planarAoe}
+          onChange={key => {
+            setPointChoice({ spell: selectedSpell.name, key })
+            if (usesLockedPreview) previewLockedPoint(key)
+          }} />}
         {shatter && <p role="status">碎裂术按格子中心计算 10 尺圆形范围，墙体阻断；也可能影响友军和自己。范围内的全体生物及非魔法、未穿戴携带的合格物体均会结算。</p>}
+        {iceStorm && <div>
+          <label>冰风暴圆心高度
+            <select value={iceStormTop ? '40' : '0'} onChange={event => {
+              const top = event.target.value === '40'
+              setIceStormOriginChoice(top ? selectedSpell.name : null)
+              previewLockedPoint(lockedCenter, top)
+            }}>
+              <option value="0">底面 · 地面</option>
+              <option value="40">顶面 · 40 尺</option>
+            </select>
+          </label>
+          <p>半径 20 尺、高 40 尺的圆柱覆盖其中的生物与移动区域。空范围也会留下冰雹，持续到你下回合结束。</p>
+          {iceStormShape?.intercepted && <p role="status">完全掩护挡住选点，圆心预计落在墙前 ({iceStormShape.center.x}, {iceStormShape.center.y})。</p>}
+        </div>}
+        {fireball && <p role="status">选择 150 尺内的爆点。火球影响 20 尺半径内的全体生物，也会影响友军和自己，并点燃未穿戴、未携带的可燃物体。火焰可以绕角；实际爆点、受影响生物与物体以服务器结算为准。</p>}
         {burningHands && <div>
           <p role="status">灼热之手沿所选八方向形成 15 尺锥形，格中心落在锥内才纳入，墙体阻断。范围内所有生物分别豁免，友军也会受影响；未穿戴、未携带的可燃物体会被点燃，不造成物体伤害。</p>
           <p>姿势成分需要双手；战争施法者仅放宽持武器或盾牌的手，真正免除姿势成分时无需手势。当前资格以角色的施法限制为准。</p>

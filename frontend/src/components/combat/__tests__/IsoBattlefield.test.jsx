@@ -1,12 +1,32 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, screen } from '@testing-library/react'
 import IsoBattlefield from '../IsoBattlefield'
+import { buildAoeCells, buildSpellAoePreview } from '../../../utils/combat'
 
 vi.mock('../../Sprite', () => ({
   default: () => <div data-testid="sprite" />,
 }))
 
 describe('IsoBattlefield', () => {
+  it('only advertises Ice Storm hits for units at or below the cylinder top', () => {
+    const aoePreview = buildSpellAoePreview({ aoe: true, area_shape: 'cylinder',
+      name: '冰风暴', name_en: 'Ice Storm', type: 'damage' })
+    const origin = { x: 0, y: 3 }
+    const aoeCells = buildAoeCells({ aoePreview, aoeHover: '2_3', origin })
+    render(<IsoBattlefield viewWidth={3} viewHeight={1} cam={{ x0: 2, y0: 3 }}
+      walls={new Set()} hazards={new Set()} threatCells={new Set()}
+      entityPositions={{ edge: { x: 2, y: 3, z: 40 }, above: { x: 3, y: 3, z: 45 } }}
+      entities={{ edge: { name: '圆柱上沿守卫', is_enemy: true, hp_current: 20 },
+        above: { name: '高空同伴', hp_current: 20 } }}
+      playerId="caster" aoePreview={aoePreview} aoeCells={aoeCells} aoeHover="2_3" />)
+
+    expect(screen.getByRole('button', { name: /选择 圆柱上沿守卫/ })).toHaveAttribute(
+      'title', '选择 圆柱上沿守卫 · 范围命中：敌方')
+    expect(screen.getByRole('button', { name: /选择 高空同伴/ })).toHaveAttribute('title', '选择 高空同伴')
+    const cell = screen.getByRole('button', { name: /预览范围中心 4, 3/ })
+    expect(cell).toHaveAttribute('title', '预览范围中心 4, 3；点击锁定 · 命中 1：敌方 圆柱上沿守卫')
+  })
+
   it('keeps battlefield interactions wired through a unit cell', () => {
     const onSelectTarget = vi.fn()
     const onMoveTo = vi.fn()

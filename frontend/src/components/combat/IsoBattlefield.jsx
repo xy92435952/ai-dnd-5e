@@ -3,7 +3,9 @@ import { useRef, useState } from 'react'
 import TerrainMark from './TerrainMark'
 import IsoUnit from './IsoUnit'
 import { buildLongJumpPreview } from '../../utils/jumpRules'
+import { difficultTerrainDetail } from '../../utils/movementCost'
 import { isCombatEntityDead } from '../../utils/combat'
+import { isWithinIceStormHeight } from '../../utils/iceStorm'
 import { buildCombatRuleTags } from '../../utils/combatRuleTags'
 import {
   buildConditionFrightenedMoveBlockedReason,
@@ -71,7 +73,7 @@ export default function IsoBattlefield({
     const terrainDetail = terrainDetails?.[key] || null
     const entryEntry = Object.entries(entityPositions || {})
       .find(([, pos]) => pos?.x === x && pos?.y === y)
-    const [entId] = entryEntry || []
+    const [entId, position] = entryEntry || []
     const ent = entId ? entities[entId] : null
     const isTarget = entId && entId === selectedTarget
     const isCurTurn = entId && entId === currentTurnCharacterId
@@ -90,7 +92,7 @@ export default function IsoBattlefield({
     const aoeImpact = aoePreview
       ? buildAoeImpactSummary({ aoeCells, entityPositions, entities, playerId, aoePreview })
       : ''
-    const aoeUnitHint = aoePreview && ent && isCellInAoe(key, aoeCells)
+    const aoeUnitHint = aoePreview && ent && isUnitInAoe(position, aoeCells)
       ? buildAoeUnitHint({ entityId: entId, entity: ent, playerId, aoePreview })
       : ''
     const selectedAttackHint = buildSelectedAttackHint({
@@ -275,7 +277,7 @@ function buildMovementCellState({
     const reason = jump.blockedReason || (occupied ? '跳跃路线有其他生物，无法确认跨越高度。' : '')
     return { disabledReason: reason, title: reason || jump.notice, path, totalCost: jump.totalCost, jumpNotice: jump.notice }
   }
-  const difficultExtra = turnState.mobile_ignores_difficult_terrain ? 0 : difficultTerrainExtra(path, terrainDetails)
+  const difficultExtra = turnState.mobile_ignores_difficult_terrain ? 0 : difficultTerrainExtra(path, terrainDetails, actorPosition?.z ?? 0)
   const dragged = findDraggedEntity({ actorId, entities })
   const dragCost = dragged ? baseCost * 2 + difficultExtra : null
   const normalCost = baseCost + difficultExtra
@@ -354,12 +356,8 @@ function movementPath(from, to) {
   })
 }
 
-function difficultTerrainExtra(path, terrainDetails = {}) {
-  return path.filter(pos => {
-    const detail = terrainDetails?.[`${pos.x}_${pos.y}`]
-    const terrain = String(detail?.terrain || '').toLowerCase()
-    return terrain === 'difficult' || terrain === 'difficult_terrain'
-  }).length
+function difficultTerrainExtra(path, terrainDetails = {}, z = 0) {
+  return path.filter(pos => difficultTerrainDetail(`${pos.x}_${pos.y}`, { terrainDetails, z })).length
 }
 
 function findDraggedEntity({ actorId, entities = {} }) {
@@ -398,7 +396,7 @@ function positionFrom(value) {
   const x = Number(value.x)
   const y = Number(value.y)
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null
-  return { x, y }
+  return { x, y, ...(Object.hasOwn(value, 'z') ? { z: value.z } : {}) }
 }
 
 function readMovementNumber(value, fallback = 0) {
@@ -419,12 +417,11 @@ function buildAoeCellTitle({ template, locked, x, y, impact = '' }) {
 }
 
 function buildAoeImpactSummary({ aoeCells, entityPositions = {}, entities = {}, playerId = '', aoePreview = null }) {
-  const affectedCells = new Set([...(aoeCells?.ring || []), aoeCells?.center].filter(Boolean))
-  if (affectedCells.size === 0) return ''
+  if (!aoeCells?.center && !aoeCells?.ring?.size) return ''
 
   const groups = { enemy: [], ally: [], self: [] }
   for (const [entityId, pos] of Object.entries(entityPositions || {})) {
-    if (!pos || !affectedCells.has(`${pos.x}_${pos.y}`)) continue
+    if (!isUnitInAoe(pos, aoeCells)) continue
     const ent = entities?.[entityId]
     if (!ent || isCombatEntityDead(ent)) continue
     const name = ent.name || entityId
@@ -473,8 +470,10 @@ function formatPercent(value) {
   return `${Math.round((number <= 1 ? number * 100 : number))}%`
 }
 
-function isCellInAoe(key, aoeCells) {
-  return Boolean(key && (aoeCells?.center === key || aoeCells?.ring?.has(key)))
+function isUnitInAoe(position, aoeCells) {
+  if (!position || (aoeCells?.template === 'cylinder' && !isWithinIceStormHeight(position))) return false
+  const key = `${position.x}_${position.y}`
+  return aoeCells?.center === key || Boolean(aoeCells?.ring?.has(key))
 }
 
 function isHarmfulAoe(aoePreview = null) {

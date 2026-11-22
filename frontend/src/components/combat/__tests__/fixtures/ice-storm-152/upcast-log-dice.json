@@ -1,0 +1,648 @@
+{
+  "dice": {
+    "base_roll": {
+      "rolls": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "bonus": 0,
+      "total": 12,
+      "notation": "2d8+4d6",
+      "parts": [
+        {
+          "notation": "2d8",
+          "rolls": [
+            2,
+            2
+          ],
+          "total": 4
+        },
+        {
+          "notation": "4d6",
+          "rolls": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "total": 8
+        }
+      ],
+      "is_crit": false,
+      "is_fumble": false
+    },
+    "extra_rolls": [
+      {
+        "rolls": [
+          2
+        ],
+        "bonus": 0,
+        "total": 2,
+        "notation": "1d8",
+        "is_crit": false,
+        "is_fumble": false
+      }
+    ],
+    "total": 14,
+    "damage_roll_available": true,
+    "damage_components": [
+      {
+        "damage": 4,
+        "damage_type": "bludgeoning",
+        "magical": true,
+        "notation": "2d8",
+        "rolls": [
+          2,
+          2
+        ]
+      },
+      {
+        "damage": 8,
+        "damage_type": "cold",
+        "magical": true,
+        "notation": "4d6",
+        "rolls": [
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      {
+        "damage": 2,
+        "damage_type": "bludgeoning",
+        "magical": true,
+        "notation": "1d8",
+        "rolls": [
+          2
+        ],
+        "source": "upcast"
+      }
+    ],
+    "target_results": [
+      {
+        "target_id": "914e63c6-249a-4946-8795-44adf58617ff",
+        "target_name": "Shield defender",
+        "damage": 5,
+        "new_hp": 95,
+        "hp_current": 95,
+        "death_saves": null,
+        "conditions": [],
+        "condition_durations": {},
+        "life_state": "alive",
+        "concentration": null,
+        "class_resources": {},
+        "save": {
+          "ability": "dex",
+          "d20": 20,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 20,
+          "dc": 16,
+          "success": true,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 7,
+        "damage_type": "cold",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage": 3,
+            "damage_type": "bludgeoning",
+            "magical": true,
+            "damage_before_save": 6,
+            "damage_before_resistance": 3,
+            "resistance_applied": false
+          },
+          {
+            "damage": 2,
+            "damage_type": "cold",
+            "magical": true,
+            "notation": "4d6",
+            "rolls": [
+              2,
+              2,
+              2,
+              2
+            ],
+            "damage_before_save": 8,
+            "damage_before_resistance": 4,
+            "resistance_applied": true
+          }
+        ],
+        "base_damage": 14,
+        "evasion_applied": false,
+        "evasion_failed_half": false,
+        "spell_slots": {
+          "1st": 3
+        },
+        "temporary_hp": 0,
+        "wild_shape_hp": 0
+      },
+      {
+        "target_id": "target",
+        "target_name": "target",
+        "hp_current": 90,
+        "new_hp": 90,
+        "conditions": [],
+        "condition_durations": {},
+        "temporary_hp": 0,
+        "concentration": null,
+        "life_state": "alive",
+        "is_enemy": true,
+        "damage": 10,
+        "save": {
+          "ability": "dex",
+          "d20": 1,
+          "other_roll": null,
+          "modifier": 0,
+          "condition_modifier": 0,
+          "roll_modifiers": [],
+          "total": 1,
+          "dc": 16,
+          "success": false,
+          "advantage": false,
+          "disadvantage": false,
+          "exhaustion_disadvantage": false,
+          "condition_disadvantage_reasons": [],
+          "auto_fail": false,
+          "auto_fail_reasons": []
+        },
+        "damage_before_resistance": 14,
+        "damage_type": "cold",
+        "resistance_applied": true,
+        "damage_components": [
+          {
+            "damage": 6,
+            "damage_type": "bludgeoning",
+            "magical": true,
+            "damage_before_resistance": 6,
+            "resistance_applied": false
+          },
+          {
+            "damage": 4,
+            "damage_type": "cold",
+            "magical": true,
+            "notation": "4d6",
+            "rolls": [
+              2,
+              2,
+              2,
+              2
+            ],
+            "damage_before_resistance": 8,
+            "resistance_applied": true
+          }
+        ],
+        "damage_result": {
+          "damage": 10,
+          "hp_before": 100,
+          "hp_after": 90,
+          "temporary_hp_before": 0,
+          "temporary_hp_after": 0,
+          "damage_to_temporary_hp": 0,
+          "damage_to_hp": 10
+        },
+        "base_damage": 14,
+        "evasion_applied": false,
+        "evasion_failed_half": false
+      }
+    ],
+    "object_results": [],
+    "area_origin": {
+      "x": 10,
+      "y": 5,
+      "z": 0
+    },
+    "terrain_effect": {
+      "effect": "ice_storm",
+      "cells": [
+        "6_5",
+        "7_3",
+        "7_4",
+        "7_5",
+        "7_6",
+        "7_7",
+        "8_2",
+        "8_3",
+        "8_4",
+        "8_5",
+        "8_6",
+        "8_7",
+        "8_8",
+        "9_2",
+        "9_3",
+        "9_4",
+        "9_5",
+        "9_6",
+        "9_7",
+        "9_8",
+        "10_1",
+        "10_2",
+        "10_3",
+        "10_4",
+        "10_5",
+        "10_6",
+        "10_7",
+        "10_8",
+        "10_9",
+        "11_2",
+        "11_3",
+        "11_4",
+        "11_5",
+        "11_6",
+        "11_7",
+        "11_8",
+        "12_2",
+        "12_3",
+        "12_4",
+        "12_5",
+        "12_6",
+        "12_7",
+        "12_8",
+        "13_3",
+        "13_4",
+        "13_5",
+        "13_6",
+        "13_7",
+        "14_5"
+      ],
+      "min_z": 0,
+      "max_z": 40,
+      "expires_on": "caster_turn_end"
+    },
+    "mechanical_summary": "冰雹形成困难地形，持续至原施法者下回合结束。"
+  },
+  "damage": 15,
+  "heal": 0,
+  "aoe": [
+    {
+      "target_id": "914e63c6-249a-4946-8795-44adf58617ff",
+      "target_name": "Shield defender",
+      "damage": 5,
+      "new_hp": 95,
+      "hp_current": 95,
+      "death_saves": null,
+      "conditions": [],
+      "condition_durations": {},
+      "life_state": "alive",
+      "concentration": null,
+      "class_resources": {},
+      "save": {
+        "ability": "dex",
+        "d20": 20,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 20,
+        "dc": 16,
+        "success": true,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 7,
+      "damage_type": "cold",
+      "resistance_applied": true,
+      "damage_components": [
+        {
+          "damage": 3,
+          "damage_type": "bludgeoning",
+          "magical": true,
+          "damage_before_save": 6,
+          "damage_before_resistance": 3,
+          "resistance_applied": false
+        },
+        {
+          "damage": 2,
+          "damage_type": "cold",
+          "magical": true,
+          "notation": "4d6",
+          "rolls": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "damage_before_save": 8,
+          "damage_before_resistance": 4,
+          "resistance_applied": true
+        }
+      ],
+      "base_damage": 14,
+      "evasion_applied": false,
+      "evasion_failed_half": false,
+      "spell_slots": {
+        "1st": 3
+      },
+      "temporary_hp": 0,
+      "wild_shape_hp": 0
+    },
+    {
+      "target_id": "target",
+      "target_name": "target",
+      "hp_current": 90,
+      "new_hp": 90,
+      "conditions": [],
+      "condition_durations": {},
+      "temporary_hp": 0,
+      "concentration": null,
+      "life_state": "alive",
+      "is_enemy": true,
+      "damage": 10,
+      "save": {
+        "ability": "dex",
+        "d20": 1,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 1,
+        "dc": 16,
+        "success": false,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 14,
+      "damage_type": "cold",
+      "resistance_applied": true,
+      "damage_components": [
+        {
+          "damage": 6,
+          "damage_type": "bludgeoning",
+          "magical": true,
+          "damage_before_resistance": 6,
+          "resistance_applied": false
+        },
+        {
+          "damage": 4,
+          "damage_type": "cold",
+          "magical": true,
+          "notation": "4d6",
+          "rolls": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "damage_before_resistance": 8,
+          "resistance_applied": true
+        }
+      ],
+      "damage_result": {
+        "damage": 10,
+        "hp_before": 100,
+        "hp_after": 90,
+        "temporary_hp_before": 0,
+        "temporary_hp_after": 0,
+        "damage_to_temporary_hp": 0,
+        "damage_to_hp": 10
+      },
+      "base_damage": 14,
+      "evasion_applied": false,
+      "evasion_failed_half": false
+    }
+  ],
+  "target_results": [
+    {
+      "target_id": "914e63c6-249a-4946-8795-44adf58617ff",
+      "target_name": "Shield defender",
+      "damage": 5,
+      "new_hp": 95,
+      "hp_current": 95,
+      "death_saves": null,
+      "conditions": [],
+      "condition_durations": {},
+      "life_state": "alive",
+      "concentration": null,
+      "class_resources": {},
+      "save": {
+        "ability": "dex",
+        "d20": 20,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 20,
+        "dc": 16,
+        "success": true,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 7,
+      "damage_type": "cold",
+      "resistance_applied": true,
+      "damage_components": [
+        {
+          "damage": 3,
+          "damage_type": "bludgeoning",
+          "magical": true,
+          "damage_before_save": 6,
+          "damage_before_resistance": 3,
+          "resistance_applied": false
+        },
+        {
+          "damage": 2,
+          "damage_type": "cold",
+          "magical": true,
+          "notation": "4d6",
+          "rolls": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "damage_before_save": 8,
+          "damage_before_resistance": 4,
+          "resistance_applied": true
+        }
+      ],
+      "base_damage": 14,
+      "evasion_applied": false,
+      "evasion_failed_half": false,
+      "spell_slots": {
+        "1st": 3
+      },
+      "temporary_hp": 0,
+      "wild_shape_hp": 0
+    },
+    {
+      "target_id": "target",
+      "target_name": "target",
+      "hp_current": 90,
+      "new_hp": 90,
+      "conditions": [],
+      "condition_durations": {},
+      "temporary_hp": 0,
+      "concentration": null,
+      "life_state": "alive",
+      "is_enemy": true,
+      "damage": 10,
+      "save": {
+        "ability": "dex",
+        "d20": 1,
+        "other_roll": null,
+        "modifier": 0,
+        "condition_modifier": 0,
+        "roll_modifiers": [],
+        "total": 1,
+        "dc": 16,
+        "success": false,
+        "advantage": false,
+        "disadvantage": false,
+        "exhaustion_disadvantage": false,
+        "condition_disadvantage_reasons": [],
+        "auto_fail": false,
+        "auto_fail_reasons": []
+      },
+      "damage_before_resistance": 14,
+      "damage_type": "cold",
+      "resistance_applied": true,
+      "damage_components": [
+        {
+          "damage": 6,
+          "damage_type": "bludgeoning",
+          "magical": true,
+          "damage_before_resistance": 6,
+          "resistance_applied": false
+        },
+        {
+          "damage": 4,
+          "damage_type": "cold",
+          "magical": true,
+          "notation": "4d6",
+          "rolls": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "damage_before_resistance": 8,
+          "resistance_applied": true
+        }
+      ],
+      "damage_result": {
+        "damage": 10,
+        "hp_before": 100,
+        "hp_after": 90,
+        "temporary_hp_before": 0,
+        "temporary_hp_after": 0,
+        "damage_to_temporary_hp": 0,
+        "damage_to_hp": 10
+      },
+      "base_damage": 14,
+      "evasion_applied": false,
+      "evasion_failed_half": false
+    }
+  ],
+  "target_state": {
+    "target_id": "914e63c6-249a-4946-8795-44adf58617ff",
+    "target_name": "Shield defender",
+    "damage": 5,
+    "new_hp": 95,
+    "hp_current": 95,
+    "death_saves": null,
+    "conditions": [],
+    "condition_durations": {},
+    "life_state": "alive",
+    "concentration": null,
+    "class_resources": {},
+    "save": {
+      "ability": "dex",
+      "d20": 20,
+      "other_roll": null,
+      "modifier": 0,
+      "condition_modifier": 0,
+      "roll_modifiers": [],
+      "total": 20,
+      "dc": 16,
+      "success": true,
+      "advantage": false,
+      "disadvantage": false,
+      "exhaustion_disadvantage": false,
+      "condition_disadvantage_reasons": [],
+      "auto_fail": false,
+      "auto_fail_reasons": []
+    },
+    "damage_before_resistance": 7,
+    "damage_type": "cold",
+    "resistance_applied": true,
+    "damage_components": [
+      {
+        "damage": 3,
+        "damage_type": "bludgeoning",
+        "magical": true,
+        "damage_before_save": 6,
+        "damage_before_resistance": 3,
+        "resistance_applied": false
+      },
+      {
+        "damage": 2,
+        "damage_type": "cold",
+        "magical": true,
+        "notation": "4d6",
+        "rolls": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "damage_before_save": 8,
+        "damage_before_resistance": 4,
+        "resistance_applied": true
+      }
+    ],
+    "base_damage": 14,
+    "evasion_applied": false,
+    "evasion_failed_half": false,
+    "spell_slots": {
+      "1st": 3
+    },
+    "temporary_hp": 0,
+    "wild_shape_hp": 0
+  },
+  "save_result": {
+    "ability": "dex",
+    "d20": 20,
+    "other_roll": null,
+    "modifier": 0,
+    "condition_modifier": 0,
+    "roll_modifiers": [],
+    "total": 20,
+    "dc": 16,
+    "success": true,
+    "advantage": false,
+    "disadvantage": false,
+    "exhaustion_disadvantage": false,
+    "condition_disadvantage_reasons": [],
+    "auto_fail": false,
+    "auto_fail_reasons": []
+  },
+  "resurrection": [],
+  "attack": null,
+  "concentration_effect_updates": [],
+  "total": 15
+}

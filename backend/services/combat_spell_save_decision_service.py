@@ -39,7 +39,7 @@ async def remember_bardic_spell_response(db, *, session, combat, origin, caster_
 
 async def resume_confirmed_spell_save(db, *, session, combat, character, req, continuation, save):
     origin = continuation['origin']
-    if origin.get('source') != 'spell_confirm' or continuation['target_id'] != str(character.id):
+    if origin.get('source') not in {'spell_confirm', 'ready_wild_magic'} or continuation['target_id'] != str(character.id):
         raise HTTPException(409, '法术豁免选择的来源已经改变，请刷新。')
     caster_id, pending = find_pending_spell(combat.turn_states or {}, origin['pending_spell_id'])
     resolution = (pending or {}).get('save_resolution') or {}

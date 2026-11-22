@@ -37,6 +37,9 @@ def save(session, window, *, remove=False):
 
 
 def root_pending(combat, window):
+    if window.engine == 'player' and window.cast_state.get('parent_kind') == 'wild_magic_fireball':
+        from services.combat_wild_magic_continuation_service import counter_root
+        return counter_root(combat, window)
     if window.engine == 'spell_defense':
         from services.spell_defense_counterspell_service import root_pending as defense_root
         return defense_root(combat, window)
@@ -219,6 +222,10 @@ async def advance(db, session, combat, window):
 
 
 async def cancelled_result(db,session,combat,caster,pending,window):
+    if window.engine == 'player' and window.cast_state.get('parent_kind') == 'wild_magic_fireball':
+        from services.combat_wild_magic_continuation_service import finish_countered_child
+        return await finish_countered_child(db, session=session, combat=combat,
+            caster=caster, pending=pending, window=window)
     from services.combat_spell_hit_reaction_service import _cancel_spell
     from services.concentration_identity_service import INSTANCE_KEY
     from services.combat_concentration_effect_service import set_concentration_with_cleanup
@@ -239,7 +246,7 @@ async def cancelled_result(db,session,combat,caster,pending,window):
 
 
 async def stage(db, *, session,combat,caster,pending,cast_state):
-    if cast_state['origin'].get('source')!='spell_confirm' or pending.get('counterspell_checked'):
+    if cast_state['origin'].get('source') not in {'spell_confirm', 'ready_wild_magic'} or pending.get('counterspell_checked'):
         return None
     from services.concentration_identity_service import INSTANCE_KEY
     window=InstantCounterWindow(combat_id=str(combat.id),turn_token=turn_token(combat),caster_id=str(caster.id),
@@ -444,10 +451,19 @@ async def replay_following_spell(db, session, record, previous):
         pending_reaction_id=previous['pending_reaction_id'], caster_turn_state=followed_state)
     actor = await db.get(Character, record.actor_character_id)
     combat = await db.get(CombatState, record.combat_id)
+    actor_turn = get_turn_state(combat, record.actor_character_id) if combat else None
     answer['remaining_slots'] = dict(actor.spell_slots or {}) if actor else {}
     answer['class_resources'] = public_class_resources(actor) if actor else {}
-    answer['turn_state'] = (public_move_state(get_turn_state(combat, record.actor_character_id))
-        if combat else previous.get('turn_state', {}))
+    answer['turn_state'] = public_move_state(actor_turn) if actor_turn is not None else previous.get('turn_state', {})
+    # The cast receipt can hide a defender's save prompt from the caster.
+    # Recover it from the defender's own receipt only while that choice is live.
+    prompt = previous.get('reaction_prompt') or {}
+    pending = (actor_turn or {}).get('pending_indomitable') or {}
+    if (answer.get('pending_concentration') and not answer.get('reaction_prompt')
+            and prompt.get('reactor_character_id') == record.actor_character_id
+            and pending.get('pending_reaction_id')
+            and pending['pending_reaction_id'] == prompt.get('pending_reaction_id')):
+        answer.update(reaction_prompt=prompt, player_can_react=True)
     return answer
 
 

@@ -232,11 +232,19 @@ async def _build_combat_snapshot(
     from services.combat_banishment_hooks import public_banishments
     from services.combat_object_service import public_combat_objects
     from services.combat_blight_plant_service import public_combat_plants
+    from services.combat_ice_storm_terrain_service import TERRAIN_OVERLAY_KEY, project_ice_storm_terrain
     for entity_id, status in public_banishments(combat).items():
         if entity_id in entities:
             entities[entity_id]["banishment"] = status
+    combat_view = serialize_combat(combat)
+    grid_view = combat_view['grid_data']
+    overlays = grid_view.pop(TERRAIN_OVERLAY_KEY, [])
+    other_overlays = [row for row in overlays if isinstance(row, dict) and row.get('effect') != 'ice_storm'] if isinstance(overlays, list) else []
+    active_overlays = [*other_overlays, *project_ice_storm_terrain(session, combat)]
+    if active_overlays:
+        grid_view[TERRAIN_OVERLAY_KEY] = active_overlays
     return {
-        **serialize_combat(combat),
+        **combat_view,
         'objective_progress': objective_progress(combat, entities),
         "reaction_pending": has_pending_reaction(projected_states),
         "turn_order": [

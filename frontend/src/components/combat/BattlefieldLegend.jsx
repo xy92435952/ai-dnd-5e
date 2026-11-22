@@ -4,6 +4,7 @@ import TokenMark from '../TokenMark'
 export default function BattlefieldLegend({
   walls = new Set(),
   hazards = new Set(),
+  terrainDetails = {},
   objectives = new Set(),
   threatCells = new Set(),
   aoeCells = { ring: new Set(), center: null },
@@ -15,6 +16,10 @@ export default function BattlefieldLegend({
   showTokens = false,
 }) {
   const coverPathItem = buildCoverPathLegendItem(prediction)
+  const difficultCount = [...hazards].filter(key =>
+    ['difficult', 'difficult_terrain'].includes(terrainDetails[key]?.terrain)
+  ).length
+  const hazardCount = hazards.size - difficultCount
   const items = [
     showTokens && { key: 'token-friend', label: 'A 友方' },
     showTokens && { key: 'token-enemy', label: 'E 敌方' },
@@ -22,7 +27,8 @@ export default function BattlefieldLegend({
     showTokens && { key: 'token-target', label: '选中目标', mark: 'target' },
     coverPathItem,
     walls.size > 0 && { key: 'cover', label: '掩护', count: walls.size },
-    hazards.size > 0 && { key: 'hazard', label: '危险', count: hazards.size },
+    hazardCount > 0 && { key: 'hazard', label: '危险', count: hazardCount },
+    difficultCount > 0 && { key: 'difficult', label: '困难地形', count: difficultCount },
     objectives.size > 0 && { key: 'objective', label: '目标点', count: objectives.size },
     threatCells.size > 0 && { key: 'threat', label: '威胁区', count: threatCells.size },
     (aoePreview || aoeCells?.ring?.size > 0 || aoeCells?.center) && {
@@ -81,6 +87,7 @@ function buildAoeLegendLabel({ aoePreview, aoeCells, aoeLockedCenter }) {
     cone: '锥形',
     line: '直线',
     cube: '立方',
+    cylinder: '圆柱',
     aura: '光环',
   })[template] || ''
   const parts = ['范围']

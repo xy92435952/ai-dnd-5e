@@ -2020,6 +2020,25 @@ describe('useCombatPageActions websocket sync', () => {
     expect(deps.setAoeHover).toHaveBeenLastCalledWith('2_2')
   })
 
+  it('keeps a chosen Ice Storm center separate from the selected creature when updating height', () => {
+    const { result, deps } = renderActions({
+      selectedTarget: 'enemy-1',
+      entityPositions: { 'enemy-1': { x: 7, y: 4 } },
+      playerPos: { x: 2, y: 2 },
+    })
+    const spell = { name: '冰风暴', name_en: 'Ice Storm', aoe: true, area_shape: 'cylinder' }
+    act(() => result.current.handleSpellHover(spell, '9_5'))
+    expect(deps.setAoeHover).toHaveBeenLastCalledWith('9_5')
+    expect(deps.setAoeLockedCenter).toHaveBeenLastCalledWith('9_5')
+    act(() => result.current.handleSpellHover({ ...spell, ice_storm_origin_height: 40 }, '9_5'))
+    expect(deps.setAoePreview).toHaveBeenLastCalledWith(expect.objectContaining({ originHeight: 40 }))
+    expect(deps.setAoeHover).toHaveBeenLastCalledWith('9_5')
+    expect(deps.setAoeLockedCenter).toHaveBeenLastCalledWith('9_5')
+    act(() => result.current.handleSpellHover(spell))
+    expect(deps.setAoeHover).toHaveBeenLastCalledWith('7_4')
+    expect(deps.setAoeLockedCenter).toHaveBeenLastCalledWith(null)
+  })
+
   it('finishes an objective from the HTTP movement result without waiting for a websocket', async () => {
     gameApi.move.mockResolvedValue({
       combat_over: true, outcome: 'objective_success',

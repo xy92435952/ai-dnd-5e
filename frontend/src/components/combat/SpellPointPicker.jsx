@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { getGridTerrainKind } from '../../utils/combat'
 import './SpellPointPicker.css'
 
-export default function SpellPointPicker({ combat, playerId, teleport = false, sleep = false, directional = false, allowBlockedDirection = false, value, onChange }) {
+export default function SpellPointPicker({ combat, playerId, teleport = false, sleep = false, directional = false, allowBlockedDirection = false, allowBlockedCenter = false, fireball = false, value, onChange }) {
   const origin = combat?.entity_positions?.[playerId]
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   if (!origin) return <p role="status">战场位置尚未同步，请刷新后选择落点。</p>
@@ -26,7 +26,7 @@ export default function SpellPointPicker({ combat, playerId, teleport = false, s
         const terrain = getGridTerrainKind(combat?.grid_data?.[key])
         const distance = Math.max(Math.abs(origin.x - point.x), Math.abs(origin.y - point.y))
         const wall = ['wall', 'blocking', 'blocker', 'opaque', 'total_cover'].includes(terrain)
-        const disabled = (wall && !allowBlockedDirection) || (teleport && (distance > 6 || Boolean(id))) || (sleep && distance > 18)
+        const disabled = (wall && !allowBlockedDirection && !allowBlockedCenter && !fireball) || (teleport && (distance > 6 || Boolean(id))) || (sleep && distance > 18)
         const name = id === playerId ? '自己' : entity?.name || (id ? '单位' : wall ? '阻挡' : terrain === 'hazard' ? '危险' : '空格')
         return <button key={key} type="button" disabled={disabled} aria-pressed={value === key}
           aria-label={`${name} ${point.x},${point.y} · ${distance * 5} 尺`}
@@ -34,6 +34,6 @@ export default function SpellPointPicker({ combat, playerId, teleport = false, s
           onClick={() => onChange(key)}>{id ? name.slice(0, 2) : wall ? '▧' : terrain === 'hazard' ? '!' : '·'}</button>
       })}
     </div>
-    <p role="status">{value ? `已选择 (${value.replace('_', ', ')})` : '点选一格。箭头可查看其他位置。'}{teleport ? ' 视线与空位由服务器确认。' : sleep ? ' 范围包含敌我，按当前生命值结算。' : allowBlockedDirection ? ' 方向点只确定朝向；直线会被实墙阻断，范围内敌我均可能受影响。' : ' 请核对下方影响范围；最终射程、视线与效果由服务器确认。'}</p>
+    <p role="status">{value ? `已选择 (${value.replace('_', ', ')})` : '点选一格。箭头可查看其他位置。'}{fireball ? ' 可选择墙格；火球遇实墙会在近侧爆开，请核对预计爆点。' : teleport ? ' 视线与空位由服务器确认。' : sleep ? ' 范围包含敌我，按当前生命值结算。' : allowBlockedDirection ? ' 方向点只确定朝向；直线会被实墙阻断，范围内敌我均可能受影响。' : ' 请核对下方影响范围；最终射程、视线与效果由服务器确认。'}</p>
   </section>
 }

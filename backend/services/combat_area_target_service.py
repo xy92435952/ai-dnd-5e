@@ -25,10 +25,25 @@ async def prepare_area_spell(db, *, spell, direction=None, include_origin=False,
     if spell.get('name_en') == 'Lightning Bolt':
         from services.combat_lightning_bolt_target_service import prepare_lightning_bolt_area
         return await prepare_lightning_bolt_area(db, direction=direction, include_origin=include_origin, **kwargs)
+    if spell.get('name_en') == 'Ice Storm':
+        if direction is not None or include_origin:
+            raise HTTPException(400, '冰风暴使用圆心，原点包含在范围内。')
+        from services.combat_ice_storm_target_service import prepare_ice_storm_area
+        return await prepare_ice_storm_area(db, **kwargs)
     if spell.get('name_en') == 'Shatter':
         if direction is not None or include_origin:
             raise HTTPException(400, '碎裂术不能指定锥形朝向或原点选择。')
         return await prepare_shatter_area(db, **kwargs)
+    if spell.get('name_en') == 'Fireball':
+        from services.combat_fireball_target_service import (
+            FIREBALL_SPREAD_LIMITS, FIREBALL_SPREAD_RULE, prepare_fireball_area,
+        )
+        if direction is not None or include_origin:
+            raise HTTPException(400, '火球术只接受一个爆点选择。')
+        if FIREBALL_SPREAD_RULE not in FIREBALL_SPREAD_LIMITS:
+            raise HTTPException(409, '火球术绕角范围尚未确定。')
+        return await prepare_fireball_area(db,
+            max_spread_steps=FIREBALL_SPREAD_LIMITS[FIREBALL_SPREAD_RULE], **kwargs)
     raise HTTPException(400, '当前法术不支持此范围入口。')
 
 

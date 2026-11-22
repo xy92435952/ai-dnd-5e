@@ -37,6 +37,8 @@ async def advance_world_condition_time(db, session, *, elapsed_rounds, period=No
     from services.combat_ray_sickness_service import advance_world_ray_sickness
     changes.extend(await advance_world_chill_touch(db, session))
     changes.extend(await advance_world_ray_sickness(db, session))
+    from services.combat_ice_storm_terrain_service import advance_world_ice_storm_terrain
+    advance_world_ice_storm_terrain(session)
     from services.combat_shocking_grasp_service import advance_world_shocking_grasp
     changes.extend(await advance_world_shocking_grasp(db, session))
     from services.banishment_continuation_service import advance_world_banishment_clock

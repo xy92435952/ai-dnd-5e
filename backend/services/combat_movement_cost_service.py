@@ -6,6 +6,12 @@ from typing import Any
 from services.combat_tactical_service import DIFFICULT_TERRAIN, terrain_kind
 
 
+def difficult_terrain_at(grid_data, cell, *, position=None):
+    from services.combat_ice_storm_terrain_service import ice_storm_terrain_at
+    return (terrain_kind((grid_data or {}).get(cell)) in DIFFICULT_TERRAIN
+            or ice_storm_terrain_at(grid_data, cell, z=(position or {}).get('z', 0)))
+
+
 def movement_blocked_cells(grid_data, from_pos, to_pos, *, include_corners=False):
     from services.combat_tactical_service import WALL_TERRAIN, TOTAL_COVER_TERRAIN
     path = build_movement_path_cells(from_pos, to_pos)
@@ -66,17 +72,19 @@ def build_movement_cost_breakdown(
     base = max(0, int(base_cost if base_cost is not None else len(path) or 0))
     terrain = dict(grid_data or {})
     difficult_cells: list[dict[str, Any]] = []
+    height = (to_pos or {}).get('z', (from_pos or {}).get('z', 0))
 
     for cell in path:
         key = str(cell["cell"])
         value = terrain.get(key, "")
         kind = terrain_kind(value)
-        if kind not in DIFFICULT_TERRAIN:
+        if not difficult_terrain_at(terrain, key, position={'z': height}):
             continue
+        overlay_only = kind not in DIFFICULT_TERRAIN
         difficult_cells.append({
             "cell": key,
-            "terrain": kind,
-            "label": _terrain_label(value, kind),
+            "terrain": 'difficult' if overlay_only else kind,
+            "label": '冰雹' if overlay_only else _terrain_label(value, kind),
             "extra_cost": 0 if ignore_difficult_terrain else 1,
         })
 

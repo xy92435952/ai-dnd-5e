@@ -528,13 +528,13 @@ describe('buildSpellCastPlan', () => {
       },
     })
 
-    expect(row(plan, '命中单位')).toMatchObject({ value: '0 个', tone: 'warning' })
+    expect(row(plan, '预估生物')).toMatchObject({ value: '0 个', tone: 'warning' })
     expect(plan.warnings).toEqual([
       {
-        key: 'empty',
-        label: '空范围',
-        detail: '当前范围内没有可结算目标。',
-        tone: 'warning',
+        key: 'server-area',
+        label: '范围预估',
+        detail: '实际爆点、受影响生物与可燃物体以服务器结算为准。',
+        tone: 'info',
       },
     ])
   })

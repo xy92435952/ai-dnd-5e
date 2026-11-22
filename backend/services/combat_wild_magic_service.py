@@ -14,6 +14,48 @@ class WildMagicResolution:
     updated_class_resources: dict[str, Any] | None = None
 
 
+def resolve_combat_wild_magic_for_cast(
+    *, caster, spell, spell_level, combat, derived, roll_dice, roll_wild_magic_surge,
+    resource_source=None,
+):
+    """Check an eligible class cast once per combat turn, even with two actions."""
+    from services.cantrip_source_service import CAST_KEY
+    from services.combat_death_save_service import turn_token
+    from services.combat_turn_state_service import get_turn_state, save_turn_state
+    from services.dnd_rules import _normalize_class
+    from services.magic_initiate_spell_service import MAGIC_INITIATE_RESOURCE_SOURCE
+
+    if spell_level < 1 or not (derived or {}).get('subclass_effects', {}).get('wild_magic'):
+        return WildMagicResolution()
+    if resource_source == MAGIC_INITIATE_RESOURCE_SOURCE:
+        return WildMagicResolution()
+
+    source = (spell.get(CAST_KEY) or {}).get('source') or {}
+    if source:
+        if source.get('spellcasting_class') != 'Sorcerer' or not source.get('id', '').startswith('class:'):
+            return WildMagicResolution()
+    elif _normalize_class(caster.char_class) != 'Sorcerer':
+        return WildMagicResolution()
+    elif spell.get('classes') and 'Sorcerer' not in spell['classes']:
+        return WildMagicResolution()
+
+    resources = caster.class_resources or {}
+    token = None
+    turn_state = None
+    if getattr(combat, 'turn_order', None) and not resources.get('tides_of_chaos_used'):
+        token = turn_token(combat)
+        turn_state = get_turn_state(combat, caster.id)
+        if turn_state.get('wild_magic_check_turn') == token:
+            return WildMagicResolution()
+    result = resolve_wild_magic_for_spell(caster_name=caster.name, is_cantrip=False,
+        derived=derived, class_resources=resources, roll_dice=roll_dice,
+        roll_wild_magic_surge=roll_wild_magic_surge)
+    if turn_state is not None and result.check is not None:
+        turn_state['wild_magic_check_turn'] = token
+        save_turn_state(combat, caster.id, turn_state)
+    return result
+
+
 def resolve_wild_magic_for_spell(
     *,
     caster_name: str,

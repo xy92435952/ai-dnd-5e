@@ -21,11 +21,24 @@ def is_lightning_bolt(spell):
     return isinstance(spell, dict) and spell.get('name_en') == 'Lightning Bolt'
 
 
+def is_fireball(spell):
+    return isinstance(spell, dict) and spell.get('name_en') == 'Fireball'
+
+
 def is_supported_area_spell(spell):
-    return is_shatter(spell) or is_burning_hands(spell) or is_thunderwave(spell) or is_lightning_bolt(spell)
+    if is_fireball(spell):
+        from services.combat_fireball_target_service import FIREBALL_SPREAD_RULE, FIREBALL_SPREAD_LIMITS
+        return FIREBALL_SPREAD_RULE in FIREBALL_SPREAD_LIMITS
+    from services.combat_ice_storm_cast_service import is_ice_storm
+    from services.combat_ice_storm_rules import ice_storm_area_enabled
+    return (is_shatter(spell) or is_burning_hands(spell) or is_thunderwave(spell) or is_lightning_bolt(spell)
+        or is_ice_storm(spell) and ice_storm_area_enabled())
 
 
 def capture_area_cast(caster, spell, spell_level, derived=None):
+    from services.combat_ice_storm_cast_service import is_ice_storm, capture_ice_storm_cast
+    if is_ice_storm(spell):
+        return capture_ice_storm_cast(caster, spell, spell_level, derived)
     from services.cantrip_source_service import spell_derived
     from services.combat_spell_resolution_service import build_spell_resolution_context
     original = spell_derived(caster, spell, derived)
@@ -37,11 +50,15 @@ def capture_area_cast(caster, spell, spell_level, derived=None):
 def require_area_cast(snapshot):
     value = snapshot if isinstance(snapshot, dict) else {}
     spell, derived, context = (value.get(key) for key in ('spell', 'derived', 'spell_context'))
-    base_level, save, damage_type = ((1, 'dex', 'fire') if is_burning_hands(spell)
+    from services.combat_ice_storm_cast_service import is_ice_storm, require_ice_storm_cast
+    if is_ice_storm(spell) or 'damage_schema' in value:
+        return require_ice_storm_cast(snapshot)
+    base_level, save, damage_type = ((3, 'dex', 'fire') if is_fireball(spell)
+        else (1, 'dex', 'fire') if is_burning_hands(spell)
         else (1, 'con', 'thunder') if is_thunderwave(spell)
         else (3, 'dex', 'lightning') if is_lightning_bolt(spell) else (2, 'con', 'thunder'))
     valid = (value.get('version') == 1 and isinstance(spell, dict)
-        and (is_supported_area_spell(spell) or is_lightning_bolt(spell))
+        and (is_supported_area_spell(spell) or is_lightning_bolt(spell) or is_fireball(spell))
         and type(value.get('spell_level')) is int and base_level <= value['spell_level'] <= 9
         and spell.get('level') == base_level and spell.get('save') == save
         and spell.get('damage_type') == damage_type and spell.get('half_on_save') is True
@@ -63,6 +80,9 @@ def require_area_cast(snapshot):
 def resolve_area_damage(snapshot):
     saved = require_area_cast(snapshot)
     spell = saved['spell']
+    from services.combat_ice_storm_cast_service import is_ice_storm, resolve_ice_storm_damage
+    if is_ice_storm(spell):
+        return resolve_ice_storm_damage(saved)
     from services.dnd_rules import roll_dice
     base = roll_dice(spell['damage_dice'])
     extras = [roll_dice(spell['upcast_dice']) for _ in range(saved['spell_level'] - spell['level'])]

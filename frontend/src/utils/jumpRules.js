@@ -1,4 +1,4 @@
-import { buildMovementPathCells } from './movementCost'
+import { buildMovementPathCells, difficultTerrainDetail } from './movementCost'
 
 export function buildLongJumpPreview({ profile, mode, from, to, terrainDetails = {}, gridData = {},
   turnState = {}, reservedMovementCost = 0, dragging = false } = {}) {
@@ -8,7 +8,8 @@ export function buildLongJumpPreview({ profile, mode, from, to, terrainDetails =
   const maximum = profile?.[`${mode}_long_jump_feet`]
   const terrain = cell => gridData[cell.cell]?.hazard ? 'hazard' : String(terrainDetails[cell.cell]?.terrain || gridData[cell.cell]?.terrain
     || gridData[cell.cell]?.type || gridData[cell.cell] || '').toLowerCase().replaceAll('-', '_')
-  const difficult = cell => ['difficult', 'difficult_terrain'].includes(terrain(cell))
+  const difficult = cell => Boolean(difficultTerrainDetail(cell.cell,
+    { terrainDetails, gridData, z: to?.z ?? from?.z ?? 0 }))
   const extra = turnState.mobile_ignores_difficult_terrain ? 0 : path.slice(0, approach).filter(difficult).length
   const totalCost = path.length + extra + reservedMovementCost
   const remaining = (turnState.movement_max ?? 6) - (turnState.movement_used ?? 0)

@@ -1,10 +1,13 @@
 import { isTollTheDead, tollDamagePreview } from './tollTheDead'
 import {
   aoeRadiusCells,
+  buildAoeCells,
+  buildSpellAoePreview,
   collectSpellCastTargetIds,
   getAoeTemplateType,
   getMagicInitiateSpellCastInfo,
   getSpellMaxTargets,
+  fireballSpreadRule,
   spellNameMatches,
 } from './combat'
 import { buildConditionImpactTags } from './conditionRules'
@@ -14,6 +17,7 @@ import { isAcidSplash } from './acidSplash'
 import { isArmorOfAgathys } from './armorOfAgathys'
 import { isFireBolt, fireBoltObject } from './fireBolt'
 import { isBlight, blightPlant } from './blightPlants'
+import { hasIceStormCylinder, parseIceStormCenter } from './iceStorm'
 import { requiresSpellConsent } from './spellConsent'
 
 const SLOT_LABELS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
@@ -510,6 +514,7 @@ function templateLabel(template) {
     cone: '锥形区域',
     line: '直线区域',
     cube: '立方区域',
+    cylinder: '圆柱区域',
     aura: '自身光环',
   })[template] || '区域'
 }
@@ -525,6 +530,7 @@ function areaAnchorLabel(aoeHover, template) {
   const label = centerLabel(aoeHover, template)
   if (template === 'aura') return label
   if (template === 'cone' || template === 'line') return `方向点 ${label}`
+  if (template === 'cylinder') return `圆心 ${label} · 高度 ${parseIceStormCenter(aoeHover)?.z ?? 0} 尺`
   return `中心 ${label}`
 }
 
@@ -644,6 +650,7 @@ function buildAoeWarnings({ spell, aoeBreakdown, hasPlacement, excludedNames = [
   const warnings = []
   const thunderwave = spellNameMatches(spell, 'Thunderwave')
   const lightningBolt = spellNameMatches(spell, 'Lightning Bolt')
+  const iceStorm = hasIceStormCylinder(spell)
   if (!hasPlacement) {
     warnings.push({
       key: 'placement',
@@ -660,6 +667,12 @@ function buildAoeWarnings({ spell, aoeBreakdown, hasPlacement, excludedNames = [
   } else if (lightningBolt) {
     warnings.push({ key: 'scene-objects', label: aoeBreakdown?.total ? '场景物体' : '未见范围内生物',
       detail: '场景物体由施法结算确认；合格可燃物只点燃，不造成物体伤害。', tone: 'info' })
+  } else if (iceStorm) {
+    warnings.push({ key: 'terrain', label: '困难地形',
+      detail: '冰雹持续至原施法者下回合结束，空范围同样生效。', tone: 'info' })
+  } else if (spellNameMatches(spell, 'Fireball')) {
+    warnings.push({ key: 'server-area', label: '范围预估',
+      detail: '实际爆点、受影响生物与可燃物体以服务器结算为准。', tone: 'info' })
   } else if (spellNameMatches(spell, 'Shatter') || spellNameMatches(spell, 'Burning Hands')) {
     warnings.push({ key: 'scene-objects', label: '场景物体', detail: '场景物体由施法结算确认。', tone: 'warning' })
   } else if (!aoeBreakdown?.total) {
@@ -813,9 +826,11 @@ export function buildSpellCastPlan({
     rows.push({ label: '移动', value: '不消耗移动力，不触发借机攻击' })
   } else if (spell.aoe) {
     const shatter = spellNameMatches(spell, 'Shatter')
+    const fireball = spellNameMatches(spell, 'Fireball')
     const burningHands = spellNameMatches(spell, 'Burning Hands')
     const thunderwave = spellNameMatches(spell, 'Thunderwave')
     const lightningBolt = spellNameMatches(spell, 'Lightning Bolt')
+    const iceStorm = hasIceStormCylinder(spell)
     const template = getAoeTemplateType(spell)
     const targetIds = collectSpellCastTargetIds({
       spell,
@@ -848,7 +863,7 @@ export function buildSpellCastPlan({
     }
     placementPreflight = aoePlacementPreflight({ aoePlacement, hasPlacement })
     aoeBreakdown = buildAoeBreakdown({ spell, combat, targetIds, playerId })
-    targetPreflight = aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement, visibleOnly: shatter || burningHands || thunderwave || lightningBolt, directional: thunderwave || lightningBolt })
+    targetPreflight = aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement, visibleOnly: shatter || fireball || burningHands || thunderwave || lightningBolt || iceStorm, directional: thunderwave || lightningBolt })
     const saveDefenseSummary = buildSpellSaveDefenseGroupSummary({ spell, combat, playerId, targetIds })
     rulePreflight = spellRulePreflight({
       spell,
@@ -874,6 +889,7 @@ export function buildSpellCastPlan({
       label: '区域',
       value: lightningBolt ? '100 尺长、5 尺宽直线 · 从施法者所在格向所选方向延伸'
         : thunderwave ? `15 尺立方 · 从施法者所在格向所选方向延伸 · 侧向偏移 ${spell.area_face_offset_ft ?? 0} 尺`
+        : iceStorm ? `半径 20 尺、高 40 尺圆柱 · ${areaAnchorLabel(aoeHover, template)}`
         : `${templateLabel(template)} · ${aoeRadiusCells(spell) * 5} 尺 · ${areaAnchorLabel(aoeHover, template)}`,
     })
     rows.push({
@@ -881,6 +897,12 @@ export function buildSpellCastPlan({
       value: placementLabel({ template: thunderwave ? 'cone' : template, aoeHover, aoeLockedCenter }),
       tone: aoeHover || template === 'aura' ? 'ready' : 'warning',
     })
+    if (fireballSpreadRule(spell) && aoeHover) {
+      const actual = buildAoeCells({ aoePreview: buildSpellAoePreview(spell), aoeHover,
+        origin: combat?.entity_positions?.[playerId], gridData: combat?.grid_data }).center
+      rows.push({ label: '预计爆点', value: actual
+        ? `(${actual.replace('_', ', ')}) · 实际以服务器结算为准` : '缺少可用的二维战场位置' })
+    }
     if (direction) {
       rows.push({
         label: '方向',
@@ -888,7 +910,7 @@ export function buildSpellCastPlan({
       })
     }
     rows.push({
-      label: shatter || burningHands || thunderwave || lightningBolt ? '可见生物' : '命中单位',
+      label: fireball ? '预估生物' : shatter || burningHands || thunderwave || lightningBolt ? '可见生物' : '命中单位',
       value: targetIds.length
         ? `${targetIds.length}${maxTargets ? `/${maxTargets}` : ''} 个：${names.join('、')}`
         : (aoeHover ? '0 个' : '待确认'),

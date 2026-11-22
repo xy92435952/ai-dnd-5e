@@ -185,4 +185,7 @@ def build_confirmed_spell_response(db, *, session, combat, caster, confirmed, na
     if 'object_results' in (confirmed.dice_detail or {}):
         from copy import deepcopy
         response_payload['object_results'] = deepcopy(confirmed.dice_detail['object_results'])
+    if getattr(confirmed, 'ready_declaration_state', None):
+        response_payload.update(confirmed.ready_declaration_state)
+        event = event.model_copy(update=confirmed.ready_declaration_state)
     return response_payload, event

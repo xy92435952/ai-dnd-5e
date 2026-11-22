@@ -5,8 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
 
 from services.armor_proficiency_service import armor_roll_context
-from services.combat_movement_cost_service import build_movement_path_cells, build_movement_cost_breakdown
-from services.combat_tactical_service import terrain_kind, DIFFICULT_TERRAIN
+from services.combat_movement_cost_service import build_movement_path_cells, build_movement_cost_breakdown, difficult_terrain_at
 from services.dnd_rules import get_effective_derived, roll_skill_check, normalize_conditions
 from services.wild_shape_service import active_form
 
@@ -47,7 +46,7 @@ def plan_long_jump(actor, mode, start, destination, grid, positions, *, ignore_d
     if any(str(identity) != str(actor.id) and (pos.get('x'), pos.get('y')) in airborne for identity, pos in positions.items()):
         raise HTTPException(400, '跳跃路线有其他生物，当前地图无法确认跨越高度。')
     approach = build_movement_cost_breakdown(grid, start, takeoff, ignore_difficult_terrain=ignore_difficult)
-    landing_difficult = terrain_kind(grid.get(path[-1]['cell'])) in DIFFICULT_TERRAIN
+    landing_difficult = difficult_terrain_at(grid, path[-1]['cell'], position={**start, **destination})
     # Landing does not add a second foot of walking; it calls for Acrobatics.
     return {**approach, 'steps': len(path), 'path': path, 'base_cost': len(path),
         'movement_cost': len(path) + approach['difficult_terrain_extra'],
@@ -73,6 +72,10 @@ async def settle_jump_landing(db, session, combat, actor, jump):
     conditions = normalize_conditions(actor.conditions or [])
     if 'prone' in conditions:
         return None
+    position = (combat.entity_positions or {}).get(str(actor.id))
+    if position:
+        jump['landing_difficult'] = difficult_terrain_at(combat.grid_data,
+            f"{position['x']}_{position['y']}", position=position)
     if not jump.get('landing_difficult'):
         return None
     from services.combat_fear_service import fear_in_sight
@@ -106,7 +109,7 @@ async def settle_interrupted_level_jump(db, session, combat, actor, jump, stop):
     save_turn_state(combat, actor.id, state)
     result = {**deepcopy(jump), 'landed': True, 'in_flight': False, 'interrupted': True,
         'actual_landing': position, 'interruption_reason': (stop or {}).get('reason') or (stop or {}).get('type'),
-        'landing_difficult': terrain_kind((combat.grid_data or {}).get(f"{position['x']}_{position['y']}")) in DIFFICULT_TERRAIN,
+        'landing_difficult': difficult_terrain_at(combat.grid_data, f"{position['x']}_{position['y']}", position=position),
         'landing_model': 'level_ground'}
     result.pop('landing_check', None)
     if 'prone' not in normalize_conditions(actor.conditions or []):

@@ -1,5 +1,27 @@
 const DIFFICULT_TERRAIN = new Set(['difficult', 'difficult_terrain'])
 
+export function getTerrainOverlayDetails(gridData = {}) {
+  const details = {}
+  const layers = gridData?._terrain_overlays
+  for (const layer of Array.isArray(layers) ? layers : []) {
+    if (layer?.effect !== 'ice_storm' || !Array.isArray(layer.cells)
+      || !Number.isFinite(layer.min_z) || !Number.isFinite(layer.max_z)) continue
+    for (const key of layer.cells) {
+      if (typeof key !== 'string' || !/^\d+_\d+$/.test(key)) continue
+      ;(details[key] ||= []).push({ min_z: layer.min_z, max_z: layer.max_z, label: '冰雹' })
+    }
+  }
+  return details
+}
+
+export function difficultTerrainDetail(key, { terrainDetails, gridData, z = 0 } = {}) {
+  const detail = readTerrainDetail(key, terrainDetails, gridData)
+  if (!detail?.overlayOnly && DIFFICULT_TERRAIN.has(normalizeTerrain(detail?.terrain))) return detail
+  const layers = detail?.difficultOverlays || getTerrainOverlayDetails(gridData)[key] || []
+  const active = layers.find(layer => Number.isFinite(z) && layer.min_z <= z && z <= layer.max_z)
+  return active ? { key, terrain: 'difficult', label: active.label } : null
+}
+
 export function readyMovementTurnState(turnState = {}, actor = {}) {
   // A preview only: the server revalidates actual speed when Ready triggers.
   const base = turnState.base_movement_max ?? Math.floor(Number(actor?.derived?.base_speed ?? 30) / 5)
@@ -44,8 +66,9 @@ export function buildDifficultTerrainMovePreview({
   if (!path.length) return null
 
   const difficultCells = path
-    .map(cell => ({ ...cell, detail: readTerrainDetail(cell.key, terrainDetails, gridData) }))
-    .filter(cell => DIFFICULT_TERRAIN.has(normalizeTerrain(cell.detail?.terrain)))
+    .map(cell => ({ ...cell, detail: difficultTerrainDetail(cell.key,
+      { terrainDetails, gridData, z: destination?.z ?? actorPosition?.z ?? 0 }) }))
+    .filter(cell => cell.detail)
 
   if (!difficultCells.length) return null
 

@@ -15,6 +15,7 @@ import {
 import { formatCombatError } from '../utils/combatErrors'
 import { buildCombatResultImpactSummary, buildCombatStateChangeSummary } from '../utils/combatLog'
 import { getBardicInspiration } from '../utils/bardicInspiration'
+import { wildFireballRolls } from '../utils/wildMagicFireball'
 
 function readCommand(key) {
   try { return JSON.parse(sessionStorage.getItem(key)) } catch { return null }
@@ -182,6 +183,11 @@ export function useCombatSpellFlow({
         const { faces } = parseDiceNotation(die.notation || prepared.damage_dice || prepared.heal_dice || '1d6')
         showDice?.({ source: 'server', faces, result: die.total, rolls: die.rolls,
           count: die.rolls?.length || 1, label: die.label || prepared.spell_name || saved?.intent?.spell_name || '法术结算' })
+      }
+      for (const die of wildFireballRolls(result)) {
+        const { faces } = parseDiceNotation(die.notation)
+        showDice?.({ source: 'server', faces, result: die.total, rolls: die.rolls,
+          count: die.rolls.length, label: '狂野魔法火球术' })
       }
       if (result.target_state?.save?.bardic_inspiration?.spent) setUseBardicSpellSave?.(false)
       if (detail.maneuver_damage) {

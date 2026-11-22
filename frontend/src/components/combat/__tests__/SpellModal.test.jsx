@@ -367,7 +367,7 @@ describe('SpellModal', () => {
     const preflight = screen.getByLabelText('施法预检')
     expect(within(preflight).getByText('3 环 · 1 -> 0')).toBeInTheDocument()
     expect(within(preflight).getByText('已锁定 · 中心 5, 5')).toBeInTheDocument()
-    expect(within(preflight).getByText('影响 3 个：敌方 1 / 友方 1 / 自身')).toBeInTheDocument()
+    expect(within(preflight).getByText('当前可见生物 3')).toBeInTheDocument()
     expect(within(preflight).getByText('敏捷豁免 · DC 15 · 成功减半')).toBeInTheDocument()
     expect(within(plan).getAllByText('敏捷豁免 · DC 15 · 成功减半').length).toBeGreaterThanOrEqual(2)
     expect(within(plan).getAllByText('已锁定 · 中心 5, 5').length).toBeGreaterThanOrEqual(2)
