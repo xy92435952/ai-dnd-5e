@@ -75,7 +75,7 @@ def test_no_new_window_for_zero_damage_immune_unsupported_parent_or_ineligible_r
     if cause == 'no_damage_on_save':
         continuation['hazard']['no_damage_on_save'] = True
     if cause == 'other_source':
-        continuation['source'] = 'area_push'
+        continuation['source'] = 'arcane_charge'
     if cause == 'return_event':
         continuation.update(source='turn_start', return_event_id='original-return')
     if cause == 'used':
@@ -110,11 +110,11 @@ async def test_choice_uses_original_save_then_resumes_canonical_parent_once(monk
     req = request(actor, combat, reaction=reaction, slot=3 if reaction == 'absorb_elements' else None)
     calls = []
     async def resume(db, **kwargs):
-        calls.append(deepcopy(kwargs['continuation']))
         assert kwargs['save'] == save
         result, prompt = await apply_hazard_with_concentration(db, **{
             key: kwargs[key] for key in ('session', 'combat', 'character', 'continuation', 'save', 'req')})
         assert prompt is None
+        calls.append(deepcopy(kwargs['continuation']))
         return {'reaction_effect': {'hazard': result}, 'dice_result': {'hazard': result}}
     monkeypatch.setattr('services.combat_hazard_decision_service.resume_hazard_save', resume)
     monkeypatch.setattr('services.dnd_dice.random.randint', lambda *args: pytest.fail('saved hazard must not roll'))

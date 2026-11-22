@@ -11,11 +11,17 @@ from services.combat_turn_start_hazard_service import turn_start_wait_fields
 def test_hazard_continuation_is_not_public_even_nested_in_a_saved_response():
     payload = {'narration': 'hazard_absorb is an ordinary string value', 'results': [{
         'trigger': 'hazard_absorb', 'hazard_absorb': {'continuation': {'hazard': {'private': 12}}},
+        'hazard_absorption_choice': {'pending_reaction_id': 'private-handoff'},
         'label': 'Flames', 'target_id': 'ward', 'options': []}]}
     public = public_hazard_choices(payload)
     assert public == {'narration': payload['narration'], 'results': [{
         'trigger': 'hazard_absorb', 'label': 'Flames', 'target_id': 'ward', 'options': []}]}
     assert 'hazard_absorb' in payload['results'][0]
+    assert 'hazard_absorption_choice' in payload['results'][0]
+    from services.combat_move_continuation_service import public_move_state
+    assert public_move_state({'pending_attack_reaction': payload['results'][0]}) == {}
+    ready = {'pending_attack_reaction': public['results'][0]}
+    assert public_move_state(ready) == ready
 
 
 @pytest.mark.parametrize('trigger,unpaid', [('hazard_absorb', True), ('failed_saving_throw', False)])

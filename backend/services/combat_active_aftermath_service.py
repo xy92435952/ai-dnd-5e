@@ -55,17 +55,23 @@ async def aftermath_prompts(db, combat, owner_id, attack_id):
         if (saved.get('source') == 'pushing' and saved.get('owner_id') == str(owner_id)
                 and saved.get('pending_attack_id') == attack_id):
             prompts.append(prompt)
-    for state in (await project_pending_reactions(db, combat)).values():
+    for actor_id, state in (await project_pending_reactions(db, combat)).items():
         for key in ('pending_attack_reaction', 'pending_spell_reaction'):
             pending = state.get(key) or {}
             if pending.get('active_aftermath_owner_id') == str(owner_id) and pending.get('pending_attack_id') == attack_id:
                 prompts.append(pending)
+            if key == 'pending_attack_reaction' and pending.get('trigger') == 'hazard_absorb':
+                saved = get_turn_state(combat, actor_id).get(key) or {}
+                hazard = (saved.get('hazard_absorb') or {}).get('continuation') or {}
+                if (hazard.get('source') == 'pushing' and hazard.get('movement_depth') is None
+                        and hazard.get('owner_id') == str(owner_id) and hazard.get('pending_attack_id') == attack_id):
+                    prompts.append({**pending, 'pending_pushing': True})
     return prompts + await active_after_prompts(db, combat, owner_id, attack_id)
 
 
 def waiting_flags(prompts):
     from services.combat_active_after_damage_service import after_context, OWNER
-    return {'pending_save': bool(prompts),
+    return {'pending_save': any(item.get('trigger') != 'hazard_absorb' for item in prompts),
         'pending_counterspell': any(item.get('instant_spell_id') for item in prompts),
         'pending_pushing': any(item.get('pending_pushing') or
             (item.get('continuation') or {}).get('source') == 'pushing' for item in prompts),

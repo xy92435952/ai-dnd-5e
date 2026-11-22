@@ -21,7 +21,7 @@
 | 0 · 霜能射线 / Ray of Frost | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p1-142.md) |
 | 0 · 电击抓握 / Shocking Grasp | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
 | 0 · 法力打击 / Toll the Dead | XGE | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-toll-153.md) |
-| 1 · 吸收元素 / Absorb Elements | XGE | simplified | 支持显式选环、保存附伤及普通移动、跳跃落地和回合开始的格子危险；强制移动、反应移动、返场等其他危险父链和桌面及窄屏完整流程仍待验。 |
+| 1 · 吸收元素 / Absorb Elements | XGE | simplified | 支持显式选环、保存附伤、普通格子危险，以及主动／移动触发／范围推离和反应移动的格子危险；奥术冲锋、返场、环境施法的反制续行及桌面和窄屏完整流程仍待验。 |
 | 1 · 灼热之手 / Burning Hands | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-burning-hands-147.md) |
 | 1 · 繁彩球 / Chromatic Orb | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |
 | 1 · 侦测魔法 / Detect Magic | PHB2014 | narrative | 10分钟专注、30尺感知/动作查看可见灵光、穿透材料限制、仪式及私有发现未执行。 |

@@ -11,7 +11,7 @@ export function selectCombatCharacter(combat, session) {
     const pending = getPlayerTurnState(combat, id)?.pending_attack
     // A paid hit can wait on another controlled character's defense/save.
     // Select that decision owner before returning to the attack receipt.
-    return pending?.hit && !pending.pending_save
+    return pending?.hit && !pending.pending_save && !pending.pending_pushing
   })
   const spellId = ids.find(id => getPlayerTurnState(combat, id)?.pending_spell)
   const smiteId = ids.find(id => getPlayerTurnState(combat, id)?.pending_smite && !getPlayerTurnState(combat, id).pending_smite.used)

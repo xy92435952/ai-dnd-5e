@@ -612,7 +612,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         "outcome":              outcome,
         "can_smite":            followups["can_smite"],
         "pending_movement": followups["pending_movement"],
-        "pending_save": bool(aftermath_prompt),
+        "pending_save": bool(aftermath_state.get("pending_save")),
         "pending_pushing": bool(aftermath_state.get("pending_pushing")),
         "pending_concentration": bool(aftermath_state.get("pending_concentration")),
         "pending_retaliation": bool(aftermath_state.get("pending_retaliation")),

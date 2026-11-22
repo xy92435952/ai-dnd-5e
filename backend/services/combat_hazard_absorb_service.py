@@ -16,7 +16,7 @@ from services.combat_reaction_prompt_service import build_reaction_prompt
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.combat_temporary_hp_service import build_character_target_state
 
-SOURCES = {'ordinary_move', 'turn_start'}
+SOURCES = {'ordinary_move', 'turn_start', 'pushing', 'area_push', 'reaction_move'}
 FRAME = 'hazard_absorb'
 
 
@@ -52,7 +52,7 @@ def _require_parent(character, combat, continuation):
                 or str(character.id) in (parent.get('hazard_results') or {})
                 or (parent.get('request') or {}).get('entity_id') != owner):
             raise HTTPException(409, '原移动的环境伤害阶段已改变，请刷新。')
-    else:
+    elif continuation['source'] == 'turn_start':
         current = combat.turn_order[combat.current_turn_index or 0]
         after = continuation.get('after')
         if str(current.get('character_id')) != str(character.id) or not isinstance(after, dict):
@@ -85,7 +85,7 @@ def project_hazard_absorption(character, combat, pending, *, component_others=()
         reaction_used=bool(state.get('reaction_used')), options=options, available_reactions=reactions)
     stage_text = '豁免已结算' if frame['save'] is not None else '伤害已确定'
     public['context'] = f'{public["hazard_label"]}：{stage_text}，尚未扣除生命值。可使用吸收元素或放弃。'
-    if continuation['source'] == 'ordinary_move':
+    if 'movement_owner_id' in continuation:
         public['movement_owner_id'] = continuation['movement_owner_id']
     if is_banished(character):
         public.update(cancelled_action='hazard', cancellation_reason='participant_absent',
@@ -124,8 +124,9 @@ def stage_hazard_absorption(*, character, combat, continuation, save, req=None, 
         'target_wild_shape_hp_before_damage': target.get('wild_shape_hp'),
         'events': [{'hit': True, 'damage': preview['damage_after_save'],
             'damage_type': preview['component']['damage_type'], 'damage_components': [preview['component']]}], FRAME: frame}
-    if continuation['source'] == 'ordinary_move':
-        pending['movement_owner_id'] = continuation['movement_owner_id']
+    for key in ('movement_owner_id', 'movement_depth'):
+        if key in continuation:
+            pending[key] = continuation[key]
     prompt = project_hazard_absorption(character, combat, pending, component_others=component_others)
     if not prompt['options']:
         return None, None
@@ -142,22 +143,41 @@ def stage_hazard_absorption(*, character, combat, continuation, save, req=None, 
     return result, prompt
 
 
+def _choice(character, combat, req):
+    state = get_turn_state(combat, character.id)
+    pending = state.get('pending_attack_reaction') or {}
+    frame, continuation = _original(character, combat, pending)
+    if (req is None or req.pending_reaction_id != pending.get('pending_reaction_id') or req.pending_spell_id
+            or req.target_id not in {None, str(character.id)} or req.character_id != str(character.id)
+            or req.combat_id != str(combat.id) or req.reaction_type not in {'absorb_elements', 'decline'}):
+        raise HTTPException(409, '原环境伤害的反应目标或选择不匹配，请刷新。')
+    return state, pending, frame, continuation
+
+
 async def resolve_hazard_absorption(db, *, session, combat, character, req):
     from services.combat_hazard_decision_service import resume_hazard_save
+    _, pending, frame, continuation = _choice(character, combat, req)
+    _require_parent(character, combat, continuation)
+    # No state is changed here. Each canonical parent validates its real saved
+    # attack/route/depth before its injury call consumes this local choice.
+    continuation = {**deepcopy(continuation),
+        'hazard_absorption_choice': {'pending_reaction_id': pending['pending_reaction_id']}}
+    return await resume_hazard_save(db, session=session, combat=combat, character=character,
+        req=req, continuation=continuation, save=deepcopy(frame['save']))
+
+
+async def settle_hazard_absorption_choice(db, *, session, combat, character, continuation, save, req):
+    """Called by the injury routine only after the canonical parent accepted it."""
     from services.combat_reaction_service import choose_absorb_elements_slot, apply_absorb_elements_state
     from services.combat_reaction_component_service import require_reaction_components
     from services.combat_reaction_spell_timing_service import require_reaction_spell_timing, record_reaction_spell
     from services.combat_ai_spell_service import consume_named_spell_slot
     from services.spell_component_service import session_component_others
-    state = get_turn_state(combat, character.id)
-    pending = state.get('pending_attack_reaction') or {}
-    frame, continuation = _original(character, combat, pending)
-    if (req.pending_reaction_id != pending.get('pending_reaction_id') or req.pending_spell_id
-            or req.target_id not in {None, str(character.id)} or req.character_id != str(character.id)
-            or req.combat_id != str(combat.id) or req.reaction_type not in {'absorb_elements', 'decline'}):
-        raise HTTPException(409, '原环境伤害的反应目标或选择不匹配，请刷新。')
-    _require_parent(character, combat, continuation)
-    continuation = {**deepcopy(continuation), 'hazard_absorption_resolved': True}
+    state, pending, frame, original = _choice(character, combat, req)
+    expected = {**deepcopy(original),
+        'hazard_absorption_choice': {'pending_reaction_id': pending['pending_reaction_id']}}
+    if continuation != expected or save != frame['save']:
+        raise HTTPException(409, '原环境伤害的保存事实或续行已改变，请刷新。')
     if is_banished(character):
         continuation['completed_hazard'] = {**deepcopy(continuation['hazard']), 'applied': False,
             'cancelled': True, 'cancellation_reason': 'participant_absent', 'target_id': str(character.id),
@@ -183,6 +203,5 @@ async def resolve_hazard_absorption(db, *, session, combat, character, req):
         record_reaction_spell(combat, character.id, state)
     state.pop('pending_attack_reaction', None)
     save_turn_state(combat, character.id, state)
-    # The canonical parent owns injury, concentration, receipts and commit boundaries.
-    return await resume_hazard_save(db, session=session, combat=combat, character=character,
-        req=req, continuation=continuation, save=deepcopy(frame['save']))
+    continuation.pop('hazard_absorption_choice')
+    continuation['hazard_absorption_resolved'] = True

@@ -185,6 +185,31 @@ describe('applyCombatSessionSnapshot', () => {
     expect(setters.setTurnState).toHaveBeenLastCalledWith(null)
   })
 
+  it('restores the controlled hazard reactor before a weapon hit awaiting forced movement', () => {
+    const setters = createSetters()
+    const hazard = {
+      trigger: 'hazard_absorb', pending_reaction_id: 'saved-contact',
+      reactor_character_id: 'ward', target_id: 'ward', can_react: true,
+      options: [{ type: 'absorb_elements', spell_slot_level: 3 }],
+    }
+    const combatData = {
+      turn_order: [{ character_id: 'fighter', is_player: true }],
+      turn_states: {
+        fighter: { pending_attack: { hit: true, pending_save: false, pending_pushing: true } },
+        ward: { pending_attack_reaction: hazard },
+      },
+    }
+    const sessionData = {
+      player: { id: 'fighter' }, companions: [{ id: 'ward' }],
+      controlled_character_ids: ['fighter', 'ward'],
+    }
+    expect(applyCombatSessionSnapshot({ combatData, sessionData, ...setters }).playerId).toBe('ward')
+    expect(setters.setReactionPrompt).toHaveBeenLastCalledWith(expect.objectContaining({
+      reactor_character_id: 'ward', pending_reaction_id: 'saved-contact',
+      options: [expect.objectContaining({ type: 'absorb_elements', spell_slot_level: 3 })],
+    }))
+  })
+
   function createSetters(overrides = {}) {
     return {
       setCombat: vi.fn(),

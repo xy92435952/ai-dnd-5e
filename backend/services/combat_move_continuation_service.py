@@ -124,6 +124,11 @@ def record_settled_movement_hit(combat, actor_id, settled):
 def public_move_state(state):
     from services.combat_active_miss_service import public_miss_state
     state = public_miss_state(state)
+    pending_hazard = state.get('pending_attack_reaction') or {}
+    if pending_hazard.get('trigger') == 'hazard_absorb' and pending_hazard.get('hazard_absorb'):
+        # The move response carries the separately projected reaction_prompt.
+        # A fresh snapshot may already contain the correct public turn-state prompt.
+        state = {key: value for key, value in state.items() if key != 'pending_attack_reaction'}
     if isinstance(state.get('pending_attack'), dict):
         state = {**state, 'pending_attack': {key: value for key, value in state['pending_attack'].items()
             if key != '_sustained_damage_context'}}
@@ -281,10 +286,13 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     riposte_origin = None
     protection_choice = False
     protection_trigger = None
+    hazard_depth = None
     for name in ('pending_temporary_hp_choice', 'pending_weapon_dice', 'pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_maneuver_move', 'pending_protection', 'pending_bardic_spell_save_reaction', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
         pending = state.get(name) or {}
         if pending.get('pending_reaction_id') == req.pending_reaction_id:
             owner_id = movement_owner_for_prompt(pending) or owner_id
+            if pending.get('trigger') == 'hazard_absorb':
+                hazard_depth = pending.get('movement_depth')
             protection_choice = name == 'pending_protection'
             if protection_choice:
                 protection_trigger = deepcopy(pending)
@@ -304,6 +312,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     if replay is not None:
         return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
     from fastapi import HTTPException
+    if hazard_depth is not None and frame.get('depth', 0) != hazard_depth:
+        raise HTTPException(409, '环境反应所属的原移动层已改变，请刷新。')
     from services.combat_death_save_service import turn_token
     from services.combat_banishment_service import is_banished
     from services.combat_movement_actor_service import load_movement_actor

@@ -35,9 +35,13 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
     from services.combat_hazard_decision_service import public_hazard_choices
     from services.combat_core_spell_service import wake_magical_sleep
     from services.combat_reaction_command_service import reaction_command_payload
+    from services.combat_hazard_absorb_service import SOURCES, settle_hazard_absorption_choice
+    if continuation.get('hazard_absorption_choice'):
+        await settle_hazard_absorption_choice(db, session=session, combat=combat, character=character,
+            continuation=continuation, save=save, req=req)
     if continuation.get('completed_hazard') is not None:
         return deepcopy(continuation['completed_hazard']), None
-    if (continuation.get('source') in {'ordinary_move', 'turn_start'}
+    if (continuation.get('source') in SOURCES
             and not continuation.get('return_event_id') and not continuation.get('hazard_absorption_resolved')):
         from services.combat_hazard_absorb_service import stage_hazard_absorption
         from services.character_control_service import character_operator
