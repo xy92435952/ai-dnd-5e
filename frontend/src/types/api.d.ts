@@ -5574,7 +5574,10 @@ export interface components {
             ready_spell_target_ids?: string[] | null;
             /** Rebuke Source */
             rebuke_source?: "infernal_legacy" | null;
-            /** Spell Slot Level */
+            /**
+             * Spell Slot Level
+             * @description 选择护盾术、反制法术、地狱斥责或吸收元素的可用法术位环级。
+             */
             spell_slot_level?: number | null;
             /** Target Id */
             target_id?: string | null;

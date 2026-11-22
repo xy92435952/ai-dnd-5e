@@ -8189,6 +8189,7 @@
                 "type": "null"
               }
             ],
+            "description": "选择护盾术、反制法术、地狱斥责或吸收元素的可用法术位环级。",
             "title": "Spell Slot Level"
           },
           "target_id": {

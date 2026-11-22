@@ -132,7 +132,9 @@ class ReactionRequest(BaseModel):
     indomitable_die: Optional[Literal['used', 'other']] = None
     ready_spell_target_ids: Optional[list[str]] = Field(default=None, min_length=1, max_length=11)
     gwf_dice: Optional[list[StrictInt]] = Field(default=None, min_length=1, max_length=40)
-    spell_slot_level: Optional[StrictInt] = Field(default=None, ge=1, le=9)
+    spell_slot_level: Optional[StrictInt] = Field(
+        default=None, ge=1, le=9, description='选择护盾术、反制法术、地狱斥责或吸收元素的可用法术位环级。',
+    )
     rebuke_source: Optional[Literal['infernal_legacy']] = None
     attack_maneuver: Optional[Literal['none', 'precision', 'lunging']] = None
     maneuver_distance_ft: Optional[Literal[0, 5, 10, 15]] = None
@@ -155,8 +157,10 @@ class ReactionRequest(BaseModel):
             raise ValueError('自动反应必须绑定当前反击触发事件')
         if self.attack_maneuver is not None and self.reaction_type not in {'ready_attack', 'opportunity_attack'}:
             raise ValueError('只有发动准备或借机武器攻击时可以选择攻击前战技')
-        if self.spell_slot_level is not None and self.reaction_type not in ('shield', 'counterspell', 'hellish_rebuke'):
-            raise ValueError('目前只有护盾术、反制法术或地狱斥责反应可以指定法术位环级')
+        if self.spell_slot_level is not None and self.reaction_type not in {
+            'shield', 'counterspell', 'hellish_rebuke', 'absorb_elements',
+        }:
+            raise ValueError('只有护盾术、反制法术、地狱斥责或吸收元素反应可以指定法术位环级')
         if self.reaction_type == 'counterspell' and self.spell_slot_level is not None and self.spell_slot_level < 3:
             raise ValueError('反制法术至少需要三环法术位')
         if self.evasive_footwork is not None and self.reaction_type != 'maneuver_move':

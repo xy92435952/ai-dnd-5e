@@ -681,7 +681,7 @@ describe('reaction command lifecycle', () => {
     expect(useReaction.mock.calls[1]).toEqual(useReaction.mock.calls[0])
   })
 
-  it.each(['shield', 'hellish_rebuke'])('retains the chosen %s slot through a lost response and remount', async reactionType => {
+  it.each(['shield', 'hellish_rebuke', 'absorb_elements'])('retains the chosen %s slot through a lost response and remount', async reactionType => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))
     await act(async () => { await first.result.current.handleReaction(reactionType, null, 'hero', { spell_slot_level: 4 }) })

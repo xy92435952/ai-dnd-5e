@@ -9,6 +9,14 @@ from services.combat_reaction_service import (
     calculate_shield_prevention, calculate_uncanny_dodge_prevention,
 )
 
+def _absorb_effect(damage_type, level, before, after, *, mixed_total=False):
+    damage_name = {'acid': '强酸', 'cold': '寒冷', 'fire': '火焰',
+                   'lightning': '闪电', 'thunder': '雷鸣'}[damage_type]
+    damage_label = '本次伤害合计' if mixed_total else f'本次{damage_name}伤害'
+    return (f'{damage_label} {before} → {after}；{damage_name}抗性持续到你的下回合开始；'
+            f'下回合首次近战命中附加 {level}d6 {damage_name}伤害')
+
+
 def _actor_snapshot_for_attack_reaction(player, pending_reaction: dict):
     if not pending_reaction or pending_reaction.get("trigger") not in {"incoming_attack", "magic_missile"}:
         return player
@@ -88,27 +96,23 @@ def build_reaction_prompt(
             "blocked_attacks": shield_preview["blocked_attacks"],
         })
 
-    absorb_slot = choose_absorb_elements_slot(p_slots)
     absorb_preview = calculate_absorb_elements_prevention(pending_reaction, player_check)
-    if (
-        character_knows_absorb_elements(player_check)
-        and absorb_slot
-        and absorb_preview["damage_prevented"] > 0
-    ):
-        slot_key, slot_level = absorb_slot
+    absorb_slots = [selected for level in range(1, 10)
+                    if (selected := choose_absorb_elements_slot(p_slots, slot_level=level))]
+    if not character_knows_absorb_elements(player_check) or absorb_preview["damage_prevented"] <= 0:
+        absorb_slots = []
+    for slot_key, slot_level in absorb_slots:
         available_reactions.append({
             "id": "absorb_elements",
-            "name": "Absorb Elements",
+            "name": f"吸收元素 · {slot_level}环",
             "type": "absorb_elements",
-            "cost": f"{slot_key} spell slot",
+            "cost": f"反应 + {slot_level}环法术位（剩余{p_slots[slot_key]}）",
             "slot_level": slot_key,
             "slot_level_number": slot_level,
+            "spell_slot_level": slot_level,
             "slots_remaining": p_slots.get(slot_key, 0),
-            "effect": (
-                f"Gain resistance to {absorb_preview['damage_type']} and reduce this hit "
-                f"from {absorb_preview['original_damage']} to {absorb_preview['reduced_damage']}; "
-                f"next melee hit deals +{slot_level}d6 {absorb_preview['damage_type']}."
-            ),
+            "effect": _absorb_effect(absorb_preview['damage_type'], slot_level,
+                absorb_preview['original_damage'], absorb_preview['reduced_damage']),
             "damage_type": absorb_preview["damage_type"],
             "damage_prevented": absorb_preview["damage_prevented"],
             "reduced_damage": absorb_preview["reduced_damage"],
@@ -232,8 +236,8 @@ def build_reaction_prompt(
             reaction["damage_after_reaction"] = after
             reaction["damage_prevented"] = max(0, damage_without_reaction - after)
             if reaction["type"] == "absorb_elements":
-                reaction["effect"] = (f"获得{reaction['damage_type']}抗性，本次伤害 {damage_without_reaction} → {after}；"
-                    f"下一回合首次近战命中附加 {reaction['slot_level_number']}d6 同类伤害")
+                reaction["effect"] = _absorb_effect(reaction['damage_type'],
+                    reaction['slot_level_number'], damage_without_reaction, after, mixed_total=True)
 
     from services.spell_casting_state_service import spell_casting_block_reason
     return True, bool(available_reactions), {

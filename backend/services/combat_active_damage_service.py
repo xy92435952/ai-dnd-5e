@@ -137,8 +137,11 @@ async def resolve_active_damage(db, *, session, combat, character, req):
         elif req.reaction_type == 'absorb_elements':
             from services.metamagic_service import tune_spell
             from services.combat_ai_spell_service import consume_named_spell_slot
+            choice = choose_absorb_elements_slot(character.spell_slots, slot_level=req.spell_slot_level)
+            if choice is None:
+                raise HTTPException(409, '所选吸收元素法术位已不可用。')
             tune_spell(character, {})
-            slot, level = choose_absorb_elements_slot(character.spell_slots)
+            slot, level = choice
             absorbed = calculate_absorb_elements_prevention(incoming, character)
             consume_named_spell_slot(character, slot)
             effect = {**absorbed, **apply_absorb_elements_state(character, absorbed['damage_type'], level, combat=combat), 'slot_used': slot}

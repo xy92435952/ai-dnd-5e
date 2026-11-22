@@ -61,7 +61,9 @@ async def pay_defense_spell(db, session, caster, req, incoming):
     else:
         if not character_knows_absorb_elements(caster):
             raise HTTPException(400, '尚未学会吸收元素。')
-        choice = choose_absorb_elements_slot(caster.spell_slots or {})
+        choice = choose_absorb_elements_slot(caster.spell_slots or {}, slot_level=req.spell_slot_level)
+        if choice is None and req.spell_slot_level is not None:
+            raise HTTPException(409, '所选吸收元素法术位已不可用。')
         absorbed = calculate_absorb_elements_prevention(incoming, caster)
         if not choice or not absorbed['damage_type'] or absorbed['damage_prevented'] <= 0:
             raise HTTPException(400, '当前没有可用法术位或可吸收的元素伤害。')

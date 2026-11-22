@@ -418,12 +418,18 @@ def choose_counterspell_slot(
     return min(available, key=lambda item: item[1])
 
 
-def choose_absorb_elements_slot(spell_slots: dict[str, Any] | None) -> tuple[str, int] | None:
+def choose_absorb_elements_slot(
+    spell_slots: dict[str, Any] | None, slot_level: int | None = None,
+) -> tuple[str, int] | None:
+    """Keep the legacy lowest-slot default; an explicit choice never falls back."""
+    if slot_level is not None and (type(slot_level) is not int or not 1 <= slot_level <= 9):
+        return None
     slots = dict(spell_slots or {})
     available = [
         (key, level)
         for key, level in SLOT_LEVELS.items()
         if level >= 1 and int(slots.get(key) or 0) > 0
+        and (slot_level is None or level == slot_level)
     ]
     if not available:
         return None

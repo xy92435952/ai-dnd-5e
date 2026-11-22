@@ -52,6 +52,33 @@ it('sends the selected Rebuke level and original damage trigger after refresh', 
   }))
 })
 
+it('shows each Absorb Elements slot and sends the chosen level from the saved window', () => {
+  const onReact = vi.fn()
+  const available = [1, 3].map(level => ({
+    id: 'absorb_elements', type: 'absorb_elements', spell_slot_level: level,
+    cost: `反应 + ${level}环法术位`, damage_prevented: 4,
+  }))
+  const pending = {
+    trigger: 'incoming_attack', resolution_stage: 'before_damage',
+    reactor_character_id: 'hero', attacker_id: 'enemy', can_react: true,
+    pending_reaction_id: 'elemental-hit', combat_id: 'battle',
+    incoming_damage: 8, target_hp_before_damage: 15, available_reactions: available,
+    options: available.map(({ type, spell_slot_level }) => ({
+      type, spell_slot_level,
+      label: `吸收元素 · ${spell_slot_level}环 - 本次伤害合计 8 → 4；寒冷抗性持续到你的下回合开始；下回合首次近战命中附加 ${spell_slot_level}d6 寒冷伤害`,
+    })),
+  }
+  const prompt = getPendingReactionPrompt({ pending_attack_reaction: pending }, 'hero')
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} />)
+  expect(screen.getByRole('button', { name: /吸收元素 · 1环.*1d6/ })).toHaveTextContent('1环法术位')
+  const highSlot = screen.getByRole('button', { name: /吸收元素 · 3环.*3d6/ })
+  expect(highSlot).toHaveTextContent('3环法术位')
+  fireEvent.click(highSlot)
+  expect(onReact).toHaveBeenCalledWith('absorb_elements', 'enemy', 'hero', expect.objectContaining({
+    pending_reaction_id: 'elemental-hit', combat_id: 'battle', spell_slot_level: 3,
+  }))
+})
+
 it('restores a live Magic Missile Shield prompt from the saved combat snapshot', () => {
   const onReact = vi.fn()
   const prompt = getPendingReactionPrompt({ pending_attack_reaction: {

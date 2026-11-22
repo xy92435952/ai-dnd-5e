@@ -870,8 +870,10 @@ async def _use_reaction(
         if not character_knows_absorb_elements(player):
             raise HTTPException(400, "You have not learned Absorb Elements")
 
-        slot_choice = choose_absorb_elements_slot(player.spell_slots or {})
+        slot_choice = choose_absorb_elements_slot(player.spell_slots, req.spell_slot_level)
         if not slot_choice:
+            if req.spell_slot_level is not None:
+                raise HTTPException(409, "所选吸收元素法术位已不可用。")
             raise HTTPException(400, "No available 1st-level or higher spell slot")
 
         absorb_result = calculate_absorb_elements_prevention(pending_reaction, player)
