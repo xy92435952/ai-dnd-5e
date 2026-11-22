@@ -21,8 +21,10 @@ async def pause_landing_response(db, session, combat, req, route, response, merg
         'route': deepcopy(route), 'terminal_move_response': saved,
         'opportunities': [], 'ready_actions': []}
     save_movement_frame(combat, req.entity_id, frame)
-    merged.update(pending_movement=True, pending_save=True, reaction_prompt=prompt,
-        narration=merged['narration'] + ' 等待落地危险的豁免选择。',
+    waiting_for_damage = prompt.get('trigger') == 'hazard_absorb'
+    merged.update(pending_movement=True, pending_save=not waiting_for_damage, reaction_prompt=prompt,
+        narration=merged['narration'] + (' 等待处理落地环境元素伤害。' if waiting_for_damage
+                                         else ' 等待落地危险的豁免选择。'),
         turn_state=public_move_state(get_turn_state(combat, req.entity_id)),
         combat=await _build_combat_snapshot(db, session, combat, viewer_character_id=req.entity_id))
     return merged

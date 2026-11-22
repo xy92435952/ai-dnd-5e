@@ -37,8 +37,21 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
     from services.combat_reaction_command_service import reaction_command_payload
     if continuation.get('completed_hazard') is not None:
         return deepcopy(continuation['completed_hazard']), None
+    if (continuation.get('source') in {'ordinary_move', 'turn_start'}
+            and not continuation.get('return_event_id') and not continuation.get('hazard_absorption_resolved')):
+        from services.combat_hazard_absorb_service import stage_hazard_absorption
+        from services.character_control_service import character_operator
+        from services.spell_component_service import session_component_others
+        if await character_operator(db, session, character):
+            others = await session_component_others(db, session)
+            waiting, prompt = stage_hazard_absorption(character=character, combat=combat,
+                continuation=continuation, save=save, req=req, component_others=others)
+            if prompt:
+                return waiting, prompt
     hazard = continuation['hazard']
     result = apply_hazard_damage_to_character(character, hazard, saving_throw=save)
+    if continuation.get('hazard_absorption_effect'):
+        result['absorb_elements'] = deepcopy(continuation['hazard_absorption_effect'])
     wake_magical_sleep(character, result['final_damage'])
     result['conditions'] = list(character.conditions or [])
     if continuation['source'] in {'pushing', 'area_push', 'reaction_move', 'turn_start', 'banishment_return'}:
@@ -83,7 +96,8 @@ async def resume_hazard_concentration(db, *, session, combat, character, req, co
 def refresh_hazard_receipts(session, combat, continuation, response):
     """Standalone parents also refresh the earlier environmental-save receipt."""
     from services.combat_command_service import combat_receipt, remember_combat_response
-    fields = ('pending_save', 'reaction_prompt', 'actor_state', 'target_state', 'turn_state', 'class_resources',
+    fields = ('pending_save', 'pending_defense', 'pending_damage', 'narration',
+        'reaction_prompt', 'actor_state', 'target_state', 'turn_state', 'class_resources',
         'combat_over', 'outcome', 'combat_revision', 'combat', 'concentration_check')
     for origin in continuation.get('hazard_receipts', []):
         record = combat_receipt(session, origin['key'])

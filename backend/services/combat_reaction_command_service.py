@@ -171,6 +171,12 @@ async def project_pending_reactions(db, combat, turn_states=None):
             pending = state.get(key)
             if not isinstance(pending, dict):
                 continue
+            if key == 'pending_attack_reaction' and pending.get('trigger') == 'hazard_absorb':
+                from services.combat_hazard_absorb_service import project_hazard_absorption
+                original = (combat.turn_states or {}).get(actor_id, {}).get(key) or {}
+                saved = original if original.get('pending_reaction_id') == pending.get('pending_reaction_id') else pending
+                state[key] = project_hazard_absorption(actor, combat, saved, component_others=component_others)
+                continue
             if pending.get('trigger') == 'area_shared_damage':
                 from models import Session
                 from services.combat_area_cutting_words_service import project_area_shared_damage

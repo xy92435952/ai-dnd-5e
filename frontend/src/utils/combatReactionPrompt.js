@@ -116,6 +116,9 @@ export function getReactionPromptContext(prompt = {}) {
   if (prompt.trigger === 'area_shared_damage') {
     return `${prompt.attacker_name || '原施法者'} 的${prompt.spell_name || '范围法术'}共享伤害骰为 ${prompt.damage_roll_before ?? '?'}，尚未造成伤害。切割之语降低这一次共享骰，多位诗人的减值取最大；各自消耗的反应与吟游激励不会退还。`
   }
+  if (prompt.trigger === 'hazard_absorb') {
+    return prompt.context || `${prompt.hazard_label || '环境危险'}有待结算的伤害，选择反应后继续。`
+  }
   if (prompt.cancelled_action === 'spell_hit' && prompt.cancellation_reason === 'participant_absent') {
     return '参与者已离场，本次法术不再造成伤害。保留原骰点与已付施法资源，不消耗护盾术。'
   }
@@ -179,6 +182,7 @@ export function getReactionPromptContext(prompt = {}) {
 export function getReactionPromptMeta(prompt = {}) {
   if (prompt.trigger === 'area_shared_damage') return ['共享伤害骰 · 尚未扣血']
   const items = []
+  if (prompt.trigger === 'hazard_absorb' && !prompt.cancelled_action) items.push('环境伤害 · 尚未扣血')
   if (prompt.trigger === 'magic_missile') items.push('魔法飞弹 · 无攻击检定')
   if (prompt.resolution_stage === 'before_attack') items.push('尚未掷攻击骰')
   if (prompt.is_attack !== false && prompt.attack_roll !== undefined && prompt.player_ac !== undefined) {

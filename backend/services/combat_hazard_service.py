@@ -231,17 +231,10 @@ def apply_hazard_damage_to_character(
     saving_throw=_UNROLLED_SAVE,
     session=None,
 ) -> dict[str, Any]:
-    rolled_damage = max(0, int(hazard.get("rolled_damage", hazard.get("damage", 0)) or 0))
-    damage_type = str(hazard.get("damage_type") or DEFAULT_HAZARD_DAMAGE_TYPE)
     if saving_throw is _UNROLLED_SAVE:
         saving_throw = resolve_hazard_entity_save(character, hazard, session=session)
-    damage_after_save = _damage_after_hazard_save(
-        rolled_damage,
-        hazard,
-        saving_throw,
-    )
-    resolution = resolve_typed_damage_resistance(character, [{'damage': damage_after_save,
-        'damage_type': damage_type, 'magical': magical_origin(hazard)}])
+    preview = preview_hazard_damage(character, hazard, saving_throw)
+    damage_after_save, resolution = preview['damage_after_save'], preview['resolution']
     final_damage, resisted = resolution['damage'], resolution['resistance_applied']
     damage_result = apply_character_damage(character, final_damage)
 
@@ -270,6 +263,17 @@ def apply_hazard_damage_to_character(
     }
 
 
+def preview_hazard_damage(character, hazard, saving_throw):
+    """Use the already resolved save and original damage without rolling or injury."""
+    rolled = max(0, int(hazard.get('rolled_damage', hazard.get('damage', 0)) or 0))
+    after_save = _damage_after_hazard_save(rolled, hazard, saving_throw)
+    component = {'damage': after_save,
+        'damage_type': str(hazard.get('damage_type') or DEFAULT_HAZARD_DAMAGE_TYPE),
+        'magical': magical_origin(hazard)}
+    return {'damage_after_save': after_save, 'component': component,
+        'resolution': resolve_typed_damage_resistance(character, [component])}
+
+
 def hazard_result_to_dice_display(hazard: dict[str, Any] | None) -> dict[str, Any] | None:
     if not hazard:
         return None
@@ -292,6 +296,8 @@ def hazard_result_to_log_text(hazard: dict[str, Any] | None) -> str:
     if hazard.get('trigger') == 'banishment_returns':
         return ''  # Each completed return contact already has its own durable log.
     target = hazard.get("target_name") or hazard.get("target_id") or "A creature"
+    if hazard.get('pending_damage'):
+        return f'{target}触发{hazard.get("label") or "环境危险"}，伤害尚未结算。'
     if hazard.get('cancelled'):
         if hazard.get('trigger') == 'banishment_return':
             return f'{target}已离开返场位置，取消尚未结算的返场危险；保留已完成的结算。'
@@ -313,7 +319,9 @@ def hazard_result_to_log_text(hazard: dict[str, Any] | None) -> str:
         if not check.get('automatic'):
             concentration_text += f"（专注豁免 {check.get('total')} vs DC{check.get('dc')}）"
     trigger = 'returns into' if hazard.get('trigger') == 'banishment_return' else 'triggers'
-    return f"{target} {trigger} {label}, taking {damage} {damage_type} damage.{save_text}{hp_text}{concentration_text}"
+    absorption = hazard.get('absorb_elements') or {}
+    absorption_text = f"；吸收元素 · {absorption['slot_level']}环" if absorption.get('slot_level') else ''
+    return f"{target} {trigger} {label}, taking {damage} {damage_type} damage.{save_text}{hp_text}{concentration_text}{absorption_text}"
 
 
 def _hazard_save_log_text(hazard: dict[str, Any]) -> str:

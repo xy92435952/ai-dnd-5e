@@ -231,6 +231,8 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
     evasive = frame_args.get('evasive')
     moved = frame_args.get('phase') in {'ready', 'hazard'}
     jump = (frame_args.get('movement_cost_breakdown') or {}).get('jump')
+    hazard_wait = ('已进入当前格，等待处理环境元素伤害' if pending_prompt.get('trigger') == 'hazard_absorb'
+                   else '已进入当前格，等待环境豁免选择')
     return {'entity_id': req.entity_id, 'x': current['x'], 'y': current['y'],
         'positions': positions, 'entity_positions': positions, 'combat': snapshot,
         'combat_revision': int(session.combat_revision or 0), 'session_revision': int(session.session_revision or 0),
@@ -238,7 +240,7 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
         'pending_save': bool(state.get('pending_indomitable')) or pending_prompt.get('trigger') in {'failed_saving_throw', 'spell_save'},
         'turn_state': public_move_state(state), 'movement_used': state['movement_used'], 'movement_max': state['movement_max'],
         'narration': (f'{entity_name} 的移动暂停，等待反击选择。' if pending_prompt.get('trigger') == 'melee_attack_missed'
-            else f"{entity_name} {'已进入当前格，等待环境豁免选择' if frame_args.get('phase') == 'hazard' else '已进入当前格，等待准备动作结算' if moved else '的移动等待反应结算，尚未离开当前格'}。"),
+            else f"{entity_name} {hazard_wait if frame_args.get('phase') == 'hazard' else '已进入当前格，等待准备动作结算' if moved else '的移动等待反应结算，尚未离开当前格'}。"),
         'movement': {'type': 'movement', 'pending': True, 'from': frame_args.get('movement_start') or current,
             'to': current, 'attempted_to': {'x': req.to_x, 'y': req.to_y},
             **({'jump': {**jump, 'landed': moved and current == jump['landing']}} if jump else {}),

@@ -517,6 +517,11 @@ async def _use_reaction(
         response = await resolve_ray_target_choice(db, session=session, combat=combat,
             character=player, req=req, user_id=user_id)
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
+    if (ts.get('pending_attack_reaction') or {}).get('trigger') == 'hazard_absorb':
+        from services.combat_hazard_absorb_service import resolve_hazard_absorption
+        response = await resolve_hazard_absorption(db, session=session, combat=combat,
+            character=player, req=req)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if req.automatic_reaction:
         from services.combat_ai_reaction_policy_service import require_automatic_riposte
         await require_automatic_riposte(db, session, combat, player, req, ts.get('pending_riposte'))

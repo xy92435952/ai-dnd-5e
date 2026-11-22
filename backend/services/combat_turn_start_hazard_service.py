@@ -13,8 +13,10 @@ from services.combat_turn_start_effect_service import (
 
 
 def turn_start_wait_fields(prompt):
+    absorption = bool(prompt and prompt.get('trigger') == 'hazard_absorb')
     return {'pending_save': bool(prompt) and prompt.get('trigger') in {
         'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw'},
+        'pending_damage': absorption, 'pending_defense': absorption,
         'awaiting_attack': (prompt or {}).get('resolution_stage') in {
             'before_attack', 'before_ready_action', 'before_attack_effect'},
         'reaction_prompt': prompt, 'player_can_react': bool(prompt), 'pending_movement': False}
@@ -65,7 +67,9 @@ async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
             position=(combat.entity_positions or {}).get(entity_id),
             continuation={'source': 'turn_start', 'after': deepcopy(after)})
         if prompt:
-            result = {'trigger': 'turn_start', 'pending_save': True,
+            wait = turn_start_wait_fields(prompt)
+            result = {'trigger': 'turn_start',
+                **{key: wait[key] for key in ('pending_save', 'pending_damage', 'pending_defense')},
                 'pending_reaction_id': prompt['pending_reaction_id'], 'target_id': entity_id}
             return {**result, **({'return_hazards': returned} if returned else {})}, prompt
         save_turn_start_effects(combat, ordinary_hazard_complete=True, ordinary_hazard=result)
@@ -116,7 +120,7 @@ def _refresh_origin_receipts(session, event_id, response):
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
     state = read_gameplay_state(session)
     changed = False
-    fields = ('pending_save', 'reaction_prompt', 'player_can_react', 'turn_start_hazard', 'turn_start_hazard_log', 'confusion_turn',
+    fields = ('pending_save', 'pending_damage', 'pending_defense', 'reaction_prompt', 'player_can_react', 'turn_start_hazard', 'turn_start_hazard_log', 'confusion_turn',
         'awaiting_attack', 'pending_movement', 'combat_over', 'outcome', 'lair_action_prompt', 'legendary_action_prompt', 'combat_revision', 'combat')
     for record in state.adjudication.combat_commands.values():
         previous = record.response
@@ -162,7 +166,9 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         character=character, continuation=continuation, save=save, req=req)
     narration = hazard_result_to_log_text(result)
     effect_completed = not prompt
-    turn_hazard = {**result, 'pending_save': True, 'pending_reaction_id': prompt['pending_reaction_id']} if prompt else result
+    wait = turn_start_wait_fields(prompt)
+    turn_hazard = {**result, **{key: wait[key] for key in ('pending_save', 'pending_damage', 'pending_defense')},
+        'pending_reaction_id': prompt['pending_reaction_id']} if prompt else result
     if returning:
         save_return_hazard(db, session, combat, continuation['return_event_id'], result=result, prompt=prompt)
     elif not prompt:

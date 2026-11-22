@@ -37,7 +37,7 @@ export default function ReactionPrompt({
     || prompt.trigger === 'maneuver_saving_throw'
     || prompt.trigger === 'reaction_saving_throw'
   const choosingManeuver = prompt.trigger === 'weapon_attack_roll'
-  const closingAbsentManeuver = (choosingManeuver || choosingSave || ['reaction_spell', 'reaction_spell_unpaid', 'ray_spell', 'spell_hit'].includes(prompt.cancelled_action)
+  const closingAbsentManeuver = (choosingManeuver || choosingSave || ['reaction_spell', 'reaction_spell_unpaid', 'ray_spell', 'spell_hit', 'hazard'].includes(prompt.cancelled_action)
     || ['commanders_strike', 'melee_attack_missed'].includes(prompt.trigger))
     && (prompt.cancellation_reason === 'participant_absent'
       || (prompt.cancelled_action === 'concentration' && prompt.cancellation_reason === 'concentration_replaced'))

@@ -25,6 +25,7 @@ async def check_and_cleanup_combat_outcome(
     if combat and any(state.get('pending_weapon_dice') or state.get('pending_rally_choice') or state.get('pending_temporary_hp_choice') or state.get('pending_temporary_hp_resolution') or state.get('pending_maneuver_move') or state.get('pending_movement_continuation')
             or (((state.get('ai_spell_continuation') or {}).get('hit_resolution') or {}).get('ray_damage') or {}).get('aftermath')
             or ((state.get('pending_indomitable') or {}).get('continuation') or {}).get('kind') == 'hazard_save'
+            or (state.get('pending_attack_reaction') or {}).get('trigger') == 'hazard_absorb'
             or state.get('pending_commanders_resolution') or state.get('pending_legendary_resolution')
             or state.get('pending_riposte_resolution') or state.get('pending_active_miss') or state.get('pending_active_hit') or state.get('pending_spell_hit') or state.get('pending_ready_spell_hit') or state.get('pending_active_damage') or state.get('pending_active_aftermath')
             for state in (combat.turn_states or {}).values()):

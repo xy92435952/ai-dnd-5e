@@ -24,7 +24,7 @@ def public_hazard_choices(value):
     private = (saved.get('kind') in {'hazard_save', 'concentration', 'reaction_spell_save'} or saved.get('hazard_concentration') or saved.get('source') == 'ray_spell'
         or saved.get('ray_after_origin') or (saved.get('pending_hit') or {}).get('ray_after_origin'))
     return {key: public_hazard_choices(item) for key, item in value.items()
-        if key not in {'ray_after_origin', 'ray_rebuke_event', 'active_rebuke_event', 'reaction_spell_origin'}
+        if key not in {'ray_after_origin', 'ray_rebuke_event', 'active_rebuke_event', 'reaction_spell_origin', 'hazard_absorb'}
         and not (private and key == 'continuation')}
 
 
@@ -144,11 +144,15 @@ async def resume_hazard_save(db, *, session, combat, character, req, continuatio
 def hazard_choice_response(character, req, result, save, narration, *, prompt=None, concentration=False):
     from services.combat_temporary_hp_service import build_character_target_state
     target = {**build_character_target_state(character), 'class_resources': dict(character.class_resources or {})}
-    if prompt:
+    absorption = bool(prompt and prompt.get('trigger') == 'hazard_absorb')
+    if absorption:
+        narration += ' 本次伤害尚未结算，等待吸收元素或放弃。'
+    elif prompt:
         narration += ' 本次伤害已结算，等待专注豁免选择。'
     response = {'action': 'saving_throw', 'reaction_type': req.reaction_type,
         'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True,
-        'pending_save': bool(prompt), 'reaction_prompt': prompt, 'narration': narration,
+        'pending_save': bool(prompt) and not absorption, 'pending_damage': absorption,
+        'pending_defense': absorption, 'reaction_prompt': prompt, 'narration': narration,
         'target_id': str(character.id), 'target_state': target, 'actor_state': target,
         'class_resources': dict(character.class_resources or {}),
         'reaction_effect': {'save': save, 'hazard': result}, 'dice_result': {'hazard': result}}

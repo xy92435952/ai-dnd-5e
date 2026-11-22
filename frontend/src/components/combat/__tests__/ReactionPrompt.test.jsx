@@ -79,6 +79,28 @@ it('shows each Absorb Elements slot and sends the chosen level from the saved wi
   }))
 })
 
+it('shows a hazard window before HP is applied and binds the reaction to its recipient', () => {
+  const onReact = vi.fn()
+  const prompt = {
+    trigger: 'hazard_absorb', resolution_stage: 'before_damage',
+    reactor_character_id: 'hero', target_id: 'hero', pending_reaction_id: 'lava-cell',
+    combat_id: 'battle', can_react: true, is_attack: false,
+    hazard_label: '熔岩格',
+    incoming_damage: 8, damage_without_reaction: 8, target_hp_before_damage: 15,
+    options: [{ type: 'absorb_elements', label: '吸收元素 · 3环', spell_slot_level: 3,
+      damage_prevented: 4, damage_after_reaction: 4 }],
+  }
+  const restored = getPendingReactionPrompt({ pending_attack_reaction: prompt }, 'hero')
+  expect(getPendingReactionPrompt({ pending_attack_reaction: { ...prompt, can_react: false } }, 'hero')).toBeNull()
+  render(<ReactionPrompt prompt={restored} currentCharacterId="hero" onReact={onReact} />)
+  expect(screen.getByText('环境伤害 · 尚未扣血')).toBeInTheDocument()
+  expect(screen.getByText(/熔岩格有待结算的伤害/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /吸收元素 · 3环/ }))
+  expect(onReact).toHaveBeenCalledWith('absorb_elements', 'hero', 'hero', expect.objectContaining({
+    pending_reaction_id: 'lava-cell', combat_id: 'battle', spell_slot_level: 3,
+  }))
+})
+
 it('restores a live Magic Missile Shield prompt from the saved combat snapshot', () => {
   const onReact = vi.fn()
   const prompt = getPendingReactionPrompt({ pending_attack_reaction: {
