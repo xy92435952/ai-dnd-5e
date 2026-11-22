@@ -13,6 +13,20 @@ from services.combat_hazard_concentration_service import apply_hazard_with_conce
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 
 
+@pytest.fixture(autouse=True)
+def no_counterspell_candidates(monkeypatch):
+    """These earlier component tests isolate injury, not the counter stack."""
+    from services import hazard_absorb_counterspell_service as counters
+    async def no_window(db, *, session, combat, character, req, pending, slot, level):
+        return SimpleNamespace(reactor_id=None, outcome='resolved', pending=pending, slot=slot, level=level)
+    def finish(db, session, combat, character, window):
+        from services.combat_reaction_service import apply_absorb_elements_state
+        return {**apply_absorb_elements_state(character, window.pending['events'][0]['damage_type'],
+            window.level, combat=combat), 'slot_used': window.slot, 'reaction_spent': True, 'outcome': 'resolved'}
+    monkeypatch.setattr(counters, 'stage', no_window)
+    monkeypatch.setattr(counters, 'finish_payment', finish)
+
+
 def setup_contact(*, source='ordinary_move', damage=12, saved=False, conditions=None, immune=False):
     actor = Character(id='hero', session_id='session', name='Hero', char_class='Wizard', level=5,
         hp_current=40, known_spells=['Absorb Elements'], prepared_spells=['Absorb Elements'],

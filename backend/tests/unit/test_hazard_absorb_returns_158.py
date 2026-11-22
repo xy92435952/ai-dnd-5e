@@ -4,7 +4,7 @@ from copy import deepcopy
 from fastapi import HTTPException
 import pytest
 
-from tests.unit.test_hazard_absorb_156 import setup_contact, stage, request
+from tests.unit.test_hazard_absorb_156 import setup_contact, stage, request, no_counterspell_candidates
 from services.combat_hazard_absorb_service import resolve_hazard_absorption
 from services.combat_hazard_concentration_service import apply_hazard_with_concentration
 from services.combat_turn_state_service import get_turn_state

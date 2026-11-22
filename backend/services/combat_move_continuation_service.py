@@ -278,7 +278,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     from services.ready_spell_defense_counterspell_service import owns_defense_request
     from services.movement_defense_counterspell_service import owns_defense_request as owns_weapon_defense
     from services.movement_rebuke_counterspell_service import owns_request as owns_movement_rebuke
-    if saved_defense_owner is None and (await owns_defense_request(db, session, combat, state, req)
+    from services.hazard_absorb_counterspell_service import owns_counter_request
+    if saved_defense_owner is None and (owns_counter_request(session, state, req)
+            or await owns_defense_request(db, session, combat, state, req)
             or await owns_weapon_defense(db, session, combat, state, req)
             or await owns_movement_rebuke(db, session, combat, state, req)):
         return await resolve_reaction(session_id, req, db, user_id)
@@ -384,6 +386,10 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 'entity_id': owner_id, **(combat.entity_positions or {}).get(owner_id, {})}
             moved.update(pending_movement=True, pending_save=waiting.get('trigger') in {'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw', 'weapon_damage_dice'},
                 reaction_prompt=waiting, turn_state=public_move_state(state))
+            if waiting.get('hazard_absorb_counterspell') or moved.get('pending_counterspell'):
+                counter = bool(waiting.get('hazard_absorb_counterspell'))
+                defending = counter or waiting.get('trigger') == 'hazard_absorb'
+                moved.update(pending_counterspell=counter, pending_damage=defending, pending_defense=defending)
             saved = movement_frame(combat, owner_id, frame.get('depth', 0))
             completed = (saved.get('route') or {}).get('completed') or []
             moved['opportunity_attacks'] = [*[attack for piece in completed for attack in piece.get('opportunity_attacks') or []],
@@ -437,6 +443,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                         reaction_prompt=response['reaction_prompt'], entity_positions=response['entity_positions'],
                         combat_over=response['combat_over'], outcome=response['outcome'],
                         turn_state=public_move_state(get_turn_state(combat, origin['actor_id'])))
+                    if moved.get('pending_counterspell') or previous.get('pending_counterspell'):
+                        previous.update(pending_counterspell=bool(moved.get('pending_counterspell')),
+                            pending_damage=bool(moved.get('pending_damage')), pending_defense=bool(moved.get('pending_defense')))
                     previous['combat'] = None if response['combat_over'] else await _build_combat_snapshot(
                         db, session, combat, viewer_character_id=str(origin['actor_id']))
                     previous['movement_result']['combat'] = deepcopy(previous['combat'])

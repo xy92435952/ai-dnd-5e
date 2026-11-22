@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import GameLog
-from services.combat_hazard_decision_service import hazard_with_choice, hazard_choice_response
+from services.combat_hazard_decision_service import hazard_with_choice, hazard_choice_response, hazard_wait_identity
 from services.combat_hazard_service import hazard_result_to_log_text
 from services.combat_turn_start_effect_service import (
     resolve_turn_start_confusion, turn_start_effects, save_turn_start_effects,
@@ -13,13 +13,15 @@ from services.combat_turn_start_effect_service import (
 
 
 def turn_start_wait_fields(prompt):
-    absorption = bool(prompt and prompt.get('trigger') == 'hazard_absorb')
+    counter = bool(prompt and prompt.get('hazard_absorb_counterspell') is True)
+    absorption = counter or bool(prompt and prompt.get('trigger') == 'hazard_absorb')
     return {'pending_save': bool(prompt) and prompt.get('trigger') in {
         'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw'},
         'pending_damage': absorption, 'pending_defense': absorption,
         'awaiting_attack': (prompt or {}).get('resolution_stage') in {
             'before_attack', 'before_ready_action', 'before_attack_effect'},
-        'reaction_prompt': prompt, 'player_can_react': bool(prompt), 'pending_movement': False}
+        'reaction_prompt': prompt, 'player_can_react': bool(prompt), 'pending_movement': False,
+        **({'pending_counterspell': True} if counter else {})}
 
 
 async def _begin_return_consequences(db, *, session, combat, owner_id, after):
@@ -41,8 +43,9 @@ def _return_wait(combat, prompt):
     from services.combat_banishment_return_ready_service import return_ready_results
     return {'trigger': 'banishment_returns', 'return_hazards': return_hazard_results(combat),
         'ready_action_results': return_ready_results(combat),
-        'pending_save': turn_start_wait_fields(prompt)['pending_save'], 'target_id': prompt['reactor_character_id'],
-        'pending_reaction_id': prompt['pending_reaction_id']}, prompt
+        **{key: value for key, value in turn_start_wait_fields(prompt).items()
+            if key in {'pending_save', 'pending_damage', 'pending_defense', 'pending_counterspell'}},
+        'target_id': prompt['reactor_character_id'], 'pending_reaction_id': hazard_wait_identity(prompt)}, prompt
 
 
 async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
@@ -69,8 +72,8 @@ async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
         if prompt:
             wait = turn_start_wait_fields(prompt)
             result = {'trigger': 'turn_start',
-                **{key: wait[key] for key in ('pending_save', 'pending_damage', 'pending_defense')},
-                'pending_reaction_id': prompt['pending_reaction_id'], 'target_id': entity_id}
+                **{key: wait[key] for key in ('pending_save', 'pending_damage', 'pending_defense', 'pending_counterspell') if key in wait},
+                'pending_reaction_id': hazard_wait_identity(prompt), 'target_id': entity_id}
             return {**result, **({'return_hazards': returned} if returned else {})}, prompt
         save_turn_start_effects(combat, ordinary_hazard_complete=True, ordinary_hazard=result)
     else:
@@ -127,6 +130,8 @@ def _refresh_origin_receipts(session, event_id, response):
         if not previous or (previous.get('turn_start_hazard') or {}).get('pending_reaction_id') != event_id:
             continue
         record.response = {**previous, **{key: deepcopy(response.get(key)) for key in fields}}
+        if 'pending_counterspell' in previous or response.get('pending_counterspell'):
+            record.response['pending_counterspell'] = bool(response.get('pending_counterspell'))
         for key in ('actor_state', 'target_state'):
             if response.get('target_id') and (previous.get(key) or {}).get('target_id') == response['target_id']:
                 record.response[key] = {**previous[key], **deepcopy(response['target_state'])}
@@ -161,14 +166,15 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
             or not hazard_position_matches(combat, character, continuation)):
         raise HTTPException(409, '回合开始危险豁免的角色或位置已经改变，请刷新。')
     clear_absent_hazard_position(combat, character, session=session)
+    paid_identity = continuation.get('hazard_absorption_paid')
     from services.combat_hazard_concentration_service import apply_hazard_with_concentration
     result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
         character=character, continuation=continuation, save=save, req=req)
     narration = hazard_result_to_log_text(result)
     effect_completed = not prompt
     wait = turn_start_wait_fields(prompt)
-    turn_hazard = {**result, **{key: wait[key] for key in ('pending_save', 'pending_damage', 'pending_defense')},
-        'pending_reaction_id': prompt['pending_reaction_id']} if prompt else result
+    turn_hazard = {**result, **{key: wait[key] for key in ('pending_save', 'pending_damage', 'pending_defense', 'pending_counterspell') if key in wait},
+        'pending_reaction_id': hazard_wait_identity(prompt)} if prompt else result
     if returning:
         save_return_hazard(db, session, combat, continuation['return_event_id'], result=result, prompt=prompt)
     elif not prompt:
@@ -208,6 +214,9 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         'combat': None if over else await _build_combat_snapshot(db, session, combat, viewer_character_id=str(character.id))}
     if effect_completed and prompt:
         response['narration'] = narration + ' 等待返场或回合开始的后续选择。'
+    if paid_identity:
+        response.setdefault('pending_counterspell', False)
+        _refresh_origin_receipts(session, paid_identity, response)
     _refresh_origin_receipts(session, req.pending_reaction_id, response)
     from services.combat_hazard_concentration_service import refresh_hazard_receipts
     refresh_hazard_receipts(session, combat, continuation, response)

@@ -44,6 +44,10 @@ def root_pending(combat, window):
         from services.spell_defense_counterspell_service import root_pending as defense_root
         return defense_root(combat, window)
     if window.engine == 'defense':
+        if window.cast_state.get('parent_kind') == 'hazard_absorb':
+            from services.hazard_absorb_counterspell_service import parent_matches
+            if not parent_matches(combat, window):
+                return None
         if window.cast_state.get('parent_kind') in {'active_rebuke', 'incoming_rebuke', 'movement_rebuke', 'ray_rebuke', 'legendary_rebuke', 'riposte_rebuke', 'commanders_rebuke', 'ai_return_rebuke'}:
             from services.rebuke_counterspell_service import parent_matches
             if not parent_matches(combat, window):
@@ -102,7 +106,13 @@ def matches(session, combat, window):
 def prompt(window, actor):
     frame = window.stack[-1]
     name = '反制法术' if frame.spell_name == 'Counterspell' else frame.spell_name
+    hazard_prompt = {}
+    if window.cast_state.get('parent_kind') == 'hazard_absorb':
+        hazard_prompt['hazard_absorb_counterspell'] = True
+        if owner := window.pending_snapshot.get('movement_owner_id'):
+            hazard_prompt['movement_owner_id'] = owner
     return {'trigger':'spell_cast', 'instant_spell_id':window.pending_spell_id,
+        **hazard_prompt,
         **({'active_after_damage_owner_id': window.cast_state['parent_id'],
             'pending_attack_id': window.pending_snapshot['pending_attack_id']}
             if window.cast_state.get('parent_kind') == 'active_rebuke' else {}),
@@ -129,6 +139,10 @@ async def project(db, session, combat, actor, pending):
             or window.reactor_id != str(actor.id) or window.reaction_id != pending.get('pending_reaction_id')):
         return {**pending,'can_react':True,'options':[], 'context':'原施法已变化，请结束旧反应；不会新增扣费。'}
     actors = await _actors(db,session)
+    if window.cast_state.get('parent_kind') == 'hazard_absorb':
+        caster = actors.get(window.caster_id)
+        if caster is None or not present_in_scene(caster, session):
+            return {**pending, 'options': [], 'context': '原环境施法者已离场，可结束本次反制。'}
     if window.engine == 'ready':
         from services.ready_counterspell_service import hold_matches
         if not hold_matches(actors.get(window.caster_id), window):
@@ -377,6 +391,9 @@ async def stage_choice(db, session, combat, actor, req):
     if req.reaction_type not in ('counterspell', 'decline') or req.pending_spell_id:
         raise HTTPException(409, '本次只能反制法术或放弃。')
     async with transactional_savepoint(db):
+        if window.cast_state.get('parent_kind') == 'hazard_absorb':
+            from services.hazard_absorb_counterspell_service import require_origin_receipt
+            require_origin_receipt(session, window)
         frame = window.stack[-1]
         if req.reaction_type == 'counterspell':
             projected = await project(db, session, combat, actor, incoming)
@@ -476,7 +493,7 @@ async def resolve(db, session, combat, actor, req, *, user_id):
         from api.combat.ai_turn import _broadcast_ai_turn_result
         await _broadcast_ai_turn_result(session, combat, db, event, user_id)
     else:
-        await _broadcast_combat(session, combat, event, db=db)
+        await _broadcast_combat(session, None if response.get('combat_over') else combat, event, db=db)
     return await _project_combat_event_for_user(db, session, user_id, response)
 
 

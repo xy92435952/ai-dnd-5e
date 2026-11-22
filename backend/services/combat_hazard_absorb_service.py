@@ -152,13 +152,16 @@ def stage_hazard_absorption(*, character, combat, continuation, save, req=None, 
         raise HTTPException(409, '请先完成原有反应，再处理环境伤害。')
     state['pending_attack_reaction'] = pending
     save_turn_state(combat, character.id, state)
-    result = {**deepcopy(continuation['hazard']), 'applied': False, 'pending_damage': True,
+    return _waiting_hazard_result(character, continuation, save, preview['damage_after_save']), prompt
+
+
+def _waiting_hazard_result(character, continuation, save, damage_after_save):
+    return {**deepcopy(continuation['hazard']), 'applied': False, 'pending_damage': True,
         'target_id': str(character.id), 'target_name': character.name, 'target_type': 'character',
         'hp_before': character.hp_current, 'hp_after': character.hp_current,
-        'damage': 0, 'final_damage': 0, 'damage_after_save': preview['damage_after_save'],
+        'damage': 0, 'final_damage': 0, 'damage_after_save': damage_after_save,
         'saving_throw': deepcopy(save), 'save_success': save.get('success') if save else None,
-        'target_state': target}
-    return result, prompt
+        'target_state': build_character_target_state(character)}
 
 
 def _choice(character, combat, req):
@@ -174,19 +177,26 @@ def _choice(character, combat, req):
 
 async def resolve_hazard_absorption(db, *, session, combat, character, req):
     from services.combat_hazard_decision_service import resume_hazard_save
+    from services.combat_reaction_command_service import reaction_command_payload
+    from services.combat_command_service import combat_receipt, remember_combat_response
     _, pending, frame, continuation = _choice(character, combat, req)
     _require_parent(character, combat, continuation)
+    key, payload = f'reaction:{req.pending_reaction_id}', reaction_command_payload(req)
     # No state is changed here. Each canonical parent validates its real saved
     # attack/route/depth before its injury call consumes this local choice.
     continuation = {**deepcopy(continuation),
         'hazard_absorption_choice': {'pending_reaction_id': pending['pending_reaction_id']}}
-    return await resume_hazard_save(db, session=session, combat=combat, character=character,
+    response = await resume_hazard_save(db, session=session, combat=combat, character=character,
         req=req, continuation=continuation, save=deepcopy(frame['save']))
+    if isinstance(response, dict) and response.get('pending_counterspell') and not combat_receipt(session, key):
+        remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=str(character.id),
+            payload=payload, response=response)
+    return response
 
 
 async def settle_hazard_absorption_choice(db, *, session, combat, character, continuation, save, req):
     """Called by the injury routine only after the canonical parent accepted it."""
-    from services.combat_reaction_service import choose_absorb_elements_slot, apply_absorb_elements_state
+    from services.combat_reaction_service import choose_absorb_elements_slot
     from services.combat_reaction_component_service import require_reaction_components
     from services.combat_reaction_spell_timing_service import require_reaction_spell_timing, record_reaction_spell
     from services.combat_ai_spell_service import consume_named_spell_slot
@@ -215,10 +225,21 @@ async def settle_hazard_absorption_choice(db, *, session, combat, character, con
         slot, level = choice
         if not consume_named_spell_slot(character, slot):
             raise HTTPException(409, '所选吸收元素法术位已不可用。')
-        effect = {**apply_absorb_elements_state(character,
-            pending['events'][0]['damage_type'], level, combat=combat), 'slot_used': slot, 'reaction_spent': True}
-        continuation['hazard_absorption_effect'] = effect
         record_reaction_spell(combat, character.id, state)
+        state.pop('pending_attack_reaction', None)
+        save_turn_state(combat, character.id, state)
+        continuation.pop('hazard_absorption_choice')
+        from services.hazard_absorb_counterspell_service import stage, counter_prompt, finish_payment
+        window = await stage(db, session=session, combat=combat, character=character,
+            req=req, pending=pending, slot=slot, level=level)
+        if window.reactor_id:
+            result = _waiting_hazard_result(character, continuation, save, pending['incoming_damage'])
+            result.update(pending_counterspell=True, absorb_elements={
+                'slot_used': slot, 'slot_level': level, 'reaction_spent': True, 'outcome': 'pending'})
+            return result, await counter_prompt(db, session, combat, window)
+        continuation.update(hazard_absorption_effect=finish_payment(db, session, combat, character, window),
+            hazard_absorption_resolved=True)
+        return None
     state.pop('pending_attack_reaction', None)
     save_turn_state(combat, character.id, state)
     continuation.pop('hazard_absorption_choice')

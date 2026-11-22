@@ -36,9 +36,14 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
     from services.combat_core_spell_service import wake_magical_sleep
     from services.combat_reaction_command_service import reaction_command_payload
     from services.combat_hazard_absorb_service import supports_hazard_absorption, settle_hazard_absorption_choice
-    if continuation.get('hazard_absorption_choice'):
-        await settle_hazard_absorption_choice(db, session=session, combat=combat, character=character,
+    if continuation.get('hazard_absorption_paid'):
+        from services.hazard_absorb_counterspell_service import settle_paid
+        settle_paid(db, session, combat, character, req, continuation, save)
+    elif continuation.get('hazard_absorption_choice'):
+        waiting = await settle_hazard_absorption_choice(db, session=session, combat=combat, character=character,
             continuation=continuation, save=save, req=req)
+        if waiting:
+            return waiting
     if continuation.get('completed_hazard') is not None:
         return deepcopy(continuation['completed_hazard']), None
     if not continuation.get('hazard_absorption_resolved') and supports_hazard_absorption(continuation):
@@ -99,7 +104,7 @@ async def resume_hazard_concentration(db, *, session, combat, character, req, co
 def refresh_hazard_receipts(session, combat, continuation, response):
     """Standalone parents also refresh the earlier environmental-save receipt."""
     from services.combat_command_service import combat_receipt, remember_combat_response
-    fields = ('pending_save', 'pending_defense', 'pending_damage', 'narration',
+    fields = ('pending_save', 'pending_defense', 'pending_damage', 'pending_counterspell', 'narration',
         'reaction_prompt', 'actor_state', 'target_state', 'turn_state', 'class_resources',
         'combat_over', 'outcome', 'combat_revision', 'combat', 'concentration_check')
     for origin in continuation.get('hazard_receipts', []):

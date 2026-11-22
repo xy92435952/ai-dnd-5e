@@ -11,7 +11,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character, GameLog
 from services.combat_banishment_service import LEDGER_KEY, is_banished
-from services.combat_hazard_decision_service import hazard_with_choice, public_hazard_choices
+from services.combat_hazard_decision_service import hazard_with_choice, public_hazard_choices, hazard_wait_identity
 from services.combat_hazard_service import hazard_result_to_log_text
 from services.combat_turn_state_service import get_turn_state
 
@@ -77,7 +77,7 @@ def save_return_hazard(db, session, combat, identity, *, result=None, prompt=Non
     if event.get('hazard_result') is not None:
         return
     if prompt:
-        event['hazard_wait'] = prompt['pending_reaction_id']
+        event['hazard_wait'] = hazard_wait_identity(prompt)
     else:
         event.pop('hazard_wait', None)
         event['hazard_result'] = deepcopy(result)
@@ -93,7 +93,8 @@ def save_return_hazard(db, session, combat, identity, *, result=None, prompt=Non
 
 def validate_return_choice(combat, character, req, continuation):
     event = event_for(combat, continuation.get('return_event_id'))
-    if (not event or event.get('hazard_wait') != req.pending_reaction_id
+    identity = continuation.get('hazard_absorption_paid', req.pending_reaction_id)
+    if (not isinstance(identity, str) or not identity or not event or event.get('hazard_wait') != identity
             or event['target_id'] != str(character.id)
             or event['position'] != continuation.get('position')
             or event_turn(event) != _current_turn(combat)
@@ -132,6 +133,22 @@ async def begin_return_hazards(db, *, session, combat, owner_id, after):
             prompt = state.get('pending_indomitable') or {}
             if prompt.get('pending_reaction_id') == event['hazard_wait']:
                 return public_hazard_choices(prompt)
+            from services.instant_counterspell_service import windows
+            window = windows(session).get(event['hazard_wait'])
+            if window is not None:
+                from services.combat_death_save_service import turn_token
+                continuation = (window.pending_snapshot.get('hazard_absorb') or {}).get('continuation') or {}
+                if (window.engine != 'defense' or window.cast_state.get('parent_kind') != 'hazard_absorb'
+                        or window.combat_id != str(combat.id) or window.turn_token != turn_token(combat)
+                        or window.caster_id != target_id or not window.reactor_id or window.outcome is not None
+                        or continuation.get('return_event_id') != identity
+                        or (state.get('pending_defense_cast') or {}).get('counterspell_id') != window.pending_spell_id):
+                    raise HTTPException(409, '返场危险的反制施法或原事件已经改变，请刷新。')
+                validate_return_choice(combat, actor,
+                    SimpleNamespace(pending_reaction_id=window.pending_snapshot.get('pending_reaction_id')),
+                    {**continuation, 'hazard_absorption_paid': window.pending_spell_id})
+                from services.hazard_absorb_counterspell_service import counter_prompt
+                return await counter_prompt(db, session, combat, window)
             pending = state.get('pending_attack_reaction') or {}
             continuation = (pending.get('hazard_absorb') or {}).get('continuation') or {}
             if (pending.get('trigger') != 'hazard_absorb'

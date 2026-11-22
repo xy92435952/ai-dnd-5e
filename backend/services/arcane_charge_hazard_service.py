@@ -27,11 +27,16 @@ async def resume_arcane_charge_hazard(db, *, session, combat, character, req, co
     command = continuation.get('feature_request') or {}
     key = f"feature:{command['request_id']}" if command.get('request_id') else None
     previous = combat_receipt(session, key) if key else None
-    if continuation.get('hazard_absorption_choice') and key:
+    paid_identity = continuation.get('hazard_absorption_paid')
+    if (continuation.get('hazard_absorption_choice') or paid_identity) and key:
+        previous_prompt = (previous.response.get('reaction_prompt') or {}) if previous and previous.response else {}
+        prompt_matches = (previous_prompt.get('instant_spell_id') == paid_identity
+            and previous_prompt.get('hazard_absorb_counterspell') is True) if paid_identity else (
+                previous_prompt.get('pending_reaction_id') == req.pending_reaction_id)
         if (not previous or not previous.response or previous.combat_id != str(combat.id)
                 or previous.actor_character_id != str(character.id)
                 or previous.fingerprint != combat_command_fingerprint(command)
-                or (previous.response.get('reaction_prompt') or {}).get('pending_reaction_id') != req.pending_reaction_id):
+                or not prompt_matches):
             raise HTTPException(409, '奥能冲锋的原命令回执或等待阶段已经改变，请刷新。')
     clear_absent_hazard_position(combat, character, session=session)
     from services.combat_hazard_concentration_service import apply_hazard_with_concentration, refresh_hazard_receipts
@@ -52,11 +57,15 @@ async def resume_arcane_charge_hazard(db, *, session, combat, character, req, co
         'turn_state': public_move_state(get_turn_state(combat, character.id)), 'combat_over': over, 'outcome': outcome,
         'combat_revision': combat_revision_after_commit(db, session),
         'combat': None if over else await _build_combat_snapshot(db, session, combat, viewer_character_id=str(character.id))}
+    if paid_identity:
+        response.setdefault('pending_counterspell', False)
     if previous and previous.response:
         feature = deepcopy(previous.response)
         feature.update({field: deepcopy(response[field]) for field in ('pending_save', 'pending_damage',
             'pending_defense', 'reaction_prompt', 'actor_state', 'target_state', 'turn_state',
             'class_resources', 'combat_over', 'outcome', 'combat_revision', 'combat')})
+        if 'pending_counterspell' in feature or response.get('pending_counterspell'):
+            feature['pending_counterspell'] = bool(response.get('pending_counterspell'))
         feature.update(hp_current=character.hp_current, temporary_hp=target.get('temporary_hp', 0),
             narration=continuation['feature_narration'] + narration)
         for field in ('dice_result', 'special_action'):

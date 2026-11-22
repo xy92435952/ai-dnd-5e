@@ -142,11 +142,20 @@ async def resume_hazard_save(db, *, session, combat, character, req, continuatio
     return response
 
 
+def hazard_wait_identity(prompt):
+    """The paid spell identity survives each nested Counterspell choice."""
+    return (prompt['instant_spell_id'] if prompt.get('hazard_absorb_counterspell') is True
+        else prompt['pending_reaction_id'])
+
+
 def hazard_choice_response(character, req, result, save, narration, *, prompt=None, concentration=False):
     from services.combat_temporary_hp_service import build_character_target_state
     target = {**build_character_target_state(character), 'class_resources': dict(character.class_resources or {})}
-    absorption = bool(prompt and prompt.get('trigger') == 'hazard_absorb')
-    if absorption:
+    counter = bool(prompt and prompt.get('hazard_absorb_counterspell') is True)
+    absorption = counter or bool(prompt and prompt.get('trigger') == 'hazard_absorb')
+    if counter:
+        narration += ' 本次伤害尚未结算，等待吸收元素的反制链完成。'
+    elif absorption:
         narration += ' 本次伤害尚未结算，等待吸收元素或放弃。'
     elif prompt:
         narration += ' 本次伤害已结算，等待专注豁免选择。'
@@ -157,6 +166,8 @@ def hazard_choice_response(character, req, result, save, narration, *, prompt=No
         'target_id': str(character.id), 'target_state': target, 'actor_state': target,
         'class_resources': dict(character.class_resources or {}),
         'reaction_effect': {'save': save, 'hazard': result}, 'dice_result': {'hazard': result}}
+    if counter:
+        response['pending_counterspell'] = True
     if result.get('cancelled') or result.get('concentration_choice_cancelled'):
         response.update(cancelled=True, cancellation_reason='participant_absent',
             cancelled_action='concentration' if result.get('concentration_choice_cancelled') else 'hazard')

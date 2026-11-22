@@ -1,4 +1,5 @@
 """A pushing maneuver resumes after its destination's saved hazard choice."""
+from contextlib import nullcontext
 from copy import deepcopy
 
 from fastapi import HTTPException
@@ -11,7 +12,7 @@ from services.combat_hazard_decision_service import hazard_choice_response
 from services.combat_hazard_service import hazard_result_to_log_text
 from services.combat_pushing_service import advance_pushing
 from services.combat_turn_state_service import get_turn_state
-from services.state_revision_service import atomic_combat_batch, commit_revisioned
+from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KEY, commit_revisioned
 
 
 async def refresh_pushing_states(db, session, combat, source, target, root):
@@ -75,7 +76,7 @@ async def resume_pushing_hazard(db, *, session, combat, character, req, continua
             or str(source.session_id) != str(session.id) or str(character.session_id) != str(session.id)):
         raise HTTPException(409, '推离攻击的参与角色或伤害回执已经改变，请刷新。')
     root = deepcopy(record.response)
-    with atomic_combat_batch(db):
+    with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         from services.combat_hazard_concentration_service import apply_hazard_with_concentration
         hazard, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
             character=character, continuation=continuation, save=save, req=req)

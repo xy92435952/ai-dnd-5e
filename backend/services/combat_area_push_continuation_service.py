@@ -166,6 +166,17 @@ async def resume_area_push_hazard(db, *, session, combat, character, req, contin
         raise HTTPException(409, '区域推离危险格的原位置或选择已改变，请刷新。')
     result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
         character=character, continuation=continuation, save=save, req=req)
+    if prompt and prompt.get('hazard_absorb_counterspell'):
+        # The paid cast owns the new prompt. Keep the movement and spell's
+        # shared area sequence intact until the saved injury can finish.
+        from services.hazard_absorb_counterspell_service import refresh_waiting_receipts
+        from services.instant_counterspell_service import windows
+        window = windows(session)[prompt['instant_spell_id']]
+        origin = frame['cast_state'].get('origin') or {}
+        refresh_waiting_receipts(session, window, prompt, from_reaction_id=req.pending_reaction_id,
+            hidden_origin=origin.get('receipt_key'))
+        return {**hazard_choice_response(character, req, result, save, hazard_result_to_log_text(result),
+            prompt=prompt), 'pending_movement': True}
     if prompt:
         progress['waiting_prompt'] = deepcopy(prompt)
         frame['prompt'] = deepcopy(prompt)
