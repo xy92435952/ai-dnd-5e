@@ -52,8 +52,10 @@ async def resolve_arcane_charge(db, *, session, player, combat, turn_state, dest
     if hazard:
         narration += hazard_result_to_log_text(hazard)
     if prompt:
-        narration += '已到达落点，等待环境豁免选择。'
-    return CombatClassFeatureResult(narration=narration, dice_roll=None, turn_state=turn_state,
+        narration += ('已到达落点，等待处理环境元素伤害。' if prompt.get('trigger') == 'hazard_absorb'
+                      else '已到达落点，等待环境豁免选择。')
+    from services.combat_move_continuation_service import public_move_state
+    return CombatClassFeatureResult(narration=narration, dice_roll=None, turn_state=public_move_state(turn_state),
         class_resources=dict(player.class_resources or {}), character_class='Fighter',
         hp_max=get_effective_hp_max(player), temporary_hp=get_temporary_hp(player), target=player,
         effects={**effect.dice_detail, 'hazard_result': hazard}, reaction_prompt=prompt)

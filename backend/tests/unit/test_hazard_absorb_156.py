@@ -75,7 +75,7 @@ def test_no_new_window_for_zero_damage_immune_unsupported_parent_or_ineligible_r
     if cause == 'no_damage_on_save':
         continuation['hazard']['no_damage_on_save'] = True
     if cause == 'other_source':
-        continuation['source'] = 'arcane_charge'
+        continuation['source'] = 'unsupported_parent'
     if cause == 'return_event':
         continuation.update(source='turn_start', return_event_id='original-return')
     if cause == 'used':
@@ -83,7 +83,12 @@ def test_no_new_window_for_zero_damage_immune_unsupported_parent_or_ineligible_r
     if cause == 'hands':
         actor.equipment = {'gear': [{'name': 'Torch', 'held': True}, {'name': 'Rope', 'held': True}]}
     state, slots = deepcopy(combat.turn_states), deepcopy(actor.spell_slots)
-    assert stage(actor, combat, continuation, save) == (None, None)
+    if cause == 'return_event':
+        with pytest.raises(HTTPException) as exc:
+            stage(actor, combat, continuation, save)
+        assert exc.value.status_code == 409
+    else:
+        assert stage(actor, combat, continuation, save) == (None, None)
     assert combat.turn_states == state and actor.spell_slots == slots and actor.hp_current == 40
 
 

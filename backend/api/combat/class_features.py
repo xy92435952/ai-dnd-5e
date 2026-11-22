@@ -189,10 +189,12 @@ async def use_class_feature(
     if result.effects:
         class_feature_payload.update(result.effects)
 
+    waiting_for_damage = (result.reaction_prompt or {}).get('trigger') == 'hazard_absorb'
     response = {
         "action": "class_feature",
         "actor_id": str(player_id),
-        "pending_save": bool(result.reaction_prompt),
+        "pending_save": bool(result.reaction_prompt) and not waiting_for_damage,
+        **({"pending_damage": True, "pending_defense": True} if waiting_for_damage else {}),
         "reaction_prompt": result.reaction_prompt,
         "feature": req.feature_name,
         "narration": narration,
@@ -236,6 +238,7 @@ async def use_class_feature(
             action="class_feature",
             reaction_prompt=response.get('reaction_prompt'),
             pending_save=response.get('pending_save', False),
+            **{key: response[key] for key in ('pending_damage', 'pending_defense') if key in response},
             actor_id=str(player_id),
             actor_name=player.name,
             narration=narration,

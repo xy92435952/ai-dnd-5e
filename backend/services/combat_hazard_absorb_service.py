@@ -16,8 +16,26 @@ from services.combat_reaction_prompt_service import build_reaction_prompt
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.combat_temporary_hp_service import build_character_target_state
 
-SOURCES = {'ordinary_move', 'turn_start', 'pushing', 'area_push', 'reaction_move'}
+SOURCES = {'ordinary_move', 'turn_start', 'pushing', 'area_push', 'reaction_move',
+    'arcane_charge', 'banishment_return'}
 FRAME = 'hazard_absorb'
+
+
+def supports_hazard_absorption(continuation):
+    """Admit known parents only with their original source-specific facts."""
+    source = continuation.get('source')
+    if source not in SOURCES:
+        return False
+    returning = source == 'banishment_return' or 'return_event_id' in continuation
+    if returning and (source not in {'banishment_return', 'turn_start'}
+            or not isinstance(continuation.get('return_event_id'), str) or not continuation['return_event_id']
+            or not isinstance(continuation.get('turn_start_owner_id'), str) or not continuation['turn_start_owner_id']
+            or not isinstance(continuation.get('after'), dict) or not continuation['after']):
+        raise HTTPException(409, '原返场事件及其父命令事实不完整，请恢复原记录。')
+    if source == 'arcane_charge' and (not isinstance(continuation.get('feature_request'), dict)
+            or not isinstance(continuation.get('feature_narration'), str)):
+        raise HTTPException(409, '原奥能冲锋命令事实不完整，请恢复原记录。')
+    return True
 
 
 def _fingerprint(frame):
@@ -36,7 +54,7 @@ def _original(character, combat, pending, *, require_current=True):
     if (pending.get('trigger') != 'hazard_absorb' or frame.get('version') != 1
             or frame.get('combat_id') != str(combat.id) or frame.get('target_id') != str(character.id)
             or frame.get('fingerprint') != _fingerprint(frame)
-            or continuation.get('source') not in SOURCES or continuation.get('return_event_id')
+            or not supports_hazard_absorption(continuation)
             or not isinstance(continuation.get('hazard'), dict) or not isinstance(continuation.get('position'), dict)
             or (require_current and not _current_contact(character, combat, frame))):
         raise HTTPException(409, '原环境伤害的反应、位置或回合已改变，请刷新。')
@@ -52,7 +70,7 @@ def _require_parent(character, combat, continuation):
                 or str(character.id) in (parent.get('hazard_results') or {})
                 or (parent.get('request') or {}).get('entity_id') != owner):
             raise HTTPException(409, '原移动的环境伤害阶段已改变，请刷新。')
-    elif continuation['source'] == 'turn_start':
+    elif continuation['source'] == 'turn_start' and not continuation.get('return_event_id'):
         current = combat.turn_order[combat.current_turn_index or 0]
         after = continuation.get('after')
         if str(current.get('character_id')) != str(character.id) or not isinstance(after, dict):
@@ -97,7 +115,7 @@ def project_hazard_absorption(character, combat, pending, *, component_others=()
 
 
 def stage_hazard_absorption(*, character, combat, continuation, save, req=None, component_others=()):
-    if (continuation.get('source') not in SOURCES or continuation.get('return_event_id')
+    if (not supports_hazard_absorption(continuation)
             or continuation.get('hazard_absorption_resolved') or continuation.get('completed_hazard')):
         return None, None
     preview = preview_hazard_damage(character, continuation['hazard'], save)

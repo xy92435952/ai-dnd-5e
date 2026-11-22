@@ -314,6 +314,7 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
         previous = record.response
         if not previous or (previous.get('banishment_return') or {}).get('command_id') != command_id:
             continue
+        was_absorbing = (previous.get('reaction_prompt') or {}).get('trigger') == 'hazard_absorb'
         previous.update({key: deepcopy(response.get(key)) for key in fields})
         if previous.get('return_boss'):
             from services.combat_banishment_return_boss_service import boss_return_fields, refresh_boss_return_state
@@ -357,6 +358,9 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
         if previous.get('action') in {'condition_add', 'condition_remove'}:
             from services.combat_condition_command_service import refresh_condition_return_state
             await refresh_condition_return_state(db, session, previous)
+        absorbing = (previous.get('reaction_prompt') or {}).get('trigger') == 'hazard_absorb'
+        if was_absorbing or absorbing:
+            previous.update(pending_damage=absorbing, pending_defense=absorbing)
         await refresh_linked_effects(db, session, combat, previous)
         record.response = deepcopy(previous)
         changed = True
@@ -389,6 +393,10 @@ async def resume_return_command_hazard(db, *, session, combat, character, req, c
         **{key: deepcopy(root[key]) for key in ('banishment_return', 'pending_return_placement',
             'combat', 'combat_revision', 'combat_over', 'outcome', 'entity_positions')},
         **turn_start_wait_fields(root['reaction_prompt'])}
+    if prompt is None and root['reaction_prompt']:
+        # This injury has finished. A later return/Ready prompt is not another
+        # concentration choice for the damage described in this receipt.
+        response['narration'] = narration
     from services.combat_banishment_return_attack_service import return_attack_fields
     response.update(return_attack_fields(root))
     await refresh_return_command_receipts(db, session, combat, frame['id'], response)

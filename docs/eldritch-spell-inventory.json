@@ -2874,7 +2874,8 @@
         "backend/tests/integration/test_absorb_spell_hits.py",
         "backend/tests/integration/test_absorb_slot_native_155.py",
         "backend/tests/integration/test_hazard_absorb_native_156.py",
-        "backend/tests/integration/test_hazard_absorb_forced_157.py"
+        "backend/tests/integration/test_hazard_absorb_forced_157.py",
+        "backend/tests/integration/test_hazard_absorb_return_158.py"
       ],
       "behavior_review": {
         "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
@@ -2884,7 +2885,7 @@
         "ui": "反应面板与原动作等待；普通法术书标明reaction，完整触发/可选法术位待逐项核对。"
       },
       "gaps": [
-        "支持显式选环、保存附伤、普通格子危险，以及主动／移动触发／范围推离和反应移动的格子危险；奥术冲锋、返场、环境施法的反制续行及桌面和窄屏完整流程仍待验。"
+        "支持显式选环、保存附伤、普通移动与强制移动格子危险、奥能冲锋落点及放逐返场危险；环境施法的反制续行及桌面和窄屏完整流程仍待验。"
       ],
       "estimate_days": [
         0.5,
@@ -17792,7 +17793,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "92dd9d805621ecb8410468c427282501cc6bd745594599044810c2376d196428",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "bdcf5585c9f272244f13ed6079ee51c1d76c10f8cf537af70be440a73bd47290",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

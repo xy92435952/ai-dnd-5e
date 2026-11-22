@@ -116,6 +116,9 @@ async def test_canonical_handoff_cannot_replace_original_hazard_or_save_before_p
 
 
 @pytest.mark.parametrize('source', ['arcane_charge', 'banishment_return'])
-def test_unopened_parent_still_has_no_window(source):
+def test_new_parent_without_original_facts_refuses_before_window(source):
     actor, combat, _, continuation, save = setup_contact(source=source)
-    assert stage(actor, combat, continuation, save) == (None, None)
+    with pytest.raises(HTTPException) as exc:
+        stage(actor, combat, continuation, save)
+    assert exc.value.status_code == 409
+    assert not get_turn_state(combat, actor.id).get('pending_attack_reaction')

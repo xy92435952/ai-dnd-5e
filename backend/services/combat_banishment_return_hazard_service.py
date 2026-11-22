@@ -4,6 +4,7 @@ A contact result never marks a still-queued Ready event fully complete. Turn
 starts and explicit end commands supply their own continuation context.
 """
 from copy import deepcopy
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
@@ -55,6 +56,11 @@ def public_return_hazard(result):
     fields.update({'damage_before_resistance', 'damage_after_resistance', 'resistance_applied',
         'resistance_sources', 'concentration_choice_cancelled'})
     value = {key: deepcopy(item) for key, item in result.items() if key in fields}
+    if isinstance(result.get('absorb_elements'), dict):
+        value['absorb_elements'] = {key: deepcopy(item)
+            for key, item in result['absorb_elements'].items()
+            if key in {'slot_level', 'slot_used', 'damage_dice', 'damage_type',
+                       'resistance_condition', 'reaction_spent'}}
     if result.get('concentration_check'):
         value['concentration_check'] = {key: deepcopy(item)
             for key, item in result['concentration_check'].items()
@@ -122,10 +128,22 @@ async def begin_return_hazards(db, *, session, combat, owner_id, after):
         if actor is None:
             raise HTTPException(409, '返场危险的目标已缺失，请恢复原目标。')
         if event.get('hazard_wait'):
-            prompt = get_turn_state(combat, target_id).get('pending_indomitable') or {}
-            if prompt.get('pending_reaction_id') != event['hazard_wait']:
+            state = get_turn_state(combat, target_id)
+            prompt = state.get('pending_indomitable') or {}
+            if prompt.get('pending_reaction_id') == event['hazard_wait']:
+                return public_hazard_choices(prompt)
+            pending = state.get('pending_attack_reaction') or {}
+            continuation = (pending.get('hazard_absorb') or {}).get('continuation') or {}
+            if (pending.get('trigger') != 'hazard_absorb'
+                    or pending.get('pending_reaction_id') != event['hazard_wait']
+                    or continuation.get('return_event_id') != identity):
                 raise HTTPException(409, '返场危险的选择状态不一致，请恢复原等待。')
-            return public_hazard_choices(prompt)
+            validate_return_choice(combat, actor,
+                SimpleNamespace(pending_reaction_id=pending['pending_reaction_id']), continuation)
+            from services.combat_hazard_absorb_service import project_hazard_absorption
+            from services.spell_component_service import session_component_others
+            return project_hazard_absorption(actor, combat, pending,
+                component_others=await session_component_others(db, session))
         if is_banished(actor) or (combat.entity_positions or {}).get(target_id) != event['position']:
             result = {**deepcopy(event['hazard']), 'trigger': 'banishment_return',
                 'target_id': target_id, 'target_name': actor.get('name') if isinstance(actor, dict) else actor.name,
