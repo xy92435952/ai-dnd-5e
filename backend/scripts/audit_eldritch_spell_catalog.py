@@ -34,6 +34,25 @@ DEDICATED = {
 
 
 def rule_text_source(name, official):
+    if name == 'Absorb Elements':
+        return {
+            'rule_text_review': 'official_legacy_body_and_original_book_verified',
+            'rule_text_evidence': {
+                'official_body_verified': True,
+                'official_body_url': 'https://www.dndbeyond.com/spells/2368-absorb-elements',
+                'eepc_url': 'https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf',
+                'eepc_printed_page': 15,
+                'xge_original_page_url': 'https://fliphtml5.com/fqnlh/lnee/D%26amp%3BD_5E_-_Xanathar%26%2339%3Bs_Guide_to_Everything/151/',
+                'xge_printed_page': 150,
+                'xge_online_page': 151,
+                'xge_hosted_by_publisher': False,
+                'xge_classes': ['Druid', 'Ranger', 'Sorcerer', 'Wizard'],
+                'xge_errata_url': 'https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf',
+                'xge_errata_review': 'no_absorb_elements_entry',
+                'verification_report': 'chat:outputs/ai-dnd-e02-154/c-rules-audit.json',
+                'verification_report_sha256': 'ce782926426da5487b6346df85c614bd038dba721ecf69c33378a7f8b84ab049',
+            },
+        }
     if name == 'Toll the Dead':
         from services.spell_source_evidence_service import XGE_ORIGINAL_BOOK_153
         return {'rule_text_review': 'third_party_hosted_original_2014_book_verified',
@@ -203,7 +222,7 @@ def enrich_inventory(report):
         'limits': ['Public index verifies names/levels/schools/book membership, not full rule text or executable coverage.',
             'Only Wizard membership audited; other classes in current catalog may include erroneous subclass-expanded lists.',
             'Tasha optional additional class-list features are not included by this spell-source index; separate verification required.',
-            'Non-SRD PHB and XGE/TCE full text/errata need accessible official 2014 evidence before detailed implementation, except the two explicitly authorized community-PHB translation rows and the individually reviewed third-party-hosted original XGE Toll the Dead page recorded here; no blanket source-gate relaxation.',
+            'Non-SRD PHB and XGE/TCE full text/errata need accessible official 2014 evidence before detailed implementation. Absorb Elements has an individually verified official body and original-book crosscheck. The two user-authorized community-PHB rows and the reviewed original XGE Toll the Dead page are individual exceptions.',
             'Evidence paths locate prior tests/reviews; not claims of new test execution or full acceptance.',
             'Estimates separate incremental spell work and shared foundations; source gaps block implementation acceptance, not their explicit audit.',
             'goal_complete is deliberately false: generation cannot sign off the Goal; use the human acceptance audit and Goal tool.']}
@@ -249,6 +268,8 @@ def markdown_table(report):
                 row['rule_text_review'] == 'user_authorized_phb_2014_translation_verified' else
                 '原书2014正文及勘误已核（第三方托管）' if
                 row['rule_text_review'] == 'third_party_hosted_original_2014_book_verified' else
+                '官方旧版正文及XGE原书、勘误已核' if
+                row['rule_text_review'] == 'official_legacy_body_and_original_book_verified' else
                 '官方2014全文待取得/核实' if row['rule_text_review'].endswith('_pending') else
                 'SRD5.1可读，实施前逐项复核')
         lines.append(f"| {row['level']} · {row['name_en']} | {plan['phase']}/{plan['batch']} | {span(row['estimate_days'])} | {plan['acceptance_focus']} | {gate} |")

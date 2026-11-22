@@ -21,7 +21,7 @@ def test_original_xge_page_is_not_srd_or_official_host_and_does_not_promote_acce
     line = next(line for line in audit.markdown_table(report).splitlines() if line.startswith('| 0 · Toll the Dead |'))
     assert '第三方托管' in line and 'SRD5.1可读' not in line and '全文待取得' not in line
     for row in report['rows']:
-        if row['name_en'] in {'Toll the Dead', 'Chromatic Orb', 'Ray of Sickness'}:
+        if row['name_en'] in {'Toll the Dead', 'Chromatic Orb', 'Ray of Sickness', 'Absorb Elements'}:
             continue
         assert row['rule_text_review'] == ('official_SRD_5_1_available' if row.get('srd_5_1')
             else 'index_verified_full_2014_text_pending')

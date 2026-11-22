@@ -84,6 +84,24 @@ def character_knows_feather_fall(character: Any) -> bool:
     return any(_normalize_spell_key(name) in known for name in FEATHER_FALL_NAMES)
 
 
+def _has_feather_fall_class_access(character: Any) -> bool:
+    cls = _normalize_class(getattr(character, "char_class", ""))
+    if cls in FEATHER_FALL_CLASSES:
+        return True
+    from services.third_caster_service import is_third_caster
+    from services.third_caster_learning_service import third_caster_spell_access_error
+    if not is_third_caster(cls, getattr(character, "subclass", None),
+                           getattr(character, "level", 1)):
+        return False
+    # Third casters must have learned this spell; a prepared/book entry does not grant it.
+    known = _character_spell_keys(character, ("known_spells",))
+    if not any(_normalize_spell_key(name) in known for name in FEATHER_FALL_NAMES):
+        return False
+    return third_caster_spell_access_error(
+        character, "Feather Fall", {"name_en": "Feather Fall", "level": 1}, 1,
+    ) is None
+
+
 def choose_feather_fall_slot(spell_slots: dict[str, Any] | None) -> tuple[str, int] | None:
     slots = dict(spell_slots or {})
     available = [
@@ -104,7 +122,7 @@ def character_can_cast_feather_fall(
 ) -> bool:
     if not character:
         return False
-    if _normalize_class(getattr(character, "char_class", "")) not in FEATHER_FALL_CLASSES:
+    if not _has_feather_fall_class_access(character):
         return False
     if reaction_state and reaction_state.get("reaction_used"):
         return False
@@ -164,7 +182,7 @@ def resolve_feather_fall_reaction(
         raise FeatherFallError("Feather Fall can only be used on fall damage.")
     if not character_knows_feather_fall(caster):
         raise FeatherFallError("Feather Fall is not known or prepared.")
-    if _normalize_class(getattr(caster, "char_class", "")) not in FEATHER_FALL_CLASSES:
+    if not _has_feather_fall_class_access(caster):
         raise FeatherFallError("This character cannot cast Feather Fall.")
     if reaction_state and reaction_state.get("reaction_used"):
         raise FeatherFallError("Reaction already used this turn.")
@@ -251,9 +269,11 @@ def apply_feather_fall_damage_prevention(
     }
 
 
-def _character_spell_keys(character: Any) -> set[str]:
+def _character_spell_keys(
+    character: Any, fields=("known_spells", "prepared_spells", "spellbook", "spells"),
+) -> set[str]:
     from services.spell_reference_service import character_spell_names
-    spells = character_spell_names(character, ('known_spells', 'prepared_spells', 'spellbook', 'spells'))
+    spells = character_spell_names(character, fields)
     return {_normalize_spell_key(spell) for spell in spells}
 
 

@@ -12,9 +12,9 @@
     "4": 7
   },
   "support_counts": {
-    "complete": 15,
+    "complete": 18,
     "narrative": 5,
-    "simplified": 18,
+    "simplified": 15,
     "unsupported": 10
   },
   "missing_source_metadata_count": 45,
@@ -24,12 +24,12 @@
     "3": 4,
     "4": 3
   },
-  "source_sha256": "e2166f779148dd17a7e5d71f76dd441b999dfadf64975a18d5ac15ffa1114376",
+  "source_sha256": "a91e992ef1fe0854be244e71a132741530abf2838f4c2466c1a605bbafdcf808",
   "limits": [
     "Public index verifies names/levels/schools/book membership, not full rule text or executable coverage.",
     "Only Wizard membership audited; other classes in current catalog may include erroneous subclass-expanded lists.",
     "Tasha optional additional class-list features are not included by this spell-source index; separate verification required.",
-    "Non-SRD PHB and XGE/TCE full text/errata need accessible official 2014 evidence before detailed implementation, except the two explicitly authorized community-PHB translation rows recorded here; no blanket source-gate relaxation.",
+    "Non-SRD PHB and XGE/TCE full text/errata need accessible official 2014 evidence before detailed implementation. Absorb Elements has an individually verified official body and original-book crosscheck. The two user-authorized community-PHB rows and the reviewed original XGE Toll the Dead page are individual exceptions.",
     "Evidence paths locate prior tests/reviews; not claims of new test execution or full acceptance.",
     "Estimates separate incremental spell work and shared foundations; source gaps block implementation acceptance, not their explicit audit.",
     "goal_complete is deliberately false: generation cannot sign off the Goal; use the human acceptance audit and Goal tool."
@@ -2605,7 +2605,24 @@
       "school": "死灵",
       "catalog_state": "wizard_entry",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "url": "https://fliphtml5.com/fqnlh/lnee/D%26amp%3BD_5E_-_Xanathar%26%2339%3Bs_Guide_to_Everything/170/",
+        "corroborating_url": "https://www.scribd.com/document/509289488/Core-Book-4-Xanathar-s-Guide-to-Everything",
+        "provenance": "third_party_hosted_original_book",
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 169,
+        "online_page": 170,
+        "errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "errata_review": "no_toll_the_dead_entry",
+        "review_batch": 153,
+        "verification_report": "chat:outputs/ai-dnd-e01-toll-153/c-rules-audit.json",
+        "verification_report_sha256": "f470ea22f6210840a803aa7e09a46b3adfe844048a41897c0ae3f35e039f7dc9",
+        "official_body_verified": true,
+        "official_hosted": false,
+        "complete_pdf_hash_available": false
+      },
       "official_restricted_candidate": false,
       "catalog": {
         "name": "法力打击",
@@ -2619,40 +2636,46 @@
         "can_use_restricted_slot": false
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "用一个动作选择60尺内可见的单个生物。感知豁免成功不受伤害，失败受1d8坏死伤害。目标生命值未满时改用1d12。角色总等级5／11／17级增至2／3／4颗骰子。",
         "combat_mode": "action",
         "limitations": [
-          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
-          "物质材料和仪式施法流程尚未完整实现。"
+          "需要言语和姿势。以目标作首次豁免时的有效生命池为准，包含当前野性变身形态。临时生命值不改变骰型。",
+          "支持普通施法、AI、玩家准备释放及敌方既存准备释放。准备释放时检查目标视线和射程。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-toll-153.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_spell_application_service.py",
         "backend/services/combat_spell_effect_service.py",
-        "backend/services/combat_spell_prepare_service.py"
+        "backend/services/combat_spell_prepare_service.py",
+        "backend/services/combat_toll_the_dead_service.py",
+        "backend/services/combat_toll_cast_service.py",
+        "backend/services/combat_spell_save_phase_service.py"
       ],
       "evidence": [
         "backend/tests/integration/test_authoritative_combat_spells.py",
-        "backend/tests/unit/test_combat_spell_application_service.py"
+        "backend/tests/unit/test_combat_spell_application_service.py",
+        "backend/tests/unit/test_toll_the_dead_153.py",
+        "backend/tests/integration/test_toll_the_dead_153_acceptance.py",
+        "backend/tests/integration/test_toll_153_counter_recovery.py",
+        "docs/eldritch-e01-toll-153.md"
       ],
       "behavior_review": {
-        "target_cost": "已接动作/附赠动作、法术位、攻击或豁免、伤害类型；普通非范围伤害只准一个目标。没有逐法术成分或物体目标验证。",
-        "duration_end": "瞬时伤害写HP；伤害后附带状态、持续攻击等不能从描述自动实现，逐项差异见gaps。",
-        "persistence_replay": "普通两步施法有pending_spell和命令回执；并不能证明未实现的附效会恢复。需按各法术补刷新/中断验收。",
-        "multiplayer": "共用角色归属与法术豁免选择；AI/准备/普通入口存在不同续行分支，逐法术组合待验。",
-        "ui": "SpellModal/SpellCastPlan显示通用掷骰和目标；缺少本行特殊效果的独立操作/反馈。"
+        "target_cost": "一个动作和V/S，60尺内可见的一个生物作感知豁免。戏法无环位。",
+        "duration_end": "瞬时。成功零伤害零伤害骰，失败按有效生命池满或未满使用d8或d12。角色总等级5／11／17级增至2／3／4颗。",
+        "persistence_replay": "保留首轮豁免时的目标生命事实与声明时的原等级和DC。反制期间延后采样，原回执复用骰值与结算。旧无标记已付帧沿旧骰式。",
+        "multiplayer": "普通、AI、玩家准备与敌方既存准备原生HTTP。原生命池和续行快照不进入公开投影。",
+        "ui": "153实际浏览器复验普通及准备释放。施法预览列出两种骰式，桌面和窄屏战报均保留对应的原骰与伤害。"
       },
-      "gaps": [
-        "目前固定d8成长，未执行目录描述的受伤目标切换d12；施法时目标HP快照未接入。XGE正文尚待官方来源核实。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.25,
         0.5
@@ -2661,20 +2684,20 @@
       "implementation_plan": {
         "batch": "E01",
         "size": "S",
-        "acceptance_focus": "受伤目标骰型与施法时HP快照，先核实XGE正文",
+        "acceptance_focus": "受伤目标骰型与原目标HP快照，正文与勘误已单项核实",
         "phase": "Goal3.1-E",
         "estimate_days": [
           0.25,
           0.5
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第169页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -2789,7 +2812,27 @@
       "school": "防护",
       "catalog_state": "wizard_entry",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_legacy_body_and_original_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_body_url": "https://www.dndbeyond.com/spells/2368-absorb-elements",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 15,
+        "xge_original_page_url": "https://fliphtml5.com/fqnlh/lnee/D%26amp%3BD_5E_-_Xanathar%26%2339%3Bs_Guide_to_Everything/151/",
+        "xge_printed_page": 150,
+        "xge_online_page": 151,
+        "xge_hosted_by_publisher": false,
+        "xge_classes": [
+          "Druid",
+          "Ranger",
+          "Sorcerer",
+          "Wizard"
+        ],
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_absorb_elements_entry",
+        "verification_report": "chat:outputs/ai-dnd-e02-154/c-rules-audit.json",
+        "verification_report_sha256": "ce782926426da5487b6346df85c614bd038dba721ecf69c33378a7f8b84ab049"
+      },
       "official_restricted_candidate": true,
       "catalog": {
         "name": "吸收元素",
@@ -2855,14 +2898,14 @@
           1.0
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01",
           "E02-shared"
         ],
         "risk": "高：父命令已付费、反制链、不同操作者和已有反应时钟不能重复推进。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方旧版正文、官方EEPC第15页、2017年XGE原书第150页及官方勘误。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -4081,7 +4124,8 @@
       "evidence": [
         "backend/tests/unit/test_combat_reaction_service.py",
         "backend/tests/unit/test_feather_fall_service.py",
-        "backend/tests/integration/test_smoke_seed_feather_fall.py"
+        "backend/tests/integration/test_smoke_seed_feather_fall.py",
+        "backend/tests/integration/test_feather_fall_third_caster_154.py"
       ],
       "behavior_review": {
         "target_cost": "探索坠落事件有最多五目标、最低法术位与反应；现存职业白名单使奥法骑士无法触发，距离/视线/全目标下降待审。",
@@ -4091,7 +4135,7 @@
         "ui": "探索私有羽落反应提示已有；奥法骑士被服务端白名单提前排除。"
       },
       "gaps": [
-        "实际类白名单只含Bard/Sorcerer/Wizard，阻止已学此术的奥法骑士/诡术师；陷阱一次免伤未建60尺每轮下降/1分钟状态。"
+        "探索坠落入口允许合法已学的奥法骑士和诡术师；60尺内最多五名坠落者、每轮60尺下降、1分钟期限和落地状态仍待接入。"
       ],
       "estimate_days": [
         0.5,
@@ -5432,7 +5476,8 @@
       "evidence": [
         "backend/tests/unit/test_combat_reaction_service.py",
         "backend/tests/integration/test_spell_hit_shield.py",
-        "backend/tests/integration/test_ready_spell_shield.py"
+        "backend/tests/integration/test_ready_spell_shield.py",
+        "backend/tests/integration/test_e02_shield_154.py"
       ],
       "behavior_review": {
         "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
@@ -5442,7 +5487,7 @@
         "ui": "反应面板与原动作等待；普通法术书标明reaction，完整触发/可选法术位待逐项核对。"
       },
       "gaps": [
-        "多个普通/AI/准备入口已有持久选择和1–9环选环；怪物决策、完整成分与其他资源来源待补。"
+        "已有持久反应和1–9环选环；法师明确的非空准备名单排除仅在法术书的护盾术。空表的历史歧义、怪物决策、完整成分与其他资源来源待补。"
       ],
       "estimate_days": [
         0.25,
@@ -10515,7 +10560,7 @@
         "ui": "反应面板与原动作等待；普通法术书标明reaction，完整触发/可选法术位待逐项核对。"
       },
       "gaps": [
-        "实际高环分支是施法属性检定，目录误写“法术攻击”；当前自动选有用最低环，反制链及可选检定/法师特性仍需验。"
+        "普通瞬时入口可指定3至9环的可用环位，高环目标用施法属性检定，目录已同步；其他父命令的选环一致性、反制链及可选检定/法师特性仍需验。"
       ],
       "estimate_days": [
         0.5,
@@ -11047,40 +11092,48 @@
         "can_use_restricted_slot": true
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "用一个动作在150尺内选点。爆点20尺半径内可达生物分别作敏捷豁免，失败受8d6火焰伤害，成功减半，每升一环增加1d6。",
         "combat_mode": "action",
         "limitations": [
-          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
-          "物质材料和仪式施法流程尚未完整实现。"
+          "需要言语、姿势和材料。选点受完全掩护阻挡时取近侧实际爆点。采用当前二维5尺方格，按格中心距爆点的直线距离判定半径。火焰可沿开放路径绕角，完全封闭区域被阻隔。",
+          "生物共享一次伤害骰。未穿戴或携带且有可信场景资料的可燃物点燃，后续按场景规则或主持裁定处理。",
+          "普通、AI、玩家及敌方既存准备释放可恢复原记录。准备保存选点，释放时重新检查路径。狂野魔法产生的自身火球也使用此范围结算。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-fireball-149.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_spell_aoe_geometry_service.py",
         "backend/services/combat_spell_target_service.py",
-        "backend/services/combat_spell_application_service.py"
+        "backend/services/combat_spell_application_service.py",
+        "backend/services/combat_fireball_target_service.py",
+        "backend/services/combat_fireball_object_service.py",
+        "backend/services/combat_area_spell_service.py",
+        "backend/services/combat_wild_magic_continuation_service.py"
       ],
       "evidence": [
         "backend/tests/unit/test_combat_spell_aoe_geometry_service.py",
-        "backend/tests/integration/test_authoritative_combat_spells.py"
+        "backend/tests/integration/test_authoritative_combat_spells.py",
+        "backend/tests/integration/test_fireball_149_acceptance.py",
+        "backend/tests/integration/test_e01_approved_rules.py",
+        "frontend/src/components/combat/__tests__/Fireball.geometry.test.jsx",
+        "docs/eldritch-e01-fireball-149.md"
       ],
       "behavior_review": {
-        "target_cost": "范围模板仅过滤已传入目标；未传目标时收集敌人，不保证区域内所有生物含友军；一次扣动作/法术位。",
-        "duration_end": "通用伤害/状态可写入；持久区域、地形和进入/离开/回合触发不由aoe标记生成。",
-        "persistence_replay": "施法/豁免的通用回执可用；尚无本法术区域实体的完整保存/恢复证据。",
-        "multiplayer": "目标玩家豁免有持久选择；区域对象归属、后续移动触发和所有施法入口需验。",
-        "ui": "SpellPointPicker给出落点和范围预览；服务端实际目标集合及场景后续区域需一致性验收。"
+        "target_cost": "动作和V/S/M，150尺内选点，遮挡时取近侧实际爆点。已知平面格中心距实际爆点不超过20尺且路径连通者进入范围，绕行长度无第二上限。",
+        "duration_end": "即时共享8d6火焰伤害，DEX成功半伤，升环每环加1d6。可信场景中未穿戴携带的可燃物保存点燃，后续燃烧由场景规则处理。",
+        "persistence_replay": "保存原选点、实际爆点、DC、骰值和原命令回执，恢复不重复消耗。准备释放重验原点及路径，狂野魔法自身火球保留原术与子术各自结果。",
+        "multiplayer": "普通、AI、人控豁免、玩家及敌方既存准备释放。公开快照过滤私有续行及场景物体作者事实。",
+        "ui": "桌面及390像素宽验证请求点、预计爆点、范围与持久战报。当前正式默认复验普通施放，准备释放沿用同规则的候选实况与正式原生HTTP。"
       },
-      "gaps": [
-        "DEX半伤/伤害成长已有；范围所有生物、绕角扩散与可燃物点燃仍需修补/验收。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.25,
         0.5
@@ -15304,42 +15357,48 @@
         "can_use_restricted_slot": true
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "用一个动作在300尺内选点。半径20尺、高40尺圆柱内分别作敏捷豁免，失败受2d8钝击和4d6冷冻伤害，成功减半。每升一环增加1d8钝击。冰雹持续至施法者下回合结束。",
         "combat_mode": "action",
         "limitations": [
-          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
-          "物质材料和仪式施法流程尚未完整实现。"
+          "需要言语、姿势和材料。当前战场支持选地面底心或40尺顶心，按格中心及已知高度判定，边界计入。完全掩护阻挡，目标按各自掩护与抗性结算。",
+          "切割之语先扣钝击，剩余减值再扣冷冻。冰雹在空范围也形成困难地形。若战斗提前结束，剩余期限沿现有六秒游戏时钟继续，同地重入沿原期限。",
+          "支持普通、AI、玩家和敌方既存准备释放及原回执恢复。准备保存固定圆心，移动生物只是触发者。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e01-ice-storm-152.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_spell_aoe_geometry_service.py",
         "backend/services/combat_spell_target_service.py",
         "backend/services/combat_spell_application_service.py",
-        "backend/services/combat_spell_damage_component_service.py"
+        "backend/services/combat_ice_storm_target_service.py",
+        "backend/services/combat_ice_storm_cast_service.py",
+        "backend/services/combat_ice_storm_terrain_service.py",
+        "backend/services/combat_area_spell_service.py"
       ],
       "evidence": [
         "backend/tests/unit/test_combat_spell_aoe_geometry_service.py",
         "backend/tests/integration/test_authoritative_combat_spells.py",
-        "backend/tests/unit/test_combat_spell_damage_components.py"
+        "backend/tests/integration/test_ice_storm_152_acceptance.py",
+        "backend/tests/integration/test_e01_approved_rules.py",
+        "frontend/src/components/combat/__tests__/IceStorm.geometry.test.jsx",
+        "docs/eldritch-e01-ice-storm-152.md"
       ],
       "behavior_review": {
-        "target_cost": "范围模板仅过滤已传入目标；未传目标时收集敌人，不保证区域内所有生物含友军；一次扣动作/法术位。",
-        "duration_end": "通用伤害/状态可写入；持久区域、地形和进入/离开/回合触发不由aoe标记生成。",
-        "persistence_replay": "施法/豁免的通用回执可用；尚无本法术区域实体的完整保存/恢复证据。",
-        "multiplayer": "目标玩家豁免有持久选择；区域对象归属、后续移动触发和所有施法入口需验。",
-        "ui": "SpellPointPicker给出落点和范围预览；服务端实际目标集合及场景后续区域需一致性验收。"
+        "target_cost": "动作和V/S/M，300尺内可选地面底心或40尺顶心，半径20尺、高40尺圆柱。DEX豁免，2d8钝击加4d6冷冻，成功半伤，升环增加1d8钝击。",
+        "duration_end": "即时伤害，切割之语先扣钝击再扣冷冻。冰雹困难地形至原施法者下回合结束。提早结束战斗则沿六秒游戏时钟，同地重入沿原期限。",
+        "persistence_replay": "保存原圆心、目标与共享伤害分量、减值次序和冰雹来源时钟。准备释放使用固定选点及原未结算事实。重放不复扣费用、重掷或刷新冰雹期限。",
+        "multiplayer": "普通、AI、人控豁免、玩家及敌方既存准备。公开快照只发布当前冰雹投影，正式原生HTTP复验伤害与世界钟、原回执。",
+        "ui": "桌面及390像素宽验证圆心锁定、40尺高度、原骰和地形提示。当前正式默认复验准备释放，普通施法沿用候选实况与正式原生HTTP。"
       },
-      "gaps": [
-        "双类型伤害及升环钝击已有；目录射程150尺应为300尺，困难地形到施法者下一回合结束未实现。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.5,
         1.0
@@ -17723,15 +17782,15 @@
   "metadata_mismatch_count": 1,
   "review_counts": {
     "bounded_acceptance": 2,
-    "code_review_requires_work": 32,
-    "complete_acceptance": 15,
+    "code_review_requires_work": 29,
+    "complete_acceptance": 18,
     "not_implemented": 143
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
-    "backend/scripts/audit_eldritch_spell_catalog.py": "34f8e49ab7ac119773ba19c1650e09cf7e276d7c5e4189cf317b2135502649dd",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "e03084da25af30f96c0685010b5ffac2036216003586c45e4e41d4053cbce122",
-    "backend/scripts/eldritch_spell_audit_plan.py": "922f4d841d0cadc2ef3ecacc1ed5fcf89b0a3d3121b9efeed1d263795a22f8a9",
+    "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "2c3c0e4ab2352ded061d5be675801b032469bb28f03bde505f905514de3971e2",
+    "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
   }

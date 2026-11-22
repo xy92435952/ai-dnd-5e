@@ -25,11 +25,11 @@
 | 1 · 灼热之手 / Burning Hands | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-burning-hands-147.md) |
 | 1 · 繁彩球 / Chromatic Orb | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |
 | 1 · 侦测魔法 / Detect Magic | PHB2014 | narrative | 10分钟专注、30尺感知/动作查看可见灵光、穿透材料限制、仪式及私有发现未执行。 |
-| 1 · 跌落之羽 / Feather Fall | PHB2014 | simplified | 实际类白名单只含Bard/Sorcerer/Wizard，阻止已学此术的奥法骑士/诡术师；陷阱一次免伤未建60尺每轮下降/1分钟状态。 |
+| 1 · 跌落之羽 / Feather Fall | PHB2014 | simplified | 探索坠落入口允许合法已学的奥法骑士和诡术师；60尺内最多五名坠落者、每轮60尺下降、1分钟期限和落地状态仍待接入。 |
 | 1 · 魔法护甲 / Mage Armor | PHB2014 | simplified | 已有队伍生物战内/外8小时效果、穿甲结束和施法者动作解除；非队伍目标、愿意接受、成分和重复施法独立来源仍有限制。 |
 | 1 · 魔法飞弹 / Magic Missile | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
 | 1 · 致病射线 / Ray of Sickness | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |
-| 1 · 护盾 / Shield | PHB2014 | simplified | 多个普通/AI/准备入口已有持久选择和1–9环选环；怪物决策、完整成分与其他资源来源待补。 |
+| 1 · 护盾 / Shield | PHB2014 | simplified | 已有持久反应和1–9环选环；法师明确的非空准备名单排除仅在法术书的护盾术。空表的历史歧义、怪物决策、完整成分与其他资源来源待补。 |
 | 1 · 睡眠 / Sleep | PHB2014 | simplified | 有HP池、友军排序、免疫、叫醒/受伤解除；装备掉落、物体/位置细节和全部入口组合未完整。 |
 | 1 · 雷鸣波 / Thunderwave | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-thunderwave-148.md) |
 | 2 · 失明/耳聋 / Blindness/Deafness | PHB2014 | simplified | 映射固定blinded，没有deafened选择；升环目标上限未专门校验，需独立来源与重复豁免测试。 |
@@ -42,7 +42,7 @@
 | 2 · 蜘蛛爬行 / Spider Climb | PHB2014 | unsupported | 攀爬速度、墙/顶面位置、空手条件解除与坠落事件缺乏可达执行链。 |
 | 2 · 网 / Web | PHB2014 | simplified | 只有初始restrained+专注；未建立区域、每回合/进入豁免、动作逃脱、支撑/燃烧与困难地形，不能把600轮状态当完整网。 |
 | 3 · 操控死者 / Animate Dead | PHB2014 | unsupported | 官方2014为3环、1分钟施法；目录误标5环/动作，因而逃过仅筛0–4环的初次库存。尸骨目标、召唤实体/控制24小时/续控与专属命令未接入。 |
-| 3 · 反制法术 / Counterspell | PHB2014 | simplified | 实际高环分支是施法属性检定，目录误写“法术攻击”；当前自动选有用最低环，反制链及可选检定/法师特性仍需验。 |
+| 3 · 反制法术 / Counterspell | PHB2014 | simplified | 普通瞬时入口可指定3至9环的可用环位，高环目标用施法属性检定，目录已同步；其他父命令的选环一致性、反制链及可选检定/法师特性仍需验。 |
 | 3 · 消除魔法 / Dispel Magic | PHB2014 | simplified | B05已验战场生物逐来源环级驱散；物体/独立场景魔法/战外与额外可选检定仍未实现。 |
 | 3 · 恐惧术 / Fear | PHB2014 | simplified | 已有来源恐惧/视线下劣势与无视线回合末豁免；丢持物、必须Dash远离、安全无路例外未形成完整强制行动链。 |
 | 3 · 火球术 / Fireball | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-fireball-149.md) |
@@ -282,7 +282,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 0 · Thunderclap | Goal12/E01 | 0.5–1 | 自身周边所有生物与可闻距离 | 官方2014全文待取得/核实 |
 | 0 · Toll the Dead | Goal3.1-E/E01 | 0.25–0.5 | 受伤目标骰型与原目标HP快照，正文与勘误已单项核实 | 原书2014正文及勘误已核（第三方托管） |
 | 0 · True Strike | Goal3.1-E/E03 | 0.5–1 | 指定目标、下一回合首攻击优势与专注 | SRD5.1可读，实施前逐项复核 |
-| 1 · Absorb Elements | Goal3.1-E/E02 | 0.5–1 | 所有元素受伤入口、可选环级和下回合首近战附伤 | 官方2014全文待取得/核实 |
+| 1 · Absorb Elements | Goal3.1-E/E02 | 0.5–1 | 所有元素受伤入口、可选环级和下回合首近战附伤 | 官方旧版正文及XGE原书、勘误已核 |
 | 1 · Alarm | Goal3.1-E/E09 | 1–2 | 长施法/仪式、区域/指定豁免者、私有/声音警报和世界时钟 | SRD5.1可读，实施前逐项复核 |
 | 1 · Burning Hands | Goal3.1-E/E01 | 0.25–0.5 | 锥形全体目标、半伤、可燃物与成分 | SRD5.1可读，实施前逐项复核 |
 | 1 · Catapult | Goal12/E01 | 1–2 | 合法物体重量、飞行线碰撞与物体/生物伤害 | 官方2014全文待取得/核实 |

@@ -203,6 +203,15 @@ async def test_lower_slot_uses_one_server_ability_check(client, db_session, coun
     assert dice.call_count == int(roll is not None)
 
 
+async def test_public_catalog_describes_the_2014_counterspell_check(client):
+    response = await client.get('/game/spells')
+    assert response.status_code == 200
+    spell = next(entry for entry in response.json() if entry['name_en'] == 'Counterspell')
+    assert spell['casting_time'] == 'reaction' and spell['range'] == 12
+    assert '本次反制所用环位' in spell['desc']
+    assert '施法属性作检定' in spell['desc']
+
+
 async def test_three_counters_resolve_inside_out(client, db_session, counter_battle):
     s, c, combat, headers, _ = counter_battle
     enemies = deepcopy(s.game_state['enemies'])
