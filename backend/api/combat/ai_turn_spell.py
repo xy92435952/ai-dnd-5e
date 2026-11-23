@@ -295,7 +295,6 @@ async def handle_ai_spell_action(
         caster_turn['ai_spell_continuation'] = saved
         _save_ts(combat, actor_id, caster_turn)
         flag_modified(session, 'game_state')
-        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         from services.combat_ray_spell_service import ray_target_results
         seq = waiting.context.get('ray_sequence')
         from services.combat_ray_concentration_service import visible_ray_results
@@ -336,7 +335,7 @@ async def handle_ai_spell_action(
         elif area_push:
             decision_label = ('环境豁免' if waiting.prompt.get('trigger') == 'failed_saving_throw'
                 else '受击防御' if defense else '推离途中的反应')
-        return merge_spell_prefix(cast_saved, {'action': 'reaction_prompt',
+        result = merge_spell_prefix(cast_saved, {'action': 'reaction_prompt',
             'pending_save': not area_push or waiting.prompt.get('trigger') == 'failed_saving_throw',
             **({'pending_movement': True} if area_push else {}),
             'pending_defense': defense and not (single and (rider_save or concentrating or aftermath)),
@@ -354,6 +353,11 @@ async def handle_ai_spell_action(
             'player_targeted': True, 'player_can_react': True, 'reaction_prompt': waiting.prompt,
             'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
             'combat_over': False, 'entity_positions': dict(combat.entity_positions or {})})
+        if 'ray_of_frost_damage_snapshot' in waiting.context.get('spell_data', {}):
+            remember_result(session, combat, actor_id, saved['turn_token'], result,
+                saved=saved, allow_new_defense=True)
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+        return result
     if spell_resolution is None:
         return None
     # Counterspell can update enemy slots/turn state while the original cast waits.

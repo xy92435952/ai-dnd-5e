@@ -40,10 +40,9 @@ async def test_ai_spell_waits_and_resumes_once(client, db_session, ai_shield_bat
     if missile:
         decision.return_value['action_name'] = '魔法飞弹'
     combat_server_dice(d20=[20 if mode == 'critical' else 10], damage=[3])
-    import importlib
-    damage_service = importlib.import_module('services.dnd_rules' if missile else 'services.spell_service')
-    damage = Mock(wraps=damage_service.roll_dice)
-    monkeypatch.setattr(damage_service, 'roll_dice', damage)
+    from services import dnd_rules
+    damage = Mock(wraps=dnd_rules.roll_dice)
+    monkeypatch.setattr(dnd_rules, 'roll_dice', damage)
     url = f'/game/combat/{session.id}'
     waiting = await client.post(url + '/ai-turn', headers=headers, json={'expected_turn_token': '1:0:target'})
     assert waiting.status_code == 200, waiting.text

@@ -44,6 +44,42 @@ def require_fire_bolt_damage(spell):
     return deepcopy(saved)
 
 
+def _ai_frost_dice(character_level):
+    from services.cantrip_scaling_service import cantrip_damage_dice
+    return cantrip_damage_dice({'type': 'damage', 'level': 0,
+        'cantrip_scale': {'1': '1d8', '5': '2d8', '11': '3d8', '17': '4d8'}}, character_level)
+
+
+def bind_ai_frost_damage(spell, character_level):
+    """Freeze a newly selected AI Frost cast; this does not enable other entries."""
+    if (spell.get('name_en') != 'Ray of Frost' or type(spell.get('level')) is not int
+            or spell['level'] != 0 or spell.get('type') != 'damage'
+            or spell.get('rules_version', '5e_2014') != '5e_2014'
+            or type(character_level) is not int or character_level < 1):
+        raise HTTPException(409, '霜能射线的施法等级事实不完整，请核实存档。')
+    bound = deepcopy(spell)
+    dice = _ai_frost_dice(character_level)
+    bound.update(damage_dice=dice, damage_type='cold', ray_of_frost_damage_snapshot={
+        'version': 1, 'character_level': character_level, 'damage_dice': dice, 'damage_type': 'cold'})
+    return bound
+
+
+def require_ai_frost_damage(spell):
+    """Reject missing or inconsistent paid facts; never recover them from live level."""
+    saved = spell.get('ray_of_frost_damage_snapshot')
+    level = saved.get('character_level') if isinstance(saved, dict) else None
+    if (spell.get('name_en') != 'Ray of Frost' or type(spell.get('level')) is not int
+            or spell['level'] != 0 or spell.get('type') != 'damage'
+            or spell.get('rules_version', '5e_2014') != '5e_2014'
+            or not isinstance(saved, dict) or type(saved.get('version')) is not int
+            or saved['version'] != 1 or type(level) is not int or level < 1
+            or saved.get('damage_dice') != _ai_frost_dice(level)
+            or spell.get('damage_dice') != saved['damage_dice']
+            or saved.get('damage_type') != 'cold' or spell.get('damage_type') != 'cold'):
+        raise HTTPException(409, '原霜能射线伤害事实不完整，请核实存档。')
+    return deepcopy(saved)
+
+
 def single_target(pending):
     return str((pending.get('single_attack') or {}).get('target_id') or pending.get('spell_target') or (pending.get('target_ids') or [''])[0])
 
@@ -100,6 +136,13 @@ def resolve_single_damage(pending, spell, *, resolved_saves=None):
         amount = base['total']
         return amount, {'base_roll': base, 'extra_rolls': [], 'total': amount,
             'damage_components': [{'damage': amount, 'damage_type': 'fire', 'magical': True}]}
+    if spell.get('name_en') == 'Ray of Frost':
+        saved = require_ai_frost_damage(spell)
+        from services.dnd_rules import roll_dice
+        base = roll_dice(saved['damage_dice'])
+        amount = base['total']
+        return amount, {'base_roll': base, 'extra_rolls': [], 'total': amount,
+            'damage_components': [{'damage': amount, 'damage_type': 'cold', 'magical': True}]}
     if (spell.get('name_en') != 'Ray of Sickness' or spell.get('level') != 1
             or not spell.get('damage_dice') or not spell.get('upcast_dice')):
         raise HTTPException(409, '原单次法术伤害事实不完整，请核实存档。')
