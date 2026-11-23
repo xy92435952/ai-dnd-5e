@@ -552,6 +552,9 @@ async def _use_reaction(
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     incoming = ts.get('pending_attack_reaction') or {}
     recharge_save = ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('source')
+    if incoming.get('boss_save_absorb') or recharge_save == 'boss_save_damage':
+        from services.combat_boss_save_damage_service import resolve_reaction
+        return await resolve_reaction(db, session, combat, player, req, incoming, user_id)
     if incoming.get('recharge_absorb') or recharge_save == 'ai_recharge_damage':
         return await _resolve_recharge_reaction(db, session, combat, player, req, incoming, user_id)
     if incoming.get('trigger') == 'hazard_absorb':

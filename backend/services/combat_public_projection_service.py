@@ -12,10 +12,12 @@ def public_combat_payload(prompt):
         return None  # Internal route suspension, never a player decision.
     continuation = prompt.get('continuation')
     private = isinstance(continuation, dict) and (
-        continuation.get('kind') == 'spell_save' or continuation.get('source') == 'ai_recharge_damage')
+        continuation.get('kind') == 'spell_save'
+        or continuation.get('source') in {'ai_recharge_damage', 'boss_save_damage'})
     private_fields = {'blight_spell_policy', 'blight_cast_snapshot', 'blight_target_facts',
         'ray_of_frost_damage_snapshot', 'ai_counter_complete',
         'pending_recharge_damage', 'recharge_absorb', 'recharge_frame_id',
+        'pending_boss_save_damage', 'boss_save_absorb',
         'blight_plant_snapshot', 'blight_plant_save', '_plant_bindings', '_plant_visibility', 'blight_plant_applications',
         '_ice_storm_terrain_sources', 'toll_spell_policy', 'toll_cast_snapshot', 'toll_target_facts',
         'wild_magic_parent', 'wild_magic_cast_state', 'wild_magic_check_turn',

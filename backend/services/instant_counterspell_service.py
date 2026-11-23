@@ -45,8 +45,8 @@ def root_pending(combat, window):
         from services.spell_defense_counterspell_service import root_pending as defense_root
         return defense_root(combat, window)
     if window.engine == 'defense':
-        if window.cast_state.get('parent_kind') == 'recharge_absorb':
-            from services.combat_recharge_absorb_service import parent_matches
+        from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS, parent_matches
+        if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS:
             if not parent_matches(combat, window):
                 return None
         if window.cast_state.get('parent_kind') == 'hazard_absorb':
@@ -395,9 +395,10 @@ async def stage_choice(db, session, combat, actor, req):
         raise HTTPException(409, '反制事件已变化，请刷新当前状态。')
     if req.reaction_type not in ('counterspell', 'decline') or req.pending_spell_id:
         raise HTTPException(409, '本次只能反制法术或放弃。')
-    recharge = window.cast_state.get('parent_kind') == 'recharge_absorb'
+    from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS
+    saved_absorb = window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS
     from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
-    batch = atomic_combat_batch(db) if recharge and not db.sync_session.info.get(COMBAT_BATCH_KEY) else nullcontext()
+    batch = atomic_combat_batch(db) if saved_absorb and not db.sync_session.info.get(COMBAT_BATCH_KEY) else nullcontext()
     with batch:
         async with transactional_savepoint(db):
             response, event = await _apply_saved_choice(db, session, combat, actor, req, incoming, window)
@@ -407,9 +408,9 @@ async def stage_choice(db, session, combat, actor, req):
 async def _apply_saved_choice(db, session, combat, actor, req, incoming, window):
     from services.combat_reaction_command_service import reaction_command_payload
 
-    if window.cast_state.get('parent_kind') == 'recharge_absorb':
-        from services.combat_recharge_absorb_service import require_origin_receipt
-        require_origin_receipt(session, window)
+    from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS, require_origin_receipt
+    if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS:
+        require_origin_receipt(session, window, combat=combat)
     if window.cast_state.get('parent_kind') == 'hazard_absorb':
         from services.hazard_absorb_counterspell_service import require_origin_receipt
         require_origin_receipt(session, window)
@@ -433,6 +434,7 @@ async def remember_choices(db, session, combat, window, response):
     from services.combat_command_service import combat_receipt, remember_combat_response
     from services.concentration_identity_service import public_class_resources
     from services.combat_move_continuation_service import public_move_state
+    from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS
     answers = {}
     for choice in window.choices:
         actor = await db.get(Character, choice['actor_id'])
@@ -445,7 +447,7 @@ async def remember_choices(db, session, combat, window, response):
         remember_combat_response(session, key=key, combat_id=window.combat_id,
             actor_id=choice['actor_id'], payload=choice['payload'], response=answer,
             follow_spell_receipt=window.cast_state['origin']['receipt_key'])
-        if window.cast_state.get('parent_kind') == 'recharge_absorb':
+        if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS:
             answer = await replay_following_spell(db, session, combat_receipt(session, key), answer)
         answers[choice['event_id']] = answer
     return answers

@@ -86,6 +86,11 @@ async def use_lair_action(
     if _is_attack_legendary_action(action) and not _is_save_legendary_action(action):
         action = capture_enemy_attack_origin(source, action)
     spent = {'action': action, 'round_number': round_number}
+    from services.combat_boss_save_damage_service import begin as begin_boss_save_damage
+    saved_damage = await begin_boss_save_damage(db, session=session, combat=combat,
+        req=req, actor=source, spent=spent, target_ids=target_ids, kind='lair', user_id=user_id)
+    if saved_damage is not None:
+        return saved_damage
     from services.combat_legendary_continuation_service import prepare_legendary_attack, track_legendary_effect
     effect = await prepare_legendary_attack(db, session=session, combat=combat, actor=source,
         req=req, spent=spent, target_ids=target_ids, kind='lair')

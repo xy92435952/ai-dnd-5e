@@ -174,7 +174,8 @@ async def project_pending_reactions(db, combat, turn_states=None):
                 continue
             if key == 'pending_attack_reaction' and actor and component_session:
                 original = (combat.turn_states or {}).get(actor_id, {}).get(key) or {}
-                if original.get('recharge_absorb') and original.get('pending_reaction_id') == pending.get('pending_reaction_id'):
+                if ((original.get('recharge_absorb') or original.get('boss_save_absorb'))
+                        and original.get('pending_reaction_id') == pending.get('pending_reaction_id')):
                     from services.combat_recharge_absorb_service import project_recharge_absorb
                     state[key] = await project_recharge_absorb(db, component_session, combat, actor, original)
                     continue

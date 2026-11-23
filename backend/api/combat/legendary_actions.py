@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -100,6 +101,11 @@ async def use_legendary_action(
     state["enemies"] = enemies
     session.game_state = state
     flag_modified(session, "game_state")
+    from services.combat_boss_save_damage_service import begin
+    saved_damage = await begin(db, session=session, combat=combat, req=req,
+        actor=actor, spent=spent, target_ids=target_ids, kind='legendary', user_id=user_id)
+    if saved_damage is not None:
+        return saved_damage
     from services.combat_legendary_continuation_service import prepare_legendary_attack, track_legendary_effect
     effect = await prepare_legendary_attack(db, session=session, combat=combat, actor=actor,
         req=req, spent=spent, target_ids=target_ids)
@@ -542,6 +548,163 @@ async def _resolve_legendary_attack(
         "dice_result": dice_result,
         "response": response,
     }
+
+
+async def capture_boss_save_damage(db, *, session, combat, actor, enemies, action, target_ids):
+    """Capture a new elemental save event; the caller owns payment and its parent."""
+    from services.combat_damage_service import normalize_damage_type
+    if not _is_save_legendary_action(action):
+        return None
+    dice = _first_text(action, 'damage_dice', 'damage') or _first_text(actor, 'damage_dice')
+    damage_type = normalize_damage_type(
+        _first_text(action, 'damage_type', 'type') or _first_text(actor, 'damage_type'))
+    if not dice or damage_type not in {'acid', 'cold', 'fire', 'lightning', 'thunder'}:
+        return None
+    rule = _legendary_save_rule(action)
+    ids = _normalize_target_ids(target_ids)
+    if not ids:
+        raise HTTPException(400, 'Legendary Action save requires a target')
+    targets = []
+    for target_id in ids:
+        character = await db.get(Character, target_id)
+        if character:
+            await assert_character_in_session(character, session, db)
+            target = character
+            snapshot = entity_snapshot(character, is_enemy=False)
+            hp = int(character.hp_current or 0)
+        else:
+            target = next((row for row in enemies if str(row.get('id')) == target_id), None)
+            if target is None:
+                raise HTTPException(404, 'Legendary Action target not found')
+            snapshot = _enemy_attack_target_snapshot(target)
+            hp = int(target.get('hp_current', 0) or 0)
+        if hp <= 0:
+            raise HTTPException(400, 'Legendary Action target is already defeated')
+        targets.append((target_id, character is not None, deepcopy(snapshot), target, hp))
+    roll = roll_dice(dice)
+    raw = int(roll.get('total', 0) or 0)
+    half = _half_on_save(action)
+    events = []
+    for target_id, is_character, snapshot, target, hp in targets:
+        save = roll_saving_throw({**snapshot, **armor_roll_context(target)},
+            rule['save_ability'], rule['save_dc'])
+        damage = (raw // 2 if half else 0) if save.get('success') else raw
+        events.append({'target_id': target_id, 'target_type': 'character' if is_character else 'enemy',
+            'target_snapshot': snapshot, 'hp_before': hp, 'damage_type': damage_type,
+            'damage': damage, 'save_result': deepcopy(save), 'defense_resolved': False})
+    return {'ability': {**deepcopy(action), 'damage_dice': dice, 'damage_type': damage_type},
+        'damage_dice': dice, 'damage_type': damage_type, 'damage_roll': deepcopy(roll),
+        'base_damage': raw, 'half_on_save': half, 'targets': events}
+
+
+def _boss_save_effect(frame, prompt=None):
+    rows = deepcopy([event['result'] for event in frame['targets']])
+    primary = rows[0]
+    failed = sum(not bool(row['save'].get('success')) for row in rows)
+    total = sum(row['damage'] for row in rows)
+    checks = [row['concentration_check'] for row in rows if row.get('concentration_check')]
+    fields = {'resolution': 'save', 'save': primary['save'], 'save_success': failed == 0,
+        'target_results': rows, 'target_count': len(rows), 'save_failed_count': failed,
+        'save_succeeded_count': len(rows) - failed, 'base_damage': frame['base_damage'],
+        'damage': total, 'total_damage': total, 'damage_roll': deepcopy(frame['damage_roll']),
+        'damage_dice': frame['ability']['damage_dice'], 'damage_type': frame['ability']['damage_type'],
+        'half_on_save': _half_on_save(frame['ability']), **damage_origin_fields(frame['ability'])}
+    if len(rows) == 1:
+        fields.update(damage_after_save=primary['damage_after_save'],
+            condition_result=primary.get('condition_result'), forced_movement=primary.get('forced_movement'),
+            **unknown_origin_fields(primary))
+    response = {**fields, 'aoe_results': rows, 'concentration_checks': checks,
+        'concentration_check': checks[0] if checks else None,
+        'pending_concentration': bool(prompt), 'pending_save': bool(prompt),
+        'awaiting_reaction': bool(prompt), 'reaction_prompt': prompt}
+    return {'target_id': primary['target_id'], 'target_name': primary['target_name'],
+        'hp_before': primary['hp_before'], 'target_new_hp': primary['target_new_hp'],
+        'target_state': primary['target_state'], 'response': response,
+        'dice_result': {**fields, 'aoe': rows, 'targets': rows}}
+
+
+async def settle_boss_save_damage(db, *, session, combat, frame):
+    """Apply frozen save events once, then finish each original injury's aftermath."""
+    from services.combat_boss_save_damage_service import save_boss_frame
+    from services.combat_core_spell_service import resolve_target
+    from services.combat_enemy_damage_service import apply_enemy_injury
+    from services.combat_recharge_sequence_service import advance_recharge_concentration
+    action = frame['ability']
+    if frame['phase'] == 'injuries':
+        for event in frame['targets']:
+            if event.get('result') is not None:
+                continue
+            enemies = list((session.game_state or {}).get('enemies') or [])
+            target = await resolve_target(db, enemies, event['target_id'])
+            if target is None:
+                raise HTTPException(409, '原传奇／巢穴伤害受术者缺失，请恢复原存档。')
+            resolution = resolve_typed_damage_resistance(target, [{'damage': event['damage'],
+                'damage_type': event['damage_type'], 'magical': magical_origin(action)}])
+            damage = resolution['damage']
+            if isinstance(target, dict):
+                injury = await apply_enemy_injury(db, session=session, combat=combat, enemy=target,
+                    enemies=enemies, damage=damage, defer_concentration=True)
+                event['enemy_injury'] = deepcopy(injury['damage_result'])
+                state = injury['target_state']
+            else:
+                apply_character_damage(target, damage)
+                state = {**build_character_target_state(target), 'target_name': target.name,
+                    'is_enemy': False, 'is_player': bool(target.is_player), 'is_companion': not target.is_player}
+            save = {**deepcopy(event['save_result']), 'target_id': event['target_id'],
+                'target_name': event['target_snapshot'].get('name') or state.get('target_name')}
+            state['save'] = save
+            event['result'] = {**state, 'target_id': event['target_id'], 'target_name': save['target_name'],
+                'hp_before': event['hp_before'], 'target_new_hp': state['hp_current'],
+                'target_state': deepcopy(state), 'damage': damage, 'total_damage': damage,
+                'base_damage': frame['base_damage'], 'damage_after_save': event['damage'],
+                'damage_type': event['damage_type'], 'save': save,
+                **damage_origin_fields(action), **unknown_origin_fields(resolution)}
+            if event.get('absorb_elements'):
+                event['result']['absorb_elements'] = deepcopy(event['absorb_elements'])
+            save_boss_frame(combat, frame)
+        frame.update(phase='aftermath', target_index=0)
+        save_boss_frame(combat, frame)
+    if frame['phase'] == 'aftermath':
+        while frame['target_index'] < len(frame['targets']):
+            event = frame['targets'][frame['target_index']]
+            enemies = list((session.game_state or {}).get('enemies') or [])
+            target = await resolve_target(db, enemies, event['target_id'])
+            if target is None:
+                raise HTTPException(409, '原传奇／巢穴伤害受术者缺失，请恢复原存档。')
+            if isinstance(target, dict) and not event.get('concentration_done'):
+                injury = await apply_enemy_injury(db, session=session, combat=combat, enemy=target,
+                    enemies=enemies, damage=event['result']['damage'], injury=event['enemy_injury'])
+                event['result'].update({**injury['target_state'],
+                    'target_state': deepcopy(injury['target_state']),
+                    'concentration_check': deepcopy(injury['concentration_check'])})
+                event['concentration_done'] = True
+            prompt = await advance_recharge_concentration(db, session, combat, frame, event,
+                source='boss_save_damage')
+            if prompt:
+                return _boss_save_effect(frame, prompt)
+            if not event.get('consequences_done'):
+                condition = await _apply_legendary_condition_to_target(db, session=session,
+                    session_id=str(session.id), target=target, action=action, save_detail=event['save_result'])
+                if condition:
+                    log = condition.pop('_concentration_log', None)
+                    if log:
+                        db.add(log)
+                    if condition.get('concentration_check'):
+                        event['result'].update(concentration_check=deepcopy(condition['concentration_check']),
+                            concentration_effect_updates=deepcopy(condition.get('concentration_effect_updates') or []))
+                movement = _apply_legendary_forced_movement(session=session, combat=combat,
+                    actor_id=frame['source_id'], target_id=event['target_id'],
+                    target_name=event['result']['target_name'], action=action, save_detail=event['save_result'])
+                state = _enemy_target_state(target) if isinstance(target, dict) else build_character_target_state(target)
+                state = {**event['result']['target_state'], **state}
+                event['result'].update(state, target_state=state, target_new_hp=state['hp_current'],
+                    condition_result=condition, forced_movement=movement)
+                event['consequences_done'] = True
+            frame['target_index'] += 1
+            save_boss_frame(combat, frame)
+        frame['phase'] = 'finish'
+        save_boss_frame(combat, frame)
+    return _boss_save_effect(frame)
 
 
 async def _resolve_legendary_save(

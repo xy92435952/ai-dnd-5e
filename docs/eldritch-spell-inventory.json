@@ -2868,7 +2868,8 @@
         "backend/services/combat_absorb_elements_service.py",
         "backend/services/combat_spell_hit_rider_service.py",
         "backend/services/hazard_absorb_counterspell_service.py",
-        "backend/services/combat_recharge_absorb_service.py"
+        "backend/services/combat_recharge_absorb_service.py",
+        "backend/services/combat_boss_save_damage_service.py"
       ],
       "evidence": [
         "backend/tests/unit/test_combat_reaction_service.py",
@@ -2884,7 +2885,9 @@
         "backend/tests/integration/test_ai_frost_absorb_161.py",
         "docs/eldritch-e02-ai-frost-161.md",
         "backend/tests/integration/test_ai_recharge_absorb_162.py",
-        "docs/eldritch-e02-recharge-162.md"
+        "docs/eldritch-e02-recharge-162.md",
+        "backend/tests/integration/test_ai_boss_save_absorb_163.py",
+        "docs/eldritch-e02-boss-save-163.md"
       ],
       "behavior_review": {
         "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
@@ -2894,7 +2897,7 @@
         "ui": "160真实浏览器验证普通移动环境伤害的选环、同伴反制与反反制、刷新恢复及移动结束。1280与390两场按实际原请求重放。"
       },
       "gaps": [
-        "支持显式选环、保存附伤、普通与强制移动格子危险、奥能冲锋落点及战斗放逐返场危险。普通AI霜能射线命中及怪物充能元素伤害均已接入吸收选择。传奇与巢穴豁免伤害及战外返场危险仍待逐项验收。"
+        "支持显式选环、保存附伤、普通与强制移动格子危险、奥能冲锋落点及战斗放逐返场危险。普通AI霜能射线命中、怪物充能元素伤害及传奇和巢穴动作的元素豁免伤害均已接入吸收选择。战外返场危险仍待验收。"
       ],
       "estimate_days": [
         0.5,
@@ -17802,7 +17805,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "5bb500eeed2b3faa2af963778bf4e5064fc7bec61911922f4a7bc9610ab8dbdb",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "8b1e38ab8390f4bb75378792b7ea4b0cd562e16ba544b50facb93c08509f1325",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

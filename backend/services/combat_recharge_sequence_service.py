@@ -68,7 +68,15 @@ def require_recharge_frame(combat):
     return frame
 
 
-async def record_recharge_concentration(db, session, combat, frame, event, character, log):
+def _save_damage_frame(combat, frame, source):
+    if source == 'boss_save_damage':
+        from services.combat_boss_save_damage_service import save_boss_frame
+        save_boss_frame(combat, frame)
+    else:
+        save_recharge_frame(combat, frame)
+
+
+async def record_recharge_concentration(db, session, combat, frame, event, character, log, *, source='ai_recharge_damage'):
     if log:
         db.add(log)
         detail = deepcopy(log.dice_result)
@@ -86,10 +94,10 @@ async def record_recharge_concentration(db, session, combat, frame, event, chara
     state = {**event['result']['target_state'], **build_character_target_state(character),
         'concentration': character.concentration}
     event['result'].update(state, target_state=state, target_new_hp=character.hp_current)
-    save_recharge_frame(combat, frame)
+    _save_damage_frame(combat, frame, source)
 
 
-async def advance_recharge_concentration(db, session, combat, frame, event):
+async def advance_recharge_concentration(db, session, combat, frame, event, *, source='ai_recharge_damage'):
     if event.get('concentration_done'):
         return None
     character = await db.get(Character, event['target_id'])
@@ -103,8 +111,9 @@ async def advance_recharge_concentration(db, session, combat, frame, event):
         from services.combat_hazard_decision_service import public_hazard_choices
         return public_hazard_choices(pending)
     from services.combat_concentration_service import do_concentration_check
-    origin = {'source': 'ai_recharge_damage', 'caster_id': frame['source_id'],
-        'recharge_id': frame['id'], 'target_id': event['target_id'], 'index': frame['target_index']}
+    origin = {'source': source, 'caster_id': frame['source_id'],
+        ('boss_damage_id' if source == 'boss_save_damage' else 'recharge_id'): frame['id'],
+        'target_id': event['target_id'], 'index': frame['target_index']}
     log = await do_concentration_check(character, event['result']['damage'], str(session.id),
         session=session, combat=combat, continuation=origin,
         context=f"{frame['ability'].get('name', '充能能力')}伤害后的专注豁免")
@@ -115,19 +124,29 @@ async def advance_recharge_concentration(db, session, combat, frame, event):
         state = dict(combat.turn_states.get(str(character.id)) or {})
         state['pending_indomitable'] = pending
         combat.turn_states = {**combat.turn_states, str(character.id): state}
-        save_recharge_frame(combat, frame)
+        _save_damage_frame(combat, frame, source)
         from services.combat_hazard_decision_service import public_hazard_choices
         return public_hazard_choices(pending)
-    await record_recharge_concentration(db, session, combat, frame, event, character, log)
+    await record_recharge_concentration(db, session, combat, frame, event, character, log, source=source)
     event['concentration_done'] = True
     return None
 
 
 def require_recharge_concentration(combat, character, req, continuation):
     frame = require_recharge_frame(combat)
+    return _require_saved_concentration(frame, character, req, continuation, 'recharge_id')
+
+
+def require_boss_concentration(combat, character, req, continuation):
+    from services.combat_boss_save_damage_service import require_boss_frame
+    frame = require_boss_frame(combat)
+    return _require_saved_concentration(frame, character, req, continuation, 'boss_damage_id')
+
+
+def _require_saved_concentration(frame, character, req, continuation, identity_key):
     index = frame['target_index']
     if (frame['phase'] != 'aftermath' or index >= len(frame['targets'])
-            or continuation.get('recharge_id') != frame['id']
+            or continuation.get(identity_key) != frame['id']
             or continuation.get('caster_id') != frame['source_id']
             or continuation.get('index') != index
             or continuation.get('target_id') != str(character.id)
@@ -149,6 +168,27 @@ async def resume_recharge_concentration(db, *, session, combat, character, req, 
     event.pop('concentration_waiting_id', None)
     save_recharge_frame(combat, frame)
     result = await resume(db, session, combat)
+    result.update(reaction_type=req.reaction_type, pending_reaction_id=req.pending_reaction_id,
+        reaction_resolved=True, reaction_effect={'concentration_check': deepcopy(log.dice_result)})
+    if save.get('indomitable'):
+        reroll = save['indomitable']
+        result['dice_roll'] = {'faces': 20, 'result': reroll['rolled_result'],
+            'rolls': reroll['rolls'], 'count': len(reroll['rolls']), 'label': '不屈：专注豁免'}
+    return result
+
+
+async def resume_boss_concentration(db, *, session, combat, character, req, continuation, save, user_id=None):
+    from services.combat_concentration_absence_service import finish_saved_damage_concentration
+    from services.combat_boss_save_damage_service import resume
+    frame = require_boss_concentration(combat, character, req, continuation)
+    event = frame['targets'][frame['target_index']]
+    _, log = finish_saved_damage_concentration(character, continuation, save, str(session.id))
+    await record_recharge_concentration(db, session, combat, frame, event, character, log,
+        source='boss_save_damage')
+    event['concentration_done'] = True
+    event.pop('concentration_waiting_id', None)
+    _save_damage_frame(combat, frame, 'boss_save_damage')
+    result = await resume(db, session, combat, user_id=user_id)
     result.update(reaction_type=req.reaction_type, pending_reaction_id=req.pending_reaction_id,
         reaction_resolved=True, reaction_effect={'concentration_check': deepcopy(log.dice_result)})
     if save.get('indomitable'):

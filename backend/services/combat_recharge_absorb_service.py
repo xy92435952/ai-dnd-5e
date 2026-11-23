@@ -1,4 +1,4 @@
-"""An elemental recharge injury waits for its own saved Absorb/Counter choice."""
+"""Shared Absorb and Counterspell choices for saved non-attack elemental damage."""
 from copy import deepcopy
 from types import SimpleNamespace
 from uuid import uuid4
@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from models import Character
 from schemas.instant_counterspell import InstantCounterWindow
 from schemas.long_casting_reaction import LongCounterFrame
+from services.combat_boss_save_damage_service import BOSS_ABSORB
 from services.combat_command_service import (
     combat_command_fingerprint, combat_receipt, remember_combat_response,
 )
@@ -17,6 +18,7 @@ from services.instant_counterspell_service import advance, project, prompt, reco
 
 FRAME = 'recharge_absorb'
 PARENT = 'pending_recharge_damage'
+SAVED_ABSORB_KINDS = {FRAME, BOSS_ABSORB}
 
 
 def _target_facts(event):
@@ -32,11 +34,14 @@ def _frame_fingerprint(frame):
 
 
 def _original(combat, pending):
-    from services.combat_recharge_sequence_service import require_recharge_frame
-    marker = pending.get(FRAME) or {}
-    # The original AI route/next-turn facts belong to the canonical parent.
-    # Validate them before a new reaction can pay, not only when damage resumes.
-    frame = require_recharge_frame(combat)
+    is_boss = BOSS_ABSORB in pending
+    if is_boss:
+        from services.combat_boss_save_damage_service import require_boss_frame
+        frame = require_boss_frame(combat)
+    else:
+        from services.combat_recharge_sequence_service import require_recharge_frame
+        frame = require_recharge_frame(combat)
+    marker = pending.get(BOSS_ABSORB if is_boss else FRAME) or {}
     index = marker.get('target_index')
     targets = frame.get('targets') or []
     order = combat.turn_order or []
@@ -46,19 +51,24 @@ def _original(combat, pending):
             or frame.get('combat_id') != str(combat.id) or marker.get('combat_id') != str(combat.id)
             or frame.get('turn_token') != turn_token(combat) or marker.get('turn_token') != frame['turn_token']
             or frame.get('phase') != 'defenses' or frame.get('source_id') != marker.get('source_id')
-            or not 0 <= current < len(order) or str(order[current].get('character_id')) != frame['source_id']
+            or (not is_boss and (not 0 <= current < len(order)
+                or str(order[current].get('character_id')) != frame['source_id']))
             or type(index) is not int or not 0 <= index < len(targets)
             or frame.get('target_index') != index
             or marker.get('fingerprint') != _frame_fingerprint(frame)):
-        raise HTTPException(409, '原充能伤害的身份、回合或保存事实已改变，请刷新。')
+        raise HTTPException(409, '原伤害的身份、回合或保存事实已改变，请刷新。')
     event = targets[index]
     if (event.get('defense_resolved') or str(event.get('target_id')) != pending.get('target_id')
             or _target_facts(event) != marker.get('target')):
-        raise HTTPException(409, '原充能伤害的受术者或防御阶段已改变，请刷新。')
+        raise HTTPException(409, '原伤害的受术者或防御阶段已改变，请刷新。')
     return frame, event
 
 
 def _save_frame(combat, frame):
+    if frame.get('kind') in {'legendary', 'lair'}:
+        from services.combat_boss_save_damage_service import save_boss_frame
+        save_boss_frame(combat, frame)
+        return
     state = get_turn_state(combat, frame['source_id'])
     state[PARENT] = frame
     save_turn_state(combat, frame['source_id'], state)
@@ -76,7 +86,7 @@ async def project_recharge_absorb(db, session, combat, actor, pending):
         frame, event = _original(combat, pending)
     except HTTPException:
         return {**public, 'can_react': False, 'can_decline': False,
-            'context': '原充能伤害已变化，请恢复原父动作后继续。'}
+            'context': '原伤害已变化，请恢复原动作后继续。'}
     from services.combat_action_rules_service import can_take_reaction
     from services.combat_banishment_service import is_banished
     from services.combat_reaction_prompt_service import build_reaction_prompt
@@ -117,7 +127,7 @@ async def offer_recharge_absorb(db, session, combat, frame, target_event):
     if identity := (state.get('pending_defense_cast') or {}).get('counterspell_id'):
         window = windows(session).get(identity)
         if window is None or not parent_matches(combat, window) or not window.reactor_id:
-            raise HTTPException(409, '请先完成原充能伤害的防御反制。')
+            raise HTTPException(409, '请先完成原伤害的防御反制。')
         return await _counter_prompt(db, session, combat, window)
     if pending := state.get('pending_attack_reaction'):
         original, event = _original(combat, pending)
@@ -136,9 +146,11 @@ async def offer_recharge_absorb(db, session, combat, frame, target_event):
         attacker_name=frame.get('source_name') or '充能能力来源', attack_roll={'hit': True},
         damage=target_event['damage'], damage_type=target_event['damage_type'],
         is_ranged=False, damage_components=components)
+    is_boss = frame.get('kind') in {'legendary', 'lair'}
+    parent_kind = BOSS_ABSORB if is_boss else FRAME
     pending.update(is_attack=False, hit_confirmed=True, damage_rolled=False,
-        damage_source='recharge_ability',
-        **{FRAME: {'version': 1, 'frame_id': frame['id'], 'combat_id': str(combat.id),
+        damage_source='boss_save_ability' if is_boss else 'recharge_ability',
+        **{parent_kind: {'version': 1, 'frame_id': frame['id'], 'combat_id': str(combat.id),
             'turn_token': frame['turn_token'], 'source_id': frame['source_id'],
             'target_index': frame['target_index'], 'target': _target_facts(target_event),
             'fingerprint': _frame_fingerprint(frame)}})
@@ -151,7 +163,8 @@ async def offer_recharge_absorb(db, session, combat, frame, target_event):
 
 
 def parent_matches(combat, window):
-    if window.cast_state.get('parent_kind') != FRAME:
+    parent = window.cast_state.get('parent_kind')
+    if parent not in SAVED_ABSORB_KINDS or parent not in window.pending_snapshot:
         return False
     try:
         frame, event = _original(combat, window.pending_snapshot)
@@ -163,14 +176,17 @@ def parent_matches(combat, window):
             'counterspell_id') == window.pending_spell_id)
 
 
-def require_origin_receipt(session, window):
+def require_origin_receipt(session, window, *, combat=None):
     origin = window.cast_state['origin']
     record = combat_receipt(session, origin['receipt_key'])
     if (record is None or not record.response or record.combat_id != window.combat_id
             or record.actor_character_id != window.caster_id
             or record.fingerprint != combat_command_fingerprint(origin['payload'])
             or (record.response.get('reaction_prompt') or {}).get('instant_spell_id') != window.pending_spell_id):
-        raise HTTPException(409, '原充能防御的付费回执已缺失或改变，请刷新。')
+        raise HTTPException(409, '原防御的付费回执已缺失或改变，请刷新。')
+    if window.cast_state.get('parent_kind') == BOSS_ABSORB:
+        from services.combat_boss_save_damage_service import require_boss_frame, require_boss_receipt
+        require_boss_receipt(session, require_boss_frame(combat), window.reaction_id)
     return record
 
 
@@ -179,9 +195,16 @@ async def _resume(db, session, combat):
     return await resume(db, session, combat)
 
 
+async def _resume_parent(db, session, combat, frame):
+    if frame.get('kind') in {'legendary', 'lair'}:
+        from services.combat_boss_save_damage_service import resume
+        return await resume(db, session, combat)
+    return await _resume(db, session, combat)
+
+
 def _settle_window(db, session, combat, actor, window):
     if not parent_matches(combat, window):
-        raise HTTPException(409, '原充能伤害的已付防御身份已改变，请刷新。')
+        raise HTTPException(409, '原伤害的已付防御身份已改变，请刷新。')
     frame, event = _original(combat, window.pending_snapshot)
     effect = {key: deepcopy(value) for key, value in window.cast_state['payment'].items()
         if key != 'absorption'}
@@ -211,14 +234,14 @@ async def resolve(db, session, combat, caster, req, incoming):
             or req.pending_reaction_id != pending.get('pending_reaction_id') or req.pending_spell_id
             or req.target_id not in {None, str(frame['source_id'])}
             or req.reaction_type not in {'decline', 'absorb_elements'}):
-        raise HTTPException(409, '原充能伤害的反应目标或选择不匹配，请刷新。')
+        raise HTTPException(409, '原伤害的反应目标或选择不匹配，请刷新。')
     if req.reaction_type == 'decline':
         state.pop('pending_attack_reaction', None)
         save_turn_state(combat, caster.id, state)
         event['defense_resolved'] = True
         frame.pop('waiting_prompt', None)
         _save_frame(combat, frame)
-        result = await _resume(db, session, combat)
+        result = await _resume_parent(db, session, combat, frame)
         return {**result, 'reaction_type': 'decline', 'reaction_effect': {'declined': True}}
     from services.combat_reaction_service import choose_absorb_elements_slot
     from services.combat_reaction_component_service import require_reaction_components
@@ -239,9 +262,10 @@ async def resolve(db, session, combat, caster, req, incoming):
     payment = await pay_defense_spell(db, session, caster, req, pending)
     payment['reaction_spent'] = True
     identity = str(uuid4())
+    parent_kind = BOSS_ABSORB if BOSS_ABSORB in pending else FRAME
     window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=frame['turn_token'],
         caster_id=str(caster.id), pending_spell_id=identity, pending_snapshot=deepcopy(pending),
-        cast_state={'parent_kind': FRAME, 'actor_name': caster.name, 'kind': 'absorb_elements',
+        cast_state={'parent_kind': parent_kind, 'actor_name': caster.name, 'kind': 'absorb_elements',
             'payment': payment, 'origin': {'receipt_key': f'reaction:{req.pending_reaction_id}',
                 'payload': reaction_command_payload(req)}},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
@@ -257,7 +281,7 @@ async def resolve(db, session, combat, caster, req, incoming):
         effect['outcome'] = 'pending'
     else:
         _, effect = _settle_window(db, session, combat, caster, window)
-    result = await _resume(db, session, combat)
+    result = await _resume_parent(db, session, combat, frame)
     return {**result, 'reaction_type': 'absorb_elements', 'reaction_effect': effect}
 
 
@@ -265,18 +289,26 @@ async def continue_cast(db, session, combat, window):
     frame, _ = _original(combat, window.pending_snapshot)
     actor = await db.get(Character, window.caster_id)
     if actor is None or str(actor.session_id) != str(session.id) or not parent_matches(combat, window):
-        raise HTTPException(409, '原充能防御的施法者或父链已改变，请刷新。')
+        raise HTTPException(409, '原防御的施法者或父动作已改变，请刷新。')
     if window.reactor_id:
         effect = {key: deepcopy(value) for key, value in window.cast_state['payment'].items()
             if key != 'absorption'}
         effect['outcome'] = 'pending'
     else:
         _, effect = _settle_window(db, session, combat, actor, window)
-    result = await _resume(db, session, combat)
-    from services.combat_recharge_receipt_service import refresh_recharge_result
-    result = await refresh_recharge_result(db, session, combat, frame, result)
+    result = await _resume_parent(db, session, combat, frame)
+    if window.cast_state.get('parent_kind') == BOSS_ABSORB:
+        from schemas.ws_events import CombatUpdate
+        from services.combat_boss_save_damage_service import receipt_key
+        follow = receipt_key(frame)
+        event = CombatUpdate(**result)
+    else:
+        from services.combat_recharge_receipt_service import refresh_recharge_result
+        from services.ai_counterspell_service import identity
+        result = await refresh_recharge_result(db, session, combat, frame, result)
+        follow = identity(window.combat_id, window.turn_token)
+        event = result
     from services.combat_move_continuation_service import public_move_state
-    from services.ai_counterspell_service import identity
     origin = window.cast_state['origin']
     response = {**result, 'reaction_type': 'absorb_elements', 'reaction_resolved': True,
         'pending_reaction_id': window.pending_snapshot['pending_reaction_id'],
@@ -284,5 +316,5 @@ async def continue_cast(db, session, combat, window):
         'turn_state': public_move_state(get_turn_state(combat, actor.id))}
     remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
         actor_id=window.caster_id, payload=origin['payload'], response=response,
-        follow_spell_receipt=identity(window.combat_id, window.turn_token))
-    return response, result
+        follow_spell_receipt=follow)
+    return response, event
