@@ -2878,17 +2878,18 @@
         "backend/tests/integration/test_hazard_absorb_forced_157.py",
         "backend/tests/integration/test_hazard_absorb_return_158.py",
         "backend/tests/integration/test_hazard_absorb_counterspell_159.py",
-        "docs/eldritch-e02-hazard-counter-159.md"
+        "docs/eldritch-e02-hazard-counter-159.md",
+        "docs/eldritch-e02-hazard-ui-160.md"
       ],
       "behavior_review": {
         "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
         "duration_end": "反应处理/护盾或抗性的结束时钟不能互相替代；逐项见gaps。",
         "persistence_replay": "有持久pending_reaction与原命令续行；不同父动作必须逐一验证恢复。",
         "multiplayer": "由反应角色控制者选择；敌方、AI托管和控制交接须按触发链验收。",
-        "ui": "反应面板与原动作等待；普通法术书标明reaction，完整触发/可选法术位待逐项核对。"
+        "ui": "160真实浏览器验证普通移动环境伤害的选环、同伴反制与反反制、刷新恢复及移动结束。1280与390两场按实际原请求重放。"
       },
       "gaps": [
-        "支持显式选环、保存附伤、普通与强制移动格子危险、奥能冲锋落点及放逐返场危险。环境反制链按原伤害续行；桌面和窄屏完整流程仍待验。"
+        "支持显式选环、保存附伤、普通与强制移动格子危险、奥能冲锋落点及战斗放逐返场危险。普通AI霜能射线、怪物充能伤害、传奇与巢穴豁免伤害及战外返场危险仍待逐项验收。"
       ],
       "estimate_days": [
         0.5,
@@ -17796,7 +17797,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "558577fe04317980a12e4fbc614ae05ce3c7fd9f69fccae158a0647635d66a42",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "a96c42ec3ccb0bed09663776dc869de8c315517e822c0f775cf061cb6818d46d",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
