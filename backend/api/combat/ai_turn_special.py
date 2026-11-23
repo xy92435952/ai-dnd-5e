@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import math
+from copy import deepcopy
+from uuid import uuid4
 from typing import Any
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -22,6 +25,10 @@ from services.combat_damage_origin_service import magical_origin, damage_origin_
 from services.combat_temporary_hp_service import build_character_target_state
 from services.dnd_rules import apply_character_damage, get_life_state, roll_dice, roll_saving_throw
 from services.state_revision_service import commit_revisioned
+from services.combat_recharge_sequence_service import (
+    get_recharge_frame, save_recharge_frame, clear_recharge_frame,
+    require_recharge_frame, recharge_fingerprint, advance_recharge_concentration,
+)
 
 
 async def handle_ai_special_action(
@@ -81,35 +88,21 @@ async def handle_ai_special_action(
     damage_roll = roll_dice(str(ability.get("damage_dice") or "1d6"))
     base_damage = int(damage_roll.get("total") or 0)
     damage_type = ability.get("damage_type") or "bludgeoning"
-    target_results: list[dict[str, Any]] = []
-
+    events = []
     for target in targets:
-        applied = await _apply_recharge_damage_to_target(
-            db,
-            session_id=session_id,
-            session=session,
-            combat=combat,
-            actor_id=actor_id,
-            target=target,
-            enemies=enemies,
-            ability=ability,
-            base_damage=base_damage,
-            damage_type=damage_type,
-        )
-        if not applied:
+        from services.combat_core_spell_service import resolve_target
+        current = await resolve_target(db, enemies, str(target['id']))
+        if current is None or is_banished(current):
             continue
-        target_results.append(applied)
-
-    if not target_results:
+        save = _roll_recharge_save({**target, **armor_roll_context(current)}, ability)
+        succeeded = bool(save and save.get('success'))
+        amount = (base_damage // 2 if _half_on_save(ability) else 0) if succeeded else base_damage
+        events.append({'target_id': str(target['id']),
+            'target_type': 'enemy' if isinstance(current, dict) else 'character',
+            'target_snapshot': deepcopy(target), 'damage_type': damage_type,
+            'damage': amount, 'save_result': deepcopy(save), 'defense_resolved': False})
+    if not events:
         return None
-
-    primary_result = target_results[0]
-    target_state = primary_result.get("target_state")
-    target_new_hp = primary_result.get("target_new_hp")
-    applied_damage = sum(result.get("damage", 0) for result in target_results)
-    save_detail = primary_result.get("save")
-    target_summary = _target_summary(target_results)
-
     mark_recharge_ability_used(enemy, str(ability.get("id")))
     state = session.game_state or {}
     state["enemies"] = enemies
@@ -119,6 +112,135 @@ async def handle_ai_special_action(
     actor_ts = _get_ts(combat, actor_id)
     actor_ts["action_used"] = True
     _save_turn_state(combat, actor_id, actor_ts)
+    from services.combat_death_save_service import turn_token
+    frame = {'version': 1, 'id': str(uuid4()), 'combat_id': str(combat.id),
+        'turn_token': turn_token(combat), 'source_id': str(actor_id), 'source_name': actor_name,
+        'source_snapshot': deepcopy(enemy), 'ability': deepcopy(ability),
+        'damage_roll': deepcopy(damage_roll), 'base_damage': base_damage,
+        'damage_type': damage_type, 'targets': events, 'target_index': 0,
+        'phase': 'defenses', 'turn_order': deepcopy(turn_order), 'next_index': next_index,
+        'all_characters': deepcopy(all_characters), 'reason': decided_reason}
+    frame['fingerprint'] = recharge_fingerprint(frame)
+    save_recharge_frame(combat, frame)
+    result = await resume(db, session, combat)
+    await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
+    return result
+
+
+async def _recharge_waiting(db, session, combat, frame, prompt, *, concentration=False):
+    """Publish present HP; frozen target facts remain in the private source frame."""
+    rows = []
+    for event in frame['targets']:
+        if event.get('result'):
+            rows.append(deepcopy(event['result']))
+            continue
+        target = await db.get(Character, event['target_id'])
+        state = (build_character_target_state(target) if target else
+            _enemy_target_state(next((e for e in (session.game_state or {}).get('enemies', [])
+                if str(e.get('id')) == event['target_id']), event['target_snapshot'])))
+        rows.append({**state, 'target_id': event['target_id'],
+            'target_name': event['target_snapshot'].get('name'), 'target_state': state,
+            'target_new_hp': state.get('new_hp'), 'damage': 0, 'save': deepcopy(event['save_result'])})
+    frame['waiting_prompt'] = deepcopy(prompt)
+    save_recharge_frame(combat, frame)
+    return {'actor_id': frame['source_id'], 'actor_name': frame['source_name'],
+        'narration': ('伤害已结算，等待专注豁免选择。' if concentration else '原豁免与伤害骰已保存，等待伤害防御选择。'),
+        'attack_result': {}, 'damage': sum(row.get('damage', 0) for row in rows),
+        'damage_roll': deepcopy(frame['damage_roll']), 'damage_type': frame['damage_type'],
+        'save': deepcopy(frame['targets'][0]['save_result']), 'target_results': rows,
+        'aoe_results': rows, 'target_id': rows[0]['target_id'],
+        'target_state': rows[0]['target_state'], 'target_new_hp': rows[0]['target_new_hp'],
+        'special_action': {**_public_recharge_ability_payload(frame['ability']), 'available': False},
+        'pending_damage': not concentration, 'pending_defense': not concentration,
+        'pending_concentration': concentration, 'pending_save': concentration,
+        'pending_counterspell': prompt.get('trigger') == 'spell_cast',
+        'player_can_react': True, 'reaction_prompt': prompt, 'combat_over': False,
+        'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
+        'entity_positions': deepcopy(combat.entity_positions or {})}
+
+
+async def resume(db, session, combat):
+    """Resume the original paid recharge in order; never choose targets or roll anew."""
+    frame = require_recharge_frame(combat)
+    from services.combat_recharge_absorb_service import offer_recharge_absorb
+    if frame['phase'] == 'defenses':
+        while frame['target_index'] < len(frame['targets']):
+            event = frame['targets'][frame['target_index']]
+            if not event.get('defense_resolved'):
+                save_recharge_frame(combat, frame)
+                prompt = await offer_recharge_absorb(db, session, combat, frame, event)
+                if prompt:
+                    return await _recharge_waiting(db, session, combat, frame, prompt)
+                event['defense_resolved'] = True
+            frame['target_index'] += 1
+        frame.update(phase='injuries', target_index=0)
+        frame.pop('waiting_prompt', None)
+        save_recharge_frame(combat, frame)
+    if frame['phase'] == 'injuries':
+        for event in frame['targets']:
+            if event.get('result') is None:
+                event['result'] = await _apply_recharge_damage_to_target(db, session_id=str(session.id),
+                    session=session, combat=combat, actor_id=frame['source_id'],
+                    target=event['target_snapshot'], enemies=list((session.game_state or {}).get('enemies') or []),
+                    ability=frame['ability'], base_damage=frame['base_damage'], damage_type=event['damage_type'],
+                    saved_event=event, defer_consequences=True)
+                if event['result'] is None:
+                    raise HTTPException(409, '原充能伤害受术者缺失，请恢复原存档。')
+                if event.get('absorb_elements'):
+                    event['result']['absorb_elements'] = deepcopy(event['absorb_elements'])
+                save_recharge_frame(combat, frame)
+        frame.update(phase='aftermath', target_index=0)
+        save_recharge_frame(combat, frame)
+    if frame['phase'] == 'aftermath':
+        while frame['target_index'] < len(frame['targets']):
+            event = frame['targets'][frame['target_index']]
+            if not event.get('consequences_done'):
+                from services.combat_core_spell_service import resolve_target
+                enemies = list((session.game_state or {}).get('enemies') or [])
+                target = await resolve_target(db, enemies, event['target_id'])
+                if target is None:
+                    raise HTTPException(409, '原充能伤害受术者缺失，请恢复原存档。')
+                condition = await _apply_recharge_condition_to_target(db, session_id=str(session.id),
+                    session=session, target=target, ability=frame['ability'], save_detail=event['save_result'])
+                movement = _apply_recharge_forced_movement(session=session, combat=combat,
+                    actor_id=frame['source_id'], target_id=event['target_id'],
+                    target_name=event['result']['target_name'], ability=frame['ability'], save_detail=event['save_result'])
+                event['result'].update(condition_result=condition, forced_movement=movement)
+                if condition and condition.get('concentration_check'):
+                    event['result'].update(concentration_check=condition['concentration_check'],
+                        concentration_effect_updates=condition.get('concentration_effect_updates') or [])
+                if isinstance(target, dict):
+                    from services.combat_enemy_damage_service import apply_enemy_injury
+                    injury = await apply_enemy_injury(db, session=session, enemy=target, enemies=enemies,
+                        damage=event['result']['damage'], injury=event['enemy_injury'], combat=combat)
+                    event['result'].update(target_state=injury['target_state'], **injury['target_state'])
+                event['consequences_done'] = True
+                save_recharge_frame(combat, frame)
+            prompt = await advance_recharge_concentration(db, session, combat, frame, event)
+            if prompt:
+                return await _recharge_waiting(db, session, combat, frame, prompt, concentration=True)
+            frame['target_index'] += 1
+            save_recharge_frame(combat, frame)
+        frame['phase'] = 'finish'
+    frame.pop('waiting_prompt', None)
+    clear_recharge_frame(combat, frame)
+    return await _finish_recharge(db, session, combat, frame)
+
+
+async def _finish_recharge(db, session, combat, frame):
+    session_id, actor_id, actor_name = str(session.id), frame['source_id'], frame['source_name']
+    ability, damage_roll, damage_type = frame['ability'], frame['damage_roll'], frame['damage_type']
+    target_results = [event['result'] for event in frame['targets']]
+    enemies = list((session.game_state or {}).get('enemies') or [])
+    enemy = next((e for e in enemies if str(e.get('id')) == actor_id), frame['source_snapshot'])
+    turn_order, next_index, all_characters = frame['turn_order'], frame['next_index'], frame['all_characters']
+    decided_reason = frame['reason']
+    primary_result = target_results[0]
+    target_state = primary_result.get('target_state')
+    target_new_hp = primary_result.get('target_new_hp')
+    applied_damage = sum(result.get('damage', 0) for result in target_results)
+    save_detail = primary_result.get('save')
+    target_summary = _target_summary(target_results)
 
     narration = _special_narration(
         actor_name=actor_name,
@@ -178,12 +300,6 @@ async def handle_ai_special_action(
 
     from services.combat_source_maneuver_service import refresh_goading_snapshots
     await refresh_goading_snapshots(db, session, target_state, target_results)
-    await commit_revisioned(
-        db,
-        session,
-        session_changed=bool(combat_over),
-        combat_changed=True,
-    )
     concentration_check = next(
         (
             result.get("concentration_check")
@@ -202,8 +318,11 @@ async def handle_ai_special_action(
     )
     special_action = _public_recharge_ability_payload(ability)
     special_action["available"] = False
+    from services.combat_banishment_return_hazard_service import has_unfinished_returns
 
     return {
+        'pending_damage': False, 'pending_defense': False, 'pending_concentration': False,
+        'pending_counterspell': False, 'pending_save': False, 'reaction_prompt': None,
         "actor_name": actor_name,
         "actor_id": actor_id,
         "narration": narration,
@@ -226,6 +345,8 @@ async def handle_ai_special_action(
         "combat_over": combat_over,
         "outcome": outcome,
         "entity_positions": dict(combat.entity_positions or {}),
+        'concentration_checks': deepcopy(frame.get('concentration_checks') or []),
+        **({'ai_return_finalize': True} if has_unfinished_returns(combat) else {}),
     }
 
 
@@ -241,15 +362,19 @@ async def _apply_recharge_damage_to_target(
     ability: dict[str, Any],
     base_damage: int,
     damage_type: str,
+    saved_event=None,
+    defer_consequences=False,
 ) -> dict[str, Any] | None:
     from services.combat_core_spell_service import resolve_target
     from services.combat_banishment_service import is_banished
     current = await resolve_target(db, enemies, str(target.get('id')))
-    if is_banished(current):
+    if saved_event is None and is_banished(current):
         return None
-    save_detail = _roll_recharge_save({**target, **armor_roll_context(current)}, ability)
+    save_detail = (deepcopy(saved_event['save_result']) if saved_event is not None else
+        _roll_recharge_save({**target, **armor_roll_context(current)}, ability))
     saved = bool(save_detail and save_detail.get("success"))
-    damage_after_save = (base_damage // 2 if _half_on_save(ability) else 0) if saved else base_damage
+    damage_after_save = (saved_event['damage'] if saved_event is not None else
+        (base_damage // 2 if _half_on_save(ability) else 0) if saved else base_damage)
     target_character = await db.get(Character, str(target.get("id")))
     target_name = target.get("name", "target")
     applied_damage = damage_after_save
@@ -260,7 +385,7 @@ async def _apply_recharge_damage_to_target(
             'damage_type': damage_type, 'magical': magical_origin(ability)}])
         applied_damage = resolution['damage']
         apply_character_damage(target_character, applied_damage)
-        condition_result = await _apply_recharge_condition_to_target(
+        condition_result = None if defer_consequences else await _apply_recharge_condition_to_target(
             db,
             session_id=session_id,
             session=session,
@@ -279,7 +404,7 @@ async def _apply_recharge_damage_to_target(
                 target_state["concentration_check"] = condition_result["concentration_check"]
             if condition_result.get("concentration_effect_updates"):
                 target_state["concentration_effect_updates"] = condition_result["concentration_effect_updates"]
-        forced_movement = _apply_recharge_forced_movement(
+        forced_movement = None if defer_consequences else _apply_recharge_forced_movement(
             session=session,
             combat=combat,
             actor_id=actor_id,
@@ -318,8 +443,11 @@ async def _apply_recharge_damage_to_target(
     applied_damage = resolution['damage']
     from services.combat_enemy_damage_service import apply_enemy_injury
     injury = await apply_enemy_injury(db, session=session, session_id=session_id,
-        enemy=target_enemy, enemies=enemies, damage=applied_damage, combat=combat)
-    condition_result = await _apply_recharge_condition_to_target(
+        enemy=target_enemy, enemies=enemies, damage=applied_damage, combat=combat,
+        defer_concentration=defer_consequences)
+    if saved_event is not None:
+        saved_event['enemy_injury'] = deepcopy(injury['damage_result'])
+    condition_result = None if defer_consequences else await _apply_recharge_condition_to_target(
         db,
         session_id=session_id,
         session=session,
@@ -328,7 +456,7 @@ async def _apply_recharge_damage_to_target(
         save_detail=save_detail,
     )
     target_state = {**injury['target_state'], **_enemy_target_state(target_enemy)}
-    forced_movement = _apply_recharge_forced_movement(
+    forced_movement = None if defer_consequences else _apply_recharge_forced_movement(
         session=session,
         combat=combat,
         actor_id=actor_id,

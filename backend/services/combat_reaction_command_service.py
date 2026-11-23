@@ -44,6 +44,7 @@ def reaction_identity(combat, actor_id, pending):
 async def project_pending_reactions(db, combat, turn_states=None):
     from services.combat_reaction_spell_timing_service import reaction_spell_error
     states = deepcopy(turn_states if turn_states is not None else combat.turn_states or {})
+    component_session = None
     component_others = ()
     if getattr(combat, 'session_id', None) and any(
             state.get(key) for state in states.values() for key in REACTION_KEYS):
@@ -171,6 +172,12 @@ async def project_pending_reactions(db, combat, turn_states=None):
             pending = state.get(key)
             if not isinstance(pending, dict):
                 continue
+            if key == 'pending_attack_reaction' and actor and component_session:
+                original = (combat.turn_states or {}).get(actor_id, {}).get(key) or {}
+                if original.get('recharge_absorb') and original.get('pending_reaction_id') == pending.get('pending_reaction_id'):
+                    from services.combat_recharge_absorb_service import project_recharge_absorb
+                    state[key] = await project_recharge_absorb(db, component_session, combat, actor, original)
+                    continue
             if key == 'pending_attack_reaction' and pending.get('trigger') == 'hazard_absorb':
                 from services.combat_hazard_absorb_service import project_hazard_absorption
                 original = (combat.turn_states or {}).get(actor_id, {}).get(key) or {}

@@ -114,6 +114,9 @@ async def stage(db, session, combat, caster, req, incoming, payload):
 
 
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('parent_kind') == 'recharge_absorb':
+        from services.combat_recharge_absorb_service import continue_cast as continue_recharge
+        return await continue_recharge(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'hazard_absorb':
         from services.hazard_absorb_counterspell_service import continue_cast as continue_hazard
         return await continue_hazard(db, session, combat, window)

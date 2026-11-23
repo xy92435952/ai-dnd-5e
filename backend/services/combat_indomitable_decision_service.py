@@ -43,6 +43,9 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
     if continuation['kind'] == 'concentration' and continuation.get('source') == 'ai_spell_damage':
         from services.combat_ai_spell_concentration_service import require_ai_spell_concentration
         require_ai_spell_concentration(combat, character, req, continuation)
+    if continuation['kind'] == 'concentration' and continuation.get('source') == 'ai_recharge_damage':
+        from services.combat_recharge_sequence_service import require_recharge_concentration
+        require_recharge_concentration(combat, character, req, continuation)
     if continuation['kind'] == 'concentration' and continuation.get('source') == 'ray_spell':
         from services.combat_ray_concentration_service import require_ray_concentration_frame
         require_ray_concentration_frame(combat, character, req, continuation)
@@ -94,6 +97,10 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
         return await resume_maneuver_save(db, session=session, combat=combat, character=character,
             req=req, continuation=continuation, save=save)
     if continuation['kind'] == 'concentration':
+        if continuation.get('source') == 'ai_recharge_damage':
+            from services.combat_recharge_sequence_service import resume_recharge_concentration
+            return await resume_recharge_concentration(db, session=session, combat=combat, character=character,
+                req=req, continuation=continuation, save=save, user_id=user_id)
         if continuation.get('source') == 'single_spell_damage':
             from services.combat_single_spell_service import resume_single_concentration
             return await resume_single_concentration(db, session=session, combat=combat, character=character,

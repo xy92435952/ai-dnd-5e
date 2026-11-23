@@ -425,6 +425,39 @@ async def use_reaction(
         user_id=user_id, resolve_reaction=resolve_with_damage)
 
 
+async def _resolve_recharge_reaction(db, session, combat, player, req, incoming, user_id):
+    from api.combat.ai_turn import _broadcast_ai_turn_result
+    from services.combat_move_continuation_service import public_move_state
+    from services.combat_recharge_receipt_service import refresh_recharge_result, remember_recharge_choice
+    from services.combat_recharge_sequence_service import get_recharge_frame
+    from services.state_revision_service import atomic_combat_batch
+
+    frame = get_recharge_frame(combat)
+    try:
+        with atomic_combat_batch(db):
+            if incoming.get('recharge_absorb'):
+                from services.combat_recharge_absorb_service import resolve
+                result = await resolve(db, session, combat, player, req, incoming)
+            else:
+                from services.combat_indomitable_decision_service import resolve_indomitable_decision
+                result = await resolve_indomitable_decision(
+                    db, session=session, combat=combat, character=player, req=req, user_id=user_id)
+            effect = result.pop('reaction_effect', None)
+            result.pop('reaction_type', None)
+            result = await refresh_recharge_result(db, session, combat, frame, result)
+            response = {**result, 'reaction_type': req.reaction_type, 'reaction_resolved': True,
+                'pending_reaction_id': req.pending_reaction_id, 'reaction_effect': effect,
+                'remaining_slots': dict(player.spell_slots or {}),
+                'turn_state': public_move_state(_get_ts(combat, player.id))}
+            response = await remember_recharge_choice(db, session, combat, frame, player.id, req, response)
+        await commit_revisioned(db, session, session_changed=True, combat_changed=True)
+    except BaseException:
+        await db.rollback()
+        raise
+    await _broadcast_ai_turn_result(session, None if result.get('combat_over') else combat, db, result)
+    return await _project_ai_control_prompts_for_user(db, session, user_id, response)
+
+
 async def _use_reaction(
     session_id: str,
     req: ReactionRequest,
@@ -517,7 +550,11 @@ async def _use_reaction(
         response = await resolve_ray_target_choice(db, session=session, combat=combat,
             character=player, req=req, user_id=user_id)
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-    if (ts.get('pending_attack_reaction') or {}).get('trigger') == 'hazard_absorb':
+    incoming = ts.get('pending_attack_reaction') or {}
+    recharge_save = ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('source')
+    if incoming.get('recharge_absorb') or recharge_save == 'ai_recharge_damage':
+        return await _resolve_recharge_reaction(db, session, combat, player, req, incoming, user_id)
+    if incoming.get('trigger') == 'hazard_absorb':
         from services.combat_hazard_absorb_service import resolve_hazard_absorption
         response = await resolve_hazard_absorption(db, session=session, combat=combat,
             character=player, req=req)

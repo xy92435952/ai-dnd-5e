@@ -3,6 +3,7 @@
 The campaign lock and outer transaction belong to the calling command. Shared
 eligibility/payment helpers also serve long spells; no fake long cast is created.
 """
+from contextlib import nullcontext
 from copy import deepcopy
 from uuid import uuid4
 
@@ -44,6 +45,10 @@ def root_pending(combat, window):
         from services.spell_defense_counterspell_service import root_pending as defense_root
         return defense_root(combat, window)
     if window.engine == 'defense':
+        if window.cast_state.get('parent_kind') == 'recharge_absorb':
+            from services.combat_recharge_absorb_service import parent_matches
+            if not parent_matches(combat, window):
+                return None
         if window.cast_state.get('parent_kind') == 'hazard_absorb':
             from services.hazard_absorb_counterspell_service import parent_matches
             if not parent_matches(combat, window):
@@ -381,7 +386,7 @@ async def continue_cast(db, session, combat, window):
 
 async def stage_choice(db, session, combat, actor, req):
     """Caller owns the campaign lock, authorization and outer transaction."""
-    from services.combat_reaction_command_service import require_reaction_trigger, reaction_command_payload
+    from services.combat_reaction_command_service import require_reaction_trigger
     from services.database_savepoint_service import transactional_savepoint
     incoming, _ = require_reaction_trigger(combat, actor.id, req, get_turn_state(combat, actor.id))
     window = windows(session).get(incoming.get('instant_spell_id'))
@@ -390,28 +395,42 @@ async def stage_choice(db, session, combat, actor, req):
         raise HTTPException(409, '反制事件已变化，请刷新当前状态。')
     if req.reaction_type not in ('counterspell', 'decline') or req.pending_spell_id:
         raise HTTPException(409, '本次只能反制法术或放弃。')
-    async with transactional_savepoint(db):
-        if window.cast_state.get('parent_kind') == 'hazard_absorb':
-            from services.hazard_absorb_counterspell_service import require_origin_receipt
-            require_origin_receipt(session, window)
-        frame = window.stack[-1]
-        if req.reaction_type == 'counterspell':
-            projected = await project(db, session, combat, actor, incoming)
-            if not projected['options']:
-                raise HTTPException(409, projected['context'])
-            _spend(session, combat, actor, frame, window, slot_level=req.spell_slot_level)
-        frame.answered.append(str(actor.id))
-        clear_prompt(combat, window)
-        window.choices.append({'actor_id': str(actor.id), 'event_id': req.pending_reaction_id,
-            'payload': reaction_command_payload(req), 'kind': req.reaction_type})
-        await advance(db, session, combat, window)
-        response, event = await continue_cast(db, session, combat, window)
-        answers = await remember_choices(db, session, combat, window, response)
+    recharge = window.cast_state.get('parent_kind') == 'recharge_absorb'
+    from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
+    batch = atomic_combat_batch(db) if recharge and not db.sync_session.info.get(COMBAT_BATCH_KEY) else nullcontext()
+    with batch:
+        async with transactional_savepoint(db):
+            response, event = await _apply_saved_choice(db, session, combat, actor, req, incoming, window)
+    return response, event
+
+
+async def _apply_saved_choice(db, session, combat, actor, req, incoming, window):
+    from services.combat_reaction_command_service import reaction_command_payload
+
+    if window.cast_state.get('parent_kind') == 'recharge_absorb':
+        from services.combat_recharge_absorb_service import require_origin_receipt
+        require_origin_receipt(session, window)
+    if window.cast_state.get('parent_kind') == 'hazard_absorb':
+        from services.hazard_absorb_counterspell_service import require_origin_receipt
+        require_origin_receipt(session, window)
+    frame = window.stack[-1]
+    if req.reaction_type == 'counterspell':
+        projected = await project(db, session, combat, actor, incoming)
+        if not projected['options']:
+            raise HTTPException(409, projected['context'])
+        _spend(session, combat, actor, frame, window, slot_level=req.spell_slot_level)
+    frame.answered.append(str(actor.id))
+    clear_prompt(combat, window)
+    window.choices.append({'actor_id': str(actor.id), 'event_id': req.pending_reaction_id,
+        'payload': reaction_command_payload(req), 'kind': req.reaction_type})
+    await advance(db, session, combat, window)
+    response, event = await continue_cast(db, session, combat, window)
+    answers = await remember_choices(db, session, combat, window, response)
     return answers[req.pending_reaction_id], event
 
 
 async def remember_choices(db, session, combat, window, response):
-    from services.combat_command_service import remember_combat_response
+    from services.combat_command_service import combat_receipt, remember_combat_response
     from services.concentration_identity_service import public_class_resources
     from services.combat_move_continuation_service import public_move_state
     answers = {}
@@ -422,9 +441,12 @@ async def remember_choices(db, session, combat, window, response):
             'class_resources': public_class_resources(actor) if actor else {},
             'caster_turn_state': response.get('turn_state'),
             'turn_state': public_move_state(get_turn_state(combat, choice['actor_id']))}
-        remember_combat_response(session, key=f"reaction:{choice['event_id']}", combat_id=window.combat_id,
+        key = f"reaction:{choice['event_id']}"
+        remember_combat_response(session, key=key, combat_id=window.combat_id,
             actor_id=choice['actor_id'], payload=choice['payload'], response=answer,
             follow_spell_receipt=window.cast_state['origin']['receipt_key'])
+        if window.cast_state.get('parent_kind') == 'recharge_absorb':
+            answer = await replay_following_spell(db, session, combat_receipt(session, key), answer)
         answers[choice['event_id']] = answer
     return answers
 
@@ -491,7 +513,7 @@ async def resolve(db, session, combat, actor, req, *, user_id):
     await commit_revisioned(db, session, session_changed=True, combat_changed=True)
     if isinstance(event, dict):
         from api.combat.ai_turn import _broadcast_ai_turn_result
-        await _broadcast_ai_turn_result(session, combat, db, event, user_id)
+        await _broadcast_ai_turn_result(session, None if response.get('combat_over') else combat, db, event, user_id)
     else:
         await _broadcast_combat(session, None if response.get('combat_over') else combat, event, db=db)
     return await _project_combat_event_for_user(db, session, user_id, response)

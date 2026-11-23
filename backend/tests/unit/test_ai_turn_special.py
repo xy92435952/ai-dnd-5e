@@ -13,6 +13,9 @@ def _patch_revision_commit(patch_revisioned_commit_for_fake_db):
 
 class FakeCharacter:
     id = "hero-1"
+    session_id = "session-1"
+    is_player = True
+    user_id = None
     name = "Hero"
     derived = {"hp_max": 30, "ability_modifiers": {"dex": 0}, "saving_throws": {"dex": 0}}
     conditions = []
@@ -97,12 +100,14 @@ class FakeDb:
 class FakeSession:
     id = "session-1"
     combat_active = True
+    is_multiplayer = True
 
     def __init__(self, enemies):
         self.game_state = {"enemies": enemies}
 
 
 class FakeCombat:
+    id = "combat-special-test"
     entity_positions = {}
     turn_order = [{"character_id": "dragon-1"}, {"character_id": "hero-1"}]
     current_turn_index = 0
