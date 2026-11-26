@@ -238,6 +238,12 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             raise HTTPException(400, '哨兵攻击令你的速度降为0，持续至当前回合结束。')
         route = await _plan(db, session, combat, req, actor)
     authorized_resume = bool(continuation or ai_controlled)
+    from contextlib import nullcontext
+    from services.ready_enemy_weapon_shield_service import bind_opening_movement, resuming_ready_movement
+    from services.state_revision_service import COMBAT_BATCH_KEY
+    # The route and its original receipt must be saved in the same transaction
+    # as a new paid shield. A legacy direct segment has no route receipt.
+    opening_route = continuation is None and bool(db.sync_session.info.get(COMBAT_BATCH_KEY))
     response = None
     while route['cursor'] < len(route['legs']):
         leg = route['legs'][route['cursor']]
@@ -248,8 +254,10 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         if continuation:
             saved = {**continuation, 'request': continuation['segment_request']}
             continuation = None
-        response = await execute_segment(session_id, segment_req, db, user_id, continuation=saved,
-            route_context={**leg, 'evasive': route['evasive'], 'authorized_resume': authorized_resume})
+        scope = resuming_ready_movement(session, combat, req.entity_id, 0) if opening_route else nullcontext()
+        with scope:
+            response = await execute_segment(session_id, segment_req, db, user_id, continuation=saved,
+                route_context={**leg, 'evasive': route['evasive'], 'authorized_resume': authorized_resume})
         actor = await load_movement_actor(db, session, req.entity_id)
         response['conditions'] = list(movement_value(actor, 'conditions', []) or [])
         response['movement']['conditions'] = list(movement_value(actor, 'conditions', []) or [])
@@ -289,6 +297,8 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
                 from api.combat._shared import _build_combat_snapshot
                 merged['turn_state'] = public_move_state(state)
                 merged['combat'] = await _build_combat_snapshot(db, session, combat, viewer_character_id=req.entity_id)
+            if opening_route:
+                bind_opening_movement(session, combat, req, merged)
             from services.combat_banishment_return_nested_move_service import nested_return_chain
             if frame.get('return_checkpoint') or await nested_return_chain(db, session, combat, req.entity_id):
                 from services.combat_banishment_return_move_service import begin_move_return

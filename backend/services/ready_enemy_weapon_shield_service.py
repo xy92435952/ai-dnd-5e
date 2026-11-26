@@ -86,6 +86,20 @@ def bind_movement(session, combat, reaction_prompt):
     save(session, window)
 
 
+def bind_opening_movement(session, combat, req, result):
+    """At the completed pause, save the actual originating move (including internal AI moves)."""
+    from services.combat_command_service import remember_combat_response
+    from services.combat_evasive_service import move_command_payload
+
+    reaction_prompt = result.get('reaction_prompt') or {}
+    if not reaction_prompt.get(FLAG):
+        return
+    result.update(pending_counterspell=True, pending_defense=True, pending_save=True)
+    remember_combat_response(session, key=f'move:{req.request_id}', combat_id=str(combat.id),
+        actor_id=req.entity_id, payload=move_command_payload(req), response=result)
+    bind_movement(session, combat, reaction_prompt)
+
+
 async def _absent_participants(db, session, window):
     from services.combat_banishment_service import is_banished
 

@@ -85,7 +85,8 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
             and 0 <= (combat.current_turn_index or 0) < len(combat.turn_order) and turn_token(combat) == token):
         return None
     actor_id = str(combat.turn_order[combat.current_turn_index or 0]['character_id'])
-    move = (_get_ts(combat, actor_id).get('ai_attack_continuation') or {}).get('movement') or {}
+    saved_ai = _get_ts(combat, actor_id).get('ai_attack_continuation') or {}
+    move = saved_ai.get('movement') or {}
     request_id = move.get('request_id')
     if not request_id or move.get('completed'):
         return None
@@ -118,8 +119,12 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
         if movement_receipt is None or movement_receipt.response is None:
             raise HTTPException(409, '原AI移动回执已改变，请刷新。')
         movement = deepcopy(movement_receipt.response)
-        return paused_ai_move(combat, enemy, {**movement, 'reaction_prompt': prompt,
+        result = paused_ai_move(combat, enemy, {**movement, 'reaction_prompt': prompt,
             'pending_movement': True, 'pending_counterspell': True, 'pending_save': True})
+        if post_attack := saved_ai.get('post_attack'):
+            result.update({key: deepcopy(post_attack[key]) for key in (
+                'damage', 'target_id', 'target_state', 'target_new_hp', 'attack_result') if key in post_attack})
+        return result
     return None
 
 

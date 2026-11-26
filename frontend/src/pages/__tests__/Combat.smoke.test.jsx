@@ -315,6 +315,44 @@ describe('Combat render smoke', () => {
     await waitFor(() => expect(sessionStorage.getItem(key)).toBeNull())
   })
 
+  it('confirms the original AI action before opening its saved Counterspell choice', async () => {
+    localStorage.setItem('user', JSON.stringify({ user_id: 'host-user' }))
+    const key = 'ai-turn-command:host-user:sess-1'
+    const intent = { combat_id: 'battle-1', expected_turn_token: '2:1:enemy-1' }
+    sessionStorage.setItem(key, JSON.stringify(intent))
+    const prompt = { trigger: 'spell_cast', pending_reaction_id: 'ready-ward-counter',
+      combat_id: intent.combat_id, caster_id: 'enemy-1', reactor_character_id: 'char-1',
+      spell_name: '护盾术', spell_level: 1, can_react: true, ready_enemy_weapon_shield_counterspell: true,
+      options: [{ type: 'counterspell', label: '反制法术（3环）', spell_slot_level: 3, target_id: 'enemy-1' }] }
+    getCombatMock.mockResolvedValue({ ...combatFixture, current_turn_index: 1, reaction_pending: true,
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], pending_spell_reaction: prompt } } })
+    let finishAiReplay
+    aiTurnMock.mockImplementationOnce(() => new Promise(resolve => { finishAiReplay = resolve }))
+    useReactionMock.mockImplementationOnce(async () => {
+      getCombatMock.mockResolvedValue(combatFixture)
+      return { reaction_resolved: true, pending_movement: false, pending_counterspell: false, reaction_prompt: null }
+    })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+
+    const confirm = await screen.findByRole('button', { name: '确认上次AI行动' })
+    expect(screen.queryByRole('dialog', { name: '反应触发' })).not.toBeInTheDocument()
+    expect(aiTurnMock).not.toHaveBeenCalled()
+    fireEvent.click(confirm)
+    await waitFor(() => expect(aiTurnMock).toHaveBeenCalledExactlyOnceWith('sess-1', intent.expected_turn_token, intent.combat_id))
+    expect(screen.queryByRole('dialog', { name: '反应触发' })).not.toBeInTheDocument()
+    expect(useReactionMock).not.toHaveBeenCalled()
+    await act(async () => finishAiReplay({ pending_movement: true, pending_counterspell: true, reaction_prompt: prompt }))
+
+    const dialog = await screen.findByRole('dialog', { name: '反应触发' })
+    expect(sessionStorage.getItem(key)).toBeNull()
+    fireEvent.click(within(dialog).getByRole('button', { name: '反制法术（3环）' }))
+    await waitFor(() => expect(useReactionMock).toHaveBeenCalledExactlyOnceWith('sess-1', 'counterspell', 'enemy-1', 'char-1',
+      { pendingReactionId: prompt.pending_reaction_id, combatId: intent.combat_id, spellSlotLevel: 3 }))
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+  })
+
   it('restores a paid next-ray choice after Counterspell and submits stop through the page', async () => {
     const prompt = { trigger: 'ray_target_choice', pending_reaction_id: 'ray-after-counter',
       reactor_character_id: 'char-1', reactor_name: 'Tester', can_react: true,
