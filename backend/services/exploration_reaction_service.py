@@ -153,6 +153,11 @@ def project_saved_exploration_response(session, response, *, viewer_user_id):
     return projected
 
 
+def feather_fall_expiration_pending(session):
+    pending = pending_exploration_reaction(session)
+    return pending if pending and pending.get('_feather_fall_expiration') else None
+
+
 def project_exploration_reaction_prompt(
     prompt: dict[str, Any] | None,
     *,
@@ -168,7 +173,7 @@ def project_exploration_reaction_prompt(
     ):
         return None
     private = {'_concentration_check', '_world_banishment_return', '_world_absorb_counterspell',
-               '_feather_fall_group'}
+               '_feather_fall_group', '_feather_fall_expiration'}
     if prompt.get('_world_absorb_counterspell'):
         private.add('instant_spell_id')
     return deepcopy({key: value for key, value in prompt.items() if key not in private})

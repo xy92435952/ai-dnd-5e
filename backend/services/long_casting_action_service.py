@@ -164,7 +164,8 @@ async def resolve_long_casting_step(db, session, req, *, user_id, resolve=None):
             from services.exploration_counterspell_service import open_exploration_counterspells
             await open_exploration_counterspells(db, session, req=req)
             record = reconcile_long_casting(session, caster, record.id)
-        if record.phase == 'ready' and record.counter_window is None:
+        from services.exploration_reaction_service import feather_fall_expiration_pending
+        if record.phase == 'ready' and record.counter_window is None and not feather_fall_expiration_pending(session):
             result = await finish_long_casting(db, session, caster, record.id, resolve=resolve)
             record = reconcile_long_casting(session, caster, record.id)
         response = _remember(session, req, record, _response(record, elapsed_rounds=elapsed, result=result))

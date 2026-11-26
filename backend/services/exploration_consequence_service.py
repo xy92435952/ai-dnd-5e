@@ -39,6 +39,15 @@ def _steps(data):
 async def apply_exploration_consequences(applicator, session, data, characters, ar, *, actor_user_id, source_action_id):
     row = ExplorationConsequences(id=source_action_id, steps=_steps(data), cursor=0,
         character_ids=[str(c.id) for c in characters], actor_user_id=actor_user_id, waiting_prompt_id='')
+    from services.exploration_reaction_service import feather_fall_expiration_pending, project_exploration_reaction_prompt
+    if pending := feather_fall_expiration_pending(session):
+        row.waiting_prompt_id = pending['id']
+        _save(session, row)
+        ar.exploration_reaction_prompt = project_exploration_reaction_prompt(
+            pending, viewer_user_id=pending.get('reactor_user_id'))
+        ar.player_choices = []
+        ar.needs_check = {'required': False}
+        return []
     completed_ai_turns = []
     await _run(applicator, session, row, characters, ar, completed_ai_turns=completed_ai_turns)
     return completed_ai_turns

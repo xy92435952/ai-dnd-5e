@@ -122,6 +122,11 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             raise HTTPException(409, str(exc)) from exc
     accept = req.reaction_type == kind
     is_concentration = pending.get('save_kind') == 'concentration'
+    landing_concentration = is_concentration and pending.get('_feather_fall_expiration')
+    has_parent = landing_concentration and read_gameplay_state(session).adjudication.exploration_consequences is not None
+    if landing_concentration:
+        from services.feather_fall_expiration_service import require_feather_fall_expiration
+        require_feather_fall_expiration(session, pending)
     try:
         if is_concentration:
             from services.exploration_concentration_service import resolve_exploration_concentration
@@ -148,6 +153,14 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         dice_display = [concentration_dice(concentration_log)]
         narrative = concentration_log.content
         next_prompt = None
+        if landing_concentration:
+            from services.feather_fall_expiration_service import resume_feather_fall_expirations
+            try:
+                advanced = await resume_feather_fall_expirations(db, session, pending,
+                    actor_user_id=pending.get('trigger_actor_user_id'))
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from exc
+            next_prompt = advanced['exploration_reaction_prompt']
     else:
         dice_display = applicator._trap_dice_display(result)
         next_prompt = result.get('next_prompt')
@@ -199,7 +212,8 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
                 module=await db.get(Module, session.module_id), db=db)
 
     next_user = None
-    if session.is_multiplayer and not next_prompt and not session.combat_active:
+    if session.is_multiplayer and not next_prompt and not session.combat_active and (
+            not landing_concentration or has_parent):
         from api.ws import _advance_speaker
 
         next_user = await _advance_speaker(

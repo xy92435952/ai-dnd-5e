@@ -13,7 +13,7 @@ async def advance_encounter_condition_time(db, session, *, elapsed_rounds, perio
     return changes
 
 
-async def advance_world_condition_time(db, session, *, elapsed_rounds, period=None):
+async def advance_world_condition_time(db, session, *, elapsed_rounds, period=None, actor_user_id=None):
     """Age the full party and non-party effects for actual elapsed world time.
 
     Presence restricts scene actions and rest benefits, not passage of time. The
@@ -47,6 +47,9 @@ async def advance_world_condition_time(db, session, *, elapsed_rounds, period=No
     await advance_world_absorb_elements(db, session)
     from services.feather_fall_motion_service import advance_feather_fall_motion
     advance_feather_fall_motion(session)
+    if (session.game_state or {}).get('_feather_fall_motion'):
+        from services.feather_fall_expiration_service import advance_feather_fall_expirations
+        await advance_feather_fall_expirations(db, session, actor_user_id=actor_user_id)
     return changes
 
 

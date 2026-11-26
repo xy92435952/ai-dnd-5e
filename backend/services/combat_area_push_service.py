@@ -24,6 +24,9 @@ def plan_area_push(combat, *, source_position, target_id, target_origin):
     for step in range(1, 3 if length else 1):
         point = {'x': origin['x'] + floor(dx * step / length + .5),
             'y': origin['y'] + floor(dy * step / length + .5)}
+        # Horizontal displacement retains an explicit original height; old XY plans stay XY.
+        if 'z' in origin:
+            point['z'] = origin['z']
         if not (0 <= point['x'] < 20 and 0 <= point['y'] < 12):
             reason = 'boundary'
         elif terrain_kind((combat.grid_data or {}).get(f"{point['x']}_{point['y']}")) in solids:
@@ -135,7 +138,8 @@ async def advance_area_pushes(db, *, session, combat, caster, pending, cast_stat
                 if movement_blocked_cells(combat.grid_data, old, point):
                     result['blocked_by'] = 'obstacle'
                     break
-                if any(str(other) != ident and position == point for other, position in (combat.entity_positions or {}).items()):
+                if any(str(other) != ident and (position['x'], position['y']) == (point['x'], point['y'])
+                        for other, position in (combat.entity_positions or {}).items()):
                     result['blocked_by'] = 'occupied'
                     break
                 positions = {**combat.entity_positions, ident: deepcopy(point)}

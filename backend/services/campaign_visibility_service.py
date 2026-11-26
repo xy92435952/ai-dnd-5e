@@ -108,6 +108,7 @@ def public_game_state(
     public_state.pop('_world_banishment_returns', None)
     public_state.pop('_feather_fall_groups', None)
     public_state.pop('_feather_fall_motion', None)
+    public_state.pop('_feather_fall_expirations', None)
     public_state.pop('_stoneskin_entities', None)
     public_state.pop('_ice_storm_terrain_sources', None)
     if "gameplay" in public_state:

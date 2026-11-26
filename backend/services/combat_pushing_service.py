@@ -29,6 +29,9 @@ def plan_push(combat, *, source_id, target_id, distance_ft):
     for step in range(1, distance_ft // 5 + 1 if length else 1):
         point = {'x': origin['x'] + floor(dx * step / length + .5),
                  'y': origin['y'] + floor(dy * step / length + .5)}
+        # Horizontal displacement retains an explicit original height; old XY plans stay XY.
+        if 'z' in origin:
+            point['z'] = origin['z']
         if not (0 <= point['x'] < 20 and 0 <= point['y'] < 12):
             reason = 'boundary'
         elif terrain_kind((combat.grid_data or {}).get(f"{point['x']}_{point['y']}")) in WALL_TERRAIN | TOTAL_COVER_TERRAIN:
@@ -231,7 +234,8 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             if movement_blocked_cells(combat.grid_data, old, point):
                 result['blocked_by'] = 'obstacle'
                 break
-            if any(str(other) != identity and pos == point for other, pos in combat.entity_positions.items()):
+            if any(str(other) != identity and (pos['x'], pos['y']) == (point['x'], point['y'])
+                    for other, pos in combat.entity_positions.items()):
                 result['blocked_by'] = 'occupied'
                 break
             from services.mending_contact_events_service import forget_displaced_contacts

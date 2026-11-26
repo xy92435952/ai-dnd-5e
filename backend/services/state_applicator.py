@@ -137,7 +137,8 @@ class StateApplicator:
         elif minutes and not session.combat_active:
             timing = advance_world_time(session, minutes, source_action_id=source_action_id)
             from services.condition_time_service import advance_world_condition_time
-            await advance_world_condition_time(self.db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
+            await advance_world_condition_time(self.db, session, elapsed_rounds=timing['elapsed_minutes'] * 10,
+                actor_user_id=actor_user_id)
         if patch.entities or patch.facts or patch.rest_conditions is not None or patch.location_rest_conditions:
             if patch.entities:
                 from services.world_entity_reconciliation import canonicalize_npc_patch

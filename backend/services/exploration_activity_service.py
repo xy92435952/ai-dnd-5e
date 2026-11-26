@@ -123,6 +123,7 @@ async def pending_activity_command(db, session, actor, user_id):
 
 async def advance_activity(db, session, row, *, valid=None, **time_options):
     from services.exploration_interval_service import advance_exploration_interval
+    from services.exploration_reaction_service import feather_fall_expiration_pending
     if row.phase not in ACTIVE:
         return row
     if session.combat_active or row.last_world_tick != world_tick(session):
@@ -130,7 +131,8 @@ async def advance_activity(db, session, row, *, valid=None, **time_options):
         return row
     # A resumed final interval must still wait for its reaction queue, even
     # though no further time remains and the loop below would be skipped.
-    if any(cast.counter_window for cast in read_gameplay_state(session).adjudication.long_castings.values()):
+    if feather_fall_expiration_pending(session) or any(
+            cast.counter_window for cast in read_gameplay_state(session).adjudication.long_castings.values()):
         row.phase = 'waiting'
         save_activity(session, row)
         return row
@@ -151,7 +153,8 @@ async def advance_activity(db, session, row, *, valid=None, **time_options):
             finish_activity(session, row, reason='world_event' if timing['interrupted'] else 'activity_invalid')
             return row
         save_activity(session, row)
-        if any(cast.counter_window for cast in read_gameplay_state(session).adjudication.long_castings.values()):
+        if feather_fall_expiration_pending(session) or any(
+                cast.counter_window for cast in read_gameplay_state(session).adjudication.long_castings.values()):
             row.phase = 'waiting'
             save_activity(session, row)
             return row
