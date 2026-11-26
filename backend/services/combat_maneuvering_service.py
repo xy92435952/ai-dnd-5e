@@ -8,7 +8,7 @@ from models import Character, GameLog
 from services.character_roster import CharacterRoster
 from services.character_control_service import character_operator
 from services.combat_action_rules_service import can_take_reaction
-from services.combat_command_service import combat_receipt, remember_combat_response
+from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.combat_death_save_service import turn_token
 from services.combat_rally_service import can_perceive_rally
 from services.combat_reaction_command_service import reaction_command_payload
@@ -101,16 +101,35 @@ async def preview_maneuver_movement(db, *, session, combat, character, req):
         evasive_footwork=bool(req.evasive_footwork))
 
 
+def _require_active_maneuver_damage(session, combat, character, prompt, *, absent):
+    attack_id = prompt['pending_attack_id']
+    saved = combat_receipt(session, f'damage:{attack_id}')
+    response = saved.response if saved and saved.response else {}
+    position = (combat.entity_positions or {}).get(str(character.id))
+    if (not saved or saved.combat_id != str(combat.id) or saved.actor_character_id != prompt['source_id']
+            or saved.fingerprint != combat_command_fingerprint({'pending_attack_id': attack_id})
+            or response.get('actor_id') != prompt['source_id'] or response.get('target_id') != prompt['target_id']
+            or response.get('pending_movement') is not True
+            or prompt.get('session_id') != str(session.id) or prompt.get('reactor_character_id') != str(character.id)
+            or prompt.get('pending_reaction_id') != f'maneuver_move_{attack_id}'
+            or (position != prompt.get('from') and not (absent and position is None))):
+        raise HTTPException(409, '原机动攻击的伤害回执、受益角色或位置已改变，请刷新。')
+
+
 async def resolve_maneuver_movement(db, *, session, combat, character, req):
     from services.state_revision_service import atomic_combat_batch
+    from services.ready_enemy_weapon_shield_service import FLAG, bind_movement
     prompt = require_movement_choice(combat, character, req)
     from services.combat_banishment_service import is_banished
     absent = is_banished(character)
+    linked = prompt.get('movement_owner_id') is not None
+    active_attack = not linked and not prompt.get('ai_attack_followup')
+    if active_attack:
+        _require_active_maneuver_damage(session, combat, character, prompt, absent=absent)
     if absent:
         from services.combat_movement_followup_absence_service import cancelled_effect
         prompt.update(cancelled_effect('maneuvering'))
     source = {'kind': 'maneuver', 'request': req.model_dump(), 'prompt': deepcopy(prompt)}
-    linked = prompt.get('movement_owner_id') is not None
     if linked:
         from services.combat_movement_frame_service import movement_frame
         if not movement_frame(combat, prompt['movement_owner_id'], prompt['movement_depth']):
@@ -127,6 +146,8 @@ async def resolve_maneuver_movement(db, *, session, combat, character, req):
                 source=source)
         result = await finish_maneuver_movement(db, session=session, combat=combat,
             character=character, req=req, prompt=prompt, movement=movement)
+        if active_attack and (result.get('reaction_prompt') or {}).get(FLAG):
+            bind_movement(session, combat, result['reaction_prompt'])
     if not linked:
         await publish_maneuver_movement(db, session, combat, character, result)
     return result
@@ -136,12 +157,17 @@ async def publish_maneuver_movement(db, session, combat, character, result):
     await commit_revisioned(db, session, session_changed=bool(result['combat_over']), combat_changed=True)
     from api.combat._shared import _broadcast_combat
     from schemas.ws_events import CombatUpdate
+    from services.ready_enemy_weapon_shield_service import FLAG
+    shield_fields = {key: result[key] for key in ('pending_movement', 'pending_counterspell',
+        'pending_defense', 'pending_damage', 'pending_save')} if (result.get('reaction_prompt') or {}).get(FLAG) else {}
     await _broadcast_combat(session, combat, CombatUpdate(action='reaction_movement', actor_id=str(character.id),
         actor_name=character.name, narration=result['narration'], dice_result=result['dice_result'],
-        reaction_prompt=result.get('reaction_prompt'), combat_over=result['combat_over'], outcome=result['outcome']), db=db)
+        reaction_prompt=result.get('reaction_prompt'), combat_over=result['combat_over'], outcome=result['outcome'],
+        **shield_fields), db=db)
 
 
 async def finish_maneuver_movement(db, *, session, combat, character, req, prompt, movement):
+    from services.ready_enemy_weapon_shield_service import FLAG
     previous = combat_receipt(session, f'reaction:{req.pending_reaction_id}')
     previous = deepcopy(previous.response) if previous and previous.response else {}
     state = get_turn_state(combat, character.id)
@@ -189,10 +215,18 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         'actor_state': (movement or {}).get('actor_state'), 'target_results': (movement or {}).get('target_results', []),
         'entity_positions': deepcopy(combat.entity_positions),
         'dice_result': {'type': 'maneuver_movement', 'declined': movement is None, 'movement': movement}}
-    fall_prompt = result['reaction_prompt'] or {}
-    if fall_prompt.get('reaction_move_fall') or fall_prompt.get('reaction_move_feather_fall_counterspell'):
-        countering = bool(fall_prompt.get('reaction_move_feather_fall_counterspell'))
+    waiting = result['reaction_prompt'] or {}
+    shield_waiting = bool(waiting.get(FLAG))
+    previous_shield = bool((previous.get('reaction_prompt') or {}).get(FLAG))
+    shield_resolved = any((entry.get('reaction_effect') or {}).get('source') == 'enemy_ready_weapon'
+        for entry in (movement or {}).get('ready_action_results', []))
+    if waiting.get('reaction_move_fall') or waiting.get('reaction_move_feather_fall_counterspell'):
+        countering = bool(waiting.get('reaction_move_feather_fall_counterspell'))
         result.update(pending_damage=True, pending_defense=True, pending_counterspell=countering)
+    elif shield_waiting or previous_shield or shield_resolved:
+        result.update(pending_damage=False, pending_defense=shield_waiting, pending_counterspell=shield_waiting)
+        if shield_waiting:
+            result['pending_save'] = True
     if prompt.get('cancelled'):
         result.update(cancelled=True, cancellation_reason='participant_absent')
         result['dice_result'].update(cancelled=True, cancellation_reason='participant_absent')
@@ -211,6 +245,16 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         if 'pending_counterspell' in result or (original.response.get('reaction_prompt') or {}).get('reaction_move_feather_fall_counterspell'):
             response.update(pending_counterspell=bool(result.get('pending_counterspell')),
                 pending_damage=bool(result.get('pending_damage')), pending_defense=bool(result.get('pending_defense')))
+        if movement and (shield_waiting or previous_shield or shield_resolved):
+            from services.combat_active_aftermath_service import live_target_state
+            from services.combat_movement_actor_service import load_movement_actor
+            positions = deepcopy(combat.entity_positions)
+            response.update(reaction_movement_result=deepcopy(movement), entity_positions=positions)
+            target = await load_movement_actor(db, session, prompt['target_id'])
+            if target:
+                target_state = {**(response.get('target_state') or {}), **live_target_state(target)}
+                target_state['position'] = positions.get(prompt['target_id'])
+                response.update(target_state=target_state, target_new_hp=target_state['hp_current'])
         if prompt.get('ai_attack_followup'):
             from services.combat_ai_maneuvering_service import update_ai_maneuver_receipt
             await update_ai_maneuver_receipt(db, session=session, combat=combat,

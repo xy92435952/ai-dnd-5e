@@ -27,6 +27,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
     from api.combat._shared import _build_combat_snapshot, _broadcast_combat, _project_ai_control_prompts_for_user
     from schemas.ws_events import CombatUpdate
     from services.combat_maneuvering_service import finish_maneuver_movement
+    from services.combat_reaction_movement_service import is_active_maneuver_move
+    from services.ready_enemy_weapon_shield_service import FLAG, bind_movement
     chain = await parent_frames(db, session, combat, owner_id, frame)
     root_owner, root_frame = chain[-1]
     if root_frame.get('kind') == 'area_push':
@@ -46,6 +48,10 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
     normal = root_frame.get('kind') not in {'reaction', 'banishment_return'}
     if not normal and not returning and source.get('kind') != 'maneuver':
         raise HTTPException(409, '原反应移动已经失效，请刷新。')
+    active_maneuver = root_frame.get('kind') == 'reaction' and is_active_maneuver_move(source)
+    if active_maneuver:
+        from services.ready_weapon_shield_counterspell_service import require_maneuver_parent_receipts
+        require_maneuver_parent_receipts(session, combat, root_owner, root_frame)
     origins = [origin for _, saved in chain for origin in saved.get('child_receipts', [])]
     origins += [origin for _, saved in chain for origin in saved.get('protection_receipts', [])]
     origins = list({origin['key']: origin for origin in origins}.values())
@@ -115,6 +121,11 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             and (active.get('linked_pushing_fall') or active.get('reaction_move_fall')) or countering)
         if fall or awaiting_fall:
             response.update(pending_counterspell=countering, pending_defense=awaiting_fall, pending_damage=awaiting_fall)
+        shield_waiting = active_maneuver and bool(active.get(FLAG))
+        shield_resolved = active_maneuver and (response.get('reaction_effect') or {}).get('source') == 'enemy_ready_weapon'
+        if shield_waiting or shield_resolved:
+            response.update({field: root[field] for field in ('pending_counterspell', 'pending_defense',
+                'pending_damage', 'pending_save') if field in root})
         if returning:
             from services.combat_turn_start_hazard_service import _refresh_origin_receipts, turn_start_wait_fields
             if return_command:
@@ -180,6 +191,9 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                         'reaction_move_feather_fall_counterspell', 'linked_pushing_feather_fall_counterspell')):
                     previous.update({flag: bool(response.get(flag)) for flag in
                         ('pending_counterspell', 'pending_defense', 'pending_damage')})
+                if active_maneuver and (shield_waiting or (record.response.get('reaction_prompt') or {}).get(FLAG)):
+                    previous.update({field: response[field] for field in ('pending_counterspell',
+                        'pending_defense', 'pending_damage') if field in response})
                 previous['turn_state'] = public_move_state(get_turn_state(combat, origin['actor_id']))
                 if 'ai_turn_resumable' in response:
                     previous['ai_turn_resumable'] = response['ai_turn_resumable']
@@ -201,6 +215,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             from services.combat_riposte_service import refresh_riposte_receipt
             await refresh_riposte_receipt(db, session, combat, riposte_origin,
                 reactor_id=req.character_id, concentration_check=response.get('concentration_check'))
+        if shield_waiting:
+            bind_movement(session, combat, active)
     await commit_revisioned(db, session, session_changed=bool(response['combat_over']), combat_changed=True)
     if return_command and response['combat_over']:
         from api.combat._shared import _release_turn_advance_lock
@@ -210,6 +226,9 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             reaction_prompt=response.get('reaction_prompt'), reaction_type=req.reaction_type,
             reaction_effect=response.get('reaction_effect'), entity_positions=response['entity_positions'],
             dice_result=response.get('dice_result'), combat_over=response['combat_over'], outcome=response['outcome'],
+            **({field: response[field] for field in ('pending_counterspell', 'pending_defense',
+                'pending_damage', 'pending_save', 'pending_movement') if field in response}
+                if shield_waiting or shield_resolved else {}),
             **({'banishment_return': response['banishment_return'], 'pending_save': response['pending_save'],
                 **({name: response.get(name) for name in ('return_boss', 'awaiting_attack', 'awaiting_reaction',
                     'legendary_action', 'lair_action')} if response.get('return_boss') else {}),

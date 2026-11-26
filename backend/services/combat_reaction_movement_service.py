@@ -4,6 +4,7 @@ The caller owns the combat lock, trigger/owner validation, receipt and commit.
 This executor never borrows or replenishes the actor's ordinary movement pool.
 Maneuvering Attack uses half speed; Ready movement uses full speed.
 """
+from contextlib import nullcontext
 from copy import deepcopy
 from fractions import Fraction
 
@@ -188,6 +189,16 @@ async def plan_reaction_movement(db, *, session, combat, actor, path, stand_up=F
         'stand_up': bool(stand_up and prone)}
 
 
+def is_active_maneuver_move(source):
+    """Identify the standalone player's maneuver move with a saved attack origin."""
+    source = source or {}
+    prompt = source.get('prompt') or {}
+    return (source.get('kind') == 'maneuver' and source.get('depth', 0) == 0
+        and bool(prompt.get('pending_attack_id'))
+        and bool((source.get('request') or {}).get('pending_reaction_id'))
+        and not prompt.get('ai_attack_followup') and prompt.get('movement_owner_id') is None)
+
+
 def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, step,
                          opportunity_index, trigger_index, evasive, protected_target_id, speed_fraction,
                          prompt, fall_event=None):
@@ -223,6 +234,7 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
     from services.combat_core_spell_service import sight_blocked
     from services.combat_service import CombatService
     from services.combat_movement_protection_service import clear_unavailable_movement_attacks
+    from services.ready_enemy_weapon_shield_service import FLAG, resuming_ready_movement
     from api.combat._shared import _has_ally_adjacent_to
     speed_fraction = Fraction(speed_fraction)
     if continuation:
@@ -261,6 +273,7 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
     cursor = continuation['cursor'] if continuation else 0
     owner_id = str(movement_value(actor, 'id', None))
     movement_depth = (source or {}).get('depth', 0)
+    active_maneuver = is_active_maneuver_move(source)
     def pause_return(index, phase, step, opportunity_index=0, trigger_index=0):
         from services.combat_movement_frame_service import movement_frame, save_movement_frame
         paused = _pause_reaction_move(combat, actor, source=source, plan=plan, result=result,
@@ -441,15 +454,24 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
                         'trigger': FALL_TRIGGER if fall_event else 'reaction_movement', 'target_id': identity})
                 if reaction_return_due(combat, source):
                     return pause_return(index, 'hazard', step, trigger_index=participant)
-            ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
-                moving_id=identity, old_pos=before, new_pos=destination, combat_service=CombatService(),
-                released_only=displaced,
-                has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=resolve_opportunity_attacks,
-                allow_incoming_reactions=bool(source), movement_owner_id=owner_id, movement_depth=movement_depth)
+            # The dragged creature triggers Ready. The reaction mover still owns the route.
+            scope = (resuming_ready_movement(session, combat, owner_id, movement_depth)
+                if active_maneuver and identity != owner_id else nullcontext())
+            with scope:
+                ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
+                    moving_id=identity, old_pos=before, new_pos=destination, combat_service=CombatService(),
+                    released_only=displaced,
+                    has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=resolve_opportunity_attacks,
+                    allow_incoming_reactions=bool(source), movement_owner_id=owner_id, movement_depth=movement_depth)
             actor = refresh_movement_actor(session, actor)
+            prompt = next((entry['reaction_prompt'] for entry in ready if entry.get('reaction_prompt')), None)
+            if (prompt or {}).get(FLAG):
+                for entry in ready:
+                    if entry.get('reaction_prompt') is prompt:
+                        entry.pop('reaction_prompt')
+                        break
             result['ready_action_results'].extend(ready)
             clear_unavailable_movement_attacks(db, session, combat, movement_value(actor, 'id', None), source='ready')
-            prompt = next((entry['reaction_prompt'] for entry in ready if entry.get('reaction_prompt')), None)
             if source and prompt:
                 return _pause_reaction_move(combat, actor, source=source, plan=plan, result=result,
                     cursor=index, phase='ready', step=step, opportunity_index=0, trigger_index=participant,

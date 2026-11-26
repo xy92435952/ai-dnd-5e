@@ -83,7 +83,7 @@ def bind_movement(session, combat, reaction_prompt):
     if get_turn_state(combat, cast['parent_id']).get(FRAME) != cast['parent_frame']:
         raise HTTPException(409, '准备攻击的原命中已改变，请刷新。')
     cast.update(capture_parent(session, combat, cast['parent_id'], cast['parent_frame'], window.caster_id,
-        bind_pushing_damage=True))
+        bind_attack_receipts=True))
     save(session, window)
 
 

@@ -16,7 +16,7 @@ KIND = 'ready_weapon_hit'
 FLAG = 'ready_weapon_shield_counterspell'
 
 
-def capture_parent(session, combat, actor_id, attack, target_id, *, bind_pushing_damage=False):
+def capture_parent(session, combat, actor_id, attack, target_id, *, bind_attack_receipts=False):
     from api.combat.schemas import MoveRequest
     from services.combat_evasive_service import move_command_payload
 
@@ -30,7 +30,7 @@ def capture_parent(session, combat, actor_id, attack, target_id, *, bind_pushing
     origins = {}
     for movement_owner, movement in chain(combat, owner, depth):
         source = movement.get('source') or {}
-        if bind_pushing_damage and movement.get('kind') == 'pushing' and source.get('kind') == 'pushing':
+        if bind_attack_receipts and movement.get('kind') == 'pushing' and source.get('kind') == 'pushing':
             from services.combat_active_aftermath_service import FRAME as AFTERMATH
 
             attack_id = source['pending_attack_id']
@@ -39,6 +39,10 @@ def capture_parent(session, combat, actor_id, attack, target_id, *, bind_pushing
             aftermath = get_turn_state(combat, source['owner_id']).get(AFTERMATH) or {}
             for origin in aftermath.get('receipts', []):
                 origins[origin['key']] = deepcopy(origin)
+        if (bind_attack_receipts and movement.get('kind') == 'reaction' and source.get('kind') == 'maneuver'
+                and not (source.get('prompt') or {}).get('ai_attack_followup')):
+            for origin in _maneuver_parent_receipts(combat, movement_owner, movement):
+                origins[origin['key']] = origin
         if movement.get('kind') is None:
             move = MoveRequest(**movement['request'])
             if move.request_id:
@@ -60,6 +64,38 @@ def _require_movement_receipts(session, combat_id, origins):
                 or receipt.actor_character_id != str(origin['actor_id'])
                 or receipt.fingerprint != combat_command_fingerprint(origin['payload'])):
             raise HTTPException(409, '原准备攻击或移动回执已改变，请刷新。')
+
+
+def _maneuver_parent_receipts(combat, owner, frame):
+    from pydantic import ValidationError
+    from api.combat.schemas import ReactionRequest
+    from services.combat_death_save_service import turn_token
+    from services.combat_reaction_command_service import reaction_command_payload
+
+    source = frame.get('source') or {}
+    prompt = source.get('prompt') or {}
+    try:
+        request = ReactionRequest.model_validate(source.get('request'))
+    except ValidationError as exc:
+        raise HTTPException(409, '机动攻击的原移动请求已改变，请刷新。') from exc
+    attack_id = prompt.get('pending_attack_id')
+    choice_id = f'maneuver_move_{attack_id}'
+    if (not attack_id or not prompt.get('source_id') or prompt.get('ai_attack_followup')
+            or prompt.get('movement_owner_id') is not None or frame.get('protected_target_id') != prompt.get('target_id')
+            or str(owner) != request.character_id or str(owner) != prompt.get('reactor_character_id')
+            or prompt.get('combat_id') != str(combat.id) or request.combat_id != str(combat.id)
+            or prompt.get('session_id') != str(combat.session_id) or prompt.get('turn_token') != turn_token(combat)
+            or request.reaction_type != 'maneuver_move' or request.pending_reaction_id != choice_id
+            or prompt.get('pending_reaction_id') != choice_id or request.target_id not in {None, prompt.get('target_id')}):
+        raise HTTPException(409, '机动攻击的原伤害或移动已经改变，请刷新。')
+    return [
+        {'key': f'damage:{attack_id}', 'actor_id': prompt['source_id'], 'payload': {'pending_attack_id': attack_id}},
+        {'key': f'reaction:{choice_id}', 'actor_id': str(owner), 'payload': reaction_command_payload(request)},
+    ]
+
+
+def require_maneuver_parent_receipts(session, combat, owner, frame):
+    _require_movement_receipts(session, str(combat.id), _maneuver_parent_receipts(combat, owner, frame))
 
 
 def require_parent_receipts(session, window):
