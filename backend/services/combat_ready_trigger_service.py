@@ -77,7 +77,7 @@ def pushing_ready_spell(combat, ready):
 
 def movement_ready_spell(combat, ready):
     return (area_ready_spell(combat, ready) or pushing_ready_spell(combat, ready)
-        or maneuver_drag_ready_spell(combat, ready))
+        or maneuver_drag_ready_spell(combat, ready) or voluntary_drag_ready_spell(combat, ready))
 
 
 def maneuver_drag_ready_spell(combat, ready):
@@ -112,6 +112,45 @@ def maneuver_drag_ready_spell(combat, ready):
         and frame.get('origin') == positions.get(owner) == carrier['to'] and positions.get(target) == dragged['to']
         and any(str(entry.get('character_id')) == str(target) and entry.get('is_enemy')
             for entry in combat.turn_order or []))
+
+
+def voluntary_drag_ready_spell(combat, ready):
+    """Verify a hostile passenger's actual entered step on a native voluntary move."""
+    from services.combat_movement_frame_service import movement_frame
+
+    owner = ready.get('_movement_owner_id')
+    target = ready.get('target_id')
+    if (not owner or not target or owner == target or ready.get('_movement_depth', 0)
+            or not shield_ready_spell(ready)):
+        return False
+    frame = movement_frame(combat, owner, 0) or {}
+    request = frame.get('request') or {}
+    token = turn_token(combat)
+    triggers = frame.get('ready_triggers') or []
+    index = frame.get('ready_trigger_index')
+    order, turn_index = combat.turn_order or [], combat.current_turn_index or 0
+    if (frame.get('kind') is not None or frame.get('voluntary_drag_move') is not True
+            or frame.get('phase') != 'ready' or frame.get('turn_token') != token
+            or not request.get('request_id') or request.get('entity_id') != owner
+            or request.get('combat_id') not in {None, str(combat.id)}
+            or request.get('expected_turn_token') not in {None, token} or request.get('jump_mode')
+            or type(index) is not int or not 0 < index < len(triggers)
+            or not 0 <= turn_index < len(order) or order[turn_index].get('is_enemy')
+            or str(order[turn_index].get('character_id')) != owner
+            or not any(str(entry.get('character_id')) == target and entry.get('is_enemy') for entry in order)):
+        return False
+    carrier, passenger = triggers[0], triggers[index]
+    positions = combat.entity_positions or {}
+    drag = frame.get('grapple_drag') or {}
+    return bool(carrier.get('target_id') == owner and passenger.get('target_id') == target
+        and carrier.get('from') == frame.get('movement_start') and carrier.get('to')
+        and carrier['to'] != carrier.get('from') and passenger.get('to') != passenger.get('from')
+        and frame.get('origin') == positions.get(owner) == carrier['to']
+        and passenger.get('to') and positions.get(target) == passenger['to']
+        and drag.get('applied') and drag.get('actor_id') == owner
+        and any(entry.get('target_id') == target and entry.get('applied') and not entry.get('rescue')
+            and entry.get('from') == passenger.get('from') and entry.get('to') == passenger['to']
+            for entry in drag.get('targets') or []))
 
 
 def clear_ready_trigger(combat, actor_id):

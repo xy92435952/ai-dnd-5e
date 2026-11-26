@@ -181,7 +181,7 @@ def prompt(window, actor):
     named_shield = parent_kind == AI_SPELL_KIND or (parent_kind == 'ready_enemy_weapon_shield'
         and (window.cast_state.get('parent_frame') or {}).get('source') == 'opportunity')
     movement_family = window.cast_state.get('movement_family') if parent_kind == 'ready_enemy_spell_shield' else None
-    shield_caster = window.cast_state['actor_name'] if (named_shield or movement_family in {'area', 'pushing', 'maneuver_drag'}) and frame.caster_id == window.caster_id else ''
+    shield_caster = window.cast_state['actor_name'] if (named_shield or movement_family in {'area', 'pushing', 'maneuver_drag', 'voluntary_drag'}) and frame.caster_id == window.caster_id else ''
     hazard_prompt = {}
     if window.cast_state.get('parent_kind') == 'hazard_absorb':
         hazard_prompt['hazard_absorb_counterspell'] = True
@@ -226,6 +226,7 @@ def prompt(window, actor):
         **({'area_push_pending': True} if movement_family == 'area' else {}),
         **({'pending_pushing': True} if movement_family == 'pushing' else {}),
         **({'maneuver_drag_pending': True} if movement_family == 'maneuver_drag' else {}),
+        **({'voluntary_drag_pending': True} if movement_family == 'voluntary_drag' else {}),
         **({AI_RAY_FLAG: True,
             'ray_progress': {'current': window.cast_state['ray_index'], 'total': len(window.pending_snapshot['ray_sequence']['targets'])}}
             if window.cast_state.get('parent_kind') == AI_RAY_KIND else {}),
@@ -652,6 +653,9 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
     elif window.cast_state.get('movement_family') == 'maneuver_drag':
         from services.combat_reaction_move_continuation_service import bind_maneuver_shield_after_choices
         bind_maneuver_shield_after_choices(session, combat, event.reaction_prompt, window.choices)
+    elif window.cast_state.get('movement_family') == 'voluntary_drag':
+        from services.combat_move_continuation_service import bind_voluntary_drag_shield_after_choices
+        bind_voluntary_drag_shield_after_choices(session, combat, event.reaction_prompt, window.choices)
     return answers[req.pending_reaction_id], event
 
 
@@ -668,7 +672,7 @@ async def remember_choices(db, session, combat, window, response):
     from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS
     ready_enemy = window.cast_state.get('parent_kind') in {READY_ENEMY_SHIELD, READY_SPELL_SHIELD}
     movement_receipt = (window.cast_state.get('area_spell_receipt') or window.cast_state.get('pushing_damage_receipt')
-        or window.cast_state.get('maneuver_move_receipt'))
+        or window.cast_state.get('maneuver_move_receipt') or window.cast_state.get('voluntary_move_receipt'))
     answers = {}
     for choice in window.choices:
         actor = await db.get(Character, choice['actor_id'])
@@ -699,6 +703,7 @@ async def replay_following_spell(db, session, record, previous):
     from services.concentration_identity_service import public_class_resources
     from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS, require_ai_shield_followup
     parent, seen, defense, followed_state = record, set(), None, None
+    parent_key = None
     # A counter of Shield follows the defense, which in turn follows its paid
     # attack spell. Bounded traversal cannot revive an evicted or cyclic receipt.
     for _ in range(16):
@@ -716,6 +721,7 @@ async def replay_following_spell(db, session, record, previous):
         seen.add(key)
         prior = parent
         parent = combat_receipt(session, key)
+        parent_key = key
         if parent is None or parent.response is None or parent.combat_id != record.combat_id:
             raise HTTPException(409, '该施法已处理，详细回执已过期；请刷新战斗状态。')
         if effect.get('source') in AI_SHIELDS:
@@ -725,10 +731,16 @@ async def replay_following_spell(db, session, record, previous):
     else:
         raise HTTPException(409, '施法回执关系过长，请刷新战斗状态。')
     answer = deepcopy(parent.response)
-    if answer.get('action') == 'reaction_movement' and (defense or {}).get('source') == 'enemy_ready_spell':
+    voluntary_move = parent_key is not None and parent_key.startswith('move:')
+    if (defense or {}).get('source') == 'enemy_ready_spell' and (
+            answer.get('action') == 'reaction_movement' or voluntary_move):
         movement = answer
         answer = deepcopy(previous)
-        answer['reaction_movement_result'] = movement['reaction_effect']
+        if voluntary_move:
+            movement['combat'] = deepcopy(previous.get('combat'))
+            answer['movement_result'] = movement
+        else:
+            answer['reaction_movement_result'] = movement['reaction_effect']
         answer.update({field: movement[field] for field in ('pending_movement', 'pending_counterspell',
             'pending_defense', 'pending_damage', 'pending_save', 'reaction_prompt',
             'entity_positions', 'combat_revision', 'combat_over', 'outcome') if field in movement})

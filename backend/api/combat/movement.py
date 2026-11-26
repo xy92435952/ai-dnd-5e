@@ -99,7 +99,7 @@ async def combat_move(session_id: str, req: MoveRequest,
         return await _project_ai_control_prompts_for_user(db,session,user_id,response)
     combat_id=str(combat.id) if combat else req.combat_id
     with atomic_combat_batch(db):
-        response=await _execute_combat_move(session_id,req,db,user_id)
+        response=await _execute_combat_move(session_id,req,db,user_id,voluntary_command=True)
         # Even a same-cell command persists a receipt. Stamp that transaction's
         # revision before saving the response, so HTTP, replay and WS agree.
         response['combat_revision']=combat_revision_after_commit(db,session)
@@ -108,10 +108,18 @@ async def combat_move(session_id: str, req: MoveRequest,
         remember_combat_response(session,key=key,combat_id=combat_id,actor_id=req.entity_id,payload=move_command_payload(req),response=response)
     await commit_revisioned(db,session,session_changed=bool(response.get('combat_over')),combat_changed=True)
     from schemas.ws_events import CombatUpdate
+    from services.ready_enemy_spell_shield_counterspell_service import FLAG as ENEMY_READY_SPELL_SHIELD
+    prompt = response.get('reaction_prompt') or {}
+    shield_wait = {}
+    if prompt.get(ENEMY_READY_SPELL_SHIELD) and prompt.get('voluntary_drag_pending'):
+        shield_wait = {'reaction_prompt': prompt, 'player_can_react': True,
+            'entity_positions': response.get('entity_positions'),
+            **{key: response[key] for key in ('pending_movement', 'pending_counterspell',
+                'pending_defense', 'pending_save', 'pending_damage') if key in response}}
     await _broadcast_combat(session,None if response.get('combat_over') else combat,CombatUpdate(
         actor_id=req.entity_id,action='move',narration=response.get('narration'),
         combat_over=response.get('combat_over',False),outcome=response.get('outcome'),
-        dice_result=response.get('movement')),db=db)
+        dice_result=response.get('movement'), **shield_wait),db=db)
     return await _project_ai_control_prompts_for_user(db,session,user_id,response)
 
 
@@ -119,7 +127,7 @@ async def combat_move(session_id: str, req: MoveRequest,
 async def _execute_combat_move(
     session_id: str, req: MoveRequest, db: AsyncSession, user_id: str,
     continuation: dict | None = None,
-    *, ai_controlled: bool = False,
+    *, ai_controlled: bool = False, voluntary_command: bool = False,
 ):
     from services.combat_move_route_service import execute_move_route
     if (continuation and continuation.get('return_displaced')
@@ -130,7 +138,8 @@ async def _execute_combat_move(
         result = await stop_displaced_return_route(db, session, combat, req, continuation)
     else:
         result = await execute_move_route(session_id, req, db, user_id,
-            continuation=continuation, execute_segment=_execute_combat_move_segment, ai_controlled=ai_controlled)
+            continuation=continuation, execute_segment=_execute_combat_move_segment,
+            ai_controlled=ai_controlled, voluntary_command=voluntary_command)
     from services.combat_banishment_return_move_service import finish_move_return_result
     session = await get_session_or_404(session_id, db)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
@@ -437,34 +446,66 @@ async def _execute_combat_move_segment(
                 for entry in (grapple_drag or {}).get('targets', []) if entry.get('applied')]]
             if moved_distance > 0 and cur else [])
     trigger_index = (continuation or {}).get('ready_trigger_index', 0)
+    from services.combat_move_continuation_service import pause_move, save_paused_move
+    from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame
+    from services.combat_reaction_command_service import strip_nested_ready_prompts
+    from services.combat_ready_trigger_service import shield_ready_spell
+    voluntary_request = (route_context or {}).get('voluntary_drag_request')
+    drag = grapple_drag or {}
+    enemy_ids = {str(entry.get('character_id')) for entry in combat.turn_order or [] if entry.get('is_enemy')}
+    dragged_enemies = {row['target_id'] for row in drag.get('targets') or []
+        if row.get('applied') and not row.get('rescue') and row['target_id'] in enemy_ids}
+    native_drag = bool(voluntary_request and drag.get('applied') and dragged_enemies
+        and drag.get('actor_id') == req.entity_id)
     for index in range(trigger_index, len(ready_triggers)):
         trigger = ready_triggers[index]
         # Nested movement may have displaced a participant; never restore its
         # old location or evaluate a stale departure/arrival at the new square.
         displaced = (combat.entity_positions or {}).get(trigger['target_id']) != trigger['to']
-        new_ready_results = await resolve_ready_actions_for_movement(
-            db=db, session=session, combat=combat,
-            moving_id=trigger['target_id'], old_pos=trigger['from'], new_pos=trigger['to'],
-            released_only=displaced,
-            combat_service=svc, has_ally_adjacent_to=_has_ally_adjacent_to,
-            resolve_opportunity_attacks=_resolve_opportunity_attacks,
-            allow_incoming_reactions=True, movement_owner_id=str(req.entity_id),
-        )
+        frame_args = {'stand_result': stand_result, 'evasive': evasive, 'opp_results': opp_results,
+            'movement_cost': movement_cost, 'movement_cost_breakdown': movement_cost_breakdown,
+            'grapple_drag': grapple_drag, 'phase': 'ready', 'movement_start': cur, 'moved_distance': moved_distance,
+            'movement_stop': movement_stop, 'ready_trigger_index': index, 'ready_triggers': ready_triggers}
+        provisional = None
+        if native_drag and trigger['target_id'] in dragged_enemies and not displaced and not movement_frame(combat, req.entity_id, 0):
+            matching = matching_ready_action_actor_ids_for_movement(combat, moving_id=trigger['target_id'],
+                old_pos=trigger['from'], new_pos=trigger['to'])
+            if any(shield_ready_spell(_get_ts(combat, actor_id).get('ready_action') or {}) for actor_id in matching):
+                full_request = MoveRequest.model_validate(voluntary_request)
+                save_paused_move(combat, full_request, turn_state=ts, ready_action_results=ready_action_results, **frame_args)
+                provisional = movement_frame(combat, req.entity_id, 0)
+                provisional['voluntary_drag_move'] = True
+                save_movement_frame(combat, req.entity_id, provisional)
+        try:
+            new_ready_results = await resolve_ready_actions_for_movement(
+                db=db, session=session, combat=combat,
+                moving_id=trigger['target_id'], old_pos=trigger['from'], new_pos=trigger['to'],
+                released_only=displaced,
+                combat_service=svc, has_ally_adjacent_to=_has_ally_adjacent_to,
+                resolve_opportunity_attacks=_resolve_opportunity_attacks,
+                allow_incoming_reactions=True, movement_owner_id=str(req.entity_id),
+            )
+        finally:
+            if provisional and movement_frame(combat, req.entity_id, 0) == provisional:
+                take_movement_frame(combat, req.entity_id, 0)
         ready_action_results = [*ready_action_results, *new_ready_results]
         from services.combat_movement_protection_service import clear_unavailable_movement_attacks
         clear_unavailable_movement_attacks(db, session, combat, req.entity_id, source='ready')
         ts = _get_ts(combat, req.entity_id)
         positions = dict(combat.entity_positions or positions)
         pending_prompt = next((entry.get('reaction_prompt') for entry in new_ready_results if entry.get('reaction_prompt')), None)
+        if native_drag:
+            for entry in new_ready_results:
+                strip_nested_ready_prompts(entry)
         if pending_prompt:
-            from services.combat_move_continuation_service import pause_move
-            return await pause_move(db, session, combat, req, entity_name=entity_name,
+            response = await pause_move(db, session, combat, req, entity_name=entity_name,
                 pending_prompt=pending_prompt, enemy_inventory_before=enemy_inventory_before,
-                turn_state=_get_ts(combat, req.entity_id), stand_result=stand_result, evasive=evasive,
-                opp_results=opp_results, movement_cost=movement_cost, movement_cost_breakdown=movement_cost_breakdown,
-                grapple_drag=grapple_drag, phase='ready', movement_start=cur, moved_distance=moved_distance,
-                movement_stop=movement_stop, ready_action_results=ready_action_results,
-                ready_trigger_index=index, ready_triggers=ready_triggers)
+                turn_state=ts, ready_action_results=ready_action_results, **frame_args)
+            if native_drag:
+                frame = movement_frame(combat, req.entity_id, 0)
+                frame['voluntary_drag_move'] = True
+                save_movement_frame(combat, req.entity_id, frame)
+            return response
 
         if ordinary_return_due(combat, req):
             return stage_move_return(session, combat, req, turn_state=ts, stand_result=stand_result, evasive=evasive,

@@ -188,11 +188,12 @@ def movement_waiting_prompt(states, owner_id, *, combat=None):
 
 
 def ready_enemy_spell_movement_child(combat, owner_id, frame, prompt):
-    """Find the living child of this saved ordinary enemy move."""
+    """Find the active Ready spell on an enemy move or a voluntary drag."""
     from services.combat_death_save_service import turn_token
     from services.combat_ray_spell_service import is_focused_ray_target, is_ray_spell, is_selected_ready_ray
     from services.combat_ready_spell_hit_service import ENEMY_SHIELD_SOURCE, FRAME
     from services.combat_ready_spell_targets_service import is_magic_missile_ready
+    from services.combat_ready_trigger_service import voluntary_drag_ready_spell
     from services.enemy_spell_shield_counterspell_service import EFFECTS
     from services.ready_enemy_spell_shield_counterspell_service import FLAG
 
@@ -206,13 +207,15 @@ def ready_enemy_spell_movement_child(combat, owner_id, frame, prompt):
     spell = get_turn_state(combat, caster_id).get(FRAME) or {}
     ready = spell.get('ready_action') or {}
     pending = (spell.get('context') or {}).get('pending') or {}
+    dragged = frame.get('voluntary_drag_move') and voluntary_drag_ready_spell(combat, ready)
+    target_id = ready.get('target_id')
     if (spell.get('combat_id') != str(combat.id) or spell.get('turn_token') != turn_token(combat)
             or spell.get('pending_reaction_id') != prompt['pending_reaction_id']
-            or ready.get('_movement_owner_id') != owner_id or ready.get('target_id') != owner_id):
+            or ready.get('_movement_owner_id') != owner_id or not (dragged or target_id == owner_id)):
         return None
     rules = spell.get('spell') or {}
     ray = is_ray_spell(rules) and rules.get('rules_version', '5e_2014') == '5e_2014'
-    focused_ray = (ray and ready.get('ray_targeting') in {None, 'planned'} and is_focused_ray_target(pending, owner_id))
+    focused_ray = (ray and ready.get('ray_targeting') in {None, 'planned'} and is_focused_ray_target(pending, target_id))
     selected_ray = False
     if ray and ready.get('ray_targeting') == 'sequential' and ready.get('ready_declaration_origin'):
         order = combat.turn_order or []
@@ -221,7 +224,7 @@ def ready_enemy_spell_movement_child(combat, owner_id, frame, prompt):
         sequence = pending.get('ray_sequence') or {}
         index = sequence.get('index')
         targets = sequence.get('targets') or []
-        if (current.get('is_enemy') and str(current.get('character_id')) == owner_id
+        if ((dragged or current.get('is_enemy')) and str(current.get('character_id')) == owner_id
                 and sequence.get('targeting') == 'sequential' and type(index) is int and 0 < index < len(targets)):
             if (prompt.get('trigger') == 'ray_target_choice' and prompt.get('reactor_character_id') == caster_id
                     and (prompt.get('ray_progress') or {}).get('current') == index + 1
@@ -239,9 +242,31 @@ def require_ready_spell_move_receipts(session, combat, owner_id, frame, spell):
     from services.ready_enemy_spell_shield_counterspell_service import require_ready_spell_origin
     from services.ready_weapon_shield_counterspell_service import _require_movement_receipts
 
-    require_ready_spell_origin(session, combat, spell['ready_action'], owner_id, required=True)
+    ready = spell['ready_action']
+    target_id = ready['target_id'] if frame.get('voluntary_drag_move') else owner_id
+    require_ready_spell_origin(session, combat, ready, target_id, required=True)
     _require_movement_receipts(session, str(combat.id),
-        [*frame.get('child_receipts', []), *frame.get('protection_receipts', [])])
+        [*frame.get('child_receipts', []), *frame.get('protection_receipts', []),
+            *frame.get('bound_parent_receipts', [])])
+
+
+def bind_voluntary_drag_shield_after_choices(session, combat, prompt, choices):
+    from fastapi import HTTPException
+    from services.ready_enemy_spell_shield_counterspell_service import FLAG, bind_movement
+
+    if not (prompt or {}).get(FLAG) or not prompt.get('voluntary_drag_pending'):
+        return
+    owner_id = prompt['movement_owner_id']
+    frame = movement_frame(combat, owner_id, 0)
+    if not frame or frame.get('kind') is not None or not frame.get('voluntary_drag_move'):
+        raise HTTPException(409, '护盾术的原拖带移动已经改变，请刷新。')
+    tracked = {origin['key']: origin for origin in frame.get('bound_parent_receipts', [])}
+    for choice in choices:
+        key = f"reaction:{choice['event_id']}"
+        tracked[key] = {'key': key, 'actor_id': choice['actor_id'], 'payload': deepcopy(choice['payload'])}
+    frame['bound_parent_receipts'] = list(tracked.values())
+    save_movement_frame(combat, owner_id, frame)
+    bind_movement(session, combat, prompt)
 
 
 async def refresh_movement_hit_state(db, combat, owner_id, reactor_id, response):
@@ -330,7 +355,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     from api.combat.schemas import MoveRequest
     from services.combat_command_service import combat_receipt, replay_for_current_operator, remember_combat_response
     from services.combat_evasive_service import move_command_payload
-    from services.combat_reaction_command_service import reaction_command_payload, project_pending_reactions
+    from services.combat_reaction_command_service import (
+        reaction_command_payload, project_pending_reactions, strip_nested_ready_prompts,
+    )
     from services.combat_temporary_hp_service import build_character_target_state
     from services.state_revision_service import atomic_combat_batch, combat_revision_after_commit, commit_revisioned
     from schemas.ws_events import CombatUpdate
@@ -444,10 +471,14 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             saved_defense=saved_defense_owner is not None)
 
     previous_spell_wait = ready_enemy_spell_movement_child(combat, owner_id, frame, ready_spell_prompt)
-    if previous_spell_wait:
-        require_ready_spell_move_receipts(session, combat, owner_id, frame, previous_spell_wait)
+    voluntary_drag = bool(frame.get('voluntary_drag_move'))
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
-        response = await resolve_reaction(session_id, req, db, user_id)
+        scope = (resuming_ready_movement(session, combat, owner_id, 0, ordinary=True)
+            if voluntary_drag and previous_spell_wait else nullcontext())
+        with scope:
+            if previous_spell_wait:
+                require_ready_spell_move_receipts(session, combat, owner_id, frame, previous_spell_wait)
+            response = await resolve_reaction(session_id, req, db, user_id)
         protection_receipts = deepcopy([*frame.get('protection_receipts', []), *frame.get('child_receipts', [])])
         protection_receipts = list({origin['key']: origin for origin in protection_receipts}.values())
         protection_receipts.append({'key': key, 'actor_id': req.character_id, 'payload': payload})
@@ -467,6 +498,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         move_req = MoveRequest(**frame['request'])
         projected = await project_pending_reactions(db, combat)
         waiting = movement_waiting_prompt(projected, owner_id, combat=combat)
+        if voluntary_drag and waiting:
+            raw = movement_waiting_prompt(combat.turn_states or {}, owner_id, combat=combat) or {}
+            if (raw.get('pending_reaction_id') == waiting.get('pending_reaction_id')
+                    and (raw.get('voluntary_drag_pending') or raw.get('trigger') == 'ray_target_choice')):
+                waiting = {**raw, **waiting}
         from services.combat_banishment_return_move_service import ordinary_return_due, begin_move_return
         if not waiting and ordinary_return_due(combat, move_req):
             from services.combat_ready_move_continuation_service import paused_normal_move
@@ -498,6 +534,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 *[{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']} for entry in saved['opportunities']]]
             moved['ready_action_results'] = [*[ready for piece in completed for ready in piece.get('ready_action_results') or []],
                 *[{key: value for key, value in entry.items() if key != 'reaction_prompt'} for entry in saved.get('ready_actions', [])]]
+        if voluntary_drag:
+            for entry in moved.get('ready_action_results') or []:
+                strip_nested_ready_prompts(entry)
         prompt = moved.get('reaction_prompt') or {}
         enemy_ready_wait = bool(prompt.get(ENEMY_READY_SHIELD))
         enemy_ready_spell_wait = bool(prompt.get(ENEMY_READY_SPELL_SHIELD))
@@ -563,6 +602,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 saved.pop('protection_receipts', None)
                 if frame.get(OPPORTUNITY_AI_ORIGIN) and saved.get('kind') is None:
                     saved[OPPORTUNITY_AI_ORIGIN] = deepcopy(frame[OPPORTUNITY_AI_ORIGIN])
+                if voluntary_drag and frame.get('bound_parent_receipts'):
+                    saved['bound_parent_receipts'] = deepcopy(frame['bound_parent_receipts'])
                 save_movement_frame(combat, owner_id, saved)
             for origin in protection_receipts:
                 if origin['key'] == key:
@@ -589,7 +630,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                     previous_actor = await db.get(Character, origin['actor_id'])
                     previous['actor_state'] = build_character_target_state(previous_actor) if previous_actor else None
                     remember_combat_response(session, key=origin['key'], combat_id=str(combat.id),
-                        actor_id=origin['actor_id'], payload=origin['payload'], response=previous)
+                        actor_id=origin['actor_id'], payload=origin['payload'], response=previous,
+                        follow_spell_receipt=record.follow_spell_receipt)
         if (response.get('target_state') or {}).get('target_id') == req.character_id:
             response['target_state'] = {**response['target_state'], **actor_state}
         if protection_trigger and protection_trigger.get('parent_kind') != 'riposte':
@@ -610,7 +652,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             payload=payload, response=response)
         if enemy_ready_wait:
             bind_enemy_ready_shield(session, combat, prompt)
-        if enemy_ready_spell_wait:
+        if enemy_ready_spell_wait and not (saved_defense_owner is not None and prompt.get('voluntary_drag_pending')):
             bind_enemy_ready_spell_shield(session, combat, prompt)
         if moved.get('return_movement'):
             from services.combat_banishment_return_move_service import register_move_return_children

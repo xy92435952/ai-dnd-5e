@@ -11,7 +11,7 @@ from copy import deepcopy
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from models import CombatState, GameLog
+from models import Character, CombatState, GameLog
 from services.combat_movement_actor_service import load_movement_actor, movement_value, movement_occupants
 from services.combat_movement_cost_service import build_movement_cost_breakdown, movement_blocked_cells
 from services.combat_movement_frame_service import movement_frame, save_movement_frame
@@ -203,7 +203,8 @@ def _merge(response, route, req):
     return merged
 
 
-async def execute_move_route(session_id, req, db, user_id, *, continuation, execute_segment, ai_controlled=False):
+async def execute_move_route(session_id, req, db, user_id, *, continuation, execute_segment, ai_controlled=False,
+                             voluntary_command=False):
     from api.deps import get_session_or_404, assert_can_act
     from api.combat._shared import _assert_expected_turn_token
     from services.combat_death_save_service import turn_token
@@ -271,6 +272,10 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
     # The route and its original receipt must be saved in the same transaction
     # as a new paid shield. A legacy direct segment has no route receipt.
     opening_route = continuation is None and bool(db.sync_session.info.get(COMBAT_BATCH_KEY))
+    voluntary_request = None
+    if (isinstance(actor, Character) and not ai_controlled and not req.jump_mode
+            and ((voluntary_command and opening_route) or (continuation or {}).get('voluntary_drag_move') is True)):
+        voluntary_request = req.model_dump()
     response = None
     while route['cursor'] < len(route['legs']):
         leg = route['legs'][route['cursor']]
@@ -281,10 +286,12 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         if continuation:
             saved = {**continuation, 'request': continuation['segment_request']}
             continuation = None
-        scope = resuming_ready_movement(session, combat, req.entity_id, 0, ordinary=True) if opening_route else nullcontext()
+        scope = (resuming_ready_movement(session, combat, req.entity_id, 0, ordinary=True)
+            if opening_route or voluntary_request is not None else nullcontext())
         with scope:
             response = await execute_segment(session_id, segment_req, db, user_id, continuation=saved,
-                route_context={**leg, 'evasive': route['evasive'], 'authorized_resume': authorized_resume})
+                route_context={**leg, 'evasive': route['evasive'], 'authorized_resume': authorized_resume,
+                    'voluntary_drag_request': voluntary_request})
         actor = await load_movement_actor(db, session, req.entity_id)
         response['conditions'] = list(movement_value(actor, 'conditions', []) or [])
         response['movement']['conditions'] = list(movement_value(actor, 'conditions', []) or [])
@@ -324,9 +331,11 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
                 from api.combat._shared import _build_combat_snapshot
                 merged['turn_state'] = public_move_state(state)
                 merged['combat'] = await _build_combat_snapshot(db, session, combat, viewer_character_id=req.entity_id)
+            prompt = merged.get('reaction_prompt') or {}
+            spell_shield_waiting = bool(prompt.get(ENEMY_READY_SPELL_SHIELD))
+            if spell_shield_waiting and (opening_route or prompt.get('voluntary_drag_pending')):
+                merged.update(pending_counterspell=True, pending_defense=True, pending_save=True, pending_damage=False)
             if opening_route:
-                prompt = merged.get('reaction_prompt') or {}
-                spell_shield_waiting = bool(prompt.get(ENEMY_READY_SPELL_SHIELD))
                 held_spell_trigger = ai_controlled and isinstance(actor, dict) and held_ready_spell_trigger(
                     combat, req.entity_id, prompt)
                 from services.combat_move_continuation_service import ready_enemy_spell_movement_child
@@ -335,9 +344,7 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
                 if spell_shield_waiting or held_spell_trigger or spell_child:
                     from services.combat_command_service import remember_combat_response
                     from services.combat_evasive_service import move_command_payload
-                    if spell_shield_waiting:
-                        merged.update(pending_counterspell=True, pending_defense=True, pending_save=True, pending_damage=False)
-                    elif spell_child:
+                    if not spell_shield_waiting and spell_child:
                         ready = frame['ready_actions'][-1]
                         merged.update(pending_counterspell=False, pending_damage=False, pending_save=True,
                             pending_defense=bool(ready.get('pending_defense')), pending_concentration=bool(ready.get('pending_concentration')),
