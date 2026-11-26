@@ -5553,7 +5553,10 @@
         "backend/tests/integration/test_enemy_spell_shield_188.py",
         "backend/tests/integration/test_enemy_spell_shield_counters_188.py",
         "backend/tests/integration/test_initial_counter_then_enemy_shield_188.py",
-        "docs/eldritch-e02-enemy-spell-shield-188.md"
+        "docs/eldritch-e02-enemy-spell-shield-188.md",
+        "backend/tests/integration/test_ready_enemy_weapon_shield_counters_189.py",
+        "backend/tests/integration/test_ready_enemy_shield_precision_189.py",
+        "docs/eldritch-e02-ready-enemy-weapon-shield-189.md"
       ],
       "behavior_review": {
         "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
@@ -5563,7 +5566,7 @@
         "ui": "反应面板与原动作等待；普通法术书标明reaction，完整触发/可选法术位待逐项核对。"
       },
       "gaps": [
-        "已有持久反应和1–9环选环。法师按明确准备名单校验，涵盖主动确认的空名单，来源不明的旧空表沿用兼容。魔法学徒按专长次数施放1环，独立于合法法术位选项。主动及准备武器的提前命中确认沿共享反制链。敌方已能按合法成分、准备名单和实际法术位阻挡主动武器及精准攻击，接共享反制栈。直接单次法术攻击与魔法飞弹分配已接敌方护盾及反制；准备攻击与多段法术继续待验。"
+        "已有持久反应和1–9环选环。法师按明确准备名单校验，涵盖主动确认的空名单，来源不明的旧空表沿用兼容。魔法学徒按专长次数施放1环，独立于合法法术位选项。主动及准备武器的提前命中确认沿共享反制链。敌方已能按合法成分、准备名单和实际法术位阻挡主动武器及精准攻击，接共享反制栈。直接单次法术攻击与魔法飞弹分配已接敌方护盾及反制；玩家在普通及AI移动时释放的准备武器攻击已接敌方护盾与反制，涵盖骰后精准。自动托管、嵌套移动、准备法术及多段法术继续待验。"
       ],
       "estimate_days": [
         0.25,
@@ -17865,7 +17868,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "4362008b23f3fb4c352dc8f05aae3cf44b6035eda58cb2eddab6e14e502c01b9",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "264bb7e5dfb28792f9d1f9d9e2d67298bd64cbc25743845be92422f93298ee98",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

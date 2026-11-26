@@ -58,6 +58,9 @@ def root_pending(combat, window):
         from services.enemy_spell_shield_counterspell_service import KIND as SPELL_SHIELD, parent_matches as spell_shield_matches
         if window.cast_state.get('parent_kind') == SPELL_SHIELD and not spell_shield_matches(combat, window):
             return None
+        from services.ready_enemy_weapon_shield_service import KIND as READY_ENEMY_SHIELD, parent_matches as ready_enemy_matches
+        if window.cast_state.get('parent_kind') == READY_ENEMY_SHIELD and not ready_enemy_matches(combat, window):
+            return None
         from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS, parent_matches
         if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS:
             if not parent_matches(combat, window):
@@ -204,6 +207,8 @@ def prompt(window, actor):
             if window.cast_state.get('parent_kind') == 'active_retaliation' else {}),
         **({'ready_weapon_shield_counterspell': True, 'movement_owner_id': window.cast_state['movement_owner_id']}
             if window.cast_state.get('parent_kind') == 'ready_weapon_hit' else {}),
+        **({'ready_enemy_weapon_shield_counterspell': True, 'movement_owner_id': window.cast_state['movement_owner_id']}
+            if window.cast_state.get('parent_kind') == 'ready_enemy_weapon_shield' else {}),
         **({'movement_owner_id': window.cast_state['movement_owner_id']}
             if window.cast_state.get('parent_kind') in {'ready_hit', 'movement_hit', 'movement_rebuke'}
             or window.cast_state.get('parent_kind') == 'ray_rebuke' and window.cast_state.get('movement_owner_id') else {}),
@@ -230,6 +235,9 @@ async def project(db, session, combat, actor, pending):
     from services.enemy_spell_shield_counterspell_service import KIND as SPELL_SHIELD, participants as spell_shield_participants
     if window.cast_state.get('parent_kind') == SPELL_SHIELD and not (await spell_shield_participants(db, session, window))[2]:
         return {**pending, 'options': [], 'context': '原法术参与者已离场，可结束本次反制。'}
+    from services.ready_enemy_weapon_shield_service import KIND as READY_ENEMY_SHIELD, participants as ready_enemy_participants
+    if window.cast_state.get('parent_kind') == READY_ENEMY_SHIELD and not (await ready_enemy_participants(db, session, window))[2]:
+        return {**pending, 'options': [], 'context': '原准备攻击参与者已离场，可结束本次反制。'}
     from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS, participants
     if window.cast_state.get('parent_kind') in WEAPON_SHIELD_PARENTS and not (await participants(db, session, window))[1]:
         return {**pending, 'options': [], 'context': '原武器攻击参与者已离场，可结束本次反制。'}
@@ -293,9 +301,12 @@ async def advance(db, session, combat, window):
     from services.enemy_spell_shield_counterspell_service import KIND as SPELL_SHIELD, participants as spell_shield_participants
     spell_shield_absent = (window.cast_state.get('parent_kind') == SPELL_SHIELD
         and not (await spell_shield_participants(db, session, window))[2])
+    from services.ready_enemy_weapon_shield_service import KIND as READY_ENEMY_SHIELD, participants as ready_enemy_participants
+    ready_enemy_absent = (window.cast_state.get('parent_kind') == READY_ENEMY_SHIELD
+        and not (await ready_enemy_participants(db, session, window))[2])
     if (not matches(session,combat,window) or root is None or not present_in_scene(root, session)
             or absent_ai_rebuke or weapon_hit_absent or enemy_shield_absent or spell_shield_absent
-            or not can_take_reaction(root)
+            or ready_enemy_absent or not can_take_reaction(root)
             or window.engine == 'ready' and not hold_matches(root, window)):
         clear_prompt(combat,window)
         window.outcome='cancelled'
@@ -507,7 +518,9 @@ async def stage_choice(db, session, combat, actor, req):
     from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS
     from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD
     from services.enemy_spell_shield_counterspell_service import KIND as SPELL_SHIELD
-    saved_parent = window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | {ENEMY_SHIELD, SPELL_SHIELD}
+    from services.ready_enemy_weapon_shield_service import KIND as READY_ENEMY_SHIELD
+    saved_parent = window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | {
+        ENEMY_SHIELD, SPELL_SHIELD, READY_ENEMY_SHIELD}
     from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
     batch = atomic_combat_batch(db) if saved_parent and not db.sync_session.info.get(COMBAT_BATCH_KEY) else nullcontext()
     with batch:
@@ -524,6 +537,9 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
     from services.enemy_spell_shield_counterspell_service import KIND as SPELL_SHIELD, require_origin_receipt as require_spell_shield
     if window.cast_state.get('parent_kind') == SPELL_SHIELD:
         require_spell_shield(session, window)
+    from services.ready_enemy_weapon_shield_service import KIND as READY_ENEMY_SHIELD, require_origin_receipt as require_ready_enemy
+    if window.cast_state.get('parent_kind') == READY_ENEMY_SHIELD:
+        await require_ready_enemy(db, session, combat, window)
     from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS, require_origin_receipt as require_weapon_shield
     if window.cast_state.get('parent_kind') in WEAPON_SHIELD_PARENTS:
         require_weapon_shield(session, combat, window)
@@ -588,6 +604,8 @@ async def remember_choices(db, session, combat, window, response):
     from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS
     from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD
     from services.enemy_spell_shield_counterspell_service import KIND as SPELL_SHIELD
+    from services.ready_enemy_weapon_shield_service import KIND as READY_ENEMY_SHIELD
+    ready_enemy = window.cast_state.get('parent_kind') == READY_ENEMY_SHIELD
     answers = {}
     for choice in window.choices:
         actor = await db.get(Character, choice['actor_id'])
@@ -599,7 +617,7 @@ async def remember_choices(db, session, combat, window, response):
         key = f"reaction:{choice['event_id']}"
         remember_combat_response(session, key=key, combat_id=window.combat_id,
             actor_id=choice['actor_id'], payload=choice['payload'], response=answer,
-            follow_spell_receipt=window.cast_state['origin']['receipt_key'])
+            follow_spell_receipt=None if ready_enemy else window.cast_state['origin']['receipt_key'])
         if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | {ENEMY_SHIELD, SPELL_SHIELD}:
             answer = await replay_following_spell(db, session, combat_receipt(session, key), answer)
         answers[choice['event_id']] = answer

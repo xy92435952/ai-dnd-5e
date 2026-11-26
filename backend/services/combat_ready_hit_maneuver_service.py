@@ -10,9 +10,27 @@ from services.combat_movement_precision_service import FRAME, PROMPT, MovementPr
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 
 
-async def stage_ready_roll(db, session, combat, actor, ready, context, attack, precision_unavailable):
+async def stage_ready_enemy_hit(db, session, combat, actor, ready, context, attack, *,
+        enemies, precision_unavailable=None):
+    if not context['target_is_enemy'] or not attack.attack_roll['hit']:
+        return
+    from services.ready_enemy_weapon_shield_service import stage_ready_enemy_shield
+    if precision_unavailable:
+        context['ready_precision_unavailable'] = precision_unavailable
+    try:
+        effect = await stage_ready_enemy_shield(db, session, combat, actor, ready, context, attack)
+    finally:
+        # A paid enemy cast can replace its roster entry even when movement pauses.
+        enemies[:] = (session.game_state or {}).get('enemies') or []
+    if effect:
+        context['ready_enemy_shield_effect'] = effect
+
+
+async def stage_ready_roll(db, session, combat, actor, ready, context, attack, precision_unavailable, *, enemies):
     context['gwf_ready'] = deepcopy(ready)
     await offer_ready_precision(session, combat, actor, ready, context, attack, precision_unavailable)
+    await stage_ready_enemy_hit(db, session, combat, actor, ready, context, attack,
+        enemies=enemies, precision_unavailable=precision_unavailable)
     from services.combat_movement_hit_maneuver_service import save_movement_hit_offer
     prompt = await save_movement_hit_offer(db, session, combat, actor, context, attack, ready=ready)
     if not prompt:

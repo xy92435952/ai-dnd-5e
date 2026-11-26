@@ -346,7 +346,8 @@ async def finish_direct_attack(db, *, combat, player, player_id, enemies, contex
     weapon_resource, defender_interception = context['weapon_resource'], context['defender_interception']
     max_attacks, positions = context['attacks_max'], context['positions']
     defer_hit_effects, attack_maneuver = context['defer_hit_effects'], context['attack_maneuver']
-    deferred_hit_effects = {key: deepcopy(context[key]) for key in ('hit_confirmed', 'movement_hit_maneuver') if key in context}
+    deferred_hit_effects = {key: deepcopy(context[key])
+        for key in ('hit_confirmed', 'movement_hit_maneuver', 'ready_enemy_shield_effect') if key in context}
     saved_maneuver_damage = deepcopy(context.get('maneuver_damage'))
     turn_state = get_turn_state_func(combat, player_id)
     attack_result = attack_result_obj.attack_roll

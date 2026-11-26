@@ -16,12 +16,28 @@ DIRECT_HIT_MANEUVERS = {'trip', 'goading', 'menacing', 'disarm', 'distracting', 
 
 
 async def save_movement_hit_offer(db, session, combat, actor, context, attack, *, ready=None):
-    from services.combat_hit_maneuver_service import offer_hit_maneuver
     if is_ai_controlled(session, actor):
         return None
+    frame = _capture_movement_hit(combat, actor, context, attack, ready)
+    return await _offer_movement_hit(db, session, combat, actor, frame)
+
+
+def capture_ready_enemy_hit(combat, actor, context, attack, ready):
+    """Freeze a readied hit even when the attacker has no hit maneuver."""
+    frame = _capture_movement_hit(combat, actor, context, attack, ready)
+    frame['precision_unavailable'] = context.get('ready_precision_unavailable')
+    return frame
+
+
+async def offer_saved_ready_hit_maneuver(db, session, combat, actor, frame):
+    if is_ai_controlled(session, actor):
+        return None
+    return await _offer_movement_hit(db, session, combat, actor, frame)
+
+
+def _capture_movement_hit(combat, actor, context, attack, ready):
     roll = attack.attack_roll
     source = 'ready' if ready is not None else 'opportunity'
-    label = '准备攻击' if ready is not None else '借机攻击'
     owner_id = ready['_movement_owner_id'] if ready is not None else context['target_id']
     depth = ready.get('_movement_depth', 0) if ready is not None else context.get('movement_depth', 0)
     pending = {'pending_attack_id': str(uuid4()), 'turn_token': turn_token(combat),
@@ -30,25 +46,34 @@ async def save_movement_hit_offer(db, session, combat, actor, context, attack, *
         'attack_roll': deepcopy(roll), 'damage_type': attack.damage_type,
         'weapon_profile': deepcopy((context.get('attack_attacker_derived') or {}).get('_weapon_profile')),
         'maneuver': context.get('attack_maneuver') or roll.get('precision_attack') or roll.get('feinting_attack')}
-    prompt = await offer_hit_maneuver(db, session=session, combat=combat, character=actor,
-        pending=pending, origin={'kind': 'movement_attack', 'movement_owner_id': owner_id, 'movement_depth': depth},
-        allowed_maneuvers=DIRECT_HIT_MANEUVERS)
-    if not prompt:
-        return None
-    prompt.update(movement_owner_id=owner_id, attack_source=source, maneuver_stage='hit',
-        attack_result=deepcopy(roll), context=f"{label}已命中{context['target_name']}。选择战技或继续原伤害；原反应已消耗。")
-    # The damage dice have already been rolled, but no HP or hit effect is applied.
-    state = get_turn_state(combat, actor.id)
-    state[PROMPT] = deepcopy(prompt)
-    state['reaction_used'] = True
-    state[FRAME] = {'pending_reaction_id': prompt['pending_reaction_id'], 'source': source,
-        'movement_owner_id': owner_id, 'movement_depth': depth, 'maneuver_stage': 'hit',
+    # Damage dice are saved while movement still owns all HP and hit effects.
+    return {'source': source, 'movement_owner_id': owner_id, 'movement_depth': depth, 'maneuver_stage': 'hit',
         'turn_token': turn_token(combat), 'context': deepcopy(context), 'attack_roll': deepcopy(roll),
         'actor_position': deepcopy((combat.entity_positions or {}).get(str(actor.id))),
         'target_position': deepcopy((combat.entity_positions or {}).get(context['target_id'])),
         'hit_pending': pending, 'rolled_attack': {'attack_roll': deepcopy(roll), 'damage': attack.damage,
             'damage_roll': deepcopy(attack.damage_roll), 'damage_type': attack.damage_type, 'narration': attack.narration},
         **({'ready': deepcopy(ready)} if ready is not None else {})}
+
+
+async def _offer_movement_hit(db, session, combat, actor, frame):
+    from services.combat_hit_maneuver_service import offer_hit_maneuver
+    owner_id, depth = frame['movement_owner_id'], frame['movement_depth']
+    source, pending = frame['source'], frame['hit_pending']
+    prompt = await offer_hit_maneuver(db, session=session, combat=combat, character=actor,
+        pending=pending, origin={'kind': 'movement_attack', 'movement_owner_id': owner_id, 'movement_depth': depth},
+        allowed_maneuvers=DIRECT_HIT_MANEUVERS)
+    if not prompt:
+        return None
+    label = '准备攻击' if source == 'ready' else '借机攻击'
+    prompt.update(movement_owner_id=owner_id, attack_source=source, maneuver_stage='hit',
+        attack_result=deepcopy(frame['attack_roll']), context=f"{label}已命中{pending['target_name']}。选择战技或继续原伤害；原反应已消耗。")
+    state = get_turn_state(combat, actor.id)
+    frame.update(pending_reaction_id=prompt['pending_reaction_id'], maneuver_stage='hit')
+    frame.pop('decision', None)
+    state[PROMPT] = deepcopy(prompt)
+    state['reaction_used'] = True
+    state[FRAME] = frame
     save_turn_state(combat, actor.id, state)
     return prompt
 

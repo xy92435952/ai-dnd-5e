@@ -55,6 +55,94 @@ class AITurnRequest(BaseModel):
     combat_id: str | None = None
 
 
+def _enemy_ready_shield_turn_key(combat_id, token):
+    return f'ai-enemy-ready-shield:{combat_id}:{token}'
+
+
+async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
+    """Recover the exact paid Ready window before the normal turn guards run."""
+    from services.combat_ai_move_continuation_service import paused_ai_move
+    from services.combat_command_service import combat_receipt, replay_combat_response
+    from services.combat_death_save_service import turn_token
+    from services.combat_movement_frame_service import movement_frame
+    from services.instant_counterspell_service import project, windows
+    from services.ready_enemy_weapon_shield_service import FLAG, KIND, require_origin_receipt
+
+    combat_id = req.combat_id or (str(combat.id) if combat else None)
+    token = req.expected_turn_token
+    if not combat_id or not token:
+        return None
+    record = combat_receipt(session, _enemy_ready_shield_turn_key(combat_id, token))
+    if record is not None:
+        if record.combat_id != combat_id:
+            raise HTTPException(409, '原AI回合战斗已改变，请刷新。')
+        if actor := await db.get(Character, record.actor_character_id):
+            from api.deps import assert_can_act
+            await assert_can_act(session, user_id, actor.id, db,
+                require_current_turn=False, allow_incapacitated=True)
+        return replay_combat_response(record, {'combat_id': combat_id, 'expected_turn_token': token})
+    if not (session.combat_active and combat and str(combat.id) == combat_id and combat.turn_order
+            and 0 <= (combat.current_turn_index or 0) < len(combat.turn_order) and turn_token(combat) == token):
+        return None
+    actor_id = str(combat.turn_order[combat.current_turn_index or 0]['character_id'])
+    move = (_get_ts(combat, actor_id).get('ai_attack_continuation') or {}).get('movement') or {}
+    request_id = move.get('request_id')
+    if not request_id or move.get('completed'):
+        return None
+    enemy = next((actor for actor in (session.game_state or {}).get('enemies', [])
+        if str(actor.get('id')) == actor_id), None)
+    if enemy is None:
+        return None
+    for window in windows(session).values():
+        cast = window.cast_state
+        parents = (cast.get('movement_parent') or {}).get('frames') or []
+        if (cast.get('parent_kind') != KIND or window.combat_id != combat_id or window.turn_token != token
+                or not window.reactor_id or not window.reaction_id or window.outcome
+                or not parents or parents[-1].get('owner_id') != actor_id):
+            continue
+        frame = movement_frame(combat, actor_id, 0)
+        parent_request = (frame or {}).get('request') or {}
+        if (parent_request.get('request_id') != request_id or parent_request.get('entity_id') != actor_id
+                or parent_request.get('combat_id') != combat_id or parent_request.get('expected_turn_token') != token):
+            raise HTTPException(409, '原AI移动已改变，请刷新。')
+        pending = _get_ts(combat, window.reactor_id).get('pending_spell_reaction') or {}
+        if (not pending.get(FLAG) or pending.get('instant_spell_id') != window.pending_spell_id
+                or pending.get('pending_reaction_id') != window.reaction_id):
+            raise HTTPException(409, '准备攻击的原护盾术窗口已改变，请刷新。')
+        await require_origin_receipt(db, session, combat, window)
+        reactor = await db.get(Character, window.reactor_id)
+        if reactor is None or str(reactor.session_id) != str(session.id):
+            raise HTTPException(409, '准备攻击的原反制者已改变，请刷新。')
+        prompt = await project(db, session, combat, reactor, pending)
+        movement_receipt = combat_receipt(session, f'move:{request_id}')
+        if movement_receipt is None or movement_receipt.response is None:
+            raise HTTPException(409, '原AI移动回执已改变，请刷新。')
+        movement = deepcopy(movement_receipt.response)
+        return paused_ai_move(combat, enemy, {**movement, 'reaction_prompt': prompt,
+            'pending_movement': True, 'pending_counterspell': True, 'pending_save': True})
+    return None
+
+
+def _remember_enemy_ready_shield_turn(session, combat, actor_id, token, result, saved_ai):
+    """Keep only the terminal turn response beside the original movement receipt."""
+    from services.combat_command_service import remember_combat_response
+    from services.combat_death_save_service import turn_token
+
+    if (result.get('combat_over') or result.get('reaction_prompt') or result.get('pending_movement')
+            or (session.combat_active and turn_token(combat) == token)):
+        return
+    moved = ((saved_ai.get('movement') or {}).get('result') or {})
+    for move in (result, moved):
+        for action in move.get('ready_action_results') or []:
+            effect = action.get('reaction_effect') or {}
+            if effect.get('type') == 'shield' and effect.get('source') == 'enemy_ready_weapon':
+                combat_id = str(combat.id)
+                remember_combat_response(session, key=_enemy_ready_shield_turn_key(combat_id, token),
+                    combat_id=combat_id, actor_id=actor_id,
+                    payload={'combat_id': combat_id, 'expected_turn_token': token}, response=result)
+                return
+
+
 async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, user_id: str | None = None, *, decision=None) -> dict | None:
     if result is None:
         return result
@@ -146,6 +234,9 @@ async def ai_combat_turn(
         from services.combat_outcome_service import check_and_cleanup_combat_outcome
         from services.combat_service import CombatService
         combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+        replay = await _replay_enemy_ready_shield_turn(db, session, combat, req, user_id)
+        if replay is not None:
+            return await _project_combat_event_for_user(db, session, user_id, replay)
         from services.combat_banishment_return_ai_service import replay_ai_return, update_ai_return_receipt, begin_ai_return
         from services.combat_death_save_service import turn_token
         replay = await replay_ai_return(db, session, combat, req)
@@ -238,6 +329,7 @@ async def ai_combat_turn(
                         special.get(field) for field in ('push_distance_ft', 'pull_distance_ft'))
                     remember_result(session, combat, original_actor, original_token, result,
                         allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement or expiry))
+                    _remember_enemy_ready_shield_turn(session, combat, original_actor, original_token, result, saved_ai)
                     remember_ai_exit(session, combat, original_actor, original_token, result)
             await commit_revisioned(db, session, session_changed=over, combat_changed=True)
         except BaseException:

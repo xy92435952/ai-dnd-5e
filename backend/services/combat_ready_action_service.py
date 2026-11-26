@@ -488,7 +488,7 @@ async def _resolve_ready_attack(
                 allow_launch_choice=allow_incoming_reactions,
                 defer_hit_effects=allow_incoming_reactions,
                 after_roll=(lambda context, result: stage_ready_roll(db, session, combat, actor, ready_action,
-                    context, result, precision_unavailable)) if allow_incoming_reactions else None,
+                    context, result, precision_unavailable, enemies=enemies)) if allow_incoming_reactions else None,
                 before_roll=(lambda target: ready_attack_before_roll(db, session, combat, actor, target,
                     ready_action, old_pos)) if allow_incoming_reactions else None,
             )
@@ -632,6 +632,11 @@ async def _resolve_ready_attack(
         maneuver_effect = maneuver_effect or (incoming_result.get('incoming_attack') or {}).get('maneuver_effect')
     if maneuver_effect:
         narration += ' ' + maneuver_effect['narration']
+    enemy_shield = prepared.deferred_hit_effects.get('ready_enemy_shield_effect')
+    if enemy_shield and enemy_shield.get('hit_blocked'):
+        narration += f' {prepared.target_name}的护盾术挡下攻击。'
+    elif enemy_shield and enemy_shield.get('counterspelled'):
+        narration += f' {prepared.target_name}的护盾术被反制。'
     precision = prepared.attack_result.get('precision_attack')
     if precision:
         narration += f" 精准攻击：{precision['original_total']}＋{precision['roll']}＝{prepared.attack_result['attack_total']}。"
@@ -657,6 +662,7 @@ async def _resolve_ready_attack(
         "damage_components": list(prepared.damage_components),
         **(prepared.damage_evidence if incoming_result is None else {}),
         **({'incoming_attack': incoming_result.get('incoming_attack')} if incoming_result else {}),
+        **({'reaction_effect': enemy_shield} if enemy_shield else {}),
         "reaction_used": True,
         "actor_state": actor_state,
         **({'sweeping_attack': sweeping} if sweeping else {}),
@@ -704,6 +710,7 @@ async def _resolve_ready_attack(
         "target_is_enemy": prepared.target_is_enemy,
         "turn_state": public_move_state(updated_turn_state),
         "narration": narration,
+        **({'reaction_effect': enemy_shield} if enemy_shield else {}),
         **({'awaiting_damage': incoming_result['awaiting_damage'],
             'incoming_attack': incoming_result.get('incoming_attack'), 'reaction_prompt': reaction_prompt} if incoming_result else {}),
         **({'reaction_prompt': reaction_prompt} if reaction_prompt else {}),

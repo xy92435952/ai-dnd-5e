@@ -87,12 +87,15 @@ async def resume_ready_attack(db, *, session, combat, actor, enemies, frame, com
         if (pending.get('maneuver') or {}).get('save_pending'):
             raise HTTPException(409, '请先完成准备攻击的战技豁免。')
         result = AttackResult(**deepcopy(frame['rolled_attack']))
-        if pending.get('maneuver'):
+        if pending.get('maneuver') and 'maneuver_damage' in pending:
             context.update(attack_maneuver=deepcopy(pending['maneuver']),
                 maneuver_damage=deepcopy(pending['maneuver_damage']), movement_hit_maneuver=deepcopy(pending))
     else:
         result = resolve_rolled_attack_damage(context['attack_attacker_derived'], context['attack_target_derived'],
             frame['attack_roll'], is_ranged=context['is_ranged'])
+        from services.combat_ready_hit_maneuver_service import stage_ready_enemy_hit
+        await stage_ready_enemy_hit(db, session, combat, actor, frame['ready'], context, result,
+            enemies=enemies, precision_unavailable=frame.get('precision_unavailable'))
     state = get_turn_state(combat, actor.id)
     state.pop(FRAME, None)
     save_turn_state(combat, actor.id, state)
