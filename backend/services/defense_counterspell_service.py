@@ -118,6 +118,9 @@ async def continue_cast(db, session, combat, window):
     from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD, continue_cast as continue_enemy
     if window.cast_state.get('parent_kind') == ENEMY_SHIELD:
         return await continue_enemy(db, session, combat, window)
+    from services.enemy_spell_shield_counterspell_service import KIND as SPELL_SHIELD, continue_cast as continue_spell_shield
+    if window.cast_state.get('parent_kind') == SPELL_SHIELD:
+        return await continue_spell_shield(db, session, combat, window)
     from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS, continue_cast as continue_saved_absorb
     if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS:
         return await continue_saved_absorb(db, session, combat, window)

@@ -1,0 +1,209 @@
+"""Suspend a character's paid spell while an enemy's Shield can be countered."""
+from copy import deepcopy
+from types import SimpleNamespace
+from uuid import uuid4
+
+from fastapi import HTTPException
+
+from models import Character
+from schemas.instant_counterspell import InstantCounterWindow
+from schemas.long_casting_reaction import LongCounterFrame
+from services.banishment_world_service import present_in_scene
+from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
+from services.combat_death_save_service import turn_token
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.enemy_shield_counterspell_service import _clear_defense, _effect, _enemy
+from services.instant_counterspell_service import advance, matches, prompt, record_resolution, save
+
+
+KIND = 'enemy_spell_shield'
+EFFECTS = 'enemy_spell_shield_effects'
+WAITING = 'pending_enemy_spell_shield'
+
+
+def parent_matches(combat, window):
+    caster_id = window.cast_state['original_caster_id']
+    return get_turn_state(combat, caster_id).get('pending_spell') == window.pending_snapshot
+
+
+async def participants(db, session, window):
+    caster = await db.get(Character, window.cast_state['original_caster_id'])
+    enemy = _enemy(session, window.caster_id)
+    present = (caster is not None and str(caster.session_id) == str(session.id)
+        and present_in_scene(caster, session) and enemy is not None
+        and int(enemy.get('hp_current') or 0) > 0 and present_in_scene(enemy, session))
+    return caster, enemy, present
+
+
+def _receipt(session, window):
+    origin = window.cast_state['origin']
+    row = combat_receipt(session, origin['receipt_key'])
+    if (row and row.combat_id == window.combat_id
+            and row.actor_character_id == window.cast_state['original_caster_id']
+            and row.fingerprint == combat_command_fingerprint(origin['payload'])
+            and (row.response or {}).get('pending_spell_id') == origin['pending_spell_id']):
+        return row.response
+    return None
+
+
+def require_origin_receipt(session, window):
+    saved = _receipt(session, window)
+    waiting = (saved or {}).get('reaction_prompt') or {}
+    if (not saved or not saved.get('pending_counterspell')
+            or waiting.get('instant_spell_id') != window.pending_spell_id
+            or waiting.get('pending_reaction_id') != window.reaction_id):
+        raise HTTPException(409, '原法术的敌方护盾术反制回执已改变，请刷新。')
+
+
+def _settle(db, session, combat, window, pending, enemy, outcome):
+    from services.enemy_shield_service import apply_enemy_shield
+
+    save(session, window, remove=True)
+    _clear_defense(combat, window)
+    window.outcome = outcome
+    record_resolution(db, session, window)
+    for key in (WAITING, 'pending_defense', 'pending_counterspell', 'pending_save'):
+        pending.pop(key, None)
+
+    effect = _effect(window, outcome=outcome)
+    missile = window.cast_state['magic_missile']
+    if outcome == 'resolved':
+        apply_enemy_shield(session, combat, enemy, window.cast_state['payment']['slot_level'])
+        if missile:
+            effect['spell_blocked'] = True
+        else:
+            roll = pending['attack_roll']
+            roll.update(target_ac=roll['target_ac'] + 5, hit=False, is_crit=False, forced_crit=None)
+            pending.update(hit=False, is_crit=False)
+            effect['new_ac'] = roll['target_ac']
+    pending.setdefault(EFFECTS, []).append(effect)
+    return effect
+
+
+async def stage_enemy_spell_shield(db, *, session, combat, caster, enemy_id, pending, spell, cast_state,
+        magic_missile=False):
+    from services.combat_reaction_service import character_knows_shield
+    from services.combat_spell_hit_reaction_service import SpellHitPending
+    from services.enemy_shield_service import enemy_shield_payment_choice, pay_enemy_shield
+    from services.spell_component_service import session_component_others
+
+    enemy = _enemy(session, enemy_id)
+    if enemy is None or not character_knows_shield(enemy) or not present_in_scene(caster, session):
+        return
+    others = await session_component_others(db, session)
+    choice = enemy_shield_payment_choice(session, combat, enemy, pending.get('attack_roll'),
+        component_others=others, magic_missile=magic_missile)
+    if choice is None:
+        return
+    payment = pay_enemy_shield(session, combat, enemy, choice, component_others=others)
+    caster_id, shield_caster_id, identity = str(caster.id), str(enemy_id), str(uuid4())
+    pending.update(pending_defense=True, pending_save=True, pending_counterspell=True,
+        slot_already_consumed=True, cast_costs_paid=True, **{WAITING: True})
+    caster_state = get_turn_state(combat, caster_id)
+    caster_state['pending_spell'] = deepcopy(pending)
+    save_turn_state(combat, caster_id, caster_state)
+    defender_state = get_turn_state(combat, shield_caster_id)
+    defender_state['pending_defense_cast'] = {'counterspell_id': identity}
+    save_turn_state(combat, shield_caster_id, defender_state)
+    window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=turn_token(combat),
+        caster_id=shield_caster_id, pending_spell_id=identity, pending_snapshot=deepcopy(pending),
+        cast_state={'origin': deepcopy(cast_state['origin']), 'parent_cast_state': deepcopy(cast_state),
+            'spell': deepcopy(spell), 'parent_kind': KIND, 'original_caster_id': caster_id, 'actor_name': enemy['name'], 'payment': payment,
+            'magic_missile': magic_missile},
+        stack=[LongCounterFrame(id=str(uuid4()), caster_id=shield_caster_id, side='enemy',
+            spell_name='护盾术', spell_level=payment['slot_level'])])
+    save(session, window)
+    await advance(db, session, combat, window)
+    if window.reactor_id:
+        actor = await db.get(Character, window.reactor_id)
+        raise SpellHitPending(prompt(window, actor))
+    _settle(db, session, combat, window, pending, _enemy(session, shield_caster_id), window.outcome)
+
+
+def attach_settled_shields(confirmed, pending):
+    if not pending.get(EFFECTS):
+        return
+    effects = deepcopy(pending[EFFECTS])
+    confirmed.dice_detail['enemy_shields'] = effects
+    confirmed.log_dice_result['enemy_shields'] = effects
+    effect = effects[-1]
+    confirmed.log_dice_result['reaction_effect'] = effect
+    if effect['hit_blocked'] and 'new_ac' in effect:
+        confirmed.dice_detail['spell_blocked'] = True
+        confirmed.narration += '目标的护盾术挡下了原法术攻击。'
+
+
+async def _continue_parent(db, session, combat, window, caster, pending, outcome, root_intact):
+    from services.combat_banishment_return_ray_service import RayReturnPending, ray_return_event
+    from services.combat_banishment_return_spell_service import begin_spell_return
+    from services.combat_confirmed_spell_response_service import build_confirmed_spell_response, build_waiting_spell_response
+    from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    from services.combat_spell_confirm_service import confirm_pending_spell
+    from services.combat_spell_hit_reaction_service import SpellHitPending, _cancel_spell
+    from services.combat_spell_save_phase_service import SpellSavePending
+
+    cast = window.cast_state
+    caster_id = cast['original_caster_id']
+    if outcome == 'cancelled':
+        previous = get_turn_state(combat, caster_id) if not root_intact else None
+        confirmed = _cancel_spell(combat, caster_id, pending, caster=caster)
+        if previous is not None:
+            save_turn_state(combat, caster_id, previous)
+            confirmed.turn_state = previous
+        message = '原法术参与者已离场，结束等待并保留已付施法资源。'
+        confirmed.narration = confirmed.mechanical_narration = message
+        confirmed.combat_over = bool(cast.get('closing_combat') or not session.combat_active)
+    else:
+        pending['hit_resolution'] = deepcopy(cast['parent_cast_state'])
+        try:
+            confirmed = await confirm_pending_spell(db, session_id=session.id, session=session,
+                combat_obj=combat, caster=caster, caster_entity_id=caster_id, pending=pending,
+                spell=cast['spell'], state=session.game_state or {},
+                enemies=list((session.game_state or {}).get('enemies', [])), damage_values=None,
+                check_combat_outcome_func=check_and_cleanup_combat_outcome)
+        except (SpellHitPending, SpellSavePending) as waiting:
+            return build_waiting_spell_response(session=session, combat=combat, caster=caster,
+                pending=pending, prompt=waiting.prompt)
+        except RayReturnPending as waiting:
+            return waiting.response, ray_return_event(caster, waiting.response)
+
+    attach_settled_shields(confirmed, pending)
+    response, event = build_confirmed_spell_response(db, session=session, combat=combat,
+        caster=caster, confirmed=confirmed)
+    response.update(pending_counterspell=False, pending_defense=False, pending_save=False,
+        pending_spell_id=pending['pending_spell_id'], reaction_prompt=None)
+    if outcome != 'cancelled':
+        return await begin_spell_return(db, session=session, combat=combat, caster=caster,
+            origin=cast['origin'], response=response, event=event)
+    return response, event
+
+
+async def continue_cast(db, session, combat, window):
+    from services.combat_confirmed_spell_response_service import build_waiting_spell_response
+
+    cast = window.cast_state
+    caster, enemy, present = await participants(db, session, window)
+    if caster is None or str(caster.session_id) != str(session.id):
+        caster = SimpleNamespace(id=cast['original_caster_id'], name='原施法者',
+            is_player=True, class_resources={}, spell_slots={}, concentration=None)
+    pending = deepcopy(window.pending_snapshot)
+    receipt = _receipt(session, window)
+    if window.reactor_id:
+        actor = await db.get(Character, window.reactor_id)
+        response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
+            pending=pending, prompt=prompt(window, actor))
+    else:
+        intact = parent_matches(combat, window)
+        outcome = window.outcome if present and matches(session, combat, window) and not cast.get('closing_combat') else 'cancelled'
+        effect = _settle(db, session, combat, window, pending, enemy, outcome)
+        response, event = await _continue_parent(db, session, combat, window, caster, pending, outcome, intact)
+        response['reaction_effect'] = effect
+        event.reaction_effect = effect
+    if receipt is not None:
+        origin = cast['origin']
+        remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
+            actor_id=cast['original_caster_id'], payload=origin['payload'], response=response)
+        from services.combat_spell_save_decision_service import remember_bardic_spell_response
+        await remember_bardic_spell_response(db, session=session, combat=combat, origin=origin,
+            caster_response=response, prompt=event.reaction_prompt)
+    return response, event

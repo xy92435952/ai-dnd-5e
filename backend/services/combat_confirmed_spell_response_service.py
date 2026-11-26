@@ -82,6 +82,10 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         actor_state=actor_state, caster_state=actor_state, player_can_react=True, reaction_prompt=prompt,
         target_results=target_results, target_state=single_target,
         target_new_hp=(single_target or {}).get('new_hp'), damage=(single_target or {}).get('damage', 0))
+    if pending.get('pending_enemy_spell_shield'):
+        # The receipt owns the complete prompt. The public projector admits its
+        # current reaction owner, even when the spell caster is someone else.
+        response.update(pending_counterspell=True, reaction_prompt=prompt)
     if pending.get('area_sequence'):
         from services.combat_area_spell_service import public_area_objects
         objects = public_area_objects(pending)
@@ -186,6 +190,9 @@ def build_confirmed_spell_response(db, *, session, combat, caster, confirmed, na
         combat_over=confirmed.combat_over,
         outcome=confirmed.outcome,
     )
+    if confirmed.dice_detail.get('enemy_shields'):
+        response_payload['reaction_effect'] = confirmed.dice_detail['enemy_shields'][-1]
+        event.reaction_effect = response_payload['reaction_effect']
     if 'object_results' in (confirmed.dice_detail or {}):
         from copy import deepcopy
         response_payload['object_results'] = deepcopy(confirmed.dice_detail['object_results'])

@@ -137,6 +137,8 @@ def public_move_state(state):
         pending.pop('hit_resolution', None)
         pending.pop('temporary_hp_resolution', None)
         pending.pop('temporary_hp_decision', None)
+        pending.pop('pending_enemy_spell_shield', None)
+        pending.pop('enemy_spell_shield_effects', None)
         for key in ('acid_sequence', 'acid_damage', 'acid_cast_state', 'acid_save_choices',
                     'area_sequence', 'area_damage', 'area_cast_state', 'area_save_choices'):
             pending.pop(key, None)

@@ -178,6 +178,8 @@ async def apply_magic_missile_targets(db, *, pending, cast_state, caster,
             sequence['index'] += 1
         # Immunity is established for the whole simultaneous impact, before any
         # injury or aftermath can end concentration, move, or kill its source.
+        # Each paid Shield can replace the enemy roster while the cast waits.
+        kwargs['enemies'] = list((session.game_state or {}).get('enemies', kwargs['enemies']))
         sequence['blocked'] = {}
         for target_id in sequence['targets']:
             target = await resolve_target(db, kwargs['enemies'], target_id)

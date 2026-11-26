@@ -301,9 +301,6 @@ async def confirm_pending_spell(
     is_aoe = pending["is_aoe"]
     spell_type = pending["spell_type"]
     action_cost = pending.get("action_cost", "action")
-    attack_roll = pending.get("attack_roll")
-    attack_hit = attack_roll.get("hit") if isinstance(attack_roll, dict) else None
-    is_crit = bool(attack_roll.get("is_crit")) if isinstance(attack_roll, dict) else False
 
     if spell_type == "damage" and not is_aoe and not target_ids:
         raise HTTPException(400, "请选择一个法术目标")
@@ -411,9 +408,6 @@ async def confirm_pending_spell(
             ability_context=build_spell_ability_context((pending.get('single_cast_snapshot') or {}).get('derived')
                 or spell_derived(caster, spell)))
         pending.update(hit=pending['attack_roll']['hit'], is_crit=pending['attack_roll']['is_crit'])
-    attack_roll = pending.get('attack_roll')
-    attack_hit = attack_roll.get('hit') if isinstance(attack_roll, dict) else None
-    is_crit = bool(attack_roll.get('is_crit')) if isinstance(attack_roll, dict) else False
     if (not area_plan and not object_plan and not pending.get('magic_missile_plan') and (not resolution or resume_counterspell)
             and save_origin and combat_obj is not None and session is not None):
         from services.combat_spell_hit_reaction_service import stage_spell_hit
@@ -423,6 +417,14 @@ async def confirm_pending_spell(
                 'concentration_effect_updates': concentration_effect_updates,
                 'bardic': {'use': use_bardic_inspiration, 'roll': bardic_inspiration_roll,
                     'target': resolved_bardic_target_id}})
+        if save_origin.get('source') == 'spell_confirm':
+            # Shield may replace the attack result and enemy resource snapshot.
+            state = session.game_state or {}
+            enemies = list(state.get('enemies', enemies))
+            new_slots = dict(caster.spell_slots or {})
+    attack_roll = pending.get('attack_roll')
+    attack_hit = attack_roll.get('hit') if isinstance(attack_roll, dict) else None
+    is_crit = bool(attack_roll.get('is_crit')) if isinstance(attack_roll, dict) else False
     if blight_cast and not blight_plant and blight_facts is None:
         blight_facts = await capture_blight_creature(db, session=session, combat=combat_obj, caster=caster,
             caster_id=caster_entity_id, target_ids=target_ids, enemies=enemies)
@@ -589,6 +591,8 @@ async def confirm_pending_spell(
 
     if defer_cast_completion:
         return spell_application
+    if pending.get('missile_sequence') and save_origin and save_origin.get('source') == 'spell_confirm':
+        new_slots = dict(caster.spell_slots or {})
     return await finish_pending_spell(db, session_id=session_id, session=session, combat_obj=combat_obj,
         caster=caster, caster_entity_id=caster_entity_id, pending=pending, spell=spell,
         spell_application=spell_application, enemies=enemies, new_slots=new_slots,

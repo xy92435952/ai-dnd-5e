@@ -65,6 +65,21 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
             or ((acid or area) and damage_checkpoint is None and after_prompt is None)):
         return
     target = caster if choosing_target else await db.get(Character, current_target)
+    if (target is None and cast_state['origin'].get('source') == 'spell_confirm'
+            and not after_prompt and damage_checkpoint is None and not pending.get('ray_sequence')):
+        if missile:
+            checkpoint = pending.get('missile_damage') or {}
+            if ((pending.get('missile_sequence') or {}).get('phase') != 'shields'
+                    or checkpoint.get('target_id') != current_target or not checkpoint.get('offered')):
+                return
+        enemy = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
+                      if str(enemy.get('id')) == str(current_target)), None)
+        if enemy is not None and not shield_blocks_magic_missile(pending['spell_name'], spell, enemy):
+            from services.enemy_spell_shield_counterspell_service import stage_enemy_spell_shield
+            await stage_enemy_spell_shield(db, session=session, combat=combat, caster=caster,
+                enemy_id=str(current_target), pending=pending, spell=spell, cast_state=cast_state,
+                magic_missile=missile)
+        return
     if (not target or str(target.session_id) != str(session.id)
             or not after_prompt and shield_blocks_magic_missile(pending['spell_name'], spell, target)):
         return

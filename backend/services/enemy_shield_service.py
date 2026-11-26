@@ -36,15 +36,18 @@ def _shield_available(session, combat, enemy, state):
     return character_knows_shield(enemy)
 
 
-def enemy_shield_payment_choice(session, combat, enemy, roll, *, component_others=()):
-    """Choose the lowest actual slot only when Shield could stop this hit."""
-    d20 = roll.get('selected_d20') or roll.get('d20')
-    if (roll.get('hit') is not True or type(d20) is not int or not 2 <= d20 <= 20
-            or type(roll.get('target_ac')) is not int or type(roll.get('attack_total')) is not int):
-        return None
-    forecast = {'events': [{**roll, 'selected_d20': d20}]}
-    if not calculate_shield_prevention(forecast)['blocked_attacks']:
-        return None
+def enemy_shield_payment_choice(session, combat, enemy, roll, *, component_others=(), magic_missile=False):
+    """Choose the lowest actual slot for a blockable hit or a confirmed Magic Missile target."""
+    if magic_missile is not True:
+        if roll is None:
+            return None
+        d20 = roll.get('selected_d20') or roll.get('d20')
+        if (roll.get('hit') is not True or type(d20) is not int or not 2 <= d20 <= 20
+                or type(roll.get('target_ac')) is not int or type(roll.get('attack_total')) is not int):
+            return None
+        forecast = {'events': [{**roll, 'selected_d20': d20}]}
+        if not calculate_shield_prevention(forecast)['blocked_attacks']:
+            return None
     identity = str(enemy.get('id') or '')
     live = _saved_enemy(session, combat, identity)
     if (live is None or not _shield_available(session, combat, live, get_turn_state(combat, identity))
