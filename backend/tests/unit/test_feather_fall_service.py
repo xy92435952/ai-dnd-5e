@@ -18,6 +18,7 @@ def _caster(**overrides):
         "id": "bard-1",
         "name": "Lyra",
         "char_class": "Bard",
+        "hp_current": 20,
         "known_spells": ["Feather Fall"],
         "prepared_spells": [],
         "spell_slots": {"1st": 1, "2nd": 1},

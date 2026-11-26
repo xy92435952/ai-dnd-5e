@@ -1,5 +1,35 @@
+import { useState } from 'react'
+
 function reactionOption(prompt) {
   return prompt?.available_reactions?.[0] || prompt?.options?.[0] || {}
+}
+
+function FallingTargetsPrompt({ prompt, disabled, onResolve }) {
+  const [selected, setSelected] = useState([])
+  const limit = Math.min(prompt.max_targets || 5, 5)
+  function toggle(id) {
+    setSelected(current => current.includes(id)
+      ? current.filter(value => value !== id)
+      : current.length < limit ? [...current, id] : current)
+  }
+  return <div className="exploration-reaction-prompt" role="dialog" aria-modal="true" aria-label="羽落术">
+    <h3>羽落术</h3>
+    <p>{prompt.reactor_character_name}可保护至多 {limit} 名正在坠落的生物。</p>
+    <fieldset disabled={disabled}>
+      <legend>保护目标（已选 {selected.length}）</legend>
+      {prompt.falling_targets.map(target => <div key={target.id}>
+        <label><input type="checkbox" checked={selected.includes(target.id)}
+          disabled={selected.length >= limit && !selected.includes(target.id)}
+          onChange={() => toggle(target.id)} /> {target.name}</label>
+      </div>)}
+    </fieldset>
+    <div className="exploration-reaction-prompt__actions">
+      <button type="button" className="choice action" disabled={disabled || selected.length === 0}
+        onClick={() => onResolve?.('feather_fall', prompt, { target_ids: selected })}>施放羽落术</button>
+      <button type="button" className="choice" disabled={disabled}
+        onClick={() => onResolve?.('decline', prompt)}>放弃反应</button>
+    </div>
+  </div>
 }
 
 export default function ExplorationReactionPrompt({
@@ -13,6 +43,10 @@ export default function ExplorationReactionPrompt({
     <p>上次选择尚未确认。重试会取回原结果，不会再次消耗资源。</p>
     <button className="choice action" disabled={disabled} onClick={() => onResolve?.()}>重试上次探索选择</button>
   </div>
+
+  if (prompt.type === 'feather_fall' && Array.isArray(prompt.falling_targets)) {
+    return <FallingTargetsPrompt key={prompt.id} prompt={prompt} disabled={disabled} onResolve={onResolve} />
+  }
 
   if (prompt.type === 'indomitable') return <div className="exploration-reaction-prompt" role="dialog"
     aria-label={prompt.save_kind === 'concentration' ? '维持专注：不屈' : '探索豁免：不屈'}>

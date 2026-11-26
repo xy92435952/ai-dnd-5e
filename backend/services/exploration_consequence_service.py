@@ -113,7 +113,12 @@ async def _run(applicator, session, row, characters, ar, *, completed_ai_turns=N
         elif kind == 'trap_update':
             applicator._apply_trap_update_delta(payload, session)
         elif kind == 'trap_trigger':
-            damage_result = applicator._apply_trap_trigger_delta(payload, char_map, ar, session, actor_user_id=row.actor_user_id)
+            if 'target_character_ids' in payload:
+                from services.exploration_fall_group_service import begin_feather_fall_group
+                await begin_feather_fall_group(applicator, session, payload, characters, ar,
+                    actor_user_id=row.actor_user_id)
+            else:
+                damage_result = applicator._apply_trap_trigger_delta(payload, char_map, ar, session, actor_user_id=row.actor_user_id)
         elif kind == 'trap_attack':
             damage_result = applicator._apply_trap_attack_delta(payload, char_map, ar, session)
         elif kind == 'trap_disarm':

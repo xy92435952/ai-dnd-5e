@@ -53,6 +53,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         await assert_can_act(session, user_id, reactor.id, db, require_current_turn=False, allow_incapacitated=True)
         if (cached["reaction_type"] != req.reaction_type or cached.get('indomitable_die') != req.indomitable_die
                 or cached.get('spell_slot_level') != req.spell_slot_level
+                or cached.get('target_ids') != req.target_ids
                 or (req.character_id and req.character_id != reactor.id)):
             raise HTTPException(409, "同一反应不能重复更改决定")
         response = _project_response(cached['response'], user_id, session)
@@ -98,6 +99,16 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     )
 
     kind = pending.get('type', 'feather_fall')
+    if pending.get('_feather_fall_group'):
+        from services.exploration_fall_group_service import resolve_feather_fall_group_reaction
+        from services.feather_fall_service import FeatherFallError
+        try:
+            return await resolve_feather_fall_group_reaction(db, session, reactor, pending, req, user_id,
+                before_commit=before_commit)
+        except FeatherFallError as exc:
+            raise HTTPException(409, str(exc)) from exc
+    if req.target_ids is not None:
+        raise HTTPException(409, '当前羽落术提示没有多目标选择。')
     if pending.get('_world_absorb_counterspell'):
         from services.world_banishment_absorb_counterspell import resolve_counterspell_choice
         return await resolve_counterspell_choice(db, session, reactor, pending, req, user_id,

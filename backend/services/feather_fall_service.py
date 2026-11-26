@@ -119,12 +119,20 @@ def character_can_cast_feather_fall(
     *,
     reaction_state: dict[str, Any] | None = None,
     component_others=(),
+    session=None,
 ) -> bool:
     if not character:
         return False
     if not _has_feather_fall_class_access(character):
         return False
     if reaction_state and reaction_state.get("reaction_used"):
+        return False
+    if session is not None:
+        from services.exploration_counter_context import budget
+        if not session.combat_active and _entity_id(character) in budget(session).used:
+            return False
+    from services.combat_action_rules_service import can_take_reaction
+    if not can_take_reaction(character):
         return False
     if not character_knows_feather_fall(character):
         return False
@@ -142,11 +150,12 @@ def build_feather_fall_reaction_option(
     targets: list[Any] | None = None,
     reaction_state: dict[str, Any] | None = None,
     component_others=(),
+    session=None,
 ) -> dict[str, Any] | None:
     if not is_fall_damage_event(fall_event):
         return None
     if not character_can_cast_feather_fall(character, reaction_state=reaction_state,
-                                         component_others=component_others):
+                                         component_others=component_others, session=session):
         return None
     slot = choose_feather_fall_slot(getattr(character, "spell_slots", None) or {})
     if not slot:
@@ -177,6 +186,7 @@ def resolve_feather_fall_reaction(
     targets: list[Any] | None = None,
     reaction_state: dict[str, Any] | None = None,
     component_others=(),
+    session=None,
 ) -> dict[str, Any]:
     if not is_fall_damage_event(fall_event):
         raise FeatherFallError("Feather Fall can only be used on fall damage.")
@@ -186,6 +196,13 @@ def resolve_feather_fall_reaction(
         raise FeatherFallError("This character cannot cast Feather Fall.")
     if reaction_state and reaction_state.get("reaction_used"):
         raise FeatherFallError("Reaction already used this turn.")
+    from services.combat_action_rules_service import can_take_reaction
+    if not can_take_reaction(caster):
+        raise FeatherFallError("This character cannot take a reaction.")
+    if session is not None:
+        from services.exploration_counter_context import budget
+        if not session.combat_active and _entity_id(caster) in budget(session).used:
+            raise FeatherFallError("Reaction already used in this six-second interval.")
     material_plan = _material_plan(caster, component_others)
 
     spell_slots = dict(getattr(caster, "spell_slots", None) or {})
@@ -200,11 +217,19 @@ def resolve_feather_fall_reaction(
     target_list = list(targets or [])
     if len(target_list) > 5:
         raise FeatherFallError("Feather Fall can affect at most five creatures.")
+    target_ids = [_entity_id(target) for target in target_list]
+    if len(set(target_ids)) != len(target_ids) or any(identity is None for identity in target_ids):
+        raise FeatherFallError("Feather Fall requires distinct creature identities.")
 
     from services.spell_material_service import pay_spell_material, material_receipt
     pay_spell_material(caster, material_plan)
     caster.spell_slots = new_slots
     _flag_json_modified(caster, "spell_slots")
+    if session is not None and not session.combat_active:
+        from services.exploration_counter_context import budget, save_budget
+        clock = budget(session)
+        clock.used.append(_entity_id(caster))
+        save_budget(session, clock)
 
     damage_before = fall_damage_amount(fall_event)
     result = {

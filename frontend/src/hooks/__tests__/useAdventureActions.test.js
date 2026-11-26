@@ -113,6 +113,23 @@ describe('useAdventureActions', () => {
     expect(restored.result.current.explorationReactionRetry).toBeNull()
   })
 
+  it('keeps the original group of Feather Fall recipients after a lost response', async () => {
+    gameApi.useExplorationReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ narrative: '羽落术已施放' })
+    const deps = makeDeps()
+    const saved = { id: 'fall-group', type: 'feather_fall', reactor_character_id: 'wizard' }
+    const first = renderHook(() => useAdventureActions(deps))
+    await act(async () => first.result.current.handleExplorationReaction('feather_fall', saved,
+      { target_ids: ['second', 'third'] }))
+    first.unmount()
+    const restored = renderHook(() => useAdventureActions(deps))
+    await act(async () => restored.result.current.handleExplorationReaction('feather_fall', saved,
+      { target_ids: ['first'] }))
+    const command = ['sess-1', 'feather_fall', 'wizard', 'fall-group', { targetIds: ['second', 'third'] }]
+    expect(gameApi.useExplorationReaction.mock.calls).toEqual([command, command])
+    expect(restored.result.current.explorationReactionRetry).toBeNull()
+  })
+
   it('clears an unauthorized saved exploration choice without changing its decision', async () => {
     gameApi.useExplorationReaction.mockReset().mockRejectedValue(Object.assign(new Error('控制者已变化'), { status: 403 }))
     const deps = makeDeps()

@@ -167,7 +167,8 @@ def project_exploration_reaction_prompt(
         viewer_user_id=viewer_user_id,
     ):
         return None
-    private = {'_concentration_check', '_world_banishment_return', '_world_absorb_counterspell'}
+    private = {'_concentration_check', '_world_banishment_return', '_world_absorb_counterspell',
+               '_feather_fall_group'}
     if prompt.get('_world_absorb_counterspell'):
         private.add('instant_spell_id')
     return deepcopy({key: value for key, value in prompt.items() if key not in private})

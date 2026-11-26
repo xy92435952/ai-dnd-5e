@@ -20,6 +20,21 @@ function prompt() {
 
 
 describe('ExplorationReactionPrompt', () => {
+  it('chooses up to five falling creatures without requiring the first listed creature', () => {
+    const onResolve = vi.fn()
+    const targets = Array.from({ length: 6 }, (_, i) => ({ id: `fall-${i}`, name: `同伴 ${i}` }))
+    const saved = { id: 'group-fall', type: 'feather_fall', reactor_character_name: 'Lyra',
+      max_targets: 5, falling_targets: targets }
+    render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
+    const cast = screen.getByRole('button', { name: '施放羽落术' })
+    expect(cast).toBeDisabled()
+    const boxes = screen.getAllByRole('checkbox')
+    boxes.slice(1).forEach(box => fireEvent.click(box))
+    expect(boxes[0]).toBeDisabled()
+    fireEvent.click(cast)
+    expect(onResolve).toHaveBeenLastCalledWith('feather_fall', saved, { target_ids: targets.slice(1).map(row => row.id) })
+  })
+
   it('shows a saved exploration Counterspell and submits its exact slot or decline', () => {
     const onResolve = vi.fn()
     const saved = { id: 'world-counter', type: 'counterspell', reactor_character_name: 'Lyra',

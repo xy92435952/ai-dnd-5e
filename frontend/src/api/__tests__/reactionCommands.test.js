@@ -29,6 +29,13 @@ it('sends release target ids only for the explicit prepared-spell selection', as
 })
 
 describe('reaction API payload', () => {
+  it('sends only the chosen members of the original falling group', async () => {
+    await gameApi.useExplorationReaction('s', 'feather_fall', 'wizard', 'falling-group', { targetIds: ['ally', 'scout'] })
+    expect(post).toHaveBeenLastCalledWith('/game/sessions/s/exploration-reaction', {
+      reaction_type: 'feather_fall', character_id: 'wizard', prompt_id: 'falling-group', target_ids: ['ally', 'scout'],
+    })
+  })
+
   it.each(['absorb_elements', 'counterspell'])('binds the selected exploration %s slot to the original prompt', async reactionType => {
     await gameApi.useExplorationReaction('s', reactionType, 'wizard', 'return-absorb', { spellSlotLevel: 3 })
     expect(post).toHaveBeenLastCalledWith('/game/sessions/s/exploration-reaction', {

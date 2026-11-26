@@ -4301,6 +4301,8 @@ export interface components {
             reaction_type: "feather_fall" | "indomitable" | "absorb_elements" | "counterspell" | "decline";
             /** Spell Slot Level */
             spell_slot_level?: number | null;
+            /** Target Ids */
+            target_ids?: string[] | null;
         };
         /** FocusGroupRequest */
         FocusGroupRequest: {

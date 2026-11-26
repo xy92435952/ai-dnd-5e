@@ -61,6 +61,7 @@ class ExplorationReactionRequest(BaseModel):
     prompt_id: Optional[str] = Field(default=None, min_length=1, max_length=300)
     indomitable_die: Optional[Literal['used', 'other']] = None
     spell_slot_level: int | None = Field(default=None, ge=1, le=9, strict=True)
+    target_ids: list[str] | None = Field(default=None, min_length=1, max_length=5)
 
     @model_validator(mode='after')
     def validate_save_choice(self):
@@ -74,6 +75,12 @@ class ExplorationReactionRequest(BaseModel):
             raise ValueError('A spell reaction requires the original exploration prompt ID')
         if self.reaction_type == 'counterspell' and self.spell_slot_level is not None and self.spell_slot_level < 3:
             raise ValueError('Counterspell requires a slot of at least 3rd level')
+        if self.target_ids is not None and (
+            self.reaction_type != 'feather_fall' or not self.prompt_id
+            or any(not identity.strip() or len(identity) > 128 for identity in self.target_ids)
+            or len(set(self.target_ids)) != len(self.target_ids)
+        ):
+            raise ValueError('Feather Fall requires the original prompt and one to five distinct targets')
         return self
 
 

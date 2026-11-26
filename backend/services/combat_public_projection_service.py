@@ -18,6 +18,7 @@ def public_combat_payload(prompt):
         'ray_of_frost_damage_snapshot', 'ai_counter_complete',
         'pending_recharge_damage', 'recharge_absorb', 'recharge_frame_id',
         'pending_boss_save_damage', 'boss_save_absorb', '_world_absorb_origin',
+        '_feather_fall_group', '_feather_fall_groups', '_feather_fall_motion',
         'blight_plant_snapshot', 'blight_plant_save', '_plant_bindings', '_plant_visibility', 'blight_plant_applications',
         '_ice_storm_terrain_sources', 'toll_spell_policy', 'toll_cast_snapshot', 'toll_target_facts',
         'wild_magic_parent', 'wild_magic_cast_state', 'wild_magic_check_turn',

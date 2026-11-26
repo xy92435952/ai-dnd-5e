@@ -25,7 +25,7 @@
 | 1 · 灼热之手 / Burning Hands | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-burning-hands-147.md) |
 | 1 · 繁彩球 / Chromatic Orb | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |
 | 1 · 侦测魔法 / Detect Magic | PHB2014 | narrative | 10分钟专注、30尺感知/动作查看可见灵光、穿透材料限制、仪式及私有发现未执行。 |
-| 1 · 跌落之羽 / Feather Fall | PHB2014 | simplified | 探索坠落入口允许合法已学的奥法骑士和诡术师；60尺内最多五名坠落者、每轮60尺下降、1分钟期限和落地状态仍待接入。 |
+| 1 · 跌落之羽 / Feather Fall | PHB2014 | simplified | 探索坠落入口允许合法已学的奥法骑士和诡术师。明确同一事件的可信探索坠落支持60尺内选1至5名目标、每轮最多60尺下降及各自落地。战斗持续坠落与保护耗尽后的悬空后果继续核实。 |
 | 1 · 魔法护甲 / Mage Armor | PHB2014 | simplified | 已有队伍生物战内/外8小时效果、穿甲结束和施法者动作解除；非队伍目标、愿意接受、成分和重复施法独立来源仍有限制。 |
 | 1 · 魔法飞弹 / Magic Missile | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
 | 1 · 致病射线 / Ray of Sickness | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |

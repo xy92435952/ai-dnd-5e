@@ -583,6 +583,13 @@ export default function Adventure() {
 
       {/* ═══ 主舞台区 ═══ */}
       <section className="adventure-main-stack" aria-label="冒险行动区">
+        {(session?.game_state?.feather_fall_descents || []).filter(row => row.status !== 'landed').map(row => (
+          <p key={row.character_id} role="status">
+            {row.name || '角色'}：{row.status === 'descending'
+              ? `距离落地 ${row.remaining_feet} 尺，羽落术剩余 ${row.remaining_rounds} 轮。`
+              : `距落地 ${row.remaining_feet} 尺，等待确认坠落结果。`}
+          </p>
+        ))}
         <AiTurnRecoveryPanel key={`ai:${sessionId}:${myUserId}`}
           sessionId={sessionId} userId={myUserId} disabled={isLoading || multiplayerSyncBlocked}
           refresh={() => loadSession({ throwOnError: true })} />

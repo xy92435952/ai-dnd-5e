@@ -45,6 +45,8 @@ async def advance_world_condition_time(db, session, *, elapsed_rounds, period=No
     await advance_world_banishment_clock(db, session)
     from services.combat_absorb_elements_service import advance_world_absorb_elements
     await advance_world_absorb_elements(db, session)
+    from services.feather_fall_motion_service import advance_feather_fall_motion
+    advance_feather_fall_motion(session)
     return changes
 
 
