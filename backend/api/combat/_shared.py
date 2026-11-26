@@ -243,6 +243,9 @@ async def _build_combat_snapshot(
     active_overlays = [*other_overlays, *project_ice_storm_terrain(session, combat)]
     if active_overlays:
         grid_view[TERRAIN_OVERLAY_KEY] = active_overlays
+    if state.get('_feather_fall_motion') and viewer_ids:
+        from services.feather_fall_motion_service import public_feather_fall_descents
+        combat_view['feather_fall_descents'] = public_feather_fall_descents(session, viewer_ids, combat=combat)
     return {
         **combat_view,
         'objective_progress': objective_progress(combat, entities),
@@ -561,6 +564,10 @@ def _project_combat_event_for_viewer(
             snapshot['turn_states'], viewer_character_id=viewer_character_id,
             public_ready_action_actor_ids={str(entry.get('character_id')) for entry in snapshot.get('turn_order', [])
                 if isinstance(entry, dict) and entry.get('is_enemy')})}}
+    if isinstance(snapshot, dict) and 'feather_fall_descents' in snapshot:
+        rows = [row for row in snapshot['feather_fall_descents']
+                if _viewer_matches_character(viewer_character_id, row['character_id'])]
+        projected = {**projected, 'combat': {**projected['combat'], 'feather_fall_descents': rows}}
     prompt = payload.get("reaction_prompt")
     if prompt:
         projected = {**projected, 'reaction_prompt': _public_spell_save_prompt(prompt)}

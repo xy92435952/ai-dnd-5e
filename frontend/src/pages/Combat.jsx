@@ -26,6 +26,7 @@ import CombatOverlays from '../components/combat/CombatOverlays'
 import AiTurnRecoveryPanel from '../components/AiTurnRecoveryPanel'
 import SpellConsentPanel from '../components/combat/SpellConsentPanel'
 import LongCastingPanel from '../components/LongCastingPanel'
+import FeatherFallDescents from '../components/FeatherFallDescents'
 import { useSpellConsentCommand } from '../hooks/useSpellConsentCommand'
 import PartyControlPanel from '../components/adventure/PartyControlPanel'
 import { COMBAT_GRID } from '../utils/combatPage'
@@ -518,6 +519,7 @@ export default function Combat() {
         initiativeChips={initiativeChips}
         onSelectTarget={setSelectedTarget}
       />
+      <FeatherFallDescents descents={combat?.feather_fall_descents} />
       <nav className="combat-mobile-shortcuts" aria-label="战斗快捷操作">
         <button type="button" className={moveMode ? 'active' : ''}
           disabled={!canActThisTurn || isProcessing || combatSyncBlocked || !!combatOver}

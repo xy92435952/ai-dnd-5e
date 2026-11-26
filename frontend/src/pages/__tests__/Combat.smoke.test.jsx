@@ -1191,6 +1191,10 @@ describe('Combat render smoke', () => {
       ...combatFixture,
       round_number: 4,
       current_turn_index: 1,
+      feather_fall_descents: [{
+        character_id: 'guest-char', name: 'Guest Hero', status: 'descending',
+        remaining_feet: 10, remaining_rounds: 8,
+      }],
       turn_order: [
         { character_id: 'host-char', name: 'Host Hero', is_player: true, initiative: 18 },
         { character_id: 'guest-char', name: 'Guest Hero', is_player: true, initiative: 16 },
@@ -1312,6 +1316,7 @@ describe('Combat render smoke', () => {
     expect(screen.getAllByText('你的回合').length).toBeGreaterThan(0)
     expect(screen.getByText('R 4')).toBeInTheDocument()
     expect(screen.getByText('上一轮命中，等待反应。')).toBeInTheDocument()
+    expect(screen.getByText('Guest Hero：距离落地 10 尺，羽落术剩余 8 轮。')).toBeInTheDocument()
 
     const portrait = container.querySelector('.hud-portrait')
     expect(portrait).toHaveTextContent('Guest Hero')

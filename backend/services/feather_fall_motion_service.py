@@ -56,7 +56,7 @@ def prepare_fall_targets(session, fall_event, targets, *, combat=None):
             raise FeatherFallError('坠落目标、当前位置或着地高度与本次事件不符。')
         if any(cast['scope'] == _scope(session) and row['target_id'] == identity
                and row['status'] == 'descending' and row['protected']
-               and position.model_dump() == {**row['origin'], 'z': row['current_z']}
+               and position.model_dump() == (row.get('current_position') or {**row['origin'], 'z': row['current_z']})
                for cast in _ledger(session)['casts'].values() for row in cast['targets']):
             raise FeatherFallError('该目标正在原坠落中下降，不能将同一位置重复声明为新坠落。')
         seen.add(identity)
@@ -151,6 +151,9 @@ def land_unprotected_fall_target(session, snapshot, target_id):
 
 
 def advance_feather_fall_motion(session, *, combat=None):
+    if combat is not None:
+        from services.feather_fall_combat_motion_service import advance_combat_feather_fall_motion
+        return advance_combat_feather_fall_motion(session, combat)
     ledger = _ledger(session)
     now, changed, positions_changed = world_tick(session), False, False
     state = read_gameplay_state(session)
@@ -158,16 +161,21 @@ def advance_feather_fall_motion(session, *, combat=None):
         scene = _scene(session, combat=combat)
     except FeatherFallError:
         scene = None
-    for cast in ledger['casts'].values():
+    bound = set((ledger.get('combat_binding') or {}).get('cast_ids') or [])
+    for cast_id, cast in ledger['casts'].items():
+        if cast_id in bound:
+            continue
         for row in cast['targets']:
             if not row['protected'] or now <= row['last_tick']:
                 continue
             steps = max(0, min(now, row['deadline_tick'])-row['last_tick'])
             position = scene.positions.get(row['target_id']) if scene and cast['scope'] == _scope(session) else None
-            expected = {**row['origin'], 'z': row['current_z']}
+            expected = row.get('current_position') or {**row['origin'], 'z': row['current_z']}
             if row['status'] == 'descending' and position and position.model_dump() == expected:
                 row['current_z'] = max(row['landing_z_ft'], row['current_z']-60*steps)
                 state.world.physical_scene.positions[row['target_id']].z = float(row['current_z'])
+                if 'current_position' in row:
+                    row['current_position'] = {**expected, 'z': float(row['current_z'])}
                 positions_changed = True
                 if row['current_z'] == row['landing_z_ft']:
                     row.update(protected=False, landed=True, status='landed')
@@ -184,7 +192,10 @@ def advance_feather_fall_motion(session, *, combat=None):
     return public_feather_fall_rows(session)
 
 
-def public_feather_fall_rows(session):
+def public_feather_fall_rows(session, *, combat=None):
+    if combat is not None:
+        from services.feather_fall_combat_motion_service import public_combat_feather_fall_rows
+        return public_combat_feather_fall_rows(session, combat)
     try:
         scene = _scene(session)
     except FeatherFallError:
@@ -199,6 +210,13 @@ def public_feather_fall_rows(session):
     return list(latest.values())
 
 
-def public_feather_fall_descents(session, viewer_character_ids):
+def public_feather_fall_descents(session, viewer_character_ids, *, combat=None):
     allowed = {str(identity) for identity in viewer_character_ids}
-    return [row for row in public_feather_fall_rows(session) if row['character_id'] in allowed]
+    return [row for row in public_feather_fall_rows(session, combat=combat) if row['character_id'] in allowed]
+
+
+# Keep the lifecycle entry points together while the combat-only geometry and
+# ownership logic stays separate from creating an exploration fall.
+from services.feather_fall_combat_motion_service import (  # noqa: E402,F401
+    prepare_feather_fall_combat, bind_feather_fall_combat, handoff_feather_fall_motion,
+)

@@ -288,6 +288,18 @@ async def init_combat(
     positions = (authored_positions
         or _initial_combat_positions(present_characters, present_enemies, encounter_template,
             grid_data=grid_data, reserved_cells=reserved_cells))
+    from services.feather_fall_service import FeatherFallError
+    from services.feather_fall_motion_service import bind_feather_fall_combat, prepare_feather_fall_combat
+    try:
+        feather_fall = prepare_feather_fall_combat(
+            session, participant_ids={str(character.id) for character in present_characters},
+            grid_data=grid_data, positions=positions)
+    except FeatherFallError as exc:
+        from fastapi import HTTPException
+        raise HTTPException(409, str(exc)) from exc
+    if feather_fall:
+        positions = feather_fall['positions']
+        grid_data = feather_fall['grid_data']
     if pending_here(session):
         from services.banishment_return_geometry_service import blocked_cell
         if any(blocked_cell(grid_data.get(f"{point['x']}_{point['y']}")) or (point['x'], point['y']) in reserved_cells
@@ -362,6 +374,11 @@ async def init_combat(
 
     await resume_world_banishments(db, session, combat, sites=return_sites)
 
+    try:
+        bind_feather_fall_combat(session, combat, feather_fall)
+    except FeatherFallError as exc:
+        from fastapi import HTTPException
+        raise HTTPException(409, str(exc)) from exc
     from services.long_casting_clock_service import enter_combat_clock
     enter_combat_clock(session, combat)
     await advance_world_ray_of_frost(db, session, combat=combat)

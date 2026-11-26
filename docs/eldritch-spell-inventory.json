@@ -4143,7 +4143,8 @@
         "backend/services/feather_fall_service.py",
         "backend/services/exploration_reaction_service.py",
         "backend/services/exploration_fall_group_service.py",
-        "backend/services/feather_fall_motion_service.py"
+        "backend/services/feather_fall_motion_service.py",
+        "backend/services/feather_fall_combat_motion_service.py"
       ],
       "evidence": [
         "backend/tests/unit/test_combat_reaction_service.py",
@@ -4151,7 +4152,8 @@
         "backend/tests/integration/test_smoke_seed_feather_fall.py",
         "backend/tests/integration/test_feather_fall_third_caster_154.py",
         "backend/tests/integration/test_feather_fall_group_166.py",
-        "docs/eldritch-e02-feather-fall-166.md"
+        "backend/tests/integration/test_feather_fall_combat_transition_167.py",
+        "docs/eldritch-e02-feather-fall-transition-167.md"
       ],
       "behavior_review": {
         "target_cost": "原探索单目标保留。共同坠落用原场景与落点筛选60尺内的目标；一次反应和一个可用法术位保护选择的1至5名生物。",
@@ -4161,7 +4163,7 @@
         "ui": "探索私有提示支持多目标选择、冷读恢复与原名单重试，显示受控角色的场景下降进度。"
       },
       "gaps": [
-        "探索坠落入口允许合法已学的奥法骑士和诡术师。明确同一事件的可信探索坠落支持60尺内选1至5名目标、每轮最多60尺下降及各自落地。战斗持续坠落与保护耗尽后的悬空后果继续核实。"
+        "探索坠落入口允许合法已学的奥法骑士和诡术师。可信的同一次坠落支持60尺内选1至5名目标，各目标独立下降和落地。探索中已受保护的目标进入同场战斗后，沿原位置和时钟继续下降。战斗中首次发生的坠落与保护耗尽后的悬空后果继续核实。"
       ],
       "estimate_days": [
         0.5,
@@ -17815,7 +17817,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "3a4b6d55cacc9a361c51c5cb739513260e37ddea9f82e8b9e6bd834307e9a027",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "91b36e6b21881cee3ecd6f95fd546704d2dfe91dee7476249f26cd67c7456f43",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
