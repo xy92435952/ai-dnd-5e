@@ -285,7 +285,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     from services.movement_defense_counterspell_service import owns_defense_request as owns_weapon_defense
     from services.movement_rebuke_counterspell_service import owns_request as owns_movement_rebuke
     from services.hazard_absorb_counterspell_service import owns_counter_request
+    from services.move_feather_fall_counterspell_service import owns_counter_request as owns_fall_counter
     if saved_defense_owner is None and (owns_counter_request(session, state, req)
+            or owns_fall_counter(session, state, req)
             or await owns_defense_request(db, session, combat, state, req)
             or await owns_weapon_defense(db, session, combat, state, req)
             or await owns_movement_rebuke(db, session, combat, state, req)):
@@ -392,10 +394,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 'entity_id': owner_id, **(combat.entity_positions or {}).get(owner_id, {})}
             moved.update(pending_movement=True, pending_save=waiting.get('trigger') in {'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw', 'weapon_damage_dice'},
                 reaction_prompt=waiting, turn_state=public_move_state(state))
-            if waiting.get('hazard_absorb_counterspell') or moved.get('pending_counterspell'):
-                counter = bool(waiting.get('hazard_absorb_counterspell'))
+            counter = bool(waiting.get('hazard_absorb_counterspell') or waiting.get('move_feather_fall_counterspell'))
+            if counter or moved.get('pending_counterspell'):
                 defending = counter or waiting.get('trigger') == 'hazard_absorb'
-                moved.update(pending_counterspell=counter, pending_damage=defending, pending_defense=defending)
+                moved.update(pending_counterspell=counter,
+                    pending_damage=defending or waiting.get('trigger') == 'fall_damage', pending_defense=defending)
             saved = movement_frame(combat, owner_id, frame.get('depth', 0))
             completed = (saved.get('route') or {}).get('completed') or []
             moved['opportunity_attacks'] = [*[attack for piece in completed for attack in piece.get('opportunity_attacks') or []],

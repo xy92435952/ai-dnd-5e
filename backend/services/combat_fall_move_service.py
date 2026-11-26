@@ -138,9 +138,7 @@ async def start_move_fall(db, session, combat, *, owner_id, position):
     return await _land(db, session, combat, target, event, owner_id)
 
 
-async def resolve_move_fall(db, session, combat, caster, req, pending):
-    """Run under the existing reaction wrapper for a paused movement frame."""
-    caster_id = str(caster.id)
+def validate_move_fall(combat, req, pending, *, wait_id=None):
     owner = pending['movement_owner_id']
     private = pending[PRIVATE]
     event = private['event']
@@ -148,43 +146,37 @@ async def resolve_move_fall(db, session, combat, caster, req, pending):
     cell = _matching_drop(combat, event['position'])
     if (req.reaction_type not in {'feather_fall', 'decline'} or req.pending_spell_id
             or req.pending_reaction_id != pending['pending_reaction_id'] or req.combat_id != str(combat.id)
+            or req.character_id != pending['reactor_character_id'] or event['combat_id'] != str(combat.id)
             or req.target_id not in {None, event['target_id']} or not frame or frame.get('phase') != 'hazard'
-            or frame.get('fall_wait') != req.pending_reaction_id or event['target_id'] != owner
+            or frame.get('fall_wait') != (wait_id or req.pending_reaction_id) or event['target_id'] != owner
             or frame['request']['entity_id'] != owner or owner not in (frame.get('hazard_targets') or [])
             or owner in frame['hazard_results']
             or event['turn_token'] != turn_token(combat) or frame['origin'] != event['position']
             or (combat.entity_positions or {}).get(owner) != event['position']
             or not cell or cell['landing_z_ft'] != event['landing_z_ft'] or cell['label'] != event['label']):
         raise HTTPException(409, '原坠落事件、位置或反应已改变，请刷新。')
+    return event, frame
 
-    target = await load_movement_actor(db, session, owner)
+
+async def _falling_target(db, session, owner):
     from services.combat_banishment_service import is_banished
+    target = await load_movement_actor(db, session, owner)
     if target is None or is_banished(target):
         raise HTTPException(409, '原坠落目标已经不在战场。')
-    state = get_turn_state(combat, caster_id)
-    state.pop('pending_attack_reaction', None)
-    save_turn_state(combat, caster_id, state)
-    prompt = effect = result = None
-    if req.reaction_type == 'feather_fall':
-        from services.combat_feather_fall_service import prepare_combat_feather_fall, resolve_combat_feather_fall
-        from services.feather_fall_service import FeatherFallError
-        from services.spell_component_service import session_component_others
-        from services.combat_reaction_spell_timing_service import require_reaction_spell_timing, record_reaction_spell
-        require_reaction_spell_timing(combat, caster_id, state)
-        try:
-            snapshot = prepare_combat_feather_fall(session, combat, event, [target])
-            effect = resolve_combat_feather_fall(session, combat, caster, snapshot, [owner],
-                cast_id=event['id'], target_entities=[target], component_others=await session_component_others(db, session))
-        except FeatherFallError as exc:
-            raise HTTPException(409, str(exc)) from exc
-        after = get_turn_state(combat, caster_id)
-        record_reaction_spell(combat, caster_id, after)
-        save_turn_state(combat, caster_id, after)
+    return target
+
+
+async def _finish_fall(db, session, combat, caster, req, pending, event, frame, target, *, effect=None):
+    owner = event['target_id']
+    prompt = result = None
+    protected = effect is not None and not effect.get('counterspelled') and effect.get('outcome') != 'cancelled'
+    if protected:
         result = {'trigger': TRIGGER, 'target_id': owner, 'protected': True}
         narration = f'{caster.name}施放羽落术，{movement_value(target, "name", "坠落者")}开始缓慢下降。'
         db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=narration))
     else:
-        prompt = await _offer(db, session, combat, event, target, owner, [*private['declined'], caster_id])
+        declined = [*pending[PRIVATE]['declined'], str(caster.id)]
+        prompt = await _offer(db, session, combat, event, target, owner, declined)
         if prompt:
             narration = '等待下一位可施放羽落术的角色决定。'
         else:
@@ -194,6 +186,9 @@ async def resolve_move_fall(db, session, combat, caster, req, pending):
             if not prompt:
                 db.add(GameLog(session_id=session.id, role='system', log_type='combat',
                     content=narration, dice_result={'hazard': result}))
+        if effect is not None:
+            reason = '已失效' if effect.get('outcome') == 'cancelled' else '被反制'
+            narration = f'{caster.name}的羽落术{reason}。{narration}'
     frame['origin'] = deepcopy(combat.entity_positions[owner])
     frame.pop('fall_wait', None)
     if prompt and prompt.get('trigger') == TRIGGER:
@@ -203,6 +198,76 @@ async def resolve_move_fall(db, session, combat, caster, req, pending):
     save_movement_frame(combat, owner, frame)
     return {'action': 'reaction', 'reaction_type': req.reaction_type, 'reaction_resolved': True,
         'pending_reaction_id': req.pending_reaction_id, 'target_id': owner,
+        'pending_counterspell': False,
         'pending_damage': bool(prompt and prompt.get('trigger') == TRIGGER),
-        'reaction_effect': effect if effect else {'hazard': result}, 'reaction_prompt': prompt,
-        'narration': narration, **({'dice_result': {'hazard': result}} if result and not effect else {})}
+        'reaction_effect': effect if protected else {**(effect or {}), 'hazard': result}, 'reaction_prompt': prompt,
+        'narration': narration, **({'dice_result': {'hazard': result}} if result and not protected else {})}
+
+
+async def complete_paid_fall(db, session, combat, caster, req, window):
+    from services.combat_feather_fall_service import cancel_combat_feather_fall_payment, finish_combat_feather_fall
+    from services.feather_fall_service import FeatherFallError
+    from services.move_feather_fall_counterspell_service import finish_window
+
+    if window.reactor_id or window.outcome not in {'resolved', 'countered', 'cancelled'}:
+        raise HTTPException(409, '原羽落术尚未完成反制结算。')
+    pending = window.pending_snapshot
+    event, frame = validate_move_fall(combat, req, pending, wait_id=window.pending_spell_id)
+    owner = event['target_id']
+    target = await _falling_target(db, session, owner)
+    snapshot, payment = window.cast_state['fall_snapshot'], window.cast_state['payment']
+    try:
+        if window.outcome == 'cancelled':
+            cancel_combat_feather_fall_payment(session, combat, event['id'], str(caster.id), snapshot, [owner], payment)
+            effect = {key: payment[key] for key in ('slot_level', 'slot_level_number', 'reaction_spent')}
+            effect.update(outcome='cancelled', feather_fall_descents=[])
+        else:
+            effect = finish_combat_feather_fall(session, combat, caster, snapshot, [owner],
+                cast_id=event['id'], target_entities=[target], payment=payment,
+                countered=window.outcome == 'countered')
+    except FeatherFallError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    finish_window(db, session, combat, window)
+    if window.events or window.choices:
+        effect.update(outcome=window.outcome, counterspell_events=deepcopy(window.events))
+    return await _finish_fall(db, session, combat, caster, req, pending, event, frame, target, effect=effect)
+
+
+async def resolve_move_fall(db, session, combat, caster, req, pending):
+    """Run under the existing reaction wrapper for a paused movement frame."""
+    event, frame = validate_move_fall(combat, req, pending)
+    owner = event['target_id']
+    target = await _falling_target(db, session, owner)
+    caster_id = str(caster.id)
+    state = get_turn_state(combat, caster_id)
+    if req.reaction_type == 'decline':
+        state.pop('pending_attack_reaction', None)
+        save_turn_state(combat, caster_id, state)
+        return await _finish_fall(db, session, combat, caster, req, pending, event, frame, target)
+
+    from services.combat_feather_fall_service import prepare_combat_feather_fall, begin_combat_feather_fall
+    from services.feather_fall_service import FeatherFallError
+    from services.spell_component_service import session_component_others
+    from services.combat_reaction_spell_timing_service import require_reaction_spell_timing, record_reaction_spell
+    from services.move_feather_fall_counterspell_service import stage, counter_prompt
+
+    require_reaction_spell_timing(combat, caster_id, state)
+    try:
+        snapshot = prepare_combat_feather_fall(session, combat, event, [target])
+        payment = begin_combat_feather_fall(session, combat, caster, snapshot, [owner],
+            cast_id=event['id'], target_entities=[target], component_others=await session_component_others(db, session))
+    except FeatherFallError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    state = get_turn_state(combat, caster_id)
+    record_reaction_spell(combat, caster_id, state)
+    save_turn_state(combat, caster_id, state)
+    window = await stage(db, session=session, combat=combat, caster=caster, req=req, pending=pending,
+        snapshot=snapshot, payment=payment)
+    if not window.reactor_id:
+        return await complete_paid_fall(db, session, combat, caster, req, window)
+    return {'action': 'reaction', 'reaction_type': req.reaction_type, 'reaction_resolved': True,
+        'pending_reaction_id': req.pending_reaction_id, 'target_id': owner,
+        'pending_counterspell': True, 'pending_damage': True, 'pending_defense': True,
+        'remaining_slots': dict(caster.spell_slots or {}),
+        'reaction_prompt': await counter_prompt(db, session, combat, window),
+        'narration': f'{caster.name}已支付羽落术费用，等待反制。坠落伤害尚未结算。'}

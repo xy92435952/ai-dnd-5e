@@ -120,6 +120,9 @@ async def continue_cast(db, session, combat, window):
     if window.cast_state.get('parent_kind') == 'hazard_absorb':
         from services.hazard_absorb_counterspell_service import continue_cast as continue_hazard
         return await continue_hazard(db, session, combat, window)
+    if window.cast_state.get('parent_kind') == 'move_feather_fall':
+        from services.move_feather_fall_counterspell_service import continue_cast as continue_fall
+        return await continue_fall(db, session, combat, window)
     if window.cast_state.get('parent_kind') in {'active_rebuke', 'incoming_rebuke', 'movement_rebuke', 'ray_rebuke', 'legendary_rebuke', 'riposte_rebuke', 'commanders_rebuke', 'ai_return_rebuke'}:
         from services.rebuke_counterspell_service import continue_cast as continue_rebuke
         return await continue_rebuke(db, session, combat, window)

@@ -56,6 +56,10 @@ def root_pending(combat, window):
             from services.hazard_absorb_counterspell_service import parent_matches
             if not parent_matches(combat, window):
                 return None
+        if window.cast_state.get('parent_kind') == 'move_feather_fall':
+            from services.move_feather_fall_counterspell_service import parent_matches
+            if not parent_matches(combat, window):
+                return None
         if window.cast_state.get('parent_kind') in {'active_rebuke', 'incoming_rebuke', 'movement_rebuke', 'ray_rebuke', 'legendary_rebuke', 'riposte_rebuke', 'commanders_rebuke', 'ai_return_rebuke'}:
             from services.rebuke_counterspell_service import parent_matches
             if not parent_matches(combat, window):
@@ -124,6 +128,8 @@ def prompt(window, actor):
             hazard_prompt['movement_owner_id'] = owner
     return {'trigger':'spell_cast', 'instant_spell_id':window.pending_spell_id,
         **hazard_prompt,
+        **({'move_feather_fall_counterspell': True, 'movement_owner_id': window.pending_snapshot['movement_owner_id']}
+            if window.cast_state.get('parent_kind') == 'move_feather_fall' else {}),
         **({'active_after_damage_owner_id': window.cast_state['parent_id'],
             'pending_attack_id': window.pending_snapshot['pending_attack_id']}
             if window.cast_state.get('parent_kind') == 'active_rebuke' else {}),
@@ -409,9 +415,9 @@ async def stage_choice(db, session, combat, actor, req):
     if req.reaction_type not in ('counterspell', 'decline') or req.pending_spell_id:
         raise HTTPException(409, '本次只能反制法术或放弃。')
     from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS
-    saved_absorb = window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS
+    saved_parent = window.cast_state.get('parent_kind') in {*SAVED_ABSORB_KINDS, 'move_feather_fall'}
     from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
-    batch = atomic_combat_batch(db) if saved_absorb and not db.sync_session.info.get(COMBAT_BATCH_KEY) else nullcontext()
+    batch = atomic_combat_batch(db) if saved_parent and not db.sync_session.info.get(COMBAT_BATCH_KEY) else nullcontext()
     with batch:
         async with transactional_savepoint(db):
             response, event = await _apply_saved_choice(db, session, combat, actor, req, incoming, window)
@@ -427,6 +433,9 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
     if window.cast_state.get('parent_kind') == 'hazard_absorb':
         from services.hazard_absorb_counterspell_service import require_origin_receipt
         require_origin_receipt(session, window)
+    if window.cast_state.get('parent_kind') == 'move_feather_fall':
+        from services.move_feather_fall_counterspell_service import require_origin_receipt
+        require_origin_receipt(session, window, combat=combat)
     frame = window.stack[-1]
     if req.reaction_type == 'counterspell':
         projected = await project(db, session, combat, actor, incoming)
@@ -460,7 +469,7 @@ async def remember_choices(db, session, combat, window, response):
         remember_combat_response(session, key=key, combat_id=window.combat_id,
             actor_id=choice['actor_id'], payload=choice['payload'], response=answer,
             follow_spell_receipt=window.cast_state['origin']['receipt_key'])
-        if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS:
+        if window.cast_state.get('parent_kind') in {*SAVED_ABSORB_KINDS, 'move_feather_fall'}:
             answer = await replay_following_spell(db, session, combat_receipt(session, key), answer)
         answers[choice['event_id']] = answer
     return answers
