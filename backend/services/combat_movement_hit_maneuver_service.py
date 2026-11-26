@@ -143,6 +143,16 @@ async def resolve_movement_hit_maneuver(db, *, session, combat, character, req):
         else:
             if name == 'pushing':
                 pending['attack_origin']['_paid_pushing_reaction_id'] = req.pending_reaction_id
+                if frame['source'] == 'ready':
+                    pending['attack_origin']['pushing_choice_origin'] = {
+                        'key': f'reaction:{req.pending_reaction_id}', 'actor_id': str(character.id),
+                        'payload': reaction_command_payload(req),
+                    }
+                    declaration = (frame.get('ready') or {}).get('ready_declaration_origin')
+                    if declaration:
+                        pending['attack_origin']['weapon_declaration_origin'] = {
+                            **deepcopy(declaration), 'actor_id': str(character.id),
+                        }
             next_prompt = await choose_saving_maneuver(db, session=session, combat=combat, character=character,
                 pending=pending, name=name, item_key=req.maneuver_item_key, distance_ft=req.maneuver_distance_ft)
         pending['maneuver_damage'] = roll_attack_maneuver_damage(pending)

@@ -76,9 +76,11 @@ def pushing_ready_spell(combat, ready):
 
 
 def movement_ready_spell(combat, ready):
+    from services.combat_linked_pushing_ready_service import linked_pushing_ready_spell
+
     return (area_ready_spell(combat, ready) or pushing_ready_spell(combat, ready)
         or maneuver_drag_ready_spell(combat, ready) or voluntary_drag_ready_spell(combat, ready)
-        or shove_ready_spell(combat, ready))
+        or shove_ready_spell(combat, ready) or linked_pushing_ready_spell(combat, ready))
 
 
 def shove_ready_spell(combat, ready):

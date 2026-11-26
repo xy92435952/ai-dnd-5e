@@ -143,6 +143,18 @@ def _shove_ready_parent(combat, ready, owner_id, *, require_scope=True):
     return None
 
 
+def _linked_pushing_ready_parent(combat, ready, owner_id, *, require_scope=True):
+    from services.combat_linked_pushing_ready_service import linked_pushing_ready_spell
+
+    owner, depth = str(owner_id), ready.get('_movement_depth', 0)
+    if (type(depth) is int and depth > 0 and ready.get('ready_declaration_origin')
+            and ready.get('_movement_owner_id') == owner
+            and (not require_scope or matches_ready_movement(combat, owner, depth))
+            and linked_pushing_ready_spell(combat, ready)):
+        return movement_frame(combat, owner, depth)
+    return None
+
+
 def _forced_ready_parent(combat, ready, owner):
     area = _area_ready_parent(combat, ready, owner)
     if area is not None:
@@ -157,7 +169,10 @@ def _forced_ready_parent(combat, ready, owner):
     if voluntary is not None:
         return 'voluntary_drag', voluntary
     shove = _shove_ready_parent(combat, ready, owner)
-    return ('shove', shove) if shove is not None else (None, None)
+    if shove is not None:
+        return 'shove', shove
+    linked = _linked_pushing_ready_parent(combat, ready, owner)
+    return ('linked_pushing', linked) if linked is not None else (None, None)
 
 
 def _movement_missile_darts(ready, allocation):
@@ -340,6 +355,28 @@ def _require_shove_before_roll(session, combat, ready, frame):
         _require_ready_release_response(session, ready, release)
 
 
+def _linked_pushing_origins(session, combat, frame):
+    from services.combat_linked_pushing_ready_service import linked_pushing_ready_origins
+
+    origins = linked_pushing_ready_origins(session, combat, frame)
+    moves = [origin['key'] for origin in origins if origin['key'].startswith('move:')]
+    if len(moves) != 1:
+        raise ReadySpellOriginConflict()
+    return origins, moves[0]
+
+
+def _require_linked_pushing_before_roll(session, combat, ready, frame):
+    release = _ready_release_origin(combat, ready)
+    _, move_key = _linked_pushing_origins(session, combat, frame)
+    origins = [_declaration(session, combat, ready)]
+    if release is not None:
+        origins.append(release)
+    _require_movement_receipts(session, str(combat.id), origins)
+    if release is not None:
+        _require_ready_release_response(session, ready, release)
+    return move_key
+
+
 def require_ready_spell_origin(session, combat, ready_action, target_id, *, required=False):
     owner = ready_action.get('_movement_owner_id')
     family, forced = _forced_ready_parent(combat, ready_action, owner)
@@ -361,6 +398,8 @@ def require_ready_spell_origin(session, combat, ready_action, target_id, *, requ
         if family == 'shove':
             _require_shove_before_roll(session, combat, ready_action, forced)
             return
+        if family == 'linked_pushing':
+            return _require_linked_pushing_before_roll(session, combat, ready_action, forced)
         declaration = _declaration(session, combat, ready_action)
         frame = movement_frame(combat, owner, 0)
         origins = [declaration, *(_move_origins(combat, frame, owner) if frame else [])]
@@ -400,6 +439,23 @@ async def participants(db, session, window):
     return caster, enemy, present
 
 
+def _matches_linked_movement(combat, owner, depth, saved, absent):
+    from services.movement_rebuke_parent_service import snapshot
+
+    top = movement_frame(combat, owner)
+    if not top or top.get('depth', 0) != depth:
+        return False
+    try:
+        current = snapshot(combat, owner, depth)
+    except (HTTPException, KeyError):
+        return False
+    prior_positions = {(row['owner_id'], row['depth']): row['position'] for row in saved['frames']}
+    for row in current['frames']:
+        if row['owner_id'] in absent and row['position'] is None:
+            row['position'] = prior_positions.get((row['owner_id'], row['depth']))
+    return current == saved
+
+
 def parent_matches(combat, window, *, absent=()):
     context = window.cast_state
     caster_id, owner = context['parent_id'], context['movement_owner_id']
@@ -414,19 +470,24 @@ def parent_matches(combat, window, *, absent=()):
             and not (identity in absent and positions.get(identity) is None)
             for identity, saved in saved_positions.items()):
         return False
-    frame = movement_frame(combat, owner, 0)
+    family, depth = context.get('movement_family'), context['movement_depth']
+    frame = movement_frame(combat, owner, depth)
     if 'movement_parent' in context:
+        if family == 'linked_pushing':
+            return _matches_linked_movement(combat, owner, depth, context['movement_parent'], absent)
         return movement_identity(frame) == context['movement_parent']
-    if context.get('movement_family') == 'area':
+    if family == 'area':
         return bool(_area_ready_parent(combat, context['parent_frame']['ready_action'], owner, require_scope=False))
-    if context.get('movement_family') == 'pushing':
+    if family == 'pushing':
         return bool(_pushing_ready_parent(combat, context['parent_frame']['ready_action'], owner, require_scope=False))
-    if context.get('movement_family') == 'maneuver_drag':
+    if family == 'maneuver_drag':
         return bool(_maneuver_drag_ready_parent(combat, context['parent_frame']['ready_action'], owner, require_scope=False))
-    if context.get('movement_family') == 'voluntary_drag':
+    if family == 'voluntary_drag':
         return bool(_voluntary_drag_ready_parent(combat, context['parent_frame']['ready_action'], owner, require_scope=False))
-    if context.get('movement_family') == 'shove':
+    if family == 'shove':
         return bool(_shove_ready_parent(combat, context['parent_frame']['ready_action'], owner, require_scope=False))
+    if family == 'linked_pushing':
+        return bool(_linked_pushing_ready_parent(combat, context['parent_frame']['ready_action'], owner, require_scope=False))
     return bool(frame and frame.get('kind') is None and frame.get('phase') == 'ready'
         or matches_ready_movement(combat, owner, 0, ordinary=True))
 
@@ -448,10 +509,12 @@ def bind_movement(session, combat, reaction_prompt):
         raise ReadySpellOriginConflict()
     context = window.cast_state
     owner, caster_id = context['movement_owner_id'], context['parent_id']
-    frame = movement_frame(combat, owner, 0) or {}
+    depth = context['movement_depth']
+    frame = movement_frame(combat, owner, depth) or {}
     entries = frame.get('ready_actions') or []
     family = context.get('movement_family')
-    expected_kind = {'area': 'area_push', 'pushing': 'pushing', 'maneuver_drag': 'reaction', 'shove': 'shove'}.get(family)
+    expected_kind = {'area': 'area_push', 'pushing': 'pushing', 'linked_pushing': 'pushing',
+        'maneuver_drag': 'reaction', 'shove': 'shove'}.get(family)
     ready_target = context.get('ready_target_id', owner)
     if (not parent_matches(combat, window) or frame.get('kind') != expected_kind
             or frame.get('phase') != 'ready'
@@ -460,6 +523,12 @@ def bind_movement(session, combat, reaction_prompt):
         raise ReadySpellOriginConflict()
     children = [*frame.get('child_receipts', []), *frame.get('protection_receipts', [])]
     bound = frame.get('bound_parent_receipts', []) if family else []
+    if family == 'linked_pushing':
+        from services.movement_rebuke_parent_service import chain, snapshot
+
+        for _, parent in chain(combat, owner, depth)[1:]:
+            children.extend([*parent.get('child_receipts', []), *parent.get('protection_receipts', [])])
+            bound = [*bound, *parent.get('bound_parent_receipts', [])]
     if family == 'pushing':
         from services.combat_active_aftermath_service import FRAME as AFTERMATH
 
@@ -489,14 +558,19 @@ def bind_movement(session, combat, reaction_prompt):
             parents = _maneuver_drag_origins(session, combat, owner, frame)
         elif family == 'voluntary_drag':
             parents = [_voluntary_drag_origin(session, combat, owner, frame)]
-        else:
+        elif family == 'shove':
             from services.combat_shove_ready_service import shove_ready_origin
 
             parents = [shove_ready_origin(session, combat, frame)]
+        else:
+            parents, move_key = _linked_pushing_origins(session, combat, frame)
+            if move_key != context.get('linked_pushing_move_receipt'):
+                raise ReadySpellOriginConflict()
         origins = [context['declaration'], *parents, *bound, *children]
         origins = list({origin['key']: deepcopy(origin) for origin in origins}.values())
         _require_movement_receipts(session, str(combat.id), origins)
-        context.update(movement_parent=movement_identity(frame), movement_receipts=origins)
+        parent_state = snapshot(combat, owner, depth) if family == 'linked_pushing' else movement_identity(frame)
+        context.update(movement_parent=parent_state, movement_receipts=origins)
         context[f'{family}_origin_bound'] = True
         save(session, window)
         return
@@ -547,6 +621,11 @@ async def require_origin_receipt(db, session, combat, window):
         from services.combat_shove_ready_service import shove_ready_origin
 
         shove_ready_origin(session, combat, movement_frame(combat, owner, 0))
+    elif family == 'linked_pushing':
+        frame = movement_frame(combat, owner, context['movement_depth'])
+        _, move_key = _linked_pushing_origins(session, combat, frame)
+        if move_key != context.get('linked_pushing_move_receipt'):
+            raise ReadySpellOriginConflict()
     _require_movement_receipts(session, window.combat_id, context['movement_receipts'])
 
 
@@ -608,7 +687,7 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
                 return None
         elif ready_target_id != enemy_id or not (fire_bolt or ray_spell and is_focused_ray_target(pending, enemy_id)):
             return None
-    require_ready_spell_origin(session, combat, ready_action, ready_target_id)
+    linked_move_receipt = require_ready_spell_origin(session, combat, ready_action, ready_target_id)
     enemy = _enemy(session, enemy_id)
     ready_target = enemy if ready_target_id == enemy_id else _enemy(session, ready_target_id)
     caster = await db.get(Character, caster_id)
@@ -637,7 +716,8 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
         caster_id=enemy_id, pending_spell_id=identity,
         pending_snapshot={'ready_spell_hit_owner_id': caster_id, 'movement_owner_id': owner},
         cast_state={'parent_kind': KIND, 'parent_id': caster_id, 'parent_frame': deepcopy(actor[FRAME]),
-            'movement_owner_id': owner, 'movement_depth': 0, 'actor_name': enemy['name'], 'payment': payment,
+            'movement_owner_id': owner, 'movement_depth': ready_action.get('_movement_depth', 0),
+            'actor_name': enemy['name'], 'payment': payment,
             **({'movement_family': family} if family else {}),
             **({'area_spell_receipt': forced['cast_state']['origin']['receipt_key']}
                 if family == 'area' and (magic_missile or ray_spell) else {}),
@@ -648,6 +728,7 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
             **({'voluntary_move_receipt': f"move:{forced['request']['request_id']}"}
                 if family == 'voluntary_drag' else {}),
             **({'shove_move_receipt': forced['source']['receipt_key']} if family == 'shove' else {}),
+            **({'linked_pushing_move_receipt': linked_move_receipt} if family == 'linked_pushing' else {}),
             **({'ready_target_id': ready_target_id, 'ready_target_position': deepcopy(positions[ready_target_id])}
                 if family in DRAG_FAMILIES else {}),
             'declaration': _declaration(session, combat, ready_action),
@@ -734,7 +815,7 @@ async def continue_cast(db, session, combat, window):
         save_turn_state(combat, cast['parent_id'], state)
         scope = (resuming_ready_movement(session, combat, cast['movement_owner_id'], cast['movement_depth'],
                 ordinary=family == 'voluntary_drag')
-            if cast.get('area_spell_receipt') or family in {'pushing', 'shove', *DRAG_FAMILIES}
+            if cast.get('area_spell_receipt') or family in {'pushing', 'shove', 'linked_pushing', *DRAG_FAMILIES}
             else nullcontext())
         with scope:
             return await continue_ready_spell_choice(db, session=session, combat=combat, character=character,
@@ -747,15 +828,17 @@ async def continue_cast(db, session, combat, window):
         response.update(reaction_prompt=waiting, pending_counterspell=True)
     elif response.get('pending_movement'):
         owner = cast['movement_owner_id']
-        frame = movement_frame(combat, owner, 0) or {}
+        frame = movement_frame(combat, owner, cast['movement_depth']) or {}
         pending = movement_waiting_prompt(await project_pending_reactions(db, combat), owner, combat=combat)
         if pending:
             ready_frame = get_turn_state(combat, cast['parent_id']).get(FRAME) or {}
-            forced_ray_target = (family in {'area', 'pushing', 'shove', *DRAG_FAMILIES}
+            ready = ready_frame.get('ready_action') or {}
+            forced_ray_target = (family in {'area', 'pushing', 'shove', 'linked_pushing', *DRAG_FAMILIES}
                 and pending.get('trigger') == 'ray_target_choice'
                 and pending.get('reactor_character_id') == cast['parent_id']
                 and pending.get('pending_reaction_id') == ready_frame.get('pending_reaction_id')
-                and (ready_frame.get('ready_action') or {}).get('_movement_owner_id') == owner)
+                and ready.get('_movement_owner_id') == owner
+                and ready.get('_movement_depth', 0) == cast['movement_depth'])
             if pending.get(FLAG) or forced_ray_target or ready_enemy_spell_movement_child(combat, owner, frame, pending):
                 response['reaction_prompt'] = pending
     response['reaction_effect'] = effect

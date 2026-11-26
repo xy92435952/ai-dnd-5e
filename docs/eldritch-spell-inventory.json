@@ -757,7 +757,9 @@
         "backend/tests/integration/test_voluntary_drag_ready_spell_enemy_shield_receipts_207.py",
         "docs/eldritch-e02-voluntary-drag-ready-spell-shield-207.md",
         "backend/tests/integration/test_ordinary_shove_ready_spell_receipts_208.py",
-        "docs/eldritch-e02-ordinary-shove-ready-shield-208.md"
+        "docs/eldritch-e02-ordinary-shove-ready-shield-208.md",
+        "backend/tests/integration/test_linked_ready_weapon_push_ready_spell_receipts_209.py",
+        "docs/eldritch-e02-linked-ready-push-spell-shield-209.md"
       ],
       "behavior_review": {
         "target_cost": "已核官方2014 Legacy正文与SRD5.1。120尺生物或物体，远程法术攻击；V/S/动作，无位，角色总等级1/5/11/17为1/2/3/4d10火伤及暴击。物体需可信作者AC/HP/可燃性与场景位置绑定，不从叙事或名称推断；公开已知几何、掩护与生物双向视线均验。",
@@ -5249,7 +5251,9 @@
         "backend/tests/integration/test_voluntary_drag_ready_spell_enemy_shield_receipts_207.py",
         "docs/eldritch-e02-voluntary-drag-ready-spell-shield-207.md",
         "backend/tests/integration/test_ordinary_shove_ready_spell_receipts_208.py",
-        "docs/eldritch-e02-ordinary-shove-ready-shield-208.md"
+        "docs/eldritch-e02-ordinary-shove-ready-shield-208.md",
+        "backend/tests/integration/test_linked_ready_weapon_push_ready_spell_receipts_209.py",
+        "docs/eldritch-e02-linked-ready-push-spell-shield-209.md"
       ],
       "behavior_review": {
         "target_cost": "120尺可见生物；3枚每升环+1，允许重复/分配，V/S/动作和位一次。用户裁定一份1d4+1共享、每弹独立伤害事件。",
@@ -5622,7 +5626,10 @@
         "backend/tests/integration/test_voluntary_drag_ready_spell_enemy_shield_receipts_207.py",
         "docs/eldritch-e02-voluntary-drag-ready-spell-shield-207.md",
         "backend/tests/integration/test_ordinary_shove_ready_spell_receipts_208.py",
-        "docs/eldritch-e02-ordinary-shove-ready-shield-208.md"
+        "docs/eldritch-e02-ordinary-shove-ready-shield-208.md",
+        "backend/tests/integration/test_linked_ready_weapon_push_auto_fire_209.py",
+        "backend/tests/integration/test_linked_ready_push_ray_two_shields_asgi_209.py",
+        "docs/eldritch-e02-linked-ready-push-spell-shield-209.md"
       ],
       "behavior_review": {
         "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
@@ -9287,7 +9294,9 @@
         "backend/tests/integration/test_voluntary_drag_ready_spell_enemy_shield_receipts_207.py",
         "docs/eldritch-e02-voluntary-drag-ready-spell-shield-207.md",
         "backend/tests/integration/test_ordinary_shove_ready_spell_receipts_208.py",
-        "docs/eldritch-e02-ordinary-shove-ready-shield-208.md"
+        "docs/eldritch-e02-ordinary-shove-ready-shield-208.md",
+        "backend/tests/integration/test_linked_ready_push_ray_two_shields_asgi_209.py",
+        "docs/eldritch-e02-linked-ready-push-spell-shield-209.md"
       ],
       "behavior_review": {
         "target_cost": "120尺3束每升环+1，独立远程攻击/2d6火焰和目标，整体一次V/S/动作/法术位；143补双向视线。",
@@ -17955,7 +17964,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "ad74d4721cb62d94d9b6d784b2eb54af389b2751b345f61dcff70fb27c8f2c2d",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "d02bc34ffd238a6c9cb94a6ff83b1cf9bd4160099526a6548de065809e11db67",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

@@ -337,6 +337,11 @@ async def ready_action(
         turn_state['leveled_action_spell_cast'] = True
     if req.action_type == 'spell' and receipt_key and spell.get('name_en') in {'Fire Bolt', 'Magic Missile', 'Scorching Ray'}:
         ready_payload['ready_declaration_origin'] = {'key': receipt_key, 'payload': payload}
+    if req.action_type == 'attack' and receipt_key:
+        from services.battle_master_service import known_maneuvers
+
+        if 'pushing' in known_maneuvers(actor):
+            ready_payload['ready_declaration_origin'] = {'key': receipt_key, 'payload': payload}
     turn_state["ready_action"] = ready_payload
     _save_ts(combat, req.entity_id, turn_state)
 
@@ -407,6 +412,10 @@ async def ready_action(
         db=db,
     )
 
+    if ready_payload.get('ready_declaration_origin'):
+        from api.combat._shared import _project_combat_event_for_user
+
+        return await _project_combat_event_for_user(db, session, user_id, response_payload)
     return response_payload
 
 

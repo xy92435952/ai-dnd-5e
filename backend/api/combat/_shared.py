@@ -538,6 +538,8 @@ def _project_combat_event_for_viewer(
     for field in ('movement_result', 'reaction_movement_result', 'reaction_effect', 'maneuver_effect', 'dice_result', 'movement'):
         nested_move = payload.get(field)
         if isinstance(nested_move, dict) and (field in {'movement_result', 'reaction_movement_result'}
+                or (field == 'maneuver_effect' and payload.get('type') == 'ready_action'
+                    and payload.get('action_type') == 'attack' and 'ready_action_results' in nested_move)
                 or nested_move.get('type') == 'reaction_movement'
                 or (isinstance(nested_move.get('movement'), dict) and nested_move['movement'].get('type') == 'reaction_movement')):
             projected = {**projected, field: _project_combat_event_for_viewer(

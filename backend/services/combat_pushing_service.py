@@ -310,18 +310,27 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
         from services.combat_reaction_command_service import strip_nested_ready_prompts
         from services.ready_enemy_weapon_shield_service import resuming_ready_movement
         from api.combat._shared import svc, _has_ally_adjacent_to, _resolve_opportunity_attacks
-        # Only an active weapon attack owns the damage receipt used by this Shield window.
+        from services.combat_linked_pushing_ready_service import (
+            linked_pushing_ready_step, provision_linked_pushing_ready_root,
+        )
+        # An active attack and a linked Ready weapon prove different paid parents.
         direct = origin.get('kind') is None
-        provisional = None
-        if (direct and not displaced and pending.get('target_is_enemy') and pending.get('_pushing_maneuver_origin')
-                and not movement_frame(combat, identity, depth)):
+        linked_parent = linked and not displaced and linked_pushing_ready_step(combat, pending, progress)
+        has_shield_parent = linked_parent or bool(direct and pending.get('target_is_enemy')
+            and pending.get('_pushing_maneuver_origin'))
+        provisional = provisional_root = None
+        linked_ready = False
+        if has_shield_parent and not displaced and not movement_frame(combat, identity, depth):
             matching = matching_ready_action_actor_ids_for_movement(combat, moving_id=identity, old_pos=old, new_pos=point)
             states = combat.turn_states or {}
             if any(shield_ready_spell((states.get(actor_id) or {}).get('ready_action') or {}) for actor_id in matching):
+                linked_ready = linked_parent
                 # The actual entered square must be available before an automatic release can pay Shield.
+                if linked_ready:
+                    provisional_root = provision_linked_pushing_ready_root(combat, identity, point)
                 pause_pushing(combat, pending, progress, None)
                 provisional = movement_frame(combat, identity, depth)
-        scope = resuming_ready_movement(session, combat, identity, depth) if direct else nullcontext()
+        scope = resuming_ready_movement(session, combat, identity, depth) if direct or linked_ready else nullcontext()
         try:
             with scope:
                 ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
@@ -332,6 +341,8 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
         finally:
             if provisional and movement_frame(combat, identity, depth) == provisional:
                 take_movement_frame(combat, identity, depth)
+            if provisional_root and movement_frame(combat, identity, 0) == provisional_root:
+                take_movement_frame(combat, identity, 0)
         prompt = next((entry['reaction_prompt'] for entry in ready if entry.get('reaction_prompt')), None)
         result['ready_action_results'].extend(ready)
         for reaction in ready:

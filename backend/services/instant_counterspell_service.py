@@ -181,7 +181,7 @@ def prompt(window, actor):
     named_shield = parent_kind == AI_SPELL_KIND or (parent_kind == 'ready_enemy_weapon_shield'
         and (window.cast_state.get('parent_frame') or {}).get('source') == 'opportunity')
     movement_family = window.cast_state.get('movement_family') if parent_kind == 'ready_enemy_spell_shield' else None
-    shield_caster = window.cast_state['actor_name'] if (named_shield or movement_family in {'area', 'pushing', 'maneuver_drag', 'voluntary_drag', 'shove'}) and frame.caster_id == window.caster_id else ''
+    shield_caster = window.cast_state['actor_name'] if (named_shield or movement_family in {'area', 'pushing', 'maneuver_drag', 'voluntary_drag', 'shove', 'linked_pushing'}) and frame.caster_id == window.caster_id else ''
     hazard_prompt = {}
     if window.cast_state.get('parent_kind') == 'hazard_absorb':
         hazard_prompt['hazard_absorb_counterspell'] = True
@@ -228,6 +228,7 @@ def prompt(window, actor):
         **({'maneuver_drag_pending': True} if movement_family == 'maneuver_drag' else {}),
         **({'voluntary_drag_pending': True} if movement_family == 'voluntary_drag' else {}),
         **({'shove_ready_pending': True} if movement_family == 'shove' else {}),
+        **({'linked_pushing_ready_pending': True} if movement_family == 'linked_pushing' else {}),
         **({AI_RAY_FLAG: True,
             'ray_progress': {'current': window.cast_state['ray_index'], 'total': len(window.pending_snapshot['ray_sequence']['targets'])}}
             if window.cast_state.get('parent_kind') == AI_RAY_KIND else {}),
@@ -660,6 +661,9 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
     elif window.cast_state.get('movement_family') == 'shove':
         from services.combat_shove_ready_continuation_service import bind_shove_shield_after_choices
         bind_shove_shield_after_choices(session, combat, event.reaction_prompt, window.choices)
+    elif window.cast_state.get('movement_family') == 'linked_pushing':
+        from services.combat_reaction_move_continuation_service import bind_linked_pushing_shield_after_choices
+        bind_linked_pushing_shield_after_choices(session, combat, event.reaction_prompt, window.choices)
     return answers[req.pending_reaction_id], event
 
 
@@ -677,7 +681,7 @@ async def remember_choices(db, session, combat, window, response):
     ready_enemy = window.cast_state.get('parent_kind') in {READY_ENEMY_SHIELD, READY_SPELL_SHIELD}
     movement_receipt = (window.cast_state.get('area_spell_receipt') or window.cast_state.get('pushing_damage_receipt')
         or window.cast_state.get('maneuver_move_receipt') or window.cast_state.get('voluntary_move_receipt')
-        or window.cast_state.get('shove_move_receipt'))
+        or window.cast_state.get('shove_move_receipt') or window.cast_state.get('linked_pushing_move_receipt'))
     answers = {}
     for choice in window.choices:
         actor = await db.get(Character, choice['actor_id'])

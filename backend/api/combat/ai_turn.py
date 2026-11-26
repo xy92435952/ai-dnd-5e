@@ -63,6 +63,23 @@ def _enemy_ready_spell_turn_origin_key(combat_id, token):
     return f'ai-enemy-ready-spell-origin:{combat_id}:{token}'
 
 
+def _linked_ready_weapon_opening(combat, actor_id, frame, prompt):
+    from services.combat_ready_trigger_service import FRAME, shield_ready_spell
+
+    holder = prompt.get('reactor_character_id')
+    if (frame.get('kind') is not None or frame.get('phase') != 'ready'
+            or prompt.get('trigger') != 'readied_attack' or prompt.get('target_id') != actor_id
+            or prompt.get('movement_owner_id') != actor_id or not holder):
+        return False
+    trigger = _get_ts(combat, holder).get(FRAME) or {}
+    ready = (trigger.get('context') or {}).get('ready') or {}
+    return (trigger.get('pending_reaction_id') == prompt.get('pending_reaction_id')
+        and ready.get('action_type') == 'attack' and ready.get('target_id') == actor_id
+        and any(other_id != holder and note.get('target_id') == actor_id and shield_ready_spell(note)
+            for other_id, state in (combat.turn_states or {}).items()
+            if (note := state.get('ready_action'))))
+
+
 def _remember_enemy_ready_spell_turn_origin(session, combat, actor_id, token, result):
     from services.combat_command_service import remember_combat_response
     from services.combat_move_continuation_service import ready_enemy_spell_movement_child
@@ -79,7 +96,8 @@ def _remember_enemy_ready_spell_turn_origin(session, combat, actor_id, token, re
         return
     frame = movement_frame(combat, actor_id, 0) or {}
     spell_child = ready_enemy_spell_movement_child(combat, actor_id, frame, prompt)
-    if not (shield_wait or spell_child or held_ready_spell_trigger(combat, actor_id, prompt)):
+    linked_opening = _linked_ready_weapon_opening(combat, actor_id, frame, prompt)
+    if not (shield_wait or spell_child or held_ready_spell_trigger(combat, actor_id, prompt) or linked_opening):
         return
     combat_id = str(combat.id)
     ai_move = ((_get_ts(combat, actor_id).get('ai_attack_continuation') or {}).get('movement') or {})
@@ -242,6 +260,28 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
             if opportunity_marker['prompt_id'] == prompt['pending_reaction_id']:
                 return replay_combat_response(ai_record, {'combat_id': combat_id, 'expected_turn_token': token})
             return paused_movement(prompt, counterspell=False)
+    if spell_origin and original_prompt.get('trigger') == 'readied_attack':
+        prompt = movement_waiting_prompt(await project_pending_reactions(db, combat), actor_id, combat=combat)
+        if prompt:
+            from api.combat.schemas import MoveRequest
+            from services.combat_evasive_service import move_command_payload
+            from services.combat_linked_pushing_ready_service import linked_pushing_ready_origins
+            from services.ready_weapon_shield_counterspell_service import _require_movement_receipts
+
+            if (not same_move or frame.get('phase') != 'ready'
+                    or frame.get('origin') != (combat.entity_positions or {}).get(actor_id)
+                    or spell_origin.combat_id != combat_id or spell_origin.actor_character_id != actor_id):
+                raise HTTPException(409, '准备攻击的原AI回合已改变，请刷新。')
+            original = replay_combat_response(spell_origin, {'combat_id': combat_id, 'expected_turn_token': token})
+            request = MoveRequest.model_validate(parent_request)
+            _require_movement_receipts(session, combat_id, [{'key': f'move:{request_id}', 'actor_id': actor_id,
+                'payload': move_command_payload(request)}])
+            if original_prompt.get('pending_reaction_id') == prompt.get('pending_reaction_id'):
+                return {**original, 'reaction_prompt': prompt}
+            linked = movement_frame(combat, actor_id, 1) or {}
+            if ((linked.get('pending') or {}).get('attack_origin') or {}).get('pushing_choice_origin'):
+                linked_pushing_ready_origins(session, combat, linked)
+            return paused_movement(prompt, counterspell=False)
     entries = frame.get('ready_actions') or []
     saved_prompt = (entries[-1].get('reaction_prompt') or {}) if entries else {}
     spell_child = ready_enemy_spell_movement_child(combat, actor_id, frame, saved_prompt)
@@ -269,7 +309,10 @@ def _remember_enemy_ready_shield_turn(session, combat, actor_id, token, result, 
         return
     moved = ((saved_ai.get('movement') or {}).get('result') or {})
     for move in (result, moved):
-        for action in [*(move.get('ready_action_results') or []), *(move.get('opportunity_attacks') or [])]:
+        actions = [*(move.get('ready_action_results') or []), *(move.get('opportunity_attacks') or [])]
+        linked = [child for action in actions for child in
+            ((action.get('maneuver_effect') or {}).get('ready_action_results') or [])]
+        for action in (*actions, *linked):
             effect = action.get('reaction_effect') or {}
             if effect.get('type') == 'shield' and effect.get('source') in {
                     'enemy_ready_weapon', 'enemy_ready_spell', 'enemy_opportunity'}:

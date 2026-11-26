@@ -41,6 +41,24 @@ def bind_maneuver_shield_after_choices(session, combat, prompt, choices):
     bind(session, combat, prompt)
 
 
+def bind_linked_pushing_shield_after_choices(session, combat, prompt, choices):
+    from services.ready_enemy_spell_shield_counterspell_service import FLAG, bind_movement
+
+    if not (prompt or {}).get(FLAG) or not prompt.get('linked_pushing_ready_pending'):
+        return
+    owner_id = prompt['movement_owner_id']
+    frame = movement_frame(combat, owner_id)
+    if not frame or frame.get('kind') != 'pushing' or (frame.get('source') or {}).get('kind') != 'movement_hit':
+        raise HTTPException(409, '护盾术的原准备攻击推离已经改变，请刷新。')
+    tracked = {origin['key']: origin for origin in frame.get('bound_parent_receipts', [])}
+    for choice in choices:
+        key = f"reaction:{choice['event_id']}"
+        tracked[key] = {'key': key, 'actor_id': choice['actor_id'], 'payload': deepcopy(choice['payload'])}
+    frame['bound_parent_receipts'] = list(tracked.values())
+    save_movement_frame(combat, owner_id, frame)
+    bind_movement(session, combat, prompt)
+
+
 async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, req, user_id,
         resolve_reaction, riposte_origin=None, protection_trigger=None, saved_defense=False):
     from api.combat.schemas import ReactionRequest
@@ -50,7 +68,10 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
     from services.combat_reaction_movement_service import is_active_maneuver_move
     from services.combat_ready_spell_hit_service import FRAME as READY_SPELL_HIT
     from services.combat_ready_trigger_service import maneuver_drag_ready_spell
-    from services.ready_enemy_spell_shield_counterspell_service import require_ready_spell_origin
+    from services.combat_linked_pushing_ready_service import linked_pushing_ready_spell
+    from services.ready_enemy_spell_shield_counterspell_service import (
+        FLAG as SPELL_SHIELD, bind_movement as bind_spell_shield, require_ready_spell_origin,
+    )
     from services.ready_enemy_weapon_shield_service import resuming_ready_movement
     chain = await parent_frames(db, session, combat, owner_id, frame)
     root_owner, root_frame = chain[-1]
@@ -77,12 +98,15 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
     if not normal and not returning and source.get('kind') != 'maneuver':
         raise HTTPException(409, '原反应移动已经失效，请刷新。')
     active_maneuver = root_frame.get('kind') == 'reaction' and is_active_maneuver_move(source)
+    linked_pushing = (normal and frame.get('kind') == 'pushing'
+        and (frame.get('source') or {}).get('kind') == 'movement_hit')
     if active_maneuver:
         from services.ready_weapon_shield_counterspell_service import require_maneuver_parent_receipts
         require_maneuver_parent_receipts(session, combat, root_owner, root_frame)
     ready = {}
     entries = frame.get('ready_actions') or []
-    if (active_maneuver and owner_id == root_owner and frame.get('depth', 0) == 0
+    depth = frame.get('depth', 0)
+    if (((active_maneuver and owner_id == root_owner and depth == 0) or linked_pushing)
             and frame.get('phase') == 'ready' and entries and entries[-1].get('actor_id') == str(req.character_id)
             and req.reaction_type == 'ray_target'):
         state = get_turn_state(combat, req.character_id)
@@ -94,12 +118,15 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             ready = spell.get('ready_action') or {}
     origins = [origin for _, saved in chain for origin in saved.get('child_receipts', [])]
     origins += [origin for _, saved in chain for origin in saved.get('protection_receipts', [])]
+    if linked_pushing:
+        origins += frame.get('bound_parent_receipts', [])
     origins = list({origin['key']: origin for origin in origins}.values())
     key, payload = f'reaction:{req.pending_reaction_id}', reaction_command_payload(req)
     fall = frame.get('fall_event') or (frame.get('progress') or {}).get('fall_event')
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
-        scoped = ready and maneuver_drag_ready_spell(combat, ready)
-        with resuming_ready_movement(session, combat, owner_id, 0) if scoped else nullcontext():
+        scoped = ready and (linked_pushing_ready_spell(combat, ready) if linked_pushing
+            else maneuver_drag_ready_spell(combat, ready))
+        with resuming_ready_movement(session, combat, owner_id, depth) if scoped else nullcontext():
             if scoped:
                 require_ready_spell_origin(session, combat, ready, ready['target_id'], required=True)
             response = await resolve_reaction(str(session.id), req, db, user_id)
@@ -120,10 +147,11 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
         save_movement_frame(combat, owner_id, frame)
         projected = await project_pending_reactions(db, combat)
         waiting = movement_waiting_prompt(projected, owner_id, combat=combat)
-        if active_maneuver:
+        if active_maneuver or linked_pushing:
             raw = movement_waiting_prompt(combat.turn_states or {}, owner_id, combat=combat)
             if (raw and waiting and raw.get('pending_reaction_id') == waiting.get('pending_reaction_id')
-                    and (raw.get('maneuver_drag_pending') or raw.get('trigger') == 'ray_target_choice')):
+                    and (raw.get('maneuver_drag_pending') or raw.get('linked_pushing_ready_pending')
+                        or raw.get('trigger') == 'ray_target_choice')):
                 waiting = {**raw, **waiting}
                 frame['prompt'] = deepcopy(waiting)
                 save_movement_frame(combat, owner_id, frame)
@@ -138,6 +166,13 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             result_field = 'banishment_return' if return_command else 'turn_start_hazard'
             result_value = deepcopy(root[result_field])
         elif normal:
+            if linked_pushing:
+                active = movement.get('reaction_prompt') or {}
+                waiting_for_shield = bool(active.get(SPELL_SHIELD) and active.get('linked_pushing_ready_pending'))
+                observed_shield = (response.get('reaction_effect') or {}).get('source') == 'enemy_ready_spell'
+                if waiting_for_shield or observed_shield or scoped:
+                    movement.update(pending_counterspell=waiting_for_shield, pending_defense=waiting_for_shield,
+                        pending_damage=False, pending_save=waiting_for_shield or bool(movement.get('pending_save')))
             root = await finish_normal_root(db, session=session, combat=combat,
                 owner_id=root_owner, frame=root_frame, movement=movement)
             result_field, result_value = 'movement_result', deepcopy(root)
@@ -174,8 +209,10 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
         if fall or awaiting_fall:
             response.update(pending_counterspell=countering, pending_defense=awaiting_fall, pending_damage=awaiting_fall)
         bind = maneuver_shield_binder(active) if active_maneuver else None
+        if linked_pushing and active.get(SPELL_SHIELD) and active.get('linked_pushing_ready_pending'):
+            bind = bind_spell_shield
         shield_waiting = bool(bind)
-        shield_resolved = active_maneuver and (response.get('reaction_effect') or {}).get('source') in {
+        shield_resolved = (active_maneuver or linked_pushing) and (response.get('reaction_effect') or {}).get('source') in {
             'enemy_ready_weapon', 'enemy_ready_spell'}
         if shield_waiting or shield_resolved:
             response.update({field: root[field] for field in ('pending_counterspell', 'pending_defense',
@@ -245,7 +282,9 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                         'reaction_move_feather_fall_counterspell', 'linked_pushing_feather_fall_counterspell')):
                     previous.update({flag: bool(response.get(flag)) for flag in
                         ('pending_counterspell', 'pending_defense', 'pending_damage')})
-                if active_maneuver and (shield_waiting or maneuver_shield_binder(record.response.get('reaction_prompt'))):
+                if (active_maneuver or linked_pushing) and (shield_waiting or shield_resolved
+                        or maneuver_shield_binder(record.response.get('reaction_prompt'))
+                        or (record.response.get('reaction_prompt') or {}).get('linked_pushing_ready_pending')):
                     previous.update({field: response[field] for field in ('pending_counterspell',
                         'pending_defense', 'pending_damage') if field in response})
                 previous['turn_state'] = public_move_state(get_turn_state(combat, origin['actor_id']))
@@ -269,7 +308,7 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             from services.combat_riposte_service import refresh_riposte_receipt
             await refresh_riposte_receipt(db, session, combat, riposte_origin,
                 reactor_id=req.character_id, concentration_check=response.get('concentration_check'))
-        if bind and not (saved_defense and active.get('maneuver_drag_pending')):
+        if bind and not (saved_defense and (active.get('maneuver_drag_pending') or active.get('linked_pushing_ready_pending'))):
             bind(session, combat, active)
     await commit_revisioned(db, session, session_changed=bool(response['combat_over']), combat_changed=True)
     if return_command and response['combat_over']:

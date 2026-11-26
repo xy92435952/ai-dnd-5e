@@ -517,8 +517,13 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             paused = paused_normal_move(session, combat, owner_id, frame, {'trigger': 'return_checkpoint'})
             moved = await begin_move_return(db, session, combat, owner_id, frame, paused)
         elif not waiting:
+            from services.combat_linked_pushing_ready_service import resuming_linked_pushing_root
+
             frame = take_movement_frame(combat, owner_id, 0)
-            with resuming_ready_movement(session, combat, owner_id, frame.get('depth', 0), ordinary=True):
+            with (
+                resuming_ready_movement(session, combat, owner_id, frame.get('depth', 0), ordinary=True),
+                resuming_linked_pushing_root(combat, owner_id, frame),
+            ):
                 moved = await _execute_combat_move(session_id, move_req, db, user_id, continuation=frame)
         else:
             receipt = combat_receipt(session, f'move:{move_req.request_id}') if move_req.request_id else None
