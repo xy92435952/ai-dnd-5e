@@ -202,6 +202,7 @@ export const gameApi = {
       ...(characterId ? { character_id: characterId } : {}),
       ...(promptId ? { prompt_id: promptId } : {}),
       ...(options.indomitableDie ? { indomitable_die: options.indomitableDie } : {}),
+      ...(options.spellSlotLevel == null ? {} : { spell_slot_level: options.spellSlotLevel }),
     }),
   setCharacterController: (sessionId, characterId, kind, policy = 'assist') =>
     api.post(`/game/sessions/${sessionId}/characters/${characterId}/controller`, { kind, policy }),

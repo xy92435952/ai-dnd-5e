@@ -112,7 +112,7 @@ async def test_real_cast_waits_through_extra_attack_then_activates_once_next_tur
 
 
 async def test_resistance_ends_before_own_turn_start_hazard(client, db_session, absorb_battle, combat_server_dice):
-    session, _, combat, _, _, actor, _ = absorb_battle
+    session, _, combat, headers, _, actor, _ = absorb_battle
     await cast_from_retaliation(client, db_session, absorb_battle, combat_server_dice)
     await end_turn(client, db_session, absorb_battle)
     await db_session.refresh(combat)
@@ -123,7 +123,17 @@ async def test_resistance_ends_before_own_turn_start_hazard(client, db_session, 
         'terrain': 'hazard', 'damage_type': 'cold', 'damage_dice': '1d6'}}
     await db_session.commit()
     combat_server_dice(damage=[6])
-    await end_turn(client, db_session, absorb_battle)
+    waiting = await end_turn(client, db_session, absorb_battle)
+    await db_session.refresh(actor)
+    assert 'cold_resistance' not in actor.conditions
+    assert actor.hp_current == before
+    prompt = waiting['reaction_prompt']
+    assert prompt['trigger'] == 'hazard_absorb'
+    response = await client.post(f'/game/combat/{session.id}/reaction', headers=headers, json={
+        'character_id': actor.id, 'combat_id': combat.id,
+        'pending_reaction_id': prompt['pending_reaction_id'], 'reaction_type': 'decline',
+    })
+    assert response.status_code == 200, response.text
     await db_session.refresh(actor)
     assert actor.hp_current == before - 6
     assert 'cold_resistance' not in actor.conditions

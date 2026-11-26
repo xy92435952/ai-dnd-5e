@@ -10,7 +10,7 @@ from services.state_revision_service import commit_revisioned
 from services.world_banishment_return_service import journal, save_event, save_target
 from services.exploration_reaction_service import (
     pending_exploration_reaction, persist_pending_exploration_reaction,
-    clear_pending_exploration_reaction, project_exploration_reaction_prompt,
+    clear_pending_exploration_reaction, project_saved_exploration_response,
 )
 
 PARENT = '_world_banishment_return'
@@ -60,10 +60,19 @@ async def _apply(db, session, event, target):
     from services.combat_banishment_return_hazard_service import public_return_hazard
     if event.get('result'):
         raise HTTPException(409, '这次返场伤害已有结果，不能再次执行。')
+    if not isinstance(target, dict) and not event.get('absorb_resolved'):
+        from services.world_banishment_return_absorb import offer_world_return_absorb
+        prompt = await offer_world_return_absorb(db, session, event, target)
+        if prompt:
+            persist_pending_exploration_reaction(session, prompt)
+            _bind_prompt(session, event)
+            return
     if isinstance(target, dict):
         result = apply_hazard_damage_to_enemy(target, event['hazard'])
     else:
         result = apply_hazard_damage_to_character(target, event['hazard'], saving_throw=event.get('save'), session=session)
+    if event.get('absorb_elements'):
+        result['absorb_elements'] = deepcopy(event['absorb_elements'])
     event['result'] = public_return_hazard(result)
     event['phase'] = 'applying'
     save_event(session, event)
@@ -88,18 +97,28 @@ async def _apply(db, session, event, target):
         event.pop('waiting_prompt_id', None)
         save_event(session, event)
     name = target.get('name', '目标') if isinstance(target, dict) else target.name
+    absorption = event.get('absorb_elements') or {}
+    absorption_text = f'（吸收元素 · {absorption["slot_level"]}环）' if absorption.get('slot_level') else ''
     db.add(GameLog(session_id=session.id, role='system', log_type='narrative',
-        content=f'{name}已返回原地点，返场危险造成{result["final_damage"]}点伤害。',
+        content=f'{name}已返回原地点，返场危险造成{result["final_damage"]}点伤害{absorption_text}。',
         dice_result={key: value for key, value in event['result'].items() if key not in {'cell', 'position'}}))
 
 
 async def resolve_world_return_reaction(db, session, target, pending, req, user_id, *, before_commit=None):
     event = journal(session)['events'].get(pending[PARENT])
+    is_absorption = pending.get('type') == 'absorb_elements'
+    choices = {'absorb_elements', 'decline'} if is_absorption else {'indomitable', 'decline'}
     if (not event or event['phase'] != 'awaiting_choice' or event.get('waiting_prompt_id') != pending['id']
             or event['target_id'] != str(target.id) or req.prompt_id != pending['id']
-            or req.reaction_type not in {'indomitable', 'decline'}):
+            or req.reaction_type not in choices):
         raise HTTPException(409, '请恢复原返场选择，不能更改其来源或目标。')
-    if pending.get('save_kind') == 'concentration':
+    if is_absorption:
+        from services.world_banishment_return_absorb import resolve_world_return_absorb
+        effect = await resolve_world_return_absorb(db, session, event, target, pending, req)
+        event.update(absorb_resolved=True, absorb_elements=deepcopy(effect))
+        clear_pending_exploration_reaction(session)
+        await _apply(db, session, event, target)
+    elif pending.get('save_kind') == 'concentration':
         from services.exploration_concentration_service import resolve_exploration_concentration
         log = await resolve_exploration_concentration(db, session, target, pending, req)
         db.add(log)
@@ -113,24 +132,38 @@ async def resolve_world_return_reaction(db, session, target, pending, req, user_
             event['save'] = reroll_failed_save(target, event['save'], reroll_die=req.indomitable_die)
         clear_pending_exploration_reaction(session)
         await _apply(db, session, event, target)
-    next_prompt = project_exploration_reaction_prompt(pending_exploration_reaction(session), viewer_user_id=user_id)
+    # Keep canonical child ancestry in private receipts. A later controller must
+    # still be able to follow the next choice; only the HTTP projection filters it.
+    next_prompt = deepcopy(pending_exploration_reaction(session))
     from api.deps import char_brief, broadcast_to_session
     response = {'type': 'exploration_reaction', 'narrative': '原返场后果已保存。' if next_prompt else '原返场后果已结算。',
-        'reaction_type': 'indomitable', 'action': req.reaction_type, 'exploration_reaction_prompt': next_prompt,
+        'reaction_type': 'absorb_elements' if is_absorption else 'indomitable',
+        'action': req.reaction_type, 'exploration_reaction_prompt': next_prompt,
         'target_state': char_brief(target), 'player_choices': [], 'needs_check': {'required': False}}
+    if is_absorption:
+        response['reaction_effect'] = deepcopy(event['absorb_elements'])
+    previous_choices = list(event.get('reaction_ids') or [])
+    event['reaction_ids'] = [*previous_choices, pending['id']]
+    save_event(session, event)
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
     state = read_gameplay_state(session)
     state.adjudication.reactions[pending['id']] = {'character_id': str(target.id),
-        'reaction_type': req.reaction_type, 'indomitable_die': req.indomitable_die, 'response': deepcopy(response)}
+        'reaction_type': req.reaction_type, 'indomitable_die': req.indomitable_die,
+        'spell_slot_level': getattr(req, 'spell_slot_level', None), 'response': deepcopy(response)}
+    for identity in previous_choices:
+        receipt = state.adjudication.reactions.get(identity)
+        if receipt:
+            for field in ('narrative', 'target_state', 'exploration_reaction_prompt'):
+                receipt['response'][field] = deepcopy(response[field])
     for takeover in state.adjudication.takeovers.values():
         if takeover.get('pending_reaction_id') == pending['id']:
             takeover.update(phase='pending' if next_prompt else 'completed', response=deepcopy(response),
                 pending_reaction_id=next_prompt['id'] if next_prompt else None)
     write_gameplay_state(session, state)
     if before_commit:
-        await before_commit(response)
+        await before_commit(project_saved_exploration_response(session, response, viewer_user_id=user_id))
     await commit_revisioned(db, session, session_changed=True, combat_changed=False)
     from schemas.ws_events import GameplayUpdated
     await broadcast_to_session(session, GameplayUpdated(reason='world_banishment_return').with_revisions(
         session_revision=session.session_revision, combat_revision=session.combat_revision))
-    return response
+    return project_saved_exploration_response(session, response, viewer_user_id=user_id)

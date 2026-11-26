@@ -73,5 +73,9 @@ def saved_concentration_replaced(entity, check):
 
 
 def public_class_resources(entity):
-    return {k: v for k, v in (_field(entity, 'class_resources') or {}).items()
+    resources = {k: v for k, v in (_field(entity, 'class_resources') or {}).items()
             if k not in {INSTANCE_KEY, 'condition_sources', '_condition_time_bookmarks'}}
+    if 'absorb_elements' in resources:
+        from services.combat_public_projection_service import public_combat_payload
+        resources['absorb_elements'] = public_combat_payload(resources['absorb_elements'])
+    return resources

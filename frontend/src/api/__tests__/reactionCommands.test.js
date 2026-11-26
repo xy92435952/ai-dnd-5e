@@ -29,6 +29,13 @@ it('sends release target ids only for the explicit prepared-spell selection', as
 })
 
 describe('reaction API payload', () => {
+  it('binds the selected exploration Absorb Elements slot to the original prompt', async () => {
+    await gameApi.useExplorationReaction('s', 'absorb_elements', 'wizard', 'return-absorb', { spellSlotLevel: 3 })
+    expect(post).toHaveBeenLastCalledWith('/game/sessions/s/exploration-reaction', {
+      reaction_type: 'absorb_elements', character_id: 'wizard', prompt_id: 'return-absorb', spell_slot_level: 3,
+    })
+  })
+
   it('sends the bound Orb element for Ready while preserving old omitted fields', async () => {
     await gameApi.readyAction('s', 'caster', 'foe', { actionType: 'spell', spellName: '繁彩球',
       spellLevel: 1, spellDamageType: 'lightning', requestId: 'orb-ready', combatId: 'battle' })

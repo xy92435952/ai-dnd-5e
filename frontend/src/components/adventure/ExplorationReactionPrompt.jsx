@@ -30,6 +30,22 @@ export default function ExplorationReactionPrompt({
     </div>
   </div>
 
+  if (prompt.type === 'absorb_elements') return <div className="exploration-reaction-prompt"
+    role="dialog" aria-label="返场危险：吸收元素" aria-modal="true" aria-live="polite">
+    <h3>返场危险：吸收元素</h3>
+    <p>{prompt.reactor_character_name} · {prompt.context}</p>
+    {Number.isFinite(prompt.damage_before) && Number.isFinite(prompt.damage_after)
+      && <p>{prompt.trap_name || '返场危险'}预计造成 {prompt.damage_before} 点伤害，吸收后为 {prompt.damage_after} 点。</p>}
+    <div className="exploration-reaction-prompt__actions">
+      {(prompt.options || []).map(option => <button key={option.spell_slot_level} type="button"
+        className="choice action" disabled={disabled} onClick={() => onResolve?.('absorb_elements', prompt, option)}>
+        <span className="body">{option.label}<small>{option.cost}</small></span>
+      </button>)}
+      <button type="button" className="choice" disabled={disabled || prompt.can_decline === false}
+        onClick={() => onResolve?.('decline', prompt)}>放弃吸收</button>
+    </div>
+  </div>
+
   const option = reactionOption(prompt)
   const trapName = prompt.trap_name || 'Trap'
   const reactorName = prompt.reactor_character_name || 'Caster'

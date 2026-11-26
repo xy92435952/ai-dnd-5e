@@ -4447,10 +4447,24 @@
             "enum": [
               "feather_fall",
               "indomitable",
+              "absorb_elements",
               "decline"
             ],
             "title": "Reaction Type",
             "type": "string"
+          },
+          "spell_slot_level": {
+            "anyOf": [
+              {
+                "maximum": 9.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spell Slot Level"
           }
         },
         "required": [

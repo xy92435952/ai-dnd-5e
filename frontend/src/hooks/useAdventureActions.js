@@ -266,7 +266,8 @@ export function useAdventureActions({
     setIsLoading(true)
     reactionBusy.current = true
     const current = reactionRetry || { reactionType, prompt,
-      options: option.indomitable_die ? { indomitableDie: option.indomitable_die } : null }
+      options: option.indomitable_die ? { indomitableDie: option.indomitable_die }
+        : option.spell_slot_level == null ? null : { spellSlotLevel: option.spell_slot_level } }
     const remember = choice => {
       try {
         if (choice) sessionStorage.setItem(reactionKey, JSON.stringify(choice))

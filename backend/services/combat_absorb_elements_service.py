@@ -137,3 +137,92 @@ async def clear_combat_absorb_elements(db, session):
     from services.character_roster import CharacterRoster
     for character in await CharacterRoster(db, session).party():
         advance_absorb_elements(character, phase='clear')
+
+# World casts retain an absolute deadline until a real own turn takes ownership.
+WORLD_ORIGIN = '_world_absorb_origin'
+
+
+def _live_world_instance(instance, session):
+    from services.long_casting_clock_service import world_tick
+    origin = instance.get(WORLD_ORIGIN)
+    return (isinstance(origin, dict) and origin.get('session_id') == str(session.id)
+        and instance.get('cast_id') and instance.get('combat_id') is None
+        and type(origin.get('cast_tick')) is int and type(origin.get('expires_tick')) is int
+        and origin['expires_tick'] == origin['cast_tick'] + 1
+        and origin['cast_tick'] <= world_tick(session) < origin['expires_tick'])
+
+
+def advance_world_absorb_character(character, session):
+    instances = _instances(character)
+    if not instances:
+        return
+    kept=[]
+    for row in instances:
+        if row.get(WORLD_ORIGIN) and row.get('combat_id') is None and not _live_world_instance(row,session):
+            _clear_resistance(character,row)
+        else:
+            kept.append(row)
+    _save(character,kept)
+
+
+async def advance_world_absorb_elements(db, session):
+    from services.character_roster import CharacterRoster
+    for character in await CharacterRoster(db,session).party():
+        advance_world_absorb_character(character,session)
+
+
+def apply_world_absorb_elements_state(character, damage_type, slot_level, *, session):
+    from services.long_casting_clock_service import world_tick
+    if session.combat_active:
+        raise ValueError('World Absorb Elements requires exploration')
+    advance_world_absorb_character(character,session)
+    kind=normalize_damage_type(damage_type)
+    if kind not in {'acid','cold','fire','lightning','thunder'} or type(slot_level) is not int or not 1<=slot_level<=9:
+        raise ValueError('Invalid Absorb Elements type or slot')
+    tick=world_tick(session)
+    instance={'damage_type':kind,'damage_dice':f'{slot_level}d6','slot_level':slot_level,
+        'cast_id':str(uuid4()),'combat_id':None,'cast_turn_token':None,'eligible_turn_token':None,
+        WORLD_ORIGIN:{'session_id':str(session.id),'cast_tick':tick,'expires_tick':tick+1}}
+    condition=f'{kind}_resistance'
+    conditions=list(character.conditions or [])
+    track_concentration_condition(character,condition,caster_id=str(character.id),
+        spell_name=instance['cast_id'],source_type=SOURCE,condition_preexisting=condition in conditions)
+    if condition not in conditions: conditions.append(condition)
+    character.conditions=conditions
+    _save(character,[*_instances(character),instance])
+    return {'damage_type':kind,'damage_dice':f'{slot_level}d6','slot_level':slot_level,
+        'resistance_condition':condition,'expires_on':'world_time','remaining_seconds':6}
+
+
+def prepare_absorb_elements_combat(character, session):
+    """Clear prior battle records, preserving only live, identified world casts."""
+    instances = _instances(character)
+    if not instances:
+        return
+    kept=[]
+    for row in instances:
+        if _live_world_instance(row,session): kept.append(row)
+        else: _clear_resistance(character,row)
+    _save(character,kept)
+
+
+def bind_world_absorb_elements(character, session, combat):
+    """Bind before the first real turn-start hook; never reset a world deadline."""
+    instances = _instances(character)
+    if not instances:
+        return
+    if not getattr(combat,'id',None):
+        raise ValueError('World Absorb entry requires the real combat identity')
+    participant = str(character.id) in {str(row['character_id']) for row in combat.turn_order or []}
+    kept=[]
+    for row in instances:
+        if _live_world_instance(row,session):
+            if participant:
+                row['combat_id']=str(combat.id)
+                row['cast_turn_token']='world:'+str(row[WORLD_ORIGIN]['cast_tick'])
+            kept.append(row)
+        elif row.get('combat_id')==str(combat.id):
+            kept.append(row)
+        else:
+            _clear_resistance(character,row)
+    _save(character,kept)

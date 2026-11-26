@@ -220,8 +220,9 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
         char.prepared_spells = update["known_spells"]
     clamp_current_hp_to_effective_max(char)
 
+    public_character = serialize_character(char)
     response = {
-        "character": {**serialize_character(char), "advancement": character_advancement(session, char),
+        "character": {**public_character, "advancement": character_advancement(session, char),
                       "spell_source_policy": effective_spell_sources(session, char).model_dump()},
         "level_up_details": {
             "old_level": update["old_level"],
@@ -231,7 +232,7 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
             "subclass": update["subclass"],
             "fighting_style": update["fighting_style"],
             "new_spell_slots": update["new_spell_slots"],
-            "class_resources": update["class_resources"],
+            "class_resources": public_character["class_resources"],
             "known_spells": update["known_spells"],
             "cantrips": update["cantrips"],
             "learned_spells": update["learned_spells"],

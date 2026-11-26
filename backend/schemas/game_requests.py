@@ -56,10 +56,11 @@ class SelectEncounterTemplateRequest(BaseModel):
 
 
 class ExplorationReactionRequest(BaseModel):
-    reaction_type: Literal["feather_fall", "indomitable", "decline"]
+    reaction_type: Literal["feather_fall", "indomitable", "absorb_elements", "decline"]
     character_id: Optional[str] = None
     prompt_id: Optional[str] = Field(default=None, min_length=1, max_length=300)
     indomitable_die: Optional[Literal['used', 'other']] = None
+    spell_slot_level: int | None = Field(default=None, ge=1, le=9, strict=True)
 
     @model_validator(mode='after')
     def validate_save_choice(self):
@@ -67,6 +68,10 @@ class ExplorationReactionRequest(BaseModel):
             raise ValueError('Only Indomitable chooses a saving throw die')
         if self.reaction_type == 'indomitable' and not self.prompt_id:
             raise ValueError('Indomitable requires the original exploration prompt ID')
+        if self.spell_slot_level is not None and self.reaction_type != 'absorb_elements':
+            raise ValueError('Only Absorb Elements chooses a spell slot level')
+        if self.reaction_type == 'absorb_elements' and not self.prompt_id:
+            raise ValueError('Absorb Elements requires the original exploration prompt ID')
         return self
 
 

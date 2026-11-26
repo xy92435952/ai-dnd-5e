@@ -52,6 +52,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             raise HTTPException(404, "反应角色不存在")
         await assert_can_act(session, user_id, reactor.id, db, require_current_turn=False, allow_incapacitated=True)
         if (cached["reaction_type"] != req.reaction_type or cached.get('indomitable_die') != req.indomitable_die
+                or cached.get('spell_slot_level') != req.spell_slot_level
                 or (req.character_id and req.character_id != reactor.id)):
             raise HTTPException(409, "同一反应不能重复更改决定")
         return _project_response(cached['response'], user_id, session)

@@ -43,6 +43,8 @@ async def advance_world_condition_time(db, session, *, elapsed_rounds, period=No
     changes.extend(await advance_world_shocking_grasp(db, session))
     from services.banishment_continuation_service import advance_world_banishment_clock
     await advance_world_banishment_clock(db, session)
+    from services.combat_absorb_elements_service import advance_world_absorb_elements
+    await advance_world_absorb_elements(db, session)
     return changes
 
 

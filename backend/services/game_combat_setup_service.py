@@ -306,9 +306,9 @@ async def init_combat(
             if key not in grid_data:
                 grid_data[key] = {'terrain': 'objective', 'label': objective['definition']['title']}
 
-    from services.combat_absorb_elements_service import advance_absorb_elements
+    from services.combat_absorb_elements_service import prepare_absorb_elements_combat, bind_world_absorb_elements
     for character in characters:
-        advance_absorb_elements(character, phase='clear')
+        prepare_absorb_elements_combat(character, session)
     combat = CombatState(
         session_id=session.id,
         grid_data=grid_data,
@@ -317,10 +317,6 @@ async def init_combat(
         current_turn_index=0,
         round_number=1,
     )
-    from services.combat_death_save_service import record_turn_start
-    if initiative_order:
-        first_id = initiative_order[0]["character_id"]
-        record_turn_start(combat, next((c for c in characters if str(c.id) == str(first_id)), None), db=db, session_id=session.id)
     db.add(combat)
     session.combat_active = True
     state = dict(session.game_state or {})
@@ -354,6 +350,15 @@ async def init_combat(
     from services.stoneskin_service import advance_encounter_stoneskin_time
     await advance_encounter_stoneskin_time(db, session, elapsed_rounds=0)
     await db.flush()
+
+    # The original world cast must bind to the real battle before its first
+    # own turn starts. Expired/unknown records are never reconstructed.
+    for character in characters:
+        bind_world_absorb_elements(character, session, combat)
+    from services.combat_death_save_service import record_turn_start
+    if initiative_order:
+        first_id = initiative_order[0]["character_id"]
+        record_turn_start(combat, next((c for c in characters if str(c.id) == str(first_id)), None), db=db, session_id=session.id)
 
     await resume_world_banishments(db, session, combat, sites=return_sites)
 

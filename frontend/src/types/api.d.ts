@@ -4298,7 +4298,9 @@ export interface components {
              * Reaction Type
              * @enum {string}
              */
-            reaction_type: "feather_fall" | "indomitable" | "decline";
+            reaction_type: "feather_fall" | "indomitable" | "absorb_elements" | "decline";
+            /** Spell Slot Level */
+            spell_slot_level?: number | null;
         };
         /** FocusGroupRequest */
         FocusGroupRequest: {
