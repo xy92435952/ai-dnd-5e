@@ -74,6 +74,11 @@ def capture_parent(session, combat, actor_id, attack, target_id, *, bind_attack_
             origins[direct_origin['key']] = direct_origin
     for movement_owner, movement in chain(combat, owner, depth):
         source = movement.get('source') or {}
+        if movement.get('kind') == 'shove':
+            from services.combat_shove_ready_service import shove_ready_origin
+
+            origin = shove_ready_origin(session, combat, movement)
+            origins[origin['key']] = origin
         if bind_attack_receipts and movement.get('kind') == 'pushing' and source.get('kind') == 'pushing':
             from services.combat_active_aftermath_service import FRAME as AFTERMATH
 

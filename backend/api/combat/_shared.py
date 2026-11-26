@@ -527,7 +527,7 @@ def _project_combat_event_for_viewer(
 ) -> dict:
     payload = _public_spell_save_prompt(payload)
     projected = payload
-    for field in ('turn_start_hazard', 'banishment_return'):
+    for field in ('turn_start_hazard', 'banishment_return', 'shove_result'):
         arrival = payload.get(field)
         if isinstance(arrival, dict):
             projected = {**projected, field: _project_combat_event_for_viewer(

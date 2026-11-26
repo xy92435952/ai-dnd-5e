@@ -68,12 +68,17 @@ async def grapple_shove(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     payload = result.payload
+    ready_parent = False
     if result.displacement:
         from services.combat_fall_move_service import authored_drop_at
         origin, destination = result.displacement
         if authored_drop_at(combat, destination):
             from services.combat_shove_fall_service import start_shove_fall
             await start_shove_fall(db, session, combat, actor_id=actor_id, req=req,
+                result=payload, origin=origin, destination=destination)
+        else:
+            from services.combat_shove_ready_service import start_shove_ready
+            ready_parent = await start_shove_ready(db, session, combat, req, actor_id=actor_id,
                 result=payload, origin=origin, destination=destination)
 
     db.add(GameLog(
@@ -83,9 +88,15 @@ async def grapple_shove(
         log_type="combat",
         dice_result=result.log_dice_result,
     ))
-    remember_turn_command(session, req, kind="grapple_shove", actor_id=actor_id, response=payload)
+    if not ready_parent:
+        remember_turn_command(session, req, kind="grapple_shove", actor_id=actor_id, response=payload)
     combat_over = payload["combat_over"]
     await commit_revisioned(db, session, session_changed=bool(combat_over), combat_changed=True)
+    ready_fields = {key: payload[key] for key in (
+        'ready_action_results', 'pending_movement', 'pending_counterspell', 'pending_defense',
+        'pending_save', 'pending_concentration', 'pending_after_damage', 'pending_damage')} if ready_parent else {}
+    if ready_parent:
+        ready_fields['player_can_react'] = bool(payload.get('reaction_prompt'))
     await _broadcast_combat(
         session,
         None if combat_over else combat,
@@ -105,6 +116,7 @@ async def grapple_shove(
             reaction_prompt=payload.get("reaction_prompt"),
             reaction_effect=payload.get("reaction_effect"),
             entity_positions=payload.get("entity_positions"),
+            **ready_fields,
         ),
         db=db,
     )

@@ -54,6 +54,11 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
     from services.ready_enemy_weapon_shield_service import resuming_ready_movement
     chain = await parent_frames(db, session, combat, owner_id, frame)
     root_owner, root_frame = chain[-1]
+    if root_frame.get('kind') == 'shove':
+        from services.combat_shove_ready_continuation_service import finish_shove_ready_child
+        return await finish_shove_ready_child(db, session=session, combat=combat, frame=frame,
+            owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,
+            saved_defense=saved_defense)
     if root_frame.get('kind') == 'area_push':
         from services.combat_area_push_continuation_service import finish_area_push_child
         return await finish_area_push_child(db, session=session, combat=combat, frame=frame,

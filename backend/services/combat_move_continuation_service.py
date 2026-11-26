@@ -453,6 +453,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         if trigger.get('displaced_to', trigger['to']) != target_position and not (target_absent and target_position is None):
             raise HTTPException(409, '待结算移动的受击者位置已经改变，请刷新。')
 
+    if frame.get('kind') == 'shove':
+        from services.combat_shove_ready_continuation_service import finish_shove_ready_child
+        return await finish_shove_ready_child(db, session=session, combat=combat, frame=frame,
+            owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,
+            saved_defense=saved_defense_owner is not None)
     if frame.get('kind') == 'area_push':
         from services.combat_area_push_continuation_service import finish_area_push_child
         return await finish_area_push_child(db, session=session, combat=combat, frame=frame,

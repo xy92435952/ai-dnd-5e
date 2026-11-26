@@ -77,7 +77,21 @@ def pushing_ready_spell(combat, ready):
 
 def movement_ready_spell(combat, ready):
     return (area_ready_spell(combat, ready) or pushing_ready_spell(combat, ready)
-        or maneuver_drag_ready_spell(combat, ready) or voluntary_drag_ready_spell(combat, ready))
+        or maneuver_drag_ready_spell(combat, ready) or voluntary_drag_ready_spell(combat, ready)
+        or shove_ready_spell(combat, ready))
+
+
+def shove_ready_spell(combat, ready):
+    """Recognize a held spell on the enemy actually moved by a direct shove."""
+    from services.combat_movement_frame_service import movement_frame
+    from services.combat_shove_ready_service import is_shove_ready_parent
+
+    owner = ready.get('_movement_owner_id')
+    if not owner or owner != ready.get('target_id') or ready.get('_movement_depth', 0) or not shield_ready_spell(ready):
+        return False
+    frame = movement_frame(combat, owner, 0)
+    return bool(frame and frame.get('phase') == 'ready' and is_shove_ready_parent(combat, frame)
+        and any(str(row.get('character_id')) == owner and row.get('is_enemy') for row in combat.turn_order or []))
 
 
 def maneuver_drag_ready_spell(combat, ready):
