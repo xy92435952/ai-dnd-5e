@@ -34,7 +34,7 @@ def public_combat_payload(prompt):
         'pending_boss_save_damage', 'boss_save_absorb', '_world_absorb_origin',
         '_feather_fall_group', '_feather_fall_groups', '_feather_fall_motion',
         '_feather_fall_expiration', '_feather_fall_expirations', '_combat_feather_fall_expiration',
-        '_combat_fall_event', '_authored_fall_cells',
+        '_combat_fall_event', '_authored_fall_cells', 'area_roll_origin',
         'pending_shove_fall',
         'blight_plant_snapshot', 'blight_plant_save', '_plant_bindings', '_plant_visibility', 'blight_plant_applications',
         '_ice_storm_terrain_sources', 'toll_spell_policy', 'toll_cast_snapshot', 'toll_target_facts',

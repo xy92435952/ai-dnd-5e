@@ -111,7 +111,8 @@ def area_spell_snapshot(combat, owner, frame):
         saved = (parent.get('context') or {}).get('pending') or parent.get('context') or {}
     else:
         saved = ts.get('pending_spell') or {}
-    keys = ('area_plan', 'area_cast_snapshot', 'area_sequence', 'target_ids', 'resolved_saves', 'spell_level')
+    keys = ('area_plan', 'area_cast_snapshot', 'area_sequence', 'area_roll_origin',
+        'target_ids', 'resolved_saves', 'spell_level')
     from services.combat_area_push_continuation_service import validate_area_push_cast_state
     validate_area_push_cast_state(frame, parent, saved)
     if (family not in {'area', 'area_ai', 'area_ready', 'area_ready_ai'}

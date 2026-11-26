@@ -4,6 +4,7 @@ All original spell injuries and their aftermath finish before this stage. Paths
 use the original caster origin and original targets; each entered square has a
 durable hazard/Ready checkpoint. The caller owns the transaction and cast costs.
 """
+from contextlib import nullcontext
 from copy import deepcopy
 from math import floor
 
@@ -176,19 +177,30 @@ async def advance_area_pushes(db, *, session, combat, caster, pending, cast_stat
                 pending=pending, cast_state=cast_state, family=family)
             from services.combat_ready_action_service import resolve_ready_actions_for_movement
             from api.combat._shared import svc, _has_ally_adjacent_to, _resolve_opportunity_attacks
-            from services.combat_area_push_continuation_service import push_depth, pause_area_push, save_area_push_frame
+            from services.combat_area_push_continuation_service import (
+                is_area_weapon_parent, push_depth, pause_area_push, save_area_push_frame,
+            )
             from services.combat_movement_frame_service import take_movement_frame
+            from services.ready_enemy_weapon_shield_service import FLAG, resuming_ready_movement
+            ready = []
             if progress['phase'] == 'ready':
                 # A child Ready may create an arrival before its first human
                 # prompt. Its genuine movement parent must already exist.
-                save_area_push_frame(combat, pending, cast_state)
-            ready = (await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
-                moving_id=ident, old_pos=old, new_pos=point, combat_service=svc,
-                has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=_resolve_opportunity_attacks,
-                allow_incoming_reactions=True, movement_owner_id=ident, movement_depth=push_depth(cast_state))
-                if progress['phase'] == 'ready' else [])
+                frame = save_area_push_frame(combat, pending, cast_state)
+                depth = frame['depth']
+                scope = (resuming_ready_movement(session, combat, ident, depth)
+                    if is_area_weapon_parent(frame) else nullcontext())
+                with scope:
+                    ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
+                        moving_id=ident, old_pos=old, new_pos=point, combat_service=svc,
+                        has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=_resolve_opportunity_attacks,
+                        allow_incoming_reactions=True, movement_owner_id=ident, movement_depth=depth)
+            prompt = next((row['reaction_prompt'] for row in ready if row.get('reaction_prompt')), None)
             entries = result['ready_action_results']
             for entry in ready:
+                if (entry.get('reaction_prompt') or {}).get(FLAG):
+                    # The owner-projected top-level prompt is the only public choice.
+                    entry.pop('reaction_prompt')
                 previous = next((index for index in range(len(entries) - 1, -1, -1)
                     if entries[index].get('actor_id') == entry.get('actor_id')
                     and (entries[index].get('awaiting_return') or entries[index].get('awaiting_attack')
@@ -197,7 +209,6 @@ async def advance_area_pushes(db, *, session, combat, caster, pending, cast_stat
                     entries.append(entry)
                 else:
                     entries[previous] = entry
-            prompt = next((row['reaction_prompt'] for row in ready if row.get('reaction_prompt')), None)
             if prompt:
                 result['pending_movement'] = True
                 await pause_area_push(db, session=session, combat=combat, caster=caster,

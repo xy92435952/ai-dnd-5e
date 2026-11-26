@@ -9,6 +9,7 @@ from schemas.ws_events import CombatUpdate
 def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     from services.combat_turn_state_service import get_turn_state
     from services.combat_move_continuation_service import public_move_state
+    from services.ready_enemy_weapon_shield_service import FLAG
     caster_id, reactor_id = str(caster.id), str(prompt['reactor_character_id'])
     actor_state = {'entity_id': caster_id, 'target_id': caster_id, 'target_name': caster.name,
         'class_resources': public_class_resources(caster), 'spell_slots': dict(caster.spell_slots or {}),
@@ -16,6 +17,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     defense = bool(pending.get('pending_defense'))
     concentrating = bool(pending.get('pending_concentration'))
     area_push = bool(prompt.get('area_push_pending'))
+    ready_shield = area_push and bool(prompt.get(FLAG))
     if area_push:
         defense = prompt.get('trigger') == 'incoming_attack' and prompt.get('resolution_stage') == 'before_damage'
         concentrating = bool((prompt.get('continuation') or {}).get('hazard_concentration')
@@ -39,6 +41,8 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
             else '完成推离途中的反应选择')
         if prompt.get('trigger') == 'fall_damage':
             decision = '施放羽落术'
+    if ready_shield:
+        decision = '施放反制法术'
     narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否{decision}。'
     sequence = pending.get('ray_sequence')
     target_results = []
@@ -59,6 +63,8 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     from copy import deepcopy
     single_application = (pending.get('single_damage') or {}).get('application') or {}
     single_target = deepcopy(single_application.get('target_state'))
+    shield_fields = {'pending_movement': True, 'pending_save': True, 'pending_defense': True,
+        'pending_damage': False, 'pending_counterspell': True} if ready_shield else {}
     response = {'combat_id': str(combat.id), 'combat_revision': int(session.combat_revision or 0) + 1,
         'action': 'reaction_prompt', 'pending_save': not area_push or prompt.get('trigger') == 'failed_saving_throw', 'narration': narration,
         **({'pending_movement': True} if area_push else {}),
@@ -81,7 +87,10 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         action='reaction_prompt', target_id=reactor_id, target_name=prompt['reactor_name'],
         actor_state=actor_state, caster_state=actor_state, player_can_react=True, reaction_prompt=prompt,
         target_results=target_results, target_state=single_target,
-        target_new_hp=(single_target or {}).get('new_hp'), damage=(single_target or {}).get('damage', 0))
+        target_new_hp=(single_target or {}).get('new_hp'), damage=(single_target or {}).get('damage', 0),
+        **shield_fields)
+    if ready_shield:
+        response.update(**shield_fields, reaction_prompt=prompt)
     if pending.get('pending_enemy_spell_shield'):
         # The receipt owns the complete prompt. The public projector admits its
         # current reaction owner, even when the spell caster is someone else.
@@ -96,6 +105,8 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         response.update(damage=damage, object_results=objects, dice_detail=dice)
         event.damage = damage
         event.dice_result = {'type': 'spell', 'dice': dice, 'damage': damage}
+        if ready_shield:
+            response['dice_result'] = deepcopy(event.dice_result)
     return response, event
 
 

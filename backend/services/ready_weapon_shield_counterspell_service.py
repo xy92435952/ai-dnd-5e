@@ -43,12 +43,17 @@ def capture_parent(session, combat, actor_id, attack, target_id, *, bind_attack_
                 and not (source.get('prompt') or {}).get('ai_attack_followup')):
             for origin in _maneuver_parent_receipts(combat, movement_owner, movement):
                 origins[origin['key']] = origin
+        if (bind_attack_receipts and movement.get('kind') == 'area_push' and source.get('family') == 'area'
+                and (movement.get('pending') or {}).get('area_roll_origin')):
+            for origin in _area_weapon_parent_receipts(combat, movement_owner, movement):
+                origins[origin['key']] = origin
         if movement.get('kind') is None:
             move = MoveRequest(**movement['request'])
             if move.request_id:
                 key = f'move:{move.request_id}'
                 origins[key] = {'key': key, 'actor_id': movement_owner, 'payload': move_command_payload(move)}
-        for origin in [*movement.get('child_receipts', []), *movement.get('protection_receipts', [])]:
+        for origin in [*movement.get('child_receipts', []), *movement.get('protection_receipts', []),
+                *movement.get('bound_parent_receipts', [])]:
             origins[origin['key']] = deepcopy(origin)
     saved = {'parent_id': actor_id, 'parent_frame': deepcopy(attack),
         'movement_owner_id': owner, 'movement_depth': depth,
@@ -96,6 +101,59 @@ def _maneuver_parent_receipts(combat, owner, frame):
 
 def require_maneuver_parent_receipts(session, combat, owner, frame):
     _require_movement_receipts(session, str(combat.id), _maneuver_parent_receipts(combat, owner, frame))
+
+
+def _area_weapon_roll_origin(combat, caster_id, pending):
+    from services.combat_death_save_service import turn_token
+
+    origin = pending.get('area_roll_origin') or {}
+    payload = origin.get('payload') or {}
+    request_id = payload.get('request_id')
+    if (not request_id or origin.get('key') != f'spell-roll:{request_id}'
+            or payload.get('caster_id') != caster_id or payload.get('combat_id') != str(combat.id)
+            or payload.get('expected_turn_token') != turn_token(combat)
+            or pending.get('combat_id') != str(combat.id) or pending.get('turn_token') != turn_token(combat)
+            or (pending.get('area_plan') or {}).get('kind') != 'thunderwave'
+            or not pending.get('pending_spell_id')):
+        raise HTTPException(409, '雷鸣波的原准备施法请求已改变，请刷新。')
+    return {'key': origin['key'], 'actor_id': caster_id, 'payload': deepcopy(payload)}
+
+
+def require_area_weapon_roll_receipt(session, combat, caster_id, pending):
+    origin = _area_weapon_roll_origin(combat, caster_id, pending)
+    _require_movement_receipts(session, str(combat.id), [origin])
+    receipt = combat_receipt(session, origin['key'])
+    if (receipt.response.get('action') != 'spell_roll'
+            or receipt.response.get('pending_spell_id') != pending['pending_spell_id']):
+        raise HTTPException(409, '雷鸣波的原准备施法回执已改变，请刷新。')
+    return origin
+
+
+def _area_weapon_parent_receipts(combat, owner, frame):
+    from services.movement_rebuke_parent_service import area_spell_snapshot
+
+    area_spell_snapshot(combat, owner, frame)
+    pending = frame['pending']
+    caster_id = frame['source']['caster_id']
+    confirm = frame['cast_state'].get('origin') or {}
+    spell_id = pending['pending_spell_id']
+    key = f'spell-confirm:{spell_id}'
+    payload = confirm.get('payload') or {}
+    if (confirm.get('source') != 'spell_confirm' or confirm.get('receipt_key') != key
+            or confirm.get('pending_spell_id') != spell_id or payload.get('pending_spell_id') != spell_id
+            or payload != pending.get('confirmation_payload')):
+        raise HTTPException(409, '雷鸣波的原确认施法请求已改变，请刷新。')
+    return [_area_weapon_roll_origin(combat, caster_id, pending),
+        {'key': key, 'actor_id': caster_id, 'payload': deepcopy(payload)}]
+
+
+def require_area_weapon_parent_receipts(session, combat, owner, frame):
+    origins = _area_weapon_parent_receipts(combat, owner, frame)
+    _require_movement_receipts(session, str(combat.id), [*origins, *frame.get('bound_parent_receipts', [])])
+    roll, confirm = (combat_receipt(session, origin['key']).response for origin in origins)
+    if (roll.get('action') != 'spell_roll' or roll.get('pending_spell_id') != frame['pending']['pending_spell_id']
+            or not confirm.get('pending_movement')):
+        raise HTTPException(409, '雷鸣波的原施法或推离回执已改变，请刷新。')
 
 
 def require_parent_receipts(session, window):

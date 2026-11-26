@@ -202,6 +202,10 @@ async def _resolve_bardic_spell_save_reaction(
         'bardic_receipt': {'key': f'spell-reaction:{req.pending_spell_id}:{player_id}',
             'actor_id': str(player_id), 'payload': spell_reaction_payload(req), 'used': use_bardic_inspiration}
         } if isinstance(confirmation_payload, dict) else None
+    from services.combat_area_spell_continuation_service import (
+        bind_area_shield_after_choices, require_area_ready_confirmed_receipts,
+    )
+    require_area_ready_confirmed_receipts(session, combat, str(caster_entity_id), pending, save_origin)
     ts.pop(PENDING_BARDIC_SPELL_SAVE_REACTION_KEY, None)
     _save_ts(combat, player_id, ts)
     try:
@@ -236,8 +240,13 @@ async def _resolve_bardic_spell_save_reaction(
             actor_id=str(caster_entity_id), payload=save_origin['payload'], response=caster_response)
         response = await remember_bardic_spell_response(db, session=session, combat=combat, origin=save_origin,
             caster_response=caster_response, prompt=waiting.prompt)
+        bind_area_shield_after_choices(session, combat, waiting.prompt, [save_origin['bardic_receipt']])
         await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         await _broadcast_combat(session, combat, event, db=db)
+        from services.ready_enemy_weapon_shield_service import FLAG
+        if waiting.prompt.get(FLAG):
+            from api.combat._shared import _project_combat_event_for_user
+            return await _project_combat_event_for_user(db, session, user_id, response)
         return response
     except CombatSpellResolutionError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc

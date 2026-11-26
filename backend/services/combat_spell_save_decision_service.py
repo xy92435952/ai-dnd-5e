@@ -49,6 +49,10 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
     caster = await db.get(Character, caster_id)
     if caster is None or str(caster.session_id) != str(session.id):
         raise HTTPException(409, '原施法者已不属于当前战役。')
+    from services.combat_area_spell_continuation_service import (
+        bind_area_shield_after_choices, require_area_ready_confirmed_receipts,
+    )
+    require_area_ready_confirmed_receipts(session, combat, str(caster_id), pending, origin)
     pending = deepcopy(pending)
     pending['save_resolution']['phase'] = accept_spell_save_choice(continuation, save)
     from services.combat_spell_reference_service import saved_spell_name
@@ -129,6 +133,14 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
         # Preserve the current save decision's own die/result in its response.
         remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
             actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
+    from services.ready_enemy_weapon_shield_service import FLAG
+    if (next_prompt or {}).get(FLAG):
+        origins = list((sequence or {}).get('reactions', []))
+        if origin.get('bardic_receipt'):
+            origins.append(origin['bardic_receipt'])
+        origins.append({'key': f'reaction:{req.pending_reaction_id}', 'actor_id': str(character.id),
+            'payload': reaction_command_payload(req)})
+        bind_area_shield_after_choices(session, combat, next_prompt, origins)
     await commit_revisioned(db, session, session_changed=bool(response.get('combat_over')), combat_changed=True)
     from api.combat._shared import _broadcast_combat
     await _broadcast_combat(session, combat, event, db=db)

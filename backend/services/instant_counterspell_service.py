@@ -531,6 +531,11 @@ async def stage_choice(db, session, combat, actor, req):
 
 async def _apply_saved_choice(db, session, combat, actor, req, incoming, window):
     from services.combat_reaction_command_service import reaction_command_payload
+    if window.engine == 'player':
+        pending = root_pending(combat, window) or {}
+        if pending.get('area_roll_origin'):
+            from services.ready_weapon_shield_counterspell_service import require_area_weapon_roll_receipt
+            require_area_weapon_roll_receipt(session, combat, window.caster_id, pending)
     from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD, require_origin_receipt as require_enemy_shield
     if window.cast_state.get('parent_kind') == ENEMY_SHIELD:
         require_enemy_shield(session, window)
@@ -593,6 +598,11 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
     await advance(db, session, combat, window)
     response, event = await continue_cast(db, session, combat, window)
     answers = await remember_choices(db, session, combat, window, response)
+    if window.engine == 'player':
+        from services.combat_area_spell_continuation_service import bind_area_shield_after_choices
+        bind_area_shield_after_choices(session, combat, event.reaction_prompt, [
+            {'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'], 'payload': choice['payload']}
+            for choice in window.choices])
     return answers[req.pending_reaction_id], event
 
 

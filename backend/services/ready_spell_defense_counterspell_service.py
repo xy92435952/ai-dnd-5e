@@ -18,7 +18,7 @@ def movement_identity(frame):
     result = deepcopy(frame)
     # Receipt bookkeeping and public actor projections change while waiting;
     # neither can authorize a different route, trigger, release or original roll.
-    for key in ('child_receipts', 'protection_receipts', 'prompt'):
+    for key in ('child_receipts', 'protection_receipts', 'bound_parent_receipts', 'prompt'):
         result.pop(key, None)
     for ready in result.get('ready_actions', []):
         ready.pop('turn_state', None)

@@ -4,6 +4,42 @@ from fastapi import HTTPException
 from services.combat_area_spell_service import area_target
 
 
+def require_area_ready_confirmed_receipts(session, combat, caster_id, pending, origin):
+    if not pending.get('area_roll_origin'):
+        return
+    from services.combat_command_service import combat_command_fingerprint, combat_receipt
+    from services.ready_weapon_shield_counterspell_service import require_area_weapon_roll_receipt
+
+    require_area_weapon_roll_receipt(session, combat, caster_id, pending)
+    key = f"spell-confirm:{pending['pending_spell_id']}"
+    payload = (origin or {}).get('payload')
+    original = combat_receipt(session, key)
+    if ((origin or {}).get('receipt_key') != key or not isinstance(payload, dict)
+            or payload != pending.get('confirmation_payload')
+            or not original or original.response is None or original.combat_id != str(combat.id)
+            or original.actor_character_id != caster_id
+            or original.fingerprint != combat_command_fingerprint(payload)):
+        raise HTTPException(409, '雷鸣波的原施法确认回执已改变，请刷新。')
+
+
+def bind_area_shield_after_choices(session, combat, prompt, origins):
+    from services.ready_enemy_weapon_shield_service import FLAG, bind_movement
+    from services.combat_movement_frame_service import movement_frame, save_movement_frame
+
+    if not (prompt or {}).get(FLAG):
+        return
+    owner = prompt['movement_owner_id']
+    frame = movement_frame(combat, owner, 0)
+    if not frame or frame.get('kind') != 'area_push':
+        raise HTTPException(409, '雷鸣波推离的原反应移动已改变，请刷新。')
+    tracked = {item['key']: item for item in frame.get('bound_parent_receipts', [])}
+    for item in origins:
+        tracked[item['key']] = {key: deepcopy(item[key]) for key in ('key', 'actor_id', 'payload')}
+    frame['bound_parent_receipts'] = list(tracked.values())
+    save_movement_frame(combat, owner, frame)
+    bind_movement(session, combat, prompt)
+
+
 def require_area_concentration(combat, character, req, continuation):
     from services.combat_turn_state_service import get_turn_state
     from services.combat_death_save_service import turn_token
@@ -69,12 +105,18 @@ async def resume_area_reaction(db, *, session, combat, caster, character, pendin
     from services.combat_spell_hit_reaction_service import SpellHitPending
     from services.combat_confirmed_spell_response_service import build_confirmed_spell_response, build_waiting_spell_response
     from services.combat_banishment_return_ray_service import RayReturnPending, ray_return_event, decorate_ray_return
-    from services.combat_command_service import remember_combat_response
+    from services.combat_command_service import combat_receipt, remember_combat_response
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_turn_state_service import get_turn_state, save_turn_state
+    from services.ready_enemy_weapon_shield_service import FLAG
     from services.state_revision_service import commit_revisioned
     from api.combat._shared import _broadcast_combat
     origin, sequence = cast_state['origin'], pending['area_sequence']
+    original = combat_receipt(session, origin['receipt_key'])
+    prior_prompt = ((original.response or {}).get('reaction_prompt') or {}) if original else {}
+    movement_child = bool(effect.get('area_push_child'))
+    if not movement_child:
+        require_area_ready_confirmed_receipts(session, combat, str(caster.id), pending, origin)
     remember_ray_choice(sequence, {'actor_id': str(character.id), 'key': f'reaction:{req.pending_reaction_id}',
         'payload': reaction_command_payload(req), 'pending_reaction_id': req.pending_reaction_id,
         'effect': deepcopy(effect), 'kind': req.reaction_type})
@@ -99,11 +141,27 @@ async def resume_area_reaction(db, *, session, combat, caster, character, pendin
     except RayReturnPending as waiting:
         response = waiting.response
         event = ray_return_event(caster, response)
+    shield_prompt = event.reaction_prompt or {}
+    if prior_prompt.get(FLAG) and not shield_prompt.get(FLAG):
+        fields = ('pending_counterspell', 'pending_movement', 'pending_damage', 'pending_defense')
+        for field in fields:
+            response.setdefault(field, False)
+        event = event.model_copy(update={field: response[field] for field in fields})
     response = await decorate_ray_return(db, session, combat, pending, response, prompt=event.reaction_prompt)
     remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
         actor_id=str(caster.id), payload=origin['payload'], response=response)
     answers = await sync_ray_choice_receipts(db, session=session, combat=combat, caster=caster,
         sequence=sequence, response=response, prompt=event.reaction_prompt)
+    bardic_origin = origin.get('bardic_receipt')
+    if bardic_origin and (prior_prompt.get(FLAG) or shield_prompt.get(FLAG)):
+        from services.combat_spell_save_decision_service import remember_bardic_spell_response
+        await remember_bardic_spell_response(db, session=session, combat=combat, origin=origin,
+            caster_response=response, prompt=event.reaction_prompt)
+    if shield_prompt.get(FLAG) and not movement_child:
+        # A prior area choice can start the push without entering the movement
+        # child dispatcher. Its real receipt has just been saved above.
+        origins = [*sequence['reactions'], *([bardic_origin] if bardic_origin else [])]
+        bind_area_shield_after_choices(session, combat, shield_prompt, origins)
     await commit_revisioned(db, session, session_changed=bool(response.get('combat_over')), combat_changed=True)
     await _broadcast_combat(session, combat, event, db=db)
     return answers[f'reaction:{req.pending_reaction_id}']

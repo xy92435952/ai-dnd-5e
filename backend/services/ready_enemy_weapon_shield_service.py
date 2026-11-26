@@ -110,12 +110,18 @@ async def _absent_participants(db, session, window):
 
 
 async def require_origin_receipt(db, session, combat, window):
-    from services.ready_weapon_shield_counterspell_service import require_parent_receipts
+    from services.ready_weapon_shield_counterspell_service import (
+        require_area_weapon_parent_receipts, require_parent_receipts,
+    )
 
     absent = await _absent_participants(db, session, window)
     if not window.cast_state.get('movement_parent') or not parent_matches(combat, window, absent=absent):
         raise HTTPException(409, '准备攻击的原移动或已付护盾术已改变，请刷新。')
     require_parent_receipts(session, window)
+    parent = window.cast_state['movement_parent']['frames'][-1]
+    frame = parent['frame']
+    if frame.get('kind') == 'area_push' and (frame.get('source') or {}).get('family') == 'area':
+        require_area_weapon_parent_receipts(session, combat, parent['owner_id'], frame)
 
 
 def _block(roll):
