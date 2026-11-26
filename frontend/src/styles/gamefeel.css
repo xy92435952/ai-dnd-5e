@@ -10119,7 +10119,10 @@ button.companion-signal-item:focus-visible {
   overflow-wrap: anywhere;
 }
 .reaction-prompt-action small {
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: rgba(52,32,12,.75);
   font-family: var(--font-mono);
   font-size: 10px;

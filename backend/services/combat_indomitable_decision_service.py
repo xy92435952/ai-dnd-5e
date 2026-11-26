@@ -51,6 +51,11 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
         if req.target_id not in {None, str(character.id)} or req.pending_spell_id:
             raise HTTPException(409, '推离坠落专注豁免的目标已经改变，请刷新。')
         require_area_push_fall_hazard(combat, continuation)
+    if continuation.get('hazard_concentration') and continuation.get('source') == 'linked_pushing_fall':
+        from services.combat_linked_pushing_fall_service import require_linked_pushing_concentration
+        if req.target_id not in {None, str(character.id)} or req.pending_spell_id:
+            raise HTTPException(409, '推离坠落专注豁免的目标已经改变，请刷新。')
+        require_linked_pushing_concentration(combat, continuation)
     if continuation.get('hazard_concentration') and continuation.get('source') == 'reaction_move_fall':
         from services.combat_reaction_move_fall_service import require_reaction_move_fall_hazard
         if req.target_id not in {None, str(character.id)} or req.pending_spell_id:

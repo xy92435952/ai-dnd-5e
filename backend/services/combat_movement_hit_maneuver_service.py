@@ -109,6 +109,8 @@ async def resolve_movement_hit_maneuver(db, *, session, combat, character, req):
                 pending=pending, target_id=req.target_id)
             pending['sweeping_damage_roll'] = roll_dice(pending['maneuver']['die'])
         else:
+            if name == 'pushing':
+                pending['attack_origin']['_paid_pushing_reaction_id'] = req.pending_reaction_id
             next_prompt = await choose_saving_maneuver(db, session=session, combat=combat, character=character,
                 pending=pending, name=name, item_key=req.maneuver_item_key, distance_ft=req.maneuver_distance_ft)
         pending['maneuver_damage'] = roll_attack_maneuver_damage(pending)

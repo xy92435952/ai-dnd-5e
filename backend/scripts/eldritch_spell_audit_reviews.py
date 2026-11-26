@@ -237,7 +237,7 @@ REVIEWS = {
         multiplayer='普通/AI/玩家及敌既存Ready真实入口已验，当前权限与host转移续行有效。Ready保存相对方向，释放用当时caster原点，触发者独立；已付不重复检查手势或扣位，不新增敌自主准备策略。',
         ui='147普通范围/友军混合豁免与Ready纯点燃均完成真实界面，原confirm/反应回执和四GET全行一致。纯点燃原UI多显示伤害0的失败保留，前端修复以实际GET渲染及同DB只读桌面/390刷新补证；非原版全流程重演，无原始WS帧。'),
     'Detect Magic': review('narrative', ['10分钟专注、30尺感知/动作查看可见灵光、穿透材料限制、仪式及私有发现未执行。']),
-    'Feather Fall': review('reaction', ['探索坠落入口允许合法已学的奥法骑士和诡术师。可信的同一次坠落支持60尺内选1至5名目标，各目标独立下降和落地。探索中的保护可随原位置与时钟进入同场战斗。探索中保护到期会接回原场景已保存的后果。正式作者战场中的普通移动、主动武器推离攻击、普通推撞、机动攻击、准备移动和雷鸣波范围推离可触发坠落与羽落术，沿2014反制链续行原保护或原坠落。反应移动按参与者各自的实际高度判断落差，整步只付一次移动费用。其他战内来源和通用期满伤害仍待接入。'],
+    'Feather Fall': review('reaction', ['探索坠落入口允许合法已学的奥法骑士和诡术师。可信的同一次坠落支持60尺内选1至5名目标，各目标独立下降和落地。探索中的保护可随原位置与时钟进入同场战斗。探索中保护到期会接回原场景已保存的后果。正式作者战场中的普通移动、主动及反应和托管的武器推离攻击、普通推撞、机动攻击、准备移动和雷鸣波范围推离可触发坠落与羽落术，沿2014反制链续行原保护或原坠落。反应移动按参与者各自的实际高度判断落差，整步只付一次移动费用。其他战内来源和通用期满伤害仍待接入。'],
         executor=['backend/services/feather_fall_service.py', 'backend/services/exploration_reaction_service.py',
                   'backend/services/exploration_fall_group_service.py', 'backend/services/feather_fall_motion_service.py',
                   'backend/services/feather_fall_combat_motion_service.py',

@@ -50,7 +50,7 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
     origins += [origin for _, saved in chain for origin in saved.get('protection_receipts', [])]
     origins = list({origin['key']: origin for origin in origins}.values())
     key, payload = f'reaction:{req.pending_reaction_id}', reaction_command_payload(req)
-    fall = frame.get('fall_event')
+    fall = frame.get('fall_event') or (frame.get('progress') or {}).get('fall_event')
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         response = await resolve_reaction(str(session.id), req, db, user_id)
         settled = (response.get('reaction_effect') or {}).get('incoming_attack')
@@ -109,9 +109,11 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             if fall and hazard.get('trigger') == 'fall_damage' and hazard.get('target_id') == fall['target_id']), None)
         if landed:
             _refresh_fall_hazard(response, landed)
-        if fall or active.get('reaction_move_fall') or active.get('reaction_move_feather_fall_counterspell'):
-            countering = bool(active.get('reaction_move_feather_fall_counterspell'))
-            awaiting_fall = bool(active.get('reaction_move_fall') or countering)
+        countering = bool(active.get('reaction_move_feather_fall_counterspell')
+            or active.get('linked_pushing_feather_fall_counterspell'))
+        awaiting_fall = bool(active.get('trigger') == 'fall_damage'
+            and (active.get('linked_pushing_fall') or active.get('reaction_move_fall')) or countering)
+        if fall or awaiting_fall:
             response.update(pending_counterspell=countering, pending_defense=awaiting_fall, pending_damage=awaiting_fall)
         if returning:
             from services.combat_turn_start_hazard_service import _refresh_origin_receipts, turn_start_wait_fields
@@ -174,7 +176,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                         'lair_action_prompt', 'legendary_action_prompt')})
                 if landed:
                     _refresh_fall_hazard(previous, landed)
-                if fall or (record.response.get('reaction_prompt') or {}).get('reaction_move_feather_fall_counterspell'):
+                if fall or any((record.response.get('reaction_prompt') or {}).get(flag) for flag in (
+                        'reaction_move_feather_fall_counterspell', 'linked_pushing_feather_fall_counterspell')):
                     previous.update({flag: bool(response.get(flag)) for flag in
                         ('pending_counterspell', 'pending_defense', 'pending_damage')})
                 previous['turn_state'] = public_move_state(get_turn_state(combat, origin['actor_id']))

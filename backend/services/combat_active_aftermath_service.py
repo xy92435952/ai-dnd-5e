@@ -215,6 +215,8 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
     from api.combat.attack_rolls import finish_attack_followups
     from services.combat_active_after_damage_service import advance_after_events
     owner_id, pending = str(source.id), frame['pending']
+    ai_pushing_fall = ((pending.get('attack_origin') or {}).get('kind') == 'ai_attack'
+        and (frame.get('pushing') or {}).get('drop_entered'))
     root_key = f'damage:{pending["pending_attack_id"]}'
     # Later reaction spells may damage either original participant. Refresh
     # live HP without replacing the dice/check recorded for an earlier event.
@@ -273,6 +275,12 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
     if (root.get('maneuver_effect') or {}).get('name') == 'pushing':
         from services.combat_pushing_hazard_service import refresh_pushing_states
         await refresh_pushing_states(db, session, combat, source, target, root)
+        if ai_pushing_fall:
+            from services.combat_ai_aftermath_service import synchronize_maneuver_effect
+            synchronize_maneuver_effect(root, include_attack_result=True)
+    if (pending.get('attack_origin') or {}).get('kind') == 'ai_attack' and root.get('pending_damage'):
+        waiting['pending_damage'] = any(item.get('trigger') == 'fall_damage'
+            or item.get('pushing_feather_fall_counterspell') for item in prompts)
     root.update(**waiting, turn_state=public_state(combat, owner_id), class_resources=dict(source.class_resources or {}))
     from services.combat_banishment_return_attack_service import begin_attack_return, return_attack_fields
     if not prompts:

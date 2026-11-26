@@ -64,8 +64,10 @@ def require_pushing_fall(combat, caster_id, req, pending, *, wait_id=None):
     owner = pending.get('active_aftermath_owner_id')
     attack_id = pending.get('pending_attack_id')
     event = (pending.get(PRIVATE) or {}).get('event') or {}
-    frame = deepcopy(get_turn_state(combat, owner).get(FRAME) or {})
+    state = get_turn_state(combat, owner)
+    frame = deepcopy(state.get(FRAME) or {})
     attack, progress = frame.get('pending') or {}, frame.get('pushing') or {}
+    origin_kind = (attack.get('attack_origin') or {}).get('kind')
     maneuver, wait = attack.get('maneuver') or {}, progress.get('fall_wait') or {}
     position, target_id = event.get('position'), event.get('target_id')
     path, cursor = (progress.get('plan') or {}).get('path') or [], progress.get('cursor')
@@ -75,7 +77,7 @@ def require_pushing_fall(combat, caster_id, req, pending, *, wait_id=None):
             or frame.get('combat_id') != str(combat.id) or frame.get('turn_token') != turn_token(combat)
             or event.get('combat_id') != str(combat.id) or event.get('turn_token') != frame.get('turn_token')
             or attack.get('pending_attack_id') != attack_id or str(attack.get('target_id')) != target_id
-            or (attack.get('attack_origin') or {}).get('kind') in {'ai_attack', 'movement_attack'}
+            or origin_kind == 'movement_attack'
             or maneuver.get('name') != 'pushing' or str(maneuver.get('source_id')) != owner
             or progress.get('phase') != 'hazard' or not progress.get('drop_entered')
             or type(cursor) is not int or not 0 <= cursor < len(path) or path[cursor] != position
@@ -90,6 +92,16 @@ def require_pushing_fall(combat, caster_id, req, pending, *, wait_id=None):
             or req.reaction_type not in {'feather_fall', 'decline'}
             or (wait_id is None and get_turn_state(combat, caster_id).get('pending_attack_reaction') != pending)):
         raise HTTPException(409, '原推离坠落的攻击、位置或反应已改变，请刷新。')
+    if origin_kind == 'ai_attack':
+        saved = state.get('ai_attack_continuation') or {}
+        count = saved.get('attacks_completed')
+        index = combat.current_turn_index or 0
+        order = combat.turn_order or []
+        if (not 0 <= index < len(order) or str(order[index].get('character_id')) != owner
+                or saved.get('ai_aftermath_id') != attack_id or str(saved.get('target_id')) != target_id
+                or not state.get('action_used') or type(count) is not int or count < 1
+                or count != saved.get('total_attacks') or count != state.get('attacks_made')):
+            raise HTTPException(409, '原托管推离攻击的回合或已支付攻击记录已改变，请刷新。')
     return event, frame
 
 

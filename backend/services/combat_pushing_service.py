@@ -203,7 +203,8 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
     ready_prompt = None
     origin = pending.get('attack_origin') or {}
     linked = origin.get('kind') == 'movement_attack'
-    active_weapon_push = origin.get('kind') not in {'movement_attack', 'ai_attack'}
+    if linked:
+        from services.combat_movement_pushing_service import sync_push_parent_positions
     depth = origin['movement_depth'] + 1 if linked else 0
     if active_push_return_due(combat, pending):
         result['pending_movement'] = True
@@ -254,20 +255,26 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             result['distance_ft'] += 5
             result['target_results'].extend(await _release_separated_grapples(db, session, combat, enemies, identity))
             if linked:
-                from services.combat_movement_pushing_service import sync_push_parent_positions
                 sync_push_parent_positions(combat, pending)
             progress.update(phase='hazard', old_position=old, position=deepcopy(point))
         if progress['phase'] == 'hazard':
             from services.combat_fall_move_service import authored_drop_at
-            if active_weapon_push and authored_drop_at(combat, point):
-                from services.combat_pushing_fall_service import start_pushing_fall
-                handled, hazard, prompt = await start_pushing_fall(db, session, combat, pending, progress,
+            if authored_drop_at(combat, point):
+                if linked:
+                    from services.combat_linked_pushing_fall_service import start_linked_pushing_fall
+                    start_fall = start_linked_pushing_fall
+                else:
+                    from services.combat_pushing_fall_service import start_pushing_fall
+                    start_fall = start_pushing_fall
+                handled, hazard, prompt = await start_fall(db, session, combat, pending, progress,
                     await _entity(db, session, enemies, identity))
             else:
                 handled = False
             if handled:
                 point = progress['position']
                 enemies[:] = (session.game_state or {}).get('enemies', enemies)
+                if linked:
+                    sync_push_parent_positions(combat, pending)
             else:
                 async def damage_resolver(**resolved):
                     return await _hazard_damage(db, session, combat, enemies, identity, point, **resolved)

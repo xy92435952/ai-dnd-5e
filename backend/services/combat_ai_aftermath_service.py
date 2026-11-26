@@ -15,6 +15,8 @@ def save_ai_followup(session, combat, actor, pending, effect, prompt, summary,
         'reaction_prompt': deepcopy(prompt)}
     if effect['name'] == 'pushing':
         root['pending_pushing'] = True
+        if (prompt or {}).get('trigger') == 'fall_damage':
+            root.update(pending_damage=True, ai_turn_resumable=False)
     root['narration'] = f"{summary['narration']} {effect['narration']}".strip()
     remember_combat_response(session, key=f"damage:{pending['pending_attack_id']}",
         combat_id=str(combat.id), actor_id=str(actor.id),
@@ -41,7 +43,24 @@ def resume_ai_followup(session, saved):
         for field in ('target_state', 'target_new_hp', 'maneuver_effect', 'target_results', 'narration'):
             if field in result:
                 summary[field] = deepcopy(result[field])
-        for maneuver in summary.get('maneuver_results', []):
-            if maneuver['name'] == (result.get('maneuver_effect') or {}).get('name'):
-                maneuver['effect'] = deepcopy(result['maneuver_effect'])
+        synchronize_maneuver_effect(summary)
+        saved_maneuver = (summary.get('attack_result') or {}).get('maneuver')
+        resolved_maneuver = (result.get('attack_result') or {}).get('maneuver')
+        if (saved_maneuver and resolved_maneuver and 'effect' in resolved_maneuver
+                and saved_maneuver.get('name') == resolved_maneuver.get('name')):
+            saved_maneuver['effect'] = deepcopy(resolved_maneuver['effect'])
     return summary
+
+
+def synchronize_maneuver_effect(result, *, include_attack_result=False):
+    effect = result.get('maneuver_effect') or {}
+    if not effect:
+        return
+    maneuvers = list(result.get('maneuver_results', []))
+    if include_attack_result:
+        attack_maneuver = (result.get('attack_result') or {}).get('maneuver')
+        if attack_maneuver:
+            maneuvers.append(attack_maneuver)
+    for maneuver in maneuvers:
+        if maneuver.get('name') == effect.get('name'):
+            maneuver['effect'] = deepcopy(effect)
