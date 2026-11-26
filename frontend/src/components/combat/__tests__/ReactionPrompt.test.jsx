@@ -1195,3 +1195,30 @@ it('keeps plain, Precision and Lunging choices distinct for the same attack', ()
   fireEvent.click(screen.getByRole('button', { name: /突刺/ }))
   expect(onReact).toHaveBeenLastCalledWith('ready_attack', 'enemy', 'hero', expect.objectContaining({ attack_maneuver: 'lunging' }))
 })
+
+it.each(['live', 'available-only'])('distinguishes the Magic Initiate Shield choice from a first-level slot (%s)', promptFormat => {
+  const onReact = vi.fn()
+  const available_reactions = [
+    { id: 'shield', type: 'shield', name: '护盾术 · 1环', spell_slot_level: 1, cost: '反应 + 1环法术位' },
+    { id: 'shield_magic_initiate', type: 'shield', name: '护盾术 · 魔法学徒',
+      shield_source: 'magic_initiate', resource_source: 'magic_initiate', cost: '反应 + 魔法学徒次数（长休恢复）' },
+  ]
+  const options = available_reactions.map(({ id, type, name, spell_slot_level, shield_source }) => ({
+    id, type, label: name, ...(spell_slot_level ? { spell_slot_level } : {}),
+    ...(shield_source ? { shield_source } : {}),
+  }))
+  render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{
+    reactor_character_id: 'hero', pending_reaction_id: 'shield-sources', combat_id: 'battle',
+    attacker_id: 'enemy', available_reactions, ...(promptFormat === 'live' ? { options } : {}),
+  }} />)
+  expect(screen.getByText('反应 + 1环法术位')).toBeInTheDocument()
+  expect(screen.getByText('反应 + 魔法学徒次数（长休恢复）')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /护盾术 · 魔法学徒/ }))
+  expect(onReact).toHaveBeenCalledWith('shield', 'enemy', 'hero', expect.objectContaining({
+    shield_source: 'magic_initiate', pending_reaction_id: 'shield-sources', combat_id: 'battle',
+  }))
+  expect(onReact.mock.calls[0][3]).not.toHaveProperty('spell_slot_level')
+  fireEvent.click(screen.getByRole('button', { name: /护盾术 · 1环/ }))
+  expect(onReact.mock.calls[1][3]).toMatchObject({ spell_slot_level: 1 })
+  expect(onReact.mock.calls[1][3]).not.toHaveProperty('shield_source')
+})

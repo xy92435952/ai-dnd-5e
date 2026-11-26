@@ -638,18 +638,53 @@ def available_shield_slots(character):
         if level >= 1 and int(slots.get(key) or 0) > 0]
 
 
-def apply_shield_spell(character, combat, *, slot_level=None, component_others=()):
-    """Validate and spend the chosen slot once; omitted legacy choices use the lowest."""
-    payment = pay_shield_spell(character, slot_level=slot_level, component_others=component_others)
+def available_shield_feat(character):
+    """Return the saved Magic Initiate use when Shield was learned from a valid list."""
+    from services.character_feat_service import magic_initiate_learning
+    from services.magic_initiate_spell_service import magic_initiate_spell_resource
+    from services.spell_reference_service import canonical_spell_name
+    from services.spell_service import spell_service
+
+    if (getattr(character, 'class_resources', None) or {}).get('wild_shape_active'):
+        return None  # Beast Spells applies to the druid's own spells.
+    learning = magic_initiate_learning(getattr(character, 'feats', None))
+    if not learning:
+        return None
+    spell = spell_service.get(canonical_spell_name('Shield')) or {}
+    if learning[0]['spellcasting_class'] not in spell.get('classes', []):
+        return None
+    resource = magic_initiate_spell_resource(character, spell_name='Shield', spell=spell, spell_level=1)
+    return resource if resource and resource['uses_remaining'] > 0 else None
+
+
+def apply_shield_spell(character, combat, *, slot_level=None, shield_source=None, component_others=()):
+    """Pay and apply Shield when its parent has no counterspell window."""
+    payment = pay_shield_spell(character, slot_level=slot_level, shield_source=shield_source,
+        component_others=component_others)
     apply_paid_shield(character, combat, payment['slot_level'])
     return payment
 
 
-def pay_shield_spell(character, *, slot_level=None, component_others=()):
+def pay_shield_spell(character, *, slot_level=None, shield_source=None, component_others=()):
     """Pay a new Shield cast without applying its interruptible effect."""
     from fastapi import HTTPException
     from services.combat_reaction_component_service import require_reaction_components
+    from services.magic_initiate_spell_service import (
+        MAGIC_INITIATE_RESOURCE_SOURCE, MagicInitiateSpellError,
+        build_magic_initiate_resource_result, consume_magic_initiate_spell_use,
+    )
     require_reaction_components(character, 'shield', others=component_others)
+    if shield_source is not None:
+        if shield_source != MAGIC_INITIATE_RESOURCE_SOURCE or slot_level is not None:
+            raise HTTPException(409, '魔法学徒的护盾术使用一级施法，不可另选法术位。')
+        if available_shield_feat(character) is None:
+            raise HTTPException(409, '魔法学徒的护盾术次数已不可用；请刷新选择或放弃本次反应。')
+        try:
+            consume_magic_initiate_spell_use(character)
+        except MagicInitiateSpellError as exc:
+            raise HTTPException(exc.status_code, exc.detail) from exc
+        return {'slot_used': None, 'slot_level': 1, **build_magic_initiate_resource_result(character)}
+
     available = available_shield_slots(character)
     selected = next((entry for entry in available if slot_level is None or entry[1] == slot_level), None)
     if selected is None:

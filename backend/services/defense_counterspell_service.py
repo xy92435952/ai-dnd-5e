@@ -57,6 +57,7 @@ async def pay_defense_spell(db, session, caster, req, incoming):
     if kind == 'shield':
         from services.spell_component_service import session_component_others
         payment = pay_shield_spell(caster, slot_level=req.spell_slot_level,
+            shield_source=getattr(req, 'shield_source', None),
             component_others=await session_component_others(db, session))
     else:
         if not character_knows_absorb_elements(caster):
@@ -221,9 +222,11 @@ async def resolve_cast(db, session, combat, window):
                     from api.combat.ai_turn_utils import build_deferred_lair_action_prompt
                     lair = await build_deferred_lair_action_prompt(combat, session, db,
                         combat.turn_order or [], incoming.get('deferred_lair_action'))
+        from services.magic_initiate_spell_service import MAGIC_INITIATE_RESOURCE_SOURCE
+        cost = '魔法学徒次数' if payment.get('resource_source') == MAGIC_INITIATE_RESOURCE_SOURCE else '法术位'
         narration = ('防御法术生效。' if window.outcome == 'resolved' else
-            '防御法术被反制，已付反应与法术位保留。' if window.outcome == 'countered' else
-            '防御施法已失效，已付反应与法术位保留。')
+            f'防御法术被反制，已付反应与{cost}保留。' if window.outcome == 'countered' else
+            f'防御施法已失效，已付反应与{cost}保留。')
         if settled:
             narration += f"原攻击{'取消' if settled.get('cancelled') else '结算'}，造成 {settled['damage']} 点伤害。"
     state = public_move_state(get_turn_state(combat, window.caster_id))

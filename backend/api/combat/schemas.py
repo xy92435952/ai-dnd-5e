@@ -135,6 +135,9 @@ class ReactionRequest(BaseModel):
     spell_slot_level: Optional[StrictInt] = Field(
         default=None, ge=1, le=9, description='选择护盾术、反制法术、地狱斥责或吸收元素的可用法术位环级。',
     )
+    shield_source: Optional[Literal['magic_initiate']] = Field(
+        default=None, description='使用魔法学徒次数施放护盾术时指定，省略法术位环级。',
+    )
     rebuke_source: Optional[Literal['infernal_legacy']] = None
     attack_maneuver: Optional[Literal['none', 'precision', 'lunging']] = None
     maneuver_distance_ft: Optional[Literal[0, 5, 10, 15]] = None
@@ -145,6 +148,9 @@ class ReactionRequest(BaseModel):
 
     @model_validator(mode="after")
     def server_bardic_dice(self):
+        if self.shield_source is not None and (self.reaction_type != 'shield'
+                or 'spell_slot_level' in self.model_fields_set):
+            raise ValueError('魔法学徒只可用于护盾术反应，必须省略法术位环级')
         if self.rebuke_source is not None and (self.reaction_type != 'hellish_rebuke'
                 or self.spell_slot_level not in (None, 2)):
             raise ValueError('地狱传承仅可用于固定二环地狱斥责')

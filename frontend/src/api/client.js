@@ -390,6 +390,7 @@ export const gameApi = {
       ...(options.pendingSpellId ? { pending_spell_id: options.pendingSpellId } : {}),
       ...(options.spellSlotLevel != null ? { spell_slot_level: options.spellSlotLevel } : {}),
       ...(options.rebukeSource ? { rebuke_source: options.rebukeSource } : {}),
+      ...(options.shieldSource ? { shield_source: options.shieldSource } : {}),
       ...(options.readySpellTargetIds ? { ready_spell_target_ids: [...options.readySpellTargetIds] } : {}),
       ...(options.attackManeuver != null ? { attack_maneuver: options.attackManeuver } : {}),
       ...(options.indomitableDie ? { indomitable_die: options.indomitableDie } : {}),

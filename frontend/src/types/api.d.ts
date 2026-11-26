@@ -5579,6 +5579,11 @@ export interface components {
             /** Rebuke Source */
             rebuke_source?: "infernal_legacy" | null;
             /**
+             * Shield Source
+             * @description 使用魔法学徒次数施放护盾术时指定，省略法术位环级。
+             */
+            shield_source?: "magic_initiate" | null;
+            /**
              * Spell Slot Level
              * @description 选择护盾术、反制法术、地狱斥责或吸收元素的可用法术位环级。
              */

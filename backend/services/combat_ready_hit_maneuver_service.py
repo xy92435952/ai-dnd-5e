@@ -93,12 +93,16 @@ async def resolve_ready_hit_confirmation(db, *, session, combat, character, req)
     if req.reaction_type == 'shield':
         from services.combat_action_rules_service import can_take_reaction
         from services.metamagic_service import tune_spell
+        from services.spell_component_service import session_component_others
+        component_others = await session_component_others(db, session)
         _, _, available = build_reaction_prompt(character, target_state, character.id,
-            incoming['attacker_name'], actor_id, 0, SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)
+            incoming['attacker_name'], actor_id, 0, SimpleNamespace(attack_roll=incoming['events'][0]),
+            combat=combat, component_others=component_others)
         if not can_take_reaction(character) or not available or not any(opt['type'] == 'shield' for opt in available['options']):
             raise HTTPException(409, '当前无法施放护盾术，可放弃本次选择。')
         tune_spell(character, {})
-        slot = apply_shield_spell(character, combat, slot_level=req.spell_slot_level)
+        slot = apply_shield_spell(character, combat, slot_level=req.spell_slot_level,
+            shield_source=req.shield_source, component_others=component_others)
         record_reaction_spell(combat, character.id, target_state)
         effect = {**calculate_shield_prevention(incoming), **slot}
         effect['hit_blocked'] = bool(effect['blocked_attacks'])

@@ -53,12 +53,13 @@ async def stage_parent(db, session, combat, character, req, incoming, *, parent_
     from services.metamagic_service import tune_spell
     tune_spell(character, {})
     payment = await pay_defense_spell(db, session, character, req, incoming)
+    saved_request = req.model_dump(exclude={'spell_slot_level'} if req.shield_source else None)
     identity = str(uuid4())
     window = InstantCounterWindow(engine='spell_defense', combat_id=str(combat.id),
         turn_token=turn_token(combat), caster_id=str(character.id), pending_spell_id=identity,
         pending_snapshot={**deepcopy(incoming), 'pending_reaction_id': req.pending_reaction_id},
         cast_state={'actor_name': character.name, 'kind': req.reaction_type, 'payment': payment,
-            'request': req.model_dump(), **deepcopy(parent_context),
+            'request': saved_request, **deepcopy(parent_context),
             'origin': {'receipt_key': f'reaction:{req.pending_reaction_id}',
                 'payload': reaction_command_payload(req)}},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(character.id), side='party',

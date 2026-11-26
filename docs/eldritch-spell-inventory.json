@@ -5537,7 +5537,11 @@
         "backend/tests/integration/test_ready_spell_shield.py",
         "backend/tests/integration/test_e02_shield_154.py",
         "backend/tests/integration/test_shield_preparation_184.py",
-        "docs/eldritch-e02-shield-preparation-184.md"
+        "docs/eldritch-e02-shield-preparation-184.md",
+        "backend/tests/integration/test_magic_initiate_shield_185.py",
+        "backend/tests/integration/test_shield_feat_weapon_parents_185.py",
+        "backend/tests/unit/test_shield_feat_payment_185.py",
+        "docs/eldritch-e02-shield-magic-initiate-185.md"
       ],
       "behavior_review": {
         "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
@@ -5547,7 +5551,7 @@
         "ui": "反应面板与原动作等待；普通法术书标明reaction，完整触发/可选法术位待逐项核对。"
       },
       "gaps": [
-        "已有持久反应和1–9环选环。法师按明确准备名单校验，涵盖主动确认的空名单，来源不明的旧空表沿用兼容。怪物决策、完整成分与其他资源来源待补。"
+        "已有持久反应和1–9环选环。法师按明确准备名单校验，涵盖主动确认的空名单，来源不明的旧空表沿用兼容。魔法学徒按专长次数施放1环，独立于合法法术位选项。武器提前命中确认的反制、怪物决策及其他资源来源继续待验。"
       ],
       "estimate_days": [
         0.25,
@@ -17849,7 +17853,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "51dfb3f5d1f185552d3ac6ca919dcd667cd600762ed10b6fad9f0b6078081349",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "b1f9d381eaaa481dc74835ee0c620dc9c964ae67e02ec89f07a3a101f17874e5",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

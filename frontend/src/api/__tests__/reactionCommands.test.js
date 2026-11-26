@@ -144,3 +144,13 @@ it('sends explicit Infernal Legacy without changing legacy slot requests', async
   await gameApi.useReaction('s', 'hellish_rebuke', 'enemy', 'hero', { pendingReactionId: 'event', combatId: 'battle' })
   expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('rebuke_source')
 })
+
+it('uses a feat-only payload for Magic Initiate Shield and an independent slot payload', async () => {
+  const trigger = { pendingReactionId: 'shield-window', combatId: 'battle' }
+  await gameApi.useReaction('s', 'shield', 'enemy', 'hero', { ...trigger, shieldSource: 'magic_initiate' })
+  const body = { reaction_type: 'shield', target_id: 'enemy', character_id: 'hero',
+    pending_reaction_id: 'shield-window', combat_id: 'battle' }
+  expect(post.mock.calls.at(-1)[1]).toEqual({ ...body, shield_source: 'magic_initiate' })
+  await gameApi.useReaction('s', 'shield', 'enemy', 'hero', { ...trigger, spellSlotLevel: 1 })
+  expect(post.mock.calls.at(-1)[1]).toEqual({ ...body, spell_slot_level: 1 })
+})

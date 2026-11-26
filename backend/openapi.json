@@ -8209,6 +8209,19 @@
             ],
             "title": "Rebuke Source"
           },
+          "shield_source": {
+            "anyOf": [
+              {
+                "const": "magic_initiate",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "使用魔法学徒次数施放护盾术时指定，省略法术位环级。",
+            "title": "Shield Source"
+          },
           "spell_slot_level": {
             "anyOf": [
               {

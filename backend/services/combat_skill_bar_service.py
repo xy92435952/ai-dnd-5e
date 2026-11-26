@@ -2,7 +2,7 @@ from typing import Any
 
 from services.combat_two_weapon_service import get_two_weapon_fighting_error
 from services.dnd_rules import _normalize_class
-from services.combat_reaction_service import available_shield_slots
+from services.combat_reaction_service import available_shield_feat, available_shield_slots
 
 
 def build_skill_bar(player: Any) -> list[dict[str, Any]]:
@@ -107,11 +107,15 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
             "reason": None if has_slot_1 else "需要 1 环法术位",
         })
     elif cls == "Wizard":
+        shield_feat = available_shield_feat(player)
+        shield_cost = "法术位或魔法学徒次数" if shield_feat else "1环及以上法术位"
         bar.append({
             "k": "shield", "label": "护盾术", "glyph": "✡",
-            "cost": "反应·1环及以上法术位", "key": "4", "kind": "spell",
+            "cost": f"反应·{shield_cost}", "key": "4", "kind": "spell",
             "available": False,
-            "reason": "反应法术会在被攻击时自动提示，可选择消耗的环级" if available_shield_slots(player) else "需要已学习护盾术及可用的1环以上法术位",
+            "reason": "受到攻击命中或被魔法飞弹选中时，可选择可用施法来源。"
+                if shield_feat or available_shield_slots(player)
+                else "需要准备护盾术并有可用法术位，或有可用的魔法学徒次数。",
         })
     elif cls == "Monk" and level >= 2:
         ki_left = resources.get("ki_remaining", 0)

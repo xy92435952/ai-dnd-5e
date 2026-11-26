@@ -955,3 +955,24 @@ it.each(['legendary', 'lair'])('restores a %s arrival choice and waits for a pri
   expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
   expect(restored.result.current.reactionRetryPending).toBe(false)
 })
+
+it('retries the original Magic Initiate Shield after remounting with a live slot option', async () => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  const prompt = { trigger: 'incoming_attack', reactor_character_id: 'hero', attacker_id: 'enemy',
+    pending_reaction_id: 'shield-feat', combat_id: 'battle' }
+  const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+  await act(async () => first.result.current.handleReaction('shield', 'enemy', 'hero', {
+    shield_source: 'magic_initiate',
+  }))
+  expect(useReaction).toHaveBeenCalledWith('session', 'shield', 'enemy', 'hero', {
+    shieldSource: 'magic_initiate', pendingReactionId: 'shield-feat', combatId: 'battle',
+  })
+  first.unmount()
+  useReaction.mockResolvedValue({ reaction_resolved: true })
+  const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+  expect(restored.result.current.reactionRetryPending).toBe(true)
+  await act(async () => restored.result.current.handleReaction('shield', 'enemy', 'hero', { spell_slot_level: 1 }))
+  expect(useReaction.mock.calls[1]).toEqual(useReaction.mock.calls[0])
+  expect(restored.result.current.reactionRetryPending).toBe(false)
+})

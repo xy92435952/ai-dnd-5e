@@ -5,7 +5,7 @@ from services.combat_action_rules_service import can_take_reaction
 from services.dnd_rules import _normalize_class
 from services.combat_reaction_service import (
     calculate_absorb_elements_prevention, get_cutting_words_die,
-    character_knows_absorb_elements, available_shield_slots, choose_absorb_elements_slot,
+    character_knows_absorb_elements, available_shield_slots, available_shield_feat, choose_absorb_elements_slot,
     calculate_shield_prevention, calculate_uncanny_dodge_prevention,
 )
 
@@ -80,21 +80,38 @@ def build_reaction_prompt(
     if parry:
         available_reactions.append(parry)
 
-    for shield_key, shield_level in available_shield_slots(player_check):
+    shield_slots = available_shield_slots(player_check)
+    shield_feat = available_shield_feat(player_check)
+    if shield_slots or shield_feat:
         shield_preview = calculate_shield_prevention(pending_reaction)
-        available_reactions.append({
-            "id": "shield",
-            "name": f"护盾术 · {shield_level}环",
+        shield_effect = {
             "type": "shield",
-            "cost": f"反应 + {shield_level}环法术位（剩余{p_slots[shield_key]}）",
-            "slot_level": shield_key,
-            "spell_slot_level": shield_level,
-            "slots_remaining": p_slots[shield_key],
             "effect": "+5 AC（持续到你的下个回合开始）",
             "resulting_ac": incoming_ac + (0 if 'shield_spell' in pending_reaction.get('target_conditions_before_damage', []) else 5),
             "damage_prevented": shield_preview["damage_prevented"],
             "blocked_attacks": shield_preview["blocked_attacks"],
-        })
+        }
+        available_reactions.extend({
+            **shield_effect,
+            "id": "shield",
+            "name": f"护盾术 · {shield_level}环",
+            "cost": f"反应 + {shield_level}环法术位（剩余{p_slots[shield_key]}）",
+            "slot_level": shield_key,
+            "spell_slot_level": shield_level,
+            "slots_remaining": p_slots[shield_key],
+        } for shield_key, shield_level in shield_slots)
+        if shield_feat:
+            uses = shield_feat['uses_remaining']
+            source = shield_feat['resource_source']
+            available_reactions.append({
+                **shield_effect,
+                'id': 'shield_magic_initiate',
+                'name': '护盾术 · 魔法学徒',
+                'shield_source': source,
+                'resource_source': source,
+                'uses_remaining': uses,
+                'cost': f'反应 + 魔法学徒次数（剩余{uses}，长休恢复）',
+            })
 
     absorb_preview = calculate_absorb_elements_prevention(pending_reaction, player_check)
     absorb_slots = [selected for level in range(1, 10)
@@ -271,6 +288,8 @@ def build_reaction_prompt(
             {
                 "type": reaction["type"],
                 **({"spell_slot_level": reaction["spell_slot_level"]} if reaction.get("spell_slot_level") else {}),
+                **({key: reaction[key] for key in ('id', 'shield_source', 'resource_source')}
+                    if reaction.get('shield_source') else {}),
                 **({'rebuke_source': reaction['rebuke_source']} if reaction.get('rebuke_source') else {}),
                 "target_id": actor_id,
                 "character_id": str(player_check.id),

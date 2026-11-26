@@ -39,6 +39,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
           pendingReactionId, combatId: option.combat_id || prompt.combat_id || combat?.combat_id,
           ...(option.spell_slot_level != null ? { spellSlotLevel: option.spell_slot_level } : {}),
           ...(option.rebuke_source ? { rebukeSource: option.rebuke_source } : {}),
+          ...(option.shield_source ? { shieldSource: option.shield_source } : {}),
           ...(option.attack_maneuver != null ? { attackManeuver: option.attack_maneuver } : {}),
           ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),
           ...(option.ready_spell_target_ids ? { readySpellTargetIds: [...option.ready_spell_target_ids] } : {}),

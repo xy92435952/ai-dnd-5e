@@ -889,10 +889,11 @@ async def _use_reaction(
     if req.reaction_type == "shield":
         # Shield spends the chosen slot; its AC bonus does not scale with level.
         from services.combat_reaction_service import character_knows_shield
-        if not character_knows_shield(player):
+        if req.shield_source is None and not character_knows_shield(player):
             raise HTTPException(400, "你没有学会「护盾术」")
         from services.combat_reaction_service import apply_shield_spell
-        shield_slot = apply_shield_spell(player, combat, slot_level=req.spell_slot_level)
+        shield_slot = apply_shield_spell(player, combat, slot_level=req.spell_slot_level,
+            shield_source=req.shield_source)
         record_reaction_spell(combat, player_id, ts)
 
         old_ac = derived.get("ac", 10)
