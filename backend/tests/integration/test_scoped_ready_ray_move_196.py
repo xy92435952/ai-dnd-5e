@@ -42,7 +42,7 @@ async def test_ready_ray_mover_keeps_older_and_nonfocused_contracts(
     await db_session.commit()
 
     rng, rolls = recorded_dice
-    rng(d20=[10, 14, 9], damage=[2, 3, 4, 5, 1, 6])
+    rng(d20=[14 if mode == 'sequential' else 10, 14, 9], damage=[2, 3, 4, 5, 1, 6])
     ready = await combat_turn_intent(session.id, {'entity_id': caster.id, 'action_type': 'spell',
         'target_id': 'target', 'trigger': 'target_moves', 'spell_name': 'Scorching Ray', 'spell_level': 2,
         'ray_targeting': 'sequential' if mode == 'sequential' else 'planned'})
@@ -61,9 +61,13 @@ async def test_ready_ray_mover_keeps_older_and_nonfocused_contracts(
     ai = {'combat_id': combat.id, 'expected_turn_token': turn_token(combat)}
     opening = await request(client, f'{mode}-ai', url + '/ai-turn', headers, ai)
     assert opening['reaction_prompt']['trigger'] == 'readied_spell' and not rolls
-    await request(client, f'{mode}-waiting-legacy-ai', url + '/ai-turn', headers, ai, status=409)
+    if mode == 'legacy':
+        await request(client, f'{mode}-waiting-legacy-ai', url + '/ai-turn', headers, ai, status=409)
+    else:
+        assert await request(client, f'{mode}-opening-replay', url + '/ai-turn', headers, ai) == opening
     await db_session.refresh(session)
-    assert combat_receipt(session, f"ai-enemy-ready-spell-origin:{ai['combat_id']}:{ai['expected_turn_token']}") is None
+    origin = combat_receipt(session, f"ai-enemy-ready-spell-origin:{ai['combat_id']}:{ai['expected_turn_token']}")
+    assert (origin is None) == (mode == 'legacy')
     release = ready_choice(caster, combat, opening['reaction_prompt'], 'ready_spell')
     result = await request(client, f'{mode}-release', url + '/reaction', headers, release)
     assert not result.get('pending_counterspell')
@@ -71,7 +75,11 @@ async def test_ready_ray_mover_keeps_older_and_nonfocused_contracts(
         prompt = result['reaction_prompt']
         assert result['pending_movement'] and prompt['trigger'] == 'ray_target_choice'
         assert prompt['ray_progress'] == {'current': 2, 'total': 3}
-        assert rolls == [(20, 10), (6, 2), (6, 3)]
+        waiting = await request(client, f'{mode}-chooser-replay', url + '/ai-turn', headers, ai)
+        assert waiting['pending_movement'] and not waiting['pending_counterspell']
+        assert waiting['reaction_prompt']['pending_reaction_id'] == prompt['pending_reaction_id']
+        assert await request(client, f'{mode}-chooser-replay-exact', url + '/ai-turn', headers, ai) == waiting
+        assert rolls == [(20, 14), (6, 2), (6, 3)]
         stopped = await request(client, f'{mode}-stop', url + '/reaction', headers,
             pick_ray(caster, combat, prompt, 'decline'))
         assert not stopped['pending_movement']

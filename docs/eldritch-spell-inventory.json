@@ -5580,7 +5580,9 @@
         "backend/tests/integration/test_ready_magic_missile_enemy_shield_counter_receipts_195.py",
         "docs/eldritch-e02-ready-magic-missile-enemy-shield-195.md",
         "backend/tests/integration/test_ready_scorching_ray_enemy_shield_counter_receipts_196.py",
-        "docs/eldritch-e02-ready-scorching-ray-enemy-shield-196.md"
+        "docs/eldritch-e02-ready-scorching-ray-enemy-shield-196.md",
+        "backend/tests/integration/test_ready_sequential_ray_enemy_shield_counter_receipts_197.py",
+        "docs/eldritch-e02-ready-sequential-ray-enemy-shield-197.md"
       ],
       "behavior_review": {
         "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
@@ -9227,13 +9229,15 @@
         "backend/tests/integration/test_p2_spell_visibility.py",
         "docs/eldritch-e01-p2-143.md",
         "backend/tests/integration/test_ready_scorching_ray_enemy_shield_counter_receipts_196.py",
-        "docs/eldritch-e02-ready-scorching-ray-enemy-shield-196.md"
+        "docs/eldritch-e02-ready-scorching-ray-enemy-shield-196.md",
+        "backend/tests/integration/test_ready_sequential_ray_enemy_shield_counter_receipts_197.py",
+        "docs/eldritch-e02-ready-sequential-ray-enemy-shield-197.md"
       ],
       "behavior_review": {
         "target_cost": "120尺3束每升环+1，独立远程攻击/2d6火焰和目标，整体一次V/S/动作/法术位；143补双向视线。",
         "duration_end": "逐束即时结算，可逐束选择；按既定裁定反伤使caster失能后停止剩余射线，已付成本/已成伤害保持。",
         "persistence_replay": "K28h逐束/减伤/CON/反伤/返场与原请求恢复证据按无影响范围复用；143共享受影响回归和真实暗处攻击红绿。196保存已结算射线、待反制的原攻击骰及普通敌方移动的声明与父子回执。",
-        "multiplayer": "普通/AI/Ready及当前防御操作者沿原链；准备首束触发目标，AI默认集火。普通敌方移动触发且全部射向触发者时，按实际敌方护盾准备、资源和可见反制者处理。",
+        "multiplayer": "普通/AI/Ready及当前防御操作者沿原链；准备首束触发目标，AI默认集火。普通敌方移动触发时，集火及逐束选择按每束实际敌方目标的护盾准备、资源和可见反制者处理。反制后恢复原施法者的选目标窗口。",
         "ui": "保留已验SpellRayPicker预分配/逐束入口、待选与回执恢复；143专用准确说明及前端共享回归，不冒称重跑全部旧UI。"
       },
       "gaps": [],
@@ -17895,7 +17899,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "808420d7a6f78077b57a4756be49c3d3a2b407b6fdb9438b46900a74b3d85daa",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "23c27eb4dc9346f7c0df76ab820dde287ebf010d8329eefaf5ba97b6f2404b07",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

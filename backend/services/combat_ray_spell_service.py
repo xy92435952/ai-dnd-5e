@@ -8,14 +8,26 @@ def is_ray_spell(spell):
     return spell.get('name_en') == 'Scorching Ray'
 
 
-def is_focused_ray_target(pending, target_id):
+def _current_ray_sequence(pending, target_id):
     sequence = pending.get('ray_sequence') or {}
     targets = sequence.get('targets') or []
     index = sequence.get('index')
-    return (sequence.get('targeting') != 'sequential'
-        and type(index) is int and 0 <= index < len(targets)
-        and pending.get('target_ids') == [target_id]
-        and all(identity == target_id for identity in targets))
+    if (type(index) is int and 0 <= index < len(targets)
+            and pending.get('target_ids') == [target_id] and targets[index] == target_id):
+        return sequence
+    return {}
+
+
+def is_focused_ray_target(pending, target_id):
+    sequence = _current_ray_sequence(pending, target_id)
+    return bool(sequence and sequence.get('targeting') != 'sequential'
+        and all(identity == target_id for identity in sequence['targets']))
+
+
+def is_selected_ready_ray(pending, target_id):
+    sequence = _current_ray_sequence(pending, target_id)
+    selected = sequence.get('selected_index')
+    return sequence.get('targeting') == 'sequential' and type(selected) is int and selected == sequence['index']
 
 
 def remember_ray_choice(sequence, receipt):

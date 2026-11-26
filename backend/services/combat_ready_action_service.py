@@ -1983,8 +1983,8 @@ async def _resolve_ready_spell_attack(
     from services.combat_temporary_hp_service import is_armor_of_agathys
     release_targets = ([str(actor_id)] if is_armor_of_agathys(spell_name, spell)
         else ready_action.get('_release_target_ids') or [target_id])
-    focused_ray = is_ray_spell(spell) and ready_action.get('ray_targeting') != 'sequential'
-    if allow_incoming_reactions and (spell.get('name_en') == 'Fire Bolt' or is_magic_missile(spell_name, spell) or focused_ray):
+    if allow_incoming_reactions and (spell.get('name_en') == 'Fire Bolt'
+            or is_magic_missile(spell_name, spell) or is_ray_spell(spell)):
         from services.ready_enemy_spell_shield_counterspell_service import require_ready_spell_origin
         require_ready_spell_origin(session, combat, ready_action, target_id)
     from services.combat_toll_cast_service import saved_toll_cast

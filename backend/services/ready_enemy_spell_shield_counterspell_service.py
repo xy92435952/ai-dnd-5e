@@ -100,6 +100,19 @@ def require_ready_spell_origin(session, combat, ready_action, owner_id, *, requi
         raise ReadySpellOriginConflict() from exc
 
 
+def _ray_selection_origin(pending, combat, caster_id, target_id):
+    choices = pending['ray_sequence'].get('reactions') or []
+    selected = next((origin for origin in reversed(choices)
+        if (origin.get('payload') or {}).get('reaction_type') == 'ray_target'), None)
+    payload = (selected or {}).get('payload') or {}
+    event_id = payload.get('pending_reaction_id')
+    if (not event_id or not selected or selected.get('key') != f'reaction:{event_id}'
+            or selected.get('actor_id') != caster_id or payload.get('character_id') != caster_id
+            or payload.get('combat_id') != str(combat.id) or payload.get('target_id') != target_id):
+        raise ReadySpellOriginConflict()
+    return deepcopy(selected)
+
+
 async def participants(db, session, window):
     caster = await db.get(Character, window.cast_state['parent_id'])
     enemy = _enemy(session, window.caster_id)
@@ -158,7 +171,10 @@ def bind_movement(session, combat, reaction_prompt):
         if (ai_state.get('movement') or {}).get('request_id') != frame['request']['request_id']:
             raise ReadySpellOriginConflict()
         origins.append(ai)
-    origins.extend(deepcopy([*frame.get('child_receipts', []), *frame.get('protection_receipts', [])]))
+    children = [*frame.get('child_receipts', []), *frame.get('protection_receipts', [])]
+    if context.get('ray_selection') and context['ray_selection'] not in children:
+        raise ReadySpellOriginConflict()
+    origins.extend(deepcopy(children))
     _require_movement_receipts(session, str(combat.id), origins)
     context.update(movement_parent=movement_identity(frame), movement_receipts=origins,
         ai_origin_bound=any(origin['key'] == ai['key'] for origin in origins))
@@ -194,7 +210,7 @@ def _settle(db, session, combat, window, enemy, outcome):
 async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, caster_name, ready_action,
         spell, spell_name, enemy_id, attack_roll, context, magic_missile=False):
     from services.combat_magic_missile_service import is_magic_missile, missile_shield_offered
-    from services.combat_ray_spell_service import is_focused_ray_target, is_ray_spell
+    from services.combat_ray_spell_service import is_focused_ray_target, is_ray_spell, is_selected_ready_ray
     from services.combat_reaction_service import character_knows_shield
     from services.combat_ready_spell_hit_service import (
         ReadySpellHitPending, save_ready_spell_hit_frame, wait_enemy_ready_spell_hit,
@@ -206,13 +222,20 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
     if spell.get('rules_version', '5e_2014') != '5e_2014' or not _ordinary_ready_spell(combat, ready_action, owner):
         return None
     pending = context.get('pending') or context
+    ray_selection = None
     if magic_missile:
         if not is_magic_missile(spell_name, spell) or not missile_shield_offered(pending, enemy_id):
             return None
     else:
-        if owner != enemy_id or not (attack_roll or {}).get('hit'):
+        if not (attack_roll or {}).get('hit'):
             return None
-        if spell.get('name_en') != 'Fire Bolt' and not (is_ray_spell(spell) and is_focused_ray_target(pending, enemy_id)):
+        if is_ray_spell(spell) and is_selected_ready_ray(pending, enemy_id) and ready_action.get('ray_targeting') == 'sequential':
+            if pending['ray_sequence']['index']:
+                ray_selection = _ray_selection_origin(pending, combat, caster_id, enemy_id)
+            elif owner != enemy_id:
+                return None
+        elif owner != enemy_id or not (spell.get('name_en') == 'Fire Bolt'
+                or is_ray_spell(spell) and is_focused_ray_target(pending, enemy_id)):
             return None
     require_ready_spell_origin(session, combat, ready_action, owner)
     enemy = _enemy(session, enemy_id)
@@ -245,7 +268,8 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
             'movement_owner_id': owner, 'movement_depth': 0, 'actor_name': enemy['name'], 'payment': payment,
             'declaration': _declaration(session, combat, ready_action),
             'caster_position': deepcopy(positions[caster_id]), 'target_position': deepcopy(positions[enemy_id]),
-            'movement_position': deepcopy(positions[owner])},
+            'movement_position': deepcopy(positions[owner]),
+            **({'ray_selection': ray_selection} if ray_selection else {})},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=enemy_id, side='enemy',
             spell_name='护盾术', spell_level=payment['slot_level'])])
     save(session, window)
@@ -267,8 +291,9 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
 
 async def continue_cast(db, session, combat, window):
     from api.combat.schemas import ReactionRequest
+    from services.combat_banishment_service import is_banished
     from services.combat_move_continuation_service import (
-        finish_movement_reaction, movement_waiting_prompt, ready_spell_after_enemy_shield,
+        finish_movement_reaction, movement_waiting_prompt, ready_enemy_spell_movement_child,
     )
     from services.combat_reaction_command_service import project_pending_reactions
     from services.combat_ready_spell_hit_service import continue_ready_spell_choice
@@ -286,7 +311,11 @@ async def continue_cast(db, session, combat, window):
         outcome = window.outcome if valid else 'cancelled'
         effect = _settle(db, session, combat, window, enemy, outcome)
         if outcome == 'cancelled':
-            effect['cancelled_action'] = 'spell_hit'
+            owner = cast['movement_owner_id']
+            mover = _enemy(session, owner) if owner != window.caster_id else None
+            lost_ray_target = (cast.get('ray_selection') and is_banished(enemy) and caster is not None
+                and present_in_scene(caster, session) and mover is not None and present_in_scene(mover, session))
+            effect['cancelled_action'] = 'ray_spell' if lost_ray_target else 'spell_hit'
     if closing or caster is None or not window.choices:
         state = get_turn_state(combat, cast['parent_id'])
         if state.get(FRAME) == cast['parent_frame']:
@@ -322,7 +351,7 @@ async def continue_cast(db, session, combat, window):
         owner = cast['movement_owner_id']
         frame = movement_frame(combat, owner, 0) or {}
         pending = movement_waiting_prompt(await project_pending_reactions(db, combat), owner, combat=combat)
-        if pending and (pending.get(FLAG) or ready_spell_after_enemy_shield(combat, owner, frame, pending)):
+        if pending and (pending.get(FLAG) or ready_enemy_spell_movement_child(combat, owner, frame, pending)):
             response['reaction_prompt'] = pending
     response['reaction_effect'] = effect
     return response, CombatUpdate(**response)

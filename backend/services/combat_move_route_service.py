@@ -46,8 +46,6 @@ def held_ready_spell_trigger(combat, actor_id, prompt):
     from services.combat_ready_spell_targets_service import is_magic_missile_ready
     if is_magic_missile_ready(held):
         return True
-    if held.get('ray_targeting') not in {None, 'planned'}:
-        return False
     from services.combat_ray_spell_service import is_ray_spell
     from services.combat_spell_reference_service import saved_spell_name
     from services.spell_service import spell_service
@@ -331,15 +329,15 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
                 spell_shield_waiting = bool(prompt.get(ENEMY_READY_SPELL_SHIELD))
                 held_spell_trigger = ai_controlled and isinstance(actor, dict) and held_ready_spell_trigger(
                     combat, req.entity_id, prompt)
-                from services.combat_move_continuation_service import ready_spell_after_enemy_shield
-                spell_after_shield = ai_controlled and isinstance(actor, dict) and ready_spell_after_enemy_shield(
+                from services.combat_move_continuation_service import ready_enemy_spell_movement_child
+                spell_child = ai_controlled and isinstance(actor, dict) and ready_enemy_spell_movement_child(
                     combat, req.entity_id, frame, prompt)
-                if spell_shield_waiting or held_spell_trigger or spell_after_shield:
+                if spell_shield_waiting or held_spell_trigger or spell_child:
                     from services.combat_command_service import remember_combat_response
                     from services.combat_evasive_service import move_command_payload
                     if spell_shield_waiting:
                         merged.update(pending_counterspell=True, pending_defense=True, pending_save=True, pending_damage=False)
-                    elif spell_after_shield:
+                    elif spell_child:
                         ready = frame['ready_actions'][-1]
                         merged.update(pending_counterspell=False, pending_damage=False, pending_save=True,
                             pending_defense=bool(ready.get('pending_defense')), pending_concentration=bool(ready.get('pending_concentration')),

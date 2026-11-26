@@ -115,13 +115,14 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     if not combat or spell.get('aoe') and not area or (damage_checkpoint is None and not initial_save and not temporary_hp_choice and not choosing_target and not missile and not acid_after_damage and not area_after_damage and not save_after_damage and not (attack_roll or {}).get('hit')):
         return
     target = await db.get(Character, caster_id if choosing_target else target_id)
-    from services.combat_ray_spell_service import is_focused_ray_target, is_ray_spell
+    from services.combat_ray_spell_service import is_focused_ray_target, is_ray_spell, is_selected_ready_ray
     missile_shield = missile and missile_shield_offered(original, target_id)
     fire_bolt_hit = (spell.get('name_en') == 'Fire Bolt' and original.get('single_attack')
         and original.get('target_ids') == [target_id])
-    focused_ray_hit = is_ray_spell(spell) and is_focused_ray_target(original, target_id)
+    ray_hit = is_ray_spell(spell) and (
+        is_focused_ray_target(original, target_id) or is_selected_ready_ray(original, target_id))
     if (target is None and engine == 'character' and not after_prompt and damage_checkpoint is None
-            and (missile_shield or fire_bolt_hit or focused_ray_hit)):
+            and (missile_shield or fire_bolt_hit or ray_hit)):
         from services.ready_enemy_spell_shield_counterspell_service import stage_enemy_ready_spell_shield
         effect = await stage_enemy_ready_spell_shield(db, session=session, combat=combat,
             caster_id=caster_id, caster_name=caster_name, ready_action=ready_action,
@@ -441,7 +442,9 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
             context['ready_receipts'] = acid_ready_receipts(context)
         pending['ready_receipts'] = deepcopy(context.get('ready_receipts', []))
         pending['hit_resolution'] = context['cast_state']
-        if effect.get('cancelled_action') == 'spell_hit' or enemy_shield and effect.get('cancelled'):
+        cancelled_action = effect.get('cancelled_action')
+        if cancelled_action == 'spell_hit' or (enemy_shield and effect.get('cancelled')
+                and cancelled_action != 'ray_spell'):
             from services.combat_spell_hit_reaction_service import _cancel_spell
             result = _cancel_spell(combat, caster_id, pending, caster=caster)
             if enemy_shield:

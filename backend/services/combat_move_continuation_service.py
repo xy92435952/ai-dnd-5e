@@ -187,10 +187,10 @@ def movement_waiting_prompt(states, owner_id, *, combat=None):
     return None
 
 
-def ready_spell_after_enemy_shield(combat, owner_id, frame, prompt):
-    """Find the current child of an ordinary move after a paid enemy Shield."""
+def ready_enemy_spell_movement_child(combat, owner_id, frame, prompt):
+    """Find the living child of this saved ordinary enemy move."""
     from services.combat_death_save_service import turn_token
-    from services.combat_ray_spell_service import is_focused_ray_target, is_ray_spell
+    from services.combat_ray_spell_service import is_focused_ray_target, is_ray_spell, is_selected_ready_ray
     from services.combat_ready_spell_hit_service import ENEMY_SHIELD_SOURCE, FRAME
     from services.combat_ready_spell_targets_service import is_magic_missile_ready
     from services.enemy_spell_shield_counterspell_service import EFFECTS
@@ -211,10 +211,26 @@ def ready_spell_after_enemy_shield(combat, owner_id, frame, prompt):
             or ready.get('_movement_owner_id') != owner_id or ready.get('target_id') != owner_id):
         return None
     rules = spell.get('spell') or {}
-    focused_ray = (is_ray_spell(rules) and rules.get('rules_version', '5e_2014') == '5e_2014'
-        and ready.get('ray_targeting') in {None, 'planned'} and is_focused_ray_target(pending, owner_id))
+    ray = is_ray_spell(rules) and rules.get('rules_version', '5e_2014') == '5e_2014'
+    focused_ray = (ray and ready.get('ray_targeting') in {None, 'planned'} and is_focused_ray_target(pending, owner_id))
+    selected_ray = False
+    if ray and ready.get('ray_targeting') == 'sequential' and ready.get('ready_declaration_origin'):
+        order = combat.turn_order or []
+        current_turn = combat.current_turn_index or 0
+        current = order[current_turn] if 0 <= current_turn < len(order) else {}
+        sequence = pending.get('ray_sequence') or {}
+        index = sequence.get('index')
+        targets = sequence.get('targets') or []
+        if (current.get('is_enemy') and str(current.get('character_id')) == owner_id
+                and sequence.get('targeting') == 'sequential' and type(index) is int and 0 < index < len(targets)):
+            if (prompt.get('trigger') == 'ray_target_choice' and prompt.get('reactor_character_id') == caster_id
+                    and (prompt.get('ray_progress') or {}).get('current') == index + 1
+                    and index > sequence.get('selected_index', 0)):
+                return spell
+            selected_ray = is_selected_ready_ray(pending, targets[index])
     missile = is_magic_missile_ready(ready) and pending.get('missile_sequence')
-    if (missile or focused_ray) and any(effect.get('source') == ENEMY_SHIELD_SOURCE for effect in pending.get(EFFECTS, [])):
+    if (missile or focused_ray or selected_ray) and any(
+            effect.get('source') == ENEMY_SHIELD_SOURCE for effect in pending.get(EFFECTS, [])):
         return spell
     return None
 
@@ -425,7 +441,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,
             riposte_origin=riposte_origin, protection_trigger=protection_trigger)
 
-    previous_spell_wait = ready_spell_after_enemy_shield(combat, owner_id, frame, ready_spell_prompt)
+    previous_spell_wait = ready_enemy_spell_movement_child(combat, owner_id, frame, ready_spell_prompt)
     if previous_spell_wait:
         require_ready_spell_move_receipts(session, combat, owner_id, frame, previous_spell_wait)
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
@@ -491,7 +507,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             response.update(pending_counterspell=enemy_ready_wait, pending_defense=enemy_ready_wait)
         enemy_ready_spell_result = (response.get('reaction_effect') or {}).get('source') == 'enemy_ready_spell'
         current_frame = movement_frame(combat, owner_id, 0) or {}
-        next_spell_wait = ready_spell_after_enemy_shield(combat, owner_id, current_frame, prompt)
+        next_spell_wait = ready_enemy_spell_movement_child(combat, owner_id, current_frame, prompt)
         if next_spell_wait:
             ready_result = current_frame['ready_actions'][-1]
             moved.update(pending_counterspell=False, pending_damage=False, pending_save=True,
