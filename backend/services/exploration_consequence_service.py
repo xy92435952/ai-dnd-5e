@@ -53,6 +53,27 @@ async def apply_exploration_consequences(applicator, session, data, characters, 
     return completed_ai_turns
 
 
+def defer_narrative_exit(session, characters, ar, *, actor_user_id, source_action_id):
+    """Keep the completed exit's choices behind its saved landing selection."""
+    _save(session, ExplorationConsequences(
+        id=source_action_id, steps=[{'kind': 'narrative_exit',
+            'payload': {'player_choices': deepcopy(ar.player_choices)}}],
+        cursor=0, character_ids=[str(character.id) for character in characters],
+        actor_user_id=actor_user_id, waiting_prompt_id=ar.exploration_reaction_prompt['id'],
+    ))
+    ar.player_choices = []
+
+
+def require_narrative_exit_consequences(session, *, action_id, prompt_id):
+    row = read_gameplay_state(session).adjudication.exploration_consequences
+    step = row.steps[0] if row and len(row.steps) == 1 else {}
+    payload = step.get('payload')
+    if (row is None or row.id != action_id or row.waiting_prompt_id != prompt_id or row.cursor != 0
+            or step.get('kind') != 'narrative_exit' or not isinstance(payload, dict)
+            or not isinstance(payload.get('player_choices'), list)):
+        raise HTTPException(409, '原叙事停战的后续选择已改变，请刷新后恢复原选择。')
+
+
 async def continue_exploration_consequences(applicator, session, *, prompt_id, next_prompt):
     row = read_gameplay_state(session).adjudication.exploration_consequences
     if row is None:
@@ -150,6 +171,8 @@ async def _run(applicator, session, row, characters, ar, *, completed_ai_turns=N
                 completed_ai_turns.append(payload)
             else:
                 await write_game_logs(applicator.db, session=session, ar=ApplyResult(), full_data={'ai_turns': [payload]})
+        elif kind == 'narrative_exit':
+            ar.player_choices = deepcopy(payload['player_choices'])
         elif kind == 'finish':
             ar.action_type = payload.get('action_type', 'unknown')
             ar.player_choices = deepcopy(payload.get('player_choices', []))

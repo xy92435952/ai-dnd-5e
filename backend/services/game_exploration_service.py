@@ -131,7 +131,7 @@ async def execute_exploration_action(
             multiplayer_table_decision=multiplayer_table_decision, combat_state=combat_state,
             is_takeover=is_takeover, takeover_by_user_id=takeover_by_user_id, turn_user_id=turn_user_id,
             after_success=after_success, after_commit=after_commit, before_commit=before_commit,
-            continuation_check_id=continuation_check_id)
+            continuation_check_id=continuation_check_id, narrative_origin=activity_origin)
         thinking_cleared_for_success = bool(session.is_multiplayer)
         return response
     finally:
@@ -154,7 +154,7 @@ async def apply_exploration_output(*, db, session, module, characters, actor, ac
         dm_result, displayed_action, multiplayer_visibility, multiplayer_table_reason,
         multiplayer_table_decision, combat_state=None, is_takeover=False, takeover_by_user_id=None,
         after_success=None, after_commit=None, before_commit=None, continuation_check_id=None,
-        turn_user_id=None, time_paid_activity_id=None):
+        turn_user_id=None, time_paid_activity_id=None, narrative_origin=None):
     """Apply one saved or freshly generated result in its owning transaction."""
     applicator = StateApplicator(db)
     with timing_stage('state_apply'):
@@ -165,6 +165,7 @@ async def apply_exploration_output(*, db, session, module, characters, actor, ac
             combat_state=combat_state,
             actor_user_id=actor_user_id,
             source_action_id=continuation_check_id or time_paid_activity_id,
+            narrative_origin=narrative_origin,
             **({"time_paid_activity_id": time_paid_activity_id} if time_paid_activity_id else {}),
         )
 
@@ -235,6 +236,8 @@ async def apply_exploration_output(*, db, session, module, characters, actor, ac
         ),
         "errors": applied.errors,
     }
+    if applied.feather_fall_expiration_results:
+        response['feather_fall_expiration_results'] = applied.feather_fall_expiration_results
     if session.is_multiplayer:
         clear_dm_thinking_state(session, actor_user_id=actor_user_id)
     if before_commit:

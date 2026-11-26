@@ -17,3 +17,4 @@ class ApplyResult:
     initial_enemies: list = field(default_factory=list)
     errors: list = field(default_factory=list)
     exploration_reaction_prompt: dict | None = None
+    feather_fall_expiration_results: list[dict] = field(default_factory=list)

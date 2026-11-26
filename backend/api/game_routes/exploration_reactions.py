@@ -125,12 +125,20 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     landing_concentration = is_concentration and pending.get('_feather_fall_expiration')
     has_parent = landing_concentration and read_gameplay_state(session).adjudication.exploration_consequences is not None
     exit_origin = None
+    narrative_exit = None
+    narrative_receipt = None
     if landing_concentration:
         from services.feather_fall_expiration_service import require_feather_fall_expiration
         _, landing_batch, _ = require_feather_fall_expiration(session, pending)
         exit_origin = landing_batch.get('exit_origin')
         if exit_origin:
             _require_exit_landing_receipt(session, exit_origin, pending['id'])
+        narrative_exit = landing_batch.get('narrative_exit')
+        if narrative_exit:
+            from services.exploration_consequence_service import require_narrative_exit_consequences
+            require_narrative_exit_consequences(session, action_id=narrative_exit['action_id'], prompt_id=pending['id'])
+            if origin := narrative_exit.get('receipt'):
+                narrative_receipt = _require_narrative_landing_receipt(session, origin)
     try:
         if is_concentration:
             from services.exploration_concentration_service import resolve_exploration_concentration
@@ -251,9 +259,11 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             'death_saves': target.death_saves, 'concentration': target.concentration} if 'target_state' in result else None),
         "caster_state": char_brief(reactor),
         "exploration_reaction_prompt": next_prompt,
-        **({'feather_fall_expiration_results': advanced['target_results']} if exit_origin else {}),
+        **({'feather_fall_expiration_results': advanced['target_results']} if exit_origin or narrative_exit else {}),
         "errors": [],
     }
+    if narrative_receipt:
+        _refresh_narrative_landing_receipt(session, narrative_exit['receipt'], narrative_receipt, response)
     state = read_gameplay_state(session)
     state.adjudication.reactions[pending["id"]] = {
         "character_id": reactor_id, "reaction_type": req.reaction_type, "response": response,
@@ -320,6 +330,29 @@ def _refresh_exit_landing_receipt(session, origin, prompt_id, advanced):
         'feather_fall_expiration_results': advanced['target_results'], 'entity_positions': positions}
     remember_combat_response(session, key=origin['key'], combat_id=origin['combat_id'],
         actor_id=origin['actor_id'], payload=origin['payload'], response=response)
+
+
+def _require_narrative_landing_receipt(session, origin):
+    from services.game_action_idempotency_service import _get_record
+
+    record = _get_record(session, origin['key']) or {}
+    response = record.get('response')
+    if (record.get('status') != 'completed' or record.get('user_id') != origin['user_id']
+            or record.get('fingerprint') != origin['fingerprint'] or not isinstance(response, dict)
+            or response.get('combat_ended') is not True or not response.get('feather_fall_expiration_results')):
+        raise HTTPException(409, '原叙事停战的行动回执已改变，请刷新。')
+    return response
+
+
+def _refresh_narrative_landing_receipt(session, origin, original, child):
+    from services.exploration_reaction_service import project_exploration_reaction_prompt
+    from services.game_action_idempotency_service import mark_action_completed
+
+    response = {**original, 'player_choices': child['player_choices'],
+        'feather_fall_expiration_results': child['feather_fall_expiration_results'],
+        'exploration_reaction_prompt': project_exploration_reaction_prompt(
+            child['exploration_reaction_prompt'], viewer_user_id=origin['user_id'])}
+    mark_action_completed(session, key=origin['key'], fingerprint=origin['fingerprint'], response=response)
 
 
 def _project_response(response, user_id, session):

@@ -184,13 +184,14 @@ async def _drain(db, session, ledger, batch):
     return _result(session, batch)
 
 
-async def advance_feather_fall_expirations(db, session, *, actor_user_id=None, exit_origin=None):
+async def advance_feather_fall_expirations(db, session, *, actor_user_id=None, exit_origin=None, narrative_exit=None):
     """Called after the actual world descent tick, within its existing transaction."""
     if session.combat_active:
         return _empty()
     ledger = _ledger(session)
     batch = ledger['batches'].get(ledger.get('active_id'))
-    if exit_origin is not None and batch and batch.get('exit_origin') != exit_origin:
+    if batch and ((exit_origin is not None and batch.get('exit_origin') != exit_origin)
+                  or (narrative_exit is not None and batch.get('narrative_exit') != narrative_exit)):
         return _empty()
     if pending_exploration_reaction(session):
         return _result(session, batch) if batch else _empty()
@@ -221,13 +222,17 @@ async def advance_feather_fall_expirations(db, session, *, actor_user_id=None, e
     if exit_origin is not None:
         batch['exit_origin'] = deepcopy(exit_origin)
         batch['exit_origin_stamp'] = fingerprint(exit_origin)
+    if narrative_exit is not None:
+        batch['narrative_exit'] = deepcopy(narrative_exit)
+        batch['narrative_exit_stamp'] = fingerprint(narrative_exit)
     ledger['batches'][identity] = batch
     ledger['active_id'] = identity
     _save(session, ledger)
     return await _drain(db, session, ledger, batch)
 
 
-async def finish_battle_exit_feather_fall_expirations(db, session, combat, *, origin=None):
+async def finish_battle_exit_feather_fall_expirations(db, session, combat, *, origin=None,
+        narrative_action_id=None, narrative_origin=None, actor_user_id=None):
     """Settle due injuries in the handed-off scene without advancing a second clock."""
     clock = read_gameplay_state(session).adjudication.combat_clock
     if (combat is None or session.combat_active or str(getattr(combat, 'session_id', None)) != str(session.id)
@@ -235,7 +240,18 @@ async def finish_battle_exit_feather_fall_expirations(db, session, combat, *, or
         return {}
     if origin is not None and origin.get('combat_id') != clock.combat_id:
         raise HTTPException(409, '原离战指令与羽落到期记录不符。')
-    result = await advance_feather_fall_expirations(db, session, exit_origin=origin)
+    narrative_exit = {'combat_id': clock.combat_id, 'action_id': narrative_action_id} if narrative_action_id else None
+    if (narrative_exit and narrative_origin and narrative_origin.get('kind') == 'action'
+            and narrative_origin.get('user_id') == actor_user_id
+            and all(isinstance(narrative_origin.get(key), str) and narrative_origin[key]
+                    for key in ('key', 'fingerprint', 'user_id'))):
+        from services.game_action_idempotency_service import _get_record
+        receipt = _get_record(session, narrative_origin['key']) or {}
+        if (receipt.get('status') == 'pending' and receipt.get('user_id') == actor_user_id
+                and receipt.get('fingerprint') == narrative_origin['fingerprint']):
+            narrative_exit['receipt'] = {key: narrative_origin[key] for key in ('key', 'fingerprint', 'user_id')}
+    result = await advance_feather_fall_expirations(db, session, actor_user_id=actor_user_id,
+        exit_origin=origin, narrative_exit=narrative_exit)
     if not result['target_results']:
         return {}
     return {'feather_fall_expiration_results': result['target_results'],
@@ -250,13 +266,14 @@ def require_feather_fall_expiration(session, pending):
             or batch.get('session_id') != str(session.id)
             or not 0 <= batch['index'] < len(batch['events'])):
         raise HTTPException(409, '原羽落到期选择已改变。')
-    origin = batch.get('exit_origin')
-    if origin is not None or 'exit_origin_stamp' in batch:
-        clock = read_gameplay_state(session).adjudication.combat_clock
-        if (not isinstance(origin, dict) or session.combat_active or not clock or not clock.closed
-                or clock.combat_id != origin.get('combat_id')
-                or batch.get('exit_origin_stamp') != fingerprint(origin)):
-            raise HTTPException(409, '原离战指令与羽落到期记录不符。')
+    for origin_key in ('exit_origin', 'narrative_exit'):
+        stamp_key = f'{origin_key}_stamp'
+        if origin_key in batch or stamp_key in batch:
+            origin = batch.get(origin_key)
+            clock = read_gameplay_state(session).adjudication.combat_clock
+            if (not isinstance(origin, dict) or session.combat_active or not clock or not clock.closed
+                    or clock.combat_id != origin.get('combat_id') or batch.get(stamp_key) != fingerprint(origin)):
+                raise HTTPException(409, '原离战指令与羽落到期记录不符。')
     event = batch['events'][batch['index']]
     if (event.get('stamp') != _event_stamp(event) or event['phase'] != 'awaiting_concentration'
             or event.get('waiting_prompt_id') != pending.get('id')
@@ -264,6 +281,10 @@ def require_feather_fall_expiration(session, pending):
             or event['target_id'] != pending.get('reactor_character_id')
             or event['concentration_stamp'] != fingerprint(pending.get('_concentration_check'))):
         raise HTTPException(409, '原羽落伤后专注目标或骰点已改变。')
+    if batch.get('narrative_exit'):
+        from services.feather_fall_motion_service import _scope
+        if event['scope'] != _scope(session):
+            raise HTTPException(409, '原叙事停战的坠落场景已改变。')
     return ledger, batch, event
 
 

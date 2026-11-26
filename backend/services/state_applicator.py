@@ -72,6 +72,7 @@ class StateApplicator:
         actor_user_id: str | None = None,
         source_action_id: str | None = None,
         time_paid_activity_id: str | None = None,
+        narrative_origin: dict | None = None,
     ) -> ApplyResult:
         """
         解析 WF3 返回的完整 JSON，应用所有状态变化。
@@ -241,6 +242,19 @@ class StateApplicator:
             await end_incapacitated_concentration(self.db, session, character)
 
         await self._finish_state_delta(session, data, characters, combat_state, ar)
+
+        # The final clock tick hands off positions before the location update.
+        # Resolve a saved fall only in the physical scene that remains afterward.
+        if ar.combat_ended and combat_state is not None:
+            from services.feather_fall_expiration_service import finish_battle_exit_feather_fall_expirations
+            expiration = await finish_battle_exit_feather_fall_expirations(self.db, session, combat_state,
+                narrative_action_id=source_action_id, actor_user_id=actor_user_id, narrative_origin=narrative_origin)
+            ar.feather_fall_expiration_results = expiration.get('feather_fall_expiration_results', [])
+            if prompt := expiration.get('exploration_reaction_prompt'):
+                from services.exploration_consequence_service import defer_narrative_exit
+                ar.exploration_reaction_prompt = prompt
+                defer_narrative_exit(session, characters, ar, actor_user_id=actor_user_id,
+                    source_action_id=source_action_id)
 
         # ── 写入会话历史 ──
         self._append_session_history(session, ar)
