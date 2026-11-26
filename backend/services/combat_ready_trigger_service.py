@@ -22,6 +22,21 @@ class ReadyTriggerPending(Exception):
         super().__init__('Ready trigger choice')
 
 
+def area_ready_fire_bolt(combat, ready):
+    """Identify the real Fire Bolt release on a receipt-backed Thunderwave push."""
+    from services.combat_area_push_continuation_service import is_area_weapon_parent
+    from services.combat_movement_frame_service import movement_frame
+
+    spell = (ready.get('single_cast_snapshot') or {}).get('spell') or {}
+    owner = ready.get('_movement_owner_id')
+    if (ready.get('action_type') != 'spell' or spell.get('name_en') != 'Fire Bolt'
+            or spell.get('rules_version', '5e_2014') != '5e_2014' or ready.get('spell_target_id')
+            or not owner or str(ready.get('target_id')) != str(owner)):
+        return False
+    parent = movement_frame(combat, owner, ready.get('_movement_depth', 0)) or {}
+    return parent.get('phase') == 'ready' and is_area_weapon_parent(parent)
+
+
 def clear_ready_trigger(combat, actor_id):
     state = get_turn_state(combat, actor_id)
     state.pop(FRAME, None)
@@ -147,11 +162,14 @@ async def resolve_ready_trigger(db, *, session, combat, character, req):
     accepted = req.reaction_type == reaction_type
     if accepted and not available:
         raise HTTPException(409, '当前无法发动准备动作，可以放弃这次机会。')
+    key, payload = f'reaction:{req.pending_reaction_id}', reaction_command_payload(req)
     if accepted:
         if action_type == 'spell':
             from services.combat_ready_spell_targets_service import validate_release_targets
             frame['spell_target_ids'] = await validate_release_targets(db, session, combat, character,
                 ready, req.ready_spell_target_ids)
+            if area_ready_fire_bolt(combat, ready):
+                frame['release_origin'] = {'key': key, 'actor_id': str(character.id), 'payload': payload}
         from services.combat_reaction_attack_maneuver_service import validate_launch_maneuver
         validate_launch_maneuver(character, combat, ready['target_id'], req.attack_maneuver,
             is_ranged=bool(ready.get('is_ranged')))
@@ -181,6 +199,6 @@ async def resolve_ready_trigger(db, *, session, combat, character, req):
         'narration': narration, 'dice_result': effect, 'reaction_effect': effect,
         'turn_state': public_move_state(state)}
     db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration, dice_result=effect))
-    remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
-        actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
+    remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=str(character.id),
+        payload=payload, response=result)
     return result  # The movement parent owns continuation, receipts and the atomic commit.

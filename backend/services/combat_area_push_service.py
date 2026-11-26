@@ -181,7 +181,8 @@ async def advance_area_pushes(db, *, session, combat, caster, pending, cast_stat
                 is_area_weapon_parent, push_depth, pause_area_push, save_area_push_frame,
             )
             from services.combat_movement_frame_service import take_movement_frame
-            from services.ready_enemy_weapon_shield_service import FLAG, resuming_ready_movement
+            from services.ready_enemy_weapon_shield_service import FLAG as WEAPON_SHIELD, resuming_ready_movement
+            from services.ready_enemy_spell_shield_counterspell_service import FLAG as SPELL_SHIELD
             ready = []
             if progress['phase'] == 'ready':
                 # A child Ready may create an arrival before its first human
@@ -198,7 +199,7 @@ async def advance_area_pushes(db, *, session, combat, caster, pending, cast_stat
             prompt = next((row['reaction_prompt'] for row in ready if row.get('reaction_prompt')), None)
             entries = result['ready_action_results']
             for entry in ready:
-                if (entry.get('reaction_prompt') or {}).get(FLAG):
+                if any((entry.get('reaction_prompt') or {}).get(flag) for flag in (WEAPON_SHIELD, SPELL_SHIELD)):
                     # The owner-projected top-level prompt is the only public choice.
                     entry.pop('reaction_prompt')
                 previous = next((index for index in range(len(entries) - 1, -1, -1)

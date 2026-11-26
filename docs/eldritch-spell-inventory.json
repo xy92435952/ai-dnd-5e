@@ -749,7 +749,8 @@
         "docs/eldritch-e01-firebolt-145.md",
         "docs/eldritch-e02-ready-fire-bolt-enemy-shield-194.md",
         "backend/tests/integration/test_ai_fire_bolt_original_cast_then_shield_receipts_200.py",
-        "docs/eldritch-e02-ai-fire-bolt-missile-shield-200.md"
+        "docs/eldritch-e02-ai-fire-bolt-missile-shield-200.md",
+        "docs/eldritch-e02-thunderwave-ready-fire-bolt-shield-202.md"
       ],
       "behavior_review": {
         "target_cost": "已核官方2014 Legacy正文与SRD5.1。120尺生物或物体，远程法术攻击；V/S/动作，无位，角色总等级1/5/11/17为1/2/3/4d10火伤及暴击。物体需可信作者AC/HP/可燃性与场景位置绑定，不从叙事或名称推断；公开已知几何、掩护与生物双向视线均验。",
@@ -5594,7 +5595,8 @@
         "backend/tests/integration/test_ai_ally_active_ray_enemy_shield_counter_receipts_199.py",
         "docs/eldritch-e02-ai-ray-enemy-shield-199.md",
         "backend/tests/integration/test_ai_ally_active_spell_enemy_shield_counter_receipts_200.py",
-        "docs/eldritch-e02-ai-fire-bolt-missile-shield-200.md"
+        "docs/eldritch-e02-ai-fire-bolt-missile-shield-200.md",
+        "docs/eldritch-e02-thunderwave-ready-fire-bolt-shield-202.md"
       ],
       "behavior_review": {
         "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
@@ -6067,12 +6069,13 @@
         "backend/tests/unit/test_thunderwave_parent_audit_148.py",
         "frontend/src/components/combat/__tests__/Thunderwave.readyPlan.test.jsx",
         "docs/eldritch-e01-thunderwave-148.md",
-        "docs/eldritch-e02-thunderwave-ready-enemy-shield-193.md"
+        "docs/eldritch-e02-thunderwave-ready-enemy-shield-193.md",
+        "docs/eldritch-e02-thunderwave-ready-fire-bolt-shield-202.md"
       ],
       "behavior_review": {
         "target_cost": "第14裁定：八向15尺立方、边界及任意面偏移、原点可选，墙自原点阻断。所有范围生物CON，V/S、一个动作/原环位，2d8共享雷鸣伤害、升环+1d8。",
         "duration_end": "第15裁定：全体伤害后按原先攻逐格推失败者，冲突先停，自纳入无推离方向。完整未固定物体移位无HP伤，响声300尺，空范围合法。",
-        "persistence_replay": "普通/AI/Ready保存原施法、范围、共享骰和各原豁免。推离与环境/返场/准备反应续行绑定原位置、步骤、父身份及回执，原成本及位移只结算一次。",
+        "persistence_replay": "普通/AI/Ready保存原施法、范围、共享骰和各原豁免。推离与环境/返场/准备反应续行绑定原位置、步骤、父身份及回执，原成本及位移只结算一次。普通玩家的雷鸣波推离触发准备火焰箭时，手动及托管释放都可接敌方护盾，原豁免、主伤害、首格位移及连锁反制回执保持。",
         "multiplayer": "真人选择、原AI意图、控制权交接、玩家及敌既存Ready释放，公开状态隐藏执行帧、作者物体账本及听众名单。",
         "ui": "148两场真实普通/Ready现场验收，独立桌面与390战报、施法原回执与修后只读刷新。纯物体预览由原公开载荷复验。"
       },
@@ -17915,7 +17918,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "ab55711f987317a3ab984c476ba2b0dd1fe04ebbc8f04f8883f2fe2d3f48d20c",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "e8d788e5603292aa6d4d41e356680f74b7bf5d05af27ba3abeb97dcd71df3e72",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

@@ -243,8 +243,8 @@ async def _resolve_bardic_spell_save_reaction(
         bind_area_shield_after_choices(session, combat, waiting.prompt, [save_origin['bardic_receipt']])
         await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         await _broadcast_combat(session, combat, event, db=db)
-        from services.ready_enemy_weapon_shield_service import FLAG
-        if waiting.prompt.get(FLAG):
+        from services.combat_area_spell_continuation_service import area_ready_shield_binder
+        if area_ready_shield_binder(waiting.prompt):
             from api.combat._shared import _project_combat_event_for_user
             return await _project_combat_event_for_user(db, session, user_id, response)
         return response

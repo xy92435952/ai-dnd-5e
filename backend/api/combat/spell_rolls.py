@@ -428,13 +428,13 @@ async def spell_confirm(
         return await _project_combat_event_for_user(db, session, user_id, response)
     except (SpellSavePending, SpellHitPending) as waiting:
         from services.combat_confirmed_spell_response_service import build_waiting_spell_response
-        from services.ready_enemy_weapon_shield_service import FLAG, bind_movement
+        from services.combat_area_spell_continuation_service import area_ready_shield_binder
         response, event = build_waiting_spell_response(session=session, combat=combat_obj, caster=caster,
             pending=pending, prompt=waiting.prompt)
         remember_combat_response(session, key=receipt_key, combat_id=str(combat_obj.id),
             actor_id=caster_entity_id, payload=payload, response=response)
-        if waiting.prompt.get(FLAG):
-            bind_movement(session, combat_obj, waiting.prompt)
+        if bind := area_ready_shield_binder(waiting.prompt):
+            bind(session, combat_obj, waiting.prompt)
         await commit_revisioned(db, session, session_changed=bool(pending.get('pending_enemy_spell_shield')),
             combat_changed=True)
         await _broadcast_combat(session, combat_obj, event, db=db)

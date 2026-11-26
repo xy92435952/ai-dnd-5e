@@ -1,4 +1,4 @@
-"""Resolve enemy Shield during a readied spell released on an ordinary AI move."""
+"""Resolve enemy Shield during a readied spell without losing the movement parent."""
 from copy import deepcopy
 from uuid import uuid4
 
@@ -86,16 +86,78 @@ def _move_origins(combat, frame, owner):
     ]
 
 
-def require_ready_spell_origin(session, combat, ready_action, owner_id, *, required=False):
-    if not _ordinary_ready_spell(combat, ready_action, owner_id):
+def _area_ready_parent(combat, ready, owner_id, *, require_scope=True):
+    from services.combat_ready_trigger_service import area_ready_fire_bolt
+
+    owner = str(owner_id)
+    if (ready.get('ready_declaration_origin') and ready.get('_movement_owner_id') == owner
+            and (not require_scope or matches_ready_movement(combat, owner, 0))
+            and area_ready_fire_bolt(combat, ready)):
+        return movement_frame(combat, owner, 0)
+    return None
+
+
+def _area_release_origin(combat, ready):
+    origin = ready.get('_ready_release_origin')
+    if ready.get('_ready_automatic_release') is True and not origin:
+        return None
+    payload = (origin or {}).get('payload') or {}
+    actor = str(ready['actor_id'])
+    event = payload.get('pending_reaction_id')
+    if (ready.get('_ready_automatic_release') or not event or origin.get('key') != f'reaction:{event}'
+            or origin.get('actor_id') != actor or payload.get('character_id') != actor
+            or payload.get('combat_id') != str(combat.id) or payload.get('reaction_type') != 'ready_spell'
+            or payload.get('pending_spell_id') or payload.get('target_id') not in {None, str(ready['target_id'])}):
+        raise ReadySpellOriginConflict()
+    return deepcopy(origin)
+
+
+def _require_area_before_roll(session, combat, ready, frame):
+    from services.ready_weapon_shield_counterspell_service import require_area_weapon_roll_receipt
+
+    pending = frame['pending']
+    parent_id = frame['source']['caster_id']
+    roll = require_area_weapon_roll_receipt(session, combat, parent_id, pending)
+    confirm = frame['cast_state'].get('origin') or {}
+    spell_id = pending['pending_spell_id']
+    key = f'spell-confirm:{spell_id}'
+    payload = confirm.get('payload') or {}
+    if (confirm.get('source') != 'spell_confirm' or confirm.get('receipt_key') != key
+            or confirm.get('pending_spell_id') != spell_id or payload.get('pending_spell_id') != spell_id
+            or payload != pending.get('confirmation_payload')):
+        raise ReadySpellOriginConflict()
+    release = _area_release_origin(combat, ready)
+    origins = [_declaration(session, combat, ready), roll]
+    # Automatic release can occur inside the first atomic confirmation itself.
+    if release is not None or combat_receipt(session, key) is not None:
+        origins.append({'key': key, 'actor_id': parent_id, 'payload': payload})
+    if release is not None:
+        origins.append(release)
+    _require_movement_receipts(session, str(combat.id), origins)
+    if release is not None:
+        response = combat_receipt(session, release['key']).response
+        effect = response.get('reaction_effect') or {}
+        if (response.get('reaction_type') != 'ready_spell' or effect.get('type') != 'ready_trigger'
+                or effect.get('accepted') is not True or effect.get('target_id') != str(ready['target_id'])):
+            raise ReadySpellOriginConflict()
+
+
+def require_ready_spell_origin(session, combat, ready_action, owner_id, *, required=False, fire_bolt=False):
+    area = _area_ready_parent(combat, ready_action, owner_id) if fire_bolt else None
+    if area is None and not _ordinary_ready_spell(combat, ready_action, owner_id):
         if required:
             raise ReadySpellOriginConflict()
         return
-    declaration = _declaration(session, combat, ready_action)
-    frame = movement_frame(combat, str(owner_id), 0)
-    origins = [declaration, *(_move_origins(combat, frame, str(owner_id)) if frame else [])]
     try:
+        if area is not None:
+            _require_area_before_roll(session, combat, ready_action, area)
+            return
+        declaration = _declaration(session, combat, ready_action)
+        frame = movement_frame(combat, str(owner_id), 0)
+        origins = [declaration, *(_move_origins(combat, frame, str(owner_id)) if frame else [])]
         _require_movement_receipts(session, str(combat.id), origins)
+    except ReadySpellOriginConflict:
+        raise
     except HTTPException as exc:
         raise ReadySpellOriginConflict() from exc
 
@@ -137,6 +199,8 @@ def parent_matches(combat, window, *, absent=()):
     frame = movement_frame(combat, owner, 0)
     if 'movement_parent' in context:
         return movement_identity(frame) == context['movement_parent']
+    if context.get('movement_family') == 'area':
+        return bool(_area_ready_parent(combat, context['parent_frame']['ready_action'], owner, require_scope=False))
     return bool(frame and frame.get('kind') is None and frame.get('phase') == 'ready'
         or matches_ready_movement(combat, owner, 0, ordinary=True))
 
@@ -160,10 +224,29 @@ def bind_movement(session, combat, reaction_prompt):
     owner, caster_id = context['movement_owner_id'], context['parent_id']
     frame = movement_frame(combat, owner, 0) or {}
     entries = frame.get('ready_actions') or []
-    if (not parent_matches(combat, window) or frame.get('kind') is not None or frame.get('phase') != 'ready'
+    area = context.get('movement_family') == 'area'
+    if (not parent_matches(combat, window) or frame.get('kind') != ('area_push' if area else None)
+            or frame.get('phase') != 'ready'
             or not entries or not entries[-1].get('awaiting_damage')
             or entries[-1].get('actor_id') != caster_id or entries[-1].get('target_id') != owner):
         raise ReadySpellOriginConflict()
+    children = [*frame.get('child_receipts', []), *frame.get('protection_receipts', [])]
+    if area:
+        from services.ready_weapon_shield_counterspell_service import (
+            _area_weapon_parent_receipts, require_area_weapon_parent_receipts,
+        )
+
+        release = _area_release_origin(combat, context['parent_frame']['ready_action'])
+        if release is not None and release not in children:
+            raise ReadySpellOriginConflict()
+        require_area_weapon_parent_receipts(session, combat, owner, frame)
+        origins = [context['declaration'], *_area_weapon_parent_receipts(combat, owner, frame),
+            *frame.get('bound_parent_receipts', []), *children]
+        origins = list({origin['key']: deepcopy(origin) for origin in origins}.values())
+        _require_movement_receipts(session, str(combat.id), origins)
+        context.update(movement_parent=movement_identity(frame), movement_receipts=origins, area_origin_bound=True)
+        save(session, window)
+        return
     move, ai = _move_origins(combat, frame, owner)
     origins = [context['declaration'], move]
     if combat_receipt(session, ai['key']):
@@ -171,7 +254,6 @@ def bind_movement(session, combat, reaction_prompt):
         if (ai_state.get('movement') or {}).get('request_id') != frame['request']['request_id']:
             raise ReadySpellOriginConflict()
         origins.append(ai)
-    children = [*frame.get('child_receipts', []), *frame.get('protection_receipts', [])]
     if context.get('ray_selection') and context['ray_selection'] not in children:
         raise ReadySpellOriginConflict()
     origins.extend(deepcopy(children))
@@ -189,8 +271,13 @@ async def require_origin_receipt(db, session, combat, window):
     mover = enemy if owner == window.caster_id else _enemy(session, owner)
     absent = {identity for identity, entity in ((context['parent_id'], caster),
         (window.caster_id, enemy), (owner, mover)) if is_banished(entity)}
-    if not context.get('ai_origin_bound') or not parent_matches(combat, window, absent=absent):
+    area = context.get('movement_family') == 'area'
+    if not context.get('area_origin_bound' if area else 'ai_origin_bound') or not parent_matches(combat, window, absent=absent):
         raise ReadySpellOriginConflict()
+    if area:
+        from services.ready_weapon_shield_counterspell_service import require_area_weapon_parent_receipts
+
+        require_area_weapon_parent_receipts(session, combat, owner, movement_frame(combat, owner, 0))
     _require_movement_receipts(session, window.combat_id, context['movement_receipts'])
 
 
@@ -219,7 +306,10 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
     from services.spell_component_service import session_component_others
 
     owner = ready_action.get('_movement_owner_id')
-    if spell.get('rules_version', '5e_2014') != '5e_2014' or not _ordinary_ready_spell(combat, ready_action, owner):
+    fire_bolt = spell.get('name_en') == 'Fire Bolt'
+    area = _area_ready_parent(combat, ready_action, owner) if fire_bolt else None
+    if (spell.get('rules_version', '5e_2014') != '5e_2014'
+            or area is None and not _ordinary_ready_spell(combat, ready_action, owner)):
         return None
     pending = context.get('pending') or context
     ray_selection = None
@@ -234,10 +324,10 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
                 ray_selection = _ray_selection_origin(pending, combat, caster_id, enemy_id)
             elif owner != enemy_id:
                 return None
-        elif owner != enemy_id or not (spell.get('name_en') == 'Fire Bolt'
+        elif owner != enemy_id or not (fire_bolt
                 or is_ray_spell(spell) and is_focused_ray_target(pending, enemy_id)):
             return None
-    require_ready_spell_origin(session, combat, ready_action, owner)
+    require_ready_spell_origin(session, combat, ready_action, owner, fire_bolt=fire_bolt)
     enemy = _enemy(session, enemy_id)
     mover = enemy if owner == enemy_id else _enemy(session, owner)
     caster = await db.get(Character, caster_id)
@@ -266,6 +356,7 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
         pending_snapshot={'ready_spell_hit_owner_id': caster_id, 'movement_owner_id': owner},
         cast_state={'parent_kind': KIND, 'parent_id': caster_id, 'parent_frame': deepcopy(actor[FRAME]),
             'movement_owner_id': owner, 'movement_depth': 0, 'actor_name': enemy['name'], 'payment': payment,
+            **({'movement_family': 'area'} if area is not None else {}),
             'declaration': _declaration(session, combat, ready_action),
             'caster_position': deepcopy(positions[caster_id]), 'target_position': deepcopy(positions[enemy_id]),
             'movement_position': deepcopy(positions[owner]),
@@ -316,6 +407,10 @@ async def continue_cast(db, session, combat, window):
             lost_ray_target = (cast.get('ray_selection') and is_banished(enemy) and caster is not None
                 and present_in_scene(caster, session) and mover is not None and present_in_scene(mover, session))
             effect['cancelled_action'] = 'ray_spell' if lost_ray_target else 'spell_hit'
+    if waiting and cast.get('movement_family') == 'area':
+        from services.combat_area_push_continuation_service import refresh_area_ready_spell_shield_wait
+
+        return await refresh_area_ready_spell_shield_wait(db, session, combat, window, waiting, effect)
     if closing or caster is None or not window.choices:
         state = get_turn_state(combat, cast['parent_id'])
         if state.get(FRAME) == cast['parent_frame']:

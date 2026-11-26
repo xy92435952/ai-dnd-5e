@@ -9,7 +9,7 @@ from schemas.ws_events import CombatUpdate
 def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     from services.combat_turn_state_service import get_turn_state
     from services.combat_move_continuation_service import public_move_state
-    from services.ready_enemy_weapon_shield_service import FLAG
+    from services.combat_area_spell_continuation_service import area_ready_shield_binder
     caster_id, reactor_id = str(caster.id), str(prompt['reactor_character_id'])
     actor_state = {'entity_id': caster_id, 'target_id': caster_id, 'target_name': caster.name,
         'class_resources': public_class_resources(caster), 'spell_slots': dict(caster.spell_slots or {}),
@@ -17,7 +17,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     defense = bool(pending.get('pending_defense'))
     concentrating = bool(pending.get('pending_concentration'))
     area_push = bool(prompt.get('area_push_pending'))
-    ready_shield = area_push and bool(prompt.get(FLAG))
+    ready_shield = area_push and bool(area_ready_shield_binder(prompt))
     if area_push:
         defense = prompt.get('trigger') == 'incoming_attack' and prompt.get('resolution_stage') == 'before_damage'
         concentrating = bool((prompt.get('continuation') or {}).get('hazard_concentration')
