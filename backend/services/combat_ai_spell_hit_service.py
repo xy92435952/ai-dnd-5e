@@ -22,7 +22,7 @@ class AiSpellHitPending(Exception):
 
 
 async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, context, damage_checkpoint=None,
-        after_prompt=None, shield_caster=None):
+        after_prompt=None, shield_caster=None, missile_defense=False):
     spell, roll = context['spell_data'], context.get('attack_roll')
     missile = is_magic_missile(context['spell_name'], spell)
     acid_damage = bool(context.get('acid_sequence') and (damage_checkpoint is not None or after_prompt))
@@ -34,13 +34,22 @@ async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, con
     target = await db.get(Character, context['spell_target'])
     if target is None and isinstance(shield_caster, Character) and damage_checkpoint is None and not after_prompt:
         from services.combat_ai_ray_service import ai_ray_shield_index
+        from services.combat_magic_missile_service import missile_shield_offered
         from services.character_control_service import is_ai_controlled
         target_id = context['spell_target']
         ray_index = ai_ray_shield_index(context, target_id)
-        if ray_index is not None and is_ai_controlled(session, shield_caster):
-            from services.ai_ray_enemy_shield_service import stage_ai_ray_enemy_shield
-            return await stage_ai_ray_enemy_shield(db, session=session, combat=combat, caster=shield_caster,
-                target_id=target_id, context=context, ray_index=ray_index)
+        family = None
+        if ray_index is not None:
+            family = 'ray'
+        elif missile_defense and missile and missile_shield_offered(context, target_id):
+            family = 'missile'
+        elif (spell.get('name_en') == 'Fire Bolt' and (context.get('single_attack') or {}).get('target_id') == target_id
+                and not context.get('single_damage') and not context.get('ready_cast')):
+            family = 'single'
+        if family and is_ai_controlled(session, shield_caster):
+            from services.ai_spell_enemy_shield_service import stage_ai_enemy_shield
+            return await stage_ai_enemy_shield(db, session=session, combat=combat, caster=shield_caster,
+                target_id=target_id, context=context, spell_family=family, ray_index=ray_index)
     if (not target or str(target.session_id) != str(session.id)
             or not after_prompt and shield_blocks_magic_missile(context['spell_name'], spell, target)):
         return

@@ -7,6 +7,9 @@ from fastapi import HTTPException
 from services.combat_spell_roll_service import AUTO_HIT_DAMAGE_SPELLS
 
 
+_ABSENT_TARGET = {'cancelled': True, 'cancellation_reason': 'participant_absent', 'damage_applied': False}
+
+
 def is_magic_missile(name, spell=None):
     names = [name, (spell or {}).get('name'), (spell or {}).get('name_en')]
     return any(str(value or '').strip().lower().replace('_', ' ') in AUTO_HIT_DAMAGE_SPELLS for value in names)
@@ -116,6 +119,8 @@ async def refresh_missile_results(db, *, session, pending, enemies):
         for target_id in sequence['targets']}
     for target_id in sequence.get('blocked') or {}:
         sequence['target_states'][target_id].update(spell_blocked=True, blocked_by='shield')
+    for target_id in sequence.get('cancelled_targets') or {}:
+        sequence['target_states'][target_id].update(_ABSENT_TARGET)
 
 
 def _missile_damage_checkpoint(sequence, checkpoint):
@@ -187,15 +192,34 @@ async def apply_magic_missile_targets(db, *, pending, cast_state, caster,
         # injury or aftermath can end concentration, move, or kill its source.
         # Each paid Shield can replace the enemy roster while the cast waits.
         kwargs['enemies'] = list((session.game_state or {}).get('enemies', kwargs['enemies']))
+        from services.enemy_spell_shield_counterspell_service import EFFECTS
+        from services.combat_ai_ray_service import target_snapshot
+        absent = {effect.get('caster_id') for effect in pending.get(EFFECTS, [])
+            if effect.get('source') == 'ai_enemy_spell_shield' and effect.get('spell_family') == 'missile'
+            and effect.get('cancelled_action') == 'magic_missile' and effect.get('cancelled') is True}
         sequence['blocked'] = {}
+        cancelled = {}
         for target_id in sequence['targets']:
+            if target_id in absent:
+                state = await target_snapshot(db, session, target_id, kwargs['enemies'])
+                cancelled[target_id] = {'target_state': {**state, 'damage': 0, **_ABSENT_TARGET},
+                    'dice_detail': dict(_ABSENT_TARGET), 'result_damage': 0, 'target_new_hp': state['new_hp']}
+                continue
             target = await resolve_target(db, kwargs['enemies'], target_id)
             if shield_blocks_magic_missile(pending['spell_name'], kwargs['spell'], target):
                 state, detail = blocked_missile_result(target)
                 sequence['blocked'][target_id] = {'target_state': state, 'dice_detail': detail,
                     'result_damage': 0, 'target_new_hp': state['new_hp'], 'enemies_changed': False}
-        if len(sequence['blocked']) == len(sequence['targets']):
-            sequence['shared_damage'] = {'raw': 0, 'dice': {'total': 0, 'spell_blocked': True}, 'reduction': 0}
+        if cancelled:
+            sequence['cancelled_targets'] = cancelled
+        count = len(sequence['targets'])
+        if len(sequence['blocked']) + len(cancelled) == count:
+            detail = {'total': 0}
+            if len(cancelled) == count:
+                detail.update(_ABSENT_TARGET)
+            elif not cancelled:
+                detail['spell_blocked'] = True
+            sequence['shared_damage'] = {'raw': 0, 'dice': detail, 'reduction': 0}
         else:
             values = sequence.get('damage_values')
             if values is not None:
@@ -208,6 +232,8 @@ async def apply_magic_missile_targets(db, *, pending, cast_state, caster,
             sequence['shared_damage'] = {'raw': roll['total'], 'reduction': 0,
                 'dice': {'base_roll': deepcopy(roll), 'extra_rolls': [], 'total': roll['total']}}
         sequence.update(phase='defenses', index=0)
+    cancelled = sequence.get('cancelled_targets') or {}
+    excluded = {**sequence['blocked'], **cancelled}
     if sequence['phase'] == 'defenses':
         while sequence['index'] < len(sequence['targets']):
             target_id = missile_target(pending)
@@ -216,7 +242,7 @@ async def apply_magic_missile_targets(db, *, pending, cast_state, caster,
             _missile_damage_checkpoint(sequence, checkpoint)
             if not checkpoint.get('offered'):
                 checkpoint['offered'] = True
-                if target_id not in sequence['blocked'] and checkpoint['raw_damage_effective'] > 0:
+                if target_id not in excluded and checkpoint['raw_damage_effective'] > 0:
                     await before_damage_hook(checkpoint)
             sequence['index'] += 1
         sequence['dart_checkpoints'] = [
@@ -229,8 +255,8 @@ async def apply_magic_missile_targets(db, *, pending, cast_state, caster,
             target_id = checkpoint['target_id']
             if checkpoint.get('application'):
                 continue
-            if target_id in sequence['blocked']:
-                checkpoint['application'] = deepcopy(sequence['blocked'][target_id])
+            if target_id in excluded:
+                checkpoint['application'] = deepcopy(excluded[target_id])
                 continue
             application = await apply_confirmed_spell_effects(db, **{**kwargs,
                 'target_ids': [target_id], 'damage_checkpoint': checkpoint,
@@ -261,13 +287,15 @@ async def apply_magic_missile_targets(db, *, pending, cast_state, caster,
     damage = sum(row['damage'] for row in rows)
     darts = [{'index': checkpoint['index'] + 1, 'target_id': checkpoint['target_id'],
         'damage': checkpoint['application']['target_state']['damage'],
-        **({'spell_blocked': True, 'blocked_by': 'shield'} if checkpoint['target_id'] in sequence['blocked'] else {})}
+        **({'spell_blocked': True, 'blocked_by': 'shield'} if checkpoint['target_id'] in sequence['blocked'] else {}),
+        **(_ABSENT_TARGET if checkpoint['target_id'] in cancelled else {})}
         for checkpoint in sequence['dart_checkpoints']]
     detail = {**deepcopy(sequence['shared_damage']['dice']), 'missiles': darts,
         'target_results': rows, 'total': damage,
         'shared_damage_reduction': sequence['shared_damage']['reduction'],
         'mechanical_summary': '；'.join(
-            f"{row['target_name']}：护盾术抵消本次魔法飞弹，0 点伤害" if row.get('spell_blocked')
+            f"{row['target_name']}：已离场，未受到飞弹伤害" if row.get('cancelled')
+            else f"{row['target_name']}：护盾术抵消本次魔法飞弹，0 点伤害" if row.get('spell_blocked')
             else f"{row['target_name']}：{row['damage']} 点力场伤害" for row in rows)}
     caller_enemies[:] = list((session.game_state or {}).get('enemies', kwargs['enemies']))
     return SpellApplicationResult(result_damage=damage, target_state=rows[0], target_new_hp=rows[0].get('new_hp'),

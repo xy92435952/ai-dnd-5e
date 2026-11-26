@@ -796,9 +796,14 @@ async def resolve_ai_spell_action(
             enemies=enemies, all_characters=all_characters, context=context,
             spell_service_obj=spell_service_obj, roll_dice_func=roll_dice_func, resume_hit=resume_hit)
 
+    from services.ai_spell_enemy_shield_service import SPELL_KIND
+    from services.enemy_spell_shield_counterspell_service import EFFECTS
+    settled_single_shield = bool(resume_hit and single_attack and any(
+        effect.get('source') == SPELL_KIND and effect.get('spell_family') == 'single'
+        for effect in resume_hit.get(EFFECTS, [])))
     if (resume_hit and not area_plan and not resume_hit.get('ray_sequence') and not is_acid_splash(spell_data)
             and not formed_blight_damage(resume_hit) and not toll_facts
-            and not (resume_hit.get('single_damage') or {}).get('application')):
+            and not (resume_hit.get('single_damage') or {}).get('application') and not settled_single_shield):
         from services.combat_spell_hit_absence_service import cancelled_ai_spell_hit
         cancelled_hit = await cancelled_ai_spell_hit(db, session=session, caster=caster,
             saved=resume_hit, enemies=enemies)
@@ -952,8 +957,12 @@ async def resolve_ai_spell_action(
                     target_id=spell_target, attack_roll=attack_roll, context=context, engine='enemy')
             elif not ready_cast and allow_hit_reactions:
                 from services.combat_ai_spell_hit_service import stage_ai_spell_hit
-                await stage_ai_spell_hit(db, session=session, combat=combat,
-                    caster_id=caster_id, caster_name=actor_name, context=context)
+                shield = await stage_ai_spell_hit(db, session=session, combat=combat,
+                    caster_id=caster_id, caster_name=actor_name, context=context,
+                    shield_caster=caster if not is_enemy and spell_data.get('name_en') == 'Fire Bolt' else None)
+                if shield:
+                    from services.combat_ai_single_spell_service import apply_ai_single_enemy_shield
+                    apply_ai_single_enemy_shield(context, shield)
         if single_attack:
             from services.combat_ai_single_spell_service import resolve_ai_single_spell
             return await resolve_ai_single_spell(db, session=session, combat=combat, caster=caster,

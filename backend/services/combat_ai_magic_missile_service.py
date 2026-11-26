@@ -1,9 +1,16 @@
 """Explicit simultaneous Magic Missile darts under the original paid AI/Ready parent."""
 from copy import deepcopy
 
+from models import Character
 from services.combat_magic_missile_service import missile_target, apply_magic_missile_targets
 from services.combat_magic_missile_continuation_service import after_missile_damage
 from services.combat_ai_spell_models import AiSpellResolution
+from services.enemy_spell_shield_counterspell_service import EFFECTS
+
+
+def apply_ai_missile_enemy_shield(context, effect):
+    """Keep the settled reaction for this cast; the missile phase reads live immunity."""
+    context.setdefault(EFFECTS, []).append(deepcopy(effect))
 
 
 async def resolve_ai_magic_missile(db, *, session, combat, caster, caster_id, actor_name,
@@ -13,7 +20,7 @@ async def resolve_ai_magic_missile(db, *, session, combat, caster, caster_id, ac
     cast_state = {'origin': {'source': 'ready_spell' if ready else 'ai_spell',
         **({'ready_action': deepcopy(ready)} if ready else {})}}
 
-    async def stage(*, checkpoint=None, prompt=None):
+    async def stage(*, checkpoint=None, prompt=None, shield=False):
         context['spell_target'] = missile_target(context)
         if ready:
             if prompt or context.get('allow_hit_reactions', True):
@@ -25,11 +32,14 @@ async def resolve_ai_magic_missile(db, *, session, combat, caster, caster_id, ac
                     damage_checkpoint=checkpoint, after_prompt=prompt)
         elif prompt or context.get('allow_hit_reactions', True):
             from services.combat_ai_spell_hit_service import stage_ai_spell_hit
-            await stage_ai_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
-                caster_name=actor_name, context=context, damage_checkpoint=checkpoint, after_prompt=prompt)
+            return await stage_ai_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
+                caster_name=actor_name, context=context, damage_checkpoint=checkpoint, after_prompt=prompt,
+                shield_caster=caster if shield and isinstance(caster, Character) else None, missile_defense=shield)
 
     async def before_shield(checkpoint):
-        await stage()
+        effect = await stage(shield=True)
+        if effect:
+            apply_ai_missile_enemy_shield(context, effect)
 
     async def before_damage(checkpoint):
         await stage(checkpoint=checkpoint)
@@ -68,8 +78,11 @@ async def resolve_ai_magic_missile(db, *, session, combat, caster, caster_id, ac
         resolve_heal=lambda _name, *args: spell_service_obj.resolve_heal(runtime_name, *args))
     rows = deepcopy(application.aoe_results)
     first = rows[0]
+    dice = application.dice_detail
+    if context.get(EFFECTS):
+        dice = {**dice, 'enemy_shields': deepcopy(context[EFFECTS])}
     return AiSpellResolution(spell_name=context['spell_name'], spell_level=context['spell_level'],
         spell_target=first['target_id'], spell_data=spell, is_cantrip=False,
-        damage=application.result_damage, damage_type='force', dice_detail=application.dice_detail,
+        damage=application.result_damage, damage_type='force', dice_detail=dice,
         target_results=rows, target_state=first, target_new_hp=first['new_hp'], target_name=first['target_name'],
         mechanical_narration=f"{actor_name}施放{context['spell_name']}。{application.dice_detail['mechanical_summary']}")

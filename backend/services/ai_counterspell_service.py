@@ -60,22 +60,22 @@ async def replay_turn(db, session, combat, req, user_id):
     response = replay_combat_response(record, {'combat_id': combat_id, 'expected_turn_token': token})
     if not response.get('ai_counter_complete') and response.get('ai_turn_continues'):
         return None
-    from services.ai_ray_enemy_shield_service import (
-        FLAG as AI_RAY_SHIELD, require_ai_ray_shield_origin, require_paid_ai_ray_receipts,
+    from services.ai_spell_enemy_shield_service import (
+        FLAGS as AI_SHIELD_FLAGS, KINDS as AI_SHIELDS, require_ai_shield_origin, require_paid_ai_shield_receipts,
     )
     from services.enemy_spell_shield_counterspell_service import EFFECTS
     current_prompt = response.get('reaction_prompt') or {}
-    if current_prompt.get(AI_RAY_SHIELD):
+    if not AI_SHIELD_FLAGS.isdisjoint(current_prompt):
         from services.instant_counterspell_service import windows
         window = windows(session).get(current_prompt.get('instant_spell_id'))
         if combat is None or window is None:
-            raise HTTPException(409, '原AI射线的护盾反制等待已改变，请刷新。')
-        require_ai_ray_shield_origin(session, combat, window)
+            raise HTTPException(409, '原AI法术的护盾反制等待已改变，请刷新。')
+        require_ai_shield_origin(session, combat, window)
     elif combat and session.combat_active and not response.get('ai_counter_complete') and current_prompt:
         saved = get_turn_state(combat, record.actor_character_id).get('ai_spell_continuation') or {}
-        if any(effect.get('source') == 'ai_ray_enemy_shield'
+        if any(effect.get('source') in AI_SHIELDS
                 for effect in (saved.get('hit_resolution') or {}).get(EFFECTS, [])):
-            require_paid_ai_ray_receipts(session, combat, record.actor_character_id, saved)
+            require_paid_ai_shield_receipts(session, combat, record.actor_character_id, saved)
     return response
 
 
@@ -198,6 +198,9 @@ async def continue_cast(db, session, combat, window):
         else:
             if window.outcome in {'countered', 'cancelled'}:
                 saved['completed_resolution'] = asdict(await cancelled_resolution(db, session, caster, window))
+            elif not isinstance(caster, dict) and context['spell_data'].get('name_en') in {
+                    'Fire Bolt', 'Magic Missile', 'Scorching Ray'} and window.choices:
+                saved['original_counterspell_choices'] = deepcopy(window.choices)
             saved['counter_resolution'] = deepcopy(window.cast_state['context'])
             state = session.game_state or {}
             enemies = list(state.get('enemies', []))

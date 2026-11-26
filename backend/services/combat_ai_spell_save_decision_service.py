@@ -12,6 +12,16 @@ from services.combat_turn_state_service import get_turn_state
 from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KEY, commit_revisioned
 
 
+def _remember_choice(session, combat, saved, *, actor_id, event_id, payload, response):
+    from services.ai_counterspell_service import identity
+    from services.ai_spell_enemy_shield_service import KINDS
+
+    effect = response.get('reaction_effect') or {}
+    parent = identity(str(combat.id), saved['turn_token']) if effect.get('source') in KINDS else None
+    remember_combat_response(session, key=f'reaction:{event_id}', combat_id=str(combat.id), actor_id=actor_id,
+        payload=payload, response=response, follow_spell_receipt=parent)
+
+
 async def resume_ai_spell_save(db, *, session, combat, character, req, continuation, save, user_id):
     origin = continuation['origin']
     caster_id = origin.get('caster_id')
@@ -36,6 +46,11 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
     from services.encounter_objectives import automatic_objective
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_service import CombatService
+    from services.ai_spell_enemy_shield_service import KINDS, require_paid_ai_shield_receipts
+    from services.enemy_spell_shield_counterspell_service import EFFECTS
+
+    if any(row.get('source') in KINDS for row in (saved.get('hit_resolution') or {}).get(EFFECTS, [])):
+        require_paid_ai_shield_receipts(session, combat, caster_id, saved)
 
     current = combat.turn_order[combat.current_turn_index]
     state = session.game_state or {}
@@ -99,7 +114,7 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
                     'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}
             from services.combat_ray_concentration_service import concentration_response
             concentration_response(response, effect or {})
-            remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+            _remember_choice(session, combat, saved, event_id=req.pending_reaction_id,
                 actor_id=str(character.id), payload=reaction_command_payload(req),
                 response=response)
             if seq is not None:
@@ -117,8 +132,8 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
                         answer.pop('concentration_check', None)
                         answer.pop('dice_roll', None)
                     concentration_response(answer, receipt['effect'])
-                    remember_combat_response(session, key=f"reaction:{receipt['pending_reaction_id']}",
-                        combat_id=str(combat.id), actor_id=receipt['actor_id'], payload=receipt['payload'], response=answer)
+                    _remember_choice(session, combat, saved, event_id=receipt['pending_reaction_id'],
+                        actor_id=receipt['actor_id'], payload=receipt['payload'], response=answer)
                     if receipt['pending_reaction_id'] == req.pending_reaction_id:
                         response = answer
             if seq is not None:
@@ -174,7 +189,7 @@ async def sync_ai_spell_choices(db, *, session, combat, saved, result):
             answer['dice_roll'] = {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']),
                 'rolls': save['indomitable']['rolls'], 'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}
         concentration_response(answer, effect)
-        remember_combat_response(session, key=f"reaction:{row['pending_reaction_id']}", combat_id=str(combat.id),
+        _remember_choice(session, combat, saved, event_id=row['pending_reaction_id'],
             actor_id=row['actor_id'], payload=row['payload'], response=answer)
     from services.combat_ray_aftermath_service import refresh_ray_aftermath_receipts
     await refresh_ray_aftermath_receipts(db, session, combat, sequence, result)

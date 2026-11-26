@@ -28,7 +28,7 @@ def public_combat_payload(prompt):
         'boss_fall', 'boss_displacement', 'boss_feather_fall_counterspell', 'ready_weapon_shield_counterspell',
         'ready_enemy_weapon_shield_counterspell', 'ready_enemy_spell_shield_counterspell'}
     fall_parent = any(prompt.get(key) for key in fall_parent_fields)
-    private_fields = fall_parent_fields | {PREPARED_SPELLS_CONFIRMED, 'ai_ray_enemy_shield_counterspell', 'fall_event', 'fall_wait', '_paid_pushing_reaction_id', 'blight_spell_policy', 'blight_cast_snapshot', 'blight_target_facts',
+    private_fields = fall_parent_fields | {PREPARED_SPELLS_CONFIRMED, 'ai_ray_enemy_shield_counterspell', 'ai_enemy_spell_shield_counterspell', 'fall_event', 'fall_wait', '_paid_pushing_reaction_id', 'blight_spell_policy', 'blight_cast_snapshot', 'blight_target_facts',
         'ray_of_frost_damage_snapshot', 'ai_counter_complete',
         'pending_recharge_damage', 'recharge_absorb', 'recharge_frame_id',
         'pending_boss_save_damage', 'boss_save_absorb', '_world_absorb_origin',
