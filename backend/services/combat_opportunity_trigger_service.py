@@ -11,6 +11,75 @@ from services.combat_turn_state_service import get_turn_state, save_turn_state
 
 PROMPT = 'pending_opportunity_trigger'
 FRAME = 'opportunity_trigger_decision'
+AI_ORIGIN = 'opportunity_ai_origin'
+
+
+def ordinary_enemy_opportunity_offer(session, combat, owner_id, prompt):
+    """Identify the live choice at an ordinary NPC route's unentered edge."""
+    from services.combat_movement_frame_service import movement_frame
+
+    owner_id = str(owner_id)
+    if (prompt.get('trigger') != 'opportunity_attack_offer' or prompt.get('movement_owner_id') != owner_id
+            or prompt.get('target_id') != owner_id or prompt.get('combat_id') != str(combat.id)):
+        return False
+    order, index = combat.turn_order or [], combat.current_turn_index or 0
+    if (not 0 <= index < len(order) or str(order[index].get('character_id')) != owner_id
+            or not order[index].get('is_enemy') or not any(str(enemy.get('id')) == owner_id
+                for enemy in (session.game_state or {}).get('enemies', []))):
+        return False
+    frame = movement_frame(combat, owner_id, 0) or {}
+    move = frame.get('request') or {}
+    ai_move = (get_turn_state(combat, owner_id).get('ai_attack_continuation') or {}).get('movement') or {}
+    if (frame.get('kind') is not None or frame.get('phase') != 'opportunity'
+            or frame.get('turn_token') != turn_token(combat) or not frame.get('route')
+            or not ai_move.get('request_id') or ai_move.get('completed')
+            or move.get('request_id') != ai_move['request_id'] or move.get('entity_id') != owner_id
+            or move.get('combat_id') != str(combat.id) or move.get('expected_turn_token') != frame['turn_token']):
+        return False
+    positions = combat.entity_positions or {}
+    reactor_id = prompt.get('reactor_character_id')
+    state = get_turn_state(combat, reactor_id)
+    pending, trigger = state.get(PROMPT) or {}, state.get(FRAME) or {}
+    context = trigger.get('context') or {}
+    identity = prompt.get('pending_reaction_id')
+    return bool(identity and pending.get('pending_reaction_id') == identity
+        and trigger.get('pending_reaction_id') == identity and not trigger.get('decision')
+        and context.get('turn_token') == frame['turn_token'] and not context.get('movement_depth')
+        and context.get('target_id') == owner_id and context.get('actor_position') == positions.get(reactor_id)
+        and context.get('old_position') == frame.get('origin') == positions.get(owner_id))
+
+
+def require_opportunity_move_receipt(session, combat, owner_id, frame, prompt):
+    from api.combat.schemas import MoveRequest
+    from services.combat_command_service import combat_receipt, combat_command_fingerprint
+    from services.combat_evasive_service import move_command_payload
+
+    move = MoveRequest(**frame['request'])
+    receipt = combat_receipt(session, f'move:{move.request_id}')
+    if (not receipt or not receipt.response or receipt.combat_id != str(combat.id)
+            or receipt.actor_character_id != str(owner_id) or not receipt.response.get('pending_movement')
+            or receipt.fingerprint != combat_command_fingerprint(move_command_payload(move))
+            or (receipt.response.get('reaction_prompt') or {}).get('pending_reaction_id') != prompt.get('pending_reaction_id')):
+        raise HTTPException(409, '借机攻击的原移动回执已改变，请刷新。')
+    return receipt
+
+
+def require_opportunity_opening_receipts(session, combat, owner_id, frame, prompt):
+    from services.combat_command_service import combat_receipt, combat_command_fingerprint
+    from services.ready_weapon_shield_counterspell_service import opportunity_ai_origin
+
+    if not ordinary_enemy_opportunity_offer(session, combat, owner_id, prompt):
+        raise HTTPException(409, '借机攻击的原移动机会已改变，请刷新。')
+    movement = require_opportunity_move_receipt(session, combat, owner_id, frame, prompt)
+    origin = opportunity_ai_origin(combat, owner_id)
+    marker = frame.get(AI_ORIGIN) or {}
+    receipt = combat_receipt(session, origin['key'])
+    if (marker.get('key') != origin['key'] or not receipt or not receipt.response
+            or receipt.combat_id != str(combat.id) or receipt.actor_character_id != str(owner_id)
+            or receipt.fingerprint != combat_command_fingerprint(origin['payload'])
+            or (receipt.response.get('reaction_prompt') or {}).get('pending_reaction_id') != marker.get('prompt_id')):
+        raise HTTPException(409, '借机攻击的原AI回合回执已改变，请刷新。')
+    return receipt, movement
 
 
 def clear_opportunity_trigger(combat, actor_id):
@@ -80,6 +149,7 @@ async def resolve_opportunity_trigger(db, *, session, combat, character, req):
     context = frame.get('context') or {}
     target_id = context.get('target_id')
     positions = combat.entity_positions or {}
+    move_frame = movement_frame(combat, target_id, context.get('movement_depth', 0))
     if (not prompt or prompt.get('pending_reaction_id') != req.pending_reaction_id
             or frame.get('pending_reaction_id') != req.pending_reaction_id
             or req.combat_id != str(combat.id) or req.pending_spell_id
@@ -88,10 +158,13 @@ async def resolve_opportunity_trigger(db, *, session, combat, character, req):
             or context.get('turn_token') != turn_token(combat)
             or context.get('actor_position') != positions.get(str(character.id))
             or context.get('old_position') != positions.get(target_id)
-            or not movement_frame(combat, target_id, context.get('movement_depth', 0))):
+            or not move_frame):
         raise HTTPException(409, '这次借机攻击机会已经改变，请刷新。')
     accepted = req.reaction_type == 'opportunity_attack'
+    key, payload = f'reaction:{req.pending_reaction_id}', reaction_command_payload(req)
     if accepted:
+        if move_frame.get(AI_ORIGIN):
+            require_opportunity_opening_receipts(session, combat, target_id, move_frame, prompt)
         target = next((enemy for enemy in (session.game_state or {}).get('enemies', []) if str(enemy['id']) == target_id), None)
         moving_state = dict(get_turn_state(combat, target_id))
         order = combat.turn_order or []
@@ -106,6 +179,7 @@ async def resolve_opportunity_trigger(db, *, session, combat, character, req):
             raise HTTPException(409, '当前无法发动借机攻击，可以忽略这次机会。')
         from services.combat_reaction_attack_maneuver_service import validate_launch_maneuver
         validate_launch_maneuver(character, combat, target_id, req.attack_maneuver)
+        frame['reaction_origin'] = {'key': key, 'actor_id': str(character.id), 'payload': payload}
     frame['decision'] = req.reaction_type
     frame['attack_maneuver'] = req.attack_maneuver
     state[FRAME] = frame
@@ -118,6 +192,6 @@ async def resolve_opportunity_trigger(db, *, session, combat, character, req):
         'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True, 'narration': narration,
         'dice_result': effect, 'reaction_effect': effect, 'turn_state': public_move_state(state)}
     db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration, dice_result=effect))
-    remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
-        actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
+    remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=str(character.id),
+        payload=payload, response=result)
     return result  # The movement parent resumes the attack and commits the choice atomically.

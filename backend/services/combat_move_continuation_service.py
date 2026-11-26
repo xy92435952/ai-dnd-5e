@@ -353,6 +353,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         FLAG as ENEMY_READY_SPELL_SHIELD, bind_movement as bind_enemy_ready_spell_shield,
         owns_request as owns_enemy_ready_spell_shield,
     )
+    from services.combat_opportunity_trigger_service import AI_ORIGIN as OPPORTUNITY_AI_ORIGIN
     from services.movement_rebuke_counterspell_service import owns_request as owns_movement_rebuke
     from services.hazard_absorb_counterspell_service import owns_counter_request
     from services.move_feather_fall_counterspell_service import owns_counter_request as owns_fall_counter
@@ -499,14 +500,21 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         prompt = moved.get('reaction_prompt') or {}
         enemy_ready_wait = bool(prompt.get(ENEMY_READY_SHIELD))
         enemy_ready_spell_wait = bool(prompt.get(ENEMY_READY_SPELL_SHIELD))
+        current_frame = movement_frame(combat, owner_id, 0) or {}
+        enemy_opportunity_wait = enemy_ready_wait and current_frame.get('phase') == 'opportunity'
+        enemy_opportunity_result = ((response.get('reaction_effect') or {}).get('source') == 'enemy_opportunity'
+            or any((entry.get('reaction_effect') or {}).get('source') == 'enemy_opportunity'
+                for entry in moved.get('opportunity_attacks') or []))
         if enemy_ready_wait or enemy_ready_spell_wait:
             moved.update(pending_counterspell=True, pending_defense=True)
-        if enemy_ready_spell_wait:
+        if enemy_ready_spell_wait or enemy_opportunity_wait:
             moved.update(pending_save=True, pending_damage=False)
         if enemy_ready_wait or (response.get('reaction_effect') or {}).get('source') == 'enemy_ready_weapon':
             response.update(pending_counterspell=enemy_ready_wait, pending_defense=enemy_ready_wait)
         enemy_ready_spell_result = (response.get('reaction_effect') or {}).get('source') == 'enemy_ready_spell'
-        current_frame = movement_frame(combat, owner_id, 0) or {}
+        if enemy_opportunity_wait or enemy_opportunity_result:
+            response.update(pending_counterspell=bool(moved.get('pending_counterspell')),
+                pending_defense=bool(moved.get('pending_defense')), pending_damage=bool(moved.get('pending_damage')))
         next_spell_wait = ready_enemy_spell_movement_child(combat, owner_id, current_frame, prompt)
         if next_spell_wait:
             ready_result = current_frame['ready_actions'][-1]
@@ -552,6 +560,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             if saved:
                 saved['child_receipts'] = protection_receipts
                 saved.pop('protection_receipts', None)
+                if frame.get(OPPORTUNITY_AI_ORIGIN) and saved.get('kind') is None:
+                    saved[OPPORTUNITY_AI_ORIGIN] = deepcopy(frame[OPPORTUNITY_AI_ORIGIN])
                 save_movement_frame(combat, owner_id, saved)
             for origin in protection_receipts:
                 if origin['key'] == key:
@@ -568,7 +578,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                     if next_spell_wait or previous_spell_wait:
                         for flag in ('pending_concentration', 'pending_after_damage'):
                             previous[flag] = bool(moved.get(flag))
-                    if moved.get('pending_counterspell') or previous.get('pending_counterspell') or previous_spell_wait or next_spell_wait:
+                    if (moved.get('pending_counterspell') or previous.get('pending_counterspell') or previous_spell_wait
+                            or next_spell_wait or enemy_opportunity_wait or enemy_opportunity_result):
                         previous.update(pending_counterspell=bool(moved.get('pending_counterspell')),
                             pending_damage=bool(moved.get('pending_damage')), pending_defense=bool(moved.get('pending_defense')))
                     previous['combat'] = None if response['combat_over'] else await _build_combat_snapshot(
@@ -612,13 +623,14 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 reactor_id=req.character_id, concentration_check=response.get('concentration_check'),
                 movement=moved if riposte_origin['actor_id'] == str(owner_id) else None)
     await commit_revisioned(db, session, session_changed=bool(response['combat_over']), combat_changed=True)
-    spell_shield_fields = ({key: response[key] for key in ('pending_counterspell', 'pending_defense',
+    shield_fields = ({key: response[key] for key in ('pending_counterspell', 'pending_defense',
         'pending_damage', 'pending_movement', 'pending_save', 'pending_concentration', 'pending_after_damage')
-        if key in response} if enemy_ready_spell_wait or enemy_ready_spell_result or previous_spell_wait or next_spell_wait else {})
+        if key in response} if (enemy_ready_spell_wait or enemy_ready_spell_result or previous_spell_wait or next_spell_wait
+            or enemy_opportunity_wait or enemy_opportunity_result) else {})
     await _broadcast_combat(session, None if response['combat_over'] else combat,
         CombatUpdate(actor_id=req.character_id, action='reaction', narration=response.get('narration'),
             reaction_prompt=response.get('reaction_prompt'), reaction_type=req.reaction_type,
             reaction_effect=response.get('reaction_effect'), entity_positions=response['entity_positions'],
             dice_result=response.get('dice_result'), combat_over=response['combat_over'], outcome=response['outcome'],
-            **spell_shield_fields), db=db)
+            **shield_fields), db=db)
     return await _project_ai_control_prompts_for_user(db, session, user_id, response)

@@ -29,10 +29,17 @@ def capture_ready_enemy_hit(combat, actor, context, attack, ready):
     return frame
 
 
-async def offer_saved_ready_hit_maneuver(db, session, combat, actor, frame):
+def capture_opportunity_enemy_hit(combat, actor, context, attack):
+    return _capture_movement_hit(combat, actor, context, attack, ready=None)
+
+
+async def offer_saved_movement_hit_maneuver(db, session, combat, actor, frame):
     if is_ai_controlled(session, actor):
         return None
     return await _offer_movement_hit(db, session, combat, actor, frame)
+
+
+offer_saved_ready_hit_maneuver = offer_saved_movement_hit_maneuver
 
 
 def _capture_movement_hit(combat, actor, context, attack, ready):

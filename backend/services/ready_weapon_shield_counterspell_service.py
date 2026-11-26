@@ -1,4 +1,4 @@
-"""Bind a paid Shield to the original Ready weapon roll and paused movement."""
+"""Bind a paid Shield to the original weapon roll and paused movement."""
 from copy import deepcopy
 
 from fastapi import HTTPException
@@ -16,18 +16,62 @@ KIND = 'ready_weapon_hit'
 FLAG = 'ready_weapon_shield_counterspell'
 
 
+def opportunity_ai_origin(combat, owner_id):
+    from services.combat_death_save_service import turn_token
+
+    combat_id, token = str(combat.id), turn_token(combat)
+    return {'key': f'ai-enemy-opportunity-shield-origin:{combat_id}:{token}', 'actor_id': owner_id,
+        'payload': {'combat_id': combat_id, 'expected_turn_token': token}}
+
+
+def require_opportunity_ai_receipt(session, combat, owner_id):
+    origin = opportunity_ai_origin(combat, owner_id)
+    _require_movement_receipts(session, str(combat.id), [origin])
+
+
+def _opportunity_origin(combat, actor_id, attack, target_id):
+    from api.combat.schemas import ReactionRequest
+    from services.combat_reaction_command_service import reaction_command_payload
+
+    context = attack['context']
+    origin = context.get('opportunity_origin')
+    if context.get('opportunity_automatic') is True and origin is None:
+        return None
+    try:
+        request = ReactionRequest.model_validate((origin or {}).get('payload'))
+    except ValueError as exc:
+        raise HTTPException(409, '借机攻击缺少真人的原接受回执，请刷新。') from exc
+    event_id = request.pending_reaction_id or ''
+    if (origin.get('actor_id') != actor_id or request.character_id != actor_id
+            or request.combat_id != str(combat.id) or request.reaction_type != 'opportunity_attack'
+            or request.target_id not in (None, str(target_id)) or not event_id.startswith('opportunity-trigger:')
+            or origin.get('key') != f'reaction:{event_id}' or origin['payload'] != reaction_command_payload(request)):
+        raise HTTPException(409, '借机攻击的原接受回执已改变，请刷新。')
+    return deepcopy(origin)
+
+
 def capture_parent(session, combat, actor_id, attack, target_id, *, bind_attack_receipts=False):
     from api.combat.schemas import MoveRequest
     from services.combat_evasive_service import move_command_payload
 
     owner, depth = attack['movement_owner_id'], attack.get('movement_depth', 0)
     parent = movement_frame(combat, owner) or {}
-    entries = parent.get('ready_actions') or []
-    if (parent.get('depth', 0) != depth or parent.get('phase') != 'ready'
+    opportunity = attack.get('source') == 'opportunity'
+    phase = 'opportunity' if opportunity else 'ready'
+    entries = ([row['result'] for row in parent.get('opportunities', [])] if opportunity
+        else parent.get('ready_actions') or [])
+    if (parent.get('depth', 0) != depth or parent.get('phase') != phase
             or not entries or not entries[-1].get('awaiting_attack')
             or str(entries[-1].get('actor_id')) != actor_id or str(entries[-1].get('target_id')) != str(target_id)):
-        raise HTTPException(409, '本次准备攻击的原移动等待已改变，请刷新。')
+        raise HTTPException(409, '原移动攻击的等待已改变，请刷新。')
     origins = {}
+    if opportunity:
+        if owner != str(target_id) or depth != 0 or parent.get('kind') is not None:
+            raise HTTPException(409, '本次借机攻击的原移动已改变，请刷新。')
+        direct_origin = _opportunity_origin(combat, actor_id, attack, target_id)
+        if direct_origin is not None:
+            _require_movement_receipts(session, str(combat.id), [direct_origin])
+            origins[direct_origin['key']] = direct_origin
     for movement_owner, movement in chain(combat, owner, depth):
         source = movement.get('source') or {}
         if bind_attack_receipts and movement.get('kind') == 'pushing' and source.get('kind') == 'pushing':
@@ -52,6 +96,8 @@ def capture_parent(session, combat, actor_id, attack, target_id, *, bind_attack_
             if move.request_id:
                 key = f'move:{move.request_id}'
                 origins[key] = {'key': key, 'actor_id': movement_owner, 'payload': move_command_payload(move)}
+            elif opportunity:
+                raise HTTPException(409, '借机攻击缺少原移动回执，请刷新。')
         for origin in [*movement.get('child_receipts', []), *movement.get('protection_receipts', []),
                 *movement.get('bound_parent_receipts', [])]:
             origins[origin['key']] = deepcopy(origin)

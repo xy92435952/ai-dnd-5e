@@ -177,8 +177,10 @@ def prompt(window, actor):
     from services.ai_spell_enemy_shield_service import FLAG as AI_RAY_FLAG, KIND as AI_RAY_KIND, SPELL_FLAG as AI_SPELL_FLAG, SPELL_KIND as AI_SPELL_KIND
     frame = window.stack[-1]
     name = '反制法术' if frame.spell_name == 'Counterspell' else frame.spell_name
-    shield_caster = (window.cast_state['actor_name'] if window.cast_state.get('parent_kind') == AI_SPELL_KIND
-        and frame.caster_id == window.caster_id else '')
+    parent_kind = window.cast_state.get('parent_kind')
+    named_shield = parent_kind == AI_SPELL_KIND or (parent_kind == 'ready_enemy_weapon_shield'
+        and (window.cast_state.get('parent_frame') or {}).get('source') == 'opportunity')
+    shield_caster = window.cast_state['actor_name'] if named_shield and frame.caster_id == window.caster_id else ''
     hazard_prompt = {}
     if window.cast_state.get('parent_kind') == 'hazard_absorb':
         hazard_prompt['hazard_absorb_counterspell'] = True

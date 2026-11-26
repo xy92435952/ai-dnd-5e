@@ -1,4 +1,4 @@
-"""Resolve an enemy's Shield while a readied weapon attack owns the movement pause."""
+"""Resolve an enemy's Shield while a weapon reaction owns the movement pause."""
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
@@ -96,14 +96,18 @@ def bind_opening_movement(session, combat, req, result):
     """At the completed pause, save the actual originating move (including internal AI moves)."""
     from services.combat_command_service import remember_combat_response
     from services.combat_evasive_service import move_command_payload
+    from services.combat_opportunity_trigger_service import ordinary_enemy_opportunity_offer
 
     reaction_prompt = result.get('reaction_prompt') or {}
-    if not reaction_prompt.get(FLAG):
+    shield = bool(reaction_prompt.get(FLAG))
+    if not shield and not ordinary_enemy_opportunity_offer(session, combat, req.entity_id, reaction_prompt):
         return
-    result.update(pending_counterspell=True, pending_defense=True, pending_save=True)
+    if shield:
+        result.update(pending_counterspell=True, pending_defense=True, pending_save=True)
     remember_combat_response(session, key=f'move:{req.request_id}', combat_id=str(combat.id),
         actor_id=req.entity_id, payload=move_command_payload(req), response=result)
-    bind_movement(session, combat, reaction_prompt)
+    if shield:
+        bind_movement(session, combat, reaction_prompt)
 
 
 async def _absent_participants(db, session, window):
@@ -116,13 +120,15 @@ async def _absent_participants(db, session, window):
 
 async def require_origin_receipt(db, session, combat, window):
     from services.ready_weapon_shield_counterspell_service import (
-        require_area_weapon_parent_receipts, require_parent_receipts,
+        require_area_weapon_parent_receipts, require_opportunity_ai_receipt, require_parent_receipts,
     )
 
     absent = await _absent_participants(db, session, window)
     if not window.cast_state.get('movement_parent') or not parent_matches(combat, window, absent=absent):
         raise HTTPException(409, '准备攻击的原移动或已付护盾术已改变，请刷新。')
     require_parent_receipts(session, window)
+    if window.cast_state['parent_frame'].get('source') == 'opportunity':
+        require_opportunity_ai_receipt(session, combat, window.caster_id)
     parent = window.cast_state['movement_parent']['frames'][-1]
     frame = parent['frame']
     if frame.get('kind') == 'area_push' and (frame.get('source') or {}).get('family') == 'area':
@@ -131,6 +137,16 @@ async def require_origin_receipt(db, session, combat, window):
 
 def _block(roll):
     roll.update(target_ac=roll['target_ac'] + 5, hit=False, is_crit=False, forced_crit=None)
+
+
+def _movement_effect(window, outcome):
+    frame = window.cast_state['parent_frame']
+    effect = _effect(window, outcome=outcome)
+    if frame['source'] == 'opportunity':
+        effect.update(source='enemy_opportunity', original_damage_roll=deepcopy(frame['rolled_attack']['damage_roll']))
+    else:
+        effect['source'] = 'enemy_ready_weapon'
+    return effect
 
 
 def _settle(db, session, combat, window, enemy, outcome):
@@ -143,19 +159,41 @@ def _settle(db, session, combat, window, enemy, outcome):
     if outcome == 'resolved':
         apply_enemy_shield(session, combat, enemy, window.cast_state['payment']['slot_level'])
     mark_session_revision_changed(session)
-    return {**_effect(window, outcome=outcome), 'source': 'enemy_ready_weapon'}
+    return _movement_effect(window, outcome)
 
 
 async def stage_ready_enemy_shield(db, session, combat, actor, ready, context, attack):
-    from services.combat_movement_hit_maneuver_service import capture_ready_enemy_hit
+    owner_id, depth = ready.get('_movement_owner_id'), ready.get('_movement_depth', 0)
+    if not matches_ready_movement(combat, owner_id, depth):
+        return None
+    return await _stage_enemy_shield(db, session, combat, actor, context, attack, owner_id, depth, ready=ready)
+
+
+async def stage_opportunity_enemy_shield(db, session, combat, actor, context, attack):
+    from services.combat_command_service import combat_receipt
+    from services.ready_weapon_shield_counterspell_service import opportunity_ai_origin
+
+    owner_id, depth = context['target_id'], context.get('movement_depth', 0)
+    order = combat.turn_order or []
+    owner = order[combat.current_turn_index or 0] if order else {}
+    if (depth != 0 or str(owner.get('character_id')) != owner_id or not owner.get('is_enemy')
+            or not matches_ready_movement(combat, owner_id, depth, ordinary=True)):
+        return None
+    # A pre-upgrade manual offer has neither original AI receipt nor the new
+    # authenticated parent. Let its existing move finish in the older form.
+    if not context.get('opportunity_automatic') and combat_receipt(session, opportunity_ai_origin(combat, owner_id)['key']) is None:
+        return None
+    return await _stage_enemy_shield(db, session, combat, actor, context, attack, owner_id, depth)
+
+
+async def _stage_enemy_shield(db, session, combat, actor, context, attack, owner_id, depth, *, ready=None):
+    from services.combat_movement_hit_maneuver_service import capture_opportunity_enemy_hit, capture_ready_enemy_hit
     from services.combat_movement_precision_service import MovementPrecisionPending
     from services.combat_reaction_service import character_knows_shield
     from services.enemy_shield_service import enemy_shield_payment_choice, pay_enemy_shield
     from services.spell_component_service import session_component_others
 
-    owner_id, depth = ready.get('_movement_owner_id'), ready.get('_movement_depth', 0)
-    if (not matches_ready_movement(combat, owner_id, depth)
-            or not context.get('target_is_enemy') or not attack.attack_roll.get('hit')):
+    if not context.get('target_is_enemy') or not attack.attack_roll.get('hit'):
         return None
     attacker_id, enemy_id = str(actor.id), str(context['target_id'])
     enemy = _enemy(session, enemy_id)
@@ -168,7 +206,8 @@ async def stage_ready_enemy_shield(db, session, combat, actor, ready, context, a
     payment = pay_enemy_shield(session, combat, enemy, payment_choice, component_others=others)
     mark_session_revision_changed(session)
     identity = str(uuid4())
-    attack_frame = capture_ready_enemy_hit(combat, actor, context, attack, ready)
+    attack_frame = (capture_ready_enemy_hit(combat, actor, context, attack, ready) if ready is not None
+        else capture_opportunity_enemy_hit(combat, actor, context, attack))
     attack_frame.update(maneuver_stage='enemy_shield', pending_reaction_id=identity)
     state = get_turn_state(combat, attacker_id)
     previous = state.get(FRAME)
@@ -188,12 +227,14 @@ async def stage_ready_enemy_shield(db, session, combat, actor, ready, context, a
     await advance(db, session, combat, window)
     if window.reactor_id:
         operator = await db.get(Character, window.reactor_id)
-        raise MovementPrecisionPending({'type': 'ready_action', 'action_type': 'attack', 'applied': False,
+        label = '准备攻击' if ready is not None else '借机攻击'
+        raise MovementPrecisionPending({**({'type': 'ready_action', 'action_type': 'attack', 'applied': False}
+                if ready is not None else {}),
             'actor_id': attacker_id, 'actor_name': actor.name, 'target_id': enemy_id,
             'target_name': context['target_name'], 'target_is_enemy': True,
             'awaiting_attack': True, 'pending_counterspell': True, 'reaction_used': True,
             'attack_result': deepcopy(attack.attack_roll), 'reaction_prompt': prompt(window, operator),
-            'narration': f'{enemy["name"]}施放护盾术，原准备攻击等待反制。'})
+            'narration': f'{enemy["name"]}施放护盾术，原{label}等待反制。'})
 
     state = get_turn_state(combat, attacker_id)
     if previous is None:
@@ -210,7 +251,7 @@ async def stage_ready_enemy_shield(db, session, combat, actor, ready, context, a
 
 
 async def _resume_attack(db, session, combat, window, attacker, effect):
-    from services.combat_movement_hit_maneuver_service import offer_saved_ready_hit_maneuver
+    from services.combat_movement_hit_maneuver_service import offer_saved_movement_hit_maneuver
 
     cast = window.cast_state
     frame = deepcopy(cast['parent_frame'])
@@ -219,11 +260,12 @@ async def _resume_attack(db, session, combat, window, attacker, effect):
         _block(roll)
         frame['rolled_attack'].update(damage=0, damage_roll=None)
         effect['new_ac'] = roll['target_ac']
-    frame['context'].update(hit_confirmed=True, ready_enemy_shield_effect=deepcopy(effect))
+    effect_key = 'ready_enemy_shield_effect' if frame['source'] == 'ready' else 'opportunity_enemy_shield_effect'
+    frame['context'].update(hit_confirmed=True, **{effect_key: deepcopy(effect)})
     frame['hit_pending'].update(hit=roll['hit'], is_crit=bool(roll.get('is_crit')), attack_roll=deepcopy(roll))
     frame.update(maneuver_stage='hit', attack_roll=deepcopy(roll))
     if not effect['hit_blocked']:
-        future = await offer_saved_ready_hit_maneuver(db, session, combat, attacker, frame)
+        future = await offer_saved_movement_hit_maneuver(db, session, combat, attacker, frame)
         if future:
             return future
     frame['decision'] = 'decline'
@@ -243,13 +285,15 @@ async def _cancel_attack(db, session, combat, window, effect):
     if not parent_matches(combat, window, absent=absent):
         return False
     owner, depth = cast['movement_owner_id'], cast['movement_depth']
+    source = cast['parent_frame']['source']
     cancel_absent_movement_attack(combat, actor_id=cast['parent_id'], target_id=window.caster_id,
-        owner_id=owner, source='ready', depth=depth, rolled=True, attack_roll=cast['parent_frame']['attack_roll'])
+        owner_id=owner, source=source, depth=depth, rolled=True, attack_roll=cast['parent_frame']['attack_roll'])
     saved = movement_frame(combat, owner, depth)
     if owner in absent and (combat.entity_positions or {}).get(owner) is None:
         saved['banished_during_ready'] = True
     effect['cancellation_reason'] = 'participant_absent'
-    saved['ready_actions'][-1]['reaction_effect'] = deepcopy(effect)
+    entry = saved['ready_actions'][-1] if source == 'ready' else saved['opportunities'][-1]['result']
+    entry['reaction_effect'] = deepcopy(effect)
     save_movement_frame(combat, owner, saved)
     return True
 
@@ -259,11 +303,12 @@ async def continue_cast(db, session, combat, window):
     from services.combat_move_continuation_service import finish_movement_reaction, public_move_state
 
     cast = window.cast_state
+    label = '准备攻击' if cast['parent_frame']['source'] == 'ready' else '借机攻击'
     attacker, enemy, present = await participants(db, session, window)
     if window.reactor_id:
         operator = await db.get(Character, window.reactor_id)
         waiting = prompt(window, operator)
-        effect = {**_effect(window, outcome=None), 'source': 'enemy_ready_weapon'}
+        effect = _movement_effect(window, None)
         narration = f'{cast["actor_name"]}的护盾术等待反制。'
     else:
         valid = present and matches(session, combat, window) and not cast.get('closing_combat')
@@ -271,7 +316,7 @@ async def continue_cast(db, session, combat, window):
         effect = _settle(db, session, combat, window, enemy, outcome)
         if outcome == 'cancelled':
             closing = bool(cast.get('closing_combat') or not session.combat_active)
-            waiting, narration = None, '准备攻击的原参与者或战斗已改变，本次护盾术等待结束。'
+            waiting, narration = None, f'{label}的原参与者或战斗已改变，本次护盾术等待结束。'
             if closing or not await _cancel_attack(db, session, combat, window, effect):
                 if closing and parent_matches(combat, window):
                     from services.ready_weapon_shield_counterspell_service import _close_parent
@@ -281,8 +326,8 @@ async def continue_cast(db, session, combat, window):
                 return response, CombatUpdate(**response)
         else:
             waiting = await _resume_attack(db, session, combat, window, attacker, effect)
-            narration = (f'{cast["actor_name"]}的护盾术挡下了准备攻击。' if effect['hit_blocked'] else
-                f'{cast["actor_name"]}的护盾术被反制，恢复原准备攻击。')
+            narration = (f'{cast["actor_name"]}的护盾术挡下了{label}。' if effect['hit_blocked'] else
+                f'{cast["actor_name"]}的护盾术被反制，恢复原{label}。')
 
     async def result(_session_id, request, _db, _user_id):
         return {'action': 'reaction', 'reaction_type': request.reaction_type, 'reaction_resolved': True,

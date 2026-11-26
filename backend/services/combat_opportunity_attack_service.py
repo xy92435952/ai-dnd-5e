@@ -279,6 +279,8 @@ async def resolve_opportunity_attacks(
                 frame = None
             derived = None
             declared_maneuver = None
+            opportunity_origin = None
+            opportunity_automatic = False
             if not frame:
                 derived = await eligible_character_opportunity(db, session, combat, actor, moving_enemy,
                     old_pos, new_pos, positions, moving_turn_state)
@@ -293,14 +295,23 @@ async def resolve_opportunity_attacks(
                         continue
                     launch = get_turn_state(combat, actor_id).get(TRIGGER_FRAME) or {}
                     declared_maneuver = launch.get('attack_maneuver')
+                    opportunity_origin = launch.get('reaction_origin')
+                    # An accepted trigger without a saved decision is the existing AI auto-accept path.
+                    opportunity_automatic = not launch
                     if launch:
                         clear_opportunity_trigger(combat, actor_id)
             entry = await _resolve_character_opportunity(db, session, combat, actor, moving_enemy, enemies,
                 old_pos=old_pos, new_pos=new_pos, positions=positions, derived=derived, frame=frame,
-                allow_incoming_reactions=allow_incoming_reactions, declared_maneuver=declared_maneuver, movement_depth=movement_depth)
+                allow_incoming_reactions=allow_incoming_reactions, declared_maneuver=declared_maneuver,
+                movement_depth=movement_depth, opportunity_origin=opportunity_origin,
+                opportunity_automatic=opportunity_automatic)
             results.append(entry)
             if entry.get('reaction_prompt') or entry['result'].get('movement_stop'):
                 break
+            if entry['result'].get('reaction_effect'):
+                moving_enemy = next((enemy for enemy in enemies if str(enemy['id']) == moving_id), None)
+                if moving_enemy is None:
+                    break
         if not any(entry.get('reaction_prompt') for entry in results):
             clear_completed_opportunity_triggers(combat, moving_id)
 
@@ -339,12 +350,14 @@ def movement_prevents_opportunity(attacker, mover, moving_state):
 
 
 async def _resolve_character_opportunity(db, session, combat, actor, target, enemies, *,
-        old_pos, new_pos, positions, derived, frame, allow_incoming_reactions, declared_maneuver=None, movement_depth=0):
+        old_pos, new_pos, positions, derived, frame, allow_incoming_reactions, declared_maneuver=None,
+        movement_depth=0, opportunity_origin=None, opportunity_automatic=False):
     from fastapi import HTTPException
     from services.combat_death_save_service import turn_token
-    from services.combat_movement_precision_service import FRAME, save_precision_offer
+    from services.combat_movement_precision_service import FRAME, MovementPrecisionPending, save_precision_offer
     actor_id, target_id = str(actor.id), str(target['id'])
     hit_pending = None
+    prompt = None
     if frame:
         context = deepcopy(frame['context'])
         if (not frame.get('decision') or frame['turn_token'] != turn_token(combat)
@@ -398,6 +411,8 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
         context = deepcopy({'target_id': target_id, 'target_name': target['name'], 'target_is_enemy': True,
             '_sustained_damage_context': sustained_context,
             'attack_maneuver': paid, 'movement_depth': movement_depth,
+            **({'opportunity_origin': opportunity_origin} if opportunity_origin else {}),
+            **({'opportunity_automatic': True} if opportunity_automatic else {}),
             'attack_attacker_derived': derived, 'attack_target_derived': target.get('derived', {}),
             'target_conditions': moving_conditions, 'is_ranged': False,
             'positions': {**positions, target_id: old_pos}, 'old_pos': old_pos, 'new_pos': new_pos,
@@ -405,19 +420,34 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
                 old_pos=old_pos, new_pos=new_pos, attack_hit=True)})
         prompt = (save_precision_offer(session, combat, actor, context, result,
             source='opportunity', movement_owner_id=target_id, movement_depth=movement_depth) if allow_incoming_reactions else None)
-        if not prompt and allow_incoming_reactions:
-            from services.combat_movement_hit_maneuver_service import save_movement_hit_offer
-            prompt = await save_movement_hit_offer(db, session, combat, actor, context, result)
-        if prompt:
-            return {'attacker': actor.name, 'target': target['name'], 'reaction_prompt': prompt,
+    if (allow_incoming_reactions and not prompt and result.attack_roll['hit'] and not context.get('hit_confirmed')
+            and not (frame or {}).get('maneuver_stage')):
+        from services.ready_enemy_weapon_shield_service import stage_opportunity_enemy_shield
+        try:
+            effect = await stage_opportunity_enemy_shield(db, session, combat, actor, context, result)
+        except MovementPrecisionPending as waiting:
+            return {'attacker': actor.name, 'target': target['name'], 'reaction_prompt': waiting.result['reaction_prompt'],
                 'result': {'actor_id': actor_id, 'target_id': target_id, 'attack_result': deepcopy(result.attack_roll),
-                    'damage': 0, 'awaiting_attack': True, 'reaction_used': True,
-                    'narration': f'{actor.name}的借机攻击等待战技选择；目标尚未离开触及范围。'}}
-        if paid and paid['name'] == 'lunging':
-            from services.combat_attack_maneuver_service import roll_attack_maneuver_damage
-            hit_pending = {'maneuver': paid, 'is_crit': bool(result.attack_roll.get('is_crit'))}
-            if result.attack_roll['hit']:
-                hit_pending['maneuver_damage'] = roll_attack_maneuver_damage(hit_pending)
+                    'damage': 0, 'awaiting_attack': True, 'reaction_used': True, 'pending_counterspell': True,
+                    'narration': waiting.result['narration']}}
+        if effect:
+            context['opportunity_enemy_shield_effect'] = effect
+            enemies[:] = (session.game_state or {}).get('enemies', enemies)
+            target = next(enemy for enemy in enemies if str(enemy['id']) == target_id)
+    if not prompt and not frame and allow_incoming_reactions:
+        from services.combat_movement_hit_maneuver_service import save_movement_hit_offer
+        prompt = await save_movement_hit_offer(db, session, combat, actor, context, result)
+    if prompt:
+        return {'attacker': actor.name, 'target': target['name'], 'reaction_prompt': prompt,
+            'result': {'actor_id': actor_id, 'target_id': target_id, 'attack_result': deepcopy(result.attack_roll),
+                'damage': 0, 'awaiting_attack': True, 'reaction_used': True,
+                'narration': f'{actor.name}的借机攻击等待战技选择；目标尚未离开触及范围。'}}
+    paid = context.get('attack_maneuver') or {}
+    if paid.get('name') == 'lunging' and not (hit_pending or {}).get('maneuver_damage'):
+        from services.combat_attack_maneuver_service import roll_attack_maneuver_damage
+        hit_pending = {**(hit_pending or {}), 'maneuver': paid, 'is_crit': bool(result.attack_roll.get('is_crit'))}
+        if result.attack_roll['hit']:
+            hit_pending['maneuver_damage'] = roll_attack_maneuver_damage(hit_pending)
     if allow_incoming_reactions:
         from services.combat_weapon_dice_choice_service import offer_movement_choice
         prompt = offer_movement_choice(session, combat, actor, context, result, hit_pending=hit_pending)
@@ -489,6 +519,9 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
             maneuver_damage=deepcopy(hit_pending.get('maneuver_damage')))
     if movement_stop:
         result_payload['movement_stop'] = movement_stop
+    shield_effect = context.get('opportunity_enemy_shield_effect')
+    if shield_effect:
+        result_payload['reaction_effect'] = deepcopy(shield_effect)
     return {'attacker': actor.name, 'target': target['name'], 'result': result_payload,
         'reaction_prompt': maneuvering_prompt or pushing_prompt or sweeping_prompt,
         'extra_damage_notes': extra_damage_notes,
@@ -496,6 +529,7 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
             content=f'⚔️ 借机攻击！{narration}', log_type='combat', dice_result={'attack': result.attack_roll,
                 'damage': result.damage, 'opportunity': True, 'movement_stop': movement_stop,
                 **damage_evidence,
+                **({'reaction_effect': deepcopy(shield_effect)} if shield_effect else {}),
                 'maneuver': deepcopy((hit_pending or {}).get('maneuver')), 'maneuver_effect': maneuver_effect,
                 'maneuver_damage': deepcopy((hit_pending or {}).get('maneuver_damage'))})}
 

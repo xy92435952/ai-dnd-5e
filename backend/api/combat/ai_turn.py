@@ -98,6 +98,32 @@ def _remember_enemy_ready_spell_turn_origin(session, combat, actor_id, token, re
         bind_movement(session, combat, prompt)
 
 
+def _remember_enemy_opportunity_turn_origin(session, combat, actor_id, result):
+    from services.combat_command_service import remember_combat_response
+    from services.combat_movement_frame_service import movement_frame, save_movement_frame
+    from services.combat_opportunity_trigger_service import (
+        AI_ORIGIN, ordinary_enemy_opportunity_offer, require_opportunity_move_receipt,
+    )
+    from services.ready_enemy_weapon_shield_service import FLAG, bind_movement
+    from services.ready_weapon_shield_counterspell_service import opportunity_ai_origin
+
+    actor_id = str(actor_id)
+    prompt = result.get('reaction_prompt') or {}
+    frame = movement_frame(combat, actor_id, 0) or {}
+    if not result.get('pending_movement') or frame.get('phase') != 'opportunity' or frame.get('kind') is not None:
+        return
+    paid = bool(prompt.get(FLAG))
+    if not (paid or ordinary_enemy_opportunity_offer(session, combat, actor_id, prompt)):
+        return
+    require_opportunity_move_receipt(session, combat, actor_id, frame, prompt)
+    origin = opportunity_ai_origin(combat, actor_id)
+    remember_combat_response(session, combat_id=str(combat.id), response=result, **origin)
+    frame[AI_ORIGIN] = {'key': origin['key'], 'prompt_id': prompt['pending_reaction_id']}
+    save_movement_frame(combat, actor_id, frame)
+    if paid:
+        bind_movement(session, combat, prompt)
+
+
 async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
     """Recover the exact paid Ready window before the normal turn guards run."""
     from services.combat_ai_move_continuation_service import paused_ai_move
@@ -108,12 +134,16 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
     )
     from services.combat_move_route_service import held_ready_spell_trigger
     from services.combat_movement_frame_service import movement_frame
+    from services.combat_opportunity_trigger_service import (
+        AI_ORIGIN, ordinary_enemy_opportunity_offer, require_opportunity_opening_receipts,
+    )
     from services.combat_reaction_command_service import project_pending_reactions
     from services.instant_counterspell_service import project, windows
     from services.ready_enemy_weapon_shield_service import FLAG, KIND, require_origin_receipt
     from services.ready_enemy_spell_shield_counterspell_service import (
         FLAG as SPELL_FLAG, KIND as SPELL_KIND, require_origin_receipt as require_spell_origin,
     )
+    from services.ready_weapon_shield_counterspell_service import opportunity_ai_origin
 
     combat_id = req.combat_id or (str(combat.id) if combat else None)
     token = req.expected_turn_token
@@ -145,6 +175,7 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
     spell_origin_response = (spell_origin.response or {}) if spell_origin else {}
     original_prompt = spell_origin_response.get('reaction_prompt') or {}
     frame = movement_frame(combat, actor_id, 0) or {}
+    opportunity_marker = frame.get(AI_ORIGIN) or {}
     parent_request = frame.get('request') or {}
     same_move = (parent_request.get('request_id') == request_id and parent_request.get('entity_id') == actor_id
         and parent_request.get('combat_id') == combat_id and parent_request.get('expected_turn_token') == token)
@@ -197,7 +228,20 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
                 and original_prompt.get('pending_reaction_id') == window.reaction_id):
             result = replay_combat_response(spell_origin, {'combat_id': combat_id, 'expected_turn_token': token})
             return {**result, 'reaction_prompt': prompt}
+        if (parent_kind == KIND and (cast.get('parent_frame') or {}).get('source') == 'opportunity'
+                and opportunity_marker.get('prompt_id') == window.reaction_id):
+            origin = opportunity_ai_origin(combat, actor_id)
+            ai_record = combat_receipt(session, origin['key'])
+            result = replay_combat_response(ai_record, origin['payload'])
+            return {**result, 'reaction_prompt': prompt}
         return paused_movement(prompt, counterspell=True)
+    if opportunity_marker and frame.get('phase') == 'opportunity':
+        prompt = movement_waiting_prompt(await project_pending_reactions(db, combat), actor_id, combat=combat)
+        if prompt and ordinary_enemy_opportunity_offer(session, combat, actor_id, prompt):
+            ai_record, _ = require_opportunity_opening_receipts(session, combat, actor_id, frame, prompt)
+            if opportunity_marker['prompt_id'] == prompt['pending_reaction_id']:
+                return replay_combat_response(ai_record, {'combat_id': combat_id, 'expected_turn_token': token})
+            return paused_movement(prompt, counterspell=False)
     entries = frame.get('ready_actions') or []
     saved_prompt = (entries[-1].get('reaction_prompt') or {}) if entries else {}
     spell_child = ready_enemy_spell_movement_child(combat, actor_id, frame, saved_prompt)
@@ -220,15 +264,18 @@ def _remember_enemy_ready_shield_turn(session, combat, actor_id, token, result, 
     from services.combat_command_service import remember_combat_response
     from services.combat_death_save_service import turn_token
 
-    if (result.get('combat_over') or result.get('reaction_prompt') or result.get('pending_movement')
+    if (result.get('reaction_prompt') or result.get('pending_movement')
             or (session.combat_active and turn_token(combat) == token)):
         return
     moved = ((saved_ai.get('movement') or {}).get('result') or {})
     for move in (result, moved):
-        for action in move.get('ready_action_results') or []:
+        for action in [*(move.get('ready_action_results') or []), *(move.get('opportunity_attacks') or [])]:
             effect = action.get('reaction_effect') or {}
-            if effect.get('type') == 'shield' and effect.get('source') in {'enemy_ready_weapon', 'enemy_ready_spell'}:
-                if effect['source'] == 'enemy_ready_spell':
+            if effect.get('type') == 'shield' and effect.get('source') in {
+                    'enemy_ready_weapon', 'enemy_ready_spell', 'enemy_opportunity'}:
+                if result.get('combat_over') and effect['source'] != 'enemy_opportunity':
+                    continue
+                if effect['source'] in {'enemy_ready_spell', 'enemy_opportunity'}:
                     for flag in ('pending_movement', 'pending_counterspell', 'pending_defense', 'pending_damage',
                             'pending_concentration', 'pending_after_damage'):
                         result.setdefault(flag, False)
@@ -252,10 +299,14 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
         # each viewer. Projecting for the AI driver here would discard guest prompts.
         return result
     from services.ready_enemy_spell_shield_counterspell_service import FLAG as SPELL_FLAG
+    from services.ready_enemy_weapon_shield_service import FLAG as WEAPON_FLAG
     from services.ai_spell_enemy_shield_service import FLAGS as AI_SHIELD_FLAGS
+    opportunity_shield = any((attack.get('reaction_effect') or {}).get('source') == 'enemy_opportunity'
+        for attack in result.get('opportunity_attacks') or [])
     spell_flags = ({field: result[field] for field in ('pending_movement', 'pending_counterspell',
         'pending_defense', 'pending_damage', 'pending_save', 'pending_concentration', 'pending_after_damage') if field in result}
-        if any((result.get('reaction_prompt') or {}).get(flag) for flag in AI_SHIELD_FLAGS | {SPELL_FLAG}) or result.get('pending_concentration')
+        if any((result.get('reaction_prompt') or {}).get(flag) for flag in AI_SHIELD_FLAGS | {SPELL_FLAG, WEAPON_FLAG})
+        or opportunity_shield or result.get('pending_concentration')
         or result.get('pending_after_damage') else {})
     await _broadcast_combat(
         session,
@@ -443,6 +494,7 @@ async def ai_combat_turn(
                     if shield_wait:
                         bind_ai_shield(session, combat, result['reaction_prompt'])
                     _remember_enemy_ready_spell_turn_origin(session, combat, original_actor, original_token, result)
+                    _remember_enemy_opportunity_turn_origin(session, combat, original_actor, result)
                     _remember_enemy_ready_shield_turn(session, combat, original_actor, original_token, result, saved_ai)
                     remember_ai_exit(session, combat, original_actor, original_token, result)
             await commit_revisioned(db, session, session_changed=over, combat_changed=True)
