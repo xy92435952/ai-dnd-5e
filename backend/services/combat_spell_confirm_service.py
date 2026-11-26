@@ -763,7 +763,7 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
         spell_resource=spell_resource,
         ready_contact=deepcopy(pending.get('ready_contact')),
     )
-    if any(effect.get('source') == 'enemy_ready_spell'
+    if any(effect.get('source') == 'enemy_ready_spell' or 'ray_index' in effect
             for effect in pending.get('enemy_spell_shield_effects', [])):
         from services.enemy_spell_shield_counterspell_service import attach_settled_shields
         attach_settled_shields(confirmed, pending)

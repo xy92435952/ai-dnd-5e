@@ -664,8 +664,11 @@ async def replay_following_spell(db, session, record, previous):
     # A counter of Shield follows the defense, which in turn follows its paid
     # attack spell. Bounded traversal cannot revive an evicted or cyclic receipt.
     for _ in range(16):
-        if (parent.response or {}).get('reaction_type') in {'shield', 'absorb_elements', 'feather_fall'}:
-            defense = deepcopy(parent.response.get('reaction_effect'))
+        saved = parent.response or {}
+        effect = saved.get('reaction_effect') or {}
+        if (saved.get('reaction_type') in {'shield', 'absorb_elements', 'feather_fall'}
+                or parent.follow_spell_receipt and effect.get('type') == 'shield' and effect.get('ray_index')):
+            defense = deepcopy(effect) if effect else None
         if not parent.follow_spell_receipt:
             break
         key = parent.follow_spell_receipt

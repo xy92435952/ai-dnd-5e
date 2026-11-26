@@ -14,6 +14,7 @@ from services.combat_death_save_service import turn_token
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.enemy_shield_counterspell_service import _clear_defense, _effect, _enemy
 from services.instant_counterspell_service import advance, matches, prompt, record_resolution, save
+from services.state_revision_service import mark_session_revision_changed
 
 
 KIND = 'enemy_spell_shield'
@@ -46,6 +47,38 @@ def _receipt(session, window):
     return None
 
 
+def _require_ray_receipt(session, combat_id, actor_id, key, payload):
+    row = combat_receipt(session, key)
+    if (row is None or row.response is None or row.combat_id != combat_id
+            or row.actor_character_id != actor_id or row.fingerprint != combat_command_fingerprint(payload)):
+        raise HTTPException(409, '灼热射线的原施法或反应回执已改变，请刷新。')
+    return row.response
+
+
+def require_active_ray_roll_receipt(session, combat_id, caster_id, pending):
+    origin = pending.get('ray_roll_origin')
+    if origin is None:
+        return  # A previously prepared spell may predate proposal provenance.
+    payload, key = origin['payload'], origin['key']
+    response = _require_ray_receipt(session, combat_id, caster_id, key, payload)
+    if key != f"spell-roll:{payload.get('request_id')}" or response.get('pending_spell_id') != pending['pending_spell_id']:
+        raise HTTPException(409, '灼热射线的原施法提议已改变，请刷新。')
+
+
+def require_active_ray_parent_receipts(session, combat_id, caster_id, pending, origin):
+    require_active_ray_roll_receipt(session, combat_id, caster_id, pending)
+    spell_id = pending['pending_spell_id']
+    key = origin['receipt_key']
+    response = _require_ray_receipt(session, combat_id, caster_id, key, origin['payload'])
+    if (key != f'spell-confirm:{spell_id}' or origin.get('source') != 'spell_confirm'
+            or origin.get('pending_spell_id') != spell_id or response.get('pending_spell_id') != spell_id):
+        raise HTTPException(409, '灼热射线的原施法确认已改变，请刷新。')
+    for choice in pending['ray_sequence'].get('reactions', []):
+        _require_ray_receipt(session, combat_id, str(choice['actor_id']), choice['key'], choice['payload'])
+    for choice in pending.get('ray_defense_origins', []):
+        _require_ray_receipt(session, combat_id, choice['actor_id'], choice['key'], choice['payload'])
+
+
 def require_origin_receipt(session, window):
     saved = _receipt(session, window)
     waiting = (saved or {}).get('reaction_prompt') or {}
@@ -53,6 +86,9 @@ def require_origin_receipt(session, window):
             or waiting.get('instant_spell_id') != window.pending_spell_id
             or waiting.get('pending_reaction_id') != window.reaction_id):
         raise HTTPException(409, '原法术的敌方护盾术反制回执已改变，请刷新。')
+    if window.cast_state.get('ray_index'):
+        require_active_ray_parent_receipts(session, window.combat_id, window.cast_state['original_caster_id'],
+            window.pending_snapshot, window.cast_state['origin'])
 
 
 def _settle(db, session, combat, window, pending, enemy, outcome):
@@ -66,6 +102,8 @@ def _settle(db, session, combat, window, pending, enemy, outcome):
         pending.pop(key, None)
 
     effect = _effect(window, outcome=outcome)
+    if window.cast_state.get('ray_index'):
+        effect['ray_index'] = window.cast_state['ray_index']
     missile = window.cast_state['magic_missile']
     if outcome == 'resolved':
         apply_enemy_shield(session, combat, enemy, window.cast_state['payment']['slot_level'])
@@ -81,12 +119,16 @@ def _settle(db, session, combat, window, pending, enemy, outcome):
 
 
 async def stage_enemy_spell_shield(db, *, session, combat, caster, enemy_id, pending, spell, cast_state,
-        magic_missile=False):
+        magic_missile=False, ray_index=None):
     from services.combat_reaction_service import character_knows_shield
     from services.combat_spell_hit_reaction_service import SpellHitPending
     from services.enemy_shield_service import enemy_shield_payment_choice, pay_enemy_shield
     from services.spell_component_service import session_component_others
 
+    if ray_index is not None:
+        from services.combat_ray_spell_service import active_ray_shield_index
+        if active_ray_shield_index(pending, enemy_id) != ray_index:
+            return
     enemy = _enemy(session, enemy_id)
     if enemy is None or not character_knows_shield(enemy) or not present_in_scene(caster, session):
         return
@@ -96,6 +138,7 @@ async def stage_enemy_spell_shield(db, *, session, combat, caster, enemy_id, pen
     if choice is None:
         return
     payment = pay_enemy_shield(session, combat, enemy, choice, component_others=others)
+    mark_session_revision_changed(session)
     caster_id, shield_caster_id, identity = str(caster.id), str(enemy_id), str(uuid4())
     pending.update(pending_defense=True, pending_save=True, pending_counterspell=True,
         slot_already_consumed=True, cast_costs_paid=True, **{WAITING: True})
@@ -109,7 +152,7 @@ async def stage_enemy_spell_shield(db, *, session, combat, caster, enemy_id, pen
         caster_id=shield_caster_id, pending_spell_id=identity, pending_snapshot=deepcopy(pending),
         cast_state={'origin': deepcopy(cast_state['origin']), 'parent_cast_state': deepcopy(cast_state),
             'spell': deepcopy(spell), 'parent_kind': KIND, 'original_caster_id': caster_id, 'actor_name': enemy['name'], 'payment': payment,
-            'magic_missile': magic_missile},
+            'magic_missile': magic_missile, **({'ray_index': ray_index} if ray_index is not None else {})},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=shield_caster_id, side='enemy',
             spell_name='护盾术', spell_level=payment['slot_level'])])
     save(session, window)
@@ -133,7 +176,8 @@ def attach_settled_shields(confirmed, pending):
         confirmed.narration += '目标的护盾术挡下了原法术攻击。'
 
 
-async def _continue_parent(db, session, combat, window, caster, pending, outcome, root_intact):
+async def _continue_parent(db, session, combat, window, caster, pending, outcome, root_intact,
+        *, lost_ray_target=False):
     from services.combat_banishment_return_ray_service import RayReturnPending, ray_return_event
     from services.combat_banishment_return_spell_service import begin_spell_return
     from services.combat_confirmed_spell_response_service import build_confirmed_spell_response, build_waiting_spell_response
@@ -144,9 +188,12 @@ async def _continue_parent(db, session, combat, window, caster, pending, outcome
 
     cast = window.cast_state
     caster_id = cast['original_caster_id']
-    if outcome == 'cancelled':
+    if outcome == 'cancelled' and not lost_ray_target:
         previous = get_turn_state(combat, caster_id) if not root_intact else None
         confirmed = _cancel_spell(combat, caster_id, pending, caster=caster)
+        if cast.get('ray_index'):
+            from services.combat_ray_spell_service import retain_cancelled_ready_ray_results
+            retain_cancelled_ready_ray_results(confirmed, pending['ray_sequence'])
         if previous is not None:
             save_turn_state(combat, caster_id, previous)
             confirmed.turn_state = previous
@@ -172,17 +219,19 @@ async def _continue_parent(db, session, combat, window, caster, pending, outcome
         caster=caster, confirmed=confirmed)
     response.update(pending_counterspell=False, pending_defense=False, pending_save=False,
         pending_spell_id=pending['pending_spell_id'], reaction_prompt=None)
-    if outcome != 'cancelled':
+    if outcome != 'cancelled' or lost_ray_target:
         return await begin_spell_return(db, session=session, combat=combat, caster=caster,
             origin=cast['origin'], response=response, event=event)
     return response, event
 
 
 async def continue_cast(db, session, combat, window):
+    from services.combat_banishment_service import is_banished
     from services.combat_confirmed_spell_response_service import build_waiting_spell_response
 
     cast = window.cast_state
     caster, enemy, present = await participants(db, session, window)
+    caster_present = caster is not None and str(caster.session_id) == str(session.id) and present_in_scene(caster, session)
     if caster is None or str(caster.session_id) != str(session.id):
         caster = SimpleNamespace(id=cast['original_caster_id'], name='原施法者',
             is_player=True, class_resources={}, spell_slots={}, concentration=None)
@@ -196,7 +245,17 @@ async def continue_cast(db, session, combat, window):
         intact = parent_matches(combat, window)
         outcome = window.outcome if present and matches(session, combat, window) and not cast.get('closing_combat') else 'cancelled'
         effect = _settle(db, session, combat, window, pending, enemy, outcome)
-        response, event = await _continue_parent(db, session, combat, window, caster, pending, outcome, intact)
+        lost_ray_target = False
+        if cast.get('ray_index'):
+            pending.setdefault('ray_defense_origins', []).extend(
+                {'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'], 'payload': deepcopy(choice['payload'])}
+                for choice in window.choices)
+            lost_ray_target = (outcome == 'cancelled' and intact and caster_present and is_banished(enemy)
+                and session.combat_active and not cast.get('closing_combat'))
+            if lost_ray_target:
+                effect['cancelled_action'] = 'ray_spell'
+        response, event = await _continue_parent(db, session, combat, window, caster, pending, outcome, intact,
+            lost_ray_target=lost_ray_target)
         response['reaction_effect'] = effect
         event.reaction_effect = effect
     if receipt is not None:
@@ -206,4 +265,8 @@ async def continue_cast(db, session, combat, window):
         from services.combat_spell_save_decision_service import remember_bardic_spell_response
         await remember_bardic_spell_response(db, session=session, combat=combat, origin=origin,
             caster_response=response, prompt=event.reaction_prompt)
+        if cast.get('ray_index') and pending['ray_sequence'].get('reactions'):
+            from services.combat_ray_spell_service import sync_ray_choice_receipts
+            await sync_ray_choice_receipts(db, session=session, combat=combat, caster=caster,
+                sequence=pending['ray_sequence'], response=response, prompt=event.reaction_prompt)
     return response, event

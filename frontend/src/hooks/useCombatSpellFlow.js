@@ -18,7 +18,12 @@ import { getBardicInspiration } from '../utils/bardicInspiration'
 import { wildFireballRolls } from '../utils/wildMagicFireball'
 
 function readCommand(key) {
-  try { return JSON.parse(sessionStorage.getItem(key)) } catch { return null }
+  try {
+    const command = JSON.parse(sessionStorage.getItem(key))
+    // Older clients kept the chosen mode locally but omitted it from the request.
+    if (command?.intent?.ray_targeting && !command.rayTargetingInRequest) delete command.intent.ray_targeting
+    return command
+  } catch { return null }
 }
 function saveCommand(key, command) {
   try {
@@ -109,6 +114,7 @@ export function useCombatSpellFlow({
       const useBardic = Boolean(useBardicSpellSave && (spell.save || spell.save_ability || spell.saving_throw)
         && bardicTarget && getBardicInspiration(bardicEntity))
       if (useBardicSpellSave && !useBardic) setUseBardicSpellSave?.(false)
+      const rayTargeting = rays && placement.ray_targeting
       saved = { intent: {
         request_id: crypto.randomUUID(), combat_id: combat.combat_id,
         expected_turn_token: getCombatTurnToken(combat), caster_id: playerId,
@@ -118,9 +124,10 @@ export function useCombatSpellFlow({
         ...(typeof placement.area_face_offset_ft === 'number' ? { area_face_offset_ft: placement.area_face_offset_ft } : {}),
         ...(spell.teleport_range ? { destination: placement.destination } : {}),
         ...(placement.metamagic ? { metamagic: placement.metamagic } : {}),
-        ...(rays && placement.ray_targeting ? { ray_targeting: placement.ray_targeting } : {}),
+        ...(rayTargeting ? { ray_targeting: rayTargeting } : {}),
         ...(placement.spell_damage_type ? { spell_damage_type: placement.spell_damage_type } : {}),
-      }, options: useBardic ? { useBardicInspiration: true, bardicTargetId: bardicTarget } : {} }
+      }, ...(rayTargeting ? { rayTargetingInRequest: true } : {}),
+      options: useBardic ? { useBardicInspiration: true, bardicTargetId: bardicTarget } : {} }
       remember(saved)
     }
     processingRef.current = true

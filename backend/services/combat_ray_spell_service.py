@@ -30,6 +30,25 @@ def is_selected_ready_ray(pending, target_id):
     return sequence.get('targeting') == 'sequential' and type(selected) is int and selected == sequence['index']
 
 
+def active_ray_shield_index(pending, target_id):
+    """Identify the current paid attack before any damage for that ray."""
+    sequence = _current_ray_sequence(pending, target_id)
+    checkpoint = pending.get('ray_damage') or {}
+    if (not sequence or sequence.get('stopped') or len(sequence.get('results') or []) != sequence['index']
+            or not pending.get('cast_costs_paid') or not pending.get('slot_already_consumed')
+            or checkpoint.get('rolled') or checkpoint.get('application')):
+        return None
+    targeting = sequence.get('targeting')
+    if targeting in {None, 'planned'} or is_selected_ready_ray(pending, target_id):
+        return sequence['index'] + 1
+    return None
+
+
+def has_paid_ray_shield(pending):
+    from services.enemy_spell_shield_counterspell_service import EFFECTS
+    return any(type(effect.get('ray_index')) is int for effect in pending.get(EFFECTS, []))
+
+
 def remember_ray_choice(sequence, receipt):
     identity = receipt.get('key') or f"reaction:{receipt['pending_reaction_id']}"
     existing = next((item for item in sequence['reactions']

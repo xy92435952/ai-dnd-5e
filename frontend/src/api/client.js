@@ -295,6 +295,7 @@ export const gameApi = {
       ...(intent.destination != null ? { destination: intent.destination } : {}),
       ...(intent.metamagic ? { metamagic: intent.metamagic } : {}),
       ...(intent.spell_damage_type ? { spell_damage_type: intent.spell_damage_type } : {}),
+      ...(intent.ray_targeting ? { ray_targeting: intent.ray_targeting } : {}),
     }),
   spellConfirm: (sessionId, pendingSpellId, options = {}) =>
     api.post(`/game/combat/${sessionId}/spell-confirm`, {

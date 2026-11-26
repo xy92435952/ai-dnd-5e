@@ -60,10 +60,10 @@ async def stage_ray_target_choice(db, *, session, combat, caster, pending, spell
 async def resolve_ray_target_choice(db, *, session, combat, character, req, user_id):
     from api.combat._shared import _broadcast_combat
     from schemas.ws_events import CombatUpdate
-    from services.combat_command_service import remember_combat_response
+    from services.combat_command_service import combat_receipt, remember_combat_response
     from services.combat_reaction_command_service import reaction_command_payload
     from services.combat_ray_concentration_service import load_ray_frame, continue_ray_frame
-    from services.combat_ray_spell_service import validate_ray_targets
+    from services.combat_ray_spell_service import has_paid_ray_shield, validate_ray_targets
     state = get_turn_state(combat, character.id)
     prompt = state.get('pending_attack_reaction') or {}
     family = 'ready' if state.get('pending_ready_spell_hit') else 'character'
@@ -76,6 +76,11 @@ async def resolve_ray_target_choice(db, *, session, combat, character, req, user
             or frame.get('turn_token') != turn_token(combat) or seq.get('targeting') != 'sequential'
             or seq.get('index', -1) + 1 != (prompt.get('ray_progress') or {}).get('current')):
         raise HTTPException(409, '待选择的射线已经变化，请刷新。')
+    cast_origin = (context.get('cast_state') or {}).get('origin') or {}
+    active_ray = family == 'character' and cast_origin.get('source') == 'spell_confirm'
+    if active_ray:
+        from services.enemy_spell_shield_counterspell_service import require_active_ray_parent_receipts
+        require_active_ray_parent_receipts(session, str(combat.id), str(character.id), pending, cast_origin)
     projected = await project_ray_target_choice(db, session, combat, character, prompt)
     if req.reaction_type == 'ray_target':
         if req.target_id not in {o['target_id'] for o in projected['options']}:
@@ -100,10 +105,23 @@ async def resolve_ray_target_choice(db, *, session, combat, character, req, user
             pending_reaction_id=req.pending_reaction_id)
         remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
             actor_id=str(character.id), payload=reaction_command_payload(req), response=answer)
+        event_prompt = answer.get('reaction_prompt')
+        shield_wait = active_ray and bool(answer.get('pending_counterspell'))
+        shield_progress = shield_wait or (active_ray and has_paid_ray_shield(pending))
+        if shield_wait or (shield_progress and answer.get('pending_save')):
+            # A later choice may belong to someone other than the selector.
+            # The saved confirmation supplies the raw prompt for WS projection.
+            root = combat_receipt(session, cast_origin['receipt_key'])
+            saved_prompt = (root.response or {}).get('reaction_prompt') if root else None
+            if shield_wait and not saved_prompt:
+                raise HTTPException(409, '原灼热射线的敌方护盾术等待已改变，请刷新。')
+            event_prompt = saved_prompt or event_prompt
+    shield_fields = {flag: bool(answer.get(flag)) for flag in ('pending_counterspell', 'pending_defense',
+        'pending_concentration', 'pending_after_damage')} if shield_progress else {}
     await commit_revisioned(db, session, session_changed=bool(answer.get('combat_over')), combat_changed=True)
     await _broadcast_combat(session, combat, CombatUpdate(action='reaction', actor_id=str(character.id),
         reaction_type=req.reaction_type, narration=answer.get('narration'),
-        reaction_prompt=answer.get('reaction_prompt'), target_results=answer.get('target_results', []),
+        reaction_prompt=event_prompt, target_results=answer.get('target_results', []),
         pending_save=answer.get('pending_save', False), combat_over=answer.get('combat_over', False),
-        outcome=answer.get('outcome')), db=db)
+        outcome=answer.get('outcome'), **shield_fields), db=db)
     return answer

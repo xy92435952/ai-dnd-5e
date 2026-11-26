@@ -56,7 +56,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         from services.combat_magic_missile_service import missile_results
         target_results = missile_results(pending)
     if sequence:
-        from services.combat_ray_spell_service import ray_target_results
+        from services.combat_ray_spell_service import has_paid_ray_shield, ray_target_results
         from services.combat_ray_concentration_service import visible_ray_results
         narration = f"第{sequence['index'] + 1}/{len(sequence['targets'])}束射线：" + narration
         target_results = ray_target_results(visible_ray_results(sequence, pending.get('ray_damage'), pending.get('attack_roll')))
@@ -95,6 +95,16 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         # The receipt owns the complete prompt. The public projector admits its
         # current reaction owner, even when the spell caster is someone else.
         response.update(pending_counterspell=True, reaction_prompt=prompt)
+    ray_origin = (pending.get('ray_cast_state') or {}).get('origin') or {}
+    if sequence and (pending.get('pending_enemy_spell_shield')
+            or ray_origin.get('source') == 'spell_confirm' and has_paid_ray_shield(pending)):
+        # Preserve the live successor for the viewer-specific HTTP/WS projector.
+        response['reaction_prompt'] = prompt
+        event.pending_counterspell = bool(response.get('pending_counterspell'))
+        event.pending_defense = bool(response.get('pending_defense'))
+        event.pending_save = bool(response.get('pending_save'))
+        event.pending_concentration = concentrating
+        event.pending_after_damage = bool(response.get('pending_after_damage'))
     if pending.get('area_sequence'):
         from services.combat_area_spell_service import public_area_objects
         objects = public_area_objects(pending)

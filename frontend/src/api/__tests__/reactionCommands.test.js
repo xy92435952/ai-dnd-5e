@@ -28,6 +28,18 @@ it('sends release target ids only for the explicit prepared-spell selection', as
   expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('ready_spell_target_ids')
 })
 
+it.each([
+  ['planned', ['first', 'second', 'first']],
+  ['sequential', ['first']],
+  [undefined, ['first']],
+])('posts an active Scorching Ray proposal with targeting %s', async (mode, targetIds) => {
+  const body = { request_id: 'ray-1', combat_id: 'battle', expected_turn_token: '1:0:wizard',
+    caster_id: 'wizard', spell_name: '灼热射线', spell_level: 2, target_id: 'first', target_ids: targetIds }
+  const targeting = mode ? { ray_targeting: mode } : {}
+  await gameApi.spellRoll('s', { ...body, ...targeting })
+  expect(post).toHaveBeenLastCalledWith('/game/combat/s/spell-roll', { ...body, ...targeting })
+})
+
 describe('reaction API payload', () => {
   it('sends only the chosen members of the original falling group', async () => {
     await gameApi.useExplorationReaction('s', 'feather_fall', 'wizard', 'falling-group', { targetIds: ['ally', 'scout'] })

@@ -371,18 +371,37 @@ it('retries the same ordered ray allocation and displays server dice per ray', a
   expect(rollDice3D).not.toHaveBeenCalled()
 })
 
-it('retains the first target and sequential mode after a lost spell-roll response', async () => {
+it.each([
+  ['sequential', ['e'], 'planned', ['e', 'f', 'e']],
+  ['planned', ['e', 'f', 'e'], 'sequential', ['f']],
+])('retries the original %s ray request after a lost response and remount', async (mode, targets, otherMode, otherTargets) => {
   const rays = { name: '灼热射线', name_en: 'Scorching Ray', level: 2, type: 'damage', damage_dice: '2d6' }
   const p = props()
+  p.combat.entities.f = { id: 'f', hp_current: 20, is_enemy: true }
   spellRoll.mockRejectedValueOnce(new Error('network'))
-  const { result } = renderHook(() => useCombatSpellFlow(p))
-  await act(() => result.current.handleCastSpell(rays, 2, { target_ids: ['e'], ray_targeting: 'sequential' }))
+  const first = renderHook(() => useCombatSpellFlow(p))
+  await act(() => first.result.current.handleCastSpell(rays, 2, { target_ids: targets, ray_targeting: mode }))
   const intent = spellRoll.mock.calls[0][1]
-  expect(intent).toMatchObject({ target_ids: ['e'], ray_targeting: 'sequential' })
+  expect(intent).toMatchObject({ target_ids: targets, ray_targeting: mode })
+  first.unmount()
+  const second = renderHook(() => useCombatSpellFlow(p))
   spellConfirm.mockResolvedValueOnce({ action: 'reaction_prompt' })
-  await act(() => result.current.handleCastSpell(rays, 2, { target_ids: ['e', 'e', 'e'], ray_targeting: 'planned' }))
-  expect(spellRoll.mock.calls[1][1]).toEqual(intent)
+  await act(() => second.result.current.handleCastSpell(rays, 2, { target_ids: otherTargets, ray_targeting: otherMode }))
+  expect(spellRoll.mock.calls[1]).toEqual(['s', intent])
   expect(p.loadCombatSnapshot).toHaveBeenCalled()
+})
+
+it.each(['planned', 'sequential'])('retries a legacy saved %s ray without adding an unsent field', async mode => {
+  const intent = { request_id: 'old-ray', combat_id: 'b', expected_turn_token: '1:0:p',
+    caster_id: 'p', spell_name: '灼热射线', spell_level: 2, target_id: 'e',
+    target_ids: mode === 'planned' ? ['e', 'f', 'e'] : ['e'] }
+  sessionStorage.setItem('combat-spell:s:p:b', JSON.stringify({
+    intent: { ...intent, ray_targeting: mode }, options: {},
+  }))
+  const p = props({ canActThisTurn: false })
+  const { result } = renderHook(() => useCombatSpellFlow(p))
+  await act(() => result.current.handleCastSpell())
+  expect(spellRoll.mock.calls).toEqual([['s', intent]])
 })
 
 

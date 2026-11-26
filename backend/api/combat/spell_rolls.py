@@ -162,6 +162,8 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
     from services.combat_area_cast_service import is_thunderwave
     if is_thunderwave(spell):
         prepared.pending_spell['area_roll_origin'] = {'key': receipt_key, 'payload': deepcopy(payload)}
+    if prepared.pending_spell.get('ray_sequence'):
+        prepared.pending_spell['ray_roll_origin'] = {'key': receipt_key, 'payload': deepcopy(payload)}
     _save_ts(combat_obj, req.caster_id, prepared.turn_state)
     spell_prepare_result = {
         "type": "spell_prepare",
@@ -334,6 +336,9 @@ async def spell_confirm(
     if pending.get('area_roll_origin'):
         from services.ready_weapon_shield_counterspell_service import require_area_weapon_roll_receipt
         require_area_weapon_roll_receipt(session, combat_obj, caster_entity_id, pending)
+    if pending.get('ray_roll_origin'):
+        from services.enemy_spell_shield_counterspell_service import require_active_ray_roll_receipt
+        require_active_ray_roll_receipt(session, str(combat_obj.id), str(caster_entity_id), pending)
 
     # Preserve the caster's exact confirmation choice while another controller decides.
     from services.rule_support_service import spell_admission_error
