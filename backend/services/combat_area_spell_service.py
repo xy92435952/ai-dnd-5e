@@ -53,13 +53,13 @@ def require_area_plan(pending):
         from services.combat_ice_storm_target_service import validate_saved_ice_storm_plan
         validate_saved_ice_storm_plan(plan)
     if thunderwave:
+        from services.combat_thunderwave_target_service import valid_thunderwave_position
         origins, offset = plan.get('push_origins'), plan.get('face_offset_ft')
         if (type(offset) not in (int, float) or not isfinite(offset) or not -7.5 <= offset <= 7.5
-                or not (0 <= center['x'] < 20 and 0 <= center['y'] < 12)
+                or not valid_thunderwave_position(center)
                 or not isinstance(origins, dict) or set(origins) != set(ids)
-                or any(not isinstance(point, dict)
-                    or any(type(point.get(axis)) is not int for axis in ('x', 'y'))
-                    or not (0 <= point['x'] < 20 and 0 <= point['y'] < 12)
+                or any(not valid_thunderwave_position(point)
+                    or point.get('z', 0) != center.get('z', 0)
                     for point in origins.values())):
             raise HTTPException(409, '雷鸣波缺少原范围偏移或推离起点，请刷新。')
     cover = plan.get('save_cover')

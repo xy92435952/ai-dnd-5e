@@ -52,6 +52,26 @@ def planned_area_targets(spell, actor_id, target_id, hostiles, friends, position
             point = positions.get(identity)
             if ice_storm_cylinder_contains(center, point) and f"{point['x']}_{point['y']}" in cells:
                 affected.add(identity)
+    elif spell.get('name_en') == 'Thunderwave' and is_supported_area_spell(spell):
+        from services.combat_area_target_service import shatter_path_blocked
+        from services.combat_thunderwave_target_service import (
+            thunderwave_aim_direction, thunderwave_member, valid_thunderwave_position,
+        )
+        if not valid_thunderwave_position(origin):
+            return []
+        try:
+            direction = thunderwave_aim_direction(origin, center)
+        except HTTPException:
+            return []
+        affected = set()
+        for entity in all_entities:
+            identity = str(entity['id'])
+            point = positions.get(identity)
+            if (valid_thunderwave_position(point) and thunderwave_member(origin, direction, point)
+                    and not shatter_path_blocked(grid_data or {}, origin, point)):
+                affected.add(identity)
+        if str(target_id) not in affected:
+            return []
     elif spell.get('name_en') == 'Lightning Bolt' and is_supported_area_spell(spell):
         from services.combat_area_target_service import area_point
         from services.combat_lightning_bolt_geometry import lightning_bolt_cells

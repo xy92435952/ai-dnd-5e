@@ -4,8 +4,10 @@ import math
 
 from fastapi import HTTPException
 
-from services.combat_area_target_service import area_point, shatter_path_blocked
+from services.banishment_return_geometry_service import occupancy_position
+from services.combat_area_target_service import shatter_path_blocked
 from services.combat_core_spell_service import resolve_target, field
+from services.combat_spell_cover_service import parse_grid_position
 
 
 def thunderwave_direction(value):
@@ -22,9 +24,26 @@ def thunderwave_offset(value):
     return float(value)
 
 
+def valid_thunderwave_position(point):
+    return occupancy_position(point) and 0 <= point['x'] < 20 and 0 <= point['y'] < 12
+
+
+def thunderwave_aim_direction(origin, center):
+    # The aim chooses a horizontal heading; the caster supplies the height.
+    point = parse_grid_position(center) if isinstance(center, str) else center
+    if not valid_thunderwave_position(point):
+        raise HTTPException(400, '请选择战场内有效的雷鸣波方向。')
+    return thunderwave_direction({
+        axis: (point[axis] > origin[axis]) - (point[axis] < origin[axis]) for axis in ('x', 'y')
+    })
+
+
 def thunderwave_member(origin, direction, point, *, face_offset_ft=0, include_origin=False):
     # Project ruling 14, 2026-11-16: eight headings, cell-centre sampling,
     # all cube boundaries included; the exact origin remains an explicit choice.
+    # Keep planar play on the caster's floor, including explicit ground z=0.
+    if point.get('z', 0) != origin.get('z', 0):
+        return False
     dx, dy = point['x'] - origin['x'], point['y'] - origin['y']
     if dx == dy == 0:
         return include_origin
@@ -57,12 +76,12 @@ async def prepare_thunderwave_area(db, *, session, combat, caster, caster_id, ce
     require_present(caster, status_code=400)
     if combat is None or type(include_origin) is not bool:
         raise HTTPException(400, '雷鸣波需要当前战场及明确的原点选择。')
-    origin = area_point((combat.entity_positions or {}).get(str(caster_id)))
-    if direction is None:
-        point = area_point(center)
-        direction = {axis: (point[axis] > origin[axis]) - (point[axis] < origin[axis]) for axis in ('x', 'y')}
-    direction, offset = thunderwave_direction(direction), thunderwave_offset(face_offset_ft)
     grid, positions = combat.grid_data or {}, combat.entity_positions or {}
+    origin = positions.get(str(caster_id))
+    if not valid_thunderwave_position(origin):
+        raise HTTPException(400, '雷鸣波需要施法者在战场内的有效位置。')
+    direction = thunderwave_aim_direction(origin, center) if direction is None else thunderwave_direction(direction)
+    offset = thunderwave_offset(face_offset_ft)
     ids, push_origins = [], {}
     # The saved initiative order is also the approved sequential push order.
     identities = list(dict.fromkeys([str(row['character_id']) for row in combat.turn_order or []
@@ -75,8 +94,9 @@ async def prepare_thunderwave_area(db, *, session, combat, caster, caster_id, ce
             await assert_character_in_session(actor, session, db)
         if plane_of(actor, session) != plane_of(caster, session) or field(actor, 'present', True) is False:
             continue
-        point = area_point(positions.get(identity))
-        if (thunderwave_member(origin, direction, point, face_offset_ft=offset, include_origin=include_origin)
+        point = positions.get(identity)
+        if (valid_thunderwave_position(point)
+                and thunderwave_member(origin, direction, point, face_offset_ft=offset, include_origin=include_origin)
                 and not shatter_path_blocked(grid, origin, point)):
             ids.append(identity)
             push_origins[identity] = deepcopy(point)

@@ -91,6 +91,10 @@ async def resume_hazard_save(db, *, session, combat, character, req, continuatio
     from services.combat_hazard_absence_service import hazard_position_matches
     if req.target_id not in {None, str(character.id)} or req.pending_spell_id:
         raise HTTPException(409, '环境豁免目标不匹配，请刷新。')
+    if continuation.get('source') == 'area_push_fall':
+        from services.combat_area_push_fall_service import resume_area_push_fall_hazard
+        return await resume_area_push_fall_hazard(db, session=session, combat=combat, character=character,
+            req=req, continuation=continuation, save=save)
     if continuation.get('source') == 'area_push':
         from services.combat_area_push_continuation_service import resume_area_push_hazard
         return await resume_area_push_hazard(db, session=session, combat=combat, character=character,

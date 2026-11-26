@@ -287,7 +287,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     from services.hazard_absorb_counterspell_service import owns_counter_request
     from services.move_feather_fall_counterspell_service import owns_counter_request as owns_fall_counter
     from services.reaction_move_feather_fall_counterspell_service import owns_counter_request as owns_reaction_fall_counter
+    from services.area_push_feather_fall_counterspell_service import owns_counter_request as owns_area_fall_counter
     if saved_defense_owner is None and (owns_counter_request(session, state, req)
+            or owns_area_fall_counter(session, state, req)
             or owns_reaction_fall_counter(session, state, req)
             or owns_fall_counter(session, state, req)
             or await owns_defense_request(db, session, combat, state, req)
@@ -303,9 +305,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         pending = state.get(name) or {}
         if pending.get('pending_reaction_id') == req.pending_reaction_id:
             owner_id = movement_owner_for_prompt(pending) or owner_id
-            if pending.get('trigger') == 'hazard_absorb' or pending.get('reaction_move_fall'):
+            if pending.get('trigger') == 'hazard_absorb' or pending.get('reaction_move_fall') or pending.get('area_push_fall'):
                 hazard_depth = pending.get('movement_depth')
-            if (pending.get('continuation') or {}).get('source') == 'reaction_move_fall':
+            if (pending.get('continuation') or {}).get('source') in {'reaction_move_fall', 'area_push_fall'}:
                 hazard_depth = pending['continuation'].get('movement_depth')
             protection_choice = name == 'pending_protection'
             if protection_choice:

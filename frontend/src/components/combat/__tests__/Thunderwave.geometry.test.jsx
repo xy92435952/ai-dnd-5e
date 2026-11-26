@@ -80,3 +80,27 @@ it('allows an empty cube for its audible boom but refuses invalid offsets and ze
   view.rerender(dialog('5_5'))
   expect(screen.getByRole('button', { name: '施放【雷鸣波】' })).toBeDisabled()
 })
+
+it('aims from the caster’s authored elevation and lists only creatures on that level', async () => {
+  const cast = vi.fn(), ready = vi.fn()
+  const elevated = { ...combat,
+    entity_positions: { ...combat.entity_positions, caster: { ...origin, z: 20 },
+      edge: { x: 8, y: 6, z: 20 }, ground: { x: 7, y: 6, z: 0 } },
+    entities: { ...combat.entities, ground: { name: '下层守卫', hp_current: 100, is_enemy: true } },
+  }
+  render(<SpellModal spells={[spell]} quickPick={spell.name} slots={{ '1st': 2 }} combat={elevated}
+    playerId="caster" selectedTarget="trigger" aoeHover="8_5" onCast={cast} onReady={ready} onClose={() => {}} />)
+  const action = await screen.findByRole('button', { name: '施放【雷鸣波】' })
+  expect(action).toBeEnabled()
+  const plan = screen.getByRole('region', { name: '施法计划' })
+  expect(plan).toHaveTextContent('前缘同伴')
+  expect(plan).not.toHaveTextContent('下层守卫')
+  fireEvent.click(action)
+  expect(cast).toHaveBeenCalledWith(spell, 1, {
+    aoe_center: '8_5', area_include_origin: false, area_face_offset_ft: 0,
+  })
+  fireEvent.click(screen.getByRole('button', { name: '准备【雷鸣波】' }))
+  expect(ready).toHaveBeenCalledWith(spell, 1, 'trigger', {
+    aoe_direction: '1_0', area_include_origin: false, area_face_offset_ft: 0,
+  })
+})

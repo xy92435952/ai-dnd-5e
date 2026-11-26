@@ -426,9 +426,11 @@ export function collectSpellCastTargetIds({
   })
   if (!cells.ring.size) return []
 
+  const thunderwave = spellNameMatches(spell, 'Thunderwave')
   const targetIds = Object.entries(entityPositions)
     .filter(([, pos]) => pos && cells.ring.has(`${pos.x}_${pos.y}`))
     .filter(([, pos]) => !hasIceStormCylinder(spell) || isWithinIceStormHeight(pos))
+    .filter(([, pos]) => !thunderwave || (pos.z ?? 0) === (playerPos?.z ?? 0))
     .filter(([entityId]) => {
       const entity = entities[entityId]
       if (!entity || isCombatEntityDead(entity)) return false
@@ -798,7 +800,7 @@ export function buildAoeCells({ aoePreview, aoeHover, origin = null, gridData = 
   }
   if (aoePreview.thunderwave) {
     if (thunderwaveAimIssue(origin, aoeHover, aoePreview.faceOffsetFt ?? 0)) return out
-    const [dx, dy] = burningHandsDirection(origin, aoeHover).split('_').map(Number)
+    const [dx, dy] = thunderwaveDirection(origin, aoeHover).split('_').map(Number)
     const norm = Math.hypot(dx, dy)
     out.center = `${originPos.x}_${originPos.y}`
     for (let y = originPos.y - 5; y <= originPos.y + 5; y++) {
@@ -977,12 +979,22 @@ export function thunderwaveAimIssue(origin, pointKey, faceOffsetFt = 0) {
   if (typeof faceOffsetFt !== 'number' || !Number.isFinite(faceOffsetFt) || Math.abs(faceOffsetFt) > 7.5) {
     return '范围侧向偏移必须是 -7.5 至 7.5 尺之间的数值'
   }
-  return burningHandsDirection(origin, pointKey) ? '' : '请选择不同于施法者所在格的有效方向点'
+  return thunderwaveDirection(origin, pointKey) ? '' : '请选择不同于施法者所在格的有效方向点'
+}
+
+export function thunderwaveDirection(origin, pointKey) {
+  if (!origin || (origin.z !== undefined && !Number.isFinite(origin.z))) return null
+  return planarDirection(origin, pointKey)
 }
 
 export function burningHandsDirection(origin, pointKey) {
-  if (!origin || !Number.isInteger(origin.x) || !Number.isInteger(origin.y)
-    || (origin.z !== undefined && origin.z !== 0) || typeof pointKey !== 'string'
+  if (!origin || (origin.z !== undefined && origin.z !== 0)) return null
+  return planarDirection(origin, pointKey)
+}
+
+function planarDirection(origin, pointKey) {
+  if (!Number.isInteger(origin.x) || !Number.isInteger(origin.y)
+    || typeof pointKey !== 'string'
     || !/^\d+_\d+$/.test(pointKey)) return null
   const [x, y] = pointKey.split('_').map(Number)
   if (x < 0 || x >= 20 || y < 0 || y >= 12 || origin.x < 0 || origin.x >= 20 || origin.y < 0 || origin.y >= 12) return null

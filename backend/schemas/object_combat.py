@@ -1,7 +1,18 @@
 """Trusted object statistics and durable damage, never inferred from prose."""
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+
+
+def _object_battle_coordinates(point):
+    if (set(point) not in ({'x', 'y'}, {'x', 'y', 'z'})
+            or type(point['x']) is not int or type(point['y']) is not int
+            or not (0 <= point['x'] < 20 and 0 <= point['y'] < 12 and 0 <= point.get('z', 0) <= 10000)):
+        raise ValueError('Saved object battle positions require a valid battle cell and height')
+    return point
+
+
+BattleCoordinates = Annotated[dict[str, int | float], AfterValidator(_object_battle_coordinates)]
 
 
 class ObjectDamageResult(BaseModel):
@@ -42,13 +53,7 @@ class ObjectBattlePosition(BaseModel):
     plane: str
     layout_fingerprint: str = Field(pattern=r'^[a-f0-9]{64}$')
     geometry_revision: int = Field(ge=0)
-    position: dict[str, int]
-
-    @model_validator(mode='after')
-    def planar_position(self):
-        if set(self.position) != {'x', 'y'} or not (0 <= self.position['x'] < 20 and 0 <= self.position['y'] < 12):
-            raise ValueError('Saved object battle positions require an explicit planar battle cell')
-        return self
+    position: BattleCoordinates
 
 
 class ObjectMovementResult(BaseModel):
@@ -58,9 +63,9 @@ class ObjectMovementResult(BaseModel):
     target_kind: Literal['object'] = 'object'
     effect: Literal['forced_movement'] = 'forced_movement'
     status: Literal['moved', 'blocked', 'cancelled']
-    from_position: dict[str, int] = Field(alias='from')
-    to_position: dict[str, int] | None = Field(alias='to')
-    path: list[dict[str, int]]
+    from_position: BattleCoordinates = Field(alias='from')
+    to_position: BattleCoordinates | None = Field(alias='to')
+    path: list[BattleCoordinates]
     requested_distance_ft: Literal[10] = 10
     distance_ft: int = Field(ge=0, le=10)
     blocked_by: str | None = None
@@ -72,7 +77,7 @@ class ObjectMovementApplication(BaseModel):
     combat_id: str
     snapshot_fingerprint: str = Field(pattern=r'^[a-f0-9]{64}$')
     plan_fingerprint: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
-    staged_position: dict[str, int]
+    staged_position: BattleCoordinates
     staged_geometry_revision: int = Field(ge=0)
     result: ObjectMovementResult | None = None
 

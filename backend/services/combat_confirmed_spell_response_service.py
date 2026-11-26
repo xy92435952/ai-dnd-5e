@@ -18,7 +18,8 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     area_push = bool(prompt.get('area_push_pending'))
     if area_push:
         defense = prompt.get('trigger') == 'incoming_attack' and prompt.get('resolution_stage') == 'before_damage'
-        concentrating = bool((prompt.get('continuation') or {}).get('hazard_concentration'))
+        concentrating = bool((prompt.get('continuation') or {}).get('hazard_concentration')
+            or prompt.get('_area_push_fall_concentration'))
     decision = ('使用伤害减免' if prompt.get('resolution_stage') == 'before_damage' else '施放护盾术') if defense and not concentrating else '使用不屈'
     if pending.get('pending_after_damage'):
         decision = '完成伤后反应与豁免'
@@ -36,6 +37,8 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         decision = ('完成专注豁免' if concentrating else '完成受击防御选择' if defense
             else '完成环境豁免' if prompt.get('trigger') == 'failed_saving_throw'
             else '完成推离途中的反应选择')
+        if prompt.get('trigger') == 'fall_damage':
+            decision = '施放羽落术'
     narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否{decision}。'
     sequence = pending.get('ray_sequence')
     target_results = []
@@ -60,6 +63,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         'action': 'reaction_prompt', 'pending_save': not area_push or prompt.get('trigger') == 'failed_saving_throw', 'narration': narration,
         **({'pending_movement': True} if area_push else {}),
         **({'pending_defense': True} if defense else {}),
+        **({'pending_damage': True} if prompt.get('area_push_fall') and prompt.get('trigger') == 'fall_damage' else {}),
         'pending_concentration': concentrating,
         'pending_after_damage': bool(pending.get('pending_after_damage')),
         'pending_spell_id': pending['pending_spell_id'], 'target_id': reactor_id,

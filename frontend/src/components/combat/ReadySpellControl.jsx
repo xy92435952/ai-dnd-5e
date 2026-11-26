@@ -7,7 +7,7 @@ import { spellConsentReason } from '../../utils/spellConsent'
 import { chromaticOrbChoiceError } from '../../utils/chromaticOrb'
 import { isFireBolt, fireBoltObject, fireBoltObjectError } from '../../utils/fireBolt'
 import { isBlight, blightPlant, blightPlantError } from '../../utils/blightPlants'
-import { burningHandsDirection, fireballSpreadRule, spellNameMatches, thunderwaveAimIssue } from '../../utils/combat'
+import { burningHandsDirection, fireballSpreadRule, spellNameMatches, thunderwaveAimIssue, thunderwaveDirection } from '../../utils/combat'
 import { hasIceStormCylinder, parseIceStormCenter } from '../../utils/iceStorm'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
@@ -28,7 +28,9 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const lightningBolt = spellNameMatches(spell, 'Lightning Bolt')
   const iceStorm = hasIceStormCylinder(spell)
   const iceStormCenter = iceStorm ? parseIceStormCenter(aoeCenter) : null
-  const direction = burningHands || thunderwave || lightningBolt ? burningHandsDirection(combat?.entity_positions?.[playerId], aoeCenter) : null
+  const position = combat?.entity_positions?.[playerId]
+  const direction = thunderwave ? thunderwaveDirection(position, aoeCenter)
+    : burningHands || lightningBolt ? burningHandsDirection(position, aoeCenter) : null
   const validCenter = typeof aoeCenter === 'string' && /^\d+_\d+$/.test(aoeCenter)
   const centerCoordinates = validCenter ? aoeCenter.split('_').map(Number) : []
   const validFireballCenter = validCenter && centerCoordinates[0] < 20 && centerCoordinates[1] < 12

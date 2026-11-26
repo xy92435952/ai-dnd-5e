@@ -219,6 +219,8 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
     from services.combat_reaction_command_service import project_pending_reactions
     from services.combat_ray_concentration_service import continue_ray_frame
     chain, root_owner, root, parent = await require_area_push_parent(db, session, combat, owner_id, frame)
+    progress = root['pending']['area_sequence']['push_state']['progress'][root_owner]
+    fall = progress.get('fall_event')
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         token = _resolving.set((str(combat.id), str(req.character_id), req.pending_reaction_id))
         try:
@@ -229,6 +231,9 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
             # The exact counter window owns this still-waiting child. Do not
             # normalize or advance the parent behind its saved identity.
             response = child
+            if (child.get('reaction_prompt') or {}).get('area_push_feather_fall_counterspell'):
+                from services.area_push_feather_fall_counterspell_service import remember_waiting_cast
+                remember_waiting_cast(session, combat, req, child)
         else:
             from services.combat_move_continuation_service import record_settled_movement_hit
             settled = (child.get('reaction_effect') or {}).get('incoming_attack')
@@ -293,4 +298,10 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
                         saved_defense_owner=outer_owner)
     from services.state_revision_service import commit_revisioned
     await commit_revisioned(db, session, session_changed=bool(response.get('combat_over')), combat_changed=True)
+    if fall:
+        from api.combat._shared import _broadcast_combat, _project_combat_event_for_user
+        if (response.get('reaction_prompt') or {}).get('area_push_feather_fall_counterspell'):
+            from schemas.ws_events import CombatUpdate
+            await _broadcast_combat(session, combat, CombatUpdate(**response), db=db)
+        return await _project_combat_event_for_user(db, session, user_id, response)
     return response

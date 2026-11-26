@@ -154,15 +154,24 @@ async def advance_area_pushes(db, *, session, combat, caster, pending, cast_stat
             if progress['phase'] == 'hazard':
                 from services.combat_area_push_continuation_service import area_push_origin, pause_area_push
                 continuation = area_push_origin(combat, pending, cast_state, ident)
-                hazard, prompt = await hazard_with_choice(db, session=session, combat=combat,
-                    entity_id=ident, position=point, continuation=continuation)
+                from services.combat_area_push_fall_service import start_area_push_fall
+                falling, prompt = await start_area_push_fall(db, session=session, combat=combat, target=target,
+                    position=point, continuation=continuation, progress=progress)
+                if not falling:
+                    hazard, prompt = await hazard_with_choice(db, session=session, combat=combat,
+                        entity_id=ident, position=point, continuation=continuation)
+                    if hazard and not prompt:
+                        result['hazards'].append(deepcopy(hazard))
                 if prompt:
                     result['pending_movement'] = True
                     await pause_area_push(db, session=session, combat=combat, caster=caster,
                         pending=pending, cast_state=cast_state, prompt=prompt)
-                if hazard:
-                    result['hazards'].append(deepcopy(hazard))
                 progress['phase'] = 'ready'
+            if progress.get('fall_stops_route'):
+                point = progress['position']
+                if point is None:
+                    result['blocked_by'] = 'participant_absent'
+                    break
             await stage_push_returns(db, session=session, combat=combat, caster=caster,
                 pending=pending, cast_state=cast_state, family=family)
             from services.combat_ready_action_service import resolve_ready_actions_for_movement
@@ -200,6 +209,9 @@ async def advance_area_pushes(db, *, session, combat, caster, pending, cast_stat
                 pending=pending, cast_state=cast_state, family=family)
             if (combat.entity_positions or {}).get(ident) != point:
                 result['blocked_by'] = 'interrupted'
+                break
+            if progress.get('fall_stops_route'):
+                result['blocked_by'] = 'fall'
                 break
             progress.update(cursor=progress['cursor'] + 1, phase='enter', position=deepcopy(point))
         result.update(to=deepcopy((combat.entity_positions or {}).get(ident)), pending_movement=False)

@@ -339,7 +339,7 @@ export default function SpellModal({
           }} />包含施法者所在格</label>
         </div>}
         {thunderwave && <div>
-          <p role="status">雷鸣波从施法者所在格向所选八方向形成 15 尺立方，格中心与边界计入，墙体阻断。范围内全部生物进行体质豁免；失败受伤并推离 10 尺，成功减半且不推离。也会影响友军。</p>
+          <p role="status">雷鸣波从施法者所在格向所选八方向延伸 15 尺。按施法者当前高度选取范围，格中心与边界计入，墙体阻断。范围内全部生物进行体质豁免；失败受伤并推离 10 尺，成功减半且不推离。也会影响友军。</p>
           <p>完全在范围内且未固定的可信场景物体自动推移，不造成物体伤害。空域也可施放；雷鸣巨响可在 300 尺内听见。</p>
           <label>范围侧向偏移（尺）<input type="number" min="-7.5" max="7.5" step="any" value={faceOffsetText}
             onChange={event => {

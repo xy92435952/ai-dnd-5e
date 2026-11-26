@@ -552,6 +552,10 @@ async def _use_reaction(
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     incoming = ts.get('pending_attack_reaction') or {}
     if incoming.get('trigger') == 'fall_damage' and incoming.get('_combat_fall_event'):
+        if incoming.get('area_push_fall'):
+            from services.combat_area_push_fall_service import resolve_area_push_fall
+            return await resolve_area_push_fall(db, session=session, combat=combat, caster=player,
+                req=req, pending=incoming)
         if incoming.get('reaction_move_fall'):
             from services.combat_reaction_move_fall_service import resolve_reaction_move_fall
             return await resolve_reaction_move_fall(db, session=session, combat=combat,

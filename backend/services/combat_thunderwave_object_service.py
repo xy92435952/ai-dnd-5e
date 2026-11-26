@@ -22,16 +22,18 @@ def _fingerprint(value):
     return sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
 
 
-def _planar(value):
+def _position(value):
     point = _point(value)
-    if point is None or point.get('z', 0) != 0:
-        raise HTTPException(409, '原雷鸣波物体缺少有效的同平面位置。')
-    return {axis: point[axis] for axis in ('x', 'y')}
+    if point is None or point.get('z', 0) > 10000:
+        raise HTTPException(409, '原雷鸣波物体缺少有效位置。')
+    if point.get('z', 0) == 0:
+        point.pop('z', None)  # Preserve the established ground-level receipt shape.
+    return point
 
 
 def object_footprint_corners(position, footprint):
     half_x, half_y = footprint['width_ft'] / 10, footprint['depth_ft'] / 10
-    return [{'x': position['x'] + dx, 'y': position['y'] + dy}
+    return [{**position, 'x': position['x'] + dx, 'y': position['y'] + dy}
         for dx in (-half_x, half_x) for dy in (-half_y, half_y)]
 
 
@@ -123,8 +125,6 @@ def prepare_thunderwave_object_targets(session, combat, object_ids=None, *, area
             raise HTTPException(400, '范围内物体缺少是否固定的可信资料，不能自动视为松散物体。')
         if row['footprint'] is None:
             raise HTTPException(400, '范围内物体缺少完整占地尺寸，不能只按中心点推移。')
-        if point.get('z', 0) != 0:
-            raise HTTPException(400, '雷鸣波物体推移当前需要明确的同平面位置。')
         if not all(thunderwave_member(origin, direction, corner, face_offset_ft=offset, include_origin=True)
                 for corner in object_footprint_corners(point, row['footprint'])):
             continue
@@ -136,7 +136,7 @@ def prepare_thunderwave_object_targets(session, combat, object_ids=None, *, area
             continue
         if not isinstance(row['layout_fingerprint'], str) or len(row['layout_fingerprint']) != 64:
             raise HTTPException(400, '当前物体缺少可信布局标识，不能推移或重建旧位置。')
-        rows.append({**row, 'position': _planar(point), 'origin': deepcopy(origin)})
+        rows.append({**row, 'position': _position(point), 'origin': deepcopy(origin)})
     return rows
 
 
@@ -151,7 +151,7 @@ def _validate_snapshot(session, combat, snapshot, application_id):
         visibility = FactVisibility.model_validate(snapshot.get('visibility'), strict=True)
         ObjectBattlePosition(location_id=snapshot['location_id'], plane=snapshot['plane'],
             layout_fingerprint=snapshot['layout_fingerprint'], geometry_revision=snapshot['geometry_revision'],
-            position=_planar(snapshot['position']))
+            position=_position(snapshot['position']))
     except (ValidationError, KeyError, TypeError):
         raise HTTPException(409, '物体推移缺少原始占地、位置或可见性记录。') from None
     if type(snapshot.get('public_visible')) is not bool or snapshot['public_visible'] != (visibility.scope == 'party'):
@@ -195,7 +195,7 @@ def stage_thunderwave_object_push(session, combat, snapshot, *, application_id):
     cancelled = None
     try:
         _, current = _bound_object(session, combat, entity.id, state=state)
-        if (_planar(current) != snapshot['position'] or profile.geometry_revision != snapshot['geometry_revision']
+        if (_position(current) != snapshot['position'] or profile.geometry_revision != snapshot['geometry_revision']
                 or profile.carrier_entity_id != snapshot.get('carrier_entity_id')
                 or current_location_id(session) != snapshot['location_id'] or plane_of(None, session) != snapshot['plane']):
             cancelled = _cancel(snapshot, 'position_changed')
@@ -217,14 +217,15 @@ def stage_thunderwave_object_push(session, combat, snapshot, *, application_id):
 def _validate_plan(snapshot, movement_plan):
     if not isinstance(movement_plan, dict) or movement_plan.get('requested_distance_ft') != 10:
         raise HTTPException(409, '物体推移缺少原始十尺路线。')
-    start, finish = _planar(movement_plan.get('from')), _planar(movement_plan.get('to'))
+    start, finish = _position(movement_plan.get('from')), _position(movement_plan.get('to'))
     path = movement_plan.get('path')
     if not isinstance(path, list) or len(path) > 2:
         raise HTTPException(409, '物体推移原路线无效。')
-    path = [_planar(point) for point in path]
+    path = [_position(point) for point in path]
     previous = start
     for point in path:
-        if max(abs(point['x'] - previous['x']), abs(point['y'] - previous['y'])) != 1:
+        if (max(abs(point['x'] - previous['x']), abs(point['y'] - previous['y'])) != 1
+                or point.get('z', 0) != start.get('z', 0)):
             raise HTTPException(409, '物体推移必须沿保存的逐格路线。')
         previous = point
     if (start != snapshot['position'] or finish != previous
@@ -251,7 +252,7 @@ def apply_thunderwave_object_push(session, combat, snapshot, *, application_id, 
         return _public(application.result, snapshot)
     try:
         _, current = _bound_object(session, combat, snapshot['id'], state=state)
-        if _planar(current) != application.staged_position or profile.geometry_revision != application.staged_geometry_revision:
+        if _position(current) != application.staged_position or profile.geometry_revision != application.staged_geometry_revision:
             raise HTTPException(409, 'changed')
         result = ObjectMovementResult(id=snapshot['id'], name=snapshot['name'],
             status='moved' if plan['path'] else 'blocked', from_position=plan['from'], to_position=plan['to'],
