@@ -51,8 +51,9 @@ def save_ready_spell_hit_frame(combat, *, caster_id, target_id, ready_action, sp
 
 
 async def wait_enemy_ready_spell_hit(db, *, combat, caster_id, caster_name, ready_action,
-        spell_name, enemy, attack_roll, reaction_prompt, shield_enemy_name=None):
+        spell_name, enemy, attack_roll, reaction_prompt, shield_enemy_name=None, ray_sequence=None):
     from services.combat_move_continuation_service import public_move_state
+    from services.combat_ray_spell_service import ray_target_results
     from services.combat_ready_spell_concentration_service import (
         build_ready_spell_actor_state, clear_ready_spell_concentration_hold,
     )
@@ -62,12 +63,17 @@ async def wait_enemy_ready_spell_hit(db, *, combat, caster_id, caster_name, read
     if not actor_state and caster.concentration is None:
         actor_state = build_ready_spell_actor_state(caster)
     defender_name = shield_enemy_name or enemy['name']
+    completed = (ray_sequence or {}).get('results') or []
+    damage = sum(ray['damage'] for ray in completed)
+    targets = ray_target_results(completed)
     return {'type': 'ready_action', 'action_type': 'spell', 'applied': True,
         'trigger': ready_action['trigger'], 'condition_text': ready_action.get('condition_text'),
         'actor_id': str(caster_id), 'actor_name': caster_name, 'actor_is_enemy': False,
         'target_id': str(enemy['id']), 'target_name': enemy['name'], 'target_is_enemy': True,
         'spell_name': spell_name, 'spell_level': ready_action.get('spell_level', 0),
-        'attack_result': deepcopy(attack_roll), 'target_new_hp': enemy['hp_current'], 'damage': 0, 'heal': 0,
+        'attack_result': deepcopy(attack_roll), 'target_new_hp': enemy['hp_current'], 'damage': damage, 'heal': 0,
+        **({'dice_detail': {'rays': deepcopy(completed), 'total': damage}, 'target_results': targets,
+            'target_state': targets[-1] if targets else None} if ray_sequence else {}),
         'awaiting_damage': True, 'pending_defense': True, 'pending_counterspell': True,
         'pending_movement': True, 'pending_save': True, 'reaction_used': True,
         **({'actor_state': actor_state, 'concentration_ended': True} if actor_state else {}),
@@ -78,6 +84,8 @@ async def wait_enemy_ready_spell_hit(db, *, combat, caster_id, caster_name, read
 def apply_enemy_ready_spell_hit(pending, effect):
     from services.enemy_spell_shield_counterspell_service import EFFECTS
 
+    if sequence := pending.get('ray_sequence'):
+        effect['ray_index'] = sequence['index'] + 1
     if effect.get('hit_blocked') and pending.get('missile_sequence'):
         effect['spell_blocked'] = True
     elif effect.get('hit_blocked'):
@@ -107,11 +115,13 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     if not combat or spell.get('aoe') and not area or (damage_checkpoint is None and not initial_save and not temporary_hp_choice and not choosing_target and not missile and not acid_after_damage and not area_after_damage and not save_after_damage and not (attack_roll or {}).get('hit')):
         return
     target = await db.get(Character, caster_id if choosing_target else target_id)
+    from services.combat_ray_spell_service import is_focused_ray_target, is_ray_spell
     missile_shield = missile and missile_shield_offered(original, target_id)
     fire_bolt_hit = (spell.get('name_en') == 'Fire Bolt' and original.get('single_attack')
         and original.get('target_ids') == [target_id])
+    focused_ray_hit = is_ray_spell(spell) and is_focused_ray_target(original, target_id)
     if (target is None and engine == 'character' and not after_prompt and damage_checkpoint is None
-            and (missile_shield or fire_bolt_hit)):
+            and (missile_shield or fire_bolt_hit or focused_ray_hit)):
         from services.ready_enemy_spell_shield_counterspell_service import stage_enemy_ready_spell_shield
         effect = await stage_enemy_ready_spell_shield(db, session=session, combat=combat,
             caster_id=caster_id, caster_name=caster_name, ready_action=ready_action,
@@ -435,6 +445,9 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
             from services.combat_spell_hit_reaction_service import _cancel_spell
             result = _cancel_spell(combat, caster_id, pending, caster=caster)
             if enemy_shield:
+                if sequence := pending.get('ray_sequence'):
+                    from services.combat_ray_spell_service import retain_cancelled_ready_ray_results
+                    retain_cancelled_ready_ray_results(result, sequence)
                 from services.enemy_spell_shield_counterspell_service import attach_settled_shields
                 attach_settled_shields(result, pending)
         else:

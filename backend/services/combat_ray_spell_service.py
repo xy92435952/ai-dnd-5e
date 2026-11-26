@@ -8,6 +8,16 @@ def is_ray_spell(spell):
     return spell.get('name_en') == 'Scorching Ray'
 
 
+def is_focused_ray_target(pending, target_id):
+    sequence = pending.get('ray_sequence') or {}
+    targets = sequence.get('targets') or []
+    index = sequence.get('index')
+    return (sequence.get('targeting') != 'sequential'
+        and type(index) is int and 0 <= index < len(targets)
+        and pending.get('target_ids') == [target_id]
+        and all(identity == target_id for identity in targets))
+
+
 def remember_ray_choice(sequence, receipt):
     identity = receipt.get('key') or f"reaction:{receipt['pending_reaction_id']}"
     existing = next((item for item in sequence['reactions']
@@ -44,6 +54,23 @@ def ray_target_results(results):
             total = targets.get(key, {}).get('damage', 0) + ray['damage']
             targets[key] = {**deepcopy(ray['target_state']), 'damage': total}
     return list(targets.values())
+
+
+def retain_cancelled_ready_ray_results(result, sequence):
+    """Keep completed rays in the receipt when the next paid defense cancels."""
+    from services.combat_ray_absence_service import ray_summary
+
+    rays = deepcopy(sequence['results'])
+    targets = ray_target_results(rays)
+    damage = sum(ray['damage'] for ray in rays)
+    result.damage = damage
+    result.target_results = targets
+    if targets:
+        result.target_state = targets[-1]
+        result.target_new_hp = result.target_state['new_hp']
+    summary = '；'.join([*(ray_summary(ray) for ray in rays), '参与者已离场，剩余射线未造成伤害。'])
+    result.dice_detail.update(rays=rays, total=damage, damage=damage, mechanical_summary=summary)
+    result.log_dice_result.update(rays=deepcopy(rays), damage=damage, target_results=deepcopy(targets))
 
 
 def ray_targets(spell, level, targets):
@@ -149,7 +176,8 @@ async def confirm_ray_spell(db, **kwargs):
                     'spell_slots': dict(target.spell_slots or {}),
                     'condition_durations': dict(target.condition_durations or {}), 'damage': 0}
             else:
-                enemy = next((e for e in kwargs['enemies'] if e.get('id') == target_id), None)
+                enemies = (session.game_state or {}).get('enemies', kwargs['enemies'])
+                enemy = next((e for e in enemies if e.get('id') == target_id), None)
                 if enemy is not None:
                     application.target_state = {**enemy_target_state(enemy), 'damage': 0}
         results.append({'index': index + 1, 'target_id': target_id,

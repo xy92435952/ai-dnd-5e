@@ -194,6 +194,7 @@ def _settle(db, session, combat, window, enemy, outcome):
 async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, caster_name, ready_action,
         spell, spell_name, enemy_id, attack_roll, context, magic_missile=False):
     from services.combat_magic_missile_service import is_magic_missile, missile_shield_offered
+    from services.combat_ray_spell_service import is_focused_ray_target, is_ray_spell
     from services.combat_reaction_service import character_knows_shield
     from services.combat_ready_spell_hit_service import (
         ReadySpellHitPending, save_ready_spell_hit_frame, wait_enemy_ready_spell_hit,
@@ -204,11 +205,15 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
     owner = ready_action.get('_movement_owner_id')
     if spell.get('rules_version', '5e_2014') != '5e_2014' or not _ordinary_ready_spell(combat, ready_action, owner):
         return None
+    pending = context.get('pending') or context
     if magic_missile:
-        if not is_magic_missile(spell_name, spell) or not missile_shield_offered(context.get('pending') or context, enemy_id):
+        if not is_magic_missile(spell_name, spell) or not missile_shield_offered(pending, enemy_id):
             return None
-    elif spell.get('name_en') != 'Fire Bolt' or owner != enemy_id or not (attack_roll or {}).get('hit'):
-        return None
+    else:
+        if owner != enemy_id or not (attack_roll or {}).get('hit'):
+            return None
+        if spell.get('name_en') != 'Fire Bolt' and not (is_ray_spell(spell) and is_focused_ray_target(pending, enemy_id)):
+            return None
     require_ready_spell_origin(session, combat, ready_action, owner)
     enemy = _enemy(session, enemy_id)
     mover = enemy if owner == enemy_id else _enemy(session, owner)
@@ -226,8 +231,10 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
     mark_session_revision_changed(session)
     identity = str(uuid4())
     previous = get_turn_state(combat, caster_id).get(FRAME)
+    ray_sequence = pending.get('ray_sequence')
+    damage = sum(ray['damage'] for ray in (ray_sequence or {}).get('results', []))
     actor = save_ready_spell_hit_frame(combat, caster_id=caster_id, target_id=owner, ready_action=ready_action,
-        spell=spell, context=context, pending_reaction_id=identity)
+        spell=spell, context=context, pending_reaction_id=identity, damage=damage)
     enemy_state = get_turn_state(combat, enemy_id)
     enemy_state['pending_defense_cast'] = {'counterspell_id': identity}
     save_turn_state(combat, enemy_id, enemy_state)
@@ -247,7 +254,7 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
         reactor = await db.get(Character, window.reactor_id)
         result = await wait_enemy_ready_spell_hit(db, combat=combat, caster_id=caster_id, caster_name=caster_name,
             ready_action=ready_action, spell_name=spell_name, enemy=mover, attack_roll=attack_roll,
-            reaction_prompt=prompt(window, reactor), shield_enemy_name=enemy['name'])
+            reaction_prompt=prompt(window, reactor), shield_enemy_name=enemy['name'], ray_sequence=ray_sequence)
         raise ReadySpellHitPending(result)
     state = get_turn_state(combat, caster_id)
     if previous is None:
@@ -261,7 +268,7 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
 async def continue_cast(db, session, combat, window):
     from api.combat.schemas import ReactionRequest
     from services.combat_move_continuation_service import (
-        finish_movement_reaction, movement_waiting_prompt, ready_missile_after_shield,
+        finish_movement_reaction, movement_waiting_prompt, ready_spell_after_enemy_shield,
     )
     from services.combat_reaction_command_service import project_pending_reactions
     from services.combat_ready_spell_hit_service import continue_ready_spell_choice
@@ -315,7 +322,7 @@ async def continue_cast(db, session, combat, window):
         owner = cast['movement_owner_id']
         frame = movement_frame(combat, owner, 0) or {}
         pending = movement_waiting_prompt(await project_pending_reactions(db, combat), owner, combat=combat)
-        if pending and (pending.get(FLAG) or ready_missile_after_shield(combat, owner, frame, pending)):
+        if pending and (pending.get(FLAG) or ready_spell_after_enemy_shield(combat, owner, frame, pending)):
             response['reaction_prompt'] = pending
     response['reaction_effect'] = effect
     return response, CombatUpdate(**response)

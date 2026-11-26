@@ -35,14 +35,24 @@ def held_ready_spell_trigger(combat, actor_id, prompt):
         return False
     reactor = get_turn_state(combat, prompt['reactor_character_id'])
     held = reactor.get('ready_action') or {}
-    if (held.get('action_type') != 'spell' or held.get('spell_target_id')
+    if (held.get('action_type') != 'spell' or held.get('spell_target_id') or held.get('target_id') != actor_id
             or (reactor.get('pending_ready_trigger') or {}).get('pending_reaction_id') != prompt['pending_reaction_id']):
         return False
     spell = (held.get('single_cast_snapshot') or {}).get('spell') or {}
     if spell.get('name_en') == 'Fire Bolt':
         return True
+    if not held.get('ready_declaration_origin'):
+        return False
     from services.combat_ready_spell_targets_service import is_magic_missile_ready
-    return bool(held.get('ready_declaration_origin') and is_magic_missile_ready(held))
+    if is_magic_missile_ready(held):
+        return True
+    if held.get('ray_targeting') not in {None, 'planned'}:
+        return False
+    from services.combat_ray_spell_service import is_ray_spell
+    from services.combat_spell_reference_service import saved_spell_name
+    from services.spell_service import spell_service
+    spell = spell_service.get(saved_spell_name(held)) or {}
+    return is_ray_spell(spell) and spell.get('rules_version', '5e_2014') == '5e_2014'
 
 
 async def _plan(db, session, combat, req, actor):
@@ -321,15 +331,15 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
                 spell_shield_waiting = bool(prompt.get(ENEMY_READY_SPELL_SHIELD))
                 held_spell_trigger = ai_controlled and isinstance(actor, dict) and held_ready_spell_trigger(
                     combat, req.entity_id, prompt)
-                from services.combat_move_continuation_service import ready_missile_after_shield
-                missile_wait = ai_controlled and isinstance(actor, dict) and ready_missile_after_shield(
+                from services.combat_move_continuation_service import ready_spell_after_enemy_shield
+                spell_after_shield = ai_controlled and isinstance(actor, dict) and ready_spell_after_enemy_shield(
                     combat, req.entity_id, frame, prompt)
-                if spell_shield_waiting or held_spell_trigger or missile_wait:
+                if spell_shield_waiting or held_spell_trigger or spell_after_shield:
                     from services.combat_command_service import remember_combat_response
                     from services.combat_evasive_service import move_command_payload
                     if spell_shield_waiting:
                         merged.update(pending_counterspell=True, pending_defense=True, pending_save=True, pending_damage=False)
-                    elif missile_wait:
+                    elif spell_after_shield:
                         ready = frame['ready_actions'][-1]
                         merged.update(pending_counterspell=False, pending_damage=False, pending_save=True,
                             pending_defense=bool(ready.get('pending_defense')), pending_concentration=bool(ready.get('pending_concentration')),

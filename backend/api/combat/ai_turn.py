@@ -65,7 +65,7 @@ def _enemy_ready_spell_turn_origin_key(combat_id, token):
 
 def _remember_enemy_ready_spell_turn_origin(session, combat, actor_id, token, result):
     from services.combat_command_service import remember_combat_response
-    from services.combat_move_continuation_service import ready_missile_after_shield
+    from services.combat_move_continuation_service import ready_spell_after_enemy_shield
     from services.combat_move_route_service import held_ready_spell_trigger
     from services.combat_movement_frame_service import movement_frame
     from services.ready_enemy_spell_shield_counterspell_service import FLAG, bind_movement
@@ -78,7 +78,7 @@ def _remember_enemy_ready_spell_turn_origin(session, combat, actor_id, token, re
     if not any(str(enemy.get('id')) == actor_id for enemy in (session.game_state or {}).get('enemies', [])):
         return
     frame = movement_frame(combat, actor_id, 0) or {}
-    aftermath = ready_missile_after_shield(combat, actor_id, frame, prompt)
+    aftermath = ready_spell_after_enemy_shield(combat, actor_id, frame, prompt)
     if not (shield_wait or aftermath or held_ready_spell_trigger(combat, actor_id, prompt)):
         return
     combat_id = str(combat.id)
@@ -104,7 +104,7 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
     from services.combat_command_service import combat_receipt, replay_combat_response
     from services.combat_death_save_service import turn_token
     from services.combat_move_continuation_service import (
-        movement_waiting_prompt, ready_missile_after_shield, require_ready_missile_move_receipts,
+        movement_waiting_prompt, ready_spell_after_enemy_shield, require_ready_spell_move_receipts,
     )
     from services.combat_move_route_service import held_ready_spell_trigger
     from services.combat_movement_frame_service import movement_frame
@@ -200,14 +200,14 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
         return paused_movement(prompt, counterspell=True)
     entries = frame.get('ready_actions') or []
     saved_prompt = (entries[-1].get('reaction_prompt') or {}) if entries else {}
-    aftermath = ready_missile_after_shield(combat, actor_id, frame, saved_prompt)
+    aftermath = ready_spell_after_enemy_shield(combat, actor_id, frame, saved_prompt)
     if spell_origin and aftermath:
         if not same_move or frame.get('origin') != (combat.entity_positions or {}).get(actor_id):
             raise HTTPException(409, '原AI移动已改变，请刷新。')
-        require_ready_missile_move_receipts(session, combat, actor_id, frame, aftermath)
+        require_ready_spell_move_receipts(session, combat, actor_id, frame, aftermath)
         prompt = movement_waiting_prompt(await project_pending_reactions(db, combat), actor_id, combat=combat)
         if not prompt or prompt.get('pending_reaction_id') != saved_prompt['pending_reaction_id']:
-            raise HTTPException(409, '准备魔法飞弹的原后续选择已改变，请刷新。')
+            raise HTTPException(409, '准备法术的原后续选择已改变，请刷新。')
         if original_prompt.get('pending_reaction_id') == prompt['pending_reaction_id']:
             result = replay_combat_response(spell_origin, {'combat_id': combat_id, 'expected_turn_token': token})
             return {**result, 'reaction_prompt': prompt}

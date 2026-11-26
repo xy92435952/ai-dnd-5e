@@ -1979,10 +1979,12 @@ async def _resolve_ready_spell_attack(
     from services.cantrip_source_service import bind_spell, CAST_KEY
     spell = bind_spell(actor, spell, spell_name=spell_name, saved=(ready_action or {}).get(CAST_KEY), paid=True)
     from services.combat_magic_missile_service import is_magic_missile
+    from services.combat_ray_spell_service import is_ray_spell
     from services.combat_temporary_hp_service import is_armor_of_agathys
     release_targets = ([str(actor_id)] if is_armor_of_agathys(spell_name, spell)
         else ready_action.get('_release_target_ids') or [target_id])
-    if allow_incoming_reactions and (spell.get('name_en') == 'Fire Bolt' or is_magic_missile(spell_name, spell)):
+    focused_ray = is_ray_spell(spell) and ready_action.get('ray_targeting') != 'sequential'
+    if allow_incoming_reactions and (spell.get('name_en') == 'Fire Bolt' or is_magic_missile(spell_name, spell) or focused_ray):
         from services.ready_enemy_spell_shield_counterspell_service import require_ready_spell_origin
         require_ready_spell_origin(session, combat, ready_action, target_id)
     from services.combat_toll_cast_service import saved_toll_cast

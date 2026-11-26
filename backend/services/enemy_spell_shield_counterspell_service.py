@@ -128,7 +128,7 @@ def attach_settled_shields(confirmed, pending):
     confirmed.log_dice_result['enemy_shields'] = effects
     effect = effects[-1]
     confirmed.log_dice_result['reaction_effect'] = effect
-    if effect['hit_blocked'] and 'new_ac' in effect:
+    if effect['hit_blocked'] and 'new_ac' in effect and 'ray_index' not in effect:
         confirmed.dice_detail['spell_blocked'] = True
         confirmed.narration += '目标的护盾术挡下了原法术攻击。'
 
