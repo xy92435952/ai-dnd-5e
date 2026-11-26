@@ -5,7 +5,7 @@ from fastapi import HTTPException
 
 from services.combat_banishment_service import is_banished
 
-SOURCES = {'ordinary_move', 'reaction_move', 'reaction_move_fall', 'pushing', 'linked_pushing_fall', 'shove_fall', 'area_push', 'area_push_fall', 'turn_start', 'arcane_charge', 'banishment_return'}
+SOURCES = {'ordinary_move', 'reaction_move', 'reaction_move_fall', 'pushing', 'linked_pushing_fall', 'shove_fall', 'area_push', 'area_push_fall', 'turn_start', 'arcane_charge', 'banishment_return', 'ai_recharge_fall'}
 
 
 def hazard_position_matches(combat, character, continuation):

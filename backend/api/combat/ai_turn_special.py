@@ -26,7 +26,7 @@ from services.combat_temporary_hp_service import build_character_target_state
 from services.dnd_rules import apply_character_damage, get_life_state, roll_dice, roll_saving_throw
 from services.state_revision_service import commit_revisioned
 from services.combat_recharge_sequence_service import (
-    get_recharge_frame, save_recharge_frame, clear_recharge_frame,
+    save_recharge_frame, clear_recharge_frame,
     require_recharge_frame, recharge_fingerprint, advance_recharge_concentration,
 )
 
@@ -127,7 +127,7 @@ async def handle_ai_special_action(
     return result
 
 
-async def _recharge_waiting(db, session, combat, frame, prompt, *, concentration=False):
+async def _recharge_waiting(db, session, combat, frame, prompt, *, concentration=False, falling=False):
     """Publish present HP; frozen target facts remain in the private source frame."""
     rows = []
     for event in frame['targets']:
@@ -143,8 +143,14 @@ async def _recharge_waiting(db, session, combat, frame, prompt, *, concentration
             'target_new_hp': state.get('new_hp'), 'damage': 0, 'save': deepcopy(event['save_result'])})
     frame['waiting_prompt'] = deepcopy(prompt)
     save_recharge_frame(combat, frame)
+    if concentration:
+        narration = '伤害已结算，等待专注豁免选择。'
+    elif falling:
+        narration = '原充能伤害已结算，等待坠落反应。'
+    else:
+        narration = '原豁免与伤害骰已保存，等待伤害防御选择。'
     return {'actor_id': frame['source_id'], 'actor_name': frame['source_name'],
-        'narration': ('伤害已结算，等待专注豁免选择。' if concentration else '原豁免与伤害骰已保存，等待伤害防御选择。'),
+        'narration': narration,
         'attack_result': {}, 'damage': sum(row.get('damage', 0) for row in rows),
         'damage_roll': deepcopy(frame['damage_roll']), 'damage_type': frame['damage_type'],
         'save': deepcopy(frame['targets'][0]['save_result']), 'target_results': rows,
@@ -180,8 +186,8 @@ async def resume(db, session, combat):
         for event in frame['targets']:
             if event.get('result') is None:
                 event['result'] = await _apply_recharge_damage_to_target(db, session_id=str(session.id),
-                    session=session, combat=combat, actor_id=frame['source_id'],
-                    target=event['target_snapshot'], enemies=list((session.game_state or {}).get('enemies') or []),
+                    session=session, combat=combat, target=event['target_snapshot'],
+                    enemies=list((session.game_state or {}).get('enemies') or []),
                     ability=frame['ability'], base_damage=frame['base_damage'], damage_type=event['damage_type'],
                     saved_event=event, defer_consequences=True)
                 if event['result'] is None:
@@ -192,33 +198,55 @@ async def resume(db, session, combat):
         frame.update(phase='aftermath', target_index=0)
         save_recharge_frame(combat, frame)
     if frame['phase'] == 'aftermath':
+        from services.combat_core_spell_service import resolve_target
+        from services.combat_recharge_fall_service import advance_recharge_displacement
+
         while frame['target_index'] < len(frame['targets']):
             event = frame['targets'][frame['target_index']]
+            result = event['result']
             if not event.get('consequences_done'):
-                from services.combat_core_spell_service import resolve_target
                 enemies = list((session.game_state or {}).get('enemies') or [])
                 target = await resolve_target(db, enemies, event['target_id'])
                 if target is None:
                     raise HTTPException(409, '原充能伤害受术者缺失，请恢复原存档。')
-                condition = await _apply_recharge_condition_to_target(db, session_id=str(session.id),
-                    session=session, target=target, ability=frame['ability'], save_detail=event['save_result'])
-                movement = _apply_recharge_forced_movement(session=session, combat=combat,
-                    actor_id=frame['source_id'], target_id=event['target_id'],
-                    target_name=event['result']['target_name'], ability=frame['ability'], save_detail=event['save_result'])
-                event['result'].update(condition_result=condition, forced_movement=movement)
-                if condition and condition.get('concentration_check'):
-                    event['result'].update(concentration_check=condition['concentration_check'],
-                        concentration_effect_updates=condition.get('concentration_effect_updates') or [])
-                if isinstance(target, dict):
-                    from services.combat_enemy_damage_service import apply_enemy_injury
-                    injury = await apply_enemy_injury(db, session=session, enemy=target, enemies=enemies,
-                        damage=event['result']['damage'], injury=event['enemy_injury'], combat=combat)
-                    event['result'].update(target_state=injury['target_state'], **injury['target_state'])
-                event['consequences_done'] = True
-                save_recharge_frame(combat, frame)
+                if not event.get('initial_consequences_done'):
+                    condition = await _apply_recharge_condition_to_target(db, session_id=str(session.id),
+                        session=session, target=target, ability=frame['ability'], save_detail=event['save_result'])
+                    result['condition_result'] = condition
+                    if condition and condition.get('concentration_check'):
+                        concentration_fields = {'concentration_check': condition['concentration_check'],
+                            'concentration_effect_updates': condition.get('concentration_effect_updates') or []}
+                        result.update(concentration_fields)
+                        result['target_state'].update(deepcopy(concentration_fields))
+                    if isinstance(target, dict):
+                        from services.combat_enemy_damage_service import apply_enemy_injury
+                        injury = await apply_enemy_injury(db, session=session, enemy=target, enemies=enemies,
+                            damage=result['damage'], injury=event['enemy_injury'], combat=combat)
+                        result.update(target_state=injury['target_state'], **injury['target_state'])
+                    event['initial_consequences_done'] = True
+                    save_recharge_frame(combat, frame)
+            # An elemental or physical hit and the resulting fall are separate injuries.
             prompt = await advance_recharge_concentration(db, session, combat, frame, event)
             if prompt:
                 return await _recharge_waiting(db, session, combat, frame, prompt, concentration=True)
+            # In older saved frames this flag already includes the displacement.
+            if not event.get('consequences_done'):
+                movement, prompt = await advance_recharge_displacement(db, session, combat, frame, event, target)
+                result['forced_movement'] = movement
+                if movement and movement.get('applied'):
+                    if isinstance(target, dict):
+                        from services.combat_enemy_damage_service import enemy_target_state
+                        live = enemy_target_state(target)
+                    else:
+                        live = build_character_target_state(target)
+                    live = {**result['target_state'], 'temporary_hp': 0, 'wild_shape_hp': 0,
+                        'condition_durations': {}, 'class_resources': {}, **live,
+                        'position': deepcopy((combat.entity_positions or {}).get(event['target_id']))}
+                    result.update(live, target_state=live, target_new_hp=live['new_hp'])
+                if prompt:
+                    return await _recharge_waiting(db, session, combat, frame, prompt,
+                        concentration=prompt.get('trigger') == 'failed_saving_throw', falling=True)
+                event['consequences_done'] = True
             frame['target_index'] += 1
             save_recharge_frame(combat, frame)
         frame['phase'] = 'finish'
@@ -280,7 +308,8 @@ async def _finish_recharge(db, session, combat, frame):
     advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index) or {}
 
     from services.encounter_objectives import automatic_objective
-    combat_over, outcome = ((False, None) if automatic_objective(combat) or advance_result.get('pending_save')
+    waiting = advance_result.get('pending_save') or advance_result.get('reaction_prompt')
+    combat_over, outcome = ((False, None) if automatic_objective(combat) or waiting
                             else await _check_party_combat_outcome(db, session, enemies, all_characters))
     if combat_over:
         from services.combat_banishment_service import finish_combat_banishments
@@ -356,7 +385,6 @@ async def _apply_recharge_damage_to_target(
     session_id: str,
     session,
     combat,
-    actor_id: str,
     target: dict[str, Any],
     enemies: list[dict[str, Any]],
     ability: dict[str, Any],
@@ -404,15 +432,6 @@ async def _apply_recharge_damage_to_target(
                 target_state["concentration_check"] = condition_result["concentration_check"]
             if condition_result.get("concentration_effect_updates"):
                 target_state["concentration_effect_updates"] = condition_result["concentration_effect_updates"]
-        forced_movement = None if defer_consequences else _apply_recharge_forced_movement(
-            session=session,
-            combat=combat,
-            actor_id=actor_id,
-            target_id=str(target_character.id),
-            target_name=target_name,
-            ability=ability,
-            save_detail=save_detail,
-        )
         return {
             **unknown_origin_fields(resolution),
             "target_id": str(target_character.id),
@@ -427,7 +446,7 @@ async def _apply_recharge_damage_to_target(
             "condition_result": condition_result,
             "concentration_check": (condition_result or {}).get("concentration_check"),
             "concentration_effect_updates": (condition_result or {}).get("concentration_effect_updates") or [],
-            "forced_movement": forced_movement,
+            "forced_movement": None,
             "target_new_hp": target_character.hp_current,
             "target_state": target_state,
             **target_state,
@@ -456,15 +475,6 @@ async def _apply_recharge_damage_to_target(
         save_detail=save_detail,
     )
     target_state = {**injury['target_state'], **_enemy_target_state(target_enemy)}
-    forced_movement = None if defer_consequences else _apply_recharge_forced_movement(
-        session=session,
-        combat=combat,
-        actor_id=actor_id,
-        target_id=str(target_enemy.get("id")),
-        target_name=target_name,
-        ability=ability,
-        save_detail=save_detail,
-    )
     return {
         **unknown_origin_fields(resolution),
         "target_id": str(target_enemy.get("id")),
@@ -477,7 +487,7 @@ async def _apply_recharge_damage_to_target(
         **damage_origin_fields(ability),
         "save": save_detail,
         "condition_result": condition_result,
-        "forced_movement": forced_movement,
+        "forced_movement": None,
         "target_new_hp": target_enemy["hp_current"],
         "target_state": target_state,
         **target_state,
@@ -613,136 +623,6 @@ def _public_recharge_ability_payload(ability: dict[str, Any]) -> dict[str, Any]:
         if key in ability:
             payload[key] = ability.get(key)
     return payload
-
-
-def _apply_recharge_forced_movement(
-    *,
-    combat,
-    session=None,
-    actor_id: str,
-    target_id: str,
-    target_name: str,
-    ability: dict[str, Any],
-    save_detail: dict[str, Any] | None,
-) -> dict[str, Any] | None:
-    movement_type = "push"
-    movement_tiles = _recharge_movement_tiles(ability, "push_distance_ft")
-    if movement_tiles <= 0:
-        movement_type = "pull"
-        movement_tiles = _recharge_movement_tiles(ability, "pull_distance_ft")
-    if movement_tiles <= 0:
-        return None
-
-    if save_detail and save_detail.get("success"):
-        return {
-            "type": movement_type,
-            "applied": False,
-            "reason": "save_success",
-            "target_id": str(target_id),
-            "target_name": target_name,
-            "distance_ft": movement_tiles * 5,
-            "requested_distance_ft": movement_tiles * 5,
-            "steps": 0,
-        }
-
-    positions = dict(getattr(combat, "entity_positions", None) or {})
-    actor_position = positions.get(str(actor_id))
-    target_position = positions.get(str(target_id))
-    if not actor_position or not target_position:
-        return {
-            "type": movement_type,
-            "applied": False,
-            "reason": "missing_position",
-            "target_id": str(target_id),
-            "target_name": target_name,
-            "distance_ft": movement_tiles * 5,
-            "requested_distance_ft": movement_tiles * 5,
-            "steps": 0,
-        }
-
-    if movement_type == "pull":
-        dx = int(actor_position.get("x", 0)) - int(target_position.get("x", 0))
-        dy = int(actor_position.get("y", 0)) - int(target_position.get("y", 0))
-    else:
-        dx = int(target_position.get("x", 0)) - int(actor_position.get("x", 0))
-        dy = int(target_position.get("y", 0)) - int(actor_position.get("y", 0))
-    step_x = _sign(dx)
-    step_y = _sign(dy)
-    if step_x == 0 and step_y == 0:
-        return {
-            "type": movement_type,
-            "applied": False,
-            "reason": "same_position",
-            "target_id": str(target_id),
-            "target_name": target_name,
-            "distance_ft": movement_tiles * 5,
-            "requested_distance_ft": movement_tiles * 5,
-            "steps": 0,
-        }
-
-    width, height = _combat_grid_dimensions(combat)
-    occupied = {
-        (int(position.get("x", -999)), int(position.get("y", -999)))
-        for entity_id, position in positions.items()
-        if str(entity_id) != str(target_id) and isinstance(position, dict)
-    }
-
-    current = {"x": int(target_position.get("x", 0)), "y": int(target_position.get("y", 0))}
-    steps = 0
-    blocked_reason = ""
-    for _ in range(movement_tiles):
-        candidate = {"x": current["x"] + step_x, "y": current["y"] + step_y}
-        if not (0 <= candidate["x"] < width and 0 <= candidate["y"] < height):
-            blocked_reason = "out_of_bounds"
-            break
-        if (candidate["x"], candidate["y"]) in occupied:
-            blocked_reason = "occupied"
-            break
-        current = candidate
-        steps += 1
-
-    result = {
-        "type": movement_type,
-        "applied": steps > 0,
-        "target_id": str(target_id),
-        "target_name": target_name,
-        "distance_ft": steps * 5,
-        "requested_distance_ft": movement_tiles * 5,
-        "steps": steps,
-        "from": {"x": int(target_position.get("x", 0)), "y": int(target_position.get("y", 0))},
-        "to": dict(current),
-    }
-    if blocked_reason:
-        result["blocked_reason"] = blocked_reason
-
-    if steps > 0:
-        positions[str(target_id)] = dict(current)
-        from services.mending_contact_events_service import forget_displaced_contacts
-        forget_displaced_contacts(session, combat.entity_positions, positions)
-        combat.entity_positions = positions
-        _safe_flag_modified(combat, "entity_positions")
-
-    return result
-
-
-def _recharge_movement_tiles(ability: dict[str, Any], key: str) -> int:
-    value = ability.get(key)
-    if value is None:
-        return 0
-    try:
-        return max(1, int(value) // 5)
-    except (TypeError, ValueError):
-        return 0
-
-
-def _combat_grid_dimensions(combat) -> tuple[int, int]:
-    grid_data = getattr(combat, "grid_data", None) or {}
-    try:
-        width = int(grid_data.get("width") or 20)
-        height = int(grid_data.get("height") or 12)
-    except (TypeError, ValueError):
-        return 20, 12
-    return max(1, width), max(1, height)
 
 
 def _choose_special_targets(

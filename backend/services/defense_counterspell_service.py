@@ -120,6 +120,9 @@ async def continue_cast(db, session, combat, window):
     if window.cast_state.get('parent_kind') == 'hazard_absorb':
         from services.hazard_absorb_counterspell_service import continue_cast as continue_hazard
         return await continue_hazard(db, session, combat, window)
+    if window.cast_state.get('parent_kind') == 'recharge_feather_fall':
+        from services.combat_recharge_feather_fall_counterspell_service import continue_cast as continue_recharge_fall
+        return await continue_recharge_fall(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'arcane_charge_feather_fall':
         from services.arcane_charge_feather_fall_counterspell_service import continue_cast as continue_charge_fall
         return await continue_charge_fall(db, session, combat, window)

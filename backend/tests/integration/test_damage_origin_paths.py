@@ -301,7 +301,7 @@ async def test_recharge_enemy_condition_defense(db_session, incoming_battle, com
     enemies = [*deepcopy(session.game_state['enemies']), enemy]
     session.game_state = {**session.game_state, 'enemies': enemies}
     result = await _apply_recharge_damage_to_target(db_session, session_id=session.id, session=session,
-        combat=combat, actor_id='enemy', target=enemy, enemies=enemies,
+        combat=combat, target=enemy, enemies=enemies,
         ability={'magical': origin}, base_damage=9, damage_type='slashing')
     assert result['damage'] == expected and enemy['hp_current'] == 30 - expected
     assert bool(result.get('damage_resolution_components')) is (origin is None)

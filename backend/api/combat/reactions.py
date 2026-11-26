@@ -438,6 +438,9 @@ async def _resolve_recharge_reaction(db, session, combat, player, req, incoming,
             if incoming.get('recharge_absorb'):
                 from services.combat_recharge_absorb_service import resolve
                 result = await resolve(db, session, combat, player, req, incoming)
+            elif incoming.get('recharge_fall'):
+                from services.combat_recharge_feather_fall_counterspell_service import resolve_recharge_fall
+                result = await resolve_recharge_fall(db, session, combat, player, req, incoming)
             else:
                 from services.combat_indomitable_decision_service import resolve_indomitable_decision
                 result = await resolve_indomitable_decision(
@@ -552,6 +555,8 @@ async def _use_reaction(
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     incoming = ts.get('pending_attack_reaction') or {}
     if incoming.get('trigger') == 'fall_damage' and incoming.get('_combat_fall_event'):
+        if incoming.get('recharge_fall'):
+            return await _resolve_recharge_reaction(db, session, combat, player, req, incoming, user_id)
         if incoming.get('arcane_charge_fall_owner_id'):
             from services.arcane_charge_feather_fall_counterspell_service import resolve_charge_fall
             response = await resolve_charge_fall(db, session, combat, player, req, incoming)
@@ -586,7 +591,7 @@ async def _use_reaction(
     if incoming.get('boss_save_absorb') or recharge_save == 'boss_save_damage':
         from services.combat_boss_save_damage_service import resolve_reaction
         return await resolve_reaction(db, session, combat, player, req, incoming, user_id)
-    if incoming.get('recharge_absorb') or recharge_save == 'ai_recharge_damage':
+    if incoming.get('recharge_absorb') or recharge_save in {'ai_recharge_damage', 'ai_recharge_fall'}:
         return await _resolve_recharge_reaction(db, session, combat, player, req, incoming, user_id)
     if incoming.get('trigger') == 'hazard_absorb':
         from services.combat_hazard_absorb_service import resolve_hazard_absorption
