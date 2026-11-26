@@ -1694,7 +1694,7 @@ async def _resolve_ready_spell(
 
     from services.combat_ready_spell_hit_service import ReadySpellHitPending
     from services.combat_ready_trigger_service import (
-        FRAME as TRIGGER_FRAME, ReadyTriggerPending, area_ready_fire_bolt, clear_ready_trigger,
+        FRAME as TRIGGER_FRAME, ReadyTriggerPending, area_ready_spell, clear_ready_trigger,
         ready_action_before_release,
     )
     from services.ready_enemy_spell_shield_counterspell_service import ReadySpellOriginConflict
@@ -1720,7 +1720,7 @@ async def _resolve_ready_spell(
             raise HTTPException(400, '旧准备范围法术没有完整原始快照，不能从当前目录补齐。')
         if allow_incoming_reactions:
             await ready_action_before_release(db, session, combat, actor, moving_id, ready_action, old_pos)
-            if area_ready_fire_bolt(combat, ready_action):
+            if area_ready_spell(combat, ready_action):
                 release = get_turn_state(combat, actor_id).get(TRIGGER_FRAME) or {}
                 if release.get('decision') == 'ready_spell' and release.get('release_origin'):
                     ready_action['_ready_release_origin'] = deepcopy(release['release_origin'])
@@ -1995,8 +1995,7 @@ async def _resolve_ready_spell_attack(
     if allow_incoming_reactions and (spell.get('name_en') == 'Fire Bolt'
             or is_magic_missile(spell_name, spell) or is_ray_spell(spell)):
         from services.ready_enemy_spell_shield_counterspell_service import require_ready_spell_origin
-        require_ready_spell_origin(session, combat, ready_action, target_id,
-            fire_bolt=spell.get('name_en') == 'Fire Bolt')
+        require_ready_spell_origin(session, combat, ready_action, target_id)
     from services.combat_toll_cast_service import saved_toll_cast
     prepared = await prepare_spell_roll(
         db,

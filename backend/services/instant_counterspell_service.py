@@ -637,8 +637,10 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
     await advance(db, session, combat, window)
     response, event = await continue_cast(db, session, combat, window)
     answers = await remember_choices(db, session, combat, window, response)
-    if window.engine == 'player' or (window.cast_state.get('movement_family') == 'area' and window.reactor_id):
+    if window.engine == 'player' or window.cast_state.get('movement_family') == 'area':
         from services.combat_area_spell_continuation_service import bind_area_shield_after_choices
+        # The finished stack can reveal a different enemy's Shield. Bind its
+        # parent after saving the actual choices from this stack.
         bind_area_shield_after_choices(session, combat, event.reaction_prompt, [
             {'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'], 'payload': choice['payload']}
             for choice in window.choices])
@@ -657,6 +659,7 @@ async def remember_choices(db, session, combat, window, response):
     from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD
     from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS
     ready_enemy = window.cast_state.get('parent_kind') in {READY_ENEMY_SHIELD, READY_SPELL_SHIELD}
+    area_parent = window.cast_state.get('area_spell_receipt')
     answers = {}
     for choice in window.choices:
         actor = await db.get(Character, choice['actor_id'])
@@ -668,8 +671,8 @@ async def remember_choices(db, session, combat, window, response):
         key = f"reaction:{choice['event_id']}"
         remember_combat_response(session, key=key, combat_id=window.combat_id,
             actor_id=choice['actor_id'], payload=choice['payload'], response=answer,
-            follow_spell_receipt=None if ready_enemy else window.cast_state['origin']['receipt_key'])
-        if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | {ENEMY_SHIELD, SPELL_SHIELD}:
+            follow_spell_receipt=area_parent if ready_enemy else window.cast_state['origin']['receipt_key'])
+        if area_parent or window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | {ENEMY_SHIELD, SPELL_SHIELD}:
             answer = await replay_following_spell(db, session, combat_receipt(session, key), answer)
         answers[choice['event_id']] = answer
     return answers
@@ -694,7 +697,7 @@ async def replay_following_spell(db, session, record, previous):
         effect = saved.get('reaction_effect') or {}
         if (saved.get('reaction_type') in {'shield', 'absorb_elements', 'feather_fall'}
                 or parent.follow_spell_receipt and effect.get('type') == 'shield'
-                and (effect.get('ray_index') or effect.get('source') in AI_SHIELDS)):
+                and (effect.get('ray_index') or effect.get('source') in AI_SHIELDS | {'enemy_ready_spell'})):
             defense = deepcopy(effect) if effect else None
         if not parent.follow_spell_receipt:
             break

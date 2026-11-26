@@ -1,4 +1,5 @@
 """Resolve enemy Shield during a readied spell without losing the movement parent."""
+from contextlib import nullcontext
 from copy import deepcopy
 from uuid import uuid4
 
@@ -16,7 +17,7 @@ from services.combat_ready_spell_hit_service import FRAME
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.enemy_shield_counterspell_service import _clear_defense, _effect, _enemy
 from services.instant_counterspell_service import advance, matches, prompt, record_resolution, save, windows
-from services.ready_enemy_weapon_shield_service import matches_ready_movement
+from services.ready_enemy_weapon_shield_service import matches_ready_movement, resuming_ready_movement
 from services.ready_spell_defense_counterspell_service import movement_identity
 from services.ready_weapon_shield_counterspell_service import _require_movement_receipts
 from services.state_revision_service import mark_session_revision_changed
@@ -87,19 +88,33 @@ def _move_origins(combat, frame, owner):
 
 
 def _area_ready_parent(combat, ready, owner_id, *, require_scope=True):
-    from services.combat_ready_trigger_service import area_ready_fire_bolt
+    from services.combat_ready_trigger_service import area_ready_spell
 
     owner = str(owner_id)
     if (ready.get('ready_declaration_origin') and ready.get('_movement_owner_id') == owner
             and (not require_scope or matches_ready_movement(combat, owner, 0))
-            and area_ready_fire_bolt(combat, ready)):
+            and area_ready_spell(combat, ready)):
         return movement_frame(combat, owner, 0)
     return None
 
 
+def _area_missile_darts(ready, allocation):
+    from services.combat_magic_missile_service import normalize_magic_missile_targets
+
+    try:
+        return normalize_magic_missile_targets(ready['spell_level'],
+            [str(ready['target_id'])] if allocation is None else allocation)
+    except HTTPException as exc:
+        raise ReadySpellOriginConflict() from exc
+
+
 def _area_release_origin(combat, ready):
+    from services.combat_ready_spell_targets_service import is_magic_missile_ready
+
     origin = ready.get('_ready_release_origin')
     if ready.get('_ready_automatic_release') is True and not origin:
+        if is_magic_missile_ready(ready) and ready.get('_release_target_ids') is not None:
+            raise ReadySpellOriginConflict()
         return None
     payload = (origin or {}).get('payload') or {}
     actor = str(ready['actor_id'])
@@ -108,6 +123,9 @@ def _area_release_origin(combat, ready):
             or origin.get('actor_id') != actor or payload.get('character_id') != actor
             or payload.get('combat_id') != str(combat.id) or payload.get('reaction_type') != 'ready_spell'
             or payload.get('pending_spell_id') or payload.get('target_id') not in {None, str(ready['target_id'])}):
+        raise ReadySpellOriginConflict()
+    if (is_magic_missile_ready(ready)
+            and ready.get('_release_target_ids') != _area_missile_darts(ready, payload.get('ready_spell_target_ids'))):
         raise ReadySpellOriginConflict()
     return deepcopy(origin)
 
@@ -142,8 +160,8 @@ def _require_area_before_roll(session, combat, ready, frame):
             raise ReadySpellOriginConflict()
 
 
-def require_ready_spell_origin(session, combat, ready_action, owner_id, *, required=False, fire_bolt=False):
-    area = _area_ready_parent(combat, ready_action, owner_id) if fire_bolt else None
+def require_ready_spell_origin(session, combat, ready_action, owner_id, *, required=False):
+    area = _area_ready_parent(combat, ready_action, owner_id)
     if area is None and not _ordinary_ready_spell(combat, ready_action, owner_id):
         if required:
             raise ReadySpellOriginConflict()
@@ -296,7 +314,7 @@ def _settle(db, session, combat, window, enemy, outcome):
 
 async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, caster_name, ready_action,
         spell, spell_name, enemy_id, attack_roll, context, magic_missile=False):
-    from services.combat_magic_missile_service import is_magic_missile, missile_shield_offered
+    from services.combat_magic_missile_service import is_magic_missile, missile_shield_offered, missile_target
     from services.combat_ray_spell_service import is_focused_ray_target, is_ray_spell, is_selected_ready_ray
     from services.combat_reaction_service import character_knows_shield
     from services.combat_ready_spell_hit_service import (
@@ -307,7 +325,7 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
 
     owner = ready_action.get('_movement_owner_id')
     fire_bolt = spell.get('name_en') == 'Fire Bolt'
-    area = _area_ready_parent(combat, ready_action, owner) if fire_bolt else None
+    area = _area_ready_parent(combat, ready_action, owner) if fire_bolt or magic_missile else None
     if (spell.get('rules_version', '5e_2014') != '5e_2014'
             or area is None and not _ordinary_ready_spell(combat, ready_action, owner)):
         return None
@@ -316,6 +334,15 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
     if magic_missile:
         if not is_magic_missile(spell_name, spell) or not missile_shield_offered(pending, enemy_id):
             return None
+        if area is not None:
+            darts = _area_missile_darts(ready_action, ready_action.get('_release_target_ids'))
+            sequence, plan = pending['missile_sequence'], pending.get('magic_missile_plan') or {}
+            targets = list(dict.fromkeys(darts))
+            if (darts[0] != owner or plan.get('version') != 2 or plan.get('spell_level') != ready_action['spell_level']
+                    or plan.get('dart_target_ids') != darts or plan.get('target_ids') != targets
+                    or sequence.get('darts') != darts or sequence.get('targets') != targets
+                    or 'shared_damage' in sequence or missile_target(pending) != enemy_id):
+                raise ReadySpellOriginConflict()
     else:
         if not (attack_roll or {}).get('hit'):
             return None
@@ -327,7 +354,7 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
         elif owner != enemy_id or not (fire_bolt
                 or is_ray_spell(spell) and is_focused_ray_target(pending, enemy_id)):
             return None
-    require_ready_spell_origin(session, combat, ready_action, owner, fire_bolt=fire_bolt)
+    require_ready_spell_origin(session, combat, ready_action, owner)
     enemy = _enemy(session, enemy_id)
     mover = enemy if owner == enemy_id else _enemy(session, owner)
     caster = await db.get(Character, caster_id)
@@ -357,6 +384,7 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
         cast_state={'parent_kind': KIND, 'parent_id': caster_id, 'parent_frame': deepcopy(actor[FRAME]),
             'movement_owner_id': owner, 'movement_depth': 0, 'actor_name': enemy['name'], 'payment': payment,
             **({'movement_family': 'area'} if area is not None else {}),
+            **({'area_spell_receipt': area['cast_state']['origin']['receipt_key']} if area is not None and magic_missile else {}),
             'declaration': _declaration(session, combat, ready_action),
             'caster_position': deepcopy(positions[caster_id]), 'target_position': deepcopy(positions[enemy_id]),
             'movement_position': deepcopy(positions[owner]),
@@ -434,8 +462,11 @@ async def continue_cast(db, session, combat, window):
         state = get_turn_state(combat, cast['parent_id'])
         state.pop(FRAME, None)
         save_turn_state(combat, cast['parent_id'], state)
-        return await continue_ready_spell_choice(db, session=session, combat=combat, character=character,
-            req=request, effect=effect, frame=parent, context=parent['context'], caster_id=cast['parent_id'])
+        scope = (resuming_ready_movement(session, combat, cast['movement_owner_id'], cast['movement_depth'])
+            if cast.get('area_spell_receipt') else nullcontext())
+        with scope:
+            return await continue_ready_spell_choice(db, session=session, combat=combat, character=character,
+                req=request, effect=effect, frame=parent, context=parent['context'], caster_id=cast['parent_id'])
 
     response = await finish_movement_reaction(db, session_id=str(session.id), req=request,
         user_id=session.host_user_id or session.user_id, resolve_reaction=resume,

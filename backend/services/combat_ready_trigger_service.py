@@ -22,19 +22,24 @@ class ReadyTriggerPending(Exception):
         super().__init__('Ready trigger choice')
 
 
-def area_ready_fire_bolt(combat, ready):
-    """Identify the real Fire Bolt release on a receipt-backed Thunderwave push."""
+def area_ready_spell(combat, ready):
+    """Identify a supported Ready spell on a receipt-backed Thunderwave push."""
     from services.combat_area_push_continuation_service import is_area_weapon_parent
     from services.combat_movement_frame_service import movement_frame
+    from services.combat_ready_spell_targets_service import is_magic_missile_ready
 
-    spell = (ready.get('single_cast_snapshot') or {}).get('spell') or {}
     owner = ready.get('_movement_owner_id')
-    if (ready.get('action_type') != 'spell' or spell.get('name_en') != 'Fire Bolt'
-            or spell.get('rules_version', '5e_2014') != '5e_2014' or ready.get('spell_target_id')
+    if (ready.get('action_type') != 'spell' or ready.get('spell_target_id')
             or not owner or str(ready.get('target_id')) != str(owner)):
         return False
     parent = movement_frame(combat, owner, ready.get('_movement_depth', 0)) or {}
-    return parent.get('phase') == 'ready' and is_area_weapon_parent(parent)
+    if parent.get('phase') != 'ready' or not is_area_weapon_parent(parent):
+        return False
+    spell = (ready.get('single_cast_snapshot') or {}).get('spell') or {}
+    if spell.get('name_en') == 'Fire Bolt':
+        return spell.get('rules_version', '5e_2014') == '5e_2014'
+    return (is_magic_missile_ready(ready) and ready.get('spell_identity') == {
+        'version': 1, 'spell_id': '5e_2014:spell:magic-missile'})
 
 
 def clear_ready_trigger(combat, actor_id):
@@ -168,7 +173,7 @@ async def resolve_ready_trigger(db, *, session, combat, character, req):
             from services.combat_ready_spell_targets_service import validate_release_targets
             frame['spell_target_ids'] = await validate_release_targets(db, session, combat, character,
                 ready, req.ready_spell_target_ids)
-            if area_ready_fire_bolt(combat, ready):
+            if area_ready_spell(combat, ready):
                 frame['release_origin'] = {'key': key, 'actor_id': str(character.id), 'payload': payload}
         from services.combat_reaction_attack_maneuver_service import validate_launch_maneuver
         validate_launch_maneuver(character, combat, ready['target_id'], req.attack_maneuver,

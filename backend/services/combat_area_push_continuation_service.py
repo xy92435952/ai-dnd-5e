@@ -206,6 +206,8 @@ async def resume_area_push_hazard(db, *, session, combat, character, req, contin
 
 
 async def advance_area_push_frame(db, session, combat, owner_id, frame, waiting):
+    from services.combat_area_spell_continuation_service import area_ready_shield_binder
+
     progress = frame['pending']['area_sequence']['push_state']['progress'][owner_id]
     entries = deepcopy(frame['ready_actions'])
     if not waiting:
@@ -217,6 +219,9 @@ async def advance_area_push_frame(db, session, combat, owner_id, frame, waiting)
         progress.pop('waiting_prompt', None)
         take_movement_frame(combat, owner_id, frame['depth'])
     else:
+        for entry in entries:
+            if area_ready_shield_binder(entry.get('reaction_prompt')):
+                entry.pop('reaction_prompt')
         progress['waiting_prompt'] = deepcopy(waiting)
         frame['prompt'] = deepcopy(waiting)
         save_movement_frame(combat, owner_id, frame)
@@ -286,11 +291,17 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
     from services.combat_reaction_command_service import project_pending_reactions, reaction_command_payload
     from services.combat_ray_concentration_service import continue_ray_frame
     from services.combat_area_spell_continuation_service import area_ready_shield_binder
+    from services.ready_enemy_spell_shield_counterspell_service import FLAG as SPELL_SHIELD
     chain, root_owner, root, parent = await require_area_push_parent(db, session, combat, owner_id, frame)
     progress = root['pending']['area_sequence']['push_state']['progress'][root_owner]
     fall = progress.get('fall_event')
     source = root['source']
     area_weapon = is_area_weapon_parent(root)
+    incoming = frame.get('prompt') or {}
+    counter_choice = (incoming.get(SPELL_SHIELD) and incoming.get('instant_spell_id')
+        and incoming.get('pending_reaction_id') == req.pending_reaction_id
+        and incoming.get('reactor_character_id') == str(req.character_id)
+        and req.reaction_type in {'counterspell', 'decline'})
     if area_weapon:
         from services.ready_weapon_shield_counterspell_service import require_area_weapon_parent_receipts
         require_area_weapon_parent_receipts(session, combat, root_owner, root)
@@ -373,7 +384,7 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
                         saved_defense_owner=outer_owner)
         if area_weapon:
             paused_owner, shield_prompt = _area_ready_shield_wait(combat, source)
-            if shield_prompt:
+            if shield_prompt and not counter_choice:
                 # The canonical area command has now written this actual child receipt.
                 current = {'key': f'reaction:{req.pending_reaction_id}', 'actor_id': str(req.character_id),
                     'payload': reaction_command_payload(req)}
