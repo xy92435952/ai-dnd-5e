@@ -1,4 +1,4 @@
-"""Resolve enemy Shield before damage from Fire Bolt released during an ordinary AI move."""
+"""Resolve enemy Shield during a readied spell released on an ordinary AI move."""
 from copy import deepcopy
 from uuid import uuid4
 
@@ -26,18 +26,18 @@ KIND = 'ready_enemy_spell_shield'
 FLAG = 'ready_enemy_spell_shield_counterspell'
 
 
-class ReadyFireBoltOriginConflict(HTTPException):
+class ReadySpellOriginConflict(HTTPException):
     def __init__(self):
-        super().__init__(409, '准备火焰箭的原声明、移动或敌方回执已改变，请刷新。')
+        super().__init__(409, '准备法术的原声明、移动或敌方回执已改变，请刷新。')
 
 
-def _ordinary_fire_bolt(combat, ready, target_id):
+def _ordinary_ready_spell(combat, ready, owner_id):
     if not ready.get('ready_declaration_origin') or ready.get('_movement_depth', 0):
         return False
     owner = ready.get('_movement_owner_id')
     order = combat.turn_order or []
     index = combat.current_turn_index or 0
-    if (owner != str(target_id) or not 0 <= index < len(order)
+    if (owner != str(owner_id) or str(ready.get('target_id')) != owner or not 0 <= index < len(order)
             or str(order[index].get('character_id')) != owner or not order[index].get('is_enemy')):
         return False
     ai_movement = (get_turn_state(combat, owner).get('ai_attack_continuation') or {}).get('movement') or {}
@@ -60,12 +60,12 @@ def _declaration(session, combat, ready):
     if (not payload.get('request_id') or key != f"ready:{payload['request_id']}"
             or payload.get('combat_id') != str(combat.id) or payload.get('entity_id') != actor
             or payload.get('action_type') != 'spell' or payload.get('target_id') != str(ready['target_id'])):
-        raise ReadyFireBoltOriginConflict()
+        raise ReadySpellOriginConflict()
     origin = {'key': key, 'actor_id': actor, 'payload': deepcopy(payload)}
     row = combat_receipt(session, key)
     declared = ((row.response or {}).get('ready_action') or {}) if row else {}
     if not declared or any(ready.get(name) != value for name, value in declared.items()):
-        raise ReadyFireBoltOriginConflict()
+        raise ReadySpellOriginConflict()
     return origin
 
 
@@ -78,7 +78,7 @@ def _move_origins(combat, frame, owner):
     ai_movement = (get_turn_state(combat, owner).get('ai_attack_continuation') or {}).get('movement') or {}
     if (not request.request_id or request.request_id != ai_movement.get('request_id')
             or request.entity_id != owner or frame.get('turn_token') != token):
-        raise ReadyFireBoltOriginConflict()
+        raise ReadySpellOriginConflict()
     return [
         {'key': f'move:{request.request_id}', 'actor_id': owner, 'payload': move_command_payload(request)},
         {'key': f'ai-enemy-ready-spell-origin:{combat.id}:{token}', 'actor_id': owner,
@@ -86,16 +86,18 @@ def _move_origins(combat, frame, owner):
     ]
 
 
-def require_ready_fire_bolt_origin(session, combat, ready_action, target_id):
-    if not _ordinary_fire_bolt(combat, ready_action, target_id):
+def require_ready_spell_origin(session, combat, ready_action, owner_id, *, required=False):
+    if not _ordinary_ready_spell(combat, ready_action, owner_id):
+        if required:
+            raise ReadySpellOriginConflict()
         return
     declaration = _declaration(session, combat, ready_action)
-    frame = movement_frame(combat, str(target_id), 0)
-    origins = [declaration, *(_move_origins(combat, frame, str(target_id)) if frame else [])]
+    frame = movement_frame(combat, str(owner_id), 0)
+    origins = [declaration, *(_move_origins(combat, frame, str(owner_id)) if frame else [])]
     try:
         _require_movement_receipts(session, str(combat.id), origins)
     except HTTPException as exc:
-        raise ReadyFireBoltOriginConflict() from exc
+        raise ReadySpellOriginConflict() from exc
 
 
 async def participants(db, session, window):
@@ -110,13 +112,14 @@ async def participants(db, session, window):
 def parent_matches(combat, window, *, absent=()):
     context = window.cast_state
     caster_id, owner = context['parent_id'], context['movement_owner_id']
-    if (get_turn_state(combat, caster_id).get(FRAME) != context['parent_frame']
-            or owner != window.caster_id):
+    if get_turn_state(combat, caster_id).get(FRAME) != context['parent_frame']:
         return False
     positions = combat.entity_positions or {}
-    if any(positions.get(identity) != context[field]
+    saved_positions = {caster_id: context['caster_position'], window.caster_id: context['target_position'],
+        owner: context.get('movement_position', context['target_position'])}
+    if any(positions.get(identity) != saved
             and not (identity in absent and positions.get(identity) is None)
-            for identity, field in ((caster_id, 'caster_position'), (owner, 'target_position'))):
+            for identity, saved in saved_positions.items()):
         return False
     frame = movement_frame(combat, owner, 0)
     if 'movement_parent' in context:
@@ -139,7 +142,7 @@ def bind_movement(session, combat, reaction_prompt):
     window = windows(session).get(reaction_prompt.get('instant_spell_id'))
     if (not window or window.cast_state.get('parent_kind') != KIND
             or window.reaction_id != reaction_prompt.get('pending_reaction_id')):
-        raise ReadyFireBoltOriginConflict()
+        raise ReadySpellOriginConflict()
     context = window.cast_state
     owner, caster_id = context['movement_owner_id'], context['parent_id']
     frame = movement_frame(combat, owner, 0) or {}
@@ -147,13 +150,13 @@ def bind_movement(session, combat, reaction_prompt):
     if (not parent_matches(combat, window) or frame.get('kind') is not None or frame.get('phase') != 'ready'
             or not entries or not entries[-1].get('awaiting_damage')
             or entries[-1].get('actor_id') != caster_id or entries[-1].get('target_id') != owner):
-        raise ReadyFireBoltOriginConflict()
+        raise ReadySpellOriginConflict()
     move, ai = _move_origins(combat, frame, owner)
     origins = [context['declaration'], move]
     if combat_receipt(session, ai['key']):
         ai_state = get_turn_state(combat, owner).get('ai_attack_continuation') or {}
         if (ai_state.get('movement') or {}).get('request_id') != frame['request']['request_id']:
-            raise ReadyFireBoltOriginConflict()
+            raise ReadySpellOriginConflict()
         origins.append(ai)
     origins.extend(deepcopy([*frame.get('child_receipts', []), *frame.get('protection_receipts', [])]))
     _require_movement_receipts(session, str(combat.id), origins)
@@ -165,11 +168,13 @@ def bind_movement(session, combat, reaction_prompt):
 async def require_origin_receipt(db, session, combat, window):
     from services.combat_banishment_service import is_banished
     caster, enemy, _ = await participants(db, session, window)
-    absent = {identity for identity, entity in ((window.cast_state['parent_id'], caster),
-        (window.caster_id, enemy)) if is_banished(entity)}
     context = window.cast_state
+    owner = context['movement_owner_id']
+    mover = enemy if owner == window.caster_id else _enemy(session, owner)
+    absent = {identity for identity, entity in ((context['parent_id'], caster),
+        (window.caster_id, enemy), (owner, mover)) if is_banished(entity)}
     if not context.get('ai_origin_bound') or not parent_matches(combat, window, absent=absent):
-        raise ReadyFireBoltOriginConflict()
+        raise ReadySpellOriginConflict()
     _require_movement_receipts(session, window.combat_id, context['movement_receipts'])
 
 
@@ -187,7 +192,8 @@ def _settle(db, session, combat, window, enemy, outcome):
 
 
 async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, caster_name, ready_action,
-        spell, spell_name, enemy_id, attack_roll, context):
+        spell, spell_name, enemy_id, attack_roll, context, magic_missile=False):
+    from services.combat_magic_missile_service import is_magic_missile, missile_shield_offered
     from services.combat_reaction_service import character_knows_shield
     from services.combat_ready_spell_hit_service import (
         ReadySpellHitPending, save_ready_spell_hit_frame, wait_enemy_ready_spell_hit,
@@ -195,35 +201,44 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
     from services.enemy_shield_service import enemy_shield_payment_choice, pay_enemy_shield
     from services.spell_component_service import session_component_others
 
-    if (spell.get('name_en') != 'Fire Bolt' or spell.get('rules_version', '5e_2014') != '5e_2014'
-            or not (attack_roll or {}).get('hit') or not _ordinary_fire_bolt(combat, ready_action, enemy_id)):
+    owner = ready_action.get('_movement_owner_id')
+    if spell.get('rules_version', '5e_2014') != '5e_2014' or not _ordinary_ready_spell(combat, ready_action, owner):
         return None
-    require_ready_fire_bolt_origin(session, combat, ready_action, enemy_id)
+    if magic_missile:
+        if not is_magic_missile(spell_name, spell) or not missile_shield_offered(context.get('pending') or context, enemy_id):
+            return None
+    elif spell.get('name_en') != 'Fire Bolt' or owner != enemy_id or not (attack_roll or {}).get('hit'):
+        return None
+    require_ready_spell_origin(session, combat, ready_action, owner)
     enemy = _enemy(session, enemy_id)
+    mover = enemy if owner == enemy_id else _enemy(session, owner)
     caster = await db.get(Character, caster_id)
-    if not enemy or not caster or not character_knows_shield(enemy) or not present_in_scene(caster, session):
+    positions = combat.entity_positions or {}
+    if (not enemy or not mover or not caster or not character_knows_shield(enemy)
+            or not present_in_scene(caster, session) or not all(identity in positions for identity in (caster_id, enemy_id, owner))):
         return None
     others = await session_component_others(db, session)
-    choice = enemy_shield_payment_choice(session, combat, enemy, attack_roll, component_others=others)
+    choice = enemy_shield_payment_choice(session, combat, enemy, attack_roll,
+        component_others=others, magic_missile=magic_missile)
     if choice is None:
         return None
     payment = pay_enemy_shield(session, combat, enemy, choice, component_others=others)
     mark_session_revision_changed(session)
     identity = str(uuid4())
     previous = get_turn_state(combat, caster_id).get(FRAME)
-    actor = save_ready_spell_hit_frame(combat, caster_id=caster_id, target_id=enemy_id, ready_action=ready_action,
+    actor = save_ready_spell_hit_frame(combat, caster_id=caster_id, target_id=owner, ready_action=ready_action,
         spell=spell, context=context, pending_reaction_id=identity)
     enemy_state = get_turn_state(combat, enemy_id)
     enemy_state['pending_defense_cast'] = {'counterspell_id': identity}
     save_turn_state(combat, enemy_id, enemy_state)
-    positions = combat.entity_positions or {}
     window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=turn_token(combat),
         caster_id=enemy_id, pending_spell_id=identity,
-        pending_snapshot={'ready_spell_hit_owner_id': caster_id, 'movement_owner_id': enemy_id},
+        pending_snapshot={'ready_spell_hit_owner_id': caster_id, 'movement_owner_id': owner},
         cast_state={'parent_kind': KIND, 'parent_id': caster_id, 'parent_frame': deepcopy(actor[FRAME]),
-            'movement_owner_id': enemy_id, 'movement_depth': 0, 'actor_name': enemy['name'], 'payment': payment,
+            'movement_owner_id': owner, 'movement_depth': 0, 'actor_name': enemy['name'], 'payment': payment,
             'declaration': _declaration(session, combat, ready_action),
-            'caster_position': deepcopy(positions[caster_id]), 'target_position': deepcopy(positions[enemy_id])},
+            'caster_position': deepcopy(positions[caster_id]), 'target_position': deepcopy(positions[enemy_id]),
+            'movement_position': deepcopy(positions[owner])},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=enemy_id, side='enemy',
             spell_name='护盾术', spell_level=payment['slot_level'])])
     save(session, window)
@@ -231,8 +246,8 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
     if window.reactor_id:
         reactor = await db.get(Character, window.reactor_id)
         result = await wait_enemy_ready_spell_hit(db, combat=combat, caster_id=caster_id, caster_name=caster_name,
-            ready_action=ready_action, spell_name=spell_name, enemy=enemy, attack_roll=attack_roll,
-            reaction_prompt=prompt(window, reactor))
+            ready_action=ready_action, spell_name=spell_name, enemy=mover, attack_roll=attack_roll,
+            reaction_prompt=prompt(window, reactor), shield_enemy_name=enemy['name'])
         raise ReadySpellHitPending(result)
     state = get_turn_state(combat, caster_id)
     if previous is None:
@@ -245,7 +260,10 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
 
 async def continue_cast(db, session, combat, window):
     from api.combat.schemas import ReactionRequest
-    from services.combat_move_continuation_service import finish_movement_reaction
+    from services.combat_move_continuation_service import (
+        finish_movement_reaction, movement_waiting_prompt, ready_missile_after_shield,
+    )
+    from services.combat_reaction_command_service import project_pending_reactions
     from services.combat_ready_spell_hit_service import continue_ready_spell_choice
 
     cast = window.cast_state
@@ -269,7 +287,7 @@ async def continue_cast(db, session, combat, window):
             save_turn_state(combat, cast['parent_id'], state)
         ended = {'action': 'reaction', 'reaction_effect': effect, 'damage': 0,
             'pending_counterspell': False, 'pending_defense': False, 'pending_movement': False,
-            'combat_over': closing, 'narration': '原准备火焰箭的等待已结束。'}
+            'combat_over': closing, 'narration': '原准备法术的等待已结束。'}
         return ended, CombatUpdate(**ended)
 
     request = ReactionRequest(**window.choices[-1]['payload'])
@@ -280,7 +298,7 @@ async def continue_cast(db, session, combat, window):
             return {'action': 'reaction', 'reaction_type': request.reaction_type, 'reaction_resolved': True,
                 'pending_reaction_id': request.pending_reaction_id, 'pending_counterspell': True,
                 'pending_defense': True, 'pending_save': True, 'reaction_prompt': waiting,
-                'reaction_effect': effect, 'narration': '敌方护盾术等待反制，原准备火焰箭保持暂停。'}
+                'reaction_effect': effect, 'narration': '敌方护盾术等待反制，原准备法术保持暂停。'}
         parent = deepcopy(cast['parent_frame'])
         state = get_turn_state(combat, cast['parent_id'])
         state.pop(FRAME, None)
@@ -292,6 +310,12 @@ async def continue_cast(db, session, combat, window):
         user_id=session.host_user_id or session.user_id, resolve_reaction=resume,
         saved_defense_owner=cast['movement_owner_id'])
     if waiting:
-        response['reaction_prompt'] = waiting
-    response.update(reaction_effect=effect, pending_counterspell=bool(waiting))
+        response.update(reaction_prompt=waiting, pending_counterspell=True)
+    elif response.get('pending_movement'):
+        owner = cast['movement_owner_id']
+        frame = movement_frame(combat, owner, 0) or {}
+        pending = movement_waiting_prompt(await project_pending_reactions(db, combat), owner, combat=combat)
+        if pending and (pending.get(FLAG) or ready_missile_after_shield(combat, owner, frame, pending)):
+            response['reaction_prompt'] = pending
+    response['reaction_effect'] = effect
     return response, CombatUpdate(**response)

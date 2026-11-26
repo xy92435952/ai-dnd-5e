@@ -88,6 +88,13 @@ def missile_target(pending):
     return targets[index] if 0 <= index < len(targets) else None
 
 
+def missile_shield_offered(pending, target_id):
+    sequence = pending.get('missile_sequence') or {}
+    checkpoint = pending.get('missile_damage') or {}
+    return (sequence.get('phase') == 'shields' and checkpoint.get('target_id') == target_id
+        and bool(checkpoint.get('offered')))
+
+
 def missile_results(pending):
     """Current public target state, summed from immutable individual HP receipts."""
     sequence = pending.get('missile_sequence') or {}

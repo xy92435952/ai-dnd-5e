@@ -7,7 +7,9 @@ from fastapi import HTTPException
 from models import Character
 from services.combat_death_save_service import turn_token
 from services.combat_incoming_attack_service import capture_incoming_hit, offer_incoming_reaction
-from services.combat_magic_missile_service import is_magic_missile, magic_missile_trigger, shield_blocks_magic_missile
+from services.combat_magic_missile_service import (
+    is_magic_missile, magic_missile_trigger, missile_shield_offered, shield_blocks_magic_missile,
+)
 from services.combat_reaction_command_service import require_reaction_trigger
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 
@@ -49,12 +51,17 @@ def save_ready_spell_hit_frame(combat, *, caster_id, target_id, ready_action, sp
 
 
 async def wait_enemy_ready_spell_hit(db, *, combat, caster_id, caster_name, ready_action,
-        spell_name, enemy, attack_roll, reaction_prompt):
+        spell_name, enemy, attack_roll, reaction_prompt, shield_enemy_name=None):
     from services.combat_move_continuation_service import public_move_state
-    from services.combat_ready_spell_concentration_service import clear_ready_spell_concentration_hold
+    from services.combat_ready_spell_concentration_service import (
+        build_ready_spell_actor_state, clear_ready_spell_concentration_hold,
+    )
 
     caster = await db.get(Character, caster_id)
     actor_state = clear_ready_spell_concentration_hold(caster, ready_action)
+    if not actor_state and caster.concentration is None:
+        actor_state = build_ready_spell_actor_state(caster)
+    defender_name = shield_enemy_name or enemy['name']
     return {'type': 'ready_action', 'action_type': 'spell', 'applied': True,
         'trigger': ready_action['trigger'], 'condition_text': ready_action.get('condition_text'),
         'actor_id': str(caster_id), 'actor_name': caster_name, 'actor_is_enemy': False,
@@ -65,13 +72,15 @@ async def wait_enemy_ready_spell_hit(db, *, combat, caster_id, caster_name, read
         'pending_movement': True, 'pending_save': True, 'reaction_used': True,
         **({'actor_state': actor_state, 'concentration_ended': True} if actor_state else {}),
         'reaction_prompt': reaction_prompt, 'turn_state': public_move_state(get_turn_state(combat, caster_id)),
-        'narration': f'{caster_name}释放准备法术{spell_name}，等待反制{enemy["name"]}的护盾术。'}
+        'narration': f'{caster_name}释放准备法术{spell_name}，等待反制{defender_name}的护盾术。'}
 
 
 def apply_enemy_ready_spell_hit(pending, effect):
     from services.enemy_spell_shield_counterspell_service import EFFECTS
 
-    if effect.get('hit_blocked'):
+    if effect.get('hit_blocked') and pending.get('missile_sequence'):
+        effect['spell_blocked'] = True
+    elif effect.get('hit_blocked'):
         roll = pending['attack_roll']
         new_ac = effect.setdefault('new_ac', roll['target_ac'] + 5)
         roll.update(target_ac=new_ac, hit=False, is_crit=False, forced_crit=None)
@@ -98,14 +107,16 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     if not combat or spell.get('aoe') and not area or (damage_checkpoint is None and not initial_save and not temporary_hp_choice and not choosing_target and not missile and not acid_after_damage and not area_after_damage and not save_after_damage and not (attack_roll or {}).get('hit')):
         return
     target = await db.get(Character, caster_id if choosing_target else target_id)
-    if (target is None and engine == 'character' and spell.get('name_en') == 'Fire Bolt'
-            and not after_prompt and damage_checkpoint is None and original.get('single_attack')
-            and original.get('target_ids') == [target_id]):
+    missile_shield = missile and missile_shield_offered(original, target_id)
+    fire_bolt_hit = (spell.get('name_en') == 'Fire Bolt' and original.get('single_attack')
+        and original.get('target_ids') == [target_id])
+    if (target is None and engine == 'character' and not after_prompt and damage_checkpoint is None
+            and (missile_shield or fire_bolt_hit)):
         from services.ready_enemy_spell_shield_counterspell_service import stage_enemy_ready_spell_shield
         effect = await stage_enemy_ready_spell_shield(db, session=session, combat=combat,
             caster_id=caster_id, caster_name=caster_name, ready_action=ready_action,
             spell=spell, spell_name=spell_name, enemy_id=target_id, attack_roll=attack_roll,
-            context=context)
+            context=context, magic_missile=missile_shield)
         if effect:
             apply_enemy_ready_spell_hit(original, effect)
         return
@@ -355,6 +366,8 @@ async def continue_ready_spell_choice(db, *, session, combat, character, req, ef
         'pending_reaction_id': req.pending_reaction_id, 'pending_defense': ready_result['pending_defense'],
         'pending_concentration': ready_result.get('pending_concentration', False),
         'pending_after_damage': ready_result.get('pending_after_damage', False),
+        **({'pending_counterspell': bool(ready_result.get('pending_counterspell'))}
+            if enemy_shield or ready_result.get('pending_counterspell') else {}),
         'pending_save': ready_result.get('awaiting_damage', False), 'reaction_prompt': ready_result.get('reaction_prompt'),
         'reaction_effect': {**effect, 'class_resources': dict(character.class_resources or {})},
         'remaining_slots': dict(character.spell_slots or {}), 'class_resources': dict(character.class_resources or {}),

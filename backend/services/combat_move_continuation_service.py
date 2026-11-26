@@ -187,6 +187,43 @@ def movement_waiting_prompt(states, owner_id, *, combat=None):
     return None
 
 
+def ready_missile_after_shield(combat, owner_id, frame, prompt):
+    """Find the current child of an ordinary move after a paid enemy Shield."""
+    from services.combat_death_save_service import turn_token
+    from services.combat_ready_spell_hit_service import ENEMY_SHIELD_SOURCE, FRAME
+    from services.combat_ready_spell_targets_service import is_magic_missile_ready
+    from services.enemy_spell_shield_counterspell_service import EFFECTS
+    from services.ready_enemy_spell_shield_counterspell_service import FLAG
+
+    moves = frame.get('ready_actions') or []
+    prompt_owner = movement_owner_for_prompt(prompt)
+    if (frame.get('kind') is not None or frame.get('phase') != 'ready' or not moves
+            or not moves[-1].get('awaiting_damage') or prompt.get(FLAG)
+            or not prompt.get('pending_reaction_id') or prompt_owner not in {None, owner_id}):
+        return None
+    caster_id = moves[-1]['actor_id']
+    spell = get_turn_state(combat, caster_id).get(FRAME) or {}
+    ready = spell.get('ready_action') or {}
+    pending = (spell.get('context') or {}).get('pending') or {}
+    if (spell.get('combat_id') != str(combat.id) or spell.get('turn_token') != turn_token(combat)
+            or spell.get('pending_reaction_id') != prompt['pending_reaction_id']
+            or ready.get('_movement_owner_id') != owner_id or ready.get('target_id') != owner_id
+            or not is_magic_missile_ready(ready) or not pending.get('missile_sequence')):
+        return None
+    if any(effect.get('source') == ENEMY_SHIELD_SOURCE for effect in pending.get(EFFECTS, [])):
+        return spell
+    return None
+
+
+def require_ready_missile_move_receipts(session, combat, owner_id, frame, spell):
+    from services.ready_enemy_spell_shield_counterspell_service import require_ready_spell_origin
+    from services.ready_weapon_shield_counterspell_service import _require_movement_receipts
+
+    require_ready_spell_origin(session, combat, spell['ready_action'], owner_id, required=True)
+    _require_movement_receipts(session, str(combat.id),
+        [*frame.get('child_receipts', []), *frame.get('protection_receipts', [])])
+
+
 async def refresh_movement_hit_state(db, combat, owner_id, reactor_id, response):
     """Saved results follow completed child saves without replaying damage."""
     from models import Character
@@ -319,6 +356,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     protection_choice = False
     protection_trigger = None
     hazard_depth = None
+    ready_missile_prompt = {}
     for name in ('pending_temporary_hp_choice', 'pending_weapon_dice', 'pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_maneuver_move', 'pending_protection', 'pending_bardic_spell_save_reaction', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
         pending = state.get(name) or {}
         if pending.get('pending_reaction_id') == req.pending_reaction_id:
@@ -337,6 +375,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 if riposte:
                     riposte_origin = {'key': f'reaction:{riposte["request"]["pending_reaction_id"]}',
                         'actor_id': pending['attacker_id'], 'target_id': riposte['target_id'], 'payload': riposte['payload']}
+            if name in {'pending_temporary_hp_choice', 'pending_indomitable', 'pending_attack_reaction'}:
+                ready_missile_prompt = pending
     owner_state = get_turn_state(combat, owner_id) if combat else {}
     frame = deepcopy(owner_state.get(PENDING_MOVE))
     if not frame:
@@ -381,6 +421,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,
             riposte_origin=riposte_origin, protection_trigger=protection_trigger)
 
+    previous_missile_wait = ready_missile_after_shield(combat, owner_id, frame, ready_missile_prompt)
+    if previous_missile_wait:
+        require_ready_missile_move_receipts(session, combat, owner_id, frame, previous_missile_wait)
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)
         protection_receipts = deepcopy([*frame.get('protection_receipts', []), *frame.get('child_receipts', [])])
@@ -443,8 +486,18 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         if enemy_ready_wait or (response.get('reaction_effect') or {}).get('source') == 'enemy_ready_weapon':
             response.update(pending_counterspell=enemy_ready_wait, pending_defense=enemy_ready_wait)
         enemy_ready_spell_result = (response.get('reaction_effect') or {}).get('source') == 'enemy_ready_spell'
-        if enemy_ready_spell_wait or enemy_ready_spell_result:
+        current_frame = movement_frame(combat, owner_id, 0) or {}
+        next_missile_wait = ready_missile_after_shield(combat, owner_id, current_frame, prompt)
+        if next_missile_wait:
+            ready_result = current_frame['ready_actions'][-1]
+            moved.update(pending_counterspell=False, pending_damage=False, pending_save=True,
+                pending_concentration=bool(ready_result.get('pending_concentration')), pending_defense=bool(ready_result.get('pending_defense')),
+                pending_after_damage=bool(ready_result.get('pending_after_damage')))
+        if enemy_ready_spell_wait or enemy_ready_spell_result or previous_missile_wait or next_missile_wait:
             response.update(pending_counterspell=enemy_ready_spell_wait, pending_defense=enemy_ready_spell_wait, pending_damage=False)
+            if next_missile_wait:
+                response.update(pending_defense=moved['pending_defense'], pending_concentration=moved['pending_concentration'],
+                    pending_after_damage=moved['pending_after_damage'])
         from services.combat_ai_move_continuation_service import record_ai_move_result
         from services.character_control_service import is_ai_controlled
         mover = await db.get(Character, owner_id)
@@ -492,7 +545,10 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                         reaction_prompt=response['reaction_prompt'], entity_positions=response['entity_positions'],
                         combat_over=response['combat_over'], outcome=response['outcome'],
                         turn_state=public_move_state(get_turn_state(combat, origin['actor_id'])))
-                    if moved.get('pending_counterspell') or previous.get('pending_counterspell'):
+                    if next_missile_wait or previous_missile_wait:
+                        for flag in ('pending_concentration', 'pending_after_damage'):
+                            previous[flag] = bool(moved.get(flag))
+                    if moved.get('pending_counterspell') or previous.get('pending_counterspell') or previous_missile_wait or next_missile_wait:
                         previous.update(pending_counterspell=bool(moved.get('pending_counterspell')),
                             pending_damage=bool(moved.get('pending_damage')), pending_defense=bool(moved.get('pending_defense')))
                     previous['combat'] = None if response['combat_over'] else await _build_combat_snapshot(
@@ -537,7 +593,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 movement=moved if riposte_origin['actor_id'] == str(owner_id) else None)
     await commit_revisioned(db, session, session_changed=bool(response['combat_over']), combat_changed=True)
     spell_shield_fields = ({key: response[key] for key in ('pending_counterspell', 'pending_defense',
-        'pending_damage', 'pending_movement', 'pending_save')} if enemy_ready_spell_wait or enemy_ready_spell_result else {})
+        'pending_damage', 'pending_movement', 'pending_save', 'pending_concentration', 'pending_after_damage')
+        if key in response} if enemy_ready_spell_wait or enemy_ready_spell_result or previous_missile_wait or next_missile_wait else {})
     await _broadcast_combat(session, None if response['combat_over'] else combat,
         CombatUpdate(actor_id=req.character_id, action='reaction', narration=response.get('narration'),
             reaction_prompt=response.get('reaction_prompt'), reaction_type=req.reaction_type,

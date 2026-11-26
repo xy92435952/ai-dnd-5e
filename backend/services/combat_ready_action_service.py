@@ -1696,7 +1696,7 @@ async def _resolve_ready_spell(
     from services.combat_ready_trigger_service import (
         ReadyTriggerPending, clear_ready_trigger, ready_action_before_release,
     )
-    from services.ready_enemy_spell_shield_counterspell_service import ReadyFireBoltOriginConflict
+    from services.ready_enemy_spell_shield_counterspell_service import ReadySpellOriginConflict
     from services.combat_spell_reference_service import saved_spell_name
     spell_name = saved_spell_name(ready_action)
     from services.combat_spell_prepare_service import require_single_cast_snapshot
@@ -1762,7 +1762,7 @@ async def _resolve_ready_spell(
             )
     except (ReadySpellHitPending, ReadyTriggerPending) as waiting:
         return waiting.result
-    except ReadyFireBoltOriginConflict:
+    except ReadySpellOriginConflict:
         raise
     except (CombatDirectSpellError, CombatSpellRollError, CombatSpellResolutionError, HTTPException) as exc:
         detail = getattr(exc, "detail", str(exc))
@@ -1978,12 +1978,13 @@ async def _resolve_ready_spell_attack(
 ):
     from services.cantrip_source_service import bind_spell, CAST_KEY
     spell = bind_spell(actor, spell, spell_name=spell_name, saved=(ready_action or {}).get(CAST_KEY), paid=True)
+    from services.combat_magic_missile_service import is_magic_missile
     from services.combat_temporary_hp_service import is_armor_of_agathys
     release_targets = ([str(actor_id)] if is_armor_of_agathys(spell_name, spell)
         else ready_action.get('_release_target_ids') or [target_id])
-    if allow_incoming_reactions and spell.get('name_en') == 'Fire Bolt':
-        from services.ready_enemy_spell_shield_counterspell_service import require_ready_fire_bolt_origin
-        require_ready_fire_bolt_origin(session, combat, ready_action, target_id)
+    if allow_incoming_reactions and (spell.get('name_en') == 'Fire Bolt' or is_magic_missile(spell_name, spell)):
+        from services.ready_enemy_spell_shield_counterspell_service import require_ready_spell_origin
+        require_ready_spell_origin(session, combat, ready_action, target_id)
     from services.combat_toll_cast_service import saved_toll_cast
     prepared = await prepare_spell_roll(
         db,

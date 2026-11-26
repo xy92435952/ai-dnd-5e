@@ -5224,12 +5224,14 @@
         "backend/tests/unit/test_combat_spell_application_service.py",
         "backend/tests/integration/test_p2_magic_missile.py",
         "backend/tests/integration/test_p2_magic_missile_parents.py",
-        "docs/eldritch-e01-p2-143.md"
+        "docs/eldritch-e01-p2-143.md",
+        "backend/tests/integration/test_ready_magic_missile_enemy_shield_counter_receipts_195.py",
+        "docs/eldritch-e02-ready-magic-missile-enemy-shield-195.md"
       ],
       "behavior_review": {
         "target_cost": "120尺可见生物；3枚每升环+1，允许重复/分配，V/S/动作和位一次。用户裁定一份1d4+1共享、每弹独立伤害事件。",
         "duration_end": "所有目标Shield/减伤先选择，再全部原飞弹HP事件，再逐弹专注/伤后/返场；反伤不撤销已同时命中的飞弹。",
-        "persistence_replay": "普通/AI/Ready原分配、共享骰/各事件与父移动回执；多CW取大、CON、返场、冷重启与提交故障通过。旧paid缺v2仍旧合并骰；AI初始Counter后次目标离场正确取消未成伤害。",
+        "persistence_replay": "普通/AI/Ready原分配、共享骰/各事件与父移动回执；多CW取大、CON、返场、冷重启与提交故障通过。旧paid缺v2仍旧合并骰；AI初始Counter后次目标离场正确取消未成伤害。普通敌方移动上的准备飞弹可按手动分配或托管集火继续敌方护盾，保留父及各次选择回执。",
         "multiplayer": "逐目标防御按当前操作者，私有plan/sequence不公开，旧来源/骰/已付费用不迁移。",
         "ui": "逐弹选择、Ready首弹触发者、共享骰与自动命中文案；143真实分配0/8伤、Shield暂停/冷重启/原回执恢复、1280/390和纯刷新0POST。"
       },
@@ -5574,7 +5576,9 @@
         "backend/tests/integration/test_thunderwave_prior_choice_shield_193.py",
         "docs/eldritch-e02-thunderwave-ready-enemy-shield-193.md",
         "backend/tests/integration/test_ready_spell_enemy_shield_counter_receipts_194.py",
-        "docs/eldritch-e02-ready-fire-bolt-enemy-shield-194.md"
+        "docs/eldritch-e02-ready-fire-bolt-enemy-shield-194.md",
+        "backend/tests/integration/test_ready_magic_missile_enemy_shield_counter_receipts_195.py",
+        "docs/eldritch-e02-ready-magic-missile-enemy-shield-195.md"
       ],
       "behavior_review": {
         "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
@@ -17887,7 +17891,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "3d2ed203f159fa62fdb6180ac8e1631899c058c6783a43adb0b0d7b03d5c7d5c",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "dae5c6f48a4a8b85e24b1eeedd5eac381cec7e9582e3fbc12af6204481145c8f",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

@@ -28,7 +28,7 @@ class SpellHitPending(Exception):
 async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_state, damage_checkpoint=None, after_prompt=None):
     from services.combat_area_spell_service import area_target
     from services.combat_acid_splash_service import acid_target
-    from services.combat_magic_missile_service import missile_target
+    from services.combat_magic_missile_service import missile_shield_offered, missile_target
     acid = bool(pending.get('acid_sequence'))
     area = bool(pending.get('area_sequence'))
     darts = bool(pending.get('missile_sequence'))
@@ -67,11 +67,8 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
     target = caster if choosing_target else await db.get(Character, current_target)
     if (target is None and cast_state['origin'].get('source') == 'spell_confirm'
             and not after_prompt and damage_checkpoint is None and not pending.get('ray_sequence')):
-        if missile:
-            checkpoint = pending.get('missile_damage') or {}
-            if ((pending.get('missile_sequence') or {}).get('phase') != 'shields'
-                    or checkpoint.get('target_id') != current_target or not checkpoint.get('offered')):
-                return
+        if missile and not missile_shield_offered(pending, current_target):
+            return
         enemy = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
                       if str(enemy.get('id')) == str(current_target)), None)
         if enemy is not None and not shield_blocks_magic_missile(pending['spell_name'], spell, enemy):

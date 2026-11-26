@@ -28,16 +28,21 @@ def _same_cell(first, second):
     return (first.get('x'), first.get('y')) == (second.get('x'), second.get('y'))
 
 
-def held_fire_bolt_trigger(combat, actor_id, prompt):
+def held_ready_spell_trigger(combat, actor_id, prompt):
     if (prompt.get('trigger') != 'readied_spell' or prompt.get('target_id') != actor_id
-            or prompt.get('movement_owner_id') != actor_id or not prompt.get('reactor_character_id')):
+            or prompt.get('movement_owner_id') != actor_id or not prompt.get('reactor_character_id')
+            or not prompt.get('pending_reaction_id')):
         return False
     reactor = get_turn_state(combat, prompt['reactor_character_id'])
     held = reactor.get('ready_action') or {}
+    if (held.get('action_type') != 'spell' or held.get('spell_target_id')
+            or (reactor.get('pending_ready_trigger') or {}).get('pending_reaction_id') != prompt['pending_reaction_id']):
+        return False
     spell = (held.get('single_cast_snapshot') or {}).get('spell') or {}
-    return (held.get('action_type') == 'spell' and spell.get('name_en') == 'Fire Bolt'
-        and not held.get('spell_target_id')
-        and (reactor.get('pending_ready_trigger') or {}).get('pending_reaction_id') == prompt.get('pending_reaction_id'))
+    if spell.get('name_en') == 'Fire Bolt':
+        return True
+    from services.combat_ready_spell_targets_service import is_magic_missile_ready
+    return bool(held.get('ready_declaration_origin') and is_magic_missile_ready(held))
 
 
 async def _plan(db, session, combat, req, actor):
@@ -314,13 +319,21 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             if opening_route:
                 prompt = merged.get('reaction_prompt') or {}
                 spell_shield_waiting = bool(prompt.get(ENEMY_READY_SPELL_SHIELD))
-                fire_bolt_trigger = ai_controlled and isinstance(actor, dict) and held_fire_bolt_trigger(
+                held_spell_trigger = ai_controlled and isinstance(actor, dict) and held_ready_spell_trigger(
                     combat, req.entity_id, prompt)
-                if spell_shield_waiting or fire_bolt_trigger:
+                from services.combat_move_continuation_service import ready_missile_after_shield
+                missile_wait = ai_controlled and isinstance(actor, dict) and ready_missile_after_shield(
+                    combat, req.entity_id, frame, prompt)
+                if spell_shield_waiting or held_spell_trigger or missile_wait:
                     from services.combat_command_service import remember_combat_response
                     from services.combat_evasive_service import move_command_payload
                     if spell_shield_waiting:
                         merged.update(pending_counterspell=True, pending_defense=True, pending_save=True, pending_damage=False)
+                    elif missile_wait:
+                        ready = frame['ready_actions'][-1]
+                        merged.update(pending_counterspell=False, pending_damage=False, pending_save=True,
+                            pending_defense=bool(ready.get('pending_defense')), pending_concentration=bool(ready.get('pending_concentration')),
+                            pending_after_damage=bool(ready.get('pending_after_damage')))
                     remember_combat_response(session, key=f'move:{req.request_id}', combat_id=str(combat.id),
                         actor_id=req.entity_id, payload=move_command_payload(req), response=merged)
                     if spell_shield_waiting:
