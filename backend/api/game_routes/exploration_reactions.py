@@ -55,7 +55,11 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
                 or cached.get('spell_slot_level') != req.spell_slot_level
                 or (req.character_id and req.character_id != reactor.id)):
             raise HTTPException(409, "同一反应不能重复更改决定")
-        return _project_response(cached['response'], user_id, session)
+        response = _project_response(cached['response'], user_id, session)
+        if prompt := response.get('exploration_reaction_prompt'):
+            from services.exploration_reaction_service import refresh_world_counterspell_prompt
+            response['exploration_reaction_prompt'] = await refresh_world_counterspell_prompt(db, session, prompt)
+        return response
     pending = pending_exploration_reaction(session)
     if not pending:
         raise HTTPException(409, "No pending exploration reaction")
@@ -94,6 +98,10 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     )
 
     kind = pending.get('type', 'feather_fall')
+    if pending.get('_world_absorb_counterspell'):
+        from services.world_banishment_absorb_counterspell import resolve_counterspell_choice
+        return await resolve_counterspell_choice(db, session, reactor, pending, req, user_id,
+            before_commit=before_commit)
     if pending.get('_world_banishment_return'):
         from services.world_banishment_return_reaction import resolve_world_return_reaction
         try:

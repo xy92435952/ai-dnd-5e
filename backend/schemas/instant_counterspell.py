@@ -7,7 +7,9 @@ from schemas.long_casting_reaction import LongCounterFrame
 class InstantCounterWindow(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     version: Literal[1] = 1
-    engine: Literal['player', 'ai', 'ready', 'defense', 'spell_defense'] = 'player'
+    engine: Literal['player', 'ai', 'ready', 'defense', 'spell_defense', 'world_absorb'] = 'player'
+    mode: Literal['combat', 'exploration'] = 'combat'
+    exploration_anchor: list[str | None] | None = Field(default=None, min_length=3, max_length=3)
     combat_id: str
     turn_token: str
     caster_id: str

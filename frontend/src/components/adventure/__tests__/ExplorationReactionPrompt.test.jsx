@@ -20,6 +20,22 @@ function prompt() {
 
 
 describe('ExplorationReactionPrompt', () => {
+  it('shows a saved exploration Counterspell and submits its exact slot or decline', () => {
+    const onResolve = vi.fn()
+    const saved = { id: 'world-counter', type: 'counterspell', reactor_character_name: 'Lyra',
+      context: '正在施放吸收元素（4环）。', options: [
+        { spell_slot_level: 3, label: '反制法术（3环）', cost: '反应 + 3环法术位', effect: '施法属性检定 DC 14' },
+        { spell_slot_level: 4, label: '反制法术（4环）', cost: '反应 + 4环法术位', effect: '自动反制' },
+      ] }
+    render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
+    expect(screen.getByRole('dialog', { name: '反制法术' })).toHaveTextContent('正在施放吸收元素（4环）')
+    expect(screen.getByRole('button', { name: /反制法术（3环）/ })).toHaveTextContent('DC 14')
+    fireEvent.click(screen.getByRole('button', { name: /反制法术（4环）/ }))
+    expect(onResolve).toHaveBeenLastCalledWith('counterspell', saved, saved.options[1])
+    fireEvent.click(screen.getByRole('button', { name: '放弃反制' }))
+    expect(onResolve).toHaveBeenLastCalledWith('decline', saved)
+  })
+
   it('shows the saved return hazard and sends the selected Absorb Elements slot', () => {
     const onResolve = vi.fn()
     const saved = { id: 'return-absorb', type: 'absorb_elements', reactor_character_name: 'Lyra',

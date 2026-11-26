@@ -29,10 +29,10 @@ it('sends release target ids only for the explicit prepared-spell selection', as
 })
 
 describe('reaction API payload', () => {
-  it('binds the selected exploration Absorb Elements slot to the original prompt', async () => {
-    await gameApi.useExplorationReaction('s', 'absorb_elements', 'wizard', 'return-absorb', { spellSlotLevel: 3 })
+  it.each(['absorb_elements', 'counterspell'])('binds the selected exploration %s slot to the original prompt', async reactionType => {
+    await gameApi.useExplorationReaction('s', reactionType, 'wizard', 'return-absorb', { spellSlotLevel: 3 })
     expect(post).toHaveBeenLastCalledWith('/game/sessions/s/exploration-reaction', {
-      reaction_type: 'absorb_elements', character_id: 'wizard', prompt_id: 'return-absorb', spell_slot_level: 3,
+      reaction_type: reactionType, character_id: 'wizard', prompt_id: 'return-absorb', spell_slot_level: 3,
     })
   })
 

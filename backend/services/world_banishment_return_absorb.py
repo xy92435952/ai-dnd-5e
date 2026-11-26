@@ -28,6 +28,52 @@ def _fingerprint(event):
         ('id', 'key', 'target_id', 'hazard', 'save')})
 
 
+def _paid_parent(event):
+    return {key: deepcopy(event.get(key)) for key in
+        ('id', 'key', 'target_id', 'actor_id', 'trigger_user_id', 'position', 'hazard', 'save')}
+
+
+def _payment_stamp(payment):
+    return combat_command_fingerprint({key: payment.get(key) for key in
+        ('version', 'parent', 'prompt', 'request', 'world_tick', 'target_id',
+         'slot_used', 'slot_level', 'damage_type', 'remaining_slots')})
+
+
+def require_world_return_absorb_payment(session, event, target):
+    """Validate the immutable paid parent before another reaction or settlement."""
+    payment = event.get('absorb_payment')
+    if (not isinstance(payment, dict) or payment.get('version') != 1
+            or payment.get('target_id') != str(target.id)
+            or payment.get('parent') != _paid_parent(event)
+            or payment.get('stamp') != _payment_stamp(payment)):
+        raise HTTPException(409, '已付吸收元素的原返场、伤害或费用记录已改变。')
+    return payment
+
+
+def settle_world_return_absorb(session, event, target, *, outcome):
+    """Activate only a resolved original spell; paid cancellations keep their cost."""
+    payment = require_world_return_absorb_payment(session, event, target)
+    if outcome not in {'resolved', 'countered', 'cancelled'}:
+        raise HTTPException(409, '原吸收元素尚未完成反制结算。')
+    if payment.get('settled_outcome'):
+        if payment['settled_outcome'] != outcome:
+            raise HTTPException(409, '原吸收元素的结算结果不能改变。')
+        return deepcopy(payment['settled_effect'])
+    if outcome == 'resolved' and payment['world_tick'] != world_tick(session):
+        raise HTTPException(409, '原吸收元素的探索时段已改变。')
+    effect = {'slot_used': payment['slot_used'], 'slot_level': payment['slot_level'],
+        'damage_type': payment['damage_type'], 'damage_dice': f'{payment["slot_level"]}d6',
+        'reaction_used': True, 'reaction_spent': True, 'outcome': outcome,
+        'counterspelled': outcome == 'countered', 'cancelled': outcome == 'cancelled',
+        'remaining_slots': deepcopy(payment['remaining_slots'])}
+    if outcome == 'resolved':
+        from services.combat_absorb_elements_service import apply_world_absorb_elements_state
+        effect.update(apply_world_absorb_elements_state(target, payment['damage_type'],
+            payment['slot_level'], session=session))
+    payment.update(settled_outcome=outcome, settled_effect=deepcopy(effect))
+    return effect
+
+
 async def _options(db, session, event, target):
     from services.combat_action_rules_service import can_take_reaction
     from services.combat_banishment_service import is_banished
@@ -61,7 +107,7 @@ async def _options(db, session, event, target):
 
 
 async def offer_world_return_absorb(db, session, event, target):
-    if isinstance(target,dict) or event.get('absorb_resolved') or event.get('result'):
+    if isinstance(target,dict) or event.get('absorb_resolved') or event.get('absorb_payment') or event.get('result'):
         return None
     from services.character_control_service import character_operator, is_ai_controlled
     from services.exploration_reaction_service import pending_exploration_reaction
@@ -77,7 +123,7 @@ async def offer_world_return_absorb(db, session, event, target):
     if existing and existing.get('type')=='absorb_elements' and existing.get(PARENT)==event['id']:
         return deepcopy(existing)
     prompt_id=f'explore:world-absorb:{uuid4()}'
-    event['absorb_offer']={'version':1,'fingerprint':_fingerprint(event),
+    event['absorb_offer']={'version':2,'fingerprint':combat_command_fingerprint(_paid_parent(event)),
         'world_tick':world_tick(session),'prompt_id':prompt_id}
     return {'id':prompt_id,'type':'absorb_elements','trigger':'world_return_damage',
         'reactor_character_id':str(target.id),'reactor_character_name':target.name,
@@ -92,8 +138,10 @@ async def offer_world_return_absorb(db, session, event, target):
 
 async def resolve_world_return_absorb(db, session, event, target, pending, req):
     marker=event.get('absorb_offer') or {}
-    if (session.combat_active or event.get('absorb_resolved') or event.get('result')
-            or marker.get('version')!=1 or marker.get('fingerprint')!=_fingerprint(event)
+    expected = (combat_command_fingerprint(_paid_parent(event)) if marker.get('version') == 2
+                else _fingerprint(event))
+    if (session.combat_active or event.get('absorb_resolved') or event.get('absorb_payment') or event.get('result')
+            or marker.get('version') not in {1, 2} or marker.get('fingerprint') != expected
             or marker.get('prompt_id')!=pending.get('id') or req.prompt_id!=pending.get('id')
             or pending.get(PARENT)!=event.get('id') or event.get('target_id')!=str(target.id)
             or pending.get('reactor_character_id')!=str(target.id)
@@ -108,8 +156,6 @@ async def resolve_world_return_absorb(db, session, event, target, pending, req):
     if (marker.get('world_tick')!=world_tick(session) or
             not any(row['spell_slot_level']==selected[1] for row in options)):
         raise HTTPException(409,'当前不能施放吸收元素；本次未消费反应或法术位，可放弃原选择。')
-    from services.combat_absorb_elements_service import apply_world_absorb_elements_state
-    effect=apply_world_absorb_elements_state(target,kind,selected[1],session=session)
     slots=dict(target.spell_slots or {})
     slots[selected[0]]=int(slots[selected[0]])-1
     target.spell_slots=slots
@@ -117,5 +163,14 @@ async def resolve_world_return_absorb(db, session, event, target, pending, req):
     clock=budget(session)
     clock.used.append(str(target.id))
     save_budget(session,clock)
-    return {**effect,'slot_used':selected[0],'reaction_used':True,'reaction_spent':True,
-        'remaining_slots':deepcopy(slots)}
+    payment = {'version': 1, 'parent': _paid_parent(event), 'prompt': deepcopy(pending),
+        'request': {key: getattr(req, key, None) for key in
+            ('prompt_id', 'character_id', 'reaction_type', 'spell_slot_level', 'indomitable_die')},
+        'world_tick': world_tick(session), 'target_id': str(target.id),
+        'slot_used': selected[0], 'slot_level': selected[1], 'damage_type': kind,
+        'remaining_slots': deepcopy(slots)}
+    payment['stamp'] = _payment_stamp(payment)
+    event['absorb_payment'] = payment
+    return {'slot_used': selected[0], 'slot_level': selected[1], 'damage_type': kind,
+        'damage_dice': f'{selected[1]}d6', 'reaction_used': True, 'reaction_spent': True,
+        'outcome': 'pending', 'remaining_slots': deepcopy(slots)}

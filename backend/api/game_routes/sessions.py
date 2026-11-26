@@ -185,6 +185,9 @@ async def get_session(
         viewer_character_id=set(controlled_ids),
         viewer_user_id=user_id,
     )
+    if prompt := public_state.get("pending_exploration_reaction"):
+        from services.exploration_reaction_service import refresh_world_counterspell_prompt
+        public_state["pending_exploration_reaction"] = await refresh_world_counterspell_prompt(db, session, prompt)
     public_state["gameplay"] = public_gameplay_state(
         session, viewer_character_id=set(controlled_ids),
     )

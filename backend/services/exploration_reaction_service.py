@@ -167,9 +167,10 @@ def project_exploration_reaction_prompt(
         viewer_user_id=viewer_user_id,
     ):
         return None
-    # A client needs the saved roll and choices, never the private cast identity.
-    return deepcopy({key: value for key, value in prompt.items()
-        if key not in {'_concentration_check', '_world_banishment_return'}})
+    private = {'_concentration_check', '_world_banishment_return', '_world_absorb_counterspell'}
+    if prompt.get('_world_absorb_counterspell'):
+        private.add('instant_spell_id')
+    return deepcopy({key: value for key, value in prompt.items() if key not in private})
 
 
 def project_game_state_exploration_reaction(
@@ -188,6 +189,24 @@ def project_game_state_exploration_reaction(
         game_state[PENDING_EXPLORATION_REACTION_KEY] = projected
     else:
         game_state.pop(PENDING_EXPLORATION_REACTION_KEY, None)
+
+
+async def refresh_world_counterspell_prompt(db, session, projected):
+    """Refresh choices after the normal viewer filter, without changing the saved trigger."""
+    if not projected or projected.get('type') != 'counterspell':
+        return projected
+    pending = pending_exploration_reaction(session) or {}
+    if (not pending.get('_world_absorb_counterspell') or pending.get('id') != projected.get('id')):
+        return projected
+    actor = await db.get(Character, pending['reactor_character_id'])
+    refreshed = {}
+    if actor is not None:
+        from services.world_banishment_absorb_counterspell import project_world_absorb_counterspell
+        refreshed = await project_world_absorb_counterspell(db, session, actor, pending)
+    options = refreshed.get('options', [])
+    return {**projected, 'options': options,
+            **({'available_reactions': deepcopy(options)} if 'available_reactions' in projected else {}),
+            'context': refreshed.get('context', projected.get('context'))}
 
 
 def resolve_pending_exploration_reaction(

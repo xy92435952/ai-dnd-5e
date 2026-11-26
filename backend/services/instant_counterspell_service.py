@@ -16,9 +16,9 @@ from services.character_control_service import is_ai_controlled
 from services.combat_action_rules_service import can_take_reaction
 from services.banishment_world_service import present_in_scene
 from services.combat_core_spell_service import field
-from services.combat_death_save_service import turn_token
+from services.exploration_counter_context import context_token as turn_token, save_counter_turn as save_turn_state
 from services.combat_reaction_service import SLOT_LEVELS, calculate_counterspell_result, choose_counterspell_slot
-from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.combat_turn_state_service import get_turn_state
 from services.dnd_rules import get_effective_derived, roll_dice
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_counterspell_service import _actors, _reason, _side, _spend, _visible_in_range
@@ -38,6 +38,9 @@ def save(session, window, *, remove=False):
 
 
 def root_pending(combat, window):
+    if window.engine == 'world_absorb':
+        from services.world_banishment_absorb_counterspell import root_pending as world_root
+        return world_root(combat.session, window)
     if window.engine == 'player' and window.cast_state.get('parent_kind') == 'wild_magic_fireball':
         from services.combat_wild_magic_continuation_service import counter_root
         return counter_root(combat, window)
@@ -92,6 +95,9 @@ def root_pending(combat, window):
 
 
 def matches(session, combat, window):
+    if window.engine == 'world_absorb':
+        from services.exploration_counter_context import context_matches
+        return context_matches(session, combat, window) and root_pending(combat, window) is not None
     if window.cast_state.get('parent_kind') == 'ai_return_rebuke':
         from services.ai_return_rebuke_counterspell_service import receipt_matches
         if not receipt_matches(session, window):
@@ -168,6 +174,13 @@ def clear_prompt(combat, window):
 
 def record_resolution(db, session, window):
     if not window.events:
+        return
+    if window.engine == 'world_absorb':
+        db.add(GameLog(session_id=session.id, role='system', log_type='system',
+            content='探索吸收元素的反制结算完成。' + ('原法术生效。' if window.outcome == 'resolved' else '原法术未生效。'),
+            dice_result={'type': 'instant_counterspell', 'outcome': window.outcome,
+                'events': [{key: deepcopy(value) for key, value in event.items()
+                    if key not in {'frame_id', 'target_frame_id'}} for event in window.events]}))
         return
     message = '反制链已结算，原法术被打断。' if window.outcome == 'countered' else (
         '反制链已结束，原施法失效。' if window.outcome == 'cancelled' else (

@@ -21,7 +21,11 @@ def windows(session):
 
 
 def assert_no_exploration_counterspell(session):
-    if windows(session):
+    state = read_gameplay_state(session).adjudication
+    long_spell = any(row.counter_window and row.counter_window.mode == 'exploration'
+                     for row in state.long_castings.values())
+    instant_spell = any(row.engine == 'world_absorb' for row in state.instant_counter_windows.values())
+    if long_spell or instant_spell:
         raise HTTPException(409, '请先处理探索中的反制选择；尚未推进时间。')
 
 

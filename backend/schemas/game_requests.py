@@ -56,7 +56,7 @@ class SelectEncounterTemplateRequest(BaseModel):
 
 
 class ExplorationReactionRequest(BaseModel):
-    reaction_type: Literal["feather_fall", "indomitable", "absorb_elements", "decline"]
+    reaction_type: Literal["feather_fall", "indomitable", "absorb_elements", "counterspell", "decline"]
     character_id: Optional[str] = None
     prompt_id: Optional[str] = Field(default=None, min_length=1, max_length=300)
     indomitable_die: Optional[Literal['used', 'other']] = None
@@ -68,10 +68,12 @@ class ExplorationReactionRequest(BaseModel):
             raise ValueError('Only Indomitable chooses a saving throw die')
         if self.reaction_type == 'indomitable' and not self.prompt_id:
             raise ValueError('Indomitable requires the original exploration prompt ID')
-        if self.spell_slot_level is not None and self.reaction_type != 'absorb_elements':
-            raise ValueError('Only Absorb Elements chooses a spell slot level')
-        if self.reaction_type == 'absorb_elements' and not self.prompt_id:
-            raise ValueError('Absorb Elements requires the original exploration prompt ID')
+        if self.spell_slot_level is not None and self.reaction_type not in {'absorb_elements', 'counterspell'}:
+            raise ValueError('Only Absorb Elements and Counterspell choose a spell slot level')
+        if self.reaction_type in {'absorb_elements', 'counterspell'} and not self.prompt_id:
+            raise ValueError('A spell reaction requires the original exploration prompt ID')
+        if self.reaction_type == 'counterspell' and self.spell_slot_level is not None and self.spell_slot_level < 3:
+            raise ValueError('Counterspell requires a slot of at least 3rd level')
         return self
 
 

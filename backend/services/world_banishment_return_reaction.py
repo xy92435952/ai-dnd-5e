@@ -74,6 +74,9 @@ async def _apply(db, session, event, target):
     if event.get('absorb_elements'):
         result['absorb_elements'] = deepcopy(event['absorb_elements'])
     event['result'] = public_return_hazard(result)
+    if event.get('absorb_elements') and event['result'].get('absorb_elements'):
+        event['result']['absorb_elements'].update({key: deepcopy(event['absorb_elements'][key])
+            for key in ('outcome', 'counterspelled', 'cancelled') if key in event['absorb_elements']})
     event['phase'] = 'applying'
     save_event(session, event)
     save_target(session, event['key'], event['target_id'], target)
@@ -99,9 +102,59 @@ async def _apply(db, session, event, target):
     name = target.get('name', '目标') if isinstance(target, dict) else target.name
     absorption = event.get('absorb_elements') or {}
     absorption_text = f'（吸收元素 · {absorption["slot_level"]}环）' if absorption.get('slot_level') else ''
+    if absorption.get('counterspelled'):
+        absorption_text = absorption_text[:-1] + '，已被反制）'
     db.add(GameLog(session_id=session.id, role='system', log_type='narrative',
         content=f'{name}已返回原地点，返场危险造成{result["final_damage"]}点伤害{absorption_text}。',
         dice_result={key: value for key, value in event['result'].items() if key not in {'cell', 'position'}}))
+
+
+def _response(session, event, target, *, kind, action):
+    from api.deps import char_brief
+    prompt = deepcopy(pending_exploration_reaction(session))
+    response = {'type': 'exploration_reaction',
+        'narrative': '原返场后果已保存。' if prompt else '原返场后果已结算。',
+        'reaction_type': kind, 'action': action, 'exploration_reaction_prompt': prompt,
+        'target_state': char_brief(target), 'player_choices': [], 'needs_check': {'required': False},
+        'pending_damage': bool(prompt and not event.get('result')),
+        'pending_counterspell': bool(prompt and prompt.get('_world_absorb_counterspell')),
+        'pending_concentration': bool(prompt and prompt.get('save_kind') == 'concentration')}
+    if kind == 'absorb_elements':
+        response['reaction_effect'] = deepcopy(event.get('absorb_elements') or {})
+    return response
+
+
+def _sync_receipts(session, event, response):
+    from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+    state = read_gameplay_state(session)
+    for identity in event.get('reaction_ids') or []:
+        receipt = state.adjudication.reactions.get(identity)
+        if receipt:
+            for field in ('narrative', 'target_state', 'exploration_reaction_prompt',
+                          'pending_damage', 'pending_counterspell', 'pending_concentration'):
+                receipt['response'][field] = deepcopy(response[field])
+            if receipt.get('reaction_type') == 'absorb_elements':
+                receipt['response']['reaction_effect'] = deepcopy(event.get('absorb_elements') or {})
+    for takeover in state.adjudication.takeovers.values():
+        if takeover.get('pending_reaction_id') in (event.get('reaction_ids') or []):
+            prompt = response['exploration_reaction_prompt']
+            takeover.update(phase='pending' if prompt else 'completed', response=deepcopy(response),
+                pending_reaction_id=prompt['id'] if prompt else None)
+    write_gameplay_state(session, state)
+
+
+async def finish_world_return_absorption(db, session, event, target, *, outcome, user_id):
+    """Finish the paid child inside its caller's transaction, never commit here."""
+    from services.world_banishment_return_absorb import settle_world_return_absorb
+    if event.get('absorb_resolved') or event.get('result'):
+        raise HTTPException(409, '原返场伤害已结算，请恢复原命令回执。')
+    effect = settle_world_return_absorb(session, event, target, outcome=outcome)
+    event.update(absorb_resolved=True, absorb_elements=effect)
+    clear_pending_exploration_reaction(session)
+    await _apply(db, session, event, target)
+    response = _response(session, event, target, kind='absorb_elements', action='absorb_elements')
+    _sync_receipts(session, event, response)
+    return response
 
 
 async def resolve_world_return_reaction(db, session, target, pending, req, user_id, *, before_commit=None):
@@ -115,9 +168,21 @@ async def resolve_world_return_reaction(db, session, target, pending, req, user_
     if is_absorption:
         from services.world_banishment_return_absorb import resolve_world_return_absorb
         effect = await resolve_world_return_absorb(db, session, event, target, pending, req)
-        event.update(absorb_resolved=True, absorb_elements=deepcopy(effect))
+        event['absorb_elements'] = deepcopy(effect)
         clear_pending_exploration_reaction(session)
-        await _apply(db, session, event, target)
+        if req.reaction_type == 'absorb_elements':
+            from services.world_banishment_absorb_counterspell import stage_world_return_absorption
+            save_event(session, event)
+            prompt = await stage_world_return_absorption(db, session, event, target, user_id=user_id)
+            if prompt:
+                persist_pending_exploration_reaction(session, prompt)
+                _bind_prompt(session, event)
+            else:
+                await finish_world_return_absorption(db, session, event, target,
+                    outcome=event['absorb_counter_outcome'], user_id=user_id)
+        else:
+            event['absorb_resolved'] = True
+            await _apply(db, session, event, target)
     elif pending.get('save_kind') == 'concentration':
         from services.exploration_concentration_service import resolve_exploration_concentration
         log = await resolve_exploration_concentration(db, session, target, pending, req)
@@ -134,14 +199,9 @@ async def resolve_world_return_reaction(db, session, target, pending, req, user_
         await _apply(db, session, event, target)
     # Keep canonical child ancestry in private receipts. A later controller must
     # still be able to follow the next choice; only the HTTP projection filters it.
-    next_prompt = deepcopy(pending_exploration_reaction(session))
-    from api.deps import char_brief, broadcast_to_session
-    response = {'type': 'exploration_reaction', 'narrative': '原返场后果已保存。' if next_prompt else '原返场后果已结算。',
-        'reaction_type': 'absorb_elements' if is_absorption else 'indomitable',
-        'action': req.reaction_type, 'exploration_reaction_prompt': next_prompt,
-        'target_state': char_brief(target), 'player_choices': [], 'needs_check': {'required': False}}
-    if is_absorption:
-        response['reaction_effect'] = deepcopy(event['absorb_elements'])
+    from api.deps import broadcast_to_session
+    response = _response(session, event, target,
+        kind='absorb_elements' if is_absorption else 'indomitable', action=req.reaction_type)
     previous_choices = list(event.get('reaction_ids') or [])
     event['reaction_ids'] = [*previous_choices, pending['id']]
     save_event(session, event)
@@ -150,16 +210,8 @@ async def resolve_world_return_reaction(db, session, target, pending, req, user_
     state.adjudication.reactions[pending['id']] = {'character_id': str(target.id),
         'reaction_type': req.reaction_type, 'indomitable_die': req.indomitable_die,
         'spell_slot_level': getattr(req, 'spell_slot_level', None), 'response': deepcopy(response)}
-    for identity in previous_choices:
-        receipt = state.adjudication.reactions.get(identity)
-        if receipt:
-            for field in ('narrative', 'target_state', 'exploration_reaction_prompt'):
-                receipt['response'][field] = deepcopy(response[field])
-    for takeover in state.adjudication.takeovers.values():
-        if takeover.get('pending_reaction_id') == pending['id']:
-            takeover.update(phase='pending' if next_prompt else 'completed', response=deepcopy(response),
-                pending_reaction_id=next_prompt['id'] if next_prompt else None)
     write_gameplay_state(session, state)
+    _sync_receipts(session, event, response)
     if before_commit:
         await before_commit(project_saved_exploration_response(session, response, viewer_user_id=user_id))
     await commit_revisioned(db, session, session_changed=True, combat_changed=False)

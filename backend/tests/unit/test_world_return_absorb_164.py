@@ -36,7 +36,8 @@ def advance_tick(session):
 
 
 async def test_world_payment_and_expiry_preserve_original_resistance_source(scene):
-    from services.world_banishment_return_absorb import offer_world_return_absorb, resolve_world_return_absorb
+    from services.world_banishment_return_absorb import (
+        offer_world_return_absorb, resolve_world_return_absorb, settle_world_return_absorb)
     from services.combat_absorb_elements_service import advance_world_absorb_character
     session, actor, event=scene
     actor.conditions=['fire_resistance']
@@ -46,6 +47,8 @@ async def test_world_payment_and_expiry_preserve_original_resistance_source(scen
     req=SimpleNamespace(prompt_id=prompt['id'],reaction_type='absorb_elements',spell_slot_level=3)
     effect=await resolve_world_return_absorb(None,session,event,actor,prompt,req)
     assert effect['damage_dice']=='3d6' and actor.hp_current==100 and actor.spell_slots=={'1st':2,'3rd':0}
+    assert effect['outcome'] == 'pending' and 'absorb_elements' not in actor.class_resources
+    settle_world_return_absorb(session,event,actor,outcome='resolved')
     advance_world_absorb_character(actor,session)
     assert 'absorb_elements' in actor.class_resources
     advance_tick(session); advance_world_absorb_character(actor,session)

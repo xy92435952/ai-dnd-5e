@@ -97,18 +97,18 @@ describe('useAdventureActions', () => {
     expect(deps.setPendingExplorationReaction).toHaveBeenLastCalledWith({ id: 'fall-2', type: 'feather_fall' })
   })
 
-  it('replays the same Absorb Elements slot after a lost response', async () => {
+  it.each(['absorb_elements', 'counterspell'])('replays the same %s slot after a lost response', async reactionType => {
     gameApi.useExplorationReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce({ narrative: '返场危险已结算' })
     const deps = makeDeps()
-    const saved = { id: 'return-absorb', type: 'absorb_elements', reactor_character_id: 'wizard' }
+    const saved = { id: 'world-reaction', type: reactionType, reactor_character_id: 'wizard' }
     const first = renderHook(() => useAdventureActions(deps))
-    await act(async () => first.result.current.handleExplorationReaction('absorb_elements', saved,
+    await act(async () => first.result.current.handleExplorationReaction(reactionType, saved,
       { spell_slot_level: 3 }))
     first.unmount()
     const restored = renderHook(() => useAdventureActions(deps))
     await act(async () => restored.result.current.handleExplorationReaction())
-    const command = ['sess-1', 'absorb_elements', 'wizard', 'return-absorb', { spellSlotLevel: 3 }]
+    const command = ['sess-1', reactionType, 'wizard', 'world-reaction', { spellSlotLevel: 3 }]
     expect(gameApi.useExplorationReaction.mock.calls).toEqual([command, command])
     expect(restored.result.current.explorationReactionRetry).toBeNull()
   })
