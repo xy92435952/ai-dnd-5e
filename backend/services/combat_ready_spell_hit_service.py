@@ -396,9 +396,14 @@ async def continue_ready_spell_choice(db, *, session, combat, character, req, ef
         # Refresh the spell part too, so an earlier Shield receipt cannot revive
         # a stale partial HP/damage result when its parent has finished.
         from services.combat_command_service import combat_receipt, remember_combat_response
+        area_spell_id = ((parent.get('pending') or {}).get('pending_spell_id')
+            if parent.get('kind') == 'area_push' else None)
         for receipt in seq['reactions'][:-1]:
             record = combat_receipt(session, receipt['key'])
             if record and record.response:
+                if area_spell_id and record.response.get('pending_spell_id') == area_spell_id:
+                    # The area parent refreshes its aggregate reply and embedded Ready results.
+                    continue
                 previous = deepcopy(record.response)
                 for key in ('damage', 'target_state', 'target_new_hp', 'target_results', 'pending_defense', 'pending_concentration', 'pending_after_damage', 'narration'):
                     previous[key] = deepcopy(response[key])

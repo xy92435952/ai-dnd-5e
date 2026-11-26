@@ -38,6 +38,8 @@ def area_ready_spell(combat, ready):
     spell = (ready.get('single_cast_snapshot') or {}).get('spell') or {}
     if spell.get('name_en') == 'Fire Bolt':
         return spell.get('rules_version', '5e_2014') == '5e_2014'
+    if ready.get('spell_identity') == {'version': 1, 'spell_id': '5e_2014:spell:scorching-ray'}:
+        return ready.get('ray_targeting') in (None, 'planned', 'sequential')
     return (is_magic_missile_ready(ready) and ready.get('spell_identity') == {
         'version': 1, 'spell_id': '5e_2014:spell:magic-missile'})
 

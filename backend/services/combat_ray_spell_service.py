@@ -324,7 +324,8 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
     return response
 
 
-async def sync_ray_choice_receipts(db, *, session, combat, caster, sequence, response, prompt=None):
+async def sync_ray_choice_receipts(db, *, session, combat, caster, sequence, response, prompt=None,
+        retain_viewer_prompt=False):
     from models import Character
     from services.combat_command_service import remember_combat_response
     from services.combat_move_continuation_service import public_move_state
@@ -346,7 +347,9 @@ async def sync_ray_choice_receipts(db, *, session, combat, caster, sequence, res
         if receipt.get('dice_roll'):
             answer['dice_roll'] = deepcopy(receipt['dice_roll'])
         if caster_response.get('action') == 'reaction_prompt' and not caster_response.get('return_spell'):
-            answer['reaction_prompt'] = prompt if (prompt or {}).get('reactor_character_id') == receipt['actor_id'] else None
+            # An area successor can belong to a second character of the same
+            # operator. Its HTTP replay applies the current viewer policy.
+            answer['reaction_prompt'] = prompt if retain_viewer_prompt or (prompt or {}).get('reactor_character_id') == receipt['actor_id'] else None
             answer['player_can_react'] = bool(answer['reaction_prompt'])
         remember_combat_response(session, key=receipt['key'], combat_id=str(combat.id),
             actor_id=receipt['actor_id'], payload=receipt['payload'], response=answer)

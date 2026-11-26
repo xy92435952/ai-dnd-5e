@@ -34,6 +34,21 @@ def area_ready_shield_binder(prompt):
     return None
 
 
+def area_ready_prompt_at_top(prompt):
+    return bool(area_ready_shield_binder(prompt) or (prompt or {}).get('trigger') == 'ray_target_choice')
+
+
+def strip_nested_area_ready_prompts(entry):
+    if area_ready_prompt_at_top(entry.get('reaction_prompt')):
+        entry.pop('reaction_prompt')
+    state = dict(entry.get('turn_state') or {})
+    for key in ('pending_attack_reaction', 'pending_spell_reaction'):
+        if area_ready_prompt_at_top(state.get(key)):
+            state.pop(key)
+    if 'turn_state' in entry:
+        entry['turn_state'] = state
+
+
 def bind_area_shield_after_choices(session, combat, prompt, origins):
     from services.combat_movement_frame_service import movement_frame, save_movement_frame
 
@@ -164,7 +179,8 @@ async def resume_area_reaction(db, *, session, combat, caster, character, pendin
     remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
         actor_id=str(caster.id), payload=origin['payload'], response=response)
     answers = await sync_ray_choice_receipts(db, session=session, combat=combat, caster=caster,
-        sequence=sequence, response=response, prompt=event.reaction_prompt)
+        sequence=sequence, response=response, prompt=event.reaction_prompt,
+        retain_viewer_prompt=area_ready_prompt_at_top(event.reaction_prompt))
     bardic_origin = origin.get('bardic_receipt')
     if bardic_origin and (prior_shield or next_shield):
         from services.combat_spell_save_decision_service import remember_bardic_spell_response

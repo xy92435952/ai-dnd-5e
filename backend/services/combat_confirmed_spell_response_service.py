@@ -18,6 +18,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     concentrating = bool(pending.get('pending_concentration'))
     area_push = bool(prompt.get('area_push_pending'))
     ready_shield = area_push and bool(area_ready_shield_binder(prompt))
+    ready_ray_choice = area_push and prompt.get('trigger') == 'ray_target_choice'
     if area_push:
         defense = prompt.get('trigger') == 'incoming_attack' and prompt.get('resolution_stage') == 'before_damage'
         concentrating = bool((prompt.get('continuation') or {}).get('hazard_concentration')
@@ -43,6 +44,8 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
             decision = '施放羽落术'
     if ready_shield:
         decision = '施放反制法术'
+    elif ready_ray_choice:
+        decision = '选择下一束目标或停止剩余射线'
     narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否{decision}。'
     sequence = pending.get('ray_sequence')
     target_results = []
@@ -91,6 +94,10 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         **shield_fields)
     if ready_shield:
         response.update(**shield_fields, reaction_prompt=prompt)
+    elif ready_ray_choice:
+        # The ready caster can differ from the Thunderwave caster. Keep the
+        # live prompt for the viewer-specific replay projection.
+        response['reaction_prompt'] = prompt
     if pending.get('pending_enemy_spell_shield'):
         # The receipt owns the complete prompt. The public projector admits its
         # current reaction owner, even when the spell caster is someone else.

@@ -206,10 +206,12 @@ async def resume_area_push_hazard(db, *, session, combat, character, req, contin
 
 
 async def advance_area_push_frame(db, session, combat, owner_id, frame, waiting):
-    from services.combat_area_spell_continuation_service import area_ready_shield_binder
+    from services.combat_area_spell_continuation_service import strip_nested_area_ready_prompts
 
     progress = frame['pending']['area_sequence']['push_state']['progress'][owner_id]
     entries = deepcopy(frame['ready_actions'])
+    for entry in entries:
+        strip_nested_area_ready_prompts(entry)
     if not waiting:
         entries = [entry for entry in entries if not entry.get('awaiting_attack') and not entry.get('awaiting_return')]
         for entry in entries:
@@ -219,9 +221,6 @@ async def advance_area_push_frame(db, session, combat, owner_id, frame, waiting)
         progress.pop('waiting_prompt', None)
         take_movement_frame(combat, owner_id, frame['depth'])
     else:
-        for entry in entries:
-            if area_ready_shield_binder(entry.get('reaction_prompt')):
-                entry.pop('reaction_prompt')
         progress['waiting_prompt'] = deepcopy(waiting)
         frame['prompt'] = deepcopy(waiting)
         save_movement_frame(combat, owner_id, frame)
@@ -230,9 +229,7 @@ async def advance_area_push_frame(db, session, combat, owner_id, frame, waiting)
     return progress['result']
 
 
-def _area_ready_shield_wait(combat, source):
-    from services.combat_area_spell_continuation_service import area_ready_shield_binder
-
+def _area_waiting_child(combat, source):
     pending = get_turn_state(combat, source['caster_id']).get('pending_spell') or {}
     sequence = pending.get('area_sequence') or {}
     state = sequence.get('push_state') or {}
@@ -242,15 +239,15 @@ def _area_ready_shield_wait(combat, source):
     owner = targets[index]
     frame = movement_frame(combat, owner, 0) or {}
     prompt = frame.get('prompt') or {}
-    if frame.get('source') == source and area_ready_shield_binder(prompt):
+    if frame.get('source') == source and prompt:
         return owner, prompt
     return None, None
 
 
-def _save_area_shield_child_receipts(combat, owner, origins):
+def _save_area_child_receipts(combat, owner, origins):
     frame = movement_frame(combat, owner, 0)
     if not frame or not is_area_weapon_parent(frame):
-        raise HTTPException(409, '护盾术的原区域推离已改变，请刷新。')
+        raise HTTPException(409, '准备动作的原区域推离已改变，请刷新。')
     frame['child_receipts'] = list({row['key']: row for row in (
         *frame.get('child_receipts', []), *origins)}.values())
     save_movement_frame(combat, owner, frame)
@@ -291,28 +288,45 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
     from services.combat_reaction_command_service import project_pending_reactions, reaction_command_payload
     from services.combat_ray_concentration_service import continue_ray_frame
     from services.combat_area_spell_continuation_service import area_ready_shield_binder
-    from services.ready_enemy_spell_shield_counterspell_service import FLAG as SPELL_SHIELD
+    from services.combat_ready_spell_hit_service import FRAME as READY_SPELL_HIT
+    from services.combat_ready_trigger_service import area_ready_spell
+    from services.ready_enemy_spell_shield_counterspell_service import FLAG as SPELL_SHIELD, require_ready_spell_origin
+    from services.ready_enemy_weapon_shield_service import resuming_ready_movement
     chain, root_owner, root, parent = await require_area_push_parent(db, session, combat, owner_id, frame)
     progress = root['pending']['area_sequence']['push_state']['progress'][root_owner]
     fall = progress.get('fall_event')
     source = root['source']
     area_weapon = is_area_weapon_parent(root)
     incoming = frame.get('prompt') or {}
+    expected_choice = (incoming.get('pending_reaction_id') == req.pending_reaction_id
+        and incoming.get('reactor_character_id') == str(req.character_id))
     counter_choice = (incoming.get(SPELL_SHIELD) and incoming.get('instant_spell_id')
-        and incoming.get('pending_reaction_id') == req.pending_reaction_id
-        and incoming.get('reactor_character_id') == str(req.character_id)
-        and req.reaction_type in {'counterspell', 'decline'})
+        and expected_choice and req.reaction_type in {'counterspell', 'decline'})
+    ready = {}
+    if (area_weapon and frame.get('depth') == 0 and owner_id == root_owner and expected_choice
+            and incoming.get('trigger') == 'ray_target_choice' and req.reaction_type == 'ray_target'):
+        ready = (get_turn_state(combat, req.character_id).get(READY_SPELL_HIT) or {}).get('ready_action') or {}
     if area_weapon:
         from services.ready_weapon_shield_counterspell_service import require_area_weapon_parent_receipts
         require_area_weapon_parent_receipts(session, combat, root_owner, root)
     shield_prompt = None
+    ray_prompt = None
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         token = _resolving.set((str(combat.id), str(req.character_id), req.pending_reaction_id))
         try:
-            child = await resolve_reaction(str(session.id), req.model_copy(deep=True), db, user_id)
+            scoped = ready and area_ready_spell(combat, ready)
+            with resuming_ready_movement(session, combat, owner_id, 0) if scoped else nullcontext():
+                if scoped:
+                    require_ready_spell_origin(session, combat, ready, owner_id, required=True)
+                child = await resolve_reaction(str(session.id), req.model_copy(deep=True), db, user_id)
         finally:
             _resolving.reset(token)
         waiting_shield_choice = area_weapon and area_ready_shield_binder(child.get('reaction_prompt'))
+        if scoped and child.get('pending_counterspell') and not waiting_shield_choice:
+            # The ray selector's HTTP response may have already hidden the
+            # other member's prompt. Only the saved owner can hold this move.
+            saved_prompt = movement_waiting_prompt(combat.turn_states, owner_id, combat=combat)
+            waiting_shield_choice = area_ready_shield_binder(saved_prompt)
         if child.get('pending_counterspell') and not waiting_shield_choice:
             # The exact counter window owns this still-waiting child. Do not
             # normalize or advance the parent behind its saved identity.
@@ -383,13 +397,21 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
                         req=req, user_id=user_id, resolve_reaction=settled_child,
                         saved_defense_owner=outer_owner)
         if area_weapon:
-            paused_owner, shield_prompt = _area_ready_shield_wait(combat, source)
-            if shield_prompt and not counter_choice:
+            paused_owner, next_prompt = _area_waiting_child(combat, source)
+            bind_shield = area_ready_shield_binder(next_prompt)
+            if bind_shield:
+                shield_prompt = next_prompt
+            next_ray = ((next_prompt or {}).get('trigger') == 'ray_target_choice'
+                and req.reaction_type in {'ready_spell', 'ray_target'})
+            if next_ray:
+                ray_prompt = next_prompt
+            if (next_ray or bind_shield) and not counter_choice:
                 # The canonical area command has now written this actual child receipt.
                 current = {'key': f'reaction:{req.pending_reaction_id}', 'actor_id': str(req.character_id),
                     'payload': reaction_command_payload(req)}
-                _save_area_shield_child_receipts(combat, paused_owner, [current])
-                area_ready_shield_binder(shield_prompt)(session, combat, shield_prompt)
+                _save_area_child_receipts(combat, paused_owner, [current])
+                if bind_shield:
+                    bind_shield(session, combat, shield_prompt)
     from services.state_revision_service import commit_revisioned
     await commit_revisioned(db, session, session_changed=bool(response.get('combat_over')), combat_changed=True)
     target_results = response.get('target_results') or []
@@ -397,14 +419,15 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
         and any(str(ready.get('actor_id')) == str(req.character_id)
             and (ready.get('reaction_effect') or {}).get('source') in {'enemy_ready_weapon', 'enemy_ready_spell'}
             for target in target_results for ready in (target.get('forced_movement') or {}).get('ready_action_results', [])))
-    if shield_prompt or immediate_shield:
+    if shield_prompt or ray_prompt or immediate_shield:
         from api.combat._shared import _broadcast_combat
         from schemas.ws_events import CombatUpdate
-        waiting = bool(shield_prompt)
+        waiting = bool(shield_prompt or ray_prompt)
         event = CombatUpdate(action='reaction_prompt' if waiting else 'spell',
-            actor_id=source['caster_id'], narration=response.get('narration'), reaction_prompt=shield_prompt,
+            actor_id=source['caster_id'], narration=response.get('narration'), reaction_prompt=shield_prompt or ray_prompt,
             player_can_react=waiting, entity_positions=deepcopy(combat.entity_positions), target_results=target_results,
-            pending_movement=waiting, pending_counterspell=waiting, pending_defense=waiting, pending_save=waiting,
+            pending_movement=waiting, pending_counterspell=bool(shield_prompt), pending_defense=bool(shield_prompt),
+            pending_save=bool(shield_prompt),
             combat_over=response.get('combat_over'), outcome=response.get('outcome'), log_id=response.get('log_id'),
             log_role=response.get('log_role'), dice_result=response.get('dice_result'))
         await _broadcast_combat(session, None if response.get('combat_over') else combat, event, db=db)
@@ -415,5 +438,7 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
             await _broadcast_combat(session, combat, CombatUpdate(**response), db=db)
     if fall or area_weapon:
         from api.combat._shared import _project_combat_event_for_user
+        if shield_prompt or ray_prompt:
+            response = {**response, 'reaction_prompt': shield_prompt or ray_prompt, 'player_can_react': True}
         return await _project_combat_event_for_user(db, session, user_id, response)
     return response
