@@ -274,6 +274,14 @@ describe('authoritative combat attacks', () => {
     await run(hook.result)
     expect(damageRoll).toHaveBeenCalledExactlyOnceWith('session', 'hit-1')
   })
+  it('restores the paid Shield counterspell wait without submitting a damage roll', async () => {
+    const pending = { ...hit, pending_defense: true, pending_save: true, pending_counterspell: true }
+    const hook = setup({ combat: { combat_id: 'battle', turn_states: { hero: { pending_attack: pending } } } })
+    await run(hook.result)
+    expect(hook.deps.setError).toHaveBeenCalledWith(expect.stringContaining('等待护盾术的反制结算'))
+    expect(attackRoll).not.toHaveBeenCalled()
+    expect(damageRoll).not.toHaveBeenCalled()
+  })
   it('clears a cancelled damage step without announcing a hit or rolling damage', async () => {
     damageRoll.mockResolvedValue({ resolution: 'interrupted', total_damage: 0, damage_rolls: [],
       narration: '原目标已不存在，未掷伤害骰。', dice_result: { damage_rolled: false } })

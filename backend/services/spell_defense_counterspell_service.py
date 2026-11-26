@@ -25,6 +25,9 @@ FRAME = 'pending_spell_hit'
 
 def parent_matches(combat, window):
     context = window.cast_state
+    from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS, parent_matches as weapon_matches
+    if context.get('parent_kind') in WEAPON_SHIELD_PARENTS:
+        return weapon_matches(combat, window)
     state = get_turn_state(combat, context['parent_id'])
     if context.get('parent_kind') == 'ai':
         return state.get('ai_spell_continuation') == context['parent_pending']
@@ -83,6 +86,9 @@ def remember_parent(session, window, response):
 
 
 async def continue_cast(db, session, combat, window):
+    from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS, continue_cast as continue_weapon
+    if window.cast_state.get('parent_kind') in WEAPON_SHIELD_PARENTS:
+        return await continue_weapon(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'ready_hit':
         from services.ready_spell_defense_counterspell_service import continue_cast as continue_ready_defense
         return await continue_ready_defense(db, session, combat, window)

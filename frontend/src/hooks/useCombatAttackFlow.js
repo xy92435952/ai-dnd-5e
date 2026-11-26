@@ -160,7 +160,9 @@ export function useCombatAttackFlow({
         addLog({ role: 'player', content: result.narration || (
           `${result.attacker_name} 攻击 ${result.target_name}：${result.hit ? '命中' : '未命中'}（${result.attack_total} vs AC${result.target_ac}）`
         ), log_type: 'combat', dice_result: { attack: buildAttackLogDice(result, result.hit) },
-        rule_result: result.pending_riposte ? '攻击未命中，等待反击及后续选择' : result.pending_defense ? '等待目标防御选择' : result.pending_maneuver ? '等待战技选择' : result.hit ? (result.is_crit ? '暴击命中' : '攻击命中') : '攻击未命中',
+        rule_result: result.pending_riposte ? '攻击未命中，等待反击及后续选择'
+          : result.pending_counterspell ? '等待护盾术的反制结算'
+          : result.pending_defense ? '等待目标防御选择' : result.pending_maneuver ? '等待战技选择' : result.hit ? (result.is_crit ? '暴击命中' : '攻击命中') : '攻击未命中',
         state_changes: buildCombatStateChangeSummary(result),
         })
         if (result.pending_maneuver) {
@@ -196,6 +198,7 @@ export function useCombatAttackFlow({
           : attack.pending_concentration ? '伤害已经结算，正在等待专注豁免选择；可以刷新进度。'
           : attack.pending_weapon_dice ? '武器伤害骰已保存，请先完成巨武器战斗的逐骰选择。'
           : attack.pending_damage ? '伤害已经掷出，正在等待目标选择伤害减免；可以刷新进度。'
+          : attack.pending_counterspell ? '正在等待护盾术的反制结算；选择完成后可继续结算本次攻击。'
           : attack.pending_defense ? '正在等待目标选择护盾术；选择完成后可继续结算本次攻击。'
           : '正在等待目标完成战技豁免；选择完成后可继续结算本次攻击。')
         needsRefresh = true

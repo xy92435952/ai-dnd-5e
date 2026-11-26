@@ -42,11 +42,10 @@ async def stage_ready_roll(db, session, combat, actor, ready, context, attack, p
         'narration': f'{actor.name}的准备攻击等待命中确认或战技选择；原骰点和反应消耗已保存。'})
 
 
-async def resolve_ready_hit_confirmation(db, *, session, combat, character, req):
+async def resolve_ready_hit_confirmation(db, *, session, combat, character, req, paid_defense=None):
     from services.combat_reaction_command_service import require_reaction_trigger, reaction_command_payload
     from services.combat_reaction_prompt_service import build_reaction_prompt
-    from services.combat_reaction_service import apply_shield_spell, calculate_shield_prevention
-    from services.combat_reaction_spell_timing_service import record_reaction_spell
+    from services.combat_reaction_service import apply_paid_shield, calculate_shield_prevention
     from services.combat_command_service import remember_combat_response
     from services.combat_move_continuation_service import public_move_state
     from services.combat_movement_frame_service import movement_frame
@@ -78,7 +77,8 @@ async def resolve_ready_hit_confirmation(db, *, session, combat, character, req)
         save_turn_state(combat, character.id, target_state)
         result = cancel_absent_movement_attack(combat, actor_id=actor_id, target_id=character.id,
             owner_id=frame['movement_owner_id'], source='ready', depth=frame.get('movement_depth', 0), rolled=True)
-        effect = {'hit_blocked': True, 'cancelled': True, 'cancellation_reason': 'participant_absent'}
+        effect = {**((paid_defense or {}).get('effect') or {}),
+            'hit_blocked': True, 'cancelled': True, 'cancellation_reason': 'participant_absent'}
         response = {'action': 'reaction', 'actor_id': str(character.id), 'reaction_type': req.reaction_type,
             'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True, 'reaction_effect': effect,
             'remaining_slots': dict(character.spell_slots or {}), 'narration': result['narration'],
@@ -90,9 +90,12 @@ async def resolve_ready_hit_confirmation(db, *, session, combat, character, req)
             dice_result=response['dice_result']))
         return response  # The parent move commits cancellation and all receipts atomically.
     effect = {'hit_blocked': False}
-    if req.reaction_type == 'shield':
+    if req.reaction_type == 'shield' and paid_defense is None:
+        from api.combat._shared import _broadcast_combat
         from services.combat_action_rules_service import can_take_reaction
-        from services.metamagic_service import tune_spell
+        from services.ready_weapon_shield_counterspell_service import capture_parent
+        from services.state_revision_service import commit_revisioned
+        from services.weapon_shield_counterspell_service import stage_weapon_shield
         from services.spell_component_service import session_component_others
         component_others = await session_component_others(db, session)
         _, _, available = build_reaction_prompt(character, target_state, character.id,
@@ -100,11 +103,17 @@ async def resolve_ready_hit_confirmation(db, *, session, combat, character, req)
             combat=combat, component_others=component_others)
         if not can_take_reaction(character) or not available or not any(opt['type'] == 'shield' for opt in available['options']):
             raise HTTPException(409, '当前无法施放护盾术，可放弃本次选择。')
-        tune_spell(character, {})
-        slot = apply_shield_spell(character, combat, slot_level=req.spell_slot_level,
-            shield_source=req.shield_source, component_others=component_others)
-        record_reaction_spell(combat, character.id, target_state)
-        effect = {**calculate_shield_prevention(incoming), **slot}
+        parent = capture_parent(session, combat, actor_id, frame, character.id)
+        response, event = await stage_weapon_shield(db, session, combat, character, req, incoming,
+            parent_kind='ready_weapon_hit', parent_context=parent)
+        await commit_revisioned(db, session, session_changed=True, combat_changed=True)
+        await _broadcast_combat(session, None if response.get('combat_over') else combat, event, db=db)
+        return response
+    if paid_defense:
+        effect.update(paid_defense['effect'])
+    if paid_defense and paid_defense['resolved']:
+        apply_paid_shield(character, combat, paid_defense['payment']['slot_level'])
+        effect.update(calculate_shield_prevention(incoming))
         effect['hit_blocked'] = bool(effect['blocked_attacks'])
         roll['target_ac'] += 0 if 'shield_spell' in incoming.get('target_conditions_before_damage', []) else 5
         effect['new_ac'] = roll['target_ac']
@@ -130,7 +139,9 @@ async def resolve_ready_hit_confirmation(db, *, session, combat, character, req)
         frame['decision'] = 'decline'
     state[FRAME] = frame
     save_turn_state(combat, actor_id, state)
-    narration = f"{character.name}{'施放护盾术' if req.reaction_type == 'shield' else '放弃护盾术'}，" + (
+    selection = ('的护盾术被反制' if effect.get('counterspelled') else '的护盾术失效' if effect.get('cancelled')
+        else '施放护盾术' if req.reaction_type == 'shield' else '放弃护盾术')
+    narration = f"{character.name}{selection}，" + (
         '挡下准备攻击。' if effect['hit_blocked'] else '原准备攻击仍命中。')
     response = {'action': 'reaction', 'actor_id': str(character.id), 'reaction_type': req.reaction_type,
         'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True, 'reaction_effect': effect,

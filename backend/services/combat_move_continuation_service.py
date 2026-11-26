@@ -283,6 +283,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     state = get_turn_state(combat, req.character_id) if combat else {}
     from services.ready_spell_defense_counterspell_service import owns_defense_request
     from services.movement_defense_counterspell_service import owns_defense_request as owns_weapon_defense
+    from services.ready_weapon_shield_counterspell_service import (
+        FLAG as READY_WEAPON_SHIELD, owns_defense_request as owns_ready_weapon_shield,
+    )
     from services.movement_rebuke_counterspell_service import owns_request as owns_movement_rebuke
     from services.hazard_absorb_counterspell_service import owns_counter_request
     from services.move_feather_fall_counterspell_service import owns_counter_request as owns_fall_counter
@@ -296,6 +299,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             or owns_fall_counter(session, state, req)
             or await owns_defense_request(db, session, combat, state, req)
             or await owns_weapon_defense(db, session, combat, state, req)
+            or await owns_ready_weapon_shield(db, session, combat, state, req)
             or await owns_movement_rebuke(db, session, combat, state, req)):
         return await resolve_reaction(session_id, req, db, user_id)
     owner_id = saved_defense_owner or req.character_id
@@ -404,7 +408,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             moved.update(pending_movement=True, pending_save=waiting.get('trigger') in {'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw', 'weapon_damage_dice'},
                 reaction_prompt=waiting, turn_state=public_move_state(state))
             counter = bool(waiting.get('hazard_absorb_counterspell') or waiting.get('move_feather_fall_counterspell'))
-            if counter or moved.get('pending_counterspell'):
+            if waiting.get(READY_WEAPON_SHIELD):
+                moved.update(pending_counterspell=True, pending_damage=False, pending_defense=True)
+            elif counter or moved.get('pending_counterspell'):
                 defending = counter or waiting.get('trigger') == 'hazard_absorb'
                 moved.update(pending_counterspell=counter,
                     pending_damage=defending or waiting.get('trigger') == 'fall_damage', pending_defense=defending)

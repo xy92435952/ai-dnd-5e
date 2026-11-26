@@ -53,6 +53,16 @@ async def project_pending_reactions(db, combat, turn_states=None):
         from services.spell_component_service import session_component_others
         component_session = await db.get(Session, combat.session_id)
         component_others = await session_component_others(db, component_session)
+    if component_session is not None:
+        from services.instant_counterspell_service import windows
+        from services.weapon_shield_counterspell_service import ACTIVE_WEAPON_HIT, parent_matches
+        for window in windows(component_session).values():
+            context = window.cast_state
+            if (window.combat_id == str(combat.id) and window.reactor_id
+                    and context.get('parent_kind') == ACTIVE_WEAPON_HIT and parent_matches(combat, window)):
+                pending = states.get(context['parent_id'], {}).get('pending_attack')
+                if pending is not None:
+                    pending['pending_counterspell'] = True
     for actor_id, state in states.items():
         if getattr(combat, 'session_id', None):
             from models import Session

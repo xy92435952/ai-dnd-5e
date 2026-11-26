@@ -1,0 +1,241 @@
+"""Bind a paid Shield to the original Ready weapon roll and paused movement."""
+from copy import deepcopy
+
+from fastapi import HTTPException
+
+from models import Character
+from schemas.ws_events import CombatUpdate
+from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
+from services.combat_movement_frame_service import movement_frame, save_movement_frame
+from services.combat_movement_precision_service import FRAME
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.movement_rebuke_parent_service import chain, snapshot
+
+
+KIND = 'ready_weapon_hit'
+FLAG = 'ready_weapon_shield_counterspell'
+
+
+def capture_parent(session, combat, actor_id, attack, target_id):
+    from api.combat.schemas import MoveRequest
+    from services.combat_evasive_service import move_command_payload
+
+    owner, depth = attack['movement_owner_id'], attack.get('movement_depth', 0)
+    parent = movement_frame(combat, owner) or {}
+    entries = parent.get('ready_actions') or []
+    if (parent.get('depth', 0) != depth or parent.get('phase') != 'ready'
+            or not entries or not entries[-1].get('awaiting_attack')
+            or str(entries[-1].get('actor_id')) != actor_id or str(entries[-1].get('target_id')) != str(target_id)):
+        raise HTTPException(409, '本次准备攻击的原移动等待已改变，请刷新。')
+    origins = {}
+    for movement_owner, movement in chain(combat, owner, depth):
+        if movement.get('kind') is None:
+            move = MoveRequest(**movement['request'])
+            if move.request_id:
+                key = f'move:{move.request_id}'
+                origins[key] = {'key': key, 'actor_id': movement_owner, 'payload': move_command_payload(move)}
+        for origin in [*movement.get('child_receipts', []), *movement.get('protection_receipts', [])]:
+            origins[origin['key']] = deepcopy(origin)
+    saved = {'parent_id': actor_id, 'parent_frame': deepcopy(attack),
+        'movement_owner_id': owner, 'movement_depth': depth,
+        'movement_parent': snapshot(combat, owner, depth), 'movement_receipts': list(origins.values())}
+    _require_movement_receipts(session, str(combat.id), saved['movement_receipts'])
+    return saved
+
+
+def _require_movement_receipts(session, combat_id, origins):
+    for origin in origins:
+        receipt = combat_receipt(session, origin['key'])
+        if (receipt is None or receipt.response is None or receipt.combat_id != combat_id
+                or receipt.actor_character_id != str(origin['actor_id'])
+                or receipt.fingerprint != combat_command_fingerprint(origin['payload'])):
+            raise HTTPException(409, '原准备攻击或移动回执已改变，请刷新。')
+
+
+def require_parent_receipts(session, window):
+    _require_movement_receipts(session, window.combat_id, window.cast_state['movement_receipts'])
+
+
+def parent_matches(combat, window):
+    return _matches(combat, window)
+
+
+def _matches(combat, window, *, absent=()):
+    context, incoming = window.cast_state, window.pending_snapshot
+    actor_id, owner = context.get('parent_id'), context.get('movement_owner_id')
+    if (not actor_id or not owner or incoming.get('movement_hit_confirmation') != actor_id
+            or incoming.get('movement_owner_id') != owner
+            or get_turn_state(combat, actor_id).get(FRAME) != context.get('parent_frame')):
+        return False
+    depth = context['movement_depth']
+    parent = movement_frame(combat, owner)
+    if not parent or parent.get('depth', 0) != depth:
+        return False
+    saved = context['movement_parent']
+    try:
+        current = snapshot(combat, owner, depth)
+    except (HTTPException, KeyError):
+        return False
+    # A paid cancellation can keep the exact route even when Banishment has
+    # removed an original participant's grid position.
+    previous_positions = {(frame['owner_id'], frame['depth']): frame['position'] for frame in saved['frames']}
+    for frame in current['frames']:
+        if frame['owner_id'] in absent and frame['position'] is None:
+            frame['position'] = previous_positions.get((frame['owner_id'], frame['depth']))
+    return current == saved
+
+
+async def owns_defense_request(db, session, combat, state, req):
+    incoming = state.get('pending_attack_reaction') or {}
+    if (incoming.get('movement_hit_confirmation') and incoming.get('pending_reaction_id') == req.pending_reaction_id
+            and req.reaction_type == 'shield'):
+        from services.combat_incoming_attack_service import incoming_attack_absent
+        defender = await db.get(Character, req.character_id)
+        return bool(defender and not await incoming_attack_absent(db, session, defender, incoming, combat=combat))
+    from services.instant_counterspell_service import windows
+    counter = state.get('pending_spell_reaction') or {}
+    window = windows(session).get(counter.get('instant_spell_id'))
+    return bool(window and counter.get('pending_reaction_id') == req.pending_reaction_id
+        and window.cast_state.get('parent_kind') == KIND)
+
+
+def _response(combat, window, *, prompt, effect, waiting):
+    return {'action': 'reaction', 'actor_id': window.caster_id,
+        'reaction_type': 'shield', 'pending_reaction_id': window.pending_snapshot['pending_reaction_id'],
+        'reaction_resolved': not waiting, 'pending_movement': waiting,
+        'pending_counterspell': waiting, 'pending_defense': waiting,
+        'reaction_prompt': prompt, 'reaction_effect': effect, 'combat_id': str(combat.id),
+        'narration': ('护盾术已支付，等待反制。准备攻击与原移动仍暂停。' if waiting else
+            '原准备攻击或移动已改变，结束护盾术反制等待，保留已付资源。')}
+
+
+async def _resume_parent(db, session, combat, window, callback):
+    from api.combat.schemas import ReactionRequest
+    from services.combat_move_continuation_service import finish_movement_reaction
+
+    context = window.cast_state
+    origin = context['origin']
+    request = ReactionRequest(**origin['payload'])
+    response = await finish_movement_reaction(db, session_id=str(session.id), req=request,
+        user_id=session.host_user_id or session.user_id, resolve_reaction=callback,
+        saved_defense_owner=context['movement_owner_id'])
+    # Use the unprojected saved response for the actual current user's boundary.
+    record = combat_receipt(session, origin['receipt_key'])
+    return deepcopy(record.response) if record and record.response is not None else response
+
+
+def _choice_origins(window):
+    return [{'key': f'reaction:{choice["event_id"]}', 'actor_id': choice['actor_id'],
+        'payload': choice['payload']} for choice in window.choices]
+
+
+def _track_counter_choices(combat, window):
+    context = window.cast_state
+    owner = context['movement_owner_id']
+    frame = movement_frame(combat, owner, context['movement_depth'])
+    if frame and window.choices:
+        origins = [*frame.get('child_receipts', []), *_choice_origins(window)]
+        frame['child_receipts'] = list({origin['key']: origin for origin in origins}.values())
+        save_movement_frame(combat, owner, frame)
+
+
+async def wait_ready_weapon_shield(db, session, combat, window, *, prompt, effect):
+    response = _response(combat, window, prompt=prompt, effect=effect, waiting=True)
+
+    async def waiting(_session_id, _request, _db, _user_id):
+        return deepcopy(response)
+
+    saved = await _resume_parent(db, session, combat, window, waiting)
+    saved.update(pending_counterspell=True, pending_defense=True, pending_movement=True, reaction_prompt=prompt)
+    _track_counter_choices(combat, window)
+    return saved, CombatUpdate(**saved)
+
+
+async def _recover_departed_parent(db, session, combat, window):
+    from services.combat_banishment_service import is_banished
+
+    context = window.cast_state
+    actors = [await db.get(Character, actor_id) for actor_id in (window.caster_id, context['parent_id'])]
+    if any(actor is None or str(actor.session_id) != str(session.id) for actor in actors):
+        return False
+    absent = {str(actor.id) for actor in actors if is_banished(actor)}
+    if not absent or not _matches(combat, window, absent=absent):
+        return False
+    require_parent_receipts(session, window)
+    owner = context['movement_owner_id']
+    if owner in absent and (combat.entity_positions or {}).get(owner) is None:
+        frame = movement_frame(combat, owner, context['movement_depth'])
+        frame['banished_during_ready'] = True
+        save_movement_frame(combat, owner, frame)
+    return True
+
+
+def _close_parent(db, session, combat, window):
+    from services.combat_movement_frame_service import take_movement_frame
+    from services.combat_ready_trigger_service import clear_ready_trigger
+    from services.state_revision_service import combat_revision_after_commit
+
+    context = window.cast_state
+    actor_id = context['parent_id']
+    clear_ready_trigger(combat, actor_id)
+    state = get_turn_state(combat, actor_id)
+    state.pop(FRAME, None)
+    state.pop('ready_action', None)
+    save_turn_state(combat, actor_id, state)
+    take_movement_frame(combat, context['movement_owner_id'], context['movement_depth'])
+
+    revision = combat_revision_after_commit(db, session)
+    ended = {'pending_movement': False, 'awaiting_attack': False, 'reaction_prompt': None,
+        'pending_counterspell': False, 'pending_defense': False, 'pending_damage': False,
+        'pending_save': False, 'combat': None, 'combat_over': True, 'combat_revision': revision}
+    origins = [*context['movement_receipts'], *_choice_origins(window)]
+    for origin in origins:
+        record = combat_receipt(session, origin['key'])
+        if (not record or not record.response or record.combat_id != window.combat_id
+                or record.actor_character_id != str(origin['actor_id'])
+                or record.fingerprint != combat_command_fingerprint(origin['payload'])
+                or not record.response.get('pending_movement')):
+            continue
+        response = {**deepcopy(record.response), **ended}
+        movement = response.get('movement_result')
+        if isinstance(movement, dict):
+            movement.update(ended)
+        for view in (response, movement or {}):
+            for attack in view.get('ready_action_results') or []:
+                if attack.get('awaiting_attack') and attack.get('actor_id') == context['parent_id']:
+                    attack.update(awaiting_attack=False, cancelled=True, damage=0, cancellation_reason='combat_closed')
+                    attack.pop('reaction_prompt', None)
+                    if isinstance(attack.get('attack_result'), dict):
+                        attack['attack_result'].update(hit=False, cancelled=True)
+        remember_combat_response(session, key=origin['key'], combat_id=window.combat_id,
+            actor_id=origin['actor_id'], payload=origin['payload'], response=response,
+            follow_spell_receipt=record.follow_spell_receipt)
+
+
+async def continue_ready_weapon_shield(db, session, combat, window, *, paid_defense, valid):
+    closing = bool(window.cast_state.get('closing_combat') or not session.combat_active)
+    if not valid and (closing or not await _recover_departed_parent(db, session, combat, window)):
+        effect = paid_defense['effect']
+        if closing and parent_matches(combat, window):
+            _close_parent(db, session, combat, window)
+            effect = {**effect, 'cancellation_reason': 'combat_closed'}
+        response = _response(combat, window, prompt=None, effect=effect, waiting=False)
+        response.update(combat_over=closing)
+        return response, CombatUpdate(**response)
+
+    async def resume_paid(_session_id, request, _db, _user_id):
+        from services.combat_ready_hit_maneuver_service import resolve_ready_hit_confirmation
+        defender = await db.get(Character, window.caster_id)
+        state = get_turn_state(combat, window.caster_id)
+        state['pending_attack_reaction'] = deepcopy(window.pending_snapshot)
+        save_turn_state(combat, window.caster_id, state)
+        return await resolve_ready_hit_confirmation(db, session=session, combat=combat,
+            character=defender, req=request, paid_defense=paid_defense)
+
+    response = await _resume_parent(db, session, combat, window, resume_paid)
+    movement = response.get('movement_result') or {}
+    response.update(pending_counterspell=bool(movement.get('pending_counterspell')),
+        pending_defense=bool(movement.get('pending_defense')))
+    if response.get('pending_movement'):
+        _track_counter_choices(combat, window)
+    return response, CombatUpdate(**response)
