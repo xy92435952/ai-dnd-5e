@@ -22,18 +22,11 @@ class ReadyTriggerPending(Exception):
         super().__init__('Ready trigger choice')
 
 
-def area_ready_spell(combat, ready):
-    """Identify a supported Ready spell on a receipt-backed Thunderwave push."""
-    from services.combat_area_push_continuation_service import is_area_weapon_parent
-    from services.combat_movement_frame_service import movement_frame
+def shield_ready_spell(ready):
+    """Recognize the paid Ready spell families supported by enemy Shield."""
     from services.combat_ready_spell_targets_service import is_magic_missile_ready
 
-    owner = ready.get('_movement_owner_id')
-    if (ready.get('action_type') != 'spell' or ready.get('spell_target_id')
-            or not owner or str(ready.get('target_id')) != str(owner)):
-        return False
-    parent = movement_frame(combat, owner, ready.get('_movement_depth', 0)) or {}
-    if parent.get('phase') != 'ready' or not is_area_weapon_parent(parent):
+    if ready.get('action_type') != 'spell' or ready.get('spell_target_id'):
         return False
     spell = (ready.get('single_cast_snapshot') or {}).get('spell') or {}
     if spell.get('name_en') == 'Fire Bolt':
@@ -42,6 +35,48 @@ def area_ready_spell(combat, ready):
         return ready.get('ray_targeting') in (None, 'planned', 'sequential')
     return (is_magic_missile_ready(ready) and ready.get('spell_identity') == {
         'version': 1, 'spell_id': '5e_2014:spell:magic-missile'})
+
+
+def area_ready_spell(combat, ready):
+    """Identify a supported Ready spell on a receipt-backed Thunderwave push."""
+    from services.combat_area_push_continuation_service import is_area_weapon_parent
+    from services.combat_movement_frame_service import movement_frame
+
+    owner = ready.get('_movement_owner_id')
+    if not owner or str(ready.get('target_id')) != str(owner) or not shield_ready_spell(ready):
+        return False
+    parent = movement_frame(combat, owner, ready.get('_movement_depth', 0)) or {}
+    return parent.get('phase') == 'ready' and is_area_weapon_parent(parent)
+
+
+def pushing_ready_spell(combat, ready):
+    """Identify the current entered square of a direct, paid Pushing Attack."""
+    from services.combat_movement_frame_service import movement_frame
+
+    owner = ready.get('_movement_owner_id')
+    if (not owner or str(ready.get('target_id')) != str(owner) or ready.get('_movement_depth', 0)
+            or not shield_ready_spell(ready)):
+        return False
+    parent = movement_frame(combat, owner, 0) or {}
+    source = parent.get('source') or {}
+    pending = parent.get('pending') or {}
+    progress = parent.get('progress') or {}
+    maneuver = pending.get('maneuver') or {}
+    point = (combat.entity_positions or {}).get(str(owner))
+    order, index = combat.turn_order or [], combat.current_turn_index or 0
+    return bool(parent.get('kind') == source.get('kind') == 'pushing'
+        and parent.get('phase') == progress.get('phase') == 'ready' and parent.get('turn_token') == turn_token(combat)
+        and point and parent.get('origin') == progress.get('position') == point
+        and 0 <= index < len(order) and not order[index].get('is_enemy')
+        and source.get('owner_id') == str(order[index].get('character_id')) == str(maneuver.get('source_id'))
+        and source.get('pending_attack_id') and source['pending_attack_id'] == pending.get('pending_attack_id')
+        and pending.get('target_is_enemy') and str(pending.get('target_id')) == str(owner)
+        and pending.get('_pushing_maneuver_origin') and (pending.get('attack_origin') or {}).get('kind') is None
+        and maneuver.get('name') == 'pushing' and (maneuver.get('save_result') or {}).get('success') is False)
+
+
+def movement_ready_spell(combat, ready):
+    return area_ready_spell(combat, ready) or pushing_ready_spell(combat, ready)
 
 
 def clear_ready_trigger(combat, actor_id):
@@ -175,7 +210,7 @@ async def resolve_ready_trigger(db, *, session, combat, character, req):
             from services.combat_ready_spell_targets_service import validate_release_targets
             frame['spell_target_ids'] = await validate_release_targets(db, session, combat, character,
                 ready, req.ready_spell_target_ids)
-            if area_ready_spell(combat, ready):
+            if movement_ready_spell(combat, ready):
                 frame['release_origin'] = {'key': key, 'actor_id': str(character.id), 'payload': payload}
         from services.combat_reaction_attack_maneuver_service import validate_launch_maneuver
         validate_launch_maneuver(character, combat, ready['target_id'], req.attack_maneuver,

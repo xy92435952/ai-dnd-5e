@@ -1694,7 +1694,7 @@ async def _resolve_ready_spell(
 
     from services.combat_ready_spell_hit_service import ReadySpellHitPending
     from services.combat_ready_trigger_service import (
-        FRAME as TRIGGER_FRAME, ReadyTriggerPending, area_ready_spell, clear_ready_trigger,
+        FRAME as TRIGGER_FRAME, ReadyTriggerPending, clear_ready_trigger, movement_ready_spell,
         ready_action_before_release,
     )
     from services.ready_enemy_spell_shield_counterspell_service import ReadySpellOriginConflict
@@ -1720,7 +1720,7 @@ async def _resolve_ready_spell(
             raise HTTPException(400, '旧准备范围法术没有完整原始快照，不能从当前目录补齐。')
         if allow_incoming_reactions:
             await ready_action_before_release(db, session, combat, actor, moving_id, ready_action, old_pos)
-            if area_ready_spell(combat, ready_action):
+            if movement_ready_spell(combat, ready_action):
                 release = get_turn_state(combat, actor_id).get(TRIGGER_FRAME) or {}
                 if release.get('decision') == 'ready_spell' and release.get('release_origin'):
                     ready_action['_ready_release_origin'] = deepcopy(release['release_origin'])

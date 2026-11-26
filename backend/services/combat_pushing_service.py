@@ -199,6 +199,7 @@ async def apply_pushing(db, *, session, combat, pending, enemies, target_state):
 async def advance_pushing(db, *, session, combat, pending, enemies, target_state, progress):
     from services.combat_hazard_decision_service import hazard_with_choice
     from services.combat_banishment_return_push_service import active_push_return_due
+    from services.combat_pushing_move_continuation_service import pause_pushing
     identity, result, plan = str(pending['target_id']), progress['result'], progress['plan']
     result['pending_movement'] = False
     ready_prompt = None
@@ -211,7 +212,6 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
         result['pending_movement'] = True
         await _summarize_push(db, session, combat, enemies, identity, result, target_state)
         if linked:
-            from services.combat_pushing_move_continuation_service import pause_pushing
             pause_pushing(combat, pending, progress, {'trigger': 'return_checkpoint'})
         return result
     from services.combat_banishment_service import is_banished
@@ -302,23 +302,40 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
         # actions still observe movement; a readied *voluntary* move can provoke.
         session.game_state = {**session.game_state, 'enemies': enemies}
         flag_modified(session, 'game_state')
-        from services.combat_ready_action_service import resolve_ready_actions_for_movement
-        from services.ready_enemy_weapon_shield_service import FLAG, resuming_ready_movement
+        from services.combat_ready_action_service import (
+            matching_ready_action_actor_ids_for_movement, resolve_ready_actions_for_movement,
+        )
+        from services.combat_ready_trigger_service import shield_ready_spell
+        from services.combat_movement_frame_service import movement_frame, take_movement_frame
+        from services.combat_reaction_command_service import strip_nested_ready_prompts
+        from services.ready_enemy_weapon_shield_service import resuming_ready_movement
         from api.combat._shared import svc, _has_ally_adjacent_to, _resolve_opportunity_attacks
         # Only an active weapon attack owns the damage receipt used by this Shield window.
-        scope = resuming_ready_movement(session, combat, identity, depth) if origin.get('kind') is None else nullcontext()
-        with scope:
-            ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
-                moving_id=identity, old_pos=old, new_pos=point, combat_service=svc,
-                released_only=displaced,
-                has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=_resolve_opportunity_attacks,
-                allow_incoming_reactions=True, movement_owner_id=identity, movement_depth=depth)
+        direct = origin.get('kind') is None
+        provisional = None
+        if (direct and not displaced and pending.get('target_is_enemy') and pending.get('_pushing_maneuver_origin')
+                and not movement_frame(combat, identity, depth)):
+            matching = matching_ready_action_actor_ids_for_movement(combat, moving_id=identity, old_pos=old, new_pos=point)
+            states = combat.turn_states or {}
+            if any(shield_ready_spell((states.get(actor_id) or {}).get('ready_action') or {}) for actor_id in matching):
+                # The actual entered square must be available before an automatic release can pay Shield.
+                pause_pushing(combat, pending, progress, None)
+                provisional = movement_frame(combat, identity, depth)
+        scope = resuming_ready_movement(session, combat, identity, depth) if direct else nullcontext()
+        try:
+            with scope:
+                ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
+                    moving_id=identity, old_pos=old, new_pos=point, combat_service=svc,
+                    released_only=displaced,
+                    has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=_resolve_opportunity_attacks,
+                    allow_incoming_reactions=True, movement_owner_id=identity, movement_depth=depth)
+        finally:
+            if provisional and movement_frame(combat, identity, depth) == provisional:
+                take_movement_frame(combat, identity, depth)
         prompt = next((entry['reaction_prompt'] for entry in ready if entry.get('reaction_prompt')), None)
         result['ready_action_results'].extend(ready)
         for reaction in ready:
-            if (reaction.get('reaction_prompt') or {}).get(FLAG):
-                # Project this choice from the parent prompt, never from the public maneuver effect.
-                reaction.pop('reaction_prompt')
+            strip_nested_ready_prompts(reaction)
             result['target_results'].extend(s for s in (reaction.get('target_state'), reaction.get('actor_state')) if s)
             result['target_results'].extend(reaction.get('target_results') or [])
             if reaction.get('action_type') == 'move' and reaction.get('applied') and reaction.get('to'):
@@ -343,7 +360,6 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
         progress.update(cursor=progress['cursor'] + 1, phase='enter', position=deepcopy(point))
     await _summarize_push(db, session, combat, enemies, identity, result, target_state)
     if ready_prompt:
-        from services.combat_pushing_move_continuation_service import pause_pushing
         pause_pushing(combat, pending, progress, ready_prompt)
     return result
 

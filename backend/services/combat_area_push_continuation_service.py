@@ -206,12 +206,12 @@ async def resume_area_push_hazard(db, *, session, combat, character, req, contin
 
 
 async def advance_area_push_frame(db, session, combat, owner_id, frame, waiting):
-    from services.combat_area_spell_continuation_service import strip_nested_area_ready_prompts
+    from services.combat_reaction_command_service import strip_nested_ready_prompts
 
     progress = frame['pending']['area_sequence']['push_state']['progress'][owner_id]
     entries = deepcopy(frame['ready_actions'])
     for entry in entries:
-        strip_nested_area_ready_prompts(entry)
+        strip_nested_ready_prompts(entry)
     if not waiting:
         entries = [entry for entry in entries if not entry.get('awaiting_attack') and not entry.get('awaiting_return')]
         for entry in entries:

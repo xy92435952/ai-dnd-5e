@@ -180,8 +180,8 @@ def prompt(window, actor):
     parent_kind = window.cast_state.get('parent_kind')
     named_shield = parent_kind == AI_SPELL_KIND or (parent_kind == 'ready_enemy_weapon_shield'
         and (window.cast_state.get('parent_frame') or {}).get('source') == 'opportunity')
-    area_ready_shield = (parent_kind == 'ready_enemy_spell_shield' and window.cast_state.get('movement_family') == 'area')
-    shield_caster = window.cast_state['actor_name'] if (named_shield or area_ready_shield) and frame.caster_id == window.caster_id else ''
+    movement_family = window.cast_state.get('movement_family') if parent_kind == 'ready_enemy_spell_shield' else None
+    shield_caster = window.cast_state['actor_name'] if (named_shield or movement_family in {'area', 'pushing'}) and frame.caster_id == window.caster_id else ''
     hazard_prompt = {}
     if window.cast_state.get('parent_kind') == 'hazard_absorb':
         hazard_prompt['hazard_absorb_counterspell'] = True
@@ -223,7 +223,8 @@ def prompt(window, actor):
             if window.cast_state.get('parent_kind') == 'ready_enemy_weapon_shield' else {}),
         **({'ready_enemy_spell_shield_counterspell': True, 'movement_owner_id': window.cast_state['movement_owner_id']}
             if window.cast_state.get('parent_kind') == 'ready_enemy_spell_shield' else {}),
-        **({'area_push_pending': True} if area_ready_shield else {}),
+        **({'area_push_pending': True} if movement_family == 'area' else {}),
+        **({'pending_pushing': True} if movement_family == 'pushing' else {}),
         **({AI_RAY_FLAG: True,
             'ray_progress': {'current': window.cast_state['ray_index'], 'total': len(window.pending_snapshot['ray_sequence']['targets'])}}
             if window.cast_state.get('parent_kind') == AI_RAY_KIND else {}),
@@ -644,6 +645,9 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
         bind_area_shield_after_choices(session, combat, event.reaction_prompt, [
             {'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'], 'payload': choice['payload']}
             for choice in window.choices])
+    elif window.cast_state.get('movement_family') == 'pushing':
+        from services.combat_pushing_move_continuation_service import bind_pushing_shield_after_choices
+        bind_pushing_shield_after_choices(session, combat, event.reaction_prompt, window.choices)
     return answers[req.pending_reaction_id], event
 
 
@@ -659,7 +663,7 @@ async def remember_choices(db, session, combat, window, response):
     from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD
     from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS
     ready_enemy = window.cast_state.get('parent_kind') in {READY_ENEMY_SHIELD, READY_SPELL_SHIELD}
-    area_parent = window.cast_state.get('area_spell_receipt')
+    movement_receipt = window.cast_state.get('area_spell_receipt') or window.cast_state.get('pushing_damage_receipt')
     answers = {}
     for choice in window.choices:
         actor = await db.get(Character, choice['actor_id'])
@@ -671,8 +675,8 @@ async def remember_choices(db, session, combat, window, response):
         key = f"reaction:{choice['event_id']}"
         remember_combat_response(session, key=key, combat_id=window.combat_id,
             actor_id=choice['actor_id'], payload=choice['payload'], response=answer,
-            follow_spell_receipt=area_parent if ready_enemy else window.cast_state['origin']['receipt_key'])
-        if area_parent or window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | {ENEMY_SHIELD, SPELL_SHIELD}:
+            follow_spell_receipt=movement_receipt if ready_enemy else window.cast_state['origin']['receipt_key'])
+        if movement_receipt or window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | {ENEMY_SHIELD, SPELL_SHIELD}:
             answer = await replay_following_spell(db, session, combat_receipt(session, key), answer)
         answers[choice['event_id']] = answer
     return answers

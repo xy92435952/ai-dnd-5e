@@ -42,6 +42,23 @@ def reaction_identity(combat, actor_id, pending):
     return "legacy-" + sha256(raw.encode()).hexdigest()
 
 
+def strip_nested_ready_prompts(entry):
+    """Keep actionable Ready prompts on the viewer-projected event only."""
+    from services.ready_enemy_spell_shield_counterspell_service import FLAG as SPELL
+    from services.ready_enemy_weapon_shield_service import FLAG as WEAPON
+
+    def is_owned_prompt(prompt):
+        prompt = prompt or {}
+        return prompt.get(SPELL) or prompt.get(WEAPON) or prompt.get('trigger') == 'ray_target_choice'
+
+    if is_owned_prompt(entry.get('reaction_prompt')):
+        entry.pop('reaction_prompt')
+    state = entry.get('turn_state')
+    if state:
+        entry['turn_state'] = {key: value for key, value in state.items()
+            if key not in {'pending_attack_reaction', 'pending_spell_reaction'} or not is_owned_prompt(value)}
+
+
 async def project_pending_reactions(db, combat, turn_states=None):
     from services.combat_reaction_spell_timing_service import reaction_spell_error
     states = deepcopy(turn_states if turn_states is not None else combat.turn_states or {})

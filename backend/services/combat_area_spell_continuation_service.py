@@ -38,17 +38,6 @@ def area_ready_prompt_at_top(prompt):
     return bool(area_ready_shield_binder(prompt) or (prompt or {}).get('trigger') == 'ray_target_choice')
 
 
-def strip_nested_area_ready_prompts(entry):
-    if area_ready_prompt_at_top(entry.get('reaction_prompt')):
-        entry.pop('reaction_prompt')
-    state = dict(entry.get('turn_state') or {})
-    for key in ('pending_attack_reaction', 'pending_spell_reaction'):
-        if area_ready_prompt_at_top(state.get(key)):
-            state.pop(key)
-    if 'turn_state' in entry:
-        entry['turn_state'] = state
-
-
 def bind_area_shield_after_choices(session, combat, prompt, origins):
     from services.combat_movement_frame_service import movement_frame, save_movement_frame
 

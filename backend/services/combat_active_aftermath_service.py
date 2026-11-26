@@ -83,11 +83,11 @@ async def aftermath_prompts(db, combat, owner_id, attack_id):
 
 def waiting_flags(prompts):
     from services.combat_active_after_damage_service import after_context, OWNER
-    from services.ready_enemy_weapon_shield_service import FLAG
+    from services.combat_pushing_move_continuation_service import pushing_ready_shield_binder
     return {'pending_save': any(item.get('trigger') not in {'hazard_absorb', 'fall_damage'}
             and not (item.get('hazard_absorb_counterspell') or item.get('pushing_feather_fall_counterspell')) for item in prompts),
         'pending_counterspell': any(item.get('instant_spell_id') for item in prompts),
-        **({'pending_defense': True} if any(item.get(FLAG) for item in prompts) else {}),
+        **({'pending_defense': True} if any(pushing_ready_shield_binder(item) for item in prompts) else {}),
         'pending_pushing': any(item.get('pending_pushing') or
             (item.get('continuation') or {}).get('source') == 'pushing' for item in prompts),
         'pending_concentration': any(item.get('trigger') == 'failed_saving_throw'
@@ -218,10 +218,10 @@ async def resume_active_concentration(db, *, session, combat, character, req, co
 
 
 async def refresh_aftermath(db, *, session, combat, character, req, source, target, frame, root, response,
-        receipt_context=None):
+        receipt_context=None, defer_spell_shield_binding=False):
     from api.combat.attack_rolls import finish_attack_followups
     from services.combat_active_after_damage_service import advance_after_events
-    from services.ready_enemy_weapon_shield_service import FLAG, bind_movement
+    from services.combat_pushing_move_continuation_service import pushing_ready_shield_binder
     owner_id, pending = str(source.id), frame['pending']
     ai_pushing_fall = ((pending.get('attack_origin') or {}).get('kind') == 'ai_attack'
         and (frame.get('pushing') or {}).get('drop_entered'))
@@ -257,7 +257,7 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
     root['actor_state'] = {**(root.get('actor_state') or {}), **live_target_state(source)}
     prompt = next((item for item in prompts if item.get('reactor_character_id') == str(character.id)), None)
     prompt = prompt or next(iter(prompts), None)
-    ready_shield_waiting = bool((prompt or {}).get(FLAG))
+    bind_shield = pushing_ready_shield_binder(prompt)
     state = get_turn_state(combat, owner_id)
     if prompts:
         state['pending_attack'] = {**deepcopy(pending), **waiting_flags(prompts)}
@@ -281,7 +281,7 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         'combat_over': root.get('combat_over', False), 'outcome': root.get('outcome')}
     if 'pending_defense' in root and 'pending_defense' not in waiting:
         waiting['pending_defense'] = False
-    if ready_shield_waiting:
+    if bind_shield:
         root['pending_movement'] = True
     if (pending.get('attack_origin') or {}).get('kind') == 'ai_attack':
         waiting['ai_turn_resumable'] = not prompts
@@ -409,8 +409,8 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         save_turn_state(combat, owner_id, state)
     remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=str(character.id),
         payload=reaction_command_payload(req), response=response)
-    if ready_shield_waiting:
-        bind_movement(session, combat, prompt)
+    if bind_shield and not defer_spell_shield_binding:
+        bind_shield(session, combat, prompt)
     if root.get('ai_return'):
         from services.combat_banishment_return_ai_service import update_ai_return_receipt
         await update_ai_return_receipt(db, session=session, combat=combat, actor_id=owner_id,

@@ -511,8 +511,9 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
     aftermath_prompt = await stage_active_aftermath(db, combat, player, pending,
         session=session, damage=damage_resolution.total_damage,
         retaliation=(target_state or {}).get('retaliation'), hp_before=hp_before)
-    from services.ready_enemy_weapon_shield_service import FLAG, bind_movement
-    ready_shield_waiting = bool((aftermath_prompt or {}).get(FLAG))
+    from services.combat_pushing_move_continuation_service import pushing_ready_shield_binder
+    bind_ready_shield = pushing_ready_shield_binder(aftermath_prompt)
+    ready_shield_waiting = bool(bind_ready_shield)
     ready_shield_flags = {'pending_counterspell': True, 'pending_defense': True} if ready_shield_waiting else {}
     sweeping = pending.pop('sweeping_result', None)
     if sweeping:
@@ -655,7 +656,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
     remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=attacker_entity_id,
                              payload=payload, response=response)
     if ready_shield_waiting:
-        bind_movement(session, combat, aftermath_prompt)
+        bind_ready_shield(session, combat, aftermath_prompt)
 
     await commit_revisioned(
         db,

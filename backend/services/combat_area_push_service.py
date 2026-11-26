@@ -181,7 +181,7 @@ async def advance_area_pushes(db, *, session, combat, caster, pending, cast_stat
                 is_area_weapon_parent, push_depth, pause_area_push, save_area_push_frame,
             )
             from services.combat_movement_frame_service import take_movement_frame
-            from services.combat_area_spell_continuation_service import strip_nested_area_ready_prompts
+            from services.combat_reaction_command_service import strip_nested_ready_prompts
             from services.ready_enemy_weapon_shield_service import resuming_ready_movement
             ready = []
             if progress['phase'] == 'ready':
@@ -199,7 +199,7 @@ async def advance_area_pushes(db, *, session, combat, caster, pending, cast_stat
             prompt = next((row['reaction_prompt'] for row in ready if row.get('reaction_prompt')), None)
             entries = result['ready_action_results']
             for entry in ready:
-                strip_nested_area_ready_prompts(entry)
+                strip_nested_ready_prompts(entry)
                 previous = next((index for index in range(len(entries) - 1, -1, -1)
                     if entries[index].get('actor_id') == entry.get('actor_id')
                     and (entries[index].get('awaiting_return') or entries[index].get('awaiting_attack')
