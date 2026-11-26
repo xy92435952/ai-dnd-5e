@@ -11,7 +11,7 @@ from api.deps import (
     get_user_id,
     get_session_or_404,
 )
-from api.combat._shared import _broadcast_combat
+from api.combat._shared import _broadcast_combat, _project_ai_control_prompts_for_user
 from api.combat.schemas import GrappleEscapeRequest, GrappleShoveRequest
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
@@ -49,7 +49,7 @@ async def grapple_shove(
     session = await get_session_or_404(session_id, db)
     combat, replay = await prepare_turn_command(db, session, req, user_id=user_id, kind="grapple_shove")
     if replay is not None:
-        return replay
+        return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
     actor_id = _current_grapple_actor(session, combat)
     await assert_can_act(session, user_id, actor_id, db)
 
@@ -66,6 +66,15 @@ async def grapple_shove(
     except CombatGrappleError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
 
+    payload = result.payload
+    if result.displacement:
+        from services.combat_fall_move_service import authored_drop_at
+        origin, destination = result.displacement
+        if authored_drop_at(combat, destination):
+            from services.combat_shove_fall_service import start_shove_fall
+            await start_shove_fall(db, session, combat, actor_id=actor_id, req=req,
+                result=payload, origin=origin, destination=destination)
+
     db.add(GameLog(
         session_id=session_id,
         role="player",
@@ -73,26 +82,32 @@ async def grapple_shove(
         log_type="combat",
         dice_result=result.log_dice_result,
     ))
-    remember_turn_command(session, req, kind="grapple_shove", actor_id=actor_id, response=result.payload)
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    remember_turn_command(session, req, kind="grapple_shove", actor_id=actor_id, response=payload)
+    combat_over = payload["combat_over"]
+    await commit_revisioned(db, session, session_changed=bool(combat_over), combat_changed=True)
     await _broadcast_combat(
         session,
-        combat,
+        None if combat_over else combat,
         CombatUpdate(
-            actor_id=result.payload.get("actor_id"),
-            actor_name=result.payload.get("actor_name"),
+            actor_id=payload.get("actor_id"),
+            actor_name=payload.get("actor_name"),
             narration=result.narration,
             action=req.action_type,
-            target_id=result.payload.get("target_id"),
-            target_name=result.payload.get("target_name"),
-            target_state=result.payload.get("target_state"),
-            condition_result=result.payload.get("condition_result"),
-            dice_result=result.payload.get("dice_result"),
-            special_action=result.payload.get("special_action"),
+            combat_over=combat_over,
+            outcome=payload.get("outcome"),
+            target_id=payload.get("target_id"),
+            target_name=payload.get("target_name"),
+            target_state=payload.get("target_state"),
+            condition_result=payload.get("condition_result"),
+            dice_result=payload.get("dice_result"),
+            special_action=payload.get("special_action"),
+            reaction_prompt=payload.get("reaction_prompt"),
+            reaction_effect=payload.get("reaction_effect"),
+            entity_positions=payload.get("entity_positions"),
         ),
         db=db,
     )
-    return result.payload
+    return await _project_ai_control_prompts_for_user(db, session, user_id, payload)
 
 
 @router.post("/combat/{session_id}/grapple-escape", response_model=CombatActionResult)

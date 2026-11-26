@@ -30,6 +30,7 @@ async def check_and_cleanup_combat_outcome(
             or ((state.get('pending_indomitable') or {}).get('continuation') or {}).get('kind') == 'hazard_save'
             or (state.get('pending_attack_reaction') or {}).get('trigger') == 'hazard_absorb'
             or state.get('pending_commanders_resolution') or state.get('pending_legendary_resolution')
+            or state.get('pending_shove_fall')
             or state.get('pending_riposte_resolution') or state.get('pending_active_miss') or state.get('pending_active_hit') or state.get('pending_spell_hit') or state.get('pending_ready_spell_hit') or state.get('pending_active_damage') or state.get('pending_active_aftermath')
             for state in (combat.turn_states or {}).values()):
         return False, None  # An in-flight effect still needs a choice or its saved continuation.

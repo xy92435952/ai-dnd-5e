@@ -100,7 +100,8 @@ export function createCombatSkillClickHandler({
         case 'shove':
         case 'grapple':
           if (!getSelectedTarget()) { setError('请先选择目标'); return }
-          await handleCheckAction?.({ kind: skill.k, targetId: getSelectedTarget() })
+          await handleCheckAction?.({ kind: skill.k, targetId: getSelectedTarget(),
+            ...(skill.k === 'shove' && skill.shove_type ? { shoveType: skill.shove_type } : {}) })
           break
         case 'rescue_drag':
           if (!getSelectedTarget()) { setError('请先选择倒地同伴'); return }

@@ -24,6 +24,9 @@ from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_counterspell_service import _actors, _reason, _side, _spend, _visible_in_range
 
 
+FALL_COUNTER_PARENTS = {'move_feather_fall', 'pushing_feather_fall', 'shove_feather_fall'}
+
+
 def windows(session):
     return read_gameplay_state(session).adjudication.instant_counter_windows
 
@@ -62,6 +65,10 @@ def root_pending(combat, window):
                 return None
         if window.cast_state.get('parent_kind') == 'pushing_feather_fall':
             from services.pushing_feather_fall_counterspell_service import parent_matches
+            if not parent_matches(combat, window):
+                return None
+        if window.cast_state.get('parent_kind') == 'shove_feather_fall':
+            from services.shove_feather_fall_counterspell_service import parent_matches
             if not parent_matches(combat, window):
                 return None
         if window.cast_state.get('parent_kind') in {'active_rebuke', 'incoming_rebuke', 'movement_rebuke', 'ray_rebuke', 'legendary_rebuke', 'riposte_rebuke', 'commanders_rebuke', 'ai_return_rebuke'}:
@@ -137,6 +144,8 @@ def prompt(window, actor):
         **({'pushing_feather_fall_counterspell': True, 'pending_pushing': True,
             'active_aftermath_owner_id': window.cast_state['owner_id'], 'pending_attack_id': window.cast_state['attack_id']}
             if window.cast_state.get('parent_kind') == 'pushing_feather_fall' else {}),
+        **({'shove_feather_fall_counterspell': True, 'shove_fall_owner_id': window.cast_state['owner_id']}
+            if window.cast_state.get('parent_kind') == 'shove_feather_fall' else {}),
         **({'active_after_damage_owner_id': window.cast_state['parent_id'],
             'pending_attack_id': window.pending_snapshot['pending_attack_id']}
             if window.cast_state.get('parent_kind') == 'active_rebuke' else {}),
@@ -422,7 +431,7 @@ async def stage_choice(db, session, combat, actor, req):
     if req.reaction_type not in ('counterspell', 'decline') or req.pending_spell_id:
         raise HTTPException(409, '本次只能反制法术或放弃。')
     from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS
-    saved_parent = window.cast_state.get('parent_kind') in {*SAVED_ABSORB_KINDS, 'move_feather_fall', 'pushing_feather_fall'}
+    saved_parent = window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS
     from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
     batch = atomic_combat_batch(db) if saved_parent and not db.sync_session.info.get(COMBAT_BATCH_KEY) else nullcontext()
     with batch:
@@ -445,6 +454,9 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
         require_origin_receipt(session, window, combat=combat)
     if window.cast_state.get('parent_kind') == 'pushing_feather_fall':
         from services.pushing_feather_fall_counterspell_service import require_origin_receipt
+        require_origin_receipt(session, window, combat=combat)
+    if window.cast_state.get('parent_kind') == 'shove_feather_fall':
+        from services.shove_feather_fall_counterspell_service import require_origin_receipt
         require_origin_receipt(session, window, combat=combat)
     frame = window.stack[-1]
     if req.reaction_type == 'counterspell':
@@ -479,7 +491,7 @@ async def remember_choices(db, session, combat, window, response):
         remember_combat_response(session, key=key, combat_id=window.combat_id,
             actor_id=choice['actor_id'], payload=choice['payload'], response=answer,
             follow_spell_receipt=window.cast_state['origin']['receipt_key'])
-        if window.cast_state.get('parent_kind') in {*SAVED_ABSORB_KINDS, 'move_feather_fall', 'pushing_feather_fall'}:
+        if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS:
             answer = await replay_following_spell(db, session, combat_receipt(session, key), answer)
         answers[choice['event_id']] = answer
     return answers

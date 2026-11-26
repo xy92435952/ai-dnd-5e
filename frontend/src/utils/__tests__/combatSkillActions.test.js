@@ -59,6 +59,11 @@ it('recalls the selected physical weapon through the recoverable command', async
 })
 
 describe('createCombatSkillClickHandler', () => {
+  it('passes the selected push into the original shove command', async () => {
+    const { handler, fns } = makeHandler()
+    await handler({ k: 'shove', available: true, shove_type: 'push' })
+    expect(fns.handleCheckAction).toHaveBeenCalledExactlyOnceWith({ kind: 'shove', targetId: 'enemy-1', shoveType: 'push' })
+  })
   it('routes War Magic to one recoverable weapon attack', async () => {
     const { handler, fns } = makeHandler()
     await handler({ k: 'war_magic', available: true })

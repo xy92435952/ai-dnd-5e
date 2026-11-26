@@ -286,7 +286,7 @@ def has_pending_reaction(states):
                or state.get('pending_legendary_resolution') or state.get('pending_ready_trigger') or state.get('pending_opportunity_trigger') or state.get('pending_movement_maneuver')
                or state.get('pending_movement_attack') or state.get('movement_attack_aftermath') or state.get('pending_movement_push') or state.get('pending_movement_maneuvering')
                or state.get('pending_attack_declaration') or state.get('pending_active_hit') or state.get('pending_spell_hit') or state.get('pending_ready_spell_hit') or state.get('pending_active_damage') or state.get('pending_active_aftermath')
-               or state.get('pending_riposte_resolution') or state.get('pending_active_miss')
+               or state.get('pending_riposte_resolution') or state.get('pending_active_miss') or state.get('pending_shove_fall')
                or state.get('pending_movement_continuation') for state in states.values())
 
 

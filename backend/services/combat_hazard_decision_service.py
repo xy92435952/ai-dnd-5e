@@ -95,6 +95,10 @@ async def resume_hazard_save(db, *, session, combat, character, req, continuatio
         from services.combat_area_push_continuation_service import resume_area_push_hazard
         return await resume_area_push_hazard(db, session=session, combat=combat, character=character,
             req=req, continuation=continuation, save=save)
+    if continuation.get('source') == 'shove_fall':
+        from services.combat_shove_fall_service import resume_shove_fall_hazard
+        return await resume_shove_fall_hazard(db, session=session, combat=combat, character=character,
+            req=req, continuation=continuation, save=save)
     if continuation.get('source') == 'pushing':
         if continuation.get('movement_depth') is not None:
             from services.combat_movement_pushing_service import resume_reaction_push_hazard

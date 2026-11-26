@@ -41,6 +41,7 @@ class GrappleShoveResolution:
     narration: str
     payload: dict[str, Any]
     log_dice_result: dict[str, Any]
+    displacement: tuple[dict[str, Any], dict[str, Any]] | None = None
 
 
 async def resolve_grapple_shove(
@@ -155,6 +156,7 @@ async def resolve_grapple_shove(
         'attacker_fear_visible': await fear_in_sight(db, player, combat=combat, session=session),
         'target_fear_visible': await fear_in_sight(db, target.get('enemy') or target.get('character'), combat=combat, session=session),
     }
+    displacement = None
     if action_type == "grapple":
         check_result = combat_service.resolve_grapple(
             player.derived or {},
@@ -191,7 +193,7 @@ async def resolve_grapple_shove(
             target.get("conditions", []),
             **fear_context,
         )
-        narration = _apply_shove_result(
+        narration, displacement = _apply_shove_result(
             combat=combat,
             session=session,
             state=state,
@@ -250,7 +252,7 @@ async def resolve_grapple_shove(
                 flag_modified_func=flag_modified_func,
             )
         elif action_type == "shove":
-            narration = _apply_shove_result(
+            narration, displacement = _apply_shove_result(
                 combat=combat,
                 session=session,
                 state=state,
@@ -273,16 +275,18 @@ async def resolve_grapple_shove(
         turn_state["action_used"] = True
     save_turn_state_func(combat, player_id, turn_state)
 
-    vivid = narrate_action_func(
-        actor_name=player.name,
-        actor_class=_normalize_class(player.char_class),
-        target_name=target["name"],
-        action_type=action_type,
-        hit=check_result["success"],
-    )
-    vivid = await vivid if hasattr(vivid, "__await__") else vivid
-    if vivid:
-        narration = vivid
+    blocked_shove = action_type == 'shove' and shove_type == 'push' and check_result['success'] and not displacement
+    if not blocked_shove:
+        vivid = narrate_action_func(
+            actor_name=player.name,
+            actor_class=_normalize_class(player.char_class),
+            target_name=target["name"],
+            action_type=action_type,
+            hit=check_result["success"],
+        )
+        vivid = await vivid if hasattr(vivid, "__await__") else vivid
+        if vivid:
+            narration = vivid
     if cutting_words_result:
         narration += (
             f" Cutting Words reduces {target['name']}'s check from "
@@ -290,10 +294,12 @@ async def resolve_grapple_shove(
         )
 
     target_state = _target_state(target, target_id)
+    if displacement:
+        target_state['position'] = displacement[1]
     condition_result = _condition_result_for_action(
         action_type=action_type,
         shove_type=shove_type,
-        success=check_result["success"],
+        success=check_result["success"] and not blocked_shove,
     )
     log_dice_result = {
         "type": action_type,
@@ -332,6 +338,7 @@ async def resolve_grapple_shove(
         narration=narration,
         payload=payload,
         log_dice_result=log_dice_result,
+        displacement=displacement,
     )
 
 
@@ -455,9 +462,9 @@ def _apply_shove_result(
     shove_type: str,
     success: bool,
     flag_modified_func: Callable[[Any, str], None],
-) -> str:
+) -> tuple[str, tuple[dict[str, Any], dict[str, Any]] | None]:
     if not success:
-        return f"💥 {player_name} 尝试推撞 {target_name}，但失败了！"
+        return f"💥 {player_name} 尝试推撞 {target_name}，但失败了！", None
 
     if shove_type == "prone":
         _add_condition_to_grapple_target(
@@ -468,16 +475,18 @@ def _apply_shove_result(
             condition="prone",
             flag_modified_func=flag_modified_func,
         )
-        return f"💥 {player_name} 成功推倒 {target_name}！{target_name} 陷入倒地状态！"
+        return f"💥 {player_name} 成功推倒 {target_name}！{target_name} 陷入倒地状态！", None
 
-    _push_target_away(
+    displacement = _push_target_away(
         session=session,
         combat=combat,
         player_id=player_id,
         target_id=target_id,
         flag_modified_func=flag_modified_func,
     )
-    return f"💥 {player_name} 推开 {target_name}！{target_name} 被推后5英尺！"
+    if displacement is None:
+        return f"💥 {player_name} 赢得推撞检定，{target_name} 无法被推入后方的格子。", None
+    return f"💥 {player_name} 推开 {target_name}！{target_name} 被推后5英尺！", displacement
 
 
 def _add_condition_to_grapple_target(
@@ -521,22 +530,35 @@ def _push_target_away(
     player_id: str,
     target_id: str,
     flag_modified_func: Callable[[Any, str], None],
-) -> None:
+) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    from services.combat_movement_cost_service import movement_blocked_cells
+
     positions = dict(combat.entity_positions or {})
     player_position = positions.get(str(player_id))
     target_position = positions.get(str(target_id))
     if not player_position or not target_position:
-        return
+        return None
 
     dx = target_position["x"] - player_position["x"]
     dy = target_position["y"] - player_position["y"]
+    if not (dx or dy):
+        return None
     push_x = target_position["x"] + (1 if dx > 0 else (-1 if dx < 0 else 0))
     push_y = target_position["y"] + (1 if dy > 0 else (-1 if dy < 0 else 0))
-    positions[str(target_id)] = {
-        "x": max(0, min(19, push_x)),
-        "y": max(0, min(11, push_y)),
-    }
+    if not (0 <= push_x < 20 and 0 <= push_y < 12):
+        return None
+    if any(str(other_id) != str(target_id) and (other['x'], other['y']) == (push_x, push_y)
+           for other_id, other in positions.items()):
+        return None
+
+    destination = {**target_position, 'x': push_x, 'y': push_y}
+    blocked = movement_blocked_cells(getattr(combat, 'grid_data', None), target_position, destination,
+        include_corners=True)
+    if len(blocked) > 1 or any((cell['x'], cell['y']) == (push_x, push_y) for cell in blocked):
+        return None
+    positions[str(target_id)] = destination
     from services.mending_contact_events_service import forget_displaced_contacts
     forget_displaced_contacts(session, combat.entity_positions, positions)
     combat.entity_positions = positions
     flag_modified_func(combat, "entity_positions")
+    return dict(target_position), dict(destination)

@@ -10,6 +10,21 @@ function setup(overrides = {}) {
 const selectAttack = () => fireEvent.click(screen.getByRole('button', { name: /^攻击：/ }))
 
 describe('CombatHudSkillBar decision flow', () => {
+  it('lets the player choose either shove result before spending an attack', async () => {
+    const shove = { k: 'shove', label: '推撞', kind: 'attack', available: true }
+    const { props } = setup({ skillBar: [shove] })
+    const choose = () => fireEvent.click(screen.getByRole('button', { name: /^推撞：/ }))
+    choose()
+    fireEvent.change(screen.getByRole('combobox', { name: '推撞方式' }), { target: { value: 'push' } })
+    expect(screen.getByRole('combobox', { name: '推撞方式' })).toHaveValue('push')
+    expect(props.onSkillClick).not.toHaveBeenCalled()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '继续：推撞' })))
+    expect(props.onSkillClick).toHaveBeenNthCalledWith(1, { ...shove, shove_type: 'push' })
+    choose()
+    expect(screen.getByRole('combobox', { name: '推撞方式' })).toHaveValue('prone')
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '继续：推撞' })))
+    expect(props.onSkillClick).toHaveBeenNthCalledWith(2, { ...shove, shove_type: 'prone' })
+  })
   it('opens the spellbook without a target after the action is spent, but still blocks during sync', async () => {
     const spellbook = { k: 'spell', label: '法术书', kind: 'spell', cost: '选择法术', available: true, requires_target: false }
     const { props, rerender } = setup({ skillBar: [spellbook], selectedTarget: null, turnState: { action_used: true } })

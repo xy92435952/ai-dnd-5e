@@ -35,6 +35,7 @@ export default function CombatHudSkillBar({
   const [selectedForm, setSelectedForm] = useState('')
   const [selectedPoint, setSelectedPoint] = useState('')
   const [selectedWeapon, setSelectedWeapon] = useState('')
+  const [selectedShove, setSelectedShove] = useState('prone')
   const [executionError, setExecutionError] = useState('')
   const executingRef = useRef(false)
   const selectedTargetEntity = entities[selectedTarget]
@@ -85,7 +86,14 @@ export default function CombatHudSkillBar({
       : skillRequiresTarget(chosen.skill)
         ? `目标：${selectedTargetEntity?.name || '未选择目标'}${selectedTargetEntity?.is_enemy ? '（敌方）' : ''}`
         : '此行动不需要预先选择战场目标。'
-  const choose = skill => { setSelectedSkill(skill.k); setSelectedForm(skill.form_choices?.[0]?.value || ''); setSelectedWeapon(skill.weapon_choices?.[0]?.value || ''); setSelectedPoint(''); setExecutionError('') }
+  const choose = skill => {
+    setSelectedSkill(skill.k)
+    setSelectedForm(skill.form_choices?.[0]?.value || '')
+    setSelectedWeapon(skill.weapon_choices?.[0]?.value || '')
+    setSelectedShove('prone')
+    setSelectedPoint('')
+    setExecutionError('')
+  }
   const execute = async () => {
     if (!chosen?.canUse || executingRef.current || (chosen.skill.requires_destination && !selectedPoint)) return
     executingRef.current = true
@@ -95,6 +103,7 @@ export default function CombatHudSkillBar({
         ...(chosen.skill.form_choices?.length ? { form_name: selectedForm } : {}),
         ...(chosen.skill.requires_destination ? { destination: selectedPoint } : {}),
         ...(chosen.skill.weapon_choices?.length ? { weapon_id: selectedWeapon } : {}),
+        ...(chosen.skill.k === 'shove' ? { shove_type: selectedShove } : {}),
       }
       await onSkillClick(params)
       setSelectedSkill(null)
@@ -145,6 +154,12 @@ export default function CombatHudSkillBar({
           <div className="combat-action-preview-head"><strong>{chosen.skill.label}</strong><span>{SKILL_KIND_LABELS[chosen.skill.kind] || '行动'} · {chosen.skill.cost || '以规则结算为准'}</span></div>
           <p>{chosen.skill.desc || chosen.info.desc || chosen.skill.reason || '继续后按该行动的规则选择并结算。'}</p>
           <p>{targetStep}</p>
+          {chosen.skill.k === 'shove' && <label>推撞方式
+            <select value={selectedShove} onChange={event => setSelectedShove(event.target.value)}>
+              <option value="prone">推倒</option>
+              <option value="push">推开 5 尺</option>
+            </select>
+          </label>}
           {chosen.stats?.length > 0 && <dl className="combat-action-stats">{chosen.stats.map((row, index) => <div key={index}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
           {chosen.skill.form_choices?.length > 0 && <label>选择野兽形态
             <select aria-label="野兽形态" value={selectedForm} onChange={e=>setSelectedForm(e.target.value)}>

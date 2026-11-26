@@ -46,6 +46,9 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
     if continuation['kind'] == 'concentration' and continuation.get('source') == 'boss_save_damage':
         from services.combat_recharge_sequence_service import require_boss_concentration
         require_boss_concentration(combat, character, req, continuation)
+    if continuation.get('hazard_concentration') and continuation.get('source') == 'shove_fall':
+        from services.combat_shove_fall_service import require_shove_hazard
+        require_shove_hazard(session, combat, character, req, continuation)
     if continuation['kind'] == 'concentration' and continuation.get('source') == 'ai_recharge_damage':
         from services.combat_recharge_sequence_service import require_recharge_concentration
         require_recharge_concentration(combat, character, req, continuation)
