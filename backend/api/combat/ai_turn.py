@@ -252,9 +252,10 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
         # each viewer. Projecting for the AI driver here would discard guest prompts.
         return result
     from services.ready_enemy_spell_shield_counterspell_service import FLAG as SPELL_FLAG
+    from services.ai_ray_enemy_shield_service import FLAG as AI_RAY_SHIELD
     spell_flags = ({field: result[field] for field in ('pending_movement', 'pending_counterspell',
         'pending_defense', 'pending_damage', 'pending_save', 'pending_concentration', 'pending_after_damage') if field in result}
-        if (result.get('reaction_prompt') or {}).get(SPELL_FLAG) or result.get('pending_concentration')
+        if any((result.get('reaction_prompt') or {}).get(flag) for flag in (SPELL_FLAG, AI_RAY_SHIELD)) or result.get('pending_concentration')
         or result.get('pending_after_damage') else {})
     await _broadcast_combat(
         session,
@@ -346,6 +347,7 @@ async def ai_combat_turn(
             return await _project_combat_event_for_user(db, session, user_id, replay)
         from services.combat_ai_long_casting_service import MARKER, replay_ai_long_casting, remember_ai_long_casting
         from services.ai_counterspell_service import replay_turn, remember_result
+        from services.ai_ray_enemy_shield_service import FLAG as AI_RAY_SHIELD, bind_ai_ray_shield
         replay = await replay_turn(db, session, combat, req, user_id)
         if replay is not None:
             return await _project_combat_event_for_user(db, session, user_id, replay)
@@ -394,10 +396,14 @@ async def ai_combat_turn(
                 result = merge_action_results(action_results)
                 casting_id = result.pop(MARKER, None)
                 over, outcome = bool((result or {}).get('combat_over')), (result or {}).get('outcome')
+                ray_shield_wait = bool((result.get('reaction_prompt') or {}).get(AI_RAY_SHIELD))
+                dice = (result.get('dice_result') or {}).get('dice') or {}
+                ray_shield_effect = isinstance(dice, dict) and any(
+                    effect.get('source') == 'ai_ray_enemy_shield' for effect in dice.get('enemy_shields', []))
                 from services.combat_turn_start_hazard_service import has_feather_expiration
                 expiry = has_feather_expiration(result)
                 expiry_wait = expiry and bool(result.get('reaction_prompt'))
-                if not over and not expiry_wait and automatic_objective(combat):
+                if not over and not expiry_wait and not ray_shield_wait and automatic_objective(combat):
                     over, outcome = await check_and_cleanup_combat_outcome(
                         db, session=session, session_id=session_id,
                         enemies=list((session.game_state or {}).get('enemies', [])),
@@ -429,8 +435,13 @@ async def ai_combat_turn(
                     special = result.get('special_action') or {}
                     recharge_displacement = isinstance(special, dict) and any(
                         special.get(field) for field in ('push_distance_ft', 'pull_distance_ft'))
+                    if ray_shield_wait or ray_shield_effect:
+                        result['ai_counter_complete'] = not session.combat_active or turn_token(combat) != original_token
                     remember_result(session, combat, original_actor, original_token, result,
-                        allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement or expiry))
+                        allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement or expiry
+                            or ray_shield_wait or ray_shield_effect))
+                    if ray_shield_wait:
+                        bind_ai_ray_shield(session, combat, result['reaction_prompt'])
                     _remember_enemy_ready_spell_turn_origin(session, combat, original_actor, original_token, result)
                     _remember_enemy_ready_shield_turn(session, combat, original_actor, original_token, result, saved_ai)
                     remember_ai_exit(session, combat, original_actor, original_token, result)

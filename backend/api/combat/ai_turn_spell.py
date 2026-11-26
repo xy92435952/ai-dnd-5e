@@ -286,13 +286,21 @@ async def handle_ai_spell_action(
             actor_name=actor_name, saved={**cast_saved, 'hit_resolution': waiting.context})
     except (SpellSavePending, AiSpellHitPending) as waiting:
         from services.combat_death_save_service import turn_token
+        from services.ai_ray_enemy_shield_service import FLAG as AI_RAY_SHIELD, bind_ai_ray_shield
         defense = isinstance(waiting, AiSpellHitPending)
+        ray_shield_wait = bool(waiting.prompt.get(AI_RAY_SHIELD))
         saved = {**cast_saved, 'decision': deepcopy(decision), 'decided_target_id': decided_target_id,
             'decided_reason': decided_reason, 'actor_derived': deepcopy(actor_derived),
             'turn_token': turn_token(combat),
             'hit_resolution' if defense else 'save_resolution': waiting.context}
         caster_turn = _get_ts(combat, actor_id)
         caster_turn['ai_spell_continuation'] = saved
+        if ray_shield_wait:
+            from services.combat_spell_roll_service import spell_action_cost
+            if spell_action_cost(waiting.context['spell_data']) == 'bonus':
+                caster_turn.update(bonus_action_used=True, bonus_spell_cast=True)
+            else:
+                caster_turn.update(action_used=True, leveled_action_spell_cast=True)
         _save_ts(combat, actor_id, caster_turn)
         flag_modified(session, 'game_state')
         from services.combat_ray_spell_service import ray_target_results
@@ -335,6 +343,8 @@ async def handle_ai_spell_action(
         elif area_push:
             decision_label = ('环境豁免' if waiting.prompt.get('trigger') == 'failed_saving_throw'
                 else '受击防御' if defense else '推离途中的反应')
+        if ray_shield_wait:
+            decision_label = '反制敌方护盾术'
         result = merge_spell_prefix(cast_saved, {'action': 'reaction_prompt',
             'pending_save': not area_push or waiting.prompt.get('trigger') == 'failed_saving_throw',
             **({'pending_movement': True} if area_push else {}),
@@ -353,6 +363,16 @@ async def handle_ai_spell_action(
             'player_targeted': True, 'player_can_react': True, 'reaction_prompt': waiting.prompt,
             'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
             'combat_over': False, 'entity_positions': dict(combat.entity_positions or {})})
+        if ray_shield_wait:
+            result.update(pending_counterspell=True, pending_defense=True, pending_damage=False,
+                ai_counter_complete=False, actor_is_enemy=False,
+                ray_progress={'current': seq['index'] + 1, 'total': len(seq['targets'])},
+                dice_result={'type': 'ai_spell', 'dice': {'rays': visible,
+                    'total': sum(row['raw_damage'] for row in visible)}})
+            remember_result(session, combat, actor_id, saved['turn_token'], result, saved=saved,
+                allow_new_defense=True)
+            if resume_cast:
+                bind_ai_ray_shield(session, combat, waiting.prompt)
         if 'ray_of_frost_damage_snapshot' in waiting.context.get('spell_data', {}):
             remember_result(session, combat, actor_id, saved['turn_token'], result,
                 saved=saved, allow_new_defense=True)

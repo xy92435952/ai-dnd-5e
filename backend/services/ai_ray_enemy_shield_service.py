@@ -1,0 +1,214 @@
+"""Suspend a delegated ally's paid ray while its target casts Shield."""
+from copy import deepcopy
+from uuid import uuid4
+
+from fastapi import HTTPException
+
+from models import Character, GameLog
+from schemas.instant_counterspell import InstantCounterWindow
+from schemas.long_casting_reaction import LongCounterFrame
+from services.banishment_world_service import present_in_scene
+from services.combat_command_service import combat_command_fingerprint, combat_receipt
+from services.combat_death_save_service import turn_token
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.enemy_shield_counterspell_service import _clear_defense, _effect, _enemy
+from services.instant_counterspell_service import advance, matches, project, prompt, record_resolution, save, windows
+from services.state_revision_service import mark_session_revision_changed
+
+KIND = 'ai_ray_enemy_shield'
+FLAG = 'ai_ray_enemy_shield_counterspell'
+_MISMATCH = '原AI射线的敌方护盾术回执已改变，请刷新。'
+
+
+def _original(combat, token):
+    from services.ai_counterspell_service import identity
+
+    combat_id = str(combat.id)
+    return {'receipt_key': identity(combat_id, token),
+        'payload': {'combat_id': combat_id, 'expected_turn_token': token}}
+
+
+def _require_receipt(session, combat, caster_id, origin):
+    record = combat_receipt(session, origin['receipt_key'])
+    if (not record or record.actor_character_id != caster_id or record.combat_id != str(combat.id)
+            or record.fingerprint != combat_command_fingerprint(origin['payload']) or record.response is None):
+        raise HTTPException(409, _MISMATCH)
+    return record.response
+
+
+def parent_matches(combat, window):
+    cast = window.cast_state
+    order = combat.turn_order or []
+    caster_id = cast['original_caster_id']
+    if (not 0 <= combat.current_turn_index < len(order)
+            or str(order[combat.current_turn_index].get('character_id')) != caster_id
+            or turn_token(combat) != window.turn_token):
+        return False
+    # During initial advance the enclosing AI command is still constructing the continuation.
+    saved = cast.get('continuation')
+    return saved is None or get_turn_state(combat, caster_id).get('ai_spell_continuation') == saved
+
+
+def require_paid_ai_ray_receipts(session, combat, caster_id, saved):
+    """Authenticate the original paid cast and the decisions already consumed by this frame."""
+    original = _original(combat, saved['turn_token'])
+    response = _require_receipt(session, combat, caster_id, original)
+    for choice in saved.get('return_receipts', []):
+        _require_receipt(session, combat, choice['actor_id'],
+            {'receipt_key': f"reaction:{choice['pending_reaction_id']}", 'payload': choice['payload']})
+    return response
+
+
+def require_ai_ray_shield_origin(session, combat, window):
+    cast = window.cast_state
+    saved = cast.get('continuation')
+    if saved is None or not parent_matches(combat, window):
+        raise HTTPException(409, _MISMATCH)
+    response = require_paid_ai_ray_receipts(session, combat, cast['original_caster_id'], saved)
+    current = response.get('reaction_prompt') or {}
+    if (not response.get('pending_counterspell') or current.get('instant_spell_id') != window.pending_spell_id
+            or current.get('pending_reaction_id') != window.reaction_id):
+        raise HTTPException(409, _MISMATCH)
+    for choice in window.choices:
+        _require_receipt(session, combat, choice['actor_id'],
+            {'receipt_key': f"reaction:{choice['event_id']}", 'payload': choice['payload']})
+    return response
+
+
+def require_ai_ray_shield_followup(record, parent):
+    prefix = f'ai-counterspell:{record.combat_id}:'
+    key = record.follow_spell_receipt
+    if not key.startswith(prefix):
+        raise HTTPException(409, _MISMATCH)
+    token = key[len(prefix):]
+    payload = {'combat_id': record.combat_id, 'expected_turn_token': token}
+    if (not token.endswith(':' + parent.actor_character_id)
+            or parent.fingerprint != combat_command_fingerprint(payload)):
+        raise HTTPException(409, _MISMATCH)
+
+
+def bind_ai_ray_shield(session, combat, reaction_prompt):
+    window = windows(session).get(reaction_prompt.get('instant_spell_id'))
+    if not window or window.cast_state.get('parent_kind') != KIND or not parent_matches(combat, window):
+        raise HTTPException(409, _MISMATCH)
+    cast = window.cast_state
+    saved = get_turn_state(combat, cast['original_caster_id']).get('ai_spell_continuation') or {}
+    if saved.get('hit_resolution') != window.pending_snapshot or saved.get('turn_token') != window.turn_token:
+        raise HTTPException(409, _MISMATCH)
+    cast['continuation'] = deepcopy(saved)
+    save(session, window)
+
+
+async def participants(db, session, window):
+    caster = await db.get(Character, window.cast_state['original_caster_id'])
+    enemy = _enemy(session, window.caster_id)
+    caster_present = (caster is not None and str(caster.session_id) == str(session.id)
+        and caster.hp_current > 0 and present_in_scene(caster, session))
+    enemy_present = enemy is not None and int(enemy.get('hp_current') or 0) > 0 and present_in_scene(enemy, session)
+    return caster_present, enemy, bool(enemy_present and caster_present)
+
+
+def _settle(db, session, combat, window, enemy, outcome):
+    from services.enemy_shield_service import apply_enemy_shield
+
+    save(session, window, remove=True)
+    _clear_defense(combat, window)
+    window.outcome = outcome
+    record_resolution(db, session, window)
+    effect = {**_effect(window, outcome=outcome), 'source': KIND, 'ray_index': window.cast_state['ray_index']}
+    if outcome == 'resolved':
+        apply_enemy_shield(session, combat, enemy, effect['slot_level'])
+    attack = window.pending_snapshot['attack_roll']
+    name = window.cast_state['actor_name']
+    if outcome == 'resolved':
+        effect['new_ac'] = attack['target_ac'] + 5
+        message = f'{name}以护盾术挡下第{effect["ray_index"]}束射线。'
+    elif outcome == 'countered':
+        message = f'{name}的护盾术被反制，继续结算第{effect["ray_index"]}束射线。'
+    else:
+        message = '原射线的参与者已经离场，结束护盾术等待并保留已付资源。'
+    db.add(GameLog(session_id=session.id, role='system', content=message, log_type='combat',
+        dice_result={'type': 'reaction', 'reaction_type': 'shield', 'reaction_effect': effect,
+            'attack': deepcopy(attack)}))
+    return effect
+
+
+async def stage_ai_ray_enemy_shield(db, *, session, combat, caster, target_id, context, ray_index):
+    from services.combat_ai_spell_hit_service import AiSpellHitPending
+    from services.combat_reaction_service import character_knows_shield
+    from services.enemy_shield_service import enemy_shield_payment_choice, pay_enemy_shield
+    from services.spell_component_service import session_component_others
+
+    enemy = _enemy(session, target_id)
+    if enemy is None or not character_knows_shield(enemy) or not present_in_scene(caster, session):
+        return None
+    others = await session_component_others(db, session)
+    choice = enemy_shield_payment_choice(session, combat, enemy, context['attack_roll'], component_others=others)
+    if choice is None:
+        return None
+    payment = pay_enemy_shield(session, combat, enemy, choice, component_others=others)
+    mark_session_revision_changed(session)
+    caster_id, identity, token = str(caster.id), str(uuid4()), turn_token(combat)
+    defender_state = get_turn_state(combat, target_id)
+    defender_state['pending_defense_cast'] = {'counterspell_id': identity}
+    save_turn_state(combat, target_id, defender_state)
+    window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=token,
+        caster_id=target_id, pending_spell_id=identity, pending_snapshot=deepcopy(context),
+        cast_state={'parent_kind': KIND, 'original_caster_id': caster_id, 'actor_name': enemy['name'],
+            'payment': payment, 'ray_index': ray_index, 'origin': _original(combat, token)},
+        stack=[LongCounterFrame(id=str(uuid4()), caster_id=target_id, side='enemy',
+            spell_name='护盾术', spell_level=payment['slot_level'])])
+    save(session, window)
+    await advance(db, session, combat, window)
+    if window.reactor_id:
+        actor = await db.get(Character, window.reactor_id)
+        incoming = await project(db, session, combat, actor, prompt(window, actor))
+        raise AiSpellHitPending(incoming, deepcopy(window.pending_snapshot))
+    return _settle(db, session, combat, window, _enemy(session, target_id), window.outcome)
+
+
+async def continue_cast(db, session, combat, window):
+    from api.combat.schemas import ReactionRequest
+    from services.ai_counterspell_service import remember_result
+    from services.combat_ai_ray_service import apply_ai_ray_shield
+    from services.combat_ai_spell_save_decision_service import resume_paid_ai_cast
+
+    cast = window.cast_state
+    caster_id = cast['original_caster_id']
+    result = deepcopy(_require_receipt(session, combat, caster_id, cast['origin']))
+    if window.reactor_id:
+        actor = await db.get(Character, window.reactor_id)
+        result['reaction_prompt'] = await project(db, session, combat, actor, prompt(window, actor))
+        remember_result(session, combat, caster_id, window.turn_token, result)
+        return {**result, 'reaction_effect': {**_effect(window, outcome=None),
+            'source': KIND, 'ray_index': cast['ray_index']}}, result
+
+    caster_present, enemy, present = await participants(db, session, window)
+    closing = cast.get('closing_combat')
+    intact = matches(session, combat, window) and not closing
+    effect = _settle(db, session, combat, window, enemy, window.outcome if intact and present else 'cancelled')
+    if intact and caster_present and enemy is not None and window.choices:
+        saved = deepcopy(cast['continuation'])
+        if effect['cancelled']:
+            effect['cancelled_action'] = 'ray_spell'
+        apply_ai_ray_shield(saved['hit_resolution'], effect)
+        req = ReactionRequest(**window.choices[-1]['payload'])
+        actor = await db.get(Character, req.character_id)
+        return await resume_paid_ai_cast(db, session=session, combat=combat, character=actor, req=req,
+            saved=saved, caster_id=caster_id, user_id=session.host_user_id or session.user_id,
+            effect=effect, return_result=True, defer_publication=True)
+
+    result.update(pending_save=False, pending_defense=False, pending_counterspell=False, reaction_prompt=None,
+        player_can_react=False, combat_over=bool(closing or not session.combat_active),
+        narration='原射线施法已结束，保留已结算的伤害及已付资源。')
+    if intact:
+        from services.combat_banishment_return_ai_spell_service import finish_ai_spell_turn
+        result = await finish_ai_spell_turn(db, session=session, combat=combat, actor_id=caster_id,
+            actor_name=result['actor_name'], saved=cast['continuation'], result=result)
+    elif parent_matches(combat, window):
+        state = get_turn_state(combat, caster_id)
+        state.pop('ai_spell_continuation', None)
+        save_turn_state(combat, caster_id, state)
+    result['ai_counter_complete'] = bool(closing or not result.get('pending_save'))
+    remember_result(session, combat, caster_id, window.turn_token, result, complete=result['ai_counter_complete'])
+    return {**result, 'reaction_effect': effect}, result

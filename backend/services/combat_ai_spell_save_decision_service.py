@@ -29,7 +29,7 @@ async def resume_ai_spell_save(db, *, session, combat, character, req, continuat
 
 
 async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, caster_id, user_id,
-        save=None, effect=None, return_result=False):
+        save=None, effect=None, return_result=False, defer_publication=False):
     from api.combat.ai_turn_context import build_ai_turn_context
     from api.combat.ai_turn_spell import handle_ai_spell_action
     from api.combat.ai_turn import _broadcast_ai_turn_result
@@ -139,11 +139,13 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
                 await sync_ai_spell_choices(db, session=session, combat=combat, saved=saved, result=result)
                 from services.combat_command_service import combat_receipt
                 response = combat_receipt(session, f'reaction:{req.pending_reaction_id}').response
-        await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
+        if not defer_publication:
+            await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     except BaseException:
         await db.rollback()
         raise
-    await _broadcast_ai_turn_result(session, combat, db, result, user_id)
+    if not defer_publication:
+        await _broadcast_ai_turn_result(session, combat, db, result, user_id)
     return (response, result) if return_result else response
 
 

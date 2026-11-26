@@ -4,7 +4,33 @@ from copy import deepcopy
 from fastapi import HTTPException
 
 from models import Character
-from services.combat_ray_spell_service import ray_targets, ray_target_results, validate_ray_targets, ray_interrupted
+from services.combat_ray_spell_service import is_ray_spell, ray_targets, ray_target_results, validate_ray_targets, ray_interrupted
+
+
+def ai_ray_shield_index(context, target_id):
+    """Identify the saved attack of the current, unapplied active ray."""
+    spell = context.get('spell_data') or {}
+    sequence = context.get('ray_sequence') or {}
+    targets = sequence.get('targets') or []
+    index = sequence.get('index')
+    damage = context.get('ray_damage') or {}
+    if (not is_ray_spell(spell) or spell.get('rules_version', '5e_2014') != '5e_2014'
+            or context.get('ready_cast') or type(index) is not int or not 0 <= index < len(targets)
+            or len(sequence.get('results') or []) != index or context.get('spell_target') != target_id
+            or targets[index] != target_id or damage.get('rolled') or damage.get('application')):
+        return None
+    return index + 1
+
+
+def apply_ai_ray_shield(context, effect):
+    from services.enemy_spell_shield_counterspell_service import EFFECTS
+
+    effect['ray_index'] = context['ray_sequence']['index'] + 1
+    if effect.get('hit_blocked'):
+        attack = context['attack_roll']
+        new_ac = effect.setdefault('new_ac', attack['target_ac'] + 5)
+        attack.update(target_ac=new_ac, hit=False, is_crit=False, forced_crit=None)
+    context.setdefault(EFFECTS, []).append(deepcopy(effect))
 
 
 async def validate_ai_ray_plan(db, *, caster, caster_id, session, combat, enemies,
@@ -40,8 +66,9 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
         is_enemy, enemies, all_characters, context, spell_service_obj, roll_dice_func, resume_hit=None):
     from services.combat_ai_spell_service import _roll_ai_spell_attack
     from services.combat_ai_spell_hit_service import stage_ai_spell_hit
-    from services.combat_spell_application_service import apply_confirmed_spell_effects
+    from services.combat_spell_application_service import SpellApplicationResult, apply_confirmed_spell_effects
     from services.combat_ai_spell_models import AiSpellResolution
+    from services.enemy_spell_shield_counterspell_service import EFFECTS
 
     seq, spell = context['ray_sequence'], context['spell_data']
     from services.combat_spell_reference_service import saved_spell_name
@@ -70,6 +97,12 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
         if resume_hit is not None:
             attack = deepcopy(resume_hit['attack_roll'])
             resume_hit = None
+            shield = (context.get(EFFECTS) or [{}])[-1]
+            if (application is None and shield.get('source') == 'ai_ray_enemy_shield'
+                    and shield.get('cancelled_action') == 'ray_spell'
+                    and shield.get('caster_id') == target_id and shield.get('ray_index') == seq['index'] + 1):
+                from services.combat_spell_hit_absence_service import cancelled_spell_hit_dice
+                application = SpellApplicationResult(dice_detail=cancelled_spell_hit_dice(attack))
         elif application is not None:
             attack = {}
         else:
@@ -88,8 +121,12 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
                         spell_name=context['spell_name'], target_id=target_id, attack_roll=attack,
                         context=context, engine='enemy')
             else:
-                await stage_ai_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
-                    caster_name=actor_name, context=context)
+                shield = await stage_ai_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
+                    caster_name=actor_name, context=context,
+                    shield_caster=caster if not is_enemy and context.get('allow_hit_reactions', True) else None)
+                if shield:
+                    apply_ai_ray_shield(context, shield)
+                    enemies[:] = (session.game_state or {}).get('enemies', enemies)
         async def before_damage(checkpoint):
             if context.get('ready_cast'):
                 if context.get('allow_hit_reactions', True):
@@ -161,6 +198,7 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
             caster_name=actor_name, context=context, between=True)
     results = seq['results']
     targets = ray_target_results(results)
+    effects = context.get(EFFECTS) or []
     from services.combat_ray_absence_service import ray_summary
     summary = '；'.join(ray_summary(r) for r in results)
     if seq.get('interrupted'):
@@ -171,6 +209,7 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
         attack_roll=deepcopy(results[-1]['attack_roll']), spell_attack_required=True,
         damage=sum(r['damage'] for r in results), damage_type='fire',
         dice_detail={'rays': deepcopy(results), 'total': sum(r['raw_damage'] for r in results),
+            **({'enemy_shields': deepcopy(effects)} if effects else {}),
             'mechanical_summary': summary, **({'interrupted': seq['interrupted']} if seq.get('interrupted') else {})}, target_results=targets,
         target_state=deepcopy(next(t for t in targets if t['target_id'] == results[-1]['target_id'])),
         target_new_hp=results[-1]['target_state']['new_hp'],

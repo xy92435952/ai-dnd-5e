@@ -8,7 +8,7 @@ from fastapi import HTTPException
 
 from schemas.instant_counterspell import InstantCounterWindow
 from schemas.long_casting_reaction import LongCounterFrame
-from services.combat_command_service import combat_receipt, remember_combat_response
+from services.combat_command_service import combat_receipt, remember_combat_response, replay_combat_response
 from services.combat_core_spell_service import field
 from services.combat_death_save_service import turn_token
 from services.combat_turn_state_service import get_turn_state, save_turn_state
@@ -27,12 +27,12 @@ def identity(combat_id, token):
     return f'ai-counterspell:{combat_id}:{token}'
 
 
-def remember_result(session, combat, actor_id, token, result, *, saved=None, allow_new_defense=False):
+def remember_result(session, combat, actor_id, token, result, *, saved=None, allow_new_defense=False, complete=False):
     key = identity(str(combat.id), token)
     if not allow_new_defense and not (saved or {}).get('counterspell_id') and combat_receipt(session, key) is None:
         return result
     answer = {**deepcopy(result), 'ai_counter_complete': bool(
-        not session.combat_active or turn_token(combat) != token)}
+        complete or not session.combat_active or turn_token(combat) != token)}
     remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=actor_id,
         payload={'combat_id': str(combat.id), 'expected_turn_token': token}, response=answer)
     if result.get('ai_turn_continues'):
@@ -55,9 +55,27 @@ async def replay_turn(db, session, combat, req, user_id):
         await assert_can_act(session, user_id, actor.id, db, require_current_turn=False, allow_incapacitated=True)
     if record.response is None:
         raise HTTPException(409, '该AI施法回合已处理，详细回执已过期；请刷新战斗状态。')
-    response = deepcopy(record.response)
+    if record.combat_id != combat_id:
+        raise HTTPException(409, '原AI施法所属战斗已改变，请刷新。')
+    response = replay_combat_response(record, {'combat_id': combat_id, 'expected_turn_token': token})
     if not response.get('ai_counter_complete') and response.get('ai_turn_continues'):
         return None
+    from services.ai_ray_enemy_shield_service import (
+        FLAG as AI_RAY_SHIELD, require_ai_ray_shield_origin, require_paid_ai_ray_receipts,
+    )
+    from services.enemy_spell_shield_counterspell_service import EFFECTS
+    current_prompt = response.get('reaction_prompt') or {}
+    if current_prompt.get(AI_RAY_SHIELD):
+        from services.instant_counterspell_service import windows
+        window = windows(session).get(current_prompt.get('instant_spell_id'))
+        if combat is None or window is None:
+            raise HTTPException(409, '原AI射线的护盾反制等待已改变，请刷新。')
+        require_ai_ray_shield_origin(session, combat, window)
+    elif combat and session.combat_active and not response.get('ai_counter_complete') and current_prompt:
+        saved = get_turn_state(combat, record.actor_character_id).get('ai_spell_continuation') or {}
+        if any(effect.get('source') == 'ai_ray_enemy_shield'
+                for effect in (saved.get('hit_resolution') or {}).get(EFFECTS, [])):
+            require_paid_ai_ray_receipts(session, combat, record.actor_character_id, saved)
     return response
 
 
