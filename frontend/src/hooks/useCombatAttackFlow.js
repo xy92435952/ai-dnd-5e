@@ -183,7 +183,11 @@ export function useCombatAttackFlow({
         needsRefresh = true
         return
       }
-      if (attack.pending_save || attack.maneuver?.save_pending) {
+      // The hit can come from a snapshot after the original attack intent was
+      // cleared. Once the push has finished on the server, confirm its already
+      // paid damage using the saved hit ID.
+      const recoverPaidPush = !pending && !saved?.intent && attack.pending_pushing && attack.pending_attack_id
+      if ((attack.pending_save || attack.maneuver?.save_pending) && !recoverPaidPush) {
         setError(attack.pending_return ? '原攻击伤害已经结算，正在等待返场危险或准备动作；可以刷新进度。'
           : attack.pending_after_damage ? '原攻击伤害已经结算，正在等待伤后反应及豁免选择；可以刷新进度。'
           : attack.pending_pushing ? '原攻击伤害已经结算，正在等待推离途中的豁免或反应；可以刷新进度。'

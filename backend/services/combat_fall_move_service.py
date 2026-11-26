@@ -1,4 +1,4 @@
-"""A trusted drop entered by a paid ordinary movement segment."""
+"""Resolve trusted battlefield drops and resume their ordinary movement parent."""
 from copy import deepcopy
 from uuid import uuid4
 
@@ -16,13 +16,31 @@ TRIGGER = 'fall_damage'
 PRIVATE = '_combat_fall_event'
 
 
-def _drop(combat, point):
-    return ((combat.grid_data or {}).get('_authored_fall_cells') or {}).get(f'{point["x"]}_{point["y"]}')
-
-
-def _matching_drop(combat, point):
-    cell = _drop(combat, point)
+def authored_drop_at(combat, point):
+    """Read an authored drop only at its explicit entry height."""
+    cells = (combat.grid_data or {}).get('_authored_fall_cells') or {}
+    cell = cells.get(f'{point["x"]}_{point["y"]}')
     return cell if cell and point.get('z') == cell['fall_from_z_ft'] else None
+
+
+def capture_fall(combat, *, target_id, position):
+    """Capture the creature's actual entrance into a trusted drop cell."""
+    target_id = str(target_id)
+    if position is None or (combat.entity_positions or {}).get(target_id) != position:
+        return None
+    cell = authored_drop_at(combat, position)
+    if cell is None:
+        return None
+    return {'id': str(uuid4()), 'combat_id': str(combat.id), 'turn_token': turn_token(combat),
+        'target_id': target_id, 'position': deepcopy(position), 'landing_z_ft': cell['landing_z_ft'],
+        'label': cell['label']}
+
+
+def is_falling_under_protection(session, combat, target_id):
+    from services.feather_fall_combat_motion_service import public_combat_feather_fall_rows
+
+    return any(row['character_id'] == str(target_id) and row['protected']
+        for row in public_combat_feather_fall_rows(session, combat))
 
 
 def _caster_option(session, combat, caster, event, target, others):
@@ -44,7 +62,7 @@ def _caster_option(session, combat, caster, event, target, others):
         return None
 
 
-async def _offer(db, session, combat, event, target, owner_id, declined):
+async def offer_fall_reaction(db, session, combat, event, target, *, parent, declined=()):
     from services.character_roster import CharacterRoster
     from services.character_control_service import character_operator
     from services.spell_component_service import session_component_others
@@ -57,9 +75,9 @@ async def _offer(db, session, combat, event, target, owner_id, declined):
         if not option:
             continue
         name = movement_value(target, 'name', '坠落者')
-        prompt = {'trigger': TRIGGER, 'pending_reaction_id': str(uuid4()), 'combat_id': str(combat.id),
+        prompt = {**parent, 'trigger': TRIGGER, 'pending_reaction_id': str(uuid4()), 'combat_id': str(combat.id),
             'reactor_character_id': caster_id, 'target_id': event['target_id'], 'target_name': name,
-            'movement_owner_id': owner_id, 'can_react': True, 'resolution_stage': 'before_damage',
+            'can_react': True, 'resolution_stage': 'before_damage',
             'available_reactions': [option], 'options': [option],
             'context': f'{name}开始坠落。施放羽落术可减缓下降，选择前尚未结算坠落伤害。'}
         state = get_turn_state(combat, caster_id)
@@ -82,7 +100,8 @@ async def project_fall_prompt(db, session, combat, caster, pending):
     return public
 
 
-async def _land(db, session, combat, target, event, owner_id):
+async def land_fall(db, session, combat, target, event, *, continuation):
+    """Apply the recorded fall and bind concentration to the actual landing."""
     from services.combat_hazard_service import resolve_described_hazard, apply_hazard_damage_to_enemy
     from services.combat_hazard_concentration_service import apply_hazard_with_concentration
     from services.mending_contact_events_service import forget_displaced_contacts
@@ -103,8 +122,7 @@ async def _land(db, session, combat, target, event, owner_id):
         hazard.update(rolled_damage=0, damage=0, final_damage=0)
     if not isinstance(target, dict):
         result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
-            character=target, continuation={'source': 'ordinary_move', 'movement_owner_id': owner_id,
-                'position': landing, 'hazard': hazard}, save=None)
+            character=target, continuation={**continuation, 'position': landing, 'hazard': hazard}, save=None)
         return result, prompt
     from services.combat_enemy_damage_service import finish_enemy_injury_result
     result = apply_hazard_damage_to_enemy(target, hazard)
@@ -119,23 +137,18 @@ async def _land(db, session, combat, target, event, owner_id):
 
 
 async def start_move_fall(db, session, combat, *, owner_id, position):
-    cell = _matching_drop(combat, position)
-    if not cell:
-        return None, None
-    from services.feather_fall_combat_motion_service import public_combat_feather_fall_rows
-    if any(row['character_id'] == owner_id and row['protected']
-           for row in public_combat_feather_fall_rows(session, combat)):
+    event = capture_fall(combat, target_id=owner_id, position=position)
+    if not event or is_falling_under_protection(session, combat, owner_id):
         return None, None
     target = await load_movement_actor(db, session, owner_id)
     from services.combat_banishment_service import is_banished
     if target is None or is_banished(target):
         return None, None
-    event = {'id': str(uuid4()), 'combat_id': str(combat.id), 'turn_token': turn_token(combat),
-        'target_id': owner_id, 'position': deepcopy(position), 'landing_z_ft': cell['landing_z_ft'],
-        'label': cell['label']}
-    if prompt := await _offer(db, session, combat, event, target, owner_id, ()):
+    if prompt := await offer_fall_reaction(db, session, combat, event, target,
+            parent={'movement_owner_id': owner_id}):
         return None, prompt
-    return await _land(db, session, combat, target, event, owner_id)
+    return await land_fall(db, session, combat, target, event,
+        continuation={'source': 'ordinary_move', 'movement_owner_id': owner_id})
 
 
 def validate_move_fall(combat, req, pending, *, wait_id=None):
@@ -143,7 +156,7 @@ def validate_move_fall(combat, req, pending, *, wait_id=None):
     private = pending[PRIVATE]
     event = private['event']
     frame = movement_frame(combat, owner, 0)
-    cell = _matching_drop(combat, event['position'])
+    cell = authored_drop_at(combat, event['position'])
     if (req.reaction_type not in {'feather_fall', 'decline'} or req.pending_spell_id
             or req.pending_reaction_id != pending['pending_reaction_id'] or req.combat_id != str(combat.id)
             or req.character_id != pending['reactor_character_id'] or event['combat_id'] != str(combat.id)
@@ -176,11 +189,13 @@ async def _finish_fall(db, session, combat, caster, req, pending, event, frame, 
         db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=narration))
     else:
         declined = [*pending[PRIVATE]['declined'], str(caster.id)]
-        prompt = await _offer(db, session, combat, event, target, owner, declined)
+        prompt = await offer_fall_reaction(db, session, combat, event, target,
+            parent={'movement_owner_id': owner}, declined=declined)
         if prompt:
             narration = '等待下一位可施放羽落术的角色决定。'
         else:
-            result, prompt = await _land(db, session, combat, target, event, owner)
+            result, prompt = await land_fall(db, session, combat, target, event,
+                continuation={'source': 'ordinary_move', 'movement_owner_id': owner})
             from services.combat_hazard_service import hazard_result_to_log_text
             narration = hazard_result_to_log_text(result)
             if not prompt:

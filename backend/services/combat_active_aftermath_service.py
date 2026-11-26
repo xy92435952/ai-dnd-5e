@@ -83,15 +83,16 @@ async def aftermath_prompts(db, combat, owner_id, attack_id):
 
 def waiting_flags(prompts):
     from services.combat_active_after_damage_service import after_context, OWNER
-    return {'pending_save': any(item.get('trigger') != 'hazard_absorb' and not item.get('hazard_absorb_counterspell')
-            for item in prompts),
+    return {'pending_save': any(item.get('trigger') not in {'hazard_absorb', 'fall_damage'}
+            and not (item.get('hazard_absorb_counterspell') or item.get('pushing_feather_fall_counterspell')) for item in prompts),
         'pending_counterspell': any(item.get('instant_spell_id') for item in prompts),
         'pending_pushing': any(item.get('pending_pushing') or
             (item.get('continuation') or {}).get('source') == 'pushing' for item in prompts),
         'pending_concentration': any(item.get('trigger') == 'failed_saving_throw'
             and ((item.get('continuation') or {}).get('source') != 'pushing'
                 or (item.get('continuation') or {}).get('hazard_concentration')) for item in prompts),
-        'pending_retaliation': any(item.get('active_aftermath_owner_id') for item in prompts),
+        'pending_retaliation': any(item.get('active_aftermath_owner_id') and not (
+            item.get('trigger') == 'fall_damage' or item.get('pushing_feather_fall_counterspell')) for item in prompts),
         'pending_after_damage': any(after_context(item).get(OWNER) for item in prompts)}
 
 
@@ -336,6 +337,7 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
                 entity_positions=deepcopy(combat.entity_positions), pending_movement=bool(root.get('pending_movement')))
             if (child.get('dice_result') or {}).get('maneuver_effect'):
                 child['dice_result']['maneuver_effect'] = deepcopy(root['maneuver_effect'])
+            _refresh_child_fall(child, root['maneuver_effect'])
         target_id = (child.get('target_state') or {}).get('target_id')
         current_target = await current_entity(target_id) or actor
         child['target_state'] = {**(child.get('target_state') or {}), **live_target_state(current_target)}
@@ -391,3 +393,16 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         await update_ai_return_receipt(db, session=session, combat=combat, actor_id=owner_id,
             token=get_turn_state(combat, owner_id)['ai_start_token'], result=root)
     return response
+
+
+def _refresh_child_fall(child, pushing):
+    effect = child.get('reaction_effect') or {}
+    original = effect.get('hazard') or {}
+    if original.get('trigger') != 'fall_damage':
+        return
+    hazard = next((item for item in reversed(pushing.get('hazards') or [])
+        if item.get('trigger') == 'fall_damage' and item.get('target_id') == original.get('target_id')), None)
+    if hazard:
+        effect['hazard'] = deepcopy(hazard)
+        if (child.get('dice_result') or {}).get('hazard'):
+            child['dice_result']['hazard'] = deepcopy(hazard)

@@ -62,6 +62,9 @@ def push_options(combat, *, source_id, target_id):
             cost += f"；受阻后至多{plan['distance_ft']}尺"
         if any(terrain_kind((combat.grid_data or {}).get(f"{p['x']}_{p['y']}")) == 'hazard' for p in plan['path']):
             cost += '；路线经过危险格'
+        from services.combat_fall_move_service import authored_drop_at
+        if any(authored_drop_at(combat, point) for point in plan['path']):
+            cost += '；路线经过落差格'
         options.append({'type': 'pushing_attack', 'label': label, 'cost': cost,
             'target_id': str(target_id), 'character_id': str(source_id), 'maneuver_distance_ft': distance})
     return options
@@ -196,6 +199,7 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
     ready_prompt = None
     origin = pending.get('attack_origin') or {}
     linked = origin.get('kind') == 'movement_attack'
+    active_weapon_push = origin.get('kind') not in {'movement_attack', 'ai_attack'}
     depth = origin['movement_depth'] + 1 if linked else 0
     if active_push_return_due(combat, pending):
         result['pending_movement'] = True
@@ -227,7 +231,7 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
         await _summarize_push(db, session, combat, enemies, identity, result, target_state)
         return result
     while progress['cursor'] < len(plan['path']):
-        point = plan['path'][progress['cursor']]
+        point = plan['path'][progress['cursor']] if progress['phase'] == 'enter' else progress['position']
         old = progress.get('old_position') if progress['phase'] != 'enter' else dict(combat.entity_positions[identity])
         if progress['phase'] == 'enter':
             from services.combat_movement_cost_service import movement_blocked_cells
@@ -250,14 +254,25 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
                 sync_push_parent_positions(combat, pending)
             progress.update(phase='hazard', old_position=old, position=deepcopy(point))
         if progress['phase'] == 'hazard':
-            async def damage_resolver(**resolved):
-                return await _hazard_damage(db, session, combat, enemies, identity, point, **resolved)
-            hazard, prompt = await hazard_with_choice(db, session=session, combat=combat,
-                entity_id=identity, position=point, continuation={'source': 'pushing',
-                    'owner_id': str(pending['maneuver']['source_id']),
-                    'pending_attack_id': pending['pending_attack_id'], 'cursor': progress['cursor'],
-                    **({'movement_owner_id': identity, 'movement_depth': depth} if linked else {})},
-                damage_resolver=damage_resolver)
+            from services.combat_fall_move_service import authored_drop_at
+            if active_weapon_push and authored_drop_at(combat, point):
+                from services.combat_pushing_fall_service import start_pushing_fall
+                handled, hazard, prompt = await start_pushing_fall(db, session, combat, pending, progress,
+                    await _entity(db, session, enemies, identity))
+            else:
+                handled = False
+            if handled:
+                point = progress['position']
+                enemies[:] = (session.game_state or {}).get('enemies', enemies)
+            else:
+                async def damage_resolver(**resolved):
+                    return await _hazard_damage(db, session, combat, enemies, identity, point, **resolved)
+                hazard, prompt = await hazard_with_choice(db, session=session, combat=combat,
+                    entity_id=identity, position=point, continuation={'source': 'pushing',
+                        'owner_id': str(pending['maneuver']['source_id']),
+                        'pending_attack_id': pending['pending_attack_id'], 'cursor': progress['cursor'],
+                        **({'movement_owner_id': identity, 'movement_depth': depth} if linked else {})},
+                    damage_resolver=damage_resolver)
             if prompt:
                 result['pending_movement'] = True
                 if linked:
@@ -301,6 +316,9 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             break
         # A readied effect can relocate the target; do not overwrite that move.
         if combat.entity_positions.get(identity) != point:
+            result['blocked_by'] = 'interrupted'
+            break
+        if progress.get('drop_entered') and progress['cursor'] + 1 < len(plan['path']):
             result['blocked_by'] = 'interrupted'
             break
         progress.update(cursor=progress['cursor'] + 1, phase='enter', position=deepcopy(point))

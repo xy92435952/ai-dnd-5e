@@ -559,6 +559,20 @@ describe('authoritative combat attacks', () => {
     expect(attackRoll).not.toHaveBeenCalled()
     expect(damageRoll).toHaveBeenCalledWith('session', 'hit-1')
   })
+  it('recovers a paid push once its reaction finishes using only the saved damage ID', async () => {
+    damageRoll.mockResolvedValueOnce({ ...damage, pending_pushing: true, pending_movement: true })
+    const first = setup({ selectedTarget: null, combat: { combat_id: 'battle',
+      turn_states: { hero: { pending_attack: hit } } } })
+    await run(first.result)
+    expect(first.result.current.attackNeedsRecovery).toBe(true)
+    first.unmount()
+
+    const restored = setup({ selectedTarget: null, canActThisTurn: false })
+    await run(restored.result)
+    expect(attackRoll).not.toHaveBeenCalled()
+    expect(damageRoll.mock.calls).toEqual([['session', 'hit-1'], ['session', 'hit-1']])
+    expect(restored.result.current.attackNeedsRecovery).toBe(false)
+  })
   it('blocks simultaneous clicks before React rerenders', async () => {
     const { result } = setup()
     await act(async () => Promise.all([result.current.handleAttack(), result.current.handleAttack()]))

@@ -67,7 +67,8 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
         result['absorb_elements'] = deepcopy(continuation['hazard_absorption_effect'])
     wake_magical_sleep(character, result['final_damage'])
     result['conditions'] = list(character.conditions or [])
-    if continuation['source'] in {'pushing', 'area_push', 'reaction_move', 'turn_start', 'banishment_return'}:
+    if hazard.get('trigger') != 'fall_damage' and continuation['source'] in {
+            'pushing', 'area_push', 'reaction_move', 'turn_start', 'banishment_return'}:
         result['trigger'] = {'pushing': 'forced_movement', 'area_push': 'forced_movement', 'reaction_move': 'reaction_movement',
             'turn_start': 'turn_start', 'banishment_return': 'banishment_return'}[continuation['source']]
     if continuation.get('return_event_id'):

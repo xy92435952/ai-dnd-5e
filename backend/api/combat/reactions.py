@@ -552,6 +552,10 @@ async def _use_reaction(
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     incoming = ts.get('pending_attack_reaction') or {}
     if incoming.get('trigger') == 'fall_damage' and incoming.get('_combat_fall_event'):
+        if incoming.get('active_aftermath_owner_id'):
+            from services.combat_pushing_fall_service import resolve_pushing_fall
+            response = await resolve_pushing_fall(db, session, combat, player, req, incoming)
+            return await _project_ai_control_prompts_for_user(db, session, user_id, response)
         from services.combat_fall_move_service import resolve_move_fall
         return await resolve_move_fall(db, session, combat, player, req, incoming)
     recharge_save = ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('source')
