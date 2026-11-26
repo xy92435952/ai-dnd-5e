@@ -111,6 +111,10 @@ async def resume_hazard_save(db, *, session, combat, character, req, continuatio
         from services.arcane_charge_hazard_service import resume_arcane_charge_hazard
         return await resume_arcane_charge_hazard(db, session=session, combat=combat, character=character,
             req=req, continuation=continuation, save=save)
+    if continuation.get('source') == 'reaction_move_fall':
+        from services.combat_reaction_move_fall_service import resume_reaction_move_fall_hazard
+        return await resume_reaction_move_fall_hazard(db, session=session, combat=combat, character=character,
+            req=req, continuation=continuation, save=save)
     if continuation.get('source') == 'reaction_move':
         from services.combat_reaction_hazard_service import resume_reaction_hazard
         return await resume_reaction_hazard(db, session=session, combat=combat, character=character,

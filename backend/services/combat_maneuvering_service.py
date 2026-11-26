@@ -189,6 +189,10 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         'actor_state': (movement or {}).get('actor_state'), 'target_results': (movement or {}).get('target_results', []),
         'entity_positions': deepcopy(combat.entity_positions),
         'dice_result': {'type': 'maneuver_movement', 'declined': movement is None, 'movement': movement}}
+    fall_prompt = result['reaction_prompt'] or {}
+    if fall_prompt.get('reaction_move_fall') or fall_prompt.get('reaction_move_feather_fall_counterspell'):
+        countering = bool(fall_prompt.get('reaction_move_feather_fall_counterspell'))
+        result.update(pending_damage=True, pending_defense=True, pending_counterspell=countering)
     if prompt.get('cancelled'):
         result.update(cancelled=True, cancellation_reason='participant_absent')
         result['dice_result'].update(cancelled=True, cancellation_reason='participant_absent')
@@ -204,6 +208,9 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
             'turn_state': public_move_state(origin_state), 'combat_over': combat_over, 'outcome': outcome,
             'can_smite': bool(origin_state.get('pending_smite') and not combat_over and not pending),
             'combat_revision': result['combat_revision']}
+        if 'pending_counterspell' in result or (original.response.get('reaction_prompt') or {}).get('reaction_move_feather_fall_counterspell'):
+            response.update(pending_counterspell=bool(result.get('pending_counterspell')),
+                pending_damage=bool(result.get('pending_damage')), pending_defense=bool(result.get('pending_defense')))
         if prompt.get('ai_attack_followup'):
             from services.combat_ai_maneuvering_service import update_ai_maneuver_receipt
             await update_ai_maneuver_receipt(db, session=session, combat=combat,

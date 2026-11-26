@@ -81,7 +81,9 @@ def finish_character_ready_move(db, *, session, combat, actor, source, movement)
         attack.update(ready_action=True, ready_actor_id=str(movement_value(actor, 'id')), ready_target_id=moving_id)
     from services.combat_hazard_service import hazard_result_to_log_text
     for hazard in movement['hazards']:
-        hazard.update(trigger='movement_hazard', ready_action=True, ready_actor_id=str(movement_value(actor, 'id')), ready_target_id=moving_id)
+        if hazard.get('trigger') != 'fall_damage':
+            hazard['trigger'] = 'movement_hazard'
+        hazard.update(ready_action=True, ready_actor_id=str(movement_value(actor, 'id')), ready_target_id=moving_id)
         text = hazard_result_to_log_text(hazard)
         if text and not pending:
             db.add(GameLog(session_id=str(session.id), role='system', log_type='combat', content=text, dice_result={'hazard': hazard}))

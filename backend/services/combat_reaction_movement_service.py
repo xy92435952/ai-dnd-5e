@@ -27,6 +27,7 @@ from services.weapon_bond_service import plane_of
 from services.combat_death_save_service import turn_token
 from services.combat_evasive_service import movement_scope, validate_evasive, start_evasive, stop_evasive
 from services.combat_banishment_return_reaction_move_service import reaction_return_scope, reaction_return_due
+from services.combat_fall_move_service import TRIGGER as FALL_TRIGGER, authored_drop_at
 
 
 def _distance(a, b):
@@ -123,10 +124,11 @@ def _step(session, combat, actor, context, positions, destination, *, final, cra
     for dragged in context['dragged']:
         before = positions[dragged['id']]
         after = {'x': before['x'] + destination['x'] - origin['x'],
-                 'y': before['y'] + destination['y'] - origin['y']}
+                 'y': before['y'] + destination['y'] - origin['y'],
+                 **({'z': before['z']} if 'z' in before else {})}
         if _terrain_error(grid, before, after):
             raise HTTPException(400, '被拖拽的目标不能穿过墙角。')
-        if after == destination:
+        if _same_cell(after, destination):
             raise HTTPException(400, '移动者与被拖拽的目标需要各自的停留位置。')
         for identity, point in positions.items():
             if str(identity) in dragged_ids | {str(movement_value(actor, 'id', None))} or not _same_cell(point, after):
@@ -187,7 +189,8 @@ async def plan_reaction_movement(db, *, session, combat, actor, path, stand_up=F
 
 
 def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, step,
-                         opportunity_index, trigger_index, evasive, protected_target_id, speed_fraction, prompt):
+                         opportunity_index, trigger_index, evasive, protected_target_id, speed_fraction,
+                         prompt, fall_event=None):
     from services.combat_move_continuation_service import public_move_state
     from services.combat_movement_frame_service import save_movement_frame
     frame = {'kind': 'reaction', 'depth': source.get('depth', 0), 'source': deepcopy(source), 'plan': deepcopy(plan),
@@ -200,6 +203,8 @@ def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, 
             or result.get('to') or plan['from']), 'turn_token': turn_token(combat),
         'protected_target_id': protected_target_id, 'speed_fraction': [speed_fraction.numerator, speed_fraction.denominator],
         'evasive': deepcopy(evasive)}
+    if fall_event:
+        frame.update(fall_wait=prompt['pending_reaction_id'], fall_event=deepcopy(fall_event))
     state = save_movement_frame(combat, movement_value(actor, 'id', None), frame)
     stop_evasive(movement_value(actor, 'id', None))
     return {**deepcopy(result), 'pending_movement': True, 'reaction_prompt': prompt,
@@ -254,6 +259,8 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             'distance_ft': 0, 'stop_reason': None, 'opportunity_results': [], 'hazards': [], 'ready_action_results': [], 'target_results': []}
         evasive = start_evasive(actor) if evasive_footwork else None
     cursor = continuation['cursor'] if continuation else 0
+    owner_id = str(movement_value(actor, 'id', None))
+    movement_depth = (source or {}).get('depth', 0)
     def pause_return(index, phase, step, opportunity_index=0, trigger_index=0):
         from services.combat_movement_frame_service import movement_frame, save_movement_frame
         paused = _pause_reaction_move(combat, actor, source=source, plan=plan, result=result,
@@ -386,8 +393,9 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             combat.entity_positions = after
             flag_modified(combat, 'entity_positions')
             result['path'].append(dict(point))
-            result.update(to=dict(point), distance_ft=len(result['path']) * 5, cost_ft=result['cost_ft'] + cost)
-            step['triggers'] = [{'target_id': str(movement_value(actor, 'id', None)), 'from': old, 'to': point},
+            reached = deepcopy(after[owner_id])
+            result.update(to=reached, distance_ft=len(result['path']) * 5, cost_ft=result['cost_ft'] + cost)
+            step['triggers'] = [{'target_id': owner_id, 'from': old, 'to': reached},
                 *[{'target_id': t['target_id'], 'from': t['from'], 'to': t['to']}
                     for t in (drag or {}).get('targets', []) if t.get('applied')]]
         trigger_index = resuming['ready_trigger_index'] if resume_entered else 0
@@ -396,30 +404,48 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             identity, before, destination = trigger['target_id'], trigger['from'], trigger['to']
             displaced = (combat.entity_positions or {}).get(identity) != destination
             if not displaced and not (resume_entered and participant == trigger_index):
+                fall_event = None
                 if source:
                     from services.combat_reaction_hazard_service import reaction_hazard_with_choice
-                    hazard, prompt = await reaction_hazard_with_choice(db, session=session, combat=combat,
-                        entity_id=identity, position=destination, owner_id=str(movement_value(actor, 'id', None)),
-                        depth=source.get('depth', 0), participant=participant)
+                    fall = None
+                    if authored_drop_at(combat, destination):
+                        from services.combat_reaction_move_fall_service import start_reaction_move_fall
+                        fall = await start_reaction_move_fall(db, session=session, combat=combat,
+                            entity_id=identity, position=destination, owner_id=owner_id,
+                            depth=movement_depth, participant=participant)
+                    if fall is None:
+                        hazard, prompt = await reaction_hazard_with_choice(db, session=session, combat=combat,
+                            entity_id=identity, position=destination, owner_id=owner_id,
+                            depth=movement_depth, participant=participant)
+                    else:
+                        hazard, prompt, fall_event = fall
+                        step['fall_stops_route'] = True
+                        current = (combat.entity_positions or {}).get(identity)
+                        if current is None:
+                            displaced = True
+                        else:
+                            destination = trigger['to'] = deepcopy(current)
+                            if identity == owner_id:
+                                result['to'] = deepcopy(current)
                     actor = refresh_movement_actor(session, actor)
                     if prompt:
                         return _pause_reaction_move(combat, actor, source=source, plan=plan, result=result,
                             cursor=index, phase='hazard', step=step, opportunity_index=0, trigger_index=participant,
                             evasive=evasive, protected_target_id=protected_target_id, speed_fraction=speed_fraction,
-                            prompt=prompt)
+                            prompt=prompt, fall_event=fall_event)
                 else:
                     enemies = list((session.game_state or {}).get('enemies') or [])
                     hazard = await _hazard_damage(db, session, combat, enemies, identity, destination)
                 if hazard:
-                    result['hazards'].append({**hazard, 'trigger': 'reaction_movement', 'target_id': identity})
+                    result['hazards'].append({**hazard,
+                        'trigger': FALL_TRIGGER if fall_event else 'reaction_movement', 'target_id': identity})
                 if reaction_return_due(combat, source):
                     return pause_return(index, 'hazard', step, trigger_index=participant)
             ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
                 moving_id=identity, old_pos=before, new_pos=destination, combat_service=CombatService(),
                 released_only=displaced,
                 has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=resolve_opportunity_attacks,
-                allow_incoming_reactions=bool(source), movement_owner_id=str(movement_value(actor, 'id', None)),
-                movement_depth=(source or {}).get('depth', 0))
+                allow_incoming_reactions=bool(source), movement_owner_id=owner_id, movement_depth=movement_depth)
             actor = refresh_movement_actor(session, actor)
             result['ready_action_results'].extend(ready)
             clear_unavailable_movement_attacks(db, session, combat, movement_value(actor, 'id', None), source='ready')
@@ -431,18 +457,30 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             if reaction_return_due(combat, source):
                 return pause_return(index, 'ready', step, trigger_index=participant)
         current_enemies = list((session.game_state or {}).get('enemies') or [])
-        released = await _release_separated_grapples(db, session, combat, current_enemies, str(movement_value(actor, 'id', None)))
+        released = await _release_separated_grapples(db, session, combat, current_enemies,
+            owner_id, include_altitude=bool(step.get('fall_stops_route')))
         result['target_results'].extend(released)
         if released:
+            if step.get('fall_stops_route'):
+                by_target = {entry['target_id']: entry for entry in released}
+                for hazard in result['hazards']:
+                    if hazard.get('trigger') == FALL_TRIGGER and hazard['target_id'] in by_target:
+                        conditions = by_target[hazard['target_id']]['conditions']
+                        hazard['conditions'] = deepcopy(conditions)
+                        if hazard.get('target_state'):
+                            hazard['target_state']['conditions'] = deepcopy(conditions)
             session.game_state = {**session.game_state, 'enemies': current_enemies}
             flag_modified(session, 'game_state')
         actor = refresh_movement_actor(session, actor)
-        if (combat.entity_positions or {}).get(str(movement_value(actor, 'id', None))) != point:
+        if (combat.entity_positions or {}).get(owner_id) != step['triggers'][0]['to']:
             from services.combat_banishment_service import is_banished
             result['stop_reason'] = 'banished' if is_banished(actor) else 'displaced'
             break
         if not can_take_reaction(actor) or int(movement_value(actor, 'hp_current', 0) or 0) <= 0:
             result['stop_reason'] = 'incapacitated'
+            break
+        if step.get('fall_stops_route'):
+            result['stop_reason'] = 'fall'
             break
     stop_evasive(movement_value(actor, 'id', None))
     if evasive:

@@ -50,6 +50,7 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
     origins += [origin for _, saved in chain for origin in saved.get('protection_receipts', [])]
     origins = list({origin['key']: origin for origin in origins}.values())
     key, payload = f'reaction:{req.pending_reaction_id}', reaction_command_payload(req)
+    fall = frame.get('fall_event')
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         response = await resolve_reaction(str(session.id), req, db, user_id)
         settled = (response.get('reaction_effect') or {}).get('incoming_attack')
@@ -103,6 +104,15 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw'},
             awaiting_attack=(root['reaction_prompt'] or {}).get('resolution_stage') in {'before_attack', 'before_ready_action', 'before_attack_effect'},
             combat_over=root['combat_over'], outcome=root['outcome'])
+        active = root['reaction_prompt'] or {}
+        landed = next((hazard for hazard in movement.get('hazards', [])
+            if fall and hazard.get('trigger') == 'fall_damage' and hazard.get('target_id') == fall['target_id']), None)
+        if landed:
+            _refresh_fall_hazard(response, landed)
+        if fall or active.get('reaction_move_fall') or active.get('reaction_move_feather_fall_counterspell'):
+            countering = bool(active.get('reaction_move_feather_fall_counterspell'))
+            awaiting_fall = bool(active.get('reaction_move_fall') or countering)
+            response.update(pending_counterspell=countering, pending_defense=awaiting_fall, pending_damage=awaiting_fall)
         if returning:
             from services.combat_turn_start_hazard_service import _refresh_origin_receipts, turn_start_wait_fields
             if return_command:
@@ -162,6 +172,11 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                     previous.update({field: deepcopy(response.get(field)) for field in (
                         'turn_start_hazard', 'turn_start_hazard_log', 'confusion_turn', 'player_can_react',
                         'lair_action_prompt', 'legendary_action_prompt')})
+                if landed:
+                    _refresh_fall_hazard(previous, landed)
+                if fall or (record.response.get('reaction_prompt') or {}).get('reaction_move_feather_fall_counterspell'):
+                    previous.update({flag: bool(response.get(flag)) for flag in
+                        ('pending_counterspell', 'pending_defense', 'pending_damage')})
                 previous['turn_state'] = public_move_state(get_turn_state(combat, origin['actor_id']))
                 if 'ai_turn_resumable' in response:
                     previous['ai_turn_resumable'] = response['ai_turn_resumable']
@@ -175,7 +190,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 previous_actor = await db.get(Character, origin['actor_id'])
                 previous['actor_state'] = build_character_target_state(previous_actor) if previous_actor else None
                 remember_combat_response(session, key=origin['key'], combat_id=str(combat.id),
-                    actor_id=origin['actor_id'], payload=origin['payload'], response=previous)
+                    actor_id=origin['actor_id'], payload=origin['payload'], response=previous,
+                    follow_spell_receipt=record.follow_spell_receipt)
         remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=req.character_id,
             payload=payload, response=response)
         if riposte_origin and not response['awaiting_attack']:
@@ -199,6 +215,14 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 'confusion_turn', 'next_turn_index', 'round_number', 'pending_save',
                 'lair_action_prompt', 'legendary_action_prompt')} if returning else {})), db=db)
     return await _project_ai_control_prompts_for_user(db, session, user_id, response)
+
+
+def _refresh_fall_hazard(response, landed):
+    for field in ('reaction_effect', 'dice_result'):
+        effect = response.get(field) or {}
+        old = effect.get('hazard') or {}
+        if old.get('trigger') == 'fall_damage' and old.get('target_id') == landed['target_id']:
+            effect['hazard'] = deepcopy(landed)
 
 
 def _movement_attacks(movement):

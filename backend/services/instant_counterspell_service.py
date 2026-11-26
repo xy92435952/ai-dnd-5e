@@ -24,7 +24,7 @@ from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_counterspell_service import _actors, _reason, _side, _spend, _visible_in_range
 
 
-FALL_COUNTER_PARENTS = {'move_feather_fall', 'pushing_feather_fall', 'shove_feather_fall'}
+FALL_COUNTER_PARENTS = {'move_feather_fall', 'pushing_feather_fall', 'shove_feather_fall', 'reaction_move_feather_fall'}
 
 
 def windows(session):
@@ -65,6 +65,10 @@ def root_pending(combat, window):
                 return None
         if window.cast_state.get('parent_kind') == 'pushing_feather_fall':
             from services.pushing_feather_fall_counterspell_service import parent_matches
+            if not parent_matches(combat, window):
+                return None
+        if window.cast_state.get('parent_kind') == 'reaction_move_feather_fall':
+            from services.reaction_move_feather_fall_counterspell_service import parent_matches
             if not parent_matches(combat, window):
                 return None
         if window.cast_state.get('parent_kind') == 'shove_feather_fall':
@@ -144,6 +148,8 @@ def prompt(window, actor):
         **({'pushing_feather_fall_counterspell': True, 'pending_pushing': True,
             'active_aftermath_owner_id': window.cast_state['owner_id'], 'pending_attack_id': window.cast_state['attack_id']}
             if window.cast_state.get('parent_kind') == 'pushing_feather_fall' else {}),
+        **({'reaction_move_feather_fall_counterspell': True, 'movement_owner_id': window.cast_state['movement_owner_id']}
+            if window.cast_state.get('parent_kind') == 'reaction_move_feather_fall' else {}),
         **({'shove_feather_fall_counterspell': True, 'shove_fall_owner_id': window.cast_state['owner_id']}
             if window.cast_state.get('parent_kind') == 'shove_feather_fall' else {}),
         **({'active_after_damage_owner_id': window.cast_state['parent_id'],
@@ -455,6 +461,9 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
     if window.cast_state.get('parent_kind') == 'pushing_feather_fall':
         from services.pushing_feather_fall_counterspell_service import require_origin_receipt
         require_origin_receipt(session, window, combat=combat)
+    if window.cast_state.get('parent_kind') == 'reaction_move_feather_fall':
+        from services.reaction_move_feather_fall_counterspell_service import require_origin_receipt
+        await require_origin_receipt(db, session, window, combat=combat)
     if window.cast_state.get('parent_kind') == 'shove_feather_fall':
         from services.shove_feather_fall_counterspell_service import require_origin_receipt
         require_origin_receipt(session, window, combat=combat)

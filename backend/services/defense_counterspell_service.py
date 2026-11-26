@@ -126,6 +126,9 @@ async def continue_cast(db, session, combat, window):
     if window.cast_state.get('parent_kind') == 'pushing_feather_fall':
         from services.pushing_feather_fall_counterspell_service import continue_cast as continue_push_fall
         return await continue_push_fall(db, session, combat, window)
+    if window.cast_state.get('parent_kind') == 'reaction_move_feather_fall':
+        from services.reaction_move_feather_fall_counterspell_service import continue_cast as continue_reaction_fall
+        return await continue_reaction_fall(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'shove_feather_fall':
         from services.shove_feather_fall_counterspell_service import continue_cast as continue_shove_fall
         return await continue_shove_fall(db, session, combat, window)

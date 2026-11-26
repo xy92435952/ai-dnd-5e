@@ -14,7 +14,10 @@ def public_combat_payload(prompt):
     private = isinstance(continuation, dict) and (
         continuation.get('kind') == 'spell_save'
         or continuation.get('source') in {'ai_recharge_damage', 'boss_save_damage'})
-    private_fields = {'blight_spell_policy', 'blight_cast_snapshot', 'blight_target_facts',
+    reaction_move_fall = any(prompt.get(key) for key in (
+        'reaction_move_fall', 'reaction_move_feather_fall_counterspell', '_reaction_move_fall_concentration'))
+    private_fields = {'reaction_move_fall', 'reaction_move_feather_fall_counterspell',
+        '_reaction_move_fall_concentration', 'fall_event', 'fall_wait', 'blight_spell_policy', 'blight_cast_snapshot', 'blight_target_facts',
         'ray_of_frost_damage_snapshot', 'ai_counter_complete',
         'pending_recharge_damage', 'recharge_absorb', 'recharge_frame_id',
         'pending_boss_save_damage', 'boss_save_absorb', '_world_absorb_origin',
@@ -27,4 +30,5 @@ def public_combat_payload(prompt):
         'wild_magic_declared', 'wild_magic_ready_parent', 'wild_magic_deferred_resolution',
         'wild_magic_declaration_snapshot'}
     return {key: public_combat_payload(value) for key, value in prompt.items() if key not in private_fields
+            if not (reaction_move_fall and key in {'movement_owner_id', 'movement_depth'})
             if not (private and key == 'continuation') and key not in {'_concentration_instance', '_concentration_instance_id', 'condition_sources', '_condition_time_bookmarks', 'condition_clock', '_condition_save_source', '_sustained_damage_context', 'pending_temporary_hp_resolution', 'temporary_hp_resolution', 'temporary_hp_decision', 'ai_weapon_origin', 'ai_return_key', '_ai_incoming_return', '_movement_return_after', 'magic_missile_plan', 'magic_missile_policy', 'missile_sequence', 'missile_damage', 'missile_cast_state', 'chromatic_orb_plan', 'single_spell_policy', 'single_attack', 'single_damage', 'single_cast_state', 'single_cast_snapshot', 'fire_bolt_damage_snapshot', 'fire_bolt_object_plan', 'fire_bolt_object_damage', '_object_bindings', 'area_plan', 'area_cast_snapshot', 'area_spell_policy', 'area_sequence', 'area_damage', 'area_cast_state', 'area_save_choices', 'save_cover', 'inorganic_body', 'shatter_inorganic_ids', 'area_shared_origin', 'area_shared_cutting_words_complete'}}
