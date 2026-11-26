@@ -71,7 +71,7 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
             'pushing', 'area_push', 'reaction_move', 'turn_start', 'banishment_return'}:
         result['trigger'] = {'pushing': 'forced_movement', 'area_push': 'forced_movement', 'reaction_move': 'reaction_movement',
             'turn_start': 'turn_start', 'banishment_return': 'banishment_return'}[continuation['source']]
-    if continuation.get('return_event_id'):
+    if continuation.get('return_event_id') and not continuation.get('return_fall'):
         result['trigger'] = 'banishment_return'
     saved = {**deepcopy(continuation), 'hazard_concentration': True, 'completed_hazard': deepcopy(result)}
     if req:
@@ -118,7 +118,9 @@ def refresh_hazard_receipts(session, combat, continuation, response):
         if not record or not record.response:
             continue
         old = deepcopy(record.response)
-        old.update({key: deepcopy(response[key]) for key in fields if key in response})
+        other_actor = continuation.get('return_fall') and origin['actor_id'] != response.get('target_id')
+        old.update({key: deepcopy(response[key]) for key in fields if key in response
+            and not (other_actor and key in {'actor_state', 'class_resources', 'turn_state'})})
         for field in ('reaction_effect', 'dice_result'):
             old[field] = {**old.get(field, {}), 'hazard': deepcopy(response['reaction_effect']['hazard'])}
         remember_combat_response(session, key=origin['key'], combat_id=str(combat.id),

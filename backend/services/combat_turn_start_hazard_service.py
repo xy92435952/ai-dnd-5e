@@ -13,11 +13,11 @@ from services.combat_turn_start_effect_service import (
 
 
 def turn_start_wait_fields(prompt):
-    counter = bool(prompt and prompt.get('hazard_absorb_counterspell') is True)
-    absorption = counter or bool(prompt and prompt.get('trigger') == 'hazard_absorb')
+    counter = bool(prompt and (prompt.get('hazard_absorb_counterspell') or prompt.get('return_feather_fall_counterspell')))
+    waiting_damage = counter or bool(prompt and prompt.get('trigger') in {'hazard_absorb', 'fall_damage'})
     return {'pending_save': bool(prompt) and prompt.get('trigger') in {
         'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw'},
-        'pending_damage': absorption, 'pending_defense': absorption,
+        'pending_damage': waiting_damage, 'pending_defense': waiting_damage,
         'awaiting_attack': (prompt or {}).get('resolution_stage') in {
             'before_attack', 'before_ready_action', 'before_attack_effect'},
         'reaction_prompt': prompt, 'player_can_react': bool(prompt), 'pending_movement': False,
@@ -63,7 +63,8 @@ async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
     # The same return/start boundary is one contact with this ordinary grid hazard.
     # This does not define the timing rules of unrelated spell areas.
     if not saved.get('ordinary_hazard_complete'):
-        same_contact = any(result.get('applied') and result.get('target_id') == entity_id
+        same_contact = any(result.get('applied') and result.get('trigger') != 'fall_damage'
+            and result.get('target_id') == entity_id
             and result.get('position') == (combat.entity_positions or {}).get(entity_id) for result in returned)
         result, prompt = (None, None) if same_contact else await hazard_with_choice(
             db, session=session, combat=combat, entity_id=entity_id,
@@ -176,7 +177,8 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
     turn_hazard = {**result, **{key: wait[key] for key in ('pending_save', 'pending_damage', 'pending_defense', 'pending_counterspell') if key in wait},
         'pending_reaction_id': hazard_wait_identity(prompt)} if prompt else result
     if returning:
-        save_return_hazard(db, session, combat, continuation['return_event_id'], result=result, prompt=prompt)
+        save_return_hazard(db, session, combat, continuation['return_event_id'], result=result, prompt=prompt,
+            return_fall=bool(continuation.get('return_fall')))
     elif not prompt:
         save_turn_start_effects(combat, ordinary_hazard_complete=True, ordinary_hazard=result)
     if not prompt:

@@ -20,6 +20,14 @@ def return_event_id(combat_id, cast_id, target_id):
     return 'banishment-return:' + sha256(identity.encode()).hexdigest()
 
 
+def landing_position(fall):
+    return {**fall['position'], 'z': fall['landing_z_ft']}
+
+
+def arrival_position(event):
+    return (event.get('fall_result') or {}).get('position') or event['position']
+
+
 def ready_matches_return(ready, *, actor_id, target_id, actor_position, position):
     """Project ruling: visible arrival matches any/enters, never leaves reach.
 
@@ -54,7 +62,10 @@ def _ready_candidates(combat, session, actors, target_id, position, expired_acto
         actor = actors.get(actor_id)
         state = states.get(actor_id) or {}
         ready = state.get('ready_action') or {}
-        actor_position = parse_grid_position(positions.get(actor_id))
+        raw_position = positions.get(actor_id)
+        actor_position = parse_grid_position(raw_position)
+        if actor_position is not None and isinstance(raw_position, dict) and 'z' in raw_position:
+            actor_position['z'] = raw_position['z']
         if (actor_id == expired_actor_id or actor is None or not ready or state.get('reaction_used')
                 or field(actor, 'hp_current', 0) <= 0 or not can_take_reaction(actor)
                 or plane_of(actor, session).casefold() != plane_of(target, session).casefold()
@@ -90,8 +101,11 @@ def capture_return_events(combat, *, session, ledger, actors, returned, at_turn_
         ready = _ready_candidates(combat, session, actors, target_id, position,
             expired_actor_id=current_actor if at_turn_start else None)
         from services.banishment_reentry_geometry_service import combat_return_frame
+        from services.combat_fall_move_service import capture_fall
         frame = combat_return_frame(session, combat, ledger['casts'][cast_id])
-        hazard = describe_movement_hazard(frame['grid_data'], position)
+        fall = capture_fall(combat, target_id=target_id, position=position)
+        contact = landing_position(fall) if fall else position
+        hazard = describe_movement_hazard(frame['grid_data'], contact)
         sequence += 1
         record['return_event'] = {
             'version': 1, 'id': return_event_id(combat.id, cast_id, target_id),
@@ -99,6 +113,7 @@ def capture_return_events(combat, *, session, ledger, actors, returned, at_turn_
             'at_turn': {'round': combat.round_number or 1, 'index': index,
                 'actor_id': current_actor},
             'timing': 'turn_start' if at_turn_start else 'command',
-            'status': 'queued' if ready or hazard else 'complete',
-            'ready_candidates': ready, 'ready_index': 0, 'hazard': hazard,
+            'status': 'queued' if ready or hazard or fall else 'complete',
+            'ready_candidates': ready, 'ready_index': 0, 'hazard': None if fall else hazard,
+            **({'fall': fall, 'landing_hazard': hazard} if fall else {}),
         }

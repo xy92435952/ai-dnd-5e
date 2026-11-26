@@ -10,10 +10,10 @@ from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character
+from services.banishment_return_geometry_service import blocked_cell, occupancy_copy, occupancy_position
 from services.combat_core_spell_service import field
 from services.combat_grapple_rules_service import grapple_sources, with_grapple_sources
 from services.combat_spell_cover_service import parse_grid_position
-from services.combat_tactical_service import terrain_kind
 from services.weapon_bond_service import plane_of
 
 LEDGER_KEY = '_banishment_lifecycle'
@@ -154,9 +154,20 @@ def _due(combat, cast):
     return (combat.current_turn_index or 0) >= anchor_index
 
 
+def _return_origin(value):
+    try:
+        point = parse_grid_position(value)
+    except OverflowError:
+        return None
+    if point is None or not isinstance(value, dict) or 'z' not in value:
+        return point
+    point['z'] = value['z']
+    return occupancy_copy(point) if occupancy_position(point) else None
+
+
 def nearest_return_position(origin, positions, grid, *, width=20, height=12):
-    """One-square creatures on the existing 20 x 12 board; no path traversal."""
-    origin = parse_grid_position(origin)
+    """Find the closest available board column and retain the original height."""
+    origin = _return_origin(origin)
     if origin is None:
         raise HTTPException(409, '缺少放逐前位置，不能猜测返场地点。')
     occupied = {(point['x'], point['y']) for value in positions.values()
@@ -165,14 +176,13 @@ def nearest_return_position(origin, positions, grid, *, width=20, height=12):
     for y in range(height):
         for x in range(width):
             cell = (grid or {}).get(f'{x}_{y}')
-            if ((x, y) in occupied or terrain_kind(cell) in {'wall', 'blocking', 'blocker', 'total_cover'}
-                    or isinstance(cell, dict) and cell.get('blocks_movement')):
+            if (x, y) in occupied or blocked_cell(cell):
                 continue
             candidates.append((max(abs(x - origin['x']), abs(y - origin['y'])), y, x))
     if not candidates:
         return None
     _, y, x = min(candidates)
-    return {'x': x, 'y': y}
+    return {**origin, 'x': x, 'y': y}
 
 
 def _release_physical_links(actors, departing):
@@ -232,7 +242,7 @@ async def begin_banishment(db, *, session, combat, caster_id, target_ids, spell_
     positions = deepcopy(combat.entity_positions or {})
     for target_id in target_ids:
         target = actors.get(target_id)
-        origin = parse_grid_position(positions.get(target_id))
+        origin = _return_origin(positions.get(target_id))
         if target is None or origin is None or is_banished(target):
             raise HTTPException(409, '放逐目标不在当前战场，不能覆盖其原位置。')
         current_plane = plane_of(target, session)

@@ -64,7 +64,7 @@ def claim_unstarted_returns(combat):
     for event in _events(combat):
         if event['status'] == 'complete' or event_turn(event) == _current_turn(combat):
             continue
-        if event.get('hazard_wait') or event.get('ready_wait'):
+        if event.get('hazard_wait') or event.get('fall_wait') or event.get('ready_wait'):
             raise HTTPException(409, '仍有原返场选择待完成，不能替换它的父命令。')
         save_return_ready(combat, event['id'], execution_turn=_current_turn(combat))
 
@@ -204,12 +204,12 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         if not prompt and not placement_pending:
             await _finish_manual_end(db, session, combat)
             over, outcome = True, 'ended'
+    from services.combat_hazard_decision_service import hazard_wait_identity
     exclude = set(frame.get('prior_completed_ids') or [])
     aggregate = {'command_id': frame['id'],
         'hazards': return_hazard_results(combat, exclude_ids=exclude, current_turn_only=False),
         'ready_action_results': return_ready_results(combat, exclude_ids=exclude, current_turn_only=False),
-        'pending_reaction_id': None if handed_off or not prompt else (
-            prompt['instant_spell_id'] if prompt.get('hazard_absorb_counterspell') is True else prompt.get('pending_reaction_id')),
+        'pending_reaction_id': None if handed_off or not prompt else hazard_wait_identity(prompt),
         'pending_placement': placement_pending}
     for field in ('hazards', 'ready_action_results'):
         aggregate[field] = deepcopy((frame.get('previous_returns') or {}).get(field) or []) + aggregate[field]
@@ -316,8 +316,8 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
         if not previous or (previous.get('banishment_return') or {}).get('command_id') != command_id:
             continue
         old_prompt = previous.get('reaction_prompt') or {}
-        was_counter = old_prompt.get('hazard_absorb_counterspell') is True or previous.get('pending_counterspell') is True
-        was_absorbing = old_prompt.get('trigger') == 'hazard_absorb' or was_counter
+        old_wait = turn_start_wait_fields(old_prompt)
+        was_counter = old_wait.get('pending_counterspell') or previous.get('pending_counterspell') is True
         previous.update({key: deepcopy(response.get(key)) for key in fields})
         if previous.get('return_boss'):
             from services.combat_banishment_return_boss_service import boss_return_fields, refresh_boss_return_state
@@ -361,11 +361,10 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
         if previous.get('action') in {'condition_add', 'condition_remove'}:
             from services.combat_condition_command_service import refresh_condition_return_state
             await refresh_condition_return_state(db, session, previous)
-        current_prompt = previous.get('reaction_prompt') or {}
-        counter = current_prompt.get('hazard_absorb_counterspell') is True
-        absorbing = current_prompt.get('trigger') == 'hazard_absorb' or counter
-        if was_absorbing or absorbing:
-            previous.update(pending_damage=absorbing, pending_defense=absorbing)
+        wait = turn_start_wait_fields(previous.get('reaction_prompt'))
+        counter = bool(wait.get('pending_counterspell'))
+        if old_wait['pending_damage'] or wait['pending_damage'] or was_counter:
+            previous.update(pending_damage=wait['pending_damage'], pending_defense=wait['pending_defense'])
         if was_counter or counter:
             previous['pending_counterspell'] = counter
         await refresh_linked_effects(db, session, combat, previous)
@@ -392,7 +391,8 @@ async def resume_return_command_hazard(db, *, session, combat, character, req, c
     paid_identity = continuation.get('hazard_absorption_paid')
     result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
         character=character, continuation=continuation, save=save, req=req)
-    save_return_hazard(db, session, combat, continuation['return_event_id'], result=result, prompt=prompt)
+    save_return_hazard(db, session, combat, continuation['return_event_id'], result=result, prompt=prompt,
+        return_fall=bool(continuation.get('return_fall')))
     track_return_child(combat, req)
     root = await finish_return_command(db, session=session, combat=combat, after=continuation['after'], waiting=prompt)
     narration = hazard_result_to_log_text(result)

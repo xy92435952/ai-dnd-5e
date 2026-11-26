@@ -8,6 +8,7 @@ from copy import deepcopy
 from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
 
+from services.combat_banishment_return_event_service import arrival_position
 from services.combat_banishment_return_hazard_service import _events, _current_turn, event_for, event_turn
 from services.combat_banishment_service import LEDGER_KEY, is_banished
 from services.combat_death_save_service import turn_token
@@ -53,7 +54,7 @@ async def _available(db, session, combat, event, candidate):
         and field(target, 'hp_current', 0) > 0 and can_take_reaction(actor)
         and not state.get('reaction_used') and state.get('ready_action') == candidate['ready_action']
         and positions.get(actor_id) == candidate['actor_position']
-        and positions.get(target_id) == event['position']
+        and positions.get(target_id) == arrival_position(event)
         and plane_of(actor, session).casefold() == plane_of(target, session).casefold()
         and can_see_fear_source(actor, target, positions[actor_id], positions[target_id], combat.grid_data or {}))
 
@@ -134,7 +135,8 @@ async def begin_return_ready(db, *, session, combat, owner_id, after):
     for event in _events(combat):
         if event_turn(event) != _current_turn(combat) or event['status'] == 'complete' or event.get('ready_movement'):
             continue
-        if event.get('hazard') and event.get('hazard_result') is None:
+        if ((event.get('fall') and event.get('fall_result') is None)
+                or (event.get('hazard') and event.get('hazard_result') is None)):
             continue
         target_id = event['target_id']
         frame = movement_frame(combat, target_id, 0)
@@ -145,12 +147,13 @@ async def begin_return_ready(db, *, session, combat, owner_id, after):
             if waiting:
                 return waiting
             raise HTTPException(409, '返场准备动作的等待状态不一致，请恢复原选择。')
+        arrival = arrival_position(event)
         frame = {'kind': 'banishment_return', 'depth': 0, 'phase': 'ready',
             'return_event_id': event['id'], 'turn_start_owner_id': owner_id, 'after': deepcopy(after),
             'known_return_ids': [item['id'] for item in _events(combat)],
-            'turn_token': turn_token(combat), 'origin': deepcopy(event['position']),
+            'turn_token': turn_token(combat), 'origin': deepcopy(arrival),
             'ready_actions': deepcopy(event.get('ready_results') or []), 'ready_index': event['ready_index'],
-            'ready_trigger_index': 0, 'ready_triggers': [{'target_id': target_id, 'from': None, 'to': event['position']}],
+            'ready_trigger_index': 0, 'ready_triggers': [{'target_id': target_id, 'from': None, 'to': arrival}],
             'opportunities': []}
         result = await advance_return_ready(db, session, combat, target_id, frame)
         if result['reaction_prompt']:

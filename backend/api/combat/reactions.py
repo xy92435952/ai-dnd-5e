@@ -552,6 +552,10 @@ async def _use_reaction(
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     incoming = ts.get('pending_attack_reaction') or {}
     if incoming.get('trigger') == 'fall_damage' and incoming.get('_combat_fall_event'):
+        if incoming.get('return_fall_event_id'):
+            from services.combat_banishment_return_fall_reaction_service import resolve_return_fall
+            response = await resolve_return_fall(db, session, combat, player, req, incoming)
+            return await _project_ai_control_prompts_for_user(db, session, user_id, response)
         if incoming.get('linked_pushing_fall'):
             from services.combat_linked_pushing_fall_service import resolve_linked_pushing_fall
             return await resolve_linked_pushing_fall(db, session=session, combat=combat, caster=player,

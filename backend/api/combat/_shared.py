@@ -576,9 +576,11 @@ def _project_combat_event_for_viewer(
             projected = dict(projected)
             projected["reaction_prompt"] = None
             projected["player_can_react"] = False
-            arrival = projected.get('banishment_return')
-            if isinstance(arrival, dict) and arrival.get('pending_reaction_id') == prompt.get('pending_reaction_id'):
-                projected['banishment_return'] = {**arrival, 'pending_reaction_id': None}
+            wait_ids = {prompt.get('pending_reaction_id'), prompt.get('instant_spell_id')} - {None}
+            for name in ('banishment_return', 'turn_start_hazard'):
+                arrival = projected.get(name)
+                if isinstance(arrival, dict) and arrival.get('pending_reaction_id') in wait_ids:
+                    projected[name] = {**arrival, 'pending_reaction_id': None}
 
     actor_id = projected.get("actor_id") or ready_actor_id
     if projected.get("action") == "ready_action" and not _viewer_matches_character(viewer_character_id, actor_id):
