@@ -7,7 +7,9 @@ from typing import Any
 
 from services.combat_ai_spell_models import CONTROL_CONDITION_MAP, SLOT_KEYS
 from services.combat_grid_service import chebyshev_distance
-from services.combat_recharge_service import normalize_recharge_abilities
+from services.combat_recharge_service import (
+    is_executable_recharge, normalize_recharge_abilities, recharge_displacement_target_allowed,
+)
 from services.dnd_rules import can_receive_ordinary_healing, get_effective_hp_max
 from services.encounter_template_service import normalize_tactical_role
 from services.spell_service import spell_service
@@ -23,6 +25,7 @@ def apply_tactical_role_decision(
     all_characters: list[dict[str, Any]],
     all_enemies: list[dict[str, Any]],
     positions: dict[str, Any],
+    grid_data: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return a role-aware enemy decision without changing the turn executor contract."""
     action_type = str(decision.get("action_type") or "").lower()
@@ -34,14 +37,14 @@ def apply_tactical_role_decision(
         return _healer_decision(actor, decision, all_enemies, positions) or decision
     if role == "controller":
         return (
-            _controller_special_decision(actor, decision, all_characters)
+            _controller_special_decision(actor, decision, all_characters, positions, grid_data)
             or _controller_spell_decision(actor, decision, all_characters, positions)
             or decision
         )
     if role == "defender":
         return _defender_guard_decision(actor, decision, all_enemies, positions) or decision
     if role == "striker":
-        return _striker_recharge_decision(actor, decision, all_characters, positions) or decision
+        return _striker_recharge_decision(actor, decision, all_characters, positions, grid_data) or decision
     return decision
 
 
@@ -108,17 +111,20 @@ def _controller_special_decision(
     actor: dict[str, Any],
     decision: dict[str, Any],
     all_characters: list[dict[str, Any]],
+    positions: dict[str, Any],
+    grid_data: dict[str, Any] | None,
 ) -> dict[str, Any] | None:
-    target = _best_hostile_control_target(all_characters, condition=None)
-    if not target:
-        return None
-
     for ability in normalize_recharge_abilities(actor):
-        if not ability.get("available", True):
+        if not ability.get("available", True) or not is_executable_recharge(ability):
             continue
-        if not ability.get("damage_dice"):
-            continue
-        if not _is_control_recharge_ability(ability):
+        if ability.get("damage_dice"):
+            if not _is_control_recharge_ability(ability):
+                continue
+            candidates = all_characters
+        else:
+            candidates = _visible_displacement_targets(actor, all_characters, ability, positions, grid_data)
+        target = _best_hostile_control_target(candidates, condition=None)
+        if not target:
             continue
         return _override(
             decision,
@@ -210,32 +216,32 @@ def _striker_recharge_decision(
     decision: dict[str, Any],
     all_characters: list[dict[str, Any]],
     positions: dict[str, Any],
+    grid_data: dict[str, Any] | None,
 ) -> dict[str, Any] | None:
     if str(decision.get("action_type") or "").lower() not in {"attack", "dash", ""}:
         return None
 
-    target = _best_hostile_damage_target(all_characters)
-    if not target:
+    damage_target = _best_hostile_damage_target(all_characters)
+    if not damage_target:
         return None
 
     candidates = []
     for ability in normalize_recharge_abilities(actor):
-        if not ability.get("available", True):
+        if not ability.get("available", True) or not is_executable_recharge(ability):
             continue
-        if not ability.get("damage_dice"):
-            continue
-        if not _recharge_can_reach(actor, target, ability, positions):
-            continue
-        candidates.append((
-            -_damage_score(ability.get("damage_dice")),
-            str(ability.get("name") or ""),
-            ability,
-        ))
+        damage_dice = ability.get("damage_dice")
+        if damage_dice:
+            target = damage_target if _recharge_can_reach(actor, damage_target, ability, positions) else None
+        else:
+            targets = _visible_displacement_targets(actor, all_characters, ability, positions, grid_data)
+            target = _best_hostile_damage_target(targets)
+        if target:
+            candidates.append((-_damage_score(damage_dice), str(ability.get("name") or ""), ability, target))
     if not candidates:
         return None
 
-    candidates.sort(key=lambda item: item[:2])
-    ability = candidates[0][2]
+    _, _, ability, target = min(candidates, key=lambda item: item[:2])
+    effect = "damage" if ability.get("damage_dice") else "displacement"
     return _override(
         decision,
         action_type="special",
@@ -243,11 +249,21 @@ def _striker_recharge_decision(
         target_id=str(target.get("id")),
         spell_level=None,
         reason=(
-            "striker role: using available damage recharge ability "
+            f"striker role: using available {effect} recharge ability "
             f"{ability.get('name', 'special ability')}"
         ),
         role="striker",
     )
+
+
+def _visible_displacement_targets(actor, candidates, ability, positions, grid_data):
+    from services.combat_ai_perception import visible_targets
+    from services.combat_banishment_service import is_banished
+
+    origin = positions.get(str(actor.get("id")))
+    return [target for target in visible_targets(actor, candidates, positions, grid_data)
+            if not is_banished(target)
+            and recharge_displacement_target_allowed(ability, origin, positions[str(target["id"])], grid_data)]
 
 
 def _most_wounded_enemy_ally(

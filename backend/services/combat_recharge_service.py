@@ -13,6 +13,98 @@ from typing import Any, Callable
 
 RollD6 = Callable[[], int]
 
+_SAVE_ABILITIES = {
+    "str": "str", "strength": "str", "力量": "str",
+    "dex": "dex", "dexterity": "dex", "敏捷": "dex",
+    "con": "con", "constitution": "con", "体质": "con",
+    "int": "int", "intelligence": "int", "智力": "int",
+    "wis": "wis", "wisdom": "wis", "感知": "wis",
+    "cha": "cha", "charisma": "cha", "魅力": "cha",
+}
+_RANGE_FEET = re.compile(r"(?<![\d./])(\d+)\s*(?:-\s*)?(?:ft\b|feet\b|foot\b|英尺|尺)", re.IGNORECASE)
+
+
+def _whole_number(value: Any) -> int | None:
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and re.fullmatch(r"[0-9]+", value.strip()):
+        try:
+            return int(value)
+        except ValueError:
+            return None
+    return None
+
+
+def recharge_displacement_save(ability: dict[str, Any]) -> tuple[str, int] | None:
+    """Return the saved ability and DC when explicitly provided."""
+    name = _SAVE_ABILITIES.get(str(ability.get("saving_throw") or ability.get("save") or "").strip().lower())
+    dc = _whole_number(ability.get("save_dc"))
+    return (name, dc) if name is not None and dc is not None and dc > 0 else None
+
+
+def recharge_displacement_range_tiles(ability: dict[str, Any]) -> int | None:
+    """Read configured targeting range without considering force distance or prose."""
+    for key in ("area", "reach_or_range", "targeting"):
+        value = ability.get(key)
+        match = _RANGE_FEET.search(value) if isinstance(value, str) else None
+        if match:
+            feet = _whole_number(match.group(1))
+            return feet // 5 if feet is not None and feet >= 5 else None
+    return None
+
+
+def recharge_displacement_template(ability: dict[str, Any]) -> str:
+    text = " ".join(str(ability.get(key) or "") for key in ("area", "reach_or_range", "targeting")).lower()
+    if re.search(r"\bcone\b|锥形", text):
+        return "cone"
+    if re.search(r"\bline\b|直线|线形", text):
+        return "line"
+    if re.search(r"\b(?:radius|sphere|burst|aura)\b|半径|球形", text):
+        return "radius"
+    return "range"
+
+
+def recharge_displacement_target_allowed(ability, origin, target, grid_data=None) -> bool:
+    from services.combat_core_spell_service import sight_blocked
+    from services.combat_forced_fall_service import _bounds
+
+    range_tiles = recharge_displacement_range_tiles(ability)
+    if range_tiles is None:
+        return False
+    width, height = _bounds(grid_data or {})
+    for point in (origin, target):
+        if not isinstance(point, dict):
+            return False
+        x, y = point.get("x"), point.get("y")
+        if type(x) is not int or type(y) is not int or not (0 <= x < width and 0 <= y < height):
+            return False
+    dx, dy = abs(target["x"] - origin["x"]), abs(target["y"] - origin["y"])
+    if not 0 < max(dx, dy) <= range_tiles:
+        return False
+    if recharge_displacement_template(ability) == "line" and dx and dy and dx != dy:
+        return False
+    return not sight_blocked(grid_data, origin, target)
+
+
+def is_displacement_only_recharge(ability: dict[str, Any]) -> bool:
+    if ability.get("damage_dice") not in (None, ""):
+        return False
+    steps = []
+    for direction in ("push", "pull"):
+        distance = ability.get(f"{direction}_distance_ft")
+        feet = 0 if distance is None else _whole_number(distance)
+        if feet is None or feet < 0 or 0 < feet < 5:
+            return False
+        if feet:
+            steps.append(feet // 5)
+    return (len(steps) == 1
+            and recharge_displacement_save(ability) is not None
+            and recharge_displacement_range_tiles(ability) is not None)
+
+
+def is_executable_recharge(ability: dict[str, Any]) -> bool:
+    return bool(ability.get("damage_dice")) or is_displacement_only_recharge(ability)
+
 
 def parse_recharge_threshold(value: Any) -> int | None:
     """Return the lowest d6 value that recharges an ability, such as 5 for 5-6."""

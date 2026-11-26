@@ -19,7 +19,10 @@ from services.combat_condition_immunity_service import is_condition_immune, norm
 from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
 from services.combat_concentration_service import break_concentration_if_incapacitated
 from services.combat_grid_service import chebyshev_distance
-from services.combat_recharge_service import choose_recharge_ability, mark_recharge_ability_used
+from services.combat_recharge_service import (
+    choose_recharge_ability, is_displacement_only_recharge, mark_recharge_ability_used,
+    recharge_displacement_save,
+)
 from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
 from services.combat_damage_origin_service import magical_origin, damage_origin_fields
 from services.combat_temporary_hp_service import build_character_target_state
@@ -49,7 +52,7 @@ async def handle_ai_special_action(
     decided_reason: str,
     decision: dict[str, Any],
 ):
-    """Resolve enemy Recharge damage abilities before falling back to attack/spell."""
+    """Resolve enemy Recharge abilities before falling back to attack/spell."""
     if not is_enemy or not enemy:
         return None
     from services.combat_banishment_service import is_banished
@@ -66,17 +69,18 @@ async def handle_ai_special_action(
         return None
     if action_name and _normalize_name(ability.get("name")) != _normalize_name(action_name):
         return None
-    if not ability.get("damage_dice"):
+    damage_dice = ability.get("damage_dice")
+    displacement_only = action_type == 'special' and is_displacement_only_recharge(ability)
+    if not damage_dice and not displacement_only:
         return None
 
-    targets = _choose_special_targets(
-        decided_target_id,
-        all_characters,
-        ability,
-        actor_id=actor_id,
-        positions=positions or {},
-    )
-    if decision.get('_planned'):
+    if displacement_only:
+        targets = _choose_pure_recharge_targets(decided_target_id, all_characters, ability,
+            actor_id=actor_id, positions=positions or {}, grid_data=combat.grid_data or {})
+    else:
+        targets = _choose_special_targets(decided_target_id, all_characters, ability,
+            actor_id=actor_id, positions=positions or {})
+    if not displacement_only and decision.get('_planned'):
         from services.combat_tactical_service import get_cover_analysis
         origin = (positions or {}).get(str(actor_id))
         targets = [target for target in targets
@@ -85,22 +89,31 @@ async def handle_ai_special_action(
     if not targets:
         return None
 
-    damage_roll = roll_dice(str(ability.get("damage_dice") or "1d6"))
-    base_damage = int(damage_roll.get("total") or 0)
-    damage_type = ability.get("damage_type") or "bludgeoning"
+    damage_roll = roll_dice(str(damage_dice)) if damage_dice else None
+    base_damage = int((damage_roll or {}).get("total") or 0)
+    damage_type = None if displacement_only else ability.get("damage_type") or "bludgeoning"
+    pure_save = recharge_displacement_save(ability) if displacement_only else None
+    from services.combat_core_spell_service import resolve_target
+
     events = []
     for target in targets:
-        from services.combat_core_spell_service import resolve_target
         current = await resolve_target(db, enemies, str(target['id']))
         if current is None or is_banished(current):
             continue
-        save = _roll_recharge_save({**target, **armor_roll_context(current)}, ability)
+        roll_target = {**target, **armor_roll_context(current)}
+        save = roll_saving_throw(roll_target, *pure_save) if pure_save else _roll_recharge_save(roll_target, ability)
         succeeded = bool(save and save.get('success'))
         amount = (base_damage // 2 if _half_on_save(ability) else 0) if succeeded else base_damage
-        events.append({'target_id': str(target['id']),
+        event = {'target_id': str(target['id']),
             'target_type': 'enemy' if isinstance(current, dict) else 'character',
             'target_snapshot': deepcopy(target), 'damage_type': damage_type,
-            'damage': amount, 'save_result': deepcopy(save), 'defense_resolved': False})
+            'damage': amount, 'save_result': deepcopy(save), 'defense_resolved': displacement_only}
+        if displacement_only:
+            live = _recharge_target_state(current)
+            event['result'] = {**live, 'target_id': event['target_id'], 'target_name': target.get('name'),
+                'target_state': live, 'target_new_hp': live['new_hp'], 'damage': 0, 'damage_type': None,
+                'save': deepcopy(save), 'forced_movement': None, 'is_enemy': isinstance(current, dict)}
+        events.append(event)
     if not events:
         return None
     mark_recharge_ability_used(enemy, str(ability.get("id")))
@@ -118,7 +131,8 @@ async def handle_ai_special_action(
         'source_snapshot': deepcopy(enemy), 'ability': deepcopy(ability),
         'damage_roll': deepcopy(damage_roll), 'base_damage': base_damage,
         'damage_type': damage_type, 'targets': events, 'target_index': 0,
-        'phase': 'defenses', 'turn_order': deepcopy(turn_order), 'next_index': next_index,
+        'phase': 'aftermath' if displacement_only else 'defenses',
+        'turn_order': deepcopy(turn_order), 'next_index': next_index,
         'all_characters': deepcopy(all_characters), 'reason': decided_reason}
     frame['fingerprint'] = recharge_fingerprint(frame)
     save_recharge_frame(combat, frame)
@@ -143,10 +157,11 @@ async def _recharge_waiting(db, session, combat, frame, prompt, *, concentration
             'target_new_hp': state.get('new_hp'), 'damage': 0, 'save': deepcopy(event['save_result'])})
     frame['waiting_prompt'] = deepcopy(prompt)
     save_recharge_frame(combat, frame)
+    displacement_only = frame['damage_roll'] is None
     if concentration:
         narration = '伤害已结算，等待专注豁免选择。'
     elif falling:
-        narration = '原充能伤害已结算，等待坠落反应。'
+        narration = '原充能位移已触发坠落，等待反应。' if displacement_only else '原充能伤害已结算，等待坠落反应。'
     else:
         narration = '原豁免与伤害骰已保存，等待伤害防御选择。'
     return {'actor_id': frame['source_id'], 'actor_name': frame['source_name'],
@@ -156,7 +171,8 @@ async def _recharge_waiting(db, session, combat, frame, prompt, *, concentration
         'save': deepcopy(frame['targets'][0]['save_result']), 'target_results': rows,
         'aoe_results': rows, 'target_id': rows[0]['target_id'],
         'target_state': rows[0]['target_state'], 'target_new_hp': rows[0]['target_new_hp'],
-        'special_action': {**_public_recharge_ability_payload(frame['ability']), 'available': False},
+        'special_action': {**_public_recharge_ability_payload(frame['ability'],
+            displacement_only=displacement_only), 'available': False},
         'pending_damage': not concentration, 'pending_defense': not concentration,
         'pending_concentration': concentration, 'pending_save': concentration,
         'pending_counterspell': prompt.get('trigger') == 'spell_cast',
@@ -168,6 +184,7 @@ async def _recharge_waiting(db, session, combat, frame, prompt, *, concentration
 async def resume(db, session, combat):
     """Resume the original paid recharge in order; never choose targets or roll anew."""
     frame = require_recharge_frame(combat)
+    displacement_only = frame['damage_roll'] is None
     from services.combat_recharge_absorb_service import offer_recharge_absorb
     if frame['phase'] == 'defenses':
         while frame['target_index'] < len(frame['targets']):
@@ -218,29 +235,28 @@ async def resume(db, session, combat):
                             'concentration_effect_updates': condition.get('concentration_effect_updates') or []}
                         result.update(concentration_fields)
                         result['target_state'].update(deepcopy(concentration_fields))
-                    if isinstance(target, dict):
+                    if isinstance(target, dict) and not displacement_only:
                         from services.combat_enemy_damage_service import apply_enemy_injury
                         injury = await apply_enemy_injury(db, session=session, enemy=target, enemies=enemies,
                             damage=result['damage'], injury=event['enemy_injury'], combat=combat)
                         result.update(target_state=injury['target_state'], **injury['target_state'])
+                    if displacement_only and condition and condition.get('applied'):
+                        live = {**result['target_state'], **_recharge_target_state(target)}
+                        result.update(live, target_state=live, target_new_hp=live['new_hp'])
                     event['initial_consequences_done'] = True
                     save_recharge_frame(combat, frame)
             # An elemental or physical hit and the resulting fall are separate injuries.
-            prompt = await advance_recharge_concentration(db, session, combat, frame, event)
-            if prompt:
-                return await _recharge_waiting(db, session, combat, frame, prompt, concentration=True)
+            if not displacement_only:
+                prompt = await advance_recharge_concentration(db, session, combat, frame, event)
+                if prompt:
+                    return await _recharge_waiting(db, session, combat, frame, prompt, concentration=True)
             # In older saved frames this flag already includes the displacement.
             if not event.get('consequences_done'):
                 movement, prompt = await advance_recharge_displacement(db, session, combat, frame, event, target)
                 result['forced_movement'] = movement
                 if movement and movement.get('applied'):
-                    if isinstance(target, dict):
-                        from services.combat_enemy_damage_service import enemy_target_state
-                        live = enemy_target_state(target)
-                    else:
-                        live = build_character_target_state(target)
                     live = {**result['target_state'], 'temporary_hp': 0, 'wild_shape_hp': 0,
-                        'condition_durations': {}, 'class_resources': {}, **live,
+                        'condition_durations': {}, 'class_resources': {}, **_recharge_target_state(target),
                         'position': deepcopy((combat.entity_positions or {}).get(event['target_id']))}
                     result.update(live, target_state=live, target_new_hp=live['new_hp'])
                 if prompt:
@@ -258,6 +274,7 @@ async def resume(db, session, combat):
 async def _finish_recharge(db, session, combat, frame):
     session_id, actor_id, actor_name = str(session.id), frame['source_id'], frame['source_name']
     ability, damage_roll, damage_type = frame['ability'], frame['damage_roll'], frame['damage_type']
+    displacement_only = damage_roll is None
     target_results = [event['result'] for event in frame['targets']]
     enemies = list((session.game_state or {}).get('enemies') or [])
     enemy = next((e for e in enemies if str(e.get('id')) == actor_id), frame['source_snapshot'])
@@ -291,6 +308,7 @@ async def _finish_recharge(db, session, combat, frame):
                 "damage": damage_roll,
                 "save": save_detail,
                 "targets": target_results,
+                **({"displacement_only": True} if displacement_only else {}),
             },
         },
     ))
@@ -345,7 +363,7 @@ async def _finish_recharge(db, session, combat, frame):
         ),
         None,
     )
-    special_action = _public_recharge_ability_payload(ability)
+    special_action = _public_recharge_ability_payload(ability, displacement_only=displacement_only)
     special_action["available"] = False
     from services.combat_banishment_return_hazard_service import has_unfinished_returns
 
@@ -599,14 +617,17 @@ def _recharge_condition_duration(ability: dict[str, Any]) -> int | None:
     return None
 
 
-def _public_recharge_ability_payload(ability: dict[str, Any]) -> dict[str, Any]:
+def _public_recharge_ability_payload(ability: dict[str, Any], *, displacement_only=False) -> dict[str, Any]:
     payload = {
         "ability_id": ability.get("id"),
         "name": ability.get("name"),
         "recharge": ability.get("recharge"),
     }
     payload["targeting"] = ability.get("targeting")
-    payload.update(damage_origin_fields(ability))
+    if displacement_only:
+        payload["displacement_only"] = True
+    else:
+        payload.update(damage_origin_fields(ability))
     for key in (
         "threshold",
         "area",
@@ -620,9 +641,47 @@ def _public_recharge_ability_payload(ability: dict[str, Any]) -> dict[str, Any]:
         "condition_on_failed_save",
         "condition_duration_rounds",
     ):
-        if key in ability:
+        if key in ability and (not displacement_only or key not in {"damage_dice", "damage_type"}):
             payload[key] = ability.get(key)
     return payload
+
+
+def _choose_pure_recharge_targets(
+    target_id: str | None,
+    candidates: list[dict[str, Any]],
+    ability: dict[str, Any],
+    *,
+    actor_id: str,
+    positions: dict[str, Any],
+    grid_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    from services.combat_banishment_service import is_banished
+    from services.combat_recharge_service import (
+        recharge_displacement_range_tiles, recharge_displacement_target_allowed, recharge_displacement_template,
+    )
+
+    origin = positions.get(str(actor_id))
+    ranked = []
+    for target in candidates:
+        point = positions.get(str(target.get('id')))
+        if (target.get('hp_current', 0) > 0 and not is_banished(target)
+                and recharge_displacement_target_allowed(ability, origin, point, grid_data)):
+            rank = 0 if str(target['id']) == str(target_id) else 1
+            ranked.append((chebyshev_distance(origin, point), rank, target))
+    anchor = next((item[2] for item in ranked if item[1] == 0), None)
+    if anchor is None:
+        return []
+    template = recharge_displacement_template(ability)
+    area = template != 'range' or ability.get('area') or ability.get('aoe') is True or ability.get('targets') == 'multiple'
+    if not area:
+        return [anchor]
+
+    limit = _max_area_targets(ability, default=len(ranked))
+    if template in {'cone', 'line'}:
+        return _template_area_targets(ranked, target_id=target_id, template_type=template,
+            range_tiles=recharge_displacement_range_tiles(ability), actor_position=origin, positions=positions)[:limit]
+    ranked.sort(key=lambda item: (item[1], item[0], str(item[2]['id'])))
+    return [item[2] for item in ranked[:limit]]
 
 
 def _choose_special_targets(
@@ -899,6 +958,13 @@ def _half_on_save(ability: dict[str, Any]) -> bool:
     return "half" in text or "save for half" in text or "successful save" in text
 
 
+def _recharge_target_state(target):
+    if isinstance(target, dict):
+        from services.combat_enemy_damage_service import enemy_target_state
+        return enemy_target_state(target)
+    return build_character_target_state(target)
+
+
 def _enemy_target_state(enemy: dict[str, Any]) -> dict[str, Any]:
     hp = enemy.get("hp_current", 0)
     return {
@@ -936,7 +1002,7 @@ def _special_narration(
     ability: dict[str, Any],
     target_name: str,
     damage: int,
-    damage_type: str,
+    damage_type: str | None,
     save_detail: dict[str, Any] | None,
     target_results: list[dict[str, Any]] | None = None,
     reason: str = "",
@@ -959,9 +1025,10 @@ def _special_narration(
     ]
     condition_text = f" Conditions applied: {', '.join(sorted(set(conditions)))}." if conditions else ""
     reason_text = f" ({reason})" if reason else ""
+    damage_text = f", dealing {damage} {damage_type} damage" if damage_type else ""
     return (
-        f"{actor_name} uses {ability.get('name', 'a special ability')} on {target_name}, "
-        f"dealing {damage} {damage_type} damage.{save_text}{condition_text}{reason_text}"
+        f"{actor_name} uses {ability.get('name', 'a special ability')} on {target_name}"
+        f"{damage_text}.{save_text}{condition_text}{reason_text}"
     )
 
 

@@ -413,8 +413,9 @@ function formatGenericDice(dice = {}) {
   return entries
 }
 
-function savedTargetSaves(dice = {}, minimum = savedLineDetail(dice) || savedIceStormResult(dice) ? 1 : 2) {
+function savedTargetSaves(dice = {}, minimum = savedLineDetail(dice) || savedIceStormResult(dice) || dice?.special?.displacement_only ? 1 : 2) {
   const targets = dice?.target_results ?? dice?.dice?.target_results ?? dice?.dice_detail?.target_results
+    ?? (dice?.special?.displacement_only ? dice.special.targets : undefined)
   if (!Array.isArray(targets) || targets.length < minimum) return []
   return targets.some(target => typeof target?.save?.success === 'boolean') ? targets : []
 }
@@ -428,7 +429,7 @@ function formatTargetSaveResults(dice = {}, minimum) {
       `${target.target_name || target.target_id || '目标'}：${localizedSaveAbility(save.ability)}豁免 ${save.total ?? '?'} / DC ${save.dc ?? '?'}，${save.success ? '成功' : '失败'}`,
     ]
     if (Number.isFinite(save.cover_bonus) && save.cover_bonus > 0) details.push(`掩护 +${save.cover_bonus}`)
-    if (Number.isFinite(target.damage)) {
+    if (Number.isFinite(target.damage) && !dice.special?.displacement_only) {
       const breakdown = iceStorm ? formatIceStormTargetDamage(target) : ''
       details.push(`伤害 ${target.damage}${breakdown}`)
     }
@@ -450,6 +451,26 @@ function formatSavedCreaturePushes(dice = {}) {
     if (reason) details.push(reason)
     if (push.pending_movement === true) details.push('等待后续结算')
     return [details.join('；')]
+  })
+}
+
+function formatRechargeDisplacements(dice) {
+  const targets = dice.target_results ?? dice.special.targets ?? []
+  return targets.flatMap(target => {
+    const move = target.forced_movement
+    if (!move) return []
+    const name = target.target_name || target.target_id || '目标'
+    const details = []
+    if (move.applied && move.distance_ft > 0) {
+      details.push(`${name}：${move.type === 'pull' ? '拉近' : '推离'} ${move.distance_ft} 尺`)
+    } else if (move.blocked_reason) {
+      details.push(`${name}：推拉路线受阻`)
+    }
+    if (move.fall?.protected) details.push(`${name}：羽落术缓降`)
+    if (move.fall?.applied && Number.isFinite(move.fall.final_damage)) {
+      details.push(`${name}：坠落伤害 ${move.fall.final_damage}`)
+    }
+    return details
   })
 }
 
@@ -544,7 +565,9 @@ function buildDiceSections(dice = null) {
   if (!dice || typeof dice !== 'object') return []
   const displayDice = normalizeHazardDice(dice) || dice
   const pureAreaEffect = isPureAreaEffect(displayDice)
-  const entries = [...formatTargetSaveResults(displayDice), ...formatSavedCreaturePushes(displayDice), ...formatSavedCuttingWords(displayDice)]
+  const pureDisplacement = displayDice.special?.displacement_only === true
+  const displacements = pureDisplacement ? formatRechargeDisplacements(displayDice) : formatSavedCreaturePushes(displayDice)
+  const entries = [...formatTargetSaveResults(displayDice), ...displacements, ...formatSavedCuttingWords(displayDice)]
   const tollRoll = savedTollRoll(displayDice)
   if (tollRoll) entries.push(`原伤害骰 ${tollRoll.notation} (${tollRoll.rolls.join(' + ')}) = ${tollRoll.total}`)
   const line = savedLineDetail(displayDice)
@@ -652,7 +675,7 @@ function buildDiceSections(dice = null) {
   }
 
   const damage = formatDamageValue(displayDice.damage)
-  if (damage !== null && !pureAreaEffect) entries.push(`伤害 ${damage}`)
+  if (damage !== null && !pureAreaEffect && !pureDisplacement) entries.push(`伤害 ${damage}`)
   const hitRiderRolls = displayDice.dice?.hit_rider_rolls || displayDice.damage_roll?.hit_rider_rolls || []
   for (const roll of hitRiderRolls) {
     if (roll?.source === 'absorb_elements' && Array.isArray(roll.rolls) && Number.isFinite(roll.total)) {
@@ -729,7 +752,7 @@ function buildDiceSections(dice = null) {
   }
 
   const totalDamage = formatDamageValue(displayDice.total_damage)
-  if (totalDamage !== null && totalDamage !== damage && !pureAreaEffect) {
+  if (totalDamage !== null && totalDamage !== damage && !pureAreaEffect && !pureDisplacement) {
     entries.push(`实际伤害 ${totalDamage}`)
   }
 
@@ -763,7 +786,7 @@ function buildSaveFeedback(dice = {}) {
       ? `${targets.length}目标：${successes}成功、${failures}失败`
       : `${targets.length}目标分别豁免` }
   }
-  const success = readSaveSuccess(dice)
+  const success = targets[0]?.save?.success ?? readSaveSuccess(dice)
   if (success === null) return null
   return success
     ? { kind: 'save-success', label: '豁免成功' }

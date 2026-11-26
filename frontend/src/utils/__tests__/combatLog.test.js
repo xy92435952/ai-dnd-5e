@@ -7,6 +7,27 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it.each([
+    ['push', { protected: true }, '推离 5 尺', '羽落术缓降'],
+    ['pull', { applied: true, final_damage: 7 }, '拉近 5 尺', '坠落伤害 7'],
+  ])('shows the original recharge save and the distinct %s and fall results in current and saved logs', (type, fall, moveText, fallText) => {
+    const save = { ability: 'str', total: 2, dc: 12, success: false }
+    const targets = [{ target_id: 'ward', target_name: '守卫', damage: 0, save,
+      forced_movement: { type, applied: true, distance_ft: 5, steps: 1, fall } }]
+    const current = { special: { displacement_only: true }, save, target_results: targets, damage: 0 }
+    const saved = { special: { ability: 'Ledge Gust', displacement_only: true, save, targets, damage: null } }
+    for (const dice_result of [current, JSON.parse(JSON.stringify(saved))]) {
+      const view = buildCombatLogView({ dice_result })
+      expect(view.feedback).toContainEqual({ kind: 'save-failure', label: '豁免失败' })
+      const rows = view.sections.find(section => section.kind === 'dice').items
+      expect(rows).toEqual([
+        '守卫：力量豁免 2 / DC 12，失败',
+        `守卫：${moveText}`,
+        `守卫：${fallText}`,
+      ])
+    }
+  })
+
   it('shows each saved Acid target and the mixed outcome before and after snapshot reload', () => {
     const targets = [
       { target_id: 'covered', target_name: '掩护目标', damage: 0,

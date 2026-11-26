@@ -7,6 +7,7 @@ EXTRACT_SYSTEM = """你是一个专业的DnD 5e模组分析专家。
 该字段供非魔法伤害抗性/免疫判定：明确的魔法武器特性应落实到其适用攻击，不能扩展到全部能力。
 weapon_attacks_magical仅在原文明确所有武器攻击为魔法时为true，其他情况为null；attack_kind仅按原文Weapon Attack/Spell Attack区分weapon/spell，未知为null，不根据动作名推断。
 不要根据名称、攻击加值、元素伤害或 natural 属性猜测 magical；缺失数值的估算攻击也应保持 null。
+充能动作若明确有豁免，记录 saving_throw 和 save_dc；推离或拉近的距离分别填 push_distance_ft 或 pull_distance_ft。原文只给位移时，damage_dice 和 damage_type 均为 null。area 或 reach_or_range 记录能力影响范围，位移距离单独保留，不充当能力射程。只提取原文明确给出的规则数值。
 只返回JSON，不要有任何额外文字或markdown代码块标记。
 
 ## 安全边界（最高优先级）
@@ -71,7 +72,21 @@ EXTRACT_USER = """请分析以下DnD模组文本，提取信息并以JSON格式�
       ],
       "weapon_attacks_magical": true/null,
       "recharge_abilities": [
-        {{"name": "Recharge ability", "recharge": "5-6", "description": "Recharge ability effect; use an empty array when none exists", "condition_on_failed_save": "poisoned|frightened|stunned|paralyzed|restrained|prone or null", "condition_duration_rounds": number or null}}
+        {{
+          "name": "充能动作名（无充能动作则用空数组）",
+          "recharge": "5-6",
+          "description": "充能动作原始效果",
+          "saving_throw": "str|dex|con|int|wis|cha 或 null",
+          "save_dc": 豁免DC或null,
+          "area": "明确的范围形状及尺寸，例如30尺锥形，否则null",
+          "reach_or_range": "明确的单体触及或射程，否则null",
+          "damage_dice": "原伤害骰式或null",
+          "damage_type": "原伤害类型或null",
+          "push_distance_ft": 明确推离距离（英尺）或null,
+          "pull_distance_ft": 明确拉近距离（英尺）或null,
+          "condition_on_failed_save": "poisoned|frightened|stunned|paralyzed|restrained|prone 或 null",
+          "condition_duration_rounds": 持续轮数或null
+        }}
       ],
       "actions": [
         {{

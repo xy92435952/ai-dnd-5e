@@ -518,6 +518,7 @@ async def _ai_combat_turn_locked(
             all_characters=all_characters,
             all_enemies=enemies_alive,
             positions=dict(combat.entity_positions or {}),
+            grid_data=dict(combat.grid_data or {}),
         )
 
     # Revalidate the action budget even if a legacy/model adapter returns a free-form intent.

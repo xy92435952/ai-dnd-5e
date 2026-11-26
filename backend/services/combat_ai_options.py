@@ -19,7 +19,9 @@ from services.combat_movement_rules_service import (
     MovementRuleError, apply_stand_up_from_prone, validate_displacement_allowed,
     validate_frightened_movement,
 )
-from services.combat_recharge_service import normalize_recharge_abilities
+from services.combat_recharge_service import (
+    is_executable_recharge, normalize_recharge_abilities, recharge_displacement_target_allowed,
+)
 from services.combat_spell_target_service import parse_spell_range_tiles
 from services.combat_tactical_service import get_cover_analysis
 from services.dnd_rules import can_receive_ordinary_healing, _normalize_class
@@ -331,14 +333,23 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                     options[-1]['reason'] = '对两个相邻可见目标施放酸液飞溅，各自进行敏捷豁免'
 
     if actor_is_enemy:
+        from services.combat_banishment_service import is_banished
+
         for ability in normalize_recharge_abilities(actor):
-            if not ability.get('available', True) or not ability.get('damage_dice'):
+            if not ability.get('available', True) or not is_executable_recharge(ability):
                 continue
+            displacement_only = not ability.get('damage_dice')
             for target in targets:
-                if chebyshev_distance(origin, positions[str(target['id'])]) > _recharge_range_tiles(ability):
+                position = positions[str(target['id'])]
+                if displacement_only:
+                    if is_banished(target) or not recharge_displacement_target_allowed(
+                        ability, origin, position, grid_data,
+                    ):
+                        continue
+                elif chebyshev_distance(origin, position) > _recharge_range_tiles(ability):
                     continue
                 add('special', target, ability['name'], (68 if profile['archetype'] == 'leader' else 58) if difficulty != 'easy' else 35,
-                    '使用已经充能的特殊能力')
+                    '使用已经充能的推拉能力' if displacement_only else '使用已经充能的特殊能力')
 
     if not actor_is_enemy:
         from services.eldritch_knight_ai_service import add_war_magic_options
