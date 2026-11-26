@@ -192,9 +192,8 @@ async def resolve_offhand_attack(
         player_check.hp_current if player_check else 0,
     )
     if combat_over:
-        from services.long_casting_clock_service import leave_combat_clock
-        await leave_combat_clock(db, session, combat)
-        session.combat_active = False
+        from services.long_casting_clock_service import finish_combat_clock
+        await finish_combat_clock(db, session, combat)
 
     return OffhandAttackResult(
         narration=narration,

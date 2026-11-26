@@ -20,7 +20,8 @@ def public_hazard_choices(value):
         return [public_hazard_choices(item) for item in value]
     if not isinstance(value, dict):
         return value
-    saved = value.get('continuation') or {}
+    continuation = value.get('continuation')
+    saved = continuation if isinstance(continuation, dict) else {}
     private = (saved.get('kind') in {'hazard_save', 'concentration', 'reaction_spell_save'} or saved.get('hazard_concentration') or saved.get('source') == 'ray_spell'
         or saved.get('ray_after_origin') or (saved.get('pending_hit') or {}).get('ray_after_origin'))
     return {key: public_hazard_choices(item) for key, item in value.items()

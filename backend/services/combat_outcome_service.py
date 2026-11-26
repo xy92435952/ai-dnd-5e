@@ -17,10 +17,11 @@ async def check_and_cleanup_combat_outcome(
 ) -> tuple[bool, str | None]:
     from services.world_entity_reconciliation import sync_npc_combat_state
     from services.encounter_objectives import automatic_objective, settle_objective
+    from services.long_casting_clock_service import finish_combat_clock
     sync_npc_combat_state(session, enemies)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
     from services.combat_banishment_return_hazard_service import has_unfinished_returns
-    if has_unfinished_returns(combat):
+    if has_unfinished_returns(combat) or (session.game_state or {}).get('_combat_feather_fall_expiration'):
         return False, None
     if combat and any(state.get('pending_recharge_damage') or state.get('pending_boss_save_damage')
                       for state in (combat.turn_states or {}).values()):
@@ -43,6 +44,7 @@ async def check_and_cleanup_combat_outcome(
             await clear_rescue_links(db,session)
             from services.combat_absorb_elements_service import clear_combat_absorb_elements
             await clear_combat_absorb_elements(db, session)
+            await finish_combat_clock(db, session, combat)
             await db.delete(combat)
             return True, result['outcome']
         # An authored exit/hold goal replaces the default kill-all victory.
@@ -63,9 +65,7 @@ async def check_and_cleanup_combat_outcome(
         await clear_rescue_links(db,session)
         from services.combat_absorb_elements_service import clear_combat_absorb_elements
         await clear_combat_absorb_elements(db, session)
-        from services.long_casting_clock_service import leave_combat_clock
-        await leave_combat_clock(db, session, combat)
-        session.combat_active = False
+        await finish_combat_clock(db, session, combat)
         try:
             result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
             old_state = result.scalars().first()

@@ -10,15 +10,15 @@ from services.combat_banishment_service import is_banished
 from services.combat_command_service import combat_command_fingerprint as fingerprint
 from services.combat_concentration_absence_service import finish_saved_damage_concentration
 from services.combat_concentration_service import do_concentration_check
-from services.combat_core_spell_service import wake_magical_sleep
 from services.combat_death_save_service import turn_token
 from services.combat_hazard_concentration_service import finish_hazard_concentration
 from services.combat_hazard_decision_service import public_hazard_choices
 from services.combat_hazard_service import hazard_result_to_log_text
 from services.combat_turn_state_service import get_turn_state
-from services.exploration_rules_service import apply_trap_resolution_to_target
 from services.feather_fall_combat_motion_service import _binding, _point, _valid_cell
-from services.feather_fall_expiration_service import _event_stamp, _original_valid, has_saved_trap_expiration
+from services.feather_fall_expiration_service import (
+    _event_stamp, _original_valid, apply_saved_trap_landing, has_saved_trap_expiration,
+)
 from services.feather_fall_service import FeatherFallError
 from services.indomitable_service import PENDING_INDOMITABLE
 from services.long_casting_clock_service import world_tick
@@ -117,15 +117,8 @@ async def _apply_landing(db, session, combat, batch, event, target, ledger, row)
         status='landed', expiry_event_id=event['id'])
     motion._save(session, ledger)
 
-    raw = apply_trap_resolution_to_target(deepcopy(event['resolution']), target)
+    raw = apply_saved_trap_landing(target, event['resolution'])
     actual_damage = raw['damage_application']['damage']
-    wake_magical_sleep(target, actual_damage)
-    if actual_damage > 0 and not raw['damage_application']['dead']:
-        from services.dnd_rules import normalize_conditions
-        conditions = list(target.conditions or [])
-        if 'prone' not in normalize_conditions(conditions):
-            target.conditions = [*conditions, 'prone']
-            raw['conditions_added'].append('prone')
     save = raw['save']
     result = {**raw, 'trigger': SOURCE, 'position': landing,
         'label': raw.get('name') or '羽落术到期坠落', 'target_type': 'character',

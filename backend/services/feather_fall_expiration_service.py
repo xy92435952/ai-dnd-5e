@@ -101,10 +101,26 @@ def _result(session, batch):
         'exploration_reaction_prompt': projected, 'pending_concentration': bool(own), 'pending_damage': False}
 
 
+def apply_saved_trap_landing(target, resolution):
+    """Apply the original trap and the ordinary consequences of an injured landing."""
+    from services.combat_core_spell_service import wake_magical_sleep
+    from services.dnd_rules import normalize_conditions
+    from services.exploration_rules_service import apply_trap_resolution_to_target
+
+    result = apply_trap_resolution_to_target(deepcopy(resolution), target)
+    injury = result['damage_application']
+    wake_magical_sleep(target, injury['damage'])
+    if injury['damage'] > 0 and not injury['dead']:
+        conditions = list(target.conditions or [])
+        if 'prone' not in normalize_conditions(conditions):
+            target.conditions = [*conditions, 'prone']
+            result['conditions_added'].append('prone')
+    return result
+
+
 async def _drain(db, session, ledger, batch):
     from services import feather_fall_motion_service as motion
     from services.banishment_world_service import present_in_scene
-    from services.exploration_rules_service import apply_trap_resolution_to_target
     from services.exploration_concentration_service import check_exploration_damage
     from services.combat_temporary_hp_service import build_character_target_state
     from services.character_control_service import character_operator
@@ -130,7 +146,8 @@ async def _drain(db, session, ledger, batch):
         state = read_gameplay_state(session)
         state.world.physical_scene.positions[target.id].z = float(event['landing_z_ft'])
         write_gameplay_state(session, state)
-        result = apply_trap_resolution_to_target(deepcopy(event['resolution']), target)
+        result = apply_saved_trap_landing(target, event['resolution'])
+        result['position'] = {**event['position'], 'z': float(event['landing_z_ft'])}
         row.update(current_z=event['landing_z_ft'], landed=True, protected=False, status='landed',
             current_position={**event['position'], 'z': float(event['landing_z_ft'])}, expiry_event_id=event['id'])
         motion._save(session, motions)
@@ -167,12 +184,14 @@ async def _drain(db, session, ledger, batch):
     return _result(session, batch)
 
 
-async def advance_feather_fall_expirations(db, session, *, actor_user_id=None):
+async def advance_feather_fall_expirations(db, session, *, actor_user_id=None, exit_origin=None):
     """Called after the actual world descent tick, within its existing transaction."""
     if session.combat_active:
         return _empty()
     ledger = _ledger(session)
     batch = ledger['batches'].get(ledger.get('active_id'))
+    if exit_origin is not None and batch and batch.get('exit_origin') != exit_origin:
+        return _empty()
     if pending_exploration_reaction(session):
         return _result(session, batch) if batch else _empty()
     if batch:
@@ -199,10 +218,28 @@ async def advance_feather_fall_expirations(db, session, *, actor_user_id=None):
     identity = 'expiry:' + fingerprint([event['id'] for event in events])
     batch = {'id': identity, 'session_id': str(session.id), 'phase': 'applying',
         'actor_user_id': actor_user_id, 'events': events, 'index': 0}
+    if exit_origin is not None:
+        batch['exit_origin'] = deepcopy(exit_origin)
+        batch['exit_origin_stamp'] = fingerprint(exit_origin)
     ledger['batches'][identity] = batch
     ledger['active_id'] = identity
     _save(session, ledger)
     return await _drain(db, session, ledger, batch)
+
+
+async def finish_battle_exit_feather_fall_expirations(db, session, combat, *, origin=None):
+    """Settle due injuries in the handed-off scene without advancing a second clock."""
+    clock = read_gameplay_state(session).adjudication.combat_clock
+    if (combat is None or session.combat_active or str(getattr(combat, 'session_id', None)) != str(session.id)
+            or not clock or not clock.closed or clock.combat_id != str(combat.id)):
+        return {}
+    if origin is not None and origin.get('combat_id') != clock.combat_id:
+        raise HTTPException(409, '原离战指令与羽落到期记录不符。')
+    result = await advance_feather_fall_expirations(db, session, exit_origin=origin)
+    if not result['target_results']:
+        return {}
+    return {'feather_fall_expiration_results': result['target_results'],
+        'exploration_reaction_prompt': result['exploration_reaction_prompt']}
 
 
 def require_feather_fall_expiration(session, pending):
@@ -213,6 +250,13 @@ def require_feather_fall_expiration(session, pending):
             or batch.get('session_id') != str(session.id)
             or not 0 <= batch['index'] < len(batch['events'])):
         raise HTTPException(409, '原羽落到期选择已改变。')
+    origin = batch.get('exit_origin')
+    if origin is not None or 'exit_origin_stamp' in batch:
+        clock = read_gameplay_state(session).adjudication.combat_clock
+        if (not isinstance(origin, dict) or session.combat_active or not clock or not clock.closed
+                or clock.combat_id != origin.get('combat_id')
+                or batch.get('exit_origin_stamp') != fingerprint(origin)):
+            raise HTTPException(409, '原离战指令与羽落到期记录不符。')
     event = batch['events'][batch['index']]
     if (event.get('stamp') != _event_stamp(event) or event['phase'] != 'awaiting_concentration'
             or event.get('waiting_prompt_id') != pending.get('id')
@@ -223,7 +267,7 @@ def require_feather_fall_expiration(session, pending):
     return ledger, batch, event
 
 
-async def resume_feather_fall_expirations(db, session, pending, *, actor_user_id=None):
+async def resume_feather_fall_expirations(db, session, pending, *, actor_user_id=None, concentration_check=None):
     """The caller has resolved and cleared this exact saved CON prompt already."""
     ledger, batch, event = require_feather_fall_expiration(session, pending)
     if pending_exploration_reaction(session):
@@ -233,6 +277,8 @@ async def resume_feather_fall_expirations(db, session, pending, *, actor_user_id
     if target is None or str(target.session_id) != str(session.id):
         raise HTTPException(409, '原羽落目标记录缺失。')
     event['result']['target_state'] = build_character_target_state(target)
+    if concentration_check is not None:
+        event['result']['concentration_check'] = deepcopy(concentration_check)
     event['phase'] = 'completed'
     event.pop('waiting_prompt_id', None)
     batch['index'] += 1

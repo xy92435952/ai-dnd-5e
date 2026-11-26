@@ -285,3 +285,11 @@ async def leave_combat_clock(db, session, combat):
     await handoff_banishments(db, session, combat, final_round_elapsed=final_elapsed)
     await advance_world_banishment_clock(db, session)
     return final_elapsed
+
+
+async def finish_combat_clock(db, session, combat, *, exit_origin=None):
+    """Close a terminal encounter, then settle any fall that expired on its final tick."""
+    await leave_combat_clock(db, session, combat)
+    session.combat_active = False
+    from services.feather_fall_expiration_service import finish_battle_exit_feather_fall_expirations
+    return await finish_battle_exit_feather_fall_expirations(db, session, combat, origin=exit_origin)

@@ -76,7 +76,7 @@ def validate_return_command(combat, after):
     return frame
 
 
-async def _finish_manual_end(db, session, combat):
+async def _finish_manual_end(db, session, combat, *, exit_origin):
     from models import GameLog
     from services.encounter_objectives import settle_objective
     from services.combat_rescue_service import clear_rescue_links
@@ -86,13 +86,12 @@ async def _finish_manual_end(db, session, combat):
     await clear_rescue_links(db, session)
     await expire_source_maneuvers(db, session, combat, clear=True)
     await clear_combat_absorb_elements(db, session)
-    from services.long_casting_clock_service import leave_combat_clock
-    await leave_combat_clock(db, session, combat)
-    session.combat_active = False
+    from services.long_casting_clock_service import finish_combat_clock
+    expiry = await finish_combat_clock(db, session, combat, exit_origin=exit_origin)
     await db.delete(combat)
     if not encounter:
         db.add(GameLog(session_id=session.id, role='system', content='⚔️ 战斗结束，队伍继续前进。', log_type='system'))
-    return encounter
+    return expiry
 
 
 def refresh_actor_fields(response, actor):
@@ -202,7 +201,10 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
                 break
         placement_pending = not placed and not prompt
         if not prompt and not placement_pending:
-            await _finish_manual_end(db, session, combat)
+            followups = await _finish_manual_end(db, session, combat, exit_origin={
+                'key': frame['key'], 'combat_id': str(combat.id),
+                'actor_id': frame['actor_id'], 'payload': frame['payload'],
+            })
             over, outcome = True, 'ended'
     from services.combat_hazard_decision_service import hazard_wait_identity
     exclude = set(frame.get('prior_completed_ids') or [])
@@ -218,9 +220,12 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
     else:
         frame['waiting_placement'] = placement_pending
         save_command_frame(combat, frame)
+    positions = deepcopy(combat.entity_positions)
+    for landed in followups.get('feather_fall_expiration_results', []):
+        positions[landed['target_id']] = deepcopy(landed['position'])
     response = {**deepcopy(frame['response']), **turn_start_wait_fields(prompt), **followups,
         'banishment_return': aggregate, 'pending_return_placement': placement_pending,
-        'entity_positions': deepcopy(combat.entity_positions), 'combat_over': over, 'outcome': outcome,
+        'entity_positions': positions, 'combat_over': over, 'outcome': outcome,
         'combat_revision': combat_revision_after_commit(db, session),
         'combat': None if over else await _build_combat_snapshot(db, session, combat, viewer_character_id=frame['actor_id'])}
     if placement_pending:

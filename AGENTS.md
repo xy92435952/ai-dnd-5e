@@ -1,5 +1,7 @@
 # AGENTS.md — AI 跑团平台维护入口
 
+2026-11-26 第182批接通退战最后六秒的可信原陷阱羽落到期，原世界时钟、受伤落地、冒险专注／不屈及原退战回执均验。完整 **18/135**。见 [第182批](docs/eldritch-e02-exit-feather-fall-expiration-182.md) 与接手聊天 `outputs/ai-dnd-e02-182/`。
+
 2026-11-26 第181批接通探索原陷阱羽落保护入战后到期。整轮时钟、原豁免和伤害骰、实际落地与伤后专注、不屈及玩家／AI 原回执均验。完整 **18/135**。见 [第181批](docs/eldritch-e02-combat-feather-fall-expiration-181.md) 与接手聊天 `outputs/ai-dnd-e02-181/`。
 
 2026-11-26 第180批接通无伤害骰的纯推拉充能，作者原配置和正常AI规划、原豁免、充能动作、位置及羽落术与原回执均验。桌面50 HP缓降、窄屏43 HP倒地。完整 **18/135**。见 [第180批](docs/eldritch-e02-pure-recharge-feather-fall-180.md) 与接手聊天 `outputs/ai-dnd-e02-180/`。

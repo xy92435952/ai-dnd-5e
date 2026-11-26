@@ -124,9 +124,13 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     is_concentration = pending.get('save_kind') == 'concentration'
     landing_concentration = is_concentration and pending.get('_feather_fall_expiration')
     has_parent = landing_concentration and read_gameplay_state(session).adjudication.exploration_consequences is not None
+    exit_origin = None
     if landing_concentration:
         from services.feather_fall_expiration_service import require_feather_fall_expiration
-        require_feather_fall_expiration(session, pending)
+        _, landing_batch, _ = require_feather_fall_expiration(session, pending)
+        exit_origin = landing_batch.get('exit_origin')
+        if exit_origin:
+            _require_exit_landing_receipt(session, exit_origin, pending['id'])
     try:
         if is_concentration:
             from services.exploration_concentration_service import resolve_exploration_concentration
@@ -157,10 +161,13 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             from services.feather_fall_expiration_service import resume_feather_fall_expirations
             try:
                 advanced = await resume_feather_fall_expirations(db, session, pending,
-                    actor_user_id=pending.get('trigger_actor_user_id'))
+                    actor_user_id=pending.get('trigger_actor_user_id'),
+                    concentration_check=concentration_log.dice_result)
             except ValueError as exc:
                 raise HTTPException(409, str(exc)) from exc
             next_prompt = advanced['exploration_reaction_prompt']
+            if exit_origin:
+                _refresh_exit_landing_receipt(session, exit_origin, pending['id'], advanced)
     else:
         dice_display = applicator._trap_dice_display(result)
         next_prompt = result.get('next_prompt')
@@ -244,6 +251,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             'death_saves': target.death_saves, 'concentration': target.concentration} if 'target_state' in result else None),
         "caster_state": char_brief(reactor),
         "exploration_reaction_prompt": next_prompt,
+        **({'feather_fall_expiration_results': advanced['target_results']} if exit_origin else {}),
         "errors": [],
     }
     state = read_gameplay_state(session)
@@ -284,6 +292,34 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             await _send_exploration_reaction_prompt(session=session, prompt=next_prompt)
 
     return _project_response(response, user_id, session)
+
+
+def _require_exit_landing_receipt(session, origin, prompt_id):
+    from services.combat_command_service import combat_command_fingerprint, combat_receipt
+
+    key = origin.get('key') if isinstance(origin, dict) else None
+    record = combat_receipt(session, key) if isinstance(key, str) and key.startswith('end_combat:') else None
+    response = record.response if record else None
+    if (not response or response.get('combat_over') is not True
+            or record.combat_id != origin.get('combat_id')
+            or record.actor_character_id != origin.get('actor_id')
+            or record.fingerprint != combat_command_fingerprint(origin.get('payload') or {})
+            or (response.get('exploration_reaction_prompt') or {}).get('id') != prompt_id):
+        raise HTTPException(409, '原退战的羽落术到期选择已改变，请刷新。')
+    return response
+
+
+def _refresh_exit_landing_receipt(session, origin, prompt_id, advanced):
+    from services.combat_command_service import remember_combat_response
+
+    original = _require_exit_landing_receipt(session, origin, prompt_id)
+    positions = {**(original.get('entity_positions') or {}), **{
+        row['target_id']: row['position'] for row in advanced['target_results'] if row.get('position')
+    }}
+    response = {**original, 'exploration_reaction_prompt': advanced['exploration_reaction_prompt'],
+        'feather_fall_expiration_results': advanced['target_results'], 'entity_positions': positions}
+    remember_combat_response(session, key=origin['key'], combat_id=origin['combat_id'],
+        actor_id=origin['actor_id'], payload=origin['payload'], response=response)
 
 
 def _project_response(response, user_id, session):
