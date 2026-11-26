@@ -383,15 +383,14 @@ def character_knows_absorb_elements(character: Any) -> bool:
 
 
 def character_knows_shield(character: Any) -> bool:
-    from services.spell_reference_service import character_spell_names
-    prepared = (character.get('prepared_spells') if isinstance(character, dict)
-                else getattr(character, 'prepared_spells', None))
-    char_class = (character.get('char_class') if isinstance(character, dict)
-                  else getattr(character, 'char_class', None))
-    # Wizard known_spells is the spellbook, not the daily casting list. A
-    # nonempty saved list is explicit; legacy default [] cannot prove that an
-    # empty list was deliberately prepared. Do not infer or migrate that fact.
-    if _normalize_class(char_class or '') == 'Wizard' and isinstance(prepared, list) and prepared:
+    from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED, character_spell_names
+    read = character.get if isinstance(character, dict) else lambda key: getattr(character, key, None)
+    prepared = read('prepared_spells')
+    resources = read('class_resources') or {}
+    # Earlier saves can have an empty default list with no preparation history.
+    prepared_confirmed = resources.get(PREPARED_SPELLS_CONFIRMED) is True
+    if (_normalize_class(read('char_class') or '') == 'Wizard'
+            and (prepared_confirmed or (isinstance(prepared, list) and prepared))):
         names = character_spell_names(character, ('prepared_spells',))
         return bool({_normalized_spell_key(name) for name in names} & {'shield', '护盾', '护盾术'})
     return bool(_character_spells(character) & {'shield', '护盾', '护盾术'})

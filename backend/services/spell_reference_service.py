@@ -11,6 +11,7 @@ from pathlib import Path
 from services.spell_identity_service import identity_for_catalog_spell, identity_for_id
 
 RECORD_KEY = 'spell_identity_record'
+PREPARED_SPELLS_CONFIRMED = '_prepared_spells_confirmed'
 
 
 def _key(value):

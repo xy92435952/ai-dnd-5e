@@ -83,12 +83,14 @@ def apply_choice_flags(effects, cls, subclass, level, choices, *, fighting_style
 
 def preserve_learned_resources(character, recovered):
     """Long rest resets charges, never learned options or stable ownership IDs."""
+    from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED
     previous = getattr(character, 'class_resources', None) or {}
     if 'maneuvers_known' not in previous and 'maneuvers' in previous:
         recovered['maneuvers_known'] = deepcopy(previous['maneuvers'])
     for key in ('feature_choices', 'maneuvers_known', 'metamagic_known', 'racial_cantrip', 'invocations_known',
                 'pact_boon', 'pact_tome', 'pending_pact_tome', 'magical_secrets', 'mystic_arcanum', 'companion_id', 'third_caster_unrestricted_spells',
-                'weapon_bonds', 'pending_weapon_bond', 'current_plane', 'spell_source_policy', 'spell_identity_record'):
+                'weapon_bonds', 'pending_weapon_bond', 'current_plane', 'spell_source_policy', 'spell_identity_record',
+                PREPARED_SPELLS_CONFIRMED):
         if key in previous:
             recovered[key] = deepcopy(previous[key])
     return recovered

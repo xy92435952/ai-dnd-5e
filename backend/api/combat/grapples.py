@@ -24,6 +24,7 @@ from services.combat_reaction_service import (
     spend_cutting_words_resource,
 )
 from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.concentration_identity_service import public_class_resources
 from services.dnd_rules import get_life_state, roll_skill_check, normalize_condition
 from services.combat_grapple_rules_service import grapple_sources, with_grapple_sources
 from services.state_revision_service import commit_revisioned
@@ -202,7 +203,7 @@ async def grapple_escape(
             "source_id": source_id,
             "source_name": source.get("name"),
             **cutting_check,
-            "class_resources": actor.class_resources or {},
+            "class_resources": public_class_resources(actor),
         }
     escaped = actor_roll["total"] > source_roll["total"]
     if escaped:

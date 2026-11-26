@@ -11,6 +11,7 @@ from models import GameLog
 from services.character_roster import CharacterRoster
 from services.dnd_rules import SPELL_PREPARATION_TYPE, _normalize_class
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED
 from services.spell_service import spell_service
 from services.world_state_service import advance_world_time
 
@@ -35,6 +36,14 @@ def preparation_status(session, character):
             "minutes_per_spell_level": 1}
 
 
+def _save_prepared_spells(character, selected):
+    character.prepared_spells = selected
+    if daily_preparation(character):
+        character.class_resources = {
+            **(character.class_resources or {}), PREPARED_SPELLS_CONFIRMED: True,
+        }
+
+
 async def apply_preparation(db, session, character, result, *, request_id=None):
     """Stage changes only; the character-command transaction commits the receipt."""
     selected = result["prepared_spells"]
@@ -56,12 +65,16 @@ async def apply_preparation(db, session, character, result, *, request_id=None):
     if set(index.choices(selected)) == set(index.choices(character.prepared_spells)):
         if activity:
             return invalid_continuation('prepared_list_changed')
+        # A legacy empty list becomes explicit only inside an allowed preparation window.
+        if (not selected and preparation_status(session, character)["available"]
+                and (character.class_resources or {}).get(PREPARED_SPELLS_CONFIRMED) is not True):
+            _save_prepared_spells(character, selected)
         return {**result, 'prepared_spells': list(character.prepared_spells or []),
                 "status": "unchanged", "preparation_minutes": 0}
     if not session or not daily_preparation(character):
         if activity:
             return invalid_continuation('preparation_eligibility_changed')
-        character.prepared_spells = selected
+        _save_prepared_spells(character, selected)
         return {**result, "status": "completed", "preparation_minutes": 0}
     status = preparation_status(session, character)
     if not status["available"] and activity is None:
@@ -103,7 +116,7 @@ async def apply_preparation(db, session, character, result, *, request_id=None):
     if timing["interrupted"]:
         state.rests.preparation_windows.clear()
     else:
-        character.prepared_spells = selected
+        _save_prepared_spells(character, selected)
     write_gameplay_state(session, state)
     from services.progression_service import evaluate_milestones
     evaluate_milestones(session, party)

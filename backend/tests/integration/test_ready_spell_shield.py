@@ -61,7 +61,8 @@ async def test_ready_spell_pauses_and_resumes_original_move(client, db_session, 
     url, body, source = await prepare(client, db_session, shield_battle, combat_turn_intent,
         caster_kind=caster_kind, missile=missile)
     import importlib
-    damage_service = importlib.import_module('services.dnd_rules' if missile else 'services.spell_service')
+    damage_module = 'services.dnd_rules' if missile or caster_kind == 'character' else 'services.spell_service'
+    damage_service = importlib.import_module(damage_module)
     damage_roll = Mock(wraps=damage_service.roll_dice)
     monkeypatch.setattr(damage_service, 'roll_dice', damage_roll)
     combat_server_dice(d20=[20 if mode == 'critical' else 10], damage=[3])
