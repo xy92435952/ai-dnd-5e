@@ -77,6 +77,8 @@ def has_feather_expiration(result):
 async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
     from services.combat_banishment_return_hazard_service import return_hazard_results
     from services.combat_feather_fall_expiration_service import begin_battle_feather_expirations
+    from services.enemy_shield_service import expire_enemy_shield_at_turn_start
+    expire_enemy_shield_at_turn_start(session, combat, entity_id)
     if FEATHER_RESULTS not in turn_start_effects(combat):
         expired, fall_prompt = await begin_battle_feather_expirations(
             db, session=session, combat=combat, entity_id=entity_id, after=after)

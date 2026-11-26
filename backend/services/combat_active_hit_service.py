@@ -33,6 +33,12 @@ async def confirm_active_hit(db, *, session, combat, character, pending, origin)
 
 async def stage_active_hit(db, *, session, combat, character, pending, origin, receipts=()):
     """Return (defender prompt, attacker maneuver prompt), without rolling damage."""
+    if pending.get('hit') and pending.get('target_is_enemy'):
+        from services.enemy_shield_counterspell_service import stage_enemy_weapon_shield
+        prompt = await stage_enemy_weapon_shield(db, session, combat, character, pending,
+            origin=origin, receipts=receipts)
+        if prompt:
+            return prompt, None
     target = await db.get(Character, pending['target_id']) if pending.get('hit') and not pending.get('target_is_enemy') else None
     if target and str(target.session_id) == str(session.id):
         incoming = capture_incoming_hit(target, attacker_id=character.id, attacker_name=character.name,
@@ -49,6 +55,34 @@ async def stage_active_hit(db, *, session, combat, character, pending, origin, r
             return prompt, None
     return None, await confirm_active_hit(db, session=session, combat=combat, character=character,
         pending=pending, origin=origin)
+
+
+async def resume_enemy_weapon_shield(db, session, combat, attacker, pending, origin, *, effect, cancelled=False):
+    """Restore the original attack after its automatic defender finishes casting."""
+    for key in ('pending_save', 'pending_defense', 'pending_counterspell'):
+        pending.pop(key, None)
+    roll = pending['attack_roll']
+    if effect.get('new_ac') is not None:
+        roll['target_ac'] = effect['new_ac']
+    if cancelled or effect.get('hit_blocked'):
+        pending.update(hit=False, is_crit=False)
+        roll.update(hit=False, is_crit=False, forced_crit=None)
+    actor_id = pending['attacker_id']
+    state = get_turn_state(combat, actor_id)
+    if (state.get('pending_attack') or {}).get('pending_attack_id') != pending['pending_attack_id']:
+        return None
+    if attacker is None or not pending.get('hit'):
+        state.pop('pending_attack', None)
+        save_turn_state(combat, actor_id, state)
+        return None
+    prompt = await confirm_active_hit(db, session=session, combat=combat, character=attacker,
+        pending=pending, origin=origin)
+    # Eldritch Strike and maneuver admission can update live turn state.
+    state = get_turn_state(combat, attacker.id)
+    state['pending_attack'] = pending
+    save_turn_state(combat, attacker.id, state)
+    return prompt
+
 
 
 def save_active_attack(combat, actor_id, state, pending):

@@ -155,7 +155,14 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
     if not maneuver_prompt:
         defense_prompt, maneuver_prompt = await stage_active_hit(db, session=session, combat=combat, character=player,
             pending=prepared.pending_attack, origin={'key': receipt_key, 'payload': payload})
-    if not prepared.attack_roll_result["hit"] and not maneuver_prompt:
+    enemy_shield = prepared.pending_attack.pop('_enemy_shield_effect', None)
+    enemy_shield_narration = prepared.pending_attack.pop('_enemy_shield_narration', '')
+    counterspell_waiting = bool(prepared.pending_attack.get('pending_counterspell'))
+    if enemy_shield or counterspell_waiting:
+        # The stack may have used another reaction on this same attacker's turn.
+        prepared.turn_state = {**_get_ts(combat, player_id), 'pending_attack': prepared.pending_attack}
+    attack_roll_result = prepared.pending_attack['attack_roll']
+    if not attack_roll_result["hit"] and not maneuver_prompt:
         from services.combat_active_miss_service import stage_active_miss
         riposte_prompt = await stage_active_miss(db, session=session, combat=combat, character=player,
             pending=prepared.pending_attack, origin={'key': receipt_key, 'payload': payload})
@@ -177,8 +184,7 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
 
     # Generate vivid narration for miss / fumble (hit narration done in damage-roll)
     miss_narration = ""
-    attack_roll_result = prepared.attack_roll_result
-    if not attack_roll_result["hit"] and not maneuver_prompt:
+    if not attack_roll_result["hit"] and not maneuver_prompt and not enemy_shield:
         vivid = await narrate_action(
             actor_name=prepared.attacker_name,
             actor_class=prepared.attacker_class,
@@ -219,6 +225,7 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
         "weapon_resource": prepared.weapon_resource,
         "lucky": attack_roll_result.get("lucky"),
         "bardic_inspiration": attack_roll_result.get("bardic_inspiration"),
+        **({'reaction_effect': enemy_shield} if enemy_shield else {}),
     }
     if attack_roll_result["hit"]:
         hit_text = "critically hits" if attack_roll_result["is_crit"] else "hits"
@@ -228,8 +235,12 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
         )
     else:
         narration = maneuver_prompt['context'] if maneuver_prompt else miss_narration
-    if defense_prompt:
+    if counterspell_waiting:
+        narration = f'{prepared.target_name}已施放护盾术，等待反制。原攻击尚未确认命中，也未掷伤害。'
+    elif defense_prompt:
         narration += ' 等待目标选择护盾术，尚未确认命中效果或掷伤害。'
+    elif enemy_shield:
+        narration = f'{narration} {enemy_shield_narration}'.strip()
     if riposte_prompt:
         narration += ' 等待目标选择是否反击。'
 
@@ -275,6 +286,8 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
         "pending_save": bool(defense_prompt or riposte_prompt),
         "pending_riposte": bool(riposte_prompt),
         "pending_defense": bool(defense_prompt),
+        **({'pending_counterspell': counterspell_waiting} if counterspell_waiting or enemy_shield else {}),
+        **({'reaction_effect': enemy_shield} if enemy_shield else {}),
         "maneuver": prepared.pending_attack.get('maneuver'),
         "reaction_prompt": defense_prompt or maneuver_prompt or riposte_prompt,
         "defender_interception": prepared.defender_interception,
@@ -293,7 +306,7 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
     remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=player_id,
                              payload=payload, response=response)
 
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    await commit_revisioned(db, session, session_changed=bool(counterspell_waiting or enemy_shield), combat_changed=True)
     await _broadcast_combat(
         session,
         combat,
@@ -310,6 +323,8 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
             weapon_resource=prepared.weapon_resource,
             reaction_prompt=defense_prompt or maneuver_prompt or riposte_prompt,
             pending_save=bool(defense_prompt or riposte_prompt), pending_riposte=bool(riposte_prompt),
+            **({'pending_counterspell': counterspell_waiting} if counterspell_waiting or enemy_shield else {}),
+            **({'reaction_effect': enemy_shield} if enemy_shield else {}),
         ),
         db=db,
     )

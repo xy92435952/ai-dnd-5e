@@ -112,7 +112,7 @@ def tick_enemy_conditions(enemy: dict[str, Any], *, period=None) -> list[str]:
 
     active_conditions = set(conditions)
     for condition in list(durations.keys()):
-        if condition in handled:
+        if condition in handled or condition == 'shield_spell':
             continue
         if condition not in active_conditions:
             continue

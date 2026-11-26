@@ -5545,17 +5545,21 @@
         "backend/tests/integration/test_weapon_shield_counterspell_186.py",
         "backend/tests/integration/test_active_precision_counterspell_chain_186.py",
         "backend/tests/integration/test_ready_weapon_cancel_186.py",
-        "docs/eldritch-e02-weapon-shield-counterspell-186.md"
+        "docs/eldritch-e02-weapon-shield-counterspell-186.md",
+        "backend/tests/integration/test_enemy_shield_187.py",
+        "backend/tests/integration/test_enemy_precision_187.py",
+        "backend/tests/unit/test_enemy_shield_contract_187.py",
+        "docs/eldritch-e02-enemy-weapon-shield-187.md"
       ],
       "behavior_review": {
         "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
-        "duration_end": "shield_spell效果到反应角色下一回合开始结束，已有+5AC/魔法飞弹免疫；新触发链仍需时钟验收。",
+        "duration_end": "shield_spell效果到反应角色下一回合开始结束，已有+5AC/魔法飞弹免疫；主动武器触发的敌方护盾已验下一回合开始到期。",
         "persistence_replay": "有持久pending_reaction与原命令续行；不同父动作必须逐一验证恢复。",
         "multiplayer": "由反应角色控制者选择；敌方、AI托管和控制交接须按触发链验收。",
         "ui": "反应面板与原动作等待；普通法术书标明reaction，完整触发/可选法术位待逐项核对。"
       },
       "gaps": [
-        "已有持久反应和1–9环选环。法师按明确准备名单校验，涵盖主动确认的空名单，来源不明的旧空表沿用兼容。魔法学徒按专长次数施放1环，独立于合法法术位选项。主动及准备武器的提前命中确认沿共享反制链。怪物决策及其他资源来源继续待验。"
+        "已有持久反应和1–9环选环。法师按明确准备名单校验，涵盖主动确认的空名单，来源不明的旧空表沿用兼容。魔法学徒按专长次数施放1环，独立于合法法术位选项。主动及准备武器的提前命中确认沿共享反制链。敌方已能按合法成分、准备名单和实际法术位阻挡主动武器及精准攻击，接共享反制栈。敌方法术攻击、魔法飞弹和准备武器触发待验。"
       ],
       "estimate_days": [
         0.25,
@@ -17857,7 +17861,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "ae77539b47a4a56c25f995563151b5ca063d4373d7b940b995d3afd362efef75",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "972e9f06f7097313b5e70ceb7cf802151458e97fa98e89976b5f4798633c5b1f",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

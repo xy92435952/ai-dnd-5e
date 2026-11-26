@@ -93,6 +93,9 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
         defense_prompt, _ = await stage_active_hit(db, session=session, combat=combat, character=character,
             pending=pending, origin=origin, receipts=[{'key': f'reaction:{req.pending_reaction_id}',
                 'payload': reaction_command_payload(req)}])
+    enemy_shield = pending.pop('_enemy_shield_effect', None)
+    enemy_shield_narration = pending.pop('_enemy_shield_narration', '')
+    counterspell_waiting = bool(pending.get('pending_counterspell'))
     if not pending['hit']:
         from services.combat_active_miss_service import stage_active_miss
         riposte_prompt = await stage_active_miss(db, session=session, combat=combat, character=character,
@@ -129,13 +132,19 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
         'maneuver': pending.get('maneuver'),
         'pending_save': bool(save_prompt or defense_prompt or riposte_prompt), 'pending_defense': bool(defense_prompt),
         'pending_riposte': bool(riposte_prompt),
-        'dice_result': {'type': 'attack_maneuver', 'attack': deepcopy(roll), 'maneuver': pending.get('maneuver')}}
+        **({'pending_counterspell': counterspell_waiting} if counterspell_waiting or enemy_shield else {}),
+        **({'reaction_effect': enemy_shield} if enemy_shield else {}),
+        'dice_result': {'type': 'attack_maneuver', 'attack': deepcopy(roll), 'maneuver': pending.get('maneuver'),
+            **({'reaction_effect': enemy_shield} if enemy_shield else {})}}
     if save_prompt and str(save_prompt['reactor_character_id']) == str(character.id):
         from services.combat_maneuver_save_service import public_save_prompt
         result['reaction_prompt'] = public_save_prompt(save_prompt)
     if defense_prompt:
         result['reaction_prompt'] = defense_prompt
-        result['narration'] += ' 等待目标选择护盾术。'
+        result['narration'] += (' 敌方已施放护盾术，等待反制。' if counterspell_waiting
+            else ' 等待目标选择护盾术。')
+    elif enemy_shield:
+        result['narration'] += ' ' + enemy_shield_narration
     if riposte_prompt:
         result['reaction_prompt'] = riposte_prompt
         result['narration'] += ' 等待目标选择是否反击。'
@@ -143,13 +152,18 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
         payload=origin['payload'], response=result)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
-    db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration, dice_result=result['dice_result']))
-    await commit_revisioned(db, session, session_changed=req.reaction_type == 'disarm_attack', combat_changed=True)
+    db.add(GameLog(session_id=session.id, role='player', log_type='combat',
+        content=result['narration'], dice_result=result['dice_result']))
+    await commit_revisioned(db, session,
+        session_changed=bool(req.reaction_type == 'disarm_attack' or counterspell_waiting or enemy_shield),
+        combat_changed=True)
     from api.combat._shared import _broadcast_combat
     from schemas.ws_events import CombatUpdate
     await _broadcast_combat(session, combat, CombatUpdate(action='attack_roll', actor_id=str(character.id),
         actor_name=character.name, target_id=pending['target_id'], target_name=pending['target_name'],
-        attack_result=roll, narration=narration, dice_result=result['dice_result'],
+        attack_result=roll, narration=result['narration'], dice_result=result['dice_result'],
         class_resources=dict(character.class_resources or {}), reaction_prompt=defense_prompt or riposte_prompt,
-        pending_riposte=bool(riposte_prompt)), db=db)
+        pending_riposte=bool(riposte_prompt),
+        **({'pending_counterspell': counterspell_waiting} if counterspell_waiting or enemy_shield else {}),
+        **({'reaction_effect': enemy_shield} if enemy_shield else {})), db=db)
     return result

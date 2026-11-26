@@ -112,6 +112,8 @@ def build_enemy_from_module(monster: dict, *, authored_physical=False) -> dict:
         "pack_tactics": bool(monster.get("pack_tactics", False)),
         "tactical_role": infer_enemy_tactical_role(monster),
         "ai_behavior": dict(monster.get('ai_behavior') or {}) if isinstance(monster.get('ai_behavior'), dict) else {},
+        **({'char_class': monster['char_class'].strip()} if authored_physical
+            and isinstance(monster.get('char_class'), str) and monster['char_class'].strip() else {}),
         "known_spells": list(monster.get("known_spells") or []),
         "prepared_spells": list(monster.get("prepared_spells") or []),
         "cantrips": list(monster.get("cantrips") or []),
