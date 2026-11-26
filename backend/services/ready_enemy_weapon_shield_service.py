@@ -25,12 +25,18 @@ _move_parent = ContextVar('ready_enemy_shield_move_parent', default=None)
 
 
 @contextmanager
-def resuming_ready_movement(session, combat, owner_id, depth):
-    token = _move_parent.set((str(session.id), str(combat.id), str(owner_id), depth))
+def resuming_ready_movement(session, combat, owner_id, depth, *, ordinary=False):
+    token = _move_parent.set((str(session.id), str(combat.id), str(owner_id), depth, ordinary))
     try:
         yield
     finally:
         _move_parent.reset(token)
+
+
+def matches_ready_movement(combat, owner_id, depth, *, ordinary=False):
+    scope = _move_parent.get()
+    return bool(scope and scope[:4] == (str(combat.session_id), str(combat.id), str(owner_id), depth)
+        and (not ordinary or scope[4]))
 
 
 def parent_matches(combat, window, *, absent=()):
@@ -48,8 +54,7 @@ def parent_matches(combat, window, *, absent=()):
                 return False
         return saved_move_matches(combat, window, absent=absent)
     # The movement executor holds its frame in this request until it pauses.
-    return _move_parent.get() == (str(combat.session_id), str(combat.id),
-        context['movement_owner_id'], context['movement_depth'])
+    return matches_ready_movement(combat, context['movement_owner_id'], context['movement_depth'])
 
 
 def owns_request(session, state, req):
@@ -149,7 +154,7 @@ async def stage_ready_enemy_shield(db, session, combat, actor, ready, context, a
     from services.spell_component_service import session_component_others
 
     owner_id, depth = ready.get('_movement_owner_id'), ready.get('_movement_depth', 0)
-    if (_move_parent.get() != (str(session.id), str(combat.id), owner_id, depth)
+    if (not matches_ready_movement(combat, owner_id, depth)
             or not context.get('target_is_enemy') or not attack.attack_roll.get('hit')):
         return None
     attacker_id, enemy_id = str(actor.id), str(context['target_id'])

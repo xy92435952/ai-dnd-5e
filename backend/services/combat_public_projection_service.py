@@ -26,7 +26,7 @@ def public_combat_payload(prompt):
         '_arcane_charge_fall', 'arcane_charge_fall_owner_id', 'arcane_charge_feather_fall_counterspell',
         'recharge_fall', 'recharge_displacement', 'recharge_feather_fall_counterspell',
         'boss_fall', 'boss_displacement', 'boss_feather_fall_counterspell', 'ready_weapon_shield_counterspell',
-        'ready_enemy_weapon_shield_counterspell'}
+        'ready_enemy_weapon_shield_counterspell', 'ready_enemy_spell_shield_counterspell'}
     fall_parent = any(prompt.get(key) for key in fall_parent_fields)
     private_fields = fall_parent_fields | {PREPARED_SPELLS_CONFIRMED, 'fall_event', 'fall_wait', '_paid_pushing_reaction_id', 'blight_spell_policy', 'blight_cast_snapshot', 'blight_target_facts',
         'ray_of_frost_damage_snapshot', 'ai_counter_complete',
@@ -34,7 +34,7 @@ def public_combat_payload(prompt):
         'pending_boss_save_damage', 'boss_save_absorb', '_world_absorb_origin',
         '_feather_fall_group', '_feather_fall_groups', '_feather_fall_motion',
         '_feather_fall_expiration', '_feather_fall_expirations', '_combat_feather_fall_expiration',
-        '_combat_fall_event', '_authored_fall_cells', 'area_roll_origin',
+        '_combat_fall_event', '_authored_fall_cells', 'area_roll_origin', 'ready_declaration_origin',
         'pending_shove_fall',
         'blight_plant_snapshot', 'blight_plant_save', '_plant_bindings', '_plant_visibility', 'blight_plant_applications',
         '_ice_storm_terrain_sources', 'toll_spell_policy', 'toll_cast_snapshot', 'toll_target_facts',

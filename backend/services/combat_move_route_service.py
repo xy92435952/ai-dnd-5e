@@ -28,6 +28,18 @@ def _same_cell(first, second):
     return (first.get('x'), first.get('y')) == (second.get('x'), second.get('y'))
 
 
+def held_fire_bolt_trigger(combat, actor_id, prompt):
+    if (prompt.get('trigger') != 'readied_spell' or prompt.get('target_id') != actor_id
+            or prompt.get('movement_owner_id') != actor_id or not prompt.get('reactor_character_id')):
+        return False
+    reactor = get_turn_state(combat, prompt['reactor_character_id'])
+    held = reactor.get('ready_action') or {}
+    spell = (held.get('single_cast_snapshot') or {}).get('spell') or {}
+    return (held.get('action_type') == 'spell' and spell.get('name_en') == 'Fire Bolt'
+        and not held.get('spell_target_id')
+        and (reactor.get('pending_ready_trigger') or {}).get('pending_reaction_id') == prompt.get('pending_reaction_id'))
+
+
 async def _plan(db, session, combat, req, actor):
     from api.combat.movement import _get_grapple_drag_candidates, _grapple_drag_error_detail
     from services.combat_grapple_drag_service import build_grapple_drag_result, apply_grapple_drag_positions
@@ -240,6 +252,8 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
     authorized_resume = bool(continuation or ai_controlled)
     from contextlib import nullcontext
     from services.ready_enemy_weapon_shield_service import bind_opening_movement, resuming_ready_movement
+    from services.ready_enemy_spell_shield_counterspell_service import FLAG as ENEMY_READY_SPELL_SHIELD
+    from services.ready_enemy_spell_shield_counterspell_service import bind_movement as bind_enemy_ready_spell_shield
     from services.state_revision_service import COMBAT_BATCH_KEY
     # The route and its original receipt must be saved in the same transaction
     # as a new paid shield. A legacy direct segment has no route receipt.
@@ -254,7 +268,7 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         if continuation:
             saved = {**continuation, 'request': continuation['segment_request']}
             continuation = None
-        scope = resuming_ready_movement(session, combat, req.entity_id, 0) if opening_route else nullcontext()
+        scope = resuming_ready_movement(session, combat, req.entity_id, 0, ordinary=True) if opening_route else nullcontext()
         with scope:
             response = await execute_segment(session_id, segment_req, db, user_id, continuation=saved,
                 route_context={**leg, 'evasive': route['evasive'], 'authorized_resume': authorized_resume})
@@ -298,7 +312,21 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
                 merged['turn_state'] = public_move_state(state)
                 merged['combat'] = await _build_combat_snapshot(db, session, combat, viewer_character_id=req.entity_id)
             if opening_route:
-                bind_opening_movement(session, combat, req, merged)
+                prompt = merged.get('reaction_prompt') or {}
+                spell_shield_waiting = bool(prompt.get(ENEMY_READY_SPELL_SHIELD))
+                fire_bolt_trigger = ai_controlled and isinstance(actor, dict) and held_fire_bolt_trigger(
+                    combat, req.entity_id, prompt)
+                if spell_shield_waiting or fire_bolt_trigger:
+                    from services.combat_command_service import remember_combat_response
+                    from services.combat_evasive_service import move_command_payload
+                    if spell_shield_waiting:
+                        merged.update(pending_counterspell=True, pending_defense=True, pending_save=True, pending_damage=False)
+                    remember_combat_response(session, key=f'move:{req.request_id}', combat_id=str(combat.id),
+                        actor_id=req.entity_id, payload=move_command_payload(req), response=merged)
+                    if spell_shield_waiting:
+                        bind_enemy_ready_spell_shield(session, combat, prompt)
+                else:
+                    bind_opening_movement(session, combat, req, merged)
             from services.combat_banishment_return_nested_move_service import nested_return_chain
             if frame.get('return_checkpoint') or await nested_return_chain(db, session, combat, req.entity_id):
                 from services.combat_banishment_return_move_service import begin_move_return

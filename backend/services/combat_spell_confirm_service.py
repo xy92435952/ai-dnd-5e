@@ -417,7 +417,7 @@ async def confirm_pending_spell(
                 'concentration_effect_updates': concentration_effect_updates,
                 'bardic': {'use': use_bardic_inspiration, 'roll': bardic_inspiration_roll,
                     'target': resolved_bardic_target_id}})
-        if save_origin.get('source') == 'spell_confirm':
+        if save_origin.get('source') == 'spell_confirm' or pending.get('enemy_spell_shield_effects'):
             # Shield may replace the attack result and enemy resource snapshot.
             state = session.game_state or {}
             enemies = list(state.get('enemies', enemies))
@@ -719,7 +719,7 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
     if concentration_effect_updates:
         caster_state["concentration_effect_updates"] = concentration_effect_updates
 
-    return ConfirmedSpellResult(
+    confirmed = ConfirmedSpellResult(
         narration=mechanical_narration,
         mechanical_narration=mechanical_narration,
         wild_magic_narration_append=wild_magic.narration_append,
@@ -763,6 +763,11 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
         spell_resource=spell_resource,
         ready_contact=deepcopy(pending.get('ready_contact')),
     )
+    if any(effect.get('source') == 'enemy_ready_spell'
+            for effect in pending.get('enemy_spell_shield_effects', [])):
+        from services.enemy_spell_shield_counterspell_service import attach_settled_shields
+        attach_settled_shields(confirmed, pending)
+    return confirmed
 
 
 def spell_actor_class(caster) -> str:

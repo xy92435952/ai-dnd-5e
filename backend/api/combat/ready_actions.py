@@ -335,6 +335,8 @@ async def ready_action(
     turn_state["action_used"] = True
     if req.action_type == 'spell' and effective_spell_level > 0:
         turn_state['leveled_action_spell_cast'] = True
+    if req.action_type == 'spell' and spell.get('name_en') == 'Fire Bolt' and receipt_key:
+        ready_payload['ready_declaration_origin'] = {'key': receipt_key, 'payload': payload}
     turn_state["ready_action"] = ready_payload
     _save_ts(combat, req.entity_id, turn_state)
 

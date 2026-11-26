@@ -349,6 +349,12 @@ async def resolve_ready_action(*, db, session, combat, actor_id, target_id, read
             old_pos=old_pos,
             allow_incoming_reactions=allow_incoming_reactions,
         )
+        if result:
+            from services.combat_ready_spell_hit_service import ENEMY_SHIELD_SOURCE
+            from services.ready_enemy_spell_shield_counterspell_service import FLAG
+            if ((result.get('reaction_prompt') or {}).get(FLAG)
+                    or (result.get('reaction_effect') or {}).get('source') == ENEMY_SHIELD_SOURCE):
+                enemies[:] = (session.game_state or {}).get('enemies') or []
     elif ready.get("action_type") == "move":
         result = await _resolve_ready_move(
             db=db,
@@ -1690,6 +1696,7 @@ async def _resolve_ready_spell(
     from services.combat_ready_trigger_service import (
         ReadyTriggerPending, clear_ready_trigger, ready_action_before_release,
     )
+    from services.ready_enemy_spell_shield_counterspell_service import ReadyFireBoltOriginConflict
     from services.combat_spell_reference_service import saved_spell_name
     spell_name = saved_spell_name(ready_action)
     from services.combat_spell_prepare_service import require_single_cast_snapshot
@@ -1755,6 +1762,8 @@ async def _resolve_ready_spell(
             )
     except (ReadySpellHitPending, ReadyTriggerPending) as waiting:
         return waiting.result
+    except ReadyFireBoltOriginConflict:
+        raise
     except (CombatDirectSpellError, CombatSpellRollError, CombatSpellResolutionError, HTTPException) as exc:
         detail = getattr(exc, "detail", str(exc))
         actor_state = clear_ready_spell_concentration_hold(actor, ready_action)
@@ -1806,6 +1815,9 @@ async def _resolve_ready_spell(
 def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving_id,
         ready_action, spell, result, turn_state, enemies):
     spell_name = ready_action['spell_name']
+    from services.combat_ready_spell_hit_service import ENEMY_SHIELD_SOURCE
+    shield = (getattr(result, 'log_dice_result', None) or {}).get('reaction_effect') or {}
+    enemy_shield = shield if shield.get('source') == ENEMY_SHIELD_SOURCE else None
     from services.combat_temporary_hp_service import is_armor_of_agathys
     target_name = (actor.name if is_armor_of_agathys(spell_name, spell)
         else ready_action.get('spell_target_name') or ready_action.get('target_name') or moving_id)
@@ -1817,6 +1829,8 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
         db.add(wild_magic_log)
 
     actor_state = build_ready_spell_actor_state(actor) if spell.get("concentration") else clear_ready_spell_concentration_hold(actor, ready_action)
+    if enemy_shield and not actor_state and actor.concentration is None:
+        actor_state = build_ready_spell_actor_state(actor)
     concentration_transition = {}
     if actor_state:
         if spell.get("concentration"):
@@ -1891,6 +1905,7 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
         "save_result": (target_state or {}).get("save"),
         "aoe": result.aoe_results,
         "reaction_used": True,
+        **({'reaction_effect': deepcopy(enemy_shield)} if enemy_shield else {}),
         **({"actor_state": actor_state} if actor_state else {}),
         **concentration_transition,
         **({
@@ -1931,6 +1946,7 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
         "target_new_hp": result.target_new_hp,
         "target_state": target_state,
         "target_is_enemy": target_is_enemy,
+        **({'reaction_effect': deepcopy(enemy_shield)} if enemy_shield else {}),
         "turn_state": updated_turn_state,
         "narration": narration,
         **({"actor_state": actor_state} if actor_state else {}),
@@ -1965,6 +1981,9 @@ async def _resolve_ready_spell_attack(
     from services.combat_temporary_hp_service import is_armor_of_agathys
     release_targets = ([str(actor_id)] if is_armor_of_agathys(spell_name, spell)
         else ready_action.get('_release_target_ids') or [target_id])
+    if allow_incoming_reactions and spell.get('name_en') == 'Fire Bolt':
+        from services.ready_enemy_spell_shield_counterspell_service import require_ready_fire_bolt_origin
+        require_ready_fire_bolt_origin(session, combat, ready_action, target_id)
     from services.combat_toll_cast_service import saved_toll_cast
     prepared = await prepare_spell_roll(
         db,

@@ -746,7 +746,8 @@
         "backend/tests/integration/test_fire_bolt_counter_145.py",
         "backend/tests/integration/test_fire_bolt_enemy_ready_145.py",
         "frontend/src/components/combat/__tests__/FireBolt.transport.test.jsx",
-        "docs/eldritch-e01-firebolt-145.md"
+        "docs/eldritch-e01-firebolt-145.md",
+        "docs/eldritch-e02-ready-fire-bolt-enemy-shield-194.md"
       ],
       "behavior_review": {
         "target_cost": "已核官方2014 Legacy正文与SRD5.1。120尺生物或物体，远程法术攻击；V/S/动作，无位，角色总等级1/5/11/17为1/2/3/4d10火伤及暴击。物体需可信作者AC/HP/可燃性与场景位置绑定，不从叙事或名称推断；公开已知几何、掩护与生物双向视线均验。",
@@ -5571,7 +5572,9 @@
         "backend/tests/integration/test_thunderwave_enemy_ready_shield_counter_receipts_193.py",
         "backend/tests/integration/test_thunderwave_counter_then_enemy_ready_shield_193.py",
         "backend/tests/integration/test_thunderwave_prior_choice_shield_193.py",
-        "docs/eldritch-e02-thunderwave-ready-enemy-shield-193.md"
+        "docs/eldritch-e02-thunderwave-ready-enemy-shield-193.md",
+        "backend/tests/integration/test_ready_spell_enemy_shield_counter_receipts_194.py",
+        "docs/eldritch-e02-ready-fire-bolt-enemy-shield-194.md"
       ],
       "behavior_review": {
         "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
@@ -5581,7 +5584,7 @@
         "ui": "反应面板与原动作等待；普通法术书标明reaction，完整触发/可选法术位待逐项核对。"
       },
       "gaps": [
-        "已有持久反应和1–9环选环。法师按明确准备名单校验，涵盖主动确认的空名单，来源不明的旧空表沿用兼容。魔法学徒按专长次数施放1环，独立于合法法术位选项。主动及准备武器的提前命中确认沿共享反制链。敌方已能按合法成分、准备名单和实际法术位阻挡主动武器及精准攻击，接共享反制栈。直接单次法术攻击与魔法飞弹分配已接敌方护盾及反制；玩家在普通及AI移动时释放的准备武器攻击已接敌方护盾与反制，涵盖骰后精准。首次普通移动中的托管释放也沿原移动及反制回执，包含攻击后游击移动。主动武器推离触发的玩家和托管准备攻击均接护盾与反制，沿已结算主攻击及其原回执继续推离。机动攻击的第一格拖带敌人触发准备武器后，已接收护盾与反制并恢复带有原攻击和受益者回执的路线。雷鸣波推离后触发准备武器时，直接及分步施法随原共享骰、各原豁免和实际准备、确认回执继续护盾与反制。其余嵌套移动、准备法术及多段法术继续待验。"
+        "已有持久反应和1–9环选环。法师按明确准备名单校验，涵盖主动确认的空名单，来源不明的旧空表沿用兼容。魔法学徒按专长次数施放1环，独立于合法法术位选项。主动及准备武器的提前命中确认沿共享反制链。敌方已能按合法成分、准备名单和实际法术位阻挡主动武器及精准攻击，接共享反制栈。直接单次法术攻击与魔法飞弹分配已接敌方护盾及反制；玩家在普通及AI移动时释放的准备武器攻击已接敌方护盾与反制，涵盖骰后精准。首次普通移动中的托管释放也沿原移动及反制回执，包含攻击后游击移动。主动武器推离触发的玩家和托管准备攻击均接护盾与反制，沿已结算主攻击及其原回执继续推离。机动攻击的第一格拖带敌人触发准备武器后，已接收护盾与反制并恢复带有原攻击和受益者回执的路线。雷鸣波推离后触发准备武器时，直接及分步施法随原共享骰、各原豁免和实际准备、确认回执继续护盾与反制。普通敌方移动触发的准备火焰箭在原命中后接护盾和反制，保留原声明及移动回执并只在命中成立后掷伤害。其余准备法术、多段法术和嵌套移动继续待验。"
       ],
       "estimate_days": [
         0.25,
@@ -17884,7 +17887,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "4d336e0137156ffb73a137e956cede717b22d5fdda02f6bda62720c17b0cbaba",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "3d2ed203f159fa62fdb6180ac8e1631899c058c6783a43adb0b0d7b03d5c7d5c",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
