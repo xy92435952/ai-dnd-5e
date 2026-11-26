@@ -17,9 +17,9 @@ from services.combat_action_rules_service import can_take_reaction
 from services.banishment_world_service import present_in_scene
 from services.combat_core_spell_service import field
 from services.exploration_counter_context import context_token as turn_token, save_counter_turn as save_turn_state
-from services.combat_reaction_service import SLOT_LEVELS, calculate_counterspell_result, choose_counterspell_slot
+from services.combat_reaction_service import SLOT_LEVELS, choose_counterspell_slot, resolve_counterspell_result
 from services.combat_turn_state_service import get_turn_state
-from services.dnd_rules import get_effective_derived, roll_dice
+from services.dnd_rules import roll_dice
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_counterspell_service import _actors, _reason, _side, _spend, _visible_in_range
 
@@ -385,8 +385,8 @@ async def advance(db, session, combat, window):
         if _visible_in_range(session,combat,finisher,actors.get(parent.caster_id)) or not can_take_reaction(finisher):
             result={'success':False,'cancelled':True,'reason':'participant_or_range_changed'}
         else:
-            result=calculate_counterspell_result(countered_spell_level=parent.spell_level,
-                counterspell_slot_level=finished.spell_level,caster_derived=get_effective_derived(finisher),roll_dice_func=roll_dice)
+            result=await resolve_counterspell_result(db,session,combat,caster=finisher,
+                countered_spell_level=parent.spell_level,counterspell_slot_level=finished.spell_level,roll_dice_func=roll_dice)
         window.events.append({'kind':'resolved','caster_id':finished.caster_id,'frame_id':finished.id,
             'target_frame_id':parent.id,**result})
         if result['success']: parent.countered=True

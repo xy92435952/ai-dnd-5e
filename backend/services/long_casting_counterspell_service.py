@@ -21,11 +21,11 @@ from services.combat_core_spell_service import field, sight_blocked
 from services.exploration_counter_context import context_token as turn_token, context_matches
 from services.combat_fear_service import can_see_fear_source
 from services.combat_reaction_component_service import reaction_component_error
-from services.combat_reaction_service import character_knows_counterspell, choose_counterspell_slot, calculate_counterspell_result
+from services.combat_reaction_service import character_knows_counterspell, choose_counterspell_slot, resolve_counterspell_result
 from services.combat_reaction_spell_timing_service import reaction_spell_error, record_reaction_spell
 from services.combat_turn_state_service import get_turn_state
 from services.exploration_counter_context import save_counter_turn as save_turn_state
-from services.dnd_rules import get_effective_derived, roll_dice, SPELL_PREPARATION_TYPE, _normalize_class
+from services.dnd_rules import roll_dice, SPELL_PREPARATION_TYPE, _normalize_class
 from services.gameplay_domain import read_gameplay_state
 from services.long_casting_service import ACTIVE, _save, cancel_long_casting, reconcile_long_casting
 from services.spell_reference_service import character_spell_names
@@ -254,8 +254,8 @@ async def _advance(db, session, combat, caster, record):
         if _visible_in_range(session, combat, finisher, actors.get(parent.caster_id)) or not can_take_reaction(finisher):
             result = {'success': False, 'cancelled': True, 'reason': 'participant_or_range_changed'}
         else:
-            result = calculate_counterspell_result(countered_spell_level=parent.spell_level,
-                counterspell_slot_level=finished.spell_level, caster_derived=get_effective_derived(finisher),
+            result = await resolve_counterspell_result(db, session, combat, caster=finisher,
+                countered_spell_level=parent.spell_level, counterspell_slot_level=finished.spell_level,
                 roll_dice_func=roll_dice)
         window.events.append({'kind': 'resolved', 'caster_id': finished.caster_id, 'frame_id': finished.id,
                               'target_frame_id': parent.id, **result})

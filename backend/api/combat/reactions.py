@@ -27,7 +27,6 @@ from services.combat_narrator import narrate_action, narrate_batch
 from services.combat_reaction_service import (
     apply_absorb_elements_state,
     calculate_absorb_elements_prevention,
-    calculate_counterspell_result,
     calculate_cutting_words_damage_prevention,
     calculate_cutting_words_prevention,
     calculate_shield_prevention,
@@ -38,6 +37,7 @@ from services.combat_reaction_service import (
     choose_counterspell_slot,
     CuttingWordsError,
     resolve_counterspell_eligibility,
+    resolve_counterspell_result,
     restore_prevented_damage,
     spend_cutting_words_resource,
 )
@@ -1187,10 +1187,10 @@ async def _use_reaction(
                 raise HTTPException(400, "Counterspell requires seeing the spellcaster")
             raise HTTPException(400, "Counterspell cannot be used right now")
 
-        counter_result = calculate_counterspell_result(
+        counter_result = await resolve_counterspell_result(
+            db, session, combat, caster=player,
             countered_spell_level=spell_level,
             counterspell_slot_level=slot_level,
-            caster_derived=derived,
             roll_dice_func=roll_dice,
         )
         consume_named_spell_slot(player, slot_key)

@@ -366,9 +366,9 @@ def _normalized_spell_key(value: Any) -> str:
     return str(value or "").strip().lower().replace("_", " ").replace("-", " ")
 
 
-def _character_spells(character: Any) -> set[str]:
+def _character_spells(character: Any, fields=('known_spells', 'prepared_spells')) -> set[str]:
     from services.spell_reference_service import character_spell_names
-    known = character_spell_names(character, ('known_spells', 'prepared_spells'))
+    known = character_spell_names(character, fields)
     return {_normalized_spell_key(spell) for spell in known}
 
 
@@ -378,12 +378,12 @@ def character_knows_counterspell(character: Any) -> bool:
 
 
 def character_knows_absorb_elements(character: Any) -> bool:
-    normalized_known = _character_spells(character)
+    normalized_known = _defensive_reaction_spells(character)
     return any(_normalized_spell_key(name) in normalized_known for name in ABSORB_ELEMENTS_NAMES)
 
 
-def character_knows_shield(character: Any) -> bool:
-    from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED, character_spell_names
+def _defensive_reaction_spells(character: Any) -> set[str]:
+    from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED
     read = character.get if isinstance(character, dict) else lambda key: getattr(character, key, None)
     prepared = read('prepared_spells')
     resources = read('class_resources') or {}
@@ -391,9 +391,12 @@ def character_knows_shield(character: Any) -> bool:
     prepared_confirmed = resources.get(PREPARED_SPELLS_CONFIRMED) is True
     if (_normalize_class(read('char_class') or '') == 'Wizard'
             and (prepared_confirmed or (isinstance(prepared, list) and prepared))):
-        names = character_spell_names(character, ('prepared_spells',))
-        return bool({_normalized_spell_key(name) for name in names} & {'shield', '护盾', '护盾术'})
-    return bool(_character_spells(character) & {'shield', '护盾', '护盾术'})
+        return _character_spells(character, ('prepared_spells',))
+    return _character_spells(character)
+
+
+def character_knows_shield(character: Any) -> bool:
+    return bool(_defensive_reaction_spells(character) & {'shield', '护盾', '护盾术'})
 
 
 def choose_counterspell_slot(
@@ -577,10 +580,12 @@ def calculate_counterspell_result(
     *,
     countered_spell_level: int,
     counterspell_slot_level: int,
-    caster_derived: dict[str, Any] | None,
     roll_dice_func,
+    caster_derived: dict[str, Any] | None = None,
+    caster: dict | object | None = None,
+    fear_visible: bool | None = None,
 ) -> dict[str, Any]:
-    """Resolve the DnD 5e Counterspell check for spells above the slot used."""
+    """Resolve the 2014 Counterspell check for spells above the slot used."""
     spell_level = int(countered_spell_level or 0)
     slot_level = int(counterspell_slot_level or 3)
     if spell_level <= slot_level:
@@ -593,15 +598,36 @@ def calculate_counterspell_result(
             "total": None,
         }
 
+    from services.combat_core_spell_service import field
+    from services.dnd_character_rules import (
+        get_ability_check_disadvantage_reasons, get_effective_derived, proficiency_bonus,
+    )
+
     derived = caster_derived or {}
+    if caster is not None and caster_derived is None:
+        derived = get_effective_derived(caster)
     spell_ability = derived.get("spell_ability")
     modifier = 0
     if spell_ability:
         modifier = int((derived.get("ability_modifiers") or {}).get(spell_ability, 0) or 0)
-    d20 = int((roll_dice_func("1d20").get("rolls") or [0])[0])
+    cls = _normalize_class(field(caster, "char_class", ""))
+    level = int(field(caster, "level", 1) or 1)
+    subclass = str(field(caster, "subclass") or "").casefold()
+    proficiency = int(derived.get("proficiency_bonus") or proficiency_bonus(level))
+    feature_bonus = 0
+    if cls == "Wizard" and level >= 10 and any(name in subclass for name in ("abjuration", "防护", "防護")):
+        feature_bonus = proficiency
+    elif cls == "Bard" and level >= 2:
+        feature_bonus = proficiency // 2
+
+    reasons = get_ability_check_disadvantage_reasons(caster, spell_ability)
+    if fear_visible is False:
+        reasons = [reason for reason in reasons if reason != "frightened"]
+    rolls = [int((roll_dice_func("1d20").get("rolls") or [0])[0]) for _ in range(2 if reasons else 1)]
+    d20 = min(rolls)
     dc = 10 + spell_level
-    total = d20 + modifier
-    return {
+    total = d20 + modifier + feature_bonus
+    result = {
         "success": total >= dc,
         "automatic": False,
         "dc": dc,
@@ -609,6 +635,22 @@ def calculate_counterspell_result(
         "modifier": modifier,
         "total": total,
     }
+    if caster is not None:
+        result.update(ability=spell_ability, feature_bonus=feature_bonus, rolls=rolls,
+                      disadvantage_reasons=reasons)
+    return result
+
+
+async def resolve_counterspell_result(db, session, combat, *, caster, countered_spell_level,
+                                      counterspell_slot_level, roll_dice_func):
+    """Read the actual caster's fear visibility only if a check is required."""
+    from services.combat_fear_service import fear_in_sight
+
+    check_required = int(countered_spell_level or 0) > int(counterspell_slot_level or 3)
+    fear_visible = await fear_in_sight(db, caster, combat=combat, session=session) if check_required else None
+    return calculate_counterspell_result(countered_spell_level=countered_spell_level,
+        counterspell_slot_level=counterspell_slot_level, caster=caster,
+        roll_dice_func=roll_dice_func, fear_visible=fear_visible)
 
 
 def calculate_shield_prevention(pending_reaction: dict[str, Any] | None) -> dict[str, Any]:
