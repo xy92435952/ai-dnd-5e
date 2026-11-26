@@ -7,6 +7,7 @@ import sys
 import pytest
 from fastapi import HTTPException
 
+from services.combat_recharge_sequence_service import get_recharge_frame, save_recharge_frame
 from tests.unit.test_ai_turn_special import FakeCharacter, FakeCharacterDb, FakeCombat, FakeSession
 
 
@@ -67,7 +68,7 @@ async def test_all_saves_and_shared_roll_precede_defense_then_all_hp_precede_con
     assert response.get('pending_damage') and response.get('pending_defense')
     assert first.hp_current == second.hp_current == 30
     assert rolls == [('damage', '2d6'), ('save', first.id), ('save', second.id)]
-    frame = special.get_recharge_frame(args['combat'])
+    frame = get_recharge_frame(args['combat'])
     assert [r['damage'] for r in frame['targets']] == [12, 6]
     assert args['enemy']['recharge_abilities'][0]['available'] is False
     assert args['combat'].turn_states['dragon-1']['action_used']
@@ -75,7 +76,7 @@ async def test_all_saves_and_shared_roll_precede_defense_then_all_hp_precede_con
     assert again['reaction_prompt']['pending_reaction_id'] == 'original-defense'
     assert len(rolls) == 3 and first.hp_current == second.hp_current == 30
     frame['targets'][0]['defense_resolved'] = True
-    special.save_recharge_frame(args['combat'], frame)
+    save_recharge_frame(args['combat'], frame)
     checks = []
     async def concentration(actor, damage, *_args, **_kwargs):
         checks.append((actor.id, damage, first.hp_current, second.hp_current))
@@ -86,7 +87,7 @@ async def test_all_saves_and_shared_roll_precede_defense_then_all_hp_precede_con
     assert checks == [(first.id, 12, 18, 24), (second.id, 6, 18, 24)]
     assert [r['damage'] for r in final['target_results']] == [12, 6]
     assert final['damage'] == 18 and len(rolls) == 3
-    assert special.get_recharge_frame(args['combat']) is None
+    assert get_recharge_frame(args['combat']) is None
     assert args['combat'].current_turn_index == 1
 
 
@@ -95,7 +96,7 @@ async def test_all_saves_and_shared_roll_precede_defense_then_all_hp_precede_con
 async def test_original_parent_facts_cannot_be_replaced_after_paid_defense(battle, mutation):
     special, args, first, second, rolls, _ = battle
     await special.handle_ai_special_action(**args)
-    frame = special.get_recharge_frame(args['combat'])
+    frame = get_recharge_frame(args['combat'])
     if mutation == 'turn':
         args['combat'].current_turn_index = 1
     else:

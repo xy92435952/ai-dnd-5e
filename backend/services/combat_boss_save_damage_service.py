@@ -80,7 +80,8 @@ async def _waiting(db, session, combat, frame, prompt, *, settled=None):
     from api.combat._shared import _build_combat_snapshot
 
     countering = bool(prompt.get('instant_spell_id'))
-    concentration = frame['phase'] == 'aftermath'
+    falling = prompt.get('trigger') == 'fall_damage' or bool(prompt.get('boss_feather_fall_counterspell'))
+    concentration = frame['phase'] == 'aftermath' and not falling
     kind = frame['kind']
     actor = frame['source']
     label = '传奇动作' if kind == 'legendary' else '巢穴动作'
@@ -94,8 +95,12 @@ async def _waiting(db, session, combat, frame, prompt, *, settled=None):
             remaining=actor.get('legendary_action_uses_remaining'))
     else:
         summary.update(source_id=frame['source_id'], round_number=frame['spent']['round_number'])
-    narration = (f'{name}：伤害已结算，等待专注豁免选择。' if concentration
-        else f'{name}：原豁免与伤害骰已保存，等待伤害防御选择。')
+    if falling:
+        narration = f'{name}：原豁免和位移已结算，等待坠落反应。'
+    elif concentration:
+        narration = f'{name}：伤害已结算，等待专注豁免选择。'
+    else:
+        narration = f'{name}：原豁免与伤害骰已保存，等待伤害防御选择。'
     revision = combat_revision_after_commit(db, session)
     snapshot = await _build_combat_snapshot(db, session, combat, viewer_character_id=set())
     snapshot['combat_revision'] = revision
@@ -104,14 +109,14 @@ async def _waiting(db, session, combat, frame, prompt, *, settled=None):
         'combat': snapshot, 'combat_over': False, 'outcome': None, 'narration': narration,
         'resolution': 'save', 'damage_roll': summary['damage_roll'], 'special_action': summary,
         'dice_result': summary, f'{kind}_action': summary, 'damage_type': frame['damage_type'],
-        'pending_save': True, 'pending_defense': not concentration, 'pending_damage': not concentration,
+        'pending_save': not falling, 'pending_defense': not concentration, 'pending_damage': not concentration,
         'pending_concentration': concentration, 'pending_counterspell': countering,
         'awaiting_reaction': True, 'player_can_react': True, 'reaction_prompt': prompt}
     if settled:
         for key in ('target_id', 'target_name', 'target_state', 'target_new_hp'):
             result[key] = settled.get(key)
         facts = settled['response']
-        for key in ('damage', 'total_damage', 'save', 'target_results', 'aoe_results',
+        for key in ('damage', 'total_damage', 'save', 'target_results', 'aoe_results', 'forced_movement',
                     'concentration_check', 'concentration_checks', 'concentration_effect_updates'):
             if key in facts:
                 result[key] = deepcopy(facts[key])
@@ -190,12 +195,26 @@ async def begin(db, *, session, combat, req, actor, spent, target_ids, kind, use
     return await publish(db, session, combat, result, user_id)
 
 
-async def resolve_reaction(db, session, combat, actor, req, incoming, user_id):
+async def remember_boss_choice(db, session, combat, frame, actor, req, response):
     from services.combat_move_continuation_service import public_move_state
     from services.combat_reaction_command_service import reaction_command_payload
     from services.combat_turn_state_service import get_turn_state
     from services.instant_counterspell_service import replay_following_spell
 
+    result = combat_receipt(session, receipt_key(frame)).response
+    response = {**response, 'reaction_type': req.reaction_type, 'reaction_resolved': True,
+        'pending_reaction_id': req.pending_reaction_id, 'remaining_slots': dict(actor.spell_slots or {}),
+        'turn_state': public_move_state(get_turn_state(combat, actor.id))}
+    key = f'reaction:{req.pending_reaction_id}'
+    follow = receipt_key(frame) if result.get('reaction_prompt') else None
+    remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=str(actor.id),
+        payload=reaction_command_payload(req), response=response, follow_spell_receipt=follow)
+    if follow:
+        return await replay_following_spell(db, session, combat_receipt(session, key), response)
+    return response
+
+
+async def resolve_reaction(db, session, combat, actor, req, incoming, user_id):
     frame = require_boss_frame(combat)
     require_boss_receipt(session, frame, req.pending_reaction_id)
     try:
@@ -203,20 +222,15 @@ async def resolve_reaction(db, session, combat, actor, req, incoming, user_id):
             if incoming.get(BOSS_ABSORB):
                 from services.combat_recharge_absorb_service import resolve
                 response = await resolve(db, session, combat, actor, req, incoming)
+            elif incoming.get('boss_fall'):
+                from services.combat_boss_feather_fall_counterspell_service import resolve_boss_fall
+                response = await resolve_boss_fall(db, session, combat, actor, req, incoming)
             else:
                 from services.combat_indomitable_decision_service import resolve_indomitable_decision
                 response = await resolve_indomitable_decision(
                     db, session=session, combat=combat, character=actor, req=req, user_id=user_id)
             result = combat_receipt(session, receipt_key(frame)).response
-            response.update(reaction_type=req.reaction_type, reaction_resolved=True,
-                pending_reaction_id=req.pending_reaction_id, remaining_slots=dict(actor.spell_slots or {}),
-                turn_state=public_move_state(get_turn_state(combat, actor.id)))
-            key = f'reaction:{req.pending_reaction_id}'
-            follow = receipt_key(frame) if result.get('reaction_prompt') else None
-            remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=str(actor.id),
-                payload=reaction_command_payload(req), response=response, follow_spell_receipt=follow)
-            if follow:
-                response = await replay_following_spell(db, session, combat_receipt(session, key), response)
+            response = await remember_boss_choice(db, session, combat, frame, actor, req, response)
         await commit_revisioned(db, session, session_changed=True, combat_changed=True)
     except BaseException:
         await db.rollback()

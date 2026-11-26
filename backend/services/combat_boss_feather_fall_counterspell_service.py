@@ -1,0 +1,164 @@
+"""Continue the paid legendary or lair action through a new Feather Fall cast."""
+from copy import deepcopy
+
+from fastapi import HTTPException
+
+from models import Character
+from schemas.ws_events import CombatUpdate
+from services.combat_banishment_service import is_banished
+from services.combat_command_service import combat_receipt, remember_combat_response
+from services.combat_death_save_service import turn_token
+from services.combat_feather_fall_service import (
+    cancel_combat_feather_fall_payment, require_combat_feather_fall_payment,
+)
+from services.combat_movement_actor_service import load_movement_actor
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.feather_fall_service import FeatherFallError
+from services.instant_counterspell_service import advance
+from services.move_feather_fall_counterspell_service import (
+    begin_nested_fall_spell, counter_prompt, finish_nested_fall_spell, finish_window, require_waiting_receipt,
+)
+
+KIND = 'boss_feather_fall'
+
+
+def _parent(combat, window):
+    from api.combat.schemas import ReactionRequest
+    from services.combat_boss_fall_service import validate_boss_fall
+
+    cast, pending = window.cast_state, window.pending_snapshot
+    origin = cast.get('origin') or {}
+    spell = window.stack[0]
+    if (combat is None or window.engine != 'defense' or cast.get('parent_kind') != KIND
+            or window.combat_id != str(combat.id) or window.turn_token != turn_token(combat)
+            or pending.get('reactor_character_id') != window.caster_id
+            or origin.get('receipt_key') != f"reaction:{pending.get('pending_reaction_id')}"
+            or spell.caster_id != window.caster_id or spell.side != 'party' or spell.spell_name != '羽落术'
+            or spell.spell_level != (cast.get('payment') or {}).get('slot_level_number')):
+        return None
+    try:
+        req = ReactionRequest(**origin['payload'])
+        if req.character_id != window.caster_id or req.reaction_type != 'feather_fall':
+            return None
+        fall, frame, event = validate_boss_fall(combat, req, pending, wait_id=window.pending_spell_id)
+    except (HTTPException, KeyError, ValueError):
+        return None
+    if fall != (cast.get('fall_snapshot') or {}).get('event') or frame['fingerprint'] != cast.get('boss_stamp'):
+        return None
+    return req, fall, frame, event
+
+
+def parent_matches(combat, window):
+    return _parent(combat, window) is not None
+
+
+def require_origin_receipt(session, window, *, combat):
+    from services.combat_boss_save_damage_service import require_boss_receipt
+
+    parent = _parent(combat, window)
+    if parent is None:
+        raise HTTPException(409, '原传奇或巢穴动作的坠落位置已改变，请刷新。')
+    _, fall, frame, _ = parent
+    cast, origin = window.cast_state, window.cast_state['origin']
+    require_waiting_receipt(session, window, origin['receipt_key'], window.caster_id,
+        origin['payload'], waiting='pending_counterspell')
+    root = require_boss_receipt(session, frame, window.reaction_id)
+    if (root.response.get('reaction_prompt') or {}).get('instant_spell_id') != window.pending_spell_id:
+        raise HTTPException(409, '原传奇或巢穴动作的反制等待已改变，请刷新。')
+    try:
+        payment = require_combat_feather_fall_payment(session, combat, fall['id'], window.caster_id,
+            cast['fall_snapshot'], [fall['target_id']], cast['payment'])
+    except FeatherFallError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if payment.get('outcome') is not None:
+        raise HTTPException(409, '原羽落术费用已经结算，请刷新。')
+
+
+async def _target(db, session, fall):
+    target = await load_movement_actor(db, session, fall['target_id'])
+    if target is None or is_banished(target):
+        raise HTTPException(409, '原传奇或巢穴动作的坠落者已经离开战场。')
+    return target
+
+
+async def _finish_paid(db, session, combat, caster, window, parent):
+    from services.combat_boss_fall_service import settle_boss_fall
+
+    req, fall, frame, event = parent
+    target = await _target(db, session, fall)
+    effect = finish_nested_fall_spell(db, session, combat, caster, window, fall, target)
+    return await settle_boss_fall(db, session, combat, caster, req, window.pending_snapshot,
+        fall, frame, event, effect=effect)
+
+
+async def resolve_boss_fall(db, session, combat, caster, req, pending):
+    from services.combat_boss_fall_service import save_boss_fall_wait, settle_boss_fall, validate_boss_fall
+    from services.combat_boss_save_damage_service import resume
+
+    fall, frame, event = validate_boss_fall(combat, req, pending)
+    state = get_turn_state(combat, caster.id)
+    if state.get('pending_attack_reaction') != pending:
+        raise HTTPException(409, '原传奇或巢穴坠落反应已改变，请刷新。')
+    if req.reaction_type == 'decline':
+        state.pop('pending_attack_reaction')
+        save_turn_state(combat, caster.id, state)
+        return await settle_boss_fall(db, session, combat, caster, req, pending, fall, frame, event)
+
+    target = await _target(db, session, fall)
+    window = await begin_nested_fall_spell(db, session, combat, caster, req, pending, fall, target,
+        parent={'parent_kind': KIND, 'boss_stamp': frame['fingerprint']})
+    save_boss_fall_wait(combat, frame, event, window.pending_spell_id)
+    await advance(db, session, combat, window)
+    if window.reactor_id:
+        result = await resume(db, session, combat)
+        result['reaction_effect'] = {**window.cast_state['payment'], 'outcome': 'pending'}
+        return result
+    parent = _parent(combat, window)
+    if parent is None:
+        raise HTTPException(409, '原传奇或巢穴坠落等待已改变，请刷新。')
+    return await _finish_paid(db, session, combat, caster, window, parent)
+
+
+async def continue_cast(db, session, combat, window):
+    from services.combat_boss_fall_service import cancel_boss_fall
+    from services.combat_boss_save_damage_service import get_boss_frame, remember_boss_choice, resume
+
+    origin = window.cast_state['origin']
+    caster = await db.get(Character, window.caster_id)
+    parent = _parent(combat, window)
+    if not caster or not parent or window.cast_state.get('closing_combat'):
+        cast = window.cast_state
+        snapshot = cast['fall_snapshot']
+        fall = snapshot['event']
+        window.outcome = 'cancelled'
+        cancel_combat_feather_fall_payment(session, combat, fall['id'], window.caster_id,
+            snapshot, [fall['target_id']], cast['payment'])
+        finish_window(db, session, combat, window)
+        frame = get_boss_frame(combat)
+        marker = window.pending_snapshot.get('boss_fall') or {}
+        index = marker.get('index')
+        if (frame and frame.get('id') == marker.get('id') and frame.get('fingerprint') == cast.get('boss_stamp')
+                and type(index) is int and 0 <= index < len(frame['targets'])
+                and frame['targets'][index]['target_id'] == fall['target_id']):
+            cancel_boss_fall(combat, frame, frame['targets'][index], wait_id=window.pending_spell_id)
+        row = combat_receipt(session, origin['receipt_key'])
+        response = {**deepcopy(row.response if row and row.response else {}),
+            'action': 'reaction', 'reaction_type': 'feather_fall', 'reaction_resolved': True,
+            'pending_reaction_id': window.pending_snapshot['pending_reaction_id'], 'actor_id': window.caster_id,
+            'reaction_prompt': None, 'pending_counterspell': False, 'pending_defense': False,
+            'pending_damage': False, 'cancelled': True,
+            'narration': '原传奇或巢穴坠落的羽落术已失效，保留已支付的法术位和反应。'}
+        remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
+            actor_id=window.caster_id, payload=origin['payload'], response=response)
+        return response, CombatUpdate(**response)
+
+    req, _, frame, _ = parent
+    if window.reactor_id:
+        result = await resume(db, session, combat)
+        result['reaction_effect'] = {**window.cast_state['payment'], 'outcome': 'pending'}
+    else:
+        if window.outcome not in {'resolved', 'countered', 'cancelled'}:
+            raise HTTPException(409, '原传奇或巢穴坠落的羽落术尚未完成反制。')
+        result = await _finish_paid(db, session, combat, caster, window, parent)
+    response = await remember_boss_choice(db, session, combat, frame, caster, req, result)
+    return response, CombatUpdate(**result)

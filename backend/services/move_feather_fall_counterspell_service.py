@@ -219,3 +219,47 @@ async def continue_cast(db, session, combat, window):
     remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
         actor_id=window.caster_id, payload=origin['payload'], response=response)
     return response, CombatUpdate(**response)
+
+
+async def begin_nested_fall_spell(db, session, combat, caster, req, pending, fall, target, *, parent):
+    """Pay the new reaction before the caller binds and advances its parent."""
+    from services.combat_feather_fall_service import begin_combat_feather_fall, prepare_combat_feather_fall
+    from services.combat_reaction_spell_timing_service import record_reaction_spell, require_reaction_spell_timing
+    from services.feather_fall_service import FeatherFallError
+    from services.spell_component_service import session_component_others
+
+    caster_id = str(caster.id)
+    require_reaction_spell_timing(combat, caster_id, get_turn_state(combat, caster_id))
+    try:
+        snapshot = prepare_combat_feather_fall(session, combat, fall, [target])
+        payment = begin_combat_feather_fall(session, combat, caster, snapshot, [fall['target_id']],
+            cast_id=fall['id'], target_entities=[target], component_others=await session_component_others(db, session))
+    except FeatherFallError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    state = get_turn_state(combat, caster_id)
+    record_reaction_spell(combat, caster_id, state)
+    save_turn_state(combat, caster_id, state)
+    return begin_paid_window(session, combat, caster, req, pending, payment, snapshot, parent=parent)
+
+
+def finish_nested_fall_spell(db, session, combat, caster, window, fall, target):
+    """Settle the already paid spell after the parent has validated the drop."""
+    from services.combat_feather_fall_service import cancel_combat_feather_fall_payment, finish_combat_feather_fall
+    from services.feather_fall_service import FeatherFallError
+
+    snapshot, payment = window.cast_state['fall_snapshot'], window.cast_state['payment']
+    try:
+        if window.outcome == 'cancelled':
+            cancel_combat_feather_fall_payment(session, combat, fall['id'], window.caster_id,
+                snapshot, [fall['target_id']], payment)
+            effect = {'outcome': 'cancelled', 'feather_fall_descents': [],
+                **{key: payment[key] for key in ('slot_level', 'slot_level_number', 'reaction_spent')}}
+        else:
+            effect = finish_combat_feather_fall(session, combat, caster, snapshot, [fall['target_id']],
+                cast_id=fall['id'], target_entities=[target], payment=payment, countered=window.outcome == 'countered')
+    except FeatherFallError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    finish_window(db, session, combat, window)
+    if window.events or window.choices:
+        effect.update(outcome=window.outcome, counterspell_events=deepcopy(window.events))
+    return effect

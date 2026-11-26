@@ -412,6 +412,47 @@ describe('Combat render smoke', () => {
     expect(damageRollMock).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['legendary', '传奇动作'],
+    ['lair', '巢穴动作'],
+  ])('waits for end-turn confirmation before showing the %s action received over WS', async (kind, title) => {
+    getCombatMock.mockResolvedValue({ ...combatFixture, combat_revision: 1 })
+    getSessionMock.mockResolvedValue({ ...sessionFixture, session_revision: 1, combat_revision: 2 })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+
+    const end = await screen.findByRole('button', { name: /结束回合/ })
+    const promptKey = kind + '_action_prompt'
+    const prompt = {
+      actor_id: 'enemy-1', window_id: 'boss-window', actor_name: '训练假人',
+      actions: [{ id: 'boss-action', name: '峭壁震退', target_id: 'char-1' }],
+    }
+    const snapshot = { ...combatFixture, combat_revision: 2, [promptKey]: prompt }
+    let confirmSnapshot
+    getCombatMock.mockImplementationOnce(() => new Promise(resolve => { confirmSnapshot = resolve }))
+    endTurnMock.mockResolvedValue({ [promptKey]: prompt, combat_revision: 2 })
+    fireEvent.click(end)
+    if (screen.queryByRole('button', { name: '确认结束回合' })) fireEvent.click(screen.getByRole('button', { name: '确认结束回合' }))
+    await waitFor(() => expect(confirmSnapshot).toBeTypeOf('function'))
+
+    await act(async () => {
+      wsEvents.current({
+        type: 'turn_changed', combat_revision: 2, event_id: 'turn-with-boss-window',
+        combat: snapshot, [promptKey]: prompt,
+      })
+    })
+    expect(screen.getByRole('button', { name: '确认回合结果' })).toBeDisabled()
+    expect(screen.queryByRole('dialog', { name: title, exact: true })).not.toBeInTheDocument()
+
+    getCombatMock.mockResolvedValue(snapshot)
+    await act(async () => { confirmSnapshot(snapshot) })
+    const dialog = await screen.findByRole('dialog', { name: title, exact: true })
+    expect(within(dialog).getByRole('button', { name: '峭壁震退' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: '确认回合结果' })).not.toBeInTheDocument()
+    expect(endTurnMock).toHaveBeenCalledTimes(1)
+  })
+
   it('clears turn recovery when the server confirms combat has ended', async () => {
     render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
       <Route path="/combat/:sessionId" element={<Combat />} />

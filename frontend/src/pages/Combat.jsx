@@ -697,8 +697,8 @@ export default function Combat() {
         reactionPrompt={waitingForFallMoveReceipt ? null : displayedReaction}
         reactionRetryPending={reactionRetryPending}
         cuttingWordsConfirm={cuttingWordsConfirm}
-        lairActionPrompt={lairActionPrompt}
-        legendaryActionPrompt={legendaryActionPrompt}
+        lairActionPrompt={runtime.turnNeedsRecovery ? null : lairActionPrompt}
+        legendaryActionPrompt={runtime.turnNeedsRecovery ? null : legendaryActionPrompt}
         currentCharacterId={effectivePlayerId || playerId}
         onReact={handleReaction}
         onCancelReaction={handleCancelReaction}

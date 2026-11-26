@@ -555,10 +555,13 @@ async def capture_boss_save_damage(db, *, session, combat, actor, enemies, actio
     from services.combat_damage_service import normalize_damage_type
     if not _is_save_legendary_action(action):
         return None
-    dice = _first_text(action, 'damage_dice', 'damage') or _first_text(actor, 'damage_dice')
+    _, movement_steps = _legendary_movement(action)
+    dice = _first_text(action, 'damage_dice', 'damage')
+    if not movement_steps and not dice:
+        dice = _first_text(actor, 'damage_dice')
     damage_type = normalize_damage_type(
         _first_text(action, 'damage_type', 'type') or _first_text(actor, 'damage_type'))
-    if not dice or damage_type not in {'acid', 'cold', 'fire', 'lightning', 'thunder'}:
+    if not movement_steps and (not dice or damage_type not in {'acid', 'cold', 'fire', 'lightning', 'thunder'}):
         return None
     rule = _legendary_save_rule(action)
     ids = _normalize_target_ids(target_ids)
@@ -581,8 +584,8 @@ async def capture_boss_save_damage(db, *, session, combat, actor, enemies, actio
         if hp <= 0:
             raise HTTPException(400, 'Legendary Action target is already defeated')
         targets.append((target_id, character is not None, deepcopy(snapshot), target, hp))
-    roll = roll_dice(dice)
-    raw = int(roll.get('total', 0) or 0)
+    roll = roll_dice(dice) if dice else None
+    raw = int(roll.get('total', 0) or 0) if roll else 0
     half = _half_on_save(action)
     events = []
     for target_id, is_character, snapshot, target, hp in targets:
@@ -602,7 +605,10 @@ def _boss_save_effect(frame, prompt=None):
     primary = rows[0]
     failed = sum(not bool(row['save'].get('success')) for row in rows)
     total = sum(row['damage'] for row in rows)
-    checks = [row['concentration_check'] for row in rows if row.get('concentration_check')]
+    effects = [effect for row in rows for effect in
+        (row, (row.get('forced_movement') or {}).get('fall') or {})]
+    checks = [effect['concentration_check'] for effect in effects if effect.get('concentration_check')]
+    updates = [update for effect in effects for update in effect.get('concentration_effect_updates') or []]
     fields = {'resolution': 'save', 'save': primary['save'], 'save_success': failed == 0,
         'target_results': rows, 'target_count': len(rows), 'save_failed_count': failed,
         'save_succeeded_count': len(rows) - failed, 'base_damage': frame['base_damage'],
@@ -614,7 +620,7 @@ def _boss_save_effect(frame, prompt=None):
             condition_result=primary.get('condition_result'), forced_movement=primary.get('forced_movement'),
             **unknown_origin_fields(primary))
     response = {**fields, 'aoe_results': rows, 'concentration_checks': checks,
-        'concentration_check': checks[0] if checks else None,
+        'concentration_check': checks[0] if checks else None, 'concentration_effect_updates': updates,
         'pending_concentration': bool(prompt), 'pending_save': bool(prompt),
         'awaiting_reaction': bool(prompt), 'reaction_prompt': prompt}
     return {'target_id': primary['target_id'], 'target_name': primary['target_name'],
@@ -624,7 +630,8 @@ def _boss_save_effect(frame, prompt=None):
 
 
 async def settle_boss_save_damage(db, *, session, combat, frame):
-    """Apply frozen save events once, then finish each original injury's aftermath."""
+    """Settle the original saves and injuries before continuing each target's displacement."""
+    from services.combat_boss_fall_service import advance_boss_displacement
     from services.combat_boss_save_damage_service import save_boss_frame
     from services.combat_core_spell_service import resolve_target
     from services.combat_enemy_damage_service import apply_enemy_injury
@@ -665,6 +672,7 @@ async def settle_boss_save_damage(db, *, session, combat, frame):
         frame.update(phase='aftermath', target_index=0)
         save_boss_frame(combat, frame)
     if frame['phase'] == 'aftermath':
+        direction, steps = _legendary_movement(action)
         while frame['target_index'] < len(frame['targets']):
             event = frame['targets'][frame['target_index']]
             enemies = list((session.game_state or {}).get('enemies') or [])
@@ -683,22 +691,33 @@ async def settle_boss_save_damage(db, *, session, combat, frame):
             if prompt:
                 return _boss_save_effect(frame, prompt)
             if not event.get('consequences_done'):
-                condition = await _apply_legendary_condition_to_target(db, session=session,
-                    session_id=str(session.id), target=target, action=action, save_detail=event['save_result'])
-                if condition:
-                    log = condition.pop('_concentration_log', None)
-                    if log:
-                        db.add(log)
-                    if condition.get('concentration_check'):
-                        event['result'].update(concentration_check=deepcopy(condition['concentration_check']),
-                            concentration_effect_updates=deepcopy(condition.get('concentration_effect_updates') or []))
-                movement = _apply_legendary_forced_movement(session=session, combat=combat,
-                    actor_id=frame['source_id'], target_id=event['target_id'],
-                    target_name=event['result']['target_name'], action=action, save_detail=event['save_result'])
-                state = _enemy_target_state(target) if isinstance(target, dict) else build_character_target_state(target)
-                state = {**event['result']['target_state'], **state}
-                event['result'].update(state, target_state=state, target_new_hp=state['hp_current'],
-                    condition_result=condition, forced_movement=movement)
+                result = event['result']
+                if not event.get('initial_consequences_done'):
+                    condition = await _apply_legendary_condition_to_target(db, session=session,
+                        session_id=str(session.id), target=target, action=action, save_detail=event['save_result'])
+                    if condition:
+                        log = condition.pop('_concentration_log', None)
+                        if log:
+                            db.add(log)
+                        if condition.get('concentration_check'):
+                            result.update(concentration_check=deepcopy(condition['concentration_check']),
+                                concentration_effect_updates=deepcopy(condition.get('concentration_effect_updates') or []))
+                    result['condition_result'] = condition
+                    event['initial_consequences_done'] = True
+                    save_boss_frame(combat, frame)
+                movement, prompt = await advance_boss_displacement(
+                    db, session, combat, frame, event, target, direction=direction, steps=steps)
+                current = _enemy_target_state(target) if isinstance(target, dict) else build_character_target_state(target)
+                state = {**result['target_state'], **current}
+                if movement and movement.get('applied'):
+                    state['position'] = deepcopy((combat.entity_positions or {}).get(event['target_id']))
+                    for key in ('temporary_hp', 'wild_shape_hp', 'condition_durations', 'class_resources'):
+                        if key not in current:
+                            state.pop(key, None)
+                            result.pop(key, None)
+                result.update(state, target_state=state, target_new_hp=state['hp_current'], forced_movement=movement)
+                if prompt:
+                    return _boss_save_effect(frame, prompt)
                 event['consequences_done'] = True
             frame['target_index'] += 1
             save_boss_frame(combat, frame)
@@ -1262,6 +1281,11 @@ def _legendary_movement_tiles(
     return max(1, number // 5) if number > 4 else max(1, number)
 
 
+def _legendary_movement(action: dict[str, Any]) -> tuple[str, int]:
+    push = _legendary_push_tiles(action)
+    return ('push', push) if push > 0 else ('pull', _legendary_pull_tiles(action))
+
+
 def _apply_legendary_forced_movement(
     *,
     combat,
@@ -1272,11 +1296,7 @@ def _apply_legendary_forced_movement(
     action: dict[str, Any],
     save_detail: dict[str, Any] | None,
 ) -> dict[str, Any] | None:
-    movement_type = "push"
-    movement_tiles = _legendary_push_tiles(action)
-    if movement_tiles <= 0:
-        movement_type = "pull"
-        movement_tiles = _legendary_pull_tiles(action)
+    movement_type, movement_tiles = _legendary_movement(action)
     if movement_tiles <= 0:
         return None
 

@@ -13,14 +13,15 @@ def public_combat_payload(prompt):
     continuation = prompt.get('continuation')
     private = isinstance(continuation, dict) and (
         continuation.get('kind') == 'spell_save'
-        or continuation.get('source') in {'ai_recharge_damage', 'ai_recharge_fall', 'boss_save_damage'}
+        or continuation.get('source') in {'ai_recharge_damage', 'ai_recharge_fall', 'boss_save_damage', 'boss_fall_damage'}
         or continuation.get('arcane_charge_fall_id'))
     fall_parent_fields = {'reaction_move_fall', 'reaction_move_feather_fall_counterspell',
         '_reaction_move_fall_concentration', 'area_push_fall', 'area_push_feather_fall_counterspell',
         '_area_push_fall_concentration', 'linked_pushing_fall', 'linked_pushing_feather_fall_counterspell',
         '_linked_pushing_fall_concentration', 'return_fall_event_id', 'return_feather_fall_counterspell',
         '_arcane_charge_fall', 'arcane_charge_fall_owner_id', 'arcane_charge_feather_fall_counterspell',
-        'recharge_fall', 'recharge_displacement', 'recharge_feather_fall_counterspell'}
+        'recharge_fall', 'recharge_displacement', 'recharge_feather_fall_counterspell',
+        'boss_fall', 'boss_displacement', 'boss_feather_fall_counterspell'}
     fall_parent = any(prompt.get(key) for key in fall_parent_fields)
     private_fields = fall_parent_fields | {'fall_event', 'fall_wait', '_paid_pushing_reaction_id', 'blight_spell_policy', 'blight_cast_snapshot', 'blight_target_facts',
         'ray_of_frost_damage_snapshot', 'ai_counter_complete',

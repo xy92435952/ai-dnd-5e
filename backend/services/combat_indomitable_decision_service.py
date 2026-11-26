@@ -61,6 +61,9 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
         if req.target_id not in {None, str(character.id)} or req.pending_spell_id:
             raise HTTPException(409, '坠落专注豁免的目标已经改变，请刷新。')
         require_reaction_move_fall_hazard(combat, continuation)
+    if continuation.get('hazard_concentration') and continuation.get('source') == 'boss_fall_damage':
+        from services.combat_boss_fall_service import require_boss_fall_concentration
+        require_boss_fall_concentration(combat, character, req, continuation)
     if continuation.get('hazard_concentration') and continuation.get('source') == 'ai_recharge_fall':
         from services.combat_recharge_fall_service import require_recharge_fall_concentration
         require_recharge_fall_concentration(combat, character, req, continuation)
@@ -85,7 +88,7 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
         cancelled = await cancel_absent_hazard_choice(db, session=session, combat=combat,
             character=character, req=req, pending=pending)
         if cancelled is not None:
-            if continuation.get('source') == 'ai_recharge_fall':
+            if continuation.get('source') in {'ai_recharge_fall', 'boss_fall_damage'}:
                 return cancelled
             from api.combat._shared import _project_ai_control_prompts_for_user
             return await _project_ai_control_prompts_for_user(db, session, user_id, cancelled)
@@ -168,7 +171,7 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
             from api.combat._shared import _project_ai_control_prompts_for_user
             response = await resume_hazard_concentration(db, session=session, combat=combat, character=character,
                 req=req, continuation=continuation, save=save)
-            if continuation.get('source') == 'ai_recharge_fall':
+            if continuation.get('source') in {'ai_recharge_fall', 'boss_fall_damage'}:
                 return response
             return await _project_ai_control_prompts_for_user(db, session, user_id, response)
         if continuation.get('source') == 'active_attack':

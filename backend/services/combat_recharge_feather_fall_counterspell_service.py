@@ -10,20 +10,17 @@ from services.combat_banishment_service import is_banished
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.combat_death_save_service import turn_token
 from services.combat_feather_fall_service import (
-    begin_combat_feather_fall, cancel_combat_feather_fall_payment, finish_combat_feather_fall,
-    prepare_combat_feather_fall, require_combat_feather_fall_payment,
+    cancel_combat_feather_fall_payment, require_combat_feather_fall_payment,
 )
 from services.combat_move_continuation_service import public_move_state
 from services.combat_movement_actor_service import load_movement_actor
 from services.combat_reaction_command_service import reaction_command_payload
-from services.combat_reaction_spell_timing_service import record_reaction_spell, require_reaction_spell_timing
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.feather_fall_service import FeatherFallError
 from services.instant_counterspell_service import advance
 from services.move_feather_fall_counterspell_service import (
-    begin_paid_window, counter_prompt, finish_window, require_waiting_receipt,
+    begin_nested_fall_spell, counter_prompt, finish_nested_fall_spell, finish_window, require_waiting_receipt,
 )
-from services.spell_component_service import session_component_others
 
 KIND = 'recharge_feather_fall'
 
@@ -99,23 +96,8 @@ async def _finish_paid(db, session, combat, caster, window, parent):
     from services.combat_recharge_fall_service import settle_recharge_fall
 
     req, fall, frame, event = parent
-    cast = window.cast_state
-    snapshot, payment = cast['fall_snapshot'], cast['payment']
     target = await _target(db, session, fall)
-    try:
-        if window.outcome == 'cancelled':
-            cancel_combat_feather_fall_payment(session, combat, fall['id'], window.caster_id,
-                snapshot, [fall['target_id']], payment)
-            effect = {'outcome': 'cancelled', 'feather_fall_descents': [],
-                **{key: payment[key] for key in ('slot_level', 'slot_level_number', 'reaction_spent')}}
-        else:
-            effect = finish_combat_feather_fall(session, combat, caster, snapshot, [fall['target_id']],
-                cast_id=fall['id'], target_entities=[target], payment=payment, countered=window.outcome == 'countered')
-    except FeatherFallError as exc:
-        raise HTTPException(409, str(exc)) from exc
-    finish_window(db, session, combat, window)
-    if window.events or window.choices:
-        effect.update(outcome=window.outcome, counterspell_events=deepcopy(window.events))
+    effect = finish_nested_fall_spell(db, session, combat, caster, window, fall, target)
     result = await settle_recharge_fall(db, session, combat, caster, req, window.pending_snapshot,
         fall, frame, event, effect=effect)
     result.setdefault('reaction_effect', effect)
@@ -140,23 +122,13 @@ async def resolve_recharge_fall(db, session, combat, caster, req, pending):
         return await settle_recharge_fall(db, session, combat, caster, req, pending, fall, frame, event)
 
     target = await _target(db, session, fall)
-    require_reaction_spell_timing(combat, caster_id, state)
-    try:
-        snapshot = prepare_combat_feather_fall(session, combat, fall, [target])
-        payment = begin_combat_feather_fall(session, combat, caster, snapshot, [fall['target_id']],
-            cast_id=fall['id'], target_entities=[target], component_others=await session_component_others(db, session))
-    except FeatherFallError as exc:
-        raise HTTPException(409, str(exc)) from exc
-    state = get_turn_state(combat, caster_id)
-    record_reaction_spell(combat, caster_id, state)
-    save_turn_state(combat, caster_id, state)
-    window = begin_paid_window(session, combat, caster, req, pending, payment, snapshot,
+    window = await begin_nested_fall_spell(db, session, combat, caster, req, pending, fall, target,
         parent={'parent_kind': KIND, 'recharge_stamp': frame['fingerprint']})
     save_recharge_fall_wait(combat, frame, event, window.pending_spell_id)
     await advance(db, session, combat, window)
     if window.reactor_id:
         result = await resume(db, session, combat)
-        result['reaction_effect'] = {**payment, 'outcome': 'pending'}
+        result['reaction_effect'] = {**window.cast_state['payment'], 'outcome': 'pending'}
         return result
     parent = _parent(combat, window)
     if parent is None:

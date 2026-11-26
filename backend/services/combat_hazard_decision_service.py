@@ -99,6 +99,10 @@ async def resume_hazard_save(db, *, session, combat, character, req, continuatio
         from services.combat_area_push_continuation_service import resume_area_push_hazard
         return await resume_area_push_hazard(db, session=session, combat=combat, character=character,
             req=req, continuation=continuation, save=save)
+    if continuation.get('source') == 'boss_fall_damage':
+        from services.combat_boss_fall_service import resume_boss_fall_concentration
+        return await resume_boss_fall_concentration(db, session=session, combat=combat, character=character,
+            req=req, continuation=continuation, save=save)
     if continuation.get('source') == 'ai_recharge_fall':
         from services.combat_recharge_fall_service import resume_recharge_fall_concentration
         return await resume_recharge_fall_concentration(db, session=session, combat=combat, character=character,

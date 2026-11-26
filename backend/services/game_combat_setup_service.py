@@ -105,6 +105,7 @@ def build_enemy_from_module(monster: dict, *, authored_physical=False) -> dict:
         **({'equipment': deepcopy(monster['equipment'])} if isinstance(monster.get('equipment'), dict) else {}),
         **{key: deepcopy(monster[key]) for key in ('multiattack_actions', 'multiattack_sequence') if key in monster},
         "legendary_actions": monster.get("legendary_actions", []),
+        "lair_actions": deepcopy(monster.get("lair_actions") or monster.get("lairActions") or []),
         "recharge_abilities": recharge_abilities,
         "multiattack": multiattack,
         "attacks_max": multiattack,
