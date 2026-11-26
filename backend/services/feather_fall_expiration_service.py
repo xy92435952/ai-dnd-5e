@@ -52,10 +52,12 @@ def _original_valid(session, cast_id, cast):
         'snapshot': frame['snapshot'], 'targets': _original_rows(cast)})
 
 
-def _eligible(session, cast_id, cast, row):
+def has_saved_trap_expiration(session, cast_id, cast, row):
+    """Check elapsed protection and the previously paid, source-bound trap facts."""
     from services import feather_fall_motion_service as motion
     from services.long_casting_clock_service import world_tick
-    if session.combat_active or row.get('expiry_event_id') or cast.get('scope') != motion._scope(session):
+
+    if row.get('expiry_event_id') or cast.get('scope') != motion._scope(session):
         return False
     if (row.get('protected') is not False or row.get('landed')
             or row.get('status') != 'needs_fall_resolution'
@@ -66,10 +68,15 @@ def _eligible(session, cast_id, cast, row):
             or row['current_z'] <= row['landing_z_ft'] or not _original_valid(session, cast_id, cast)):
         return False
     resolution = row.get('original_trap_resolution')
-    if (not isinstance(resolution, dict) or resolution.get('target_id') != row['target_id']
-            or not isinstance(resolution.get('save'), dict)
-            or not isinstance(resolution.get('damage_roll'), dict)
-            or type(resolution.get('final_damage')) is not int or resolution['final_damage'] < 0):
+    return (isinstance(resolution, dict) and resolution.get('target_id') == row['target_id']
+        and isinstance(resolution.get('save'), dict) and isinstance(resolution.get('damage_roll'), dict)
+        and type(resolution.get('final_damage')) is int and resolution['final_damage'] >= 0)
+
+
+def _eligible(session, cast_id, cast, row):
+    from services import feather_fall_motion_service as motion
+
+    if session.combat_active or not has_saved_trap_expiration(session, cast_id, cast, row):
         return False
     try:
         scene = motion._scene(session)

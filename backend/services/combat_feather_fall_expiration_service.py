@@ -1,0 +1,247 @@
+"""Resolve the saved trap consequences when a party's descent expires in combat."""
+from copy import deepcopy
+
+from fastapi import HTTPException
+from sqlalchemy.orm.attributes import flag_modified
+
+from models import Character, GameLog
+from services import feather_fall_motion_service as motion
+from services.combat_banishment_service import is_banished
+from services.combat_command_service import combat_command_fingerprint as fingerprint
+from services.combat_concentration_absence_service import finish_saved_damage_concentration
+from services.combat_concentration_service import do_concentration_check
+from services.combat_core_spell_service import wake_magical_sleep
+from services.combat_death_save_service import turn_token
+from services.combat_hazard_concentration_service import finish_hazard_concentration
+from services.combat_hazard_decision_service import public_hazard_choices
+from services.combat_hazard_service import hazard_result_to_log_text
+from services.combat_turn_state_service import get_turn_state
+from services.exploration_rules_service import apply_trap_resolution_to_target
+from services.feather_fall_combat_motion_service import _binding, _point, _valid_cell
+from services.feather_fall_expiration_service import _event_stamp, _original_valid, has_saved_trap_expiration
+from services.feather_fall_service import FeatherFallError
+from services.indomitable_service import PENDING_INDOMITABLE
+from services.long_casting_clock_service import world_tick
+from services.mending_contact_events_service import forget_displaced_contacts
+
+SOURCE = 'feather_fall_expiration'
+KEY = '_combat_feather_fall_expiration'
+STALE = '原羽落到期的目标、位置或回合已经改变，请刷新。'
+
+
+def _save_batch(session, batch):
+    state = dict(session.game_state or {})
+    if batch is None:
+        state.pop(KEY, None)
+    else:
+        state[KEY] = deepcopy(batch)
+    session.game_state = state
+    flag_modified(session, 'game_state')
+
+
+def _position(combat, binding, identity):
+    positions = combat.entity_positions or {}
+    try:
+        point = _point(positions.get(identity))
+    except FeatherFallError:
+        return None
+    if not _valid_cell(point, combat.grid_data or {}, binding['width'], binding['height']):
+        return None
+    if any(str(other_id) != identity and isinstance(other, dict)
+            and (other.get('x'), other.get('y')) == (point['x'], point['y'])
+            for other_id, other in positions.items()):
+        return None
+    return point
+
+
+def _make_event(session, combat, binding, cast_id, cast, row):
+    if not has_saved_trap_expiration(session, cast_id, cast, row):
+        return None
+    identity = row['target_id']
+    point = _position(combat, binding, identity)
+    expected = {**row['origin'], 'z': row['current_z']}
+    if identity not in binding['actor_ids'] or point != expected or row.get('current_position') != expected:
+        return None
+    event = {'id': f'{cast_id}:{identity}:{row["deadline_tick"]}', 'cast_id': cast_id,
+        'target_id': identity, 'scope': deepcopy(cast['scope']), 'cast_stamp': cast['stamp'],
+        'position': point, 'landing_z_ft': row['landing_z_ft'], 'deadline_tick': row['deadline_tick'],
+        'resolution': deepcopy(row['original_trap_resolution'])}
+    event['stamp'] = _event_stamp(event)
+    return event
+
+
+def _find_row(ledger, event):
+    cast = ledger['casts'].get(event['cast_id'])
+    row = next((item for item in (cast or {}).get('targets', []) if item['target_id'] == event['target_id']), None)
+    return cast, row
+
+
+def _batch_id(batch):
+    return fingerprint([batch['combat_id'], batch['turn_token'], batch['tick'], batch['entity_id'],
+        batch['after'], [event['stamp'] for event in batch['events']]])
+
+
+def _require_batch(session, combat):
+    batch = deepcopy((session.game_state or {}).get(KEY))
+    if (not batch or not session.combat_active or batch['combat_id'] != str(combat.id)
+            or batch['turn_token'] != turn_token(combat) or batch['tick'] != world_tick(session)
+            or not 0 <= batch['index'] < len(batch['events']) or batch['id'] != _batch_id(batch)):
+        raise HTTPException(409, STALE)
+    return batch
+
+
+def _marker(batch, event):
+    return {'batch_id': batch['id'], 'event_id': event['id']}
+
+
+def _landing(event):
+    return {**event['position'], 'z': float(event['landing_z_ft'])}
+
+
+def _results(batch):
+    return [deepcopy(event['result']) for event in batch['events'] if event.get('result')]
+
+
+def _log_landing(db, session, result):
+    db.add(GameLog(session_id=session.id, role='system', log_type='combat',
+        content=hazard_result_to_log_text(result), dice_result={'hazard': deepcopy(result)}))
+
+
+async def _apply_landing(db, session, combat, batch, event, target, ledger, row):
+    landing = _landing(event)
+    positions = {**combat.entity_positions, event['target_id']: landing}
+    forget_displaced_contacts(session, combat.entity_positions, positions)
+    combat.entity_positions = positions
+    flag_modified(combat, 'entity_positions')
+    row.update(current_z=landing['z'], current_position=deepcopy(landing), landed=True, protected=False,
+        status='landed', expiry_event_id=event['id'])
+    motion._save(session, ledger)
+
+    raw = apply_trap_resolution_to_target(deepcopy(event['resolution']), target)
+    actual_damage = raw['damage_application']['damage']
+    wake_magical_sleep(target, actual_damage)
+    if actual_damage > 0 and not raw['damage_application']['dead']:
+        from services.dnd_rules import normalize_conditions
+        conditions = list(target.conditions or [])
+        if 'prone' not in normalize_conditions(conditions):
+            target.conditions = [*conditions, 'prone']
+            raw['conditions_added'].append('prone')
+    save = raw['save']
+    result = {**raw, 'trigger': SOURCE, 'position': landing,
+        'label': raw.get('name') or '羽落术到期坠落', 'target_type': 'character',
+        'damage': actual_damage, 'applied': True, 'conditions': list(target.conditions or []),
+        'saving_throw': {'ability': raw.get('save_ability'), 'dc': raw.get('save_dc'), **save}}
+    continuation = {'source': SOURCE, 'hazard_concentration': True, SOURCE: _marker(batch, event),
+        'after': deepcopy(batch['after']), 'position': deepcopy(landing)}
+    log = await do_concentration_check(target, actual_damage, str(session.id), session=session,
+        combat=combat, continuation=continuation, context=f'{result["label"]}伤害后的专注豁免')
+    if log:
+        log.dice_result = {**log.dice_result, 'damage_applied': actual_damage}
+    await finish_hazard_concentration(db, session, target, result, log)
+    event['result'] = result
+
+    pending = get_turn_state(combat, target.id).get(PENDING_INDOMITABLE) or {}
+    saved = pending.get('continuation') or {}
+    if saved.get(SOURCE) == _marker(batch, event):
+        event.update(wait_id=pending['pending_reaction_id'], check_stamp=fingerprint(saved['check']))
+        _save_batch(session, batch)
+        return public_hazard_choices(pending)
+    _log_landing(db, session, result)
+    return None
+
+
+async def _drain(db, session, combat, batch):
+    for index in range(batch['index'], len(batch['events'])):
+        batch['index'] = index
+        event = batch['events'][index]
+        if event['stamp'] != _event_stamp(event):
+            raise HTTPException(409, STALE)
+        ledger = motion._ledger(session)
+        binding = _binding(session, combat, ledger)
+        cast, row = _find_row(ledger, event)
+        target = await db.get(Character, event['target_id'])
+        if (not binding or not target or str(target.session_id) != str(session.id) or is_banished(target)
+                or event['cast_id'] not in binding['cast_ids'] or not row):
+            continue
+        current = _make_event(session, combat, binding, event['cast_id'], cast, row)
+        if not current or current['stamp'] != event['stamp']:
+            continue
+        if get_turn_state(combat, target.id).get(PENDING_INDOMITABLE):
+            raise HTTPException(409, '请先处理当前已保存的专注选择。')
+        prompt = await _apply_landing(db, session, combat, batch, event, target, ledger, row)
+        if prompt:
+            return _results(batch), prompt
+    if (session.game_state or {}).get(KEY):
+        _save_batch(session, None)
+    return _results(batch), None
+
+
+async def begin_battle_feather_expirations(db, *, session, combat, entity_id, after):
+    """Run after the next turn's state resets, within its original command."""
+    if (session.game_state or {}).get(KEY):
+        batch = _require_batch(session, combat)
+        event = batch['events'][batch['index']]
+        pending = get_turn_state(combat, event['target_id']).get(PENDING_INDOMITABLE) or {}
+        if (batch['entity_id'] != str(entity_id) or batch['after'] != after
+                or not event.get('wait_id') or pending.get('pending_reaction_id') != event['wait_id']):
+            raise HTTPException(409, STALE)
+        return _results(batch), public_hazard_choices(pending)
+
+    ledger = motion._ledger(session)
+    binding = _binding(session, combat, ledger) if session.combat_active else None
+    if not binding:
+        return [], None
+    events = []
+    for cast_id in binding['cast_ids']:
+        cast = ledger['casts'].get(cast_id)
+        for row in (cast or {}).get('targets', []):
+            if event := _make_event(session, combat, binding, cast_id, cast, row):
+                events.append(event)
+    if not events:
+        return [], None
+    batch = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
+        'tick': world_tick(session), 'entity_id': str(entity_id), 'after': deepcopy(after),
+        'events': events, 'index': 0}
+    batch['id'] = _batch_id(batch)
+    return await _drain(db, session, combat, batch)
+
+
+def require_combat_feather_fall_expiration(session, combat, character, req, continuation):
+    """Validate the settled injury and its active decision before any reroll."""
+    batch = _require_batch(session, combat)
+    event = batch['events'][batch['index']]
+    identity = str(character.id)
+    landing = _landing(event)
+    ledger = motion._ledger(session)
+    binding = _binding(session, combat, ledger)
+    cast, row = _find_row(ledger, event)
+    point = _position(combat, binding, identity) if binding else None
+    absent = identity not in (combat.entity_positions or {}) and is_banished(character)
+    if (continuation.get('source') != SOURCE or continuation.get(SOURCE) != _marker(batch, event)
+            or continuation.get('kind') != 'concentration' or continuation.get('turn_token') != batch['turn_token']
+            or continuation.get('after') != batch['after'] or continuation.get('position') != landing
+            or not event.get('wait_id') or event['wait_id'] != req.pending_reaction_id
+            or event.get('check_stamp') != fingerprint(continuation.get('check'))
+            or event['stamp'] != _event_stamp(event) or not event.get('result')
+            or req.combat_id != str(combat.id) or req.pending_spell_id or req.target_id not in {None, identity}
+            or event['target_id'] != identity or str(character.session_id) != str(session.id)
+            or not binding or event['cast_id'] not in binding['cast_ids'] or not row
+            or cast['stamp'] != event['cast_stamp'] or not _original_valid(session, event['cast_id'], cast)
+            or row.get('expiry_event_id') != event['id'] or row['deadline_tick'] != event['deadline_tick']
+            or not row['landed'] or row.get('current_position') != landing
+            or (point != landing and not absent)):
+        raise HTTPException(409, STALE)
+    return batch, event
+
+
+async def resume_battle_feather_expirations(db, *, session, combat, character, req, continuation, save):
+    """Finish this injury's saved check, then continue the original target order."""
+    batch, event = require_combat_feather_fall_expiration(session, combat, character, req, continuation)
+    result = event['result']
+    _, log = finish_saved_damage_concentration(character, continuation, save, str(session.id))
+    log.dice_result = {**log.dice_result, 'damage_applied': result['damage']}
+    await finish_hazard_concentration(db, session, character, result, log)
+    _log_landing(db, session, result)
+    batch['index'] += 1
+    results, prompt = await _drain(db, session, combat, batch)
+    return results, prompt, deepcopy(result)

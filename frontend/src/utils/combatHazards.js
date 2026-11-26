@@ -28,6 +28,7 @@ const DAMAGE_TYPE_LABELS = {
   slashing: '挥砍',
   thunder: '雷鸣',
   environmental: '环境',
+  fall: '坠落',
 }
 
 export function localizedSaveAbility(ability = '') {
@@ -78,7 +79,7 @@ function compactObject(value = {}) {
 
 function hazardDcTrigger(hazard = {}) {
   const trigger = String(hazard.trigger || hazard.trigger_type || '').trim().toLowerCase()
-  if (trigger === 'banishment_return') return trigger
+  if (trigger === 'banishment_return' || trigger === 'feather_fall_expiration') return trigger
   if (['turn_start', 'turn-start', 'turn_start_hazard', 'start_of_turn', 'start-of-turn'].includes(trigger)) {
     return 'turn_start_hazard'
   }

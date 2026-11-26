@@ -201,7 +201,10 @@ async def ai_combat_turn(
                 result = merge_action_results(action_results)
                 casting_id = result.pop(MARKER, None)
                 over, outcome = bool((result or {}).get('combat_over')), (result or {}).get('outcome')
-                if not over and automatic_objective(combat):
+                from services.combat_turn_start_hazard_service import has_feather_expiration
+                expiry = has_feather_expiration(result)
+                expiry_wait = expiry and bool(result.get('reaction_prompt'))
+                if not over and not expiry_wait and automatic_objective(combat):
                     over, outcome = await check_and_cleanup_combat_outcome(
                         db, session=session, session_id=session_id,
                         enemies=list((session.game_state or {}).get('enemies', [])),
@@ -234,7 +237,7 @@ async def ai_combat_turn(
                     recharge_displacement = isinstance(special, dict) and any(
                         special.get(field) for field in ('push_distance_ft', 'pull_distance_ft'))
                     remember_result(session, combat, original_actor, original_token, result,
-                        allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement))
+                        allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement or expiry))
                     remember_ai_exit(session, combat, original_actor, original_token, result)
             await commit_revisioned(db, session, session_changed=over, combat_changed=True)
         except BaseException:

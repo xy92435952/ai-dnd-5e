@@ -25,10 +25,9 @@ from services.dnd_rules import roll_dice, _normalize_class, get_incapacitating_r
 from services.combat_narrator import narrate_action, narrate_batch
 from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.character_roster import CharacterRoster
-from services.combat_hazard_service import (
-    hazard_result_to_log_text,
+from services.combat_turn_start_hazard_service import (
+    begin_turn_start_hazard, has_feather_expiration, turn_start_hazard_narration, turn_start_wait_fields,
 )
-from services.combat_turn_start_hazard_service import begin_turn_start_hazard, turn_start_wait_fields
 from services.combat_confusion_service import (
     build_confusion_end_save_log,
 )
@@ -70,7 +69,9 @@ from api.combat.schemas import (
 )
 from schemas.combat_responses import EndTurnResult
 from schemas.combat_commands import CombatTurnCommand
-from services.combat_turn_command_service import prepare_turn_command, remember_turn_command
+from services.combat_turn_command_service import (
+    prepare_turn_command, remember_turn_command, turn_command_key, turn_command_payload,
+)
 
 from api.combat.mutation_route import CombatMutationRoute
 
@@ -334,10 +335,12 @@ async def _end_player_turn_locked(
             combat=combat,
             entity_id=str(next_entity_id),
             after={'turn_order': lair_turn_order, 'current_index': lair_current_index,
-                'next_index': lair_next_index, 'round_started': round_started},
+                'next_index': lair_next_index, 'round_started': round_started,
+                'origin': {'key': turn_command_key(req), 'actor_id': str(current_cid),
+                    'payload': turn_command_payload(req, command_kind)}},
         )
         confusion_turn_result = _get_ts(combat, str(next_entity_id)).get('confusion_turn')
-        turn_start_hazard_log = '' if hazard_prompt else hazard_result_to_log_text(turn_start_hazard)
+        turn_start_hazard_log = '' if hazard_prompt else turn_start_hazard_narration(turn_start_hazard)
         if turn_start_hazard_log:
             turn_start_logs.append(GameLog(
                 session_id=session_id,
@@ -351,13 +354,16 @@ async def _end_player_turn_locked(
     # ── 检查战斗结束 ──────────────────────────────────────
     state   = session.game_state or {}
     enemies = list(state.get("enemies", []))
-    combat_over, outcome = await check_and_cleanup_combat_outcome(
-        db,
-        session=session,
-        session_id=session_id,
-        enemies=enemies,
-        check_combat_over=svc.check_combat_over,
-    )
+    combat_over, outcome = False, None
+    has_expiration = has_feather_expiration({'turn_start_hazard': turn_start_hazard})
+    if not (has_expiration and hazard_prompt):
+        combat_over, outcome = await check_and_cleanup_combat_outcome(
+            db,
+            session=session,
+            session_id=session_id,
+            enemies=enemies,
+            check_combat_over=svc.check_combat_over,
+        )
 
     lair_action_prompt = None
     legendary_action_prompt = None
@@ -459,6 +465,9 @@ async def _end_player_turn_locked(
     if delayed_turn:
         turn_changed_payload["turn_order_delayed"] = bool(delayed_turn.get("moved"))
         turn_changed_payload["delayed_turn"] = delayed_turn
+    if has_expiration:
+        turn_changed_payload.update(turn_start_hazard=turn_start_hazard,
+            turn_start_hazard_log=turn_start_hazard_log, pending_save=response_payload['pending_save'])
     if combat_over:
         await _broadcast_combat(
             session,

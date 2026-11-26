@@ -72,6 +72,19 @@ describe('combatHazards', () => {
     resistance_applied: true,
   }
 
+  it('labels a saved Feather Fall expiry with its original trap save and damage dice', () => {
+    const hazard = { trigger: 'feather_fall_expiration', target_name: '队友', label: '坍塌木板',
+      damage: 7, damage_type: 'fall', damage_roll: { notation: '2d6', total: 7 },
+      saving_throw: { ability: 'dex', d20: 3, modifier: 2, total: 5, dc: 12, success: false } }
+    for (const dice of [buildHazardDiceResult(hazard), { hazard }]) {
+      const view = buildCombatLogView({ role: 'system', log_type: 'combat', dice_result: dice })
+      expect(view.sections.find(row => row.kind === 'rules').items).toContain(
+        '环境DC · 坍塌木板 · 敏捷豁免 · DC12 · 羽落术到期',
+      )
+      expect(view.sections.find(row => row.kind === 'dice').items).toContain('伤害骰 2d6 = 7 坠落')
+    }
+  })
+
   it('formats movement hazard logs with localized save and damage details', () => {
     expect(formatHazardLog(savedHazard)).toBe(
       'Hero 触发 sparking conduit，敏捷豁免 17 vs DC13 成功，受到 4 闪电伤害（HP 10→6）',

@@ -1203,7 +1203,8 @@ async def _use_reaction(
             turn_order = combat.turn_order or []
             if turn_order:
                 next_index = ((combat.current_turn_index or 0) + 1) % max(len(turn_order), 1)
-                advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index)
+                advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index,
+                    origin={'key': receipt_key, 'payload': reaction_payload, 'actor_id': player_id})
                 lair_action_prompt = advance_result.get("lair_action_prompt")
                 legendary_action_prompt = advance_result.get("legendary_action_prompt")
                 next_prompt = advance_result.get('reaction_prompt')

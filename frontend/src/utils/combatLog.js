@@ -252,6 +252,7 @@ function normalizeHazardTrigger(trigger = '') {
 }
 
 function hazardTriggerLabel(trigger = '') {
+  if (trigger === 'feather_fall_expiration') return '羽落术到期'
   if (normalizeHazardTrigger(trigger) === 'banishment_return') return '放逐返场触发'
   return normalizeHazardTrigger(trigger) === 'turn_start_hazard'
     ? '回合开始触发'

@@ -11,6 +11,9 @@ from services.combat_turn_start_effect_service import (
     resolve_turn_start_confusion, turn_start_effects, save_turn_start_effects,
 )
 
+FEATHER_EXPIRATION = 'feather_fall_expiration'
+FEATHER_RESULTS = 'feather_fall_expiration_results'
+
 
 def turn_start_wait_fields(prompt):
     counter = bool(prompt and (prompt.get('hazard_absorb_counterspell') or prompt.get('return_feather_fall_counterspell')))
@@ -41,15 +44,46 @@ async def _begin_return_consequences(db, *, session, combat, owner_id, after):
 def _return_wait(combat, prompt):
     from services.combat_banishment_return_hazard_service import return_hazard_results
     from services.combat_banishment_return_ready_service import return_ready_results
-    return {'trigger': 'banishment_returns', 'return_hazards': return_hazard_results(combat),
+    result = {'trigger': 'banishment_returns', 'return_hazards': return_hazard_results(combat),
         'ready_action_results': return_ready_results(combat),
         **{key: value for key, value in turn_start_wait_fields(prompt).items()
             if key in {'pending_save', 'pending_damage', 'pending_defense', 'pending_counterspell'}},
+        'target_id': prompt['reactor_character_id'], 'pending_reaction_id': hazard_wait_identity(prompt)}
+    return _with_expirations(combat, result), prompt
+
+
+def _with_expirations(combat, result):
+    expired = turn_start_effects(combat).get(FEATHER_RESULTS, [])
+    return {**(result or {'trigger': FEATHER_EXPIRATION}), FEATHER_RESULTS: expired} if expired else result
+
+
+def _expiration_wait(results, prompt):
+    wait = turn_start_wait_fields(prompt)
+    return {'trigger': FEATHER_EXPIRATION, FEATHER_RESULTS: results,
+        **{key: wait[key] for key in ('pending_save', 'pending_damage', 'pending_defense')},
         'target_id': prompt['reactor_character_id'], 'pending_reaction_id': hazard_wait_identity(prompt)}, prompt
+
+
+def turn_start_hazard_narration(result):
+    # Completed expired falls each have their own durable log and original dice.
+    return '' if (result or {}).get('trigger') == FEATHER_EXPIRATION else hazard_result_to_log_text(result)
+
+
+def has_feather_expiration(result):
+    hazard = result.get('turn_start_hazard') or {}
+    return bool(hazard.get(FEATHER_RESULTS)) or hazard.get('trigger') == FEATHER_EXPIRATION
 
 
 async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
     from services.combat_banishment_return_hazard_service import return_hazard_results
+    from services.combat_feather_fall_expiration_service import begin_battle_feather_expirations
+    if FEATHER_RESULTS not in turn_start_effects(combat):
+        expired, fall_prompt = await begin_battle_feather_expirations(
+            db, session=session, combat=combat, entity_id=entity_id, after=after)
+        if fall_prompt:
+            return _expiration_wait(expired, fall_prompt)
+        if expired:
+            save_turn_start_effects(combat, **{FEATHER_RESULTS: expired})
     prompt = await _begin_return_consequences(db, session=session, combat=combat, owner_id=entity_id, after=after)
     if prompt:
         return _return_wait(combat, prompt)
@@ -75,7 +109,7 @@ async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
             result = {'trigger': 'turn_start',
                 **{key: wait[key] for key in ('pending_save', 'pending_damage', 'pending_defense', 'pending_counterspell') if key in wait},
                 'pending_reaction_id': hazard_wait_identity(prompt), 'target_id': entity_id}
-            return {**result, **({'return_hazards': returned} if returned else {})}, prompt
+            return _with_expirations(combat, {**result, **({'return_hazards': returned} if returned else {})}), prompt
         save_turn_start_effects(combat, ordinary_hazard_complete=True, ordinary_hazard=result)
     else:
         result = saved.get('ordinary_hazard')
@@ -90,7 +124,7 @@ async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
     readies = return_ready_results(combat)
     if readies:
         result = {**(result or {'trigger': 'banishment_returns'}), 'ready_action_results': readies}
-    return result, prompt
+    return _with_expirations(combat, result), prompt
 
 
 async def _finish_windows(db, session, combat, after):
@@ -131,6 +165,8 @@ def _refresh_origin_receipts(session, event_id, response):
         if not previous or (previous.get('turn_start_hazard') or {}).get('pending_reaction_id') != event_id:
             continue
         record.response = {**previous, **{key: deepcopy(response.get(key)) for key in fields}}
+        if (previous.get('turn_start_hazard') or {}).get(FEATHER_RESULTS) and 'entity_positions' in previous:
+            record.response['entity_positions'] = deepcopy(response.get('entity_positions', previous['entity_positions']))
         if 'pending_counterspell' in previous or response.get('pending_counterspell'):
             record.response['pending_counterspell'] = bool(response.get('pending_counterspell'))
         for key in ('actor_state', 'target_state'):
@@ -143,6 +179,81 @@ def _refresh_origin_receipts(session, event_id, response):
         changed = True
     if changed:
         write_gameplay_state(session, state)
+
+
+def require_turn_start_feather_expiration(session, combat, character, req, continuation):
+    from services.combat_command_service import combat_receipt, replay_combat_response
+    from services.combat_feather_fall_expiration_service import require_combat_feather_fall_expiration
+    require_combat_feather_fall_expiration(session, combat, character, req, continuation)
+    origin = continuation['after'].get('origin') or {}
+    key = origin.get('key')
+    receipt = combat_receipt(session, key) if key else None
+    result = receipt.response if receipt and receipt.combat_id == str(combat.id) else None
+    hazard = (result or {}).get('turn_start_hazard') or {}
+    if (not result or str(receipt.actor_character_id) != origin.get('actor_id')
+            or hazard.get('trigger') != FEATHER_EXPIRATION
+            or hazard.get('pending_reaction_id') != req.pending_reaction_id):
+        raise HTTPException(409, '羽落术期满所属回合回执已经改变，请刷新。')
+    replay_combat_response(receipt, origin['payload'])
+
+
+async def resume_turn_start_feather_expiration(db, *, session, combat, character, req, continuation, save, user_id=None):
+    from api.combat._shared import _broadcast_combat, _build_combat_snapshot, _project_combat_event_for_user
+    from schemas.ws_events import CombatUpdate
+    from services.combat_command_service import remember_combat_response
+    from services.combat_feather_fall_expiration_service import resume_battle_feather_expirations
+    from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    from services.combat_reaction_command_service import reaction_command_payload
+    from services.combat_service import CombatService
+    from services.combat_turn_state_service import get_turn_state
+    from services.state_revision_service import commit_revisioned, combat_revision_after_commit
+
+    require_turn_start_feather_expiration(session, combat, character, req, continuation)
+    after = continuation['after']
+    owner = str(combat.turn_order[combat.current_turn_index]['character_id'])
+    expired, prompt, resolved = await resume_battle_feather_expirations(db, session=session,
+        combat=combat, character=character, req=req, continuation=continuation, save=save)
+    narration = hazard_result_to_log_text(resolved)
+    ordinary_log = ''
+    if prompt:
+        hazard, _ = _expiration_wait(expired, prompt)
+    else:
+        save_turn_start_effects(combat, **{FEATHER_RESULTS: expired})
+        hazard, prompt = await begin_turn_start_hazard(db, session=session, combat=combat, entity_id=owner, after=after)
+        if not prompt:
+            ordinary_log = turn_start_hazard_narration(hazard)
+            if ordinary_log:
+                db.add(GameLog(session_id=session.id, role='system', content=ordinary_log,
+                    log_type='combat', dice_result={'hazard': hazard}))
+    over, outcome = False, None
+    windows = {'lair_action_prompt': None, 'legendary_action_prompt': None}
+    if not prompt:
+        over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
+            enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
+        if not over:
+            windows = await _finish_windows(db, session, combat, after)
+    wait = turn_start_wait_fields(prompt)
+    response = {**hazard_choice_response(character, req, resolved, save, narration, prompt=prompt,
+        concentration=True), **windows, **wait,
+        'actor_id': str(character.id), 'turn_state': get_turn_state(combat, character.id),
+        'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
+        'confusion_turn': get_turn_state(combat, owner).get('confusion_turn'),
+        'turn_start_hazard': hazard, 'turn_start_hazard_log': ordinary_log,
+        'combat_over': over, 'outcome': outcome, 'entity_positions': deepcopy(combat.entity_positions or {}),
+        'combat_revision': combat_revision_after_commit(db, session),
+        'combat': None if over else await _build_combat_snapshot(db, session, combat, viewer_character_id=str(character.id))}
+    _refresh_origin_receipts(session, req.pending_reaction_id, response)
+    remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+        actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
+    await commit_revisioned(db, session, session_changed=over, combat_changed=True)
+    await _broadcast_combat(session, None if over else combat, CombatUpdate(action='saving_throw',
+        actor_id=str(character.id), actor_name=character.name, target_id=str(character.id),
+        target_state=response['target_state'], narration=narration, dice_result=response['dice_result'],
+        turn_start_hazard=hazard, turn_start_hazard_log=ordinary_log, round_number=combat.round_number,
+        reaction_prompt=prompt, pending_save=wait['pending_save'], concentration_check=resolved.get('concentration_check'),
+        confusion_turn=response['confusion_turn'], next_turn_index=combat.current_turn_index,
+        combat_over=over, outcome=outcome, **windows), db=db)
+    return await _project_combat_event_for_user(db, session, user_id, response)
 
 
 async def resume_turn_start_hazard(db, *, session, combat, character, req, continuation, save):
@@ -187,7 +298,7 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         if returning:
             # Return contacts log themselves. A different current actor's ordinary
             # hazard may finish synchronously here and still needs its own log.
-            next_log = '' if prompt else hazard_result_to_log_text(turn_hazard)
+            next_log = '' if prompt else turn_start_hazard_narration(turn_hazard)
             if next_log:
                 db.add(GameLog(session_id=session.id, role='system', content=next_log,
                     log_type='combat', dice_result={'hazard': turn_hazard}))
@@ -196,6 +307,7 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         turn_hazard, _ = _return_wait(combat, prompt)
     elif return_hazard_results(combat):
         turn_hazard = {**turn_hazard, 'return_hazards': return_hazard_results(combat)}
+    turn_hazard = _with_expirations(combat, turn_hazard)
     over, outcome = False, None
     if not prompt and not returning:
         db.add(GameLog(session_id=session.id, role='system', content=narration,

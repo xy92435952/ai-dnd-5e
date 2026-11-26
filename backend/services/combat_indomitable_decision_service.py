@@ -67,6 +67,10 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
     if continuation.get('hazard_concentration') and continuation.get('source') == 'ai_recharge_fall':
         from services.combat_recharge_fall_service import require_recharge_fall_concentration
         require_recharge_fall_concentration(combat, character, req, continuation)
+    expiration = continuation['kind'] == 'concentration' and continuation.get('source') == 'feather_fall_expiration'
+    if expiration:
+        from services.combat_turn_start_hazard_service import require_turn_start_feather_expiration
+        require_turn_start_feather_expiration(session, combat, character, req, continuation)
     if continuation.get('hazard_concentration') and continuation.get('source') == 'shove_fall':
         from services.combat_shove_fall_service import require_shove_hazard
         require_shove_hazard(session, combat, character, req, continuation)
@@ -83,7 +87,7 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
         if cancelled is not None:
             from api.combat._shared import _project_ai_control_prompts_for_user
             return await _project_ai_control_prompts_for_user(db, session, user_id, cancelled)
-    if continuation['kind'] == 'hazard_save' or continuation.get('hazard_concentration'):
+    if not expiration and (continuation['kind'] == 'hazard_save' or continuation.get('hazard_concentration')):
         from services.combat_hazard_absence_service import cancel_absent_hazard_choice
         cancelled = await cancel_absent_hazard_choice(db, session=session, combat=combat,
             character=character, req=req, pending=pending)
@@ -109,6 +113,10 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
             save = reroll_failed_save(character, save, death_save=continuation['kind'] == 'death_save', reroll_die=req.indomitable_die)
     state.pop(PENDING_INDOMITABLE, None)
     save_turn_state(combat, character.id, state)
+    if expiration:
+        from services.combat_turn_start_hazard_service import resume_turn_start_feather_expiration
+        return await resume_turn_start_feather_expiration(db, session=session, combat=combat,
+            character=character, req=req, continuation=continuation, save=save, user_id=user_id)
     if continuation['kind'] == 'hazard_save':
         from services.combat_hazard_decision_service import resume_hazard_save
         from api.combat._shared import _project_ai_control_prompts_for_user
@@ -269,13 +277,15 @@ async def _resume_end_turn(db, session, combat, character, req, continuation, sa
         actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
     if result.get('pending_save'):
         event = CombatUpdate(action='saving_throw', actor_id=str(character.id), actor_name=character.name,
-            reaction_prompt=result['reaction_prompt'], target_state=result['target_state'])
+            reaction_prompt=result['reaction_prompt'], target_state=result['target_state'],
+            pending_save=True, turn_start_hazard=result.get('turn_start_hazard'))
     elif result.get('combat_over'):
         event = CombatUpdate(combat=None, combat_over=True, outcome=result.get('outcome'))
     else:
         event = TurnChanged(**{key: result[key] for key in (
             'round_number', 'next_turn_index', 'lair_action_prompt', 'legendary_action_prompt',
-            'turn_start_recovery', 'turn_order_delayed', 'delayed_turn', 'confusion_end_save', 'condition_end_saves', 'end_save_logs') if key in result})
+            'turn_start_recovery', 'turn_order_delayed', 'delayed_turn', 'confusion_end_save', 'condition_end_saves',
+            'end_save_logs', 'turn_start_hazard', 'turn_start_hazard_log') if key in result})
     await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     await _broadcast_combat(session, combat, event, db=db)
     return await _project_ai_control_prompts_for_user(db, session, user_id, result)

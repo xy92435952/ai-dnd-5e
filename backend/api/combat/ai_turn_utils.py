@@ -14,7 +14,7 @@ from api.combat._shared import (
     _tick_conditions_enemy,
 )
 from api.deps import entity_snapshot
-from services.combat_death_save_service import record_turn_start, death_save_due
+from services.combat_death_save_service import record_turn_start, death_save_due, turn_token
 from models import Character, GameLog
 from services.character_roster import CharacterRoster
 from services.combat_legendary_action_service import (
@@ -36,10 +36,9 @@ from services.combat_reaction_service import (
 )
 from services.combat_action_rules_service import can_take_reaction
 from services.dnd_rules import _normalize_class
-from services.combat_hazard_service import (
-    hazard_result_to_log_text,
+from services.combat_turn_start_hazard_service import (
+    begin_turn_start_hazard, turn_start_hazard_narration, turn_start_wait_fields,
 )
-from services.combat_turn_start_hazard_service import begin_turn_start_hazard, turn_start_wait_fields
 from services.combat_confusion_service import (
     build_confusion_end_save_log,
     resolve_confusion_end_of_turn_save,
@@ -140,11 +139,18 @@ async def advance_ai_turn(
     *,
     include_lair_prompt: bool = True,
     preserve_turn_states: dict[str, dict] | None = None,
+    origin: dict | None = None,
 ):
     """Advance combat state to the next turn and reset the next actor's turn state."""
     current_index = combat.current_turn_index or 0
     if turn_order and _get_ts(combat, turn_order[current_index]['character_id']).get('ai_continue_turn'):
         return {'next_turn_index': current_index, 'ai_turn_continues': True}
+    if origin is None and turn_order:
+        from services.ai_counterspell_service import identity
+        original_token = turn_token(combat)
+        combat_id = str(combat.id)
+        origin = {'key': identity(combat_id, original_token), 'actor_id': str(turn_order[current_index]['character_id']),
+            'payload': {'combat_id': combat_id, 'expected_turn_token': original_token}}
     from services.combat_ice_storm_terrain_service import advance_ice_storm_terrain_turn
     if turn_order:
         from services.long_casting_action_service import finish_long_casting_turn
@@ -218,10 +224,10 @@ async def advance_ai_turn(
             combat=combat,
             entity_id=str(next_entity_id),
             after={'turn_order': turn_order, 'current_index': current_index, 'next_index': next_index,
-                'round_started': round_started, 'include_lair_prompt': include_lair_prompt},
+                'round_started': round_started, 'include_lair_prompt': include_lair_prompt, 'origin': origin},
         )
         confusion_turn_result = _get_ts(combat, str(next_entity_id)).get('confusion_turn')
-        hazard_log = '' if hazard_prompt else hazard_result_to_log_text(turn_start_hazard)
+        hazard_log = '' if hazard_prompt else turn_start_hazard_narration(turn_start_hazard)
         if hazard_log:
             turn_start_hazard_log = hazard_log
             db.add(GameLog(

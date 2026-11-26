@@ -13,7 +13,8 @@ def public_combat_payload(prompt):
     continuation = prompt.get('continuation')
     private = isinstance(continuation, dict) and (
         continuation.get('kind') == 'spell_save'
-        or continuation.get('source') in {'ai_recharge_damage', 'ai_recharge_fall', 'boss_save_damage', 'boss_fall_damage'}
+        or continuation.get('source') in {'ai_recharge_damage', 'ai_recharge_fall', 'boss_save_damage', 'boss_fall_damage',
+            'feather_fall_expiration'}
         or continuation.get('arcane_charge_fall_id'))
     fall_parent_fields = {'reaction_move_fall', 'reaction_move_feather_fall_counterspell',
         '_reaction_move_fall_concentration', 'area_push_fall', 'area_push_feather_fall_counterspell',
@@ -28,7 +29,8 @@ def public_combat_payload(prompt):
         'pending_recharge_damage', 'recharge_absorb', 'recharge_frame_id',
         'pending_boss_save_damage', 'boss_save_absorb', '_world_absorb_origin',
         '_feather_fall_group', '_feather_fall_groups', '_feather_fall_motion',
-        '_feather_fall_expiration', '_feather_fall_expirations', '_combat_fall_event', '_authored_fall_cells',
+        '_feather_fall_expiration', '_feather_fall_expirations', '_combat_feather_fall_expiration',
+        '_combat_fall_event', '_authored_fall_cells',
         'pending_shove_fall',
         'blight_plant_snapshot', 'blight_plant_save', '_plant_bindings', '_plant_visibility', 'blight_plant_applications',
         '_ice_storm_terrain_sources', 'toll_spell_policy', 'toll_cast_snapshot', 'toll_target_facts',
