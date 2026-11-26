@@ -76,7 +76,42 @@ def pushing_ready_spell(combat, ready):
 
 
 def movement_ready_spell(combat, ready):
-    return area_ready_spell(combat, ready) or pushing_ready_spell(combat, ready)
+    return (area_ready_spell(combat, ready) or pushing_ready_spell(combat, ready)
+        or maneuver_drag_ready_spell(combat, ready))
+
+
+def maneuver_drag_ready_spell(combat, ready):
+    """Verify the entered step and the original dragged target of an active maneuver."""
+    from services.combat_movement_frame_service import movement_frame
+    from services.combat_reaction_movement_service import is_active_maneuver_move
+
+    owner = ready.get('_movement_owner_id')
+    target = ready.get('target_id')
+    if (not owner or not target or owner == target or ready.get('_movement_depth', 0)
+            or not shield_ready_spell(ready)):
+        return False
+    frame = movement_frame(combat, owner, 0) or {}
+    source = frame.get('source') or {}
+    triggers = frame.get('ready_triggers') or []
+    index = frame.get('ready_trigger_index')
+    cursor = frame.get('cursor')
+    path = (frame.get('plan') or {}).get('path') or []
+    if (frame.get('kind') != 'reaction' or frame.get('phase') != 'ready' or not is_active_maneuver_move(source)
+            or frame.get('turn_token') != turn_token(combat) or type(index) is not int or not 0 < index < len(triggers)
+            or type(cursor) is not int or not 0 <= cursor < len(path)
+            or triggers != (frame.get('step') or {}).get('triggers')
+            or (frame.get('result') or {}).get('path') != path[:cursor + 1]):
+        return False
+    carrier, dragged = triggers[0], triggers[index]
+    positions = combat.entity_positions or {}
+    return bool((source.get('request') or {}).get('character_id') == owner
+        and (source.get('prompt') or {}).get('reactor_character_id') == owner
+        and carrier.get('target_id') == owner and dragged.get('target_id') == target
+        and carrier.get('to') and carrier['to'] != carrier.get('from')
+        and dragged.get('to') and dragged['to'] != dragged.get('from')
+        and frame.get('origin') == positions.get(owner) == carrier['to'] and positions.get(target) == dragged['to']
+        and any(str(entry.get('character_id')) == str(target) and entry.get('is_enemy')
+            for entry in combat.turn_order or []))
 
 
 def clear_ready_trigger(combat, actor_id):

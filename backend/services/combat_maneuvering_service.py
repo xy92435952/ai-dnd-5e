@@ -20,6 +20,18 @@ from services.weapon_bond_service import plane_of
 KEY = 'pending_maneuver_move'
 
 
+def maneuver_shield_binder(prompt):
+    from services.ready_enemy_spell_shield_counterspell_service import FLAG as SPELL, bind_movement as bind_spell
+    from services.ready_enemy_weapon_shield_service import FLAG as WEAPON, bind_movement as bind_weapon
+
+    prompt = prompt or {}
+    if prompt.get(WEAPON):
+        return bind_weapon
+    if prompt.get(SPELL) and prompt.get('maneuver_drag_pending'):
+        return bind_spell
+    return None
+
+
 async def movement_beneficiaries(db, *, session, combat, character):
     """Friendly party creatures, including self; the 2014 text does not say 'other'."""
     from services.combat_banishment_service import is_banished
@@ -118,7 +130,6 @@ def _require_active_maneuver_damage(session, combat, character, prompt, *, absen
 
 async def resolve_maneuver_movement(db, *, session, combat, character, req):
     from services.state_revision_service import atomic_combat_batch
-    from services.ready_enemy_weapon_shield_service import FLAG, bind_movement
     prompt = require_movement_choice(combat, character, req)
     from services.combat_banishment_service import is_banished
     absent = is_banished(character)
@@ -146,8 +157,9 @@ async def resolve_maneuver_movement(db, *, session, combat, character, req):
                 source=source)
         result = await finish_maneuver_movement(db, session=session, combat=combat,
             character=character, req=req, prompt=prompt, movement=movement)
-        if active_attack and (result.get('reaction_prompt') or {}).get(FLAG):
-            bind_movement(session, combat, result['reaction_prompt'])
+        bind = maneuver_shield_binder(result.get('reaction_prompt')) if active_attack else None
+        if bind:
+            bind(session, combat, result['reaction_prompt'])
     if not linked:
         await publish_maneuver_movement(db, session, combat, character, result)
     return result
@@ -157,9 +169,8 @@ async def publish_maneuver_movement(db, session, combat, character, result):
     await commit_revisioned(db, session, session_changed=bool(result['combat_over']), combat_changed=True)
     from api.combat._shared import _broadcast_combat
     from schemas.ws_events import CombatUpdate
-    from services.ready_enemy_weapon_shield_service import FLAG
     shield_fields = {key: result[key] for key in ('pending_movement', 'pending_counterspell',
-        'pending_defense', 'pending_damage', 'pending_save')} if (result.get('reaction_prompt') or {}).get(FLAG) else {}
+        'pending_defense', 'pending_damage', 'pending_save')} if maneuver_shield_binder(result.get('reaction_prompt')) else {}
     await _broadcast_combat(session, combat, CombatUpdate(action='reaction_movement', actor_id=str(character.id),
         actor_name=character.name, narration=result['narration'], dice_result=result['dice_result'],
         reaction_prompt=result.get('reaction_prompt'), combat_over=result['combat_over'], outcome=result['outcome'],
@@ -167,7 +178,6 @@ async def publish_maneuver_movement(db, session, combat, character, result):
 
 
 async def finish_maneuver_movement(db, *, session, combat, character, req, prompt, movement):
-    from services.ready_enemy_weapon_shield_service import FLAG
     previous = combat_receipt(session, f'reaction:{req.pending_reaction_id}')
     previous = deepcopy(previous.response) if previous and previous.response else {}
     state = get_turn_state(combat, character.id)
@@ -179,6 +189,9 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         # Executor state contains the still-open private trigger. Only the
         # command's final top-level turn_state may expose an owner's prompts.
         movement.pop('turn_state', None)
+        from services.combat_reaction_command_service import strip_nested_ready_prompts
+        for entry in movement.get('ready_action_results', []):
+            strip_nested_ready_prompts(entry)
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_service import CombatService
     combat_over, outcome = (False, None) if pending or linked or prompt.get('ai_attack_followup') else await check_and_cleanup_combat_outcome(
@@ -216,8 +229,10 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         'entity_positions': deepcopy(combat.entity_positions),
         'dice_result': {'type': 'maneuver_movement', 'declined': movement is None, 'movement': movement}}
     waiting = result['reaction_prompt'] or {}
-    shield_waiting = bool(waiting.get(FLAG))
-    previous_shield = bool((previous.get('reaction_prompt') or {}).get(FLAG))
+    shield_waiting = bool(maneuver_shield_binder(waiting))
+    previous_shield = bool(maneuver_shield_binder(previous.get('reaction_prompt')))
+    if (previous.get('reaction_prompt') or {}).get('trigger') == 'ray_target_choice':
+        previous_shield = 'pending_counterspell' in previous
     shield_resolved = any((entry.get('reaction_effect') or {}).get('source') == 'enemy_ready_weapon'
         for entry in (movement or {}).get('ready_action_results', []))
     if waiting.get('reaction_move_fall') or waiting.get('reaction_move_feather_fall_counterspell'):

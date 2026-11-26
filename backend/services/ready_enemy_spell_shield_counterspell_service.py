@@ -109,12 +109,26 @@ def _pushing_ready_parent(combat, ready, owner_id, *, require_scope=True):
     return None
 
 
+def _maneuver_drag_ready_parent(combat, ready, owner_id, *, require_scope=True):
+    from services.combat_ready_trigger_service import maneuver_drag_ready_spell
+
+    owner = str(owner_id)
+    if (ready.get('ready_declaration_origin') and ready.get('_movement_owner_id') == owner
+            and (not require_scope or matches_ready_movement(combat, owner, 0))
+            and maneuver_drag_ready_spell(combat, ready)):
+        return movement_frame(combat, owner, 0)
+    return None
+
+
 def _forced_ready_parent(combat, ready, owner):
     area = _area_ready_parent(combat, ready, owner)
     if area is not None:
         return 'area', area
     pushing = _pushing_ready_parent(combat, ready, owner)
-    return ('pushing', pushing) if pushing is not None else (None, None)
+    if pushing is not None:
+        return 'pushing', pushing
+    drag = _maneuver_drag_ready_parent(combat, ready, owner)
+    return ('maneuver_drag', drag) if drag is not None else (None, None)
 
 
 def _movement_missile_darts(ready, allocation):
@@ -228,9 +242,42 @@ def _require_pushing_before_roll(session, combat, ready, owner, frame):
         _require_ready_release_response(session, ready, release)
 
 
-def require_ready_spell_origin(session, combat, ready_action, owner_id, *, required=False):
-    family, forced = _forced_ready_parent(combat, ready_action, owner_id)
-    if forced is None and not _ordinary_ready_spell(combat, ready_action, owner_id):
+def _maneuver_drag_origins(session, combat, owner, frame, *, allow_unwritten_move=False):
+    from services.ready_weapon_shield_counterspell_service import _maneuver_parent_receipts
+
+    damage, move = _maneuver_parent_receipts(combat, owner, frame)
+    origins = [damage]
+    # Delegated Ready can release during the original maneuver move request.
+    if not allow_unwritten_move or combat_receipt(session, move['key']) is not None:
+        origins.append(move)
+    _require_movement_receipts(session, str(combat.id), origins)
+    return [damage, move]
+
+
+def _has_drag_source(enemy, owner):
+    from services.combat_grapple_rules_service import grapple_sources
+
+    return bool(enemy and owner in grapple_sources(enemy.get('condition_durations')))
+
+
+def _require_maneuver_drag_before_roll(session, combat, ready, owner, frame):
+    if not _has_drag_source(_enemy(session, str(ready['target_id'])), owner):
+        raise ReadySpellOriginConflict()
+    release = _ready_release_origin(combat, ready)
+    origins = [_declaration(session, combat, ready)]
+    _maneuver_drag_origins(session, combat, owner, frame, allow_unwritten_move=release is None)
+    if release is not None:
+        origins.append(release)
+    _require_movement_receipts(session, str(combat.id), origins)
+    if release is not None:
+        _require_ready_release_response(session, ready, release)
+
+
+def require_ready_spell_origin(session, combat, ready_action, target_id, *, required=False):
+    owner = ready_action.get('_movement_owner_id')
+    family, forced = _forced_ready_parent(combat, ready_action, owner)
+    if (str(ready_action.get('target_id')) != str(target_id)
+            or forced is None and not _ordinary_ready_spell(combat, ready_action, target_id)):
         if required:
             raise ReadySpellOriginConflict()
         return
@@ -239,11 +286,14 @@ def require_ready_spell_origin(session, combat, ready_action, owner_id, *, requi
             _require_area_before_roll(session, combat, ready_action, forced)
             return
         if family == 'pushing':
-            _require_pushing_before_roll(session, combat, ready_action, str(owner_id), forced)
+            _require_pushing_before_roll(session, combat, ready_action, owner, forced)
+            return
+        if family == 'maneuver_drag':
+            _require_maneuver_drag_before_roll(session, combat, ready_action, owner, forced)
             return
         declaration = _declaration(session, combat, ready_action)
-        frame = movement_frame(combat, str(owner_id), 0)
-        origins = [declaration, *(_move_origins(combat, frame, str(owner_id)) if frame else [])]
+        frame = movement_frame(combat, owner, 0)
+        origins = [declaration, *(_move_origins(combat, frame, owner) if frame else [])]
         _require_movement_receipts(session, str(combat.id), origins)
     except ReadySpellOriginConflict:
         raise
@@ -265,11 +315,18 @@ def _ray_selection_origin(pending, combat, caster_id, target_id):
 
 
 async def participants(db, session, window):
-    caster = await db.get(Character, window.cast_state['parent_id'])
+    context = window.cast_state
+    caster = await db.get(Character, context['parent_id'])
     enemy = _enemy(session, window.caster_id)
     present = (caster is not None and str(caster.session_id) == str(session.id)
         and present_in_scene(caster, session) and enemy is not None
         and int(enemy.get('hp_current') or 0) > 0 and present_in_scene(enemy, session))
+    if present and context.get('movement_family') == 'maneuver_drag':
+        carrier = await db.get(Character, context['movement_owner_id'])
+        dragged = _enemy(session, context['ready_target_id'])
+        present = (carrier is not None and str(carrier.session_id) == str(session.id)
+            and present_in_scene(carrier, session) and dragged is not None
+            and present_in_scene(dragged, session))
     return caster, enemy, present
 
 
@@ -281,6 +338,8 @@ def parent_matches(combat, window, *, absent=()):
     positions = combat.entity_positions or {}
     saved_positions = {caster_id: context['caster_position'], window.caster_id: context['target_position'],
         owner: context.get('movement_position', context['target_position'])}
+    if context.get('movement_family') == 'maneuver_drag':
+        saved_positions[context['ready_target_id']] = context['ready_target_position']
     if any(positions.get(identity) != saved
             and not (identity in absent and positions.get(identity) is None)
             for identity, saved in saved_positions.items()):
@@ -292,6 +351,8 @@ def parent_matches(combat, window, *, absent=()):
         return bool(_area_ready_parent(combat, context['parent_frame']['ready_action'], owner, require_scope=False))
     if context.get('movement_family') == 'pushing':
         return bool(_pushing_ready_parent(combat, context['parent_frame']['ready_action'], owner, require_scope=False))
+    if context.get('movement_family') == 'maneuver_drag':
+        return bool(_maneuver_drag_ready_parent(combat, context['parent_frame']['ready_action'], owner, require_scope=False))
     return bool(frame and frame.get('kind') is None and frame.get('phase') == 'ready'
         or matches_ready_movement(combat, owner, 0, ordinary=True))
 
@@ -316,11 +377,12 @@ def bind_movement(session, combat, reaction_prompt):
     frame = movement_frame(combat, owner, 0) or {}
     entries = frame.get('ready_actions') or []
     family = context.get('movement_family')
-    expected_kind = {'area': 'area_push', 'pushing': 'pushing'}.get(family)
+    expected_kind = {'area': 'area_push', 'pushing': 'pushing', 'maneuver_drag': 'reaction'}.get(family)
+    ready_target = context.get('ready_target_id', owner)
     if (not parent_matches(combat, window) or frame.get('kind') != expected_kind
             or frame.get('phase') != 'ready'
             or not entries or not entries[-1].get('awaiting_damage')
-            or entries[-1].get('actor_id') != caster_id or entries[-1].get('target_id') != owner):
+            or entries[-1].get('actor_id') != caster_id or entries[-1].get('target_id') != ready_target):
         raise ReadySpellOriginConflict()
     children = [*frame.get('child_receipts', []), *frame.get('protection_receipts', [])]
     bound = frame.get('bound_parent_receipts', []) if family else []
@@ -347,8 +409,10 @@ def bind_movement(session, combat, reaction_prompt):
 
             require_area_weapon_parent_receipts(session, combat, owner, frame)
             parents = _area_weapon_parent_receipts(combat, owner, frame)
-        else:
+        elif family == 'pushing':
             parents = _pushing_parent_origins(session, combat, owner, frame)
+        else:
+            parents = _maneuver_drag_origins(session, combat, owner, frame)
         origins = [context['declaration'], *parents, *bound, *children]
         origins = list({origin['key']: deepcopy(origin) for origin in origins}.values())
         _require_movement_receipts(session, str(combat.id), origins)
@@ -375,10 +439,14 @@ async def require_origin_receipt(db, session, combat, window):
     caster, enemy, _ = await participants(db, session, window)
     context = window.cast_state
     owner = context['movement_owner_id']
-    mover = enemy if owner == window.caster_id else _enemy(session, owner)
-    absent = {identity for identity, entity in ((context['parent_id'], caster),
-        (window.caster_id, enemy), (owner, mover)) if is_banished(entity)}
     family = context.get('movement_family')
+    participants_by_id = {context['parent_id']: caster, window.caster_id: enemy}
+    if family == 'maneuver_drag':
+        participants_by_id[owner] = await db.get(Character, owner)
+        participants_by_id[context['ready_target_id']] = _enemy(session, context['ready_target_id'])
+    elif owner != window.caster_id:
+        participants_by_id[owner] = _enemy(session, owner)
+    absent = {identity for identity, entity in participants_by_id.items() if is_banished(entity)}
     if not context.get(f'{family or "ai"}_origin_bound') or not parent_matches(combat, window, absent=absent):
         raise ReadySpellOriginConflict()
     if family == 'area':
@@ -387,6 +455,8 @@ async def require_origin_receipt(db, session, combat, window):
         require_area_weapon_parent_receipts(session, combat, owner, movement_frame(combat, owner, 0))
     elif family == 'pushing':
         _pushing_parent_origins(session, combat, owner, movement_frame(combat, owner, 0))
+    elif family == 'maneuver_drag':
+        _maneuver_drag_origins(session, combat, owner, movement_frame(combat, owner, 0))
     _require_movement_receipts(session, window.combat_id, context['movement_receipts'])
 
 
@@ -424,6 +494,7 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
             or forced is None and not _ordinary_ready_spell(combat, ready_action, owner)):
         return None
     pending = context.get('pending') or context
+    ready_target_id = str(ready_action['target_id']) if family == 'maneuver_drag' else owner
     ray_selection = None
     if magic_missile:
         if not is_magic_missile(spell_name, spell) or not missile_shield_offered(pending, enemy_id):
@@ -432,7 +503,7 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
             darts = _movement_missile_darts(ready_action, ready_action.get('_release_target_ids'))
             sequence, plan = pending['missile_sequence'], pending.get('magic_missile_plan') or {}
             targets = list(dict.fromkeys(darts))
-            if (darts[0] != owner or plan.get('version') != 2 or plan.get('spell_level') != ready_action['spell_level']
+            if (darts[0] != ready_target_id or plan.get('version') != 2 or plan.get('spell_level') != ready_action['spell_level']
                     or plan.get('dart_target_ids') != darts or plan.get('target_ids') != targets
                     or sequence.get('darts') != darts or sequence.get('targets') != targets
                     or 'shared_damage' in sequence or missile_target(pending) != enemy_id):
@@ -443,17 +514,18 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
         if ray_spell and is_selected_ready_ray(pending, enemy_id) and ready_action.get('ray_targeting') == 'sequential':
             if pending['ray_sequence']['index']:
                 ray_selection = _ray_selection_origin(pending, combat, caster_id, enemy_id)
-            elif owner != enemy_id:
+            elif ready_target_id != enemy_id:
                 return None
-        elif owner != enemy_id or not (fire_bolt or ray_spell and is_focused_ray_target(pending, enemy_id)):
+        elif ready_target_id != enemy_id or not (fire_bolt or ray_spell and is_focused_ray_target(pending, enemy_id)):
             return None
-    require_ready_spell_origin(session, combat, ready_action, owner)
+    require_ready_spell_origin(session, combat, ready_action, ready_target_id)
     enemy = _enemy(session, enemy_id)
-    mover = enemy if owner == enemy_id else _enemy(session, owner)
+    ready_target = enemy if ready_target_id == enemy_id else _enemy(session, ready_target_id)
     caster = await db.get(Character, caster_id)
     positions = combat.entity_positions or {}
-    if (not enemy or not mover or not caster or not character_knows_shield(enemy)
-            or not present_in_scene(caster, session) or not all(identity in positions for identity in (caster_id, enemy_id, owner))):
+    if (not enemy or not ready_target or not caster or not character_knows_shield(enemy)
+            or not present_in_scene(caster, session)
+            or not all(identity in positions for identity in (caster_id, enemy_id, owner, ready_target_id))):
         return None
     others = await session_component_others(db, session)
     choice = enemy_shield_payment_choice(session, combat, enemy, attack_roll,
@@ -466,7 +538,7 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
     previous = get_turn_state(combat, caster_id).get(FRAME)
     ray_sequence = pending.get('ray_sequence')
     damage = sum(ray['damage'] for ray in (ray_sequence or {}).get('results', []))
-    actor = save_ready_spell_hit_frame(combat, caster_id=caster_id, target_id=owner, ready_action=ready_action,
+    actor = save_ready_spell_hit_frame(combat, caster_id=caster_id, target_id=ready_target_id, ready_action=ready_action,
         spell=spell, context=context, pending_reaction_id=identity, damage=damage)
     enemy_state = get_turn_state(combat, enemy_id)
     enemy_state['pending_defense_cast'] = {'counterspell_id': identity}
@@ -481,6 +553,9 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
                 if family == 'area' and (magic_missile or ray_spell) else {}),
             **({'pushing_damage_receipt': f"damage:{forced['source']['pending_attack_id']}"}
                 if family == 'pushing' else {}),
+            **({'maneuver_move_receipt': f"reaction:{forced['source']['prompt']['pending_reaction_id']}",
+                'ready_target_id': ready_target_id, 'ready_target_position': deepcopy(positions[ready_target_id])}
+                if family == 'maneuver_drag' else {}),
             'declaration': _declaration(session, combat, ready_action),
             'caster_position': deepcopy(positions[caster_id]), 'target_position': deepcopy(positions[enemy_id]),
             'movement_position': deepcopy(positions[owner]),
@@ -492,7 +567,7 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
     if window.reactor_id:
         reactor = await db.get(Character, window.reactor_id)
         result = await wait_enemy_ready_spell_hit(db, combat=combat, caster_id=caster_id, caster_name=caster_name,
-            ready_action=ready_action, spell_name=spell_name, enemy=mover, attack_roll=attack_roll,
+            ready_action=ready_action, spell_name=spell_name, enemy=ready_target, attack_roll=attack_roll,
             reaction_prompt=prompt(window, reactor), shield_enemy_name=enemy['name'], ray_sequence=ray_sequence)
         raise ReadySpellHitPending(result)
     state = get_turn_state(combat, caster_id)
@@ -527,9 +602,13 @@ async def continue_cast(db, session, combat, window):
         effect = _settle(db, session, combat, window, enemy, outcome)
         if outcome == 'cancelled':
             owner = cast['movement_owner_id']
-            mover = _enemy(session, owner) if owner != window.caster_id else None
+            ready_target_id = cast.get('ready_target_id', owner)
+            mover = _enemy(session, ready_target_id) if ready_target_id != window.caster_id else None
+            carrier = await db.get(Character, owner) if cast.get('movement_family') == 'maneuver_drag' else None
             lost_ray_target = (cast.get('ray_selection') and is_banished(enemy) and caster is not None
-                and present_in_scene(caster, session) and mover is not None and present_in_scene(mover, session))
+                and present_in_scene(caster, session) and mover is not None and present_in_scene(mover, session)
+                and (cast.get('movement_family') != 'maneuver_drag'
+                    or carrier is not None and present_in_scene(carrier, session)))
             effect['cancelled_action'] = 'ray_spell' if lost_ray_target else 'spell_hit'
     if waiting and cast.get('movement_family') == 'area':
         from services.combat_area_push_continuation_service import refresh_area_ready_spell_shield_wait
@@ -559,7 +638,8 @@ async def continue_cast(db, session, combat, window):
         state.pop(FRAME, None)
         save_turn_state(combat, cast['parent_id'], state)
         scope = (resuming_ready_movement(session, combat, cast['movement_owner_id'], cast['movement_depth'])
-            if cast.get('area_spell_receipt') or cast.get('movement_family') == 'pushing' else nullcontext())
+            if cast.get('area_spell_receipt') or cast.get('movement_family') in {'pushing', 'maneuver_drag'}
+            else nullcontext())
         with scope:
             return await continue_ready_spell_choice(db, session=session, combat=combat, character=character,
                 req=request, effect=effect, frame=parent, context=parent['context'], caster_id=cast['parent_id'])
@@ -575,7 +655,7 @@ async def continue_cast(db, session, combat, window):
         pending = movement_waiting_prompt(await project_pending_reactions(db, combat), owner, combat=combat)
         if pending:
             ready_frame = get_turn_state(combat, cast['parent_id']).get(FRAME) or {}
-            forced_ray_target = (cast.get('movement_family') in {'area', 'pushing'}
+            forced_ray_target = (cast.get('movement_family') in {'area', 'pushing', 'maneuver_drag'}
                 and pending.get('trigger') == 'ray_target_choice'
                 and pending.get('reactor_character_id') == cast['parent_id']
                 and pending.get('pending_reaction_id') == ready_frame.get('pending_reaction_id')

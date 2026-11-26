@@ -440,7 +440,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         from services.combat_reaction_move_continuation_service import finish_reaction_move_child
         return await finish_reaction_move_child(db, session=session, combat=combat, frame=frame,
             owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,
-            riposte_origin=riposte_origin, protection_trigger=protection_trigger)
+            riposte_origin=riposte_origin, protection_trigger=protection_trigger,
+            saved_defense=saved_defense_owner is not None)
 
     previous_spell_wait = ready_enemy_spell_movement_child(combat, owner_id, frame, ready_spell_prompt)
     if previous_spell_wait:

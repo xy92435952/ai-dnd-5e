@@ -415,7 +415,8 @@ async def continue_ready_spell_choice(db, *, session, combat, character, req, ef
                 previous['reaction_effect'] = {**(previous.get('reaction_effect') or {}),
                     'class_resources': dict(reactor.class_resources or {})}
                 remember_combat_response(session, key=receipt['key'], combat_id=str(combat.id),
-                    actor_id=receipt['actor_id'], payload=receipt['payload'], response=previous)
+                    actor_id=receipt['actor_id'], payload=receipt['payload'], response=previous,
+                    follow_spell_receipt=record.follow_spell_receipt)
     if seq:
         from services.combat_ray_aftermath_service import refresh_ray_aftermath_receipts
         await refresh_ray_aftermath_receipts(db, session, combat, seq, response)

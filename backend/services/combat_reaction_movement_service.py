@@ -199,12 +199,9 @@ def is_active_maneuver_move(source):
         and not prompt.get('ai_attack_followup') and prompt.get('movement_owner_id') is None)
 
 
-def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, step,
-                         opportunity_index, trigger_index, evasive, protected_target_id, speed_fraction,
-                         prompt, fall_event=None):
-    from services.combat_move_continuation_service import public_move_state
-    from services.combat_movement_frame_service import save_movement_frame
-    frame = {'kind': 'reaction', 'depth': source.get('depth', 0), 'source': deepcopy(source), 'plan': deepcopy(plan),
+def _reaction_move_frame(combat, actor, *, source, plan, result, cursor, phase, step,
+                         opportunity_index, trigger_index, evasive, protected_target_id, speed_fraction):
+    return {'kind': 'reaction', 'depth': source.get('depth', 0), 'source': deepcopy(source), 'plan': deepcopy(plan),
         'result': deepcopy(result), 'cursor': cursor, 'phase': phase, 'step': deepcopy(step),
         'opportunity_index': opportunity_index, 'ready_trigger_index': trigger_index,
         'ready_triggers': deepcopy(step.get('triggers')) if phase in {'ready', 'hazard'} else None,
@@ -214,6 +211,16 @@ def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, 
             or result.get('to') or plan['from']), 'turn_token': turn_token(combat),
         'protected_target_id': protected_target_id, 'speed_fraction': [speed_fraction.numerator, speed_fraction.denominator],
         'evasive': deepcopy(evasive)}
+
+
+def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, step,
+                         opportunity_index, trigger_index, evasive, protected_target_id, speed_fraction,
+                         prompt, fall_event=None):
+    from services.combat_move_continuation_service import public_move_state
+    from services.combat_movement_frame_service import save_movement_frame
+    frame = _reaction_move_frame(combat, actor, source=source, plan=plan, result=result, cursor=cursor, phase=phase,
+        step=step, opportunity_index=opportunity_index, trigger_index=trigger_index, evasive=evasive,
+        protected_target_id=protected_target_id, speed_fraction=speed_fraction)
     if fall_event:
         frame.update(fall_wait=prompt['pending_reaction_id'], fall_event=deepcopy(fall_event))
     state = save_movement_frame(combat, movement_value(actor, 'id', None), frame)
@@ -229,7 +236,12 @@ def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, 
 async def execute_reaction_movement(db, *, session, combat, actor, path, protected_target_id,
         stand_up=False, evasive_footwork=False, speed_fraction=Fraction(1, 2), source=None, continuation=None):
     from services.combat_opportunity_attack_service import resolve_opportunity_attacks, _has_sentinel
-    from services.combat_ready_action_service import resolve_ready_actions_for_movement
+    from services.combat_ready_action_service import (
+        matching_ready_action_actor_ids_for_movement, resolve_ready_actions_for_movement,
+    )
+    from services.combat_ready_trigger_service import shield_ready_spell
+    from services.combat_reaction_command_service import strip_nested_ready_prompts
+    from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame
     from services.combat_fear_service import can_see_fear_source
     from services.combat_core_spell_service import sight_blocked
     from services.combat_service import CombatService
@@ -275,7 +287,6 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
     movement_depth = (source or {}).get('depth', 0)
     active_maneuver = is_active_maneuver_move(source)
     def pause_return(index, phase, step, opportunity_index=0, trigger_index=0):
-        from services.combat_movement_frame_service import movement_frame, save_movement_frame
         paused = _pause_reaction_move(combat, actor, source=source, plan=plan, result=result,
             cursor=index, phase=phase, step=step, opportunity_index=opportunity_index, trigger_index=trigger_index,
             evasive=evasive, protected_target_id=protected_target_id, speed_fraction=speed_fraction,
@@ -455,17 +466,37 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
                 if reaction_return_due(combat, source):
                     return pause_return(index, 'hazard', step, trigger_index=participant)
             # The dragged creature triggers Ready. The reaction mover still owns the route.
-            scope = (resuming_ready_movement(session, combat, owner_id, movement_depth)
-                if active_maneuver and identity != owner_id else nullcontext())
-            with scope:
-                ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
-                    moving_id=identity, old_pos=before, new_pos=destination, combat_service=CombatService(),
-                    released_only=displaced,
-                    has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=resolve_opportunity_attacks,
-                    allow_incoming_reactions=bool(source), movement_owner_id=owner_id, movement_depth=movement_depth)
+            dragging = active_maneuver and identity != owner_id
+            provisional = None
+            if dragging and not displaced and not movement_frame(combat, owner_id, movement_depth):
+                from services.combat_grapple_rules_service import grapple_sources
+                dragged_enemy = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
+                    if str(enemy.get('id')) == identity and owner_id in grapple_sources(enemy.get('condition_durations'))), None)
+                matches = matching_ready_action_actor_ids_for_movement(combat, moving_id=identity,
+                    old_pos=before, new_pos=destination) if dragged_enemy else ()
+                if any(shield_ready_spell(get_turn_state(combat, actor_id).get('ready_action') or {}) for actor_id in matches):
+                    # Make this paid step available inside the original automatic release transaction.
+                    provisional = _reaction_move_frame(combat, actor, source=source, plan=plan, result=result,
+                        cursor=index, phase='ready', step=step, opportunity_index=0, trigger_index=participant,
+                        evasive=evasive, protected_target_id=protected_target_id, speed_fraction=speed_fraction)
+                    save_movement_frame(combat, owner_id, provisional)
+            scope = resuming_ready_movement(session, combat, owner_id, movement_depth) if dragging else nullcontext()
+            try:
+                with scope:
+                    ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
+                        moving_id=identity, old_pos=before, new_pos=destination, combat_service=CombatService(),
+                        released_only=displaced,
+                        has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=resolve_opportunity_attacks,
+                        allow_incoming_reactions=bool(source), movement_owner_id=owner_id, movement_depth=movement_depth)
+            finally:
+                if provisional and movement_frame(combat, owner_id, movement_depth) == provisional:
+                    take_movement_frame(combat, owner_id, movement_depth)
             actor = refresh_movement_actor(session, actor)
             prompt = next((entry['reaction_prompt'] for entry in ready if entry.get('reaction_prompt')), None)
-            if (prompt or {}).get(FLAG):
+            if dragging:
+                for entry in ready:
+                    strip_nested_ready_prompts(entry)
+            elif (prompt or {}).get(FLAG):
                 for entry in ready:
                     if entry.get('reaction_prompt') is prompt:
                         entry.pop('reaction_prompt')
