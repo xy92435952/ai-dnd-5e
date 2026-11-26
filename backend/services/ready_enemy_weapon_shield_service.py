@@ -82,7 +82,8 @@ def bind_movement(session, combat, reaction_prompt):
     cast = window.cast_state
     if get_turn_state(combat, cast['parent_id']).get(FRAME) != cast['parent_frame']:
         raise HTTPException(409, '准备攻击的原命中已改变，请刷新。')
-    cast.update(capture_parent(session, combat, cast['parent_id'], cast['parent_frame'], window.caster_id))
+    cast.update(capture_parent(session, combat, cast['parent_id'], cast['parent_frame'], window.caster_id,
+        bind_pushing_damage=True))
     save(session, window)
 
 
@@ -284,5 +285,9 @@ async def continue_cast(db, session, combat, window):
     response = await finish_movement_reaction(db, session_id=str(session.id), req=request,
         user_id=session.host_user_id or session.user_id, resolve_reaction=result,
         saved_defense_owner=cast['movement_owner_id'])
+    if window.reactor_id:
+        # Movement resumes with host authorization. The outer reaction boundary
+        # projects the current window for the actual operator and each viewer.
+        response['reaction_prompt'] = waiting
     response['reaction_effect'] = effect
     return response, CombatUpdate(**response)

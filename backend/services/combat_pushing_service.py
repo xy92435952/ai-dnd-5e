@@ -1,4 +1,5 @@
 """Hit-bound forced movement, using the battlefield's five-foot grid."""
+from contextlib import nullcontext
 from copy import deepcopy
 from math import floor
 
@@ -302,20 +303,27 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
         session.game_state = {**session.game_state, 'enemies': enemies}
         flag_modified(session, 'game_state')
         from services.combat_ready_action_service import resolve_ready_actions_for_movement
+        from services.ready_enemy_weapon_shield_service import FLAG, resuming_ready_movement
         from api.combat._shared import svc, _has_ally_adjacent_to, _resolve_opportunity_attacks
-        ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
-            moving_id=identity, old_pos=old, new_pos=point, combat_service=svc,
-            released_only=displaced,
-            has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=_resolve_opportunity_attacks,
-            allow_incoming_reactions=True, movement_owner_id=identity, movement_depth=depth)
+        # Only an active weapon attack owns the damage receipt used by this Shield window.
+        scope = resuming_ready_movement(session, combat, identity, depth) if origin.get('kind') is None else nullcontext()
+        with scope:
+            ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
+                moving_id=identity, old_pos=old, new_pos=point, combat_service=svc,
+                released_only=displaced,
+                has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=_resolve_opportunity_attacks,
+                allow_incoming_reactions=True, movement_owner_id=identity, movement_depth=depth)
+        prompt = next((entry['reaction_prompt'] for entry in ready if entry.get('reaction_prompt')), None)
         result['ready_action_results'].extend(ready)
         for reaction in ready:
+            if (reaction.get('reaction_prompt') or {}).get(FLAG):
+                # Project this choice from the parent prompt, never from the public maneuver effect.
+                reaction.pop('reaction_prompt')
             result['target_results'].extend(s for s in (reaction.get('target_state'), reaction.get('actor_state')) if s)
             result['target_results'].extend(reaction.get('target_results') or [])
             if reaction.get('action_type') == 'move' and reaction.get('applied') and reaction.get('to'):
                 result['target_results'].append({'target_id': reaction['actor_id'], 'position': deepcopy(reaction['to'])})
         enemies[:] = (session.game_state or {}).get('enemies', enemies)
-        prompt = next((entry['reaction_prompt'] for entry in ready if entry.get('reaction_prompt')), None)
         if prompt:
             result['pending_movement'] = True
             ready_prompt = prompt

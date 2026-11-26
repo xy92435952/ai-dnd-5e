@@ -7,7 +7,7 @@ from services.state_revision_service import COMBAT_BATCH_KEY
 from fastapi import HTTPException
 
 from models import Character
-from services.combat_command_service import combat_receipt
+from services.combat_command_service import combat_command_fingerprint, combat_receipt
 from services.combat_death_save_service import turn_token
 from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame
 from services.combat_turn_state_service import get_turn_state
@@ -83,15 +83,18 @@ async def pushing_parent_context(db, session, combat, owner_id, frame, *, allow_
         return None
     source_info = root_frame.get('source') or {}
     attack_owner = source_info.get('owner_id')
+    attack_id = source_info.get('pending_attack_id')
     aftermath = deepcopy(get_turn_state(combat, attack_owner).get(FRAME) or {})
     pending = aftermath.get('pending') or {}
-    record = combat_receipt(session, f"damage:{source_info.get('pending_attack_id')}")
+    record = combat_receipt(session, f'damage:{attack_id}')
     source = await db.get(Character, attack_owner) if attack_owner else None
     if (root_frame.get('kind') != 'pushing' or aftermath.get('combat_id') != str(combat.id)
             or aftermath.get('turn_token') != turn_token(combat)
-            or pending.get('pending_attack_id') != source_info.get('pending_attack_id')
+            or pending.get('pending_attack_id') != attack_id
             or str(pending.get('target_id')) != root_owner or not source
-            or str(source.session_id) != str(session.id) or not record or not record.response):
+            or str(source.session_id) != str(session.id) or not record or not record.response
+            or record.combat_id != str(combat.id) or record.actor_character_id != str(attack_owner)
+            or record.fingerprint != combat_command_fingerprint({'pending_attack_id': attack_id})):
         raise HTTPException(409, '推离的原攻击或后续选择已经改变，请刷新。')
     return chain, root_owner, source_info, aftermath, pending, record, source
 
@@ -179,5 +182,6 @@ async def finish_pushing_move_child(db, *, session, combat, frame, owner_id, req
             dice_result=response.get('dice_result'), maneuver_effect=root['maneuver_effect'],
             target_results=root.get('target_results', []), entity_positions=deepcopy(combat.entity_positions),
             pending_pushing=response['pending_pushing'], pending_movement=response['pending_movement'],
-            pending_save=response['pending_save'], combat_over=response['combat_over'], outcome=response['outcome']), db=db)
+            pending_save=response['pending_save'], combat_over=response['combat_over'], outcome=response['outcome'],
+            **{key: response[key] for key in ('pending_counterspell', 'pending_defense') if key in response}), db=db)
     return await _project_ai_control_prompts_for_user(db, session, user_id, response)

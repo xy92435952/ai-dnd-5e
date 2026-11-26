@@ -16,7 +16,7 @@ KIND = 'ready_weapon_hit'
 FLAG = 'ready_weapon_shield_counterspell'
 
 
-def capture_parent(session, combat, actor_id, attack, target_id):
+def capture_parent(session, combat, actor_id, attack, target_id, *, bind_pushing_damage=False):
     from api.combat.schemas import MoveRequest
     from services.combat_evasive_service import move_command_payload
 
@@ -29,6 +29,16 @@ def capture_parent(session, combat, actor_id, attack, target_id):
         raise HTTPException(409, '本次准备攻击的原移动等待已改变，请刷新。')
     origins = {}
     for movement_owner, movement in chain(combat, owner, depth):
+        source = movement.get('source') or {}
+        if bind_pushing_damage and movement.get('kind') == 'pushing' and source.get('kind') == 'pushing':
+            from services.combat_active_aftermath_service import FRAME as AFTERMATH
+
+            attack_id = source['pending_attack_id']
+            key = f'damage:{attack_id}'
+            origins[key] = {'key': key, 'actor_id': source['owner_id'], 'payload': {'pending_attack_id': attack_id}}
+            aftermath = get_turn_state(combat, source['owner_id']).get(AFTERMATH) or {}
+            for origin in aftermath.get('receipts', []):
+                origins[origin['key']] = deepcopy(origin)
         if movement.get('kind') is None:
             move = MoveRequest(**movement['request'])
             if move.request_id:
