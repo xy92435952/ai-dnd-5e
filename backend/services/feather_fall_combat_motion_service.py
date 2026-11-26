@@ -1,6 +1,7 @@
-"""Transfer existing world descents to a real, same-space encounter and back.
+"""Keep world-origin and newly protected battle descents on the same clock.
 
-This does not create a fall, spend resources, or resolve unprotected fall damage.
+The caller captures a real fall before registration; this module never spends
+resources, creates a drop trigger or resolves unprotected fall damage.
 The original absolute world ticks remain the only duration and descent clock.
 """
 from copy import deepcopy
@@ -112,6 +113,66 @@ def bind_feather_fall_combat(session, combat, prepared):
         if key not in {'positions', 'grid_data', 'ledger_stamp'}}
     ledger['combat_binding']['combat_id'] = str(combat.id)
     motion._save(session, ledger)
+
+
+def prepare_battle_feather_binding(session, combat):
+    """Read-only binding plan for a newly protected, actual battle drop."""
+    motion = _motion()
+    ledger = motion._ledger(session)
+    saved = ledger.get('combat_binding')
+    if saved:
+        if not _binding(session, combat, ledger):
+            raise FeatherFallError('现有羽落仍绑定另一场战斗或场景。')
+        return deepcopy(saved)
+    if (not session.combat_active or not combat.id or str(combat.session_id) != str(session.id)):
+        raise FeatherFallError('没有可接管当前坠落的真实战斗。')
+    scope = motion._scope(session)
+    existing = read_gameplay_state(session).world.physical_scene
+    if existing is not None and {'scene': existing.scene, 'location_id': existing.location_id,
+                                'plane': existing.plane} != scope:
+        raise FeatherFallError('探索位置与当前战场不属于同一场景。')
+    width, height = (existing.width or 20, existing.height or 12) if existing else (20, 12)
+    if width > 20 or height > 12:
+        raise FeatherFallError('当前战场超出现有坠落位置的可靠边界。')
+    points = {}
+    occupied = set()
+    for identity, raw in (combat.entity_positions or {}).items():
+        point = _point(raw)
+        cell = (point['x'], point['y'])
+        if not _valid_cell(point, combat.grid_data or {}, width, height) or cell in occupied:
+            raise FeatherFallError('当前战场位置存在边界、墙体或占格冲突。')
+        occupied.add(cell)
+        points[str(identity)] = point
+    terrain = {key: terrain_kind(value) for key, value in (combat.grid_data or {}).items()
+               if re.fullmatch(r'\d+_\d+', key)
+               and 0 <= int(key.split('_')[0]) < width and 0 <= int(key.split('_')[1]) < height}
+    scene = existing.model_copy(deep=True) if existing else PhysicalScene(**scope)
+    scene.positions.update({key: TouchPosition.model_validate(value) for key, value in points.items()})
+    scene.grid_data = terrain
+    scene.width, scene.height = width, height
+    return {'version': 1, 'session_id': str(session.id), 'combat_id': str(combat.id),
+        'scope': deepcopy(scope), 'scene': scene.model_dump(), 'width': width, 'height': height,
+        'actor_ids': sorted(points), 'cast_ids': []}
+
+
+def register_battle_feather_motion(session, combat, cast_id, caster_id, snapshot, binding):
+    """Register protection at current height; only the shared clock descends."""
+    motion = _motion()
+    ledger = motion._ledger(session)
+    now = world_tick(session)
+    rows = deepcopy(snapshot['targets'])
+    ledger['casts'][cast_id] = {'cast_id': cast_id, 'caster_id': caster_id,
+        'fall_id': snapshot['fall_id'], 'scope': deepcopy(snapshot['scope']),
+        'stamp': combat_command_fingerprint({'caster_id': caster_id, 'snapshot': snapshot, 'targets': rows}),
+        'targets': [{**row, 'current_z': row['origin']['z'], 'current_position': deepcopy(row['origin']),
+            'cast_tick': now, 'last_tick': now, 'deadline_tick': now + 10,
+            'protected': True, 'landed': False, 'status': 'descending'} for row in rows]}
+    binding = deepcopy(binding)
+    binding['cast_ids'] = sorted(set(binding['cast_ids']) | {cast_id})
+    binding['actor_ids'] = sorted(set(binding['actor_ids']) | {row['target_id'] for row in rows})
+    ledger['combat_binding'] = binding
+    motion._save(session, ledger)
+    return [motion._view(row) for row in ledger['casts'][cast_id]['targets']]
 
 
 def advance_combat_feather_fall_motion(session, combat):

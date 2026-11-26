@@ -49,6 +49,7 @@ export default function ReactionPrompt({
     : prompt.cancelled_action === 'concentration' ? '旧专注等待已结束，先前伤害保留。'
     : prompt.cancelled_action === 'hazard' ? '本次环境伤害已取消，原骰点和已付成本保留。' : '攻击已取消，原骰点和已付成本保留。'
   const choosingRay = prompt.trigger === 'ray_target_choice'
+  const choosingFall = prompt.trigger === 'fall_damage'
   const choosingTemporaryHp = prompt.trigger === 'temporary_hp_choice'
   const choosingProtection = prompt.trigger === 'ally_attack_declared'
   const choosingOpportunity = prompt.trigger === 'opportunity_attack_offer'
@@ -86,7 +87,7 @@ export default function ReactionPrompt({
         <header className="reaction-prompt-head">
           <span className="reaction-prompt-icon" aria-hidden="true">⚡</span>
           <div>
-            <p id={titleId} className="reaction-prompt-title">{choosingSharedDamage ? '共享伤害：切割之语' : choosingTemporaryHp ? '选择临时生命' : choosingRay ? '选择下一束射线目标' : choosingOpportunity ? '借机攻击机会' : choosingReady ? readyTitle : choosingProtection ? '护卫：攻击前选择' : choosingSave ? (prompt.trigger === 'failed_saving_throw' ? '豁免失败：不屈' : ['reaction_saving_throw', 'spell_save'].includes(prompt.trigger) ? '法术豁免：吟游激励' : '战技豁免：吟游激励') : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
+            <p id={titleId} className="reaction-prompt-title">{choosingFall ? '坠落时的羽落术' : choosingSharedDamage ? '共享伤害：切割之语' : choosingTemporaryHp ? '选择临时生命' : choosingRay ? '选择下一束射线目标' : choosingOpportunity ? '借机攻击机会' : choosingReady ? readyTitle : choosingProtection ? '护卫：攻击前选择' : choosingSave ? (prompt.trigger === 'failed_saving_throw' ? '豁免失败：不屈' : ['reaction_saving_throw', 'spell_save'].includes(prompt.trigger) ? '法术豁免：吟游激励' : '战技豁免：吟游激励') : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
             <p id={contextId} className="reaction-prompt-context">{context}</p>
           </div>
         </header>

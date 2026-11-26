@@ -304,7 +304,8 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             response.update(x=at['x'], y=at['y'])
             response['movement'].update(to=deepcopy(at), position=deepcopy(at))
         from services.combat_banishment_service import is_banished
-        stop = ('banished' if is_banished(actor) else 'displaced' if at != leg['to'] else
+        stop = ('fall' if (response.get('hazard_result') or {}).get('trigger') == 'fall_damage' else
+            'banished' if is_banished(actor) else 'displaced' if at != leg['to'] else
             'incapacitated' if incapacitating_reasons(actor) or int(movement_value(actor, 'hp_current', 0) or 0) <= 0 else
             'prone' if 'prone' in normalize_conditions(movement_value(actor, 'conditions', []) or []) else None)
         if stop and (at is None or route['cursor'] < len(route['legs']) - 1):

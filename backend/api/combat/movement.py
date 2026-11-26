@@ -487,8 +487,15 @@ async def _execute_combat_move_segment(
     for identity in hazard_targets:
         if identity in hazard_results or identity not in positions:
             continue
-        hazard, prompt = await movement_hazard_with_choice(db, session=session, combat=combat,
-            entity_id=identity, position=positions[identity], owner_id=str(req.entity_id))
+        hazard = prompt = None
+        if identity == str(req.entity_id) and not req.jump_mode:
+            from services.combat_fall_move_service import start_move_fall
+            hazard, prompt = await start_move_fall(db, session, combat,
+                owner_id=identity, position=positions[identity])
+            positions = dict(combat.entity_positions or {})
+        if not hazard and not prompt:
+            hazard, prompt = await movement_hazard_with_choice(db, session=session, combat=combat,
+                entity_id=identity, position=positions[identity], owner_id=str(req.entity_id))
         if prompt:
             from services.combat_move_continuation_service import pause_move
             return await pause_move(db, session, combat, req, entity_name=entity_name,
@@ -511,6 +518,8 @@ async def _execute_combat_move_segment(
                 ready_action_results=ready_action_results, ready_trigger_index=len(ready_triggers),
                 ready_triggers=ready_triggers, hazard_targets=hazard_targets, hazard_results=hazard_results)
     hazard_result = next((hazard_results[identity] for identity in hazard_targets if hazard_results.get(identity)), None)
+    if (hazard_result or {}).get('trigger') == 'fall_damage':
+        destination = positions.get(str(req.entity_id), destination)
     for dragged in (grapple_drag or {}).get('targets', []):
         if hazard_results.get(dragged['target_id']):
             dragged['hazard_result'] = hazard_results[dragged['target_id']]

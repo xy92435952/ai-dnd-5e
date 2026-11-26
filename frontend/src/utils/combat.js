@@ -1055,7 +1055,7 @@ export function buildGridTerrainSets(gridData = {}) {
     const terrain = getGridTerrainKind(value)
     if (['wall', 'cover', 'half_cover', 'three_quarters_cover', 'total_cover', 'blocking', 'blocker', 'opaque'].includes(terrain)) {
       walls.add(key)
-    } else if (['hazard', 'difficult', 'difficult_terrain'].includes(terrain)) {
+    } else if (['drop', 'hazard', 'difficult', 'difficult_terrain'].includes(terrain)) {
       hazards.add(key)
     } else if (terrain === 'objective') {
       objectives.add(key)
@@ -1106,6 +1106,7 @@ function terrainLabel(terrain) {
   if (['cover', 'half_cover', 'three_quarters_cover'].includes(terrain)) return '掩护'
   if (['difficult', 'difficult_terrain'].includes(terrain)) return '困难地形'
   if (terrain === 'hazard') return '危险'
+  if (terrain === 'drop') return '落差'
   if (terrain === 'objective') return '目标点'
   return terrain || '地形'
 }

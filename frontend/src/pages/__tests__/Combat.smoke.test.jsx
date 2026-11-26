@@ -451,6 +451,31 @@ describe('Combat render smoke', () => {
     expect(damageRollMock).not.toHaveBeenCalled()
   })
 
+  it('recovers an interrupted move before offering the resulting Feather Fall choice', async () => {
+    const body = { entity_id: 'char-1', to_x: 6, to_y: 5, combat_id: 'battle-1',
+      request_id: 'lost-fall-move', expected_turn_token: '2:0:char-1' }
+    sessionStorage.setItem('combat-check-command:sess-1', JSON.stringify({ kind: 'move', body }))
+    const falling = { pending_reaction_id: 'saved-fall', trigger: 'fall_damage',
+      reactor_character_id: 'char-1', target_id: 'char-1', target_name: 'Tester',
+      options: [{ type: 'feather_fall', label: '施放羽落术', cost: '反应 + 1 环法术位' }] }
+    getCombatMock.mockResolvedValue({ ...combatFixture,
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], movement_used: 1,
+        pending_attack_reaction: falling } },
+    })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    await screen.findByRole('region', { name: '当前回合状态' })
+    const recovery = screen.getByRole('button', { name: '取回行动结果' })
+    expect(screen.queryByRole('dialog', { name: '坠落时的羽落术' })).not.toBeInTheDocument()
+    fireEvent.click(recovery)
+    await screen.findByRole('dialog', { name: '坠落时的羽落术' })
+    expect(sessionStorage.getItem('combat-check-command:sess-1')).toBeNull()
+    expect(moveMock).toHaveBeenCalledExactlyOnceWith('sess-1', 'char-1', 6, 5, '2:0:char-1',
+      { request_id: 'lost-fall-move', combat_id: 'battle-1' })
+    expect(useReactionMock).not.toHaveBeenCalled()
+  })
+
   it('offers control handoff during combat and refreshes the current controller', async () => {
     getSessionMock.mockResolvedValue({ ...sessionFixture,
       controlled_character_ids: ['char-1'],

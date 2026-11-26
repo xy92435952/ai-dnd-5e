@@ -507,6 +507,7 @@ function terrainHint(detail) {
     const damage = detail.damageDice ? ` ${detail.damageDice}` : ''
     return `危险地形${labelSuffix(detail)}${damage}${save}`
   }
+  if (terrain === 'drop') return `落差${labelSuffix(detail)}，从上层走入时坠落`
   if (terrain === 'difficult' || terrain === 'difficult_terrain') return `困难地形${labelSuffix(detail)}，移动消耗更高`
   if (terrain === 'objective') return `目标点${labelSuffix(detail)}`
   if (terrain === 'cover' || terrain === 'half_cover' || terrain === 'three_quarters_cover') return `掩体${labelSuffix(detail)}`

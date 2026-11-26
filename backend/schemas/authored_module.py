@@ -1,7 +1,7 @@
 """Versioned author input, separate from legacy AI-parsed module dictionaries."""
 from typing import Any, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, model_serializer, model_validator
 
 from schemas.gameplay import DomainModel, MilestoneDefinition, WorldState
 from schemas.scene_visual import SceneVisual
@@ -15,6 +15,16 @@ from schemas.physical_space import AuthoredPhysicalSpace
 class CombatStartCell(DomainModel):
     x: int = Field(ge=0, lt=20, strict=True)
     y: int = Field(ge=0, lt=12, strict=True)
+    z: float | None = Field(default=None, ge=0, le=10000, strict=True, allow_inf_nan=False,
+        description='Explicit trusted combat starting height in feet; omitted keeps the old XY layout.')
+
+    @model_serializer(mode='wrap')
+    def preserve_xy_layout(self, handler):
+        # Existing object bindings fingerprint the complete nested layout dump.
+        data = handler(self)
+        if self.z is None:
+            data.pop('z', None)
+        return data
 
 
 class AuthoredCombatStart(DomainModel):

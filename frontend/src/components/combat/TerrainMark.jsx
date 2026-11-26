@@ -2,6 +2,8 @@ export default function TerrainMark({ terrain }) {
   if (!terrain) return null
   const shape = terrain === 'objective'
     ? <><path d="M12 38V20a12 12 0 0 1 24 0v18M8 38h32M20 25h10m-4-4 4 4-4 4" /></>
+    : terrain === 'drop'
+      ? <path d="M9 10h17v25m-8-8 8 8 8-8M29 41h10" />
     : terrain === 'hazard'
       ? <path d="M24 5c2 12 15 14 13 26-1 9-23 15-27 0-2-8 5-11 7-18 0 8 5 9 5 9s5-5 2-17Zm0 21c-7 9-5 14 1 14s7-6-1-14Z" />
       : ['difficult', 'difficult_terrain'].includes(terrain)

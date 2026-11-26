@@ -591,9 +591,21 @@ def _authored_battlefield(module, state):
             field = AuthoredBattlefield.model_validate(scene['battlefield'])
         except (ValidationError, TypeError):
             return {}
-        return {'_battlefield_theme': field.theme, **{
-            f'{c.x}_{c.y}': c.model_dump(exclude={'x', 'y'}, exclude_none=True) for c in field.cells
+        from services.physical_space_service import is_authored_module
+        falls = [cell for cell in field.cells if cell.terrain == 'drop']
+        if falls and not is_authored_module(module):
+            return {}  # Legacy/model-parsed cells never acquire authored fall authority.
+        grid = {'_battlefield_theme': field.theme, **{
+            f'{c.x}_{c.y}': c.model_dump(
+                exclude={'x', 'y', 'fall_from_z_ft', 'landing_z_ft'}, exclude_none=True)
+            for c in field.cells
         }}
+        if falls:
+            grid['_authored_fall_cells'] = {
+                f'{cell.x}_{cell.y}': {'terrain': 'drop', 'label': cell.label,
+                    'fall_from_z_ft': cell.fall_from_z_ft, 'landing_z_ft': cell.landing_z_ft}
+                for cell in falls}
+        return grid
     return {}
 
 
@@ -611,9 +623,14 @@ def _authored_start_positions(game_state, module, characters, enemies):
             layout = AuthoredCombatStart.model_validate(scene['combat_start'])
         except (ValidationError, TypeError):
             return None
+        from services.physical_space_service import is_authored_module
+        cells = [*layout.party, *(cell for group in layout.enemies.values() for cell in group),
+                 *layout.objects.values()]
+        if any(cell.z is not None for cell in cells) and not is_authored_module(module):
+            return None
         if len(characters) > len(layout.party):
             return None
-        positions = {str(c.id): cell.model_dump() for c, cell in zip(characters, layout.party)}
+        positions = {str(c.id): cell.model_dump(exclude_none=True) for c, cell in zip(characters, layout.party)}
         used = {}
         for enemy in enemies:
             source = enemy.get('source_monster_id')
@@ -621,7 +638,7 @@ def _authored_start_positions(game_state, module, characters, enemies):
             slot = used.get(source, 0)
             if slot >= len(cells):
                 return None
-            positions[enemy['id']] = cells[slot].model_dump()
+            positions[enemy['id']] = cells[slot].model_dump(exclude_none=True)
             used[source] = slot + 1
         return positions
     return None

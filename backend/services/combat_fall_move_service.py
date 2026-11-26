@@ -1,0 +1,208 @@
+"""A trusted drop entered by a paid ordinary movement segment."""
+from copy import deepcopy
+from uuid import uuid4
+
+from fastapi import HTTPException
+from sqlalchemy.orm.attributes import flag_modified
+
+from models import GameLog
+from services.combat_death_save_service import turn_token
+from services.combat_movement_actor_service import load_movement_actor, movement_value
+from services.combat_movement_frame_service import movement_frame, save_movement_frame
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+
+
+TRIGGER = 'fall_damage'
+PRIVATE = '_combat_fall_event'
+
+
+def _drop(combat, point):
+    return ((combat.grid_data or {}).get('_authored_fall_cells') or {}).get(f'{point["x"]}_{point["y"]}')
+
+
+def _matching_drop(combat, point):
+    cell = _drop(combat, point)
+    return cell if cell and point.get('z') == cell['fall_from_z_ft'] else None
+
+
+def _caster_option(session, combat, caster, event, target, others):
+    from services.combat_feather_fall_service import prepare_combat_feather_fall, combat_feather_fall_option
+    from services.feather_fall_service import FeatherFallError
+    if not caster or not target:
+        return None
+    from services.combat_reaction_spell_timing_service import reaction_spell_error
+    caster_id = str(caster.id)
+    if reaction_spell_error(combat, caster_id, get_turn_state(combat, caster_id)):
+        return None
+    try:
+        snapshot = prepare_combat_feather_fall(session, combat, event, [target])
+        option = combat_feather_fall_option(session, combat, caster, snapshot,
+            target_entities=[target], component_others=others)
+        return ({**option, 'label': '施放羽落术',
+            'cost': f'反应 + {option["slot_level_number"]} 环法术位'} if option else None)
+    except FeatherFallError:
+        return None
+
+
+async def _offer(db, session, combat, event, target, owner_id, declined):
+    from services.character_roster import CharacterRoster
+    from services.character_control_service import character_operator
+    from services.spell_component_service import session_component_others
+    others = await session_component_others(db, session)
+    for caster in await CharacterRoster(db, session).party():
+        caster_id = str(caster.id)
+        if caster_id in declined or not await character_operator(db, session, caster):
+            continue
+        option = _caster_option(session, combat, caster, event, target, others)
+        if not option:
+            continue
+        name = movement_value(target, 'name', '坠落者')
+        prompt = {'trigger': TRIGGER, 'pending_reaction_id': str(uuid4()), 'combat_id': str(combat.id),
+            'reactor_character_id': caster_id, 'target_id': event['target_id'], 'target_name': name,
+            'movement_owner_id': owner_id, 'can_react': True, 'resolution_stage': 'before_damage',
+            'available_reactions': [option], 'options': [option],
+            'context': f'{name}开始坠落。施放羽落术可减缓下降，选择前尚未结算坠落伤害。'}
+        state = get_turn_state(combat, caster_id)
+        state['pending_attack_reaction'] = {**prompt, PRIVATE: {
+            'event': deepcopy(event), 'declined': list(declined)}}
+        save_turn_state(combat, caster_id, state)
+        return prompt
+    return None
+
+
+async def project_fall_prompt(db, session, combat, caster, pending):
+    """Refresh just this option and keep the original decline available."""
+    public = {key: deepcopy(value) for key, value in pending.items() if key != PRIVATE}
+    event = pending[PRIVATE]['event']
+    from services.spell_component_service import session_component_others
+    target = await load_movement_actor(db, session, event['target_id']) if session else None
+    option = _caster_option(session, combat, caster, event, target,
+        await session_component_others(db, session)) if session else None
+    public['options'] = public['available_reactions'] = [option] if option else []
+    return public
+
+
+async def _land(db, session, combat, target, event, owner_id):
+    from services.combat_hazard_service import resolve_described_hazard, apply_hazard_damage_to_enemy
+    from services.combat_hazard_concentration_service import apply_hazard_with_concentration
+    from services.mending_contact_events_service import forget_displaced_contacts
+
+    identity = event['target_id']
+    landing = {**event['position'], 'z': event['landing_z_ft']}
+    positions = {**combat.entity_positions, identity: landing}
+    forget_displaced_contacts(session, combat.entity_positions, positions)
+    combat.entity_positions = positions
+    flag_modified(combat, 'entity_positions')
+    feet = event['position']['z'] - event['landing_z_ft']
+    dice = min(20, int(feet // 10))
+    hazard = {'trigger': TRIGGER, 'label': event['label'], 'fall_distance_ft': feet,
+        'damage_type': 'bludgeoning', 'magical': False}
+    if dice:
+        hazard = resolve_described_hazard({**hazard, 'damage_dice': f'{dice}d6'})
+    else:
+        hazard.update(rolled_damage=0, damage=0, final_damage=0)
+    if not isinstance(target, dict):
+        result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
+            character=target, continuation={'source': 'ordinary_move', 'movement_owner_id': owner_id,
+                'position': landing, 'hazard': hazard}, save=None)
+        return result, prompt
+    from services.combat_enemy_damage_service import finish_enemy_injury_result
+    result = apply_hazard_damage_to_enemy(target, hazard)
+    if result['final_damage'] and not target.get('dead') and 'prone' not in (target.get('conditions') or []):
+        target['conditions'] = [*(target.get('conditions') or []), 'prone']
+    enemies = [target if str(row.get('id')) == identity else row
+        for row in (session.game_state or {}).get('enemies', [])]
+    session.game_state = {**session.game_state, 'enemies': enemies}
+    flag_modified(session, 'game_state')
+    await finish_enemy_injury_result(db, session, enemies, result, combat=combat)
+    return result, None
+
+
+async def start_move_fall(db, session, combat, *, owner_id, position):
+    cell = _matching_drop(combat, position)
+    if not cell:
+        return None, None
+    from services.feather_fall_combat_motion_service import public_combat_feather_fall_rows
+    if any(row['character_id'] == owner_id and row['protected']
+           for row in public_combat_feather_fall_rows(session, combat)):
+        return None, None
+    target = await load_movement_actor(db, session, owner_id)
+    from services.combat_banishment_service import is_banished
+    if target is None or is_banished(target):
+        return None, None
+    event = {'id': str(uuid4()), 'combat_id': str(combat.id), 'turn_token': turn_token(combat),
+        'target_id': owner_id, 'position': deepcopy(position), 'landing_z_ft': cell['landing_z_ft'],
+        'label': cell['label']}
+    if prompt := await _offer(db, session, combat, event, target, owner_id, ()):
+        return None, prompt
+    return await _land(db, session, combat, target, event, owner_id)
+
+
+async def resolve_move_fall(db, session, combat, caster, req, pending):
+    """Run under the existing reaction wrapper for a paused movement frame."""
+    caster_id = str(caster.id)
+    owner = pending['movement_owner_id']
+    private = pending[PRIVATE]
+    event = private['event']
+    frame = movement_frame(combat, owner, 0)
+    cell = _matching_drop(combat, event['position'])
+    if (req.reaction_type not in {'feather_fall', 'decline'} or req.pending_spell_id
+            or req.pending_reaction_id != pending['pending_reaction_id'] or req.combat_id != str(combat.id)
+            or req.target_id not in {None, event['target_id']} or not frame or frame.get('phase') != 'hazard'
+            or frame.get('fall_wait') != req.pending_reaction_id or event['target_id'] != owner
+            or frame['request']['entity_id'] != owner or owner not in (frame.get('hazard_targets') or [])
+            or owner in frame['hazard_results']
+            or event['turn_token'] != turn_token(combat) or frame['origin'] != event['position']
+            or (combat.entity_positions or {}).get(owner) != event['position']
+            or not cell or cell['landing_z_ft'] != event['landing_z_ft'] or cell['label'] != event['label']):
+        raise HTTPException(409, '原坠落事件、位置或反应已改变，请刷新。')
+
+    target = await load_movement_actor(db, session, owner)
+    from services.combat_banishment_service import is_banished
+    if target is None or is_banished(target):
+        raise HTTPException(409, '原坠落目标已经不在战场。')
+    state = get_turn_state(combat, caster_id)
+    state.pop('pending_attack_reaction', None)
+    save_turn_state(combat, caster_id, state)
+    prompt = effect = result = None
+    if req.reaction_type == 'feather_fall':
+        from services.combat_feather_fall_service import prepare_combat_feather_fall, resolve_combat_feather_fall
+        from services.feather_fall_service import FeatherFallError
+        from services.spell_component_service import session_component_others
+        from services.combat_reaction_spell_timing_service import require_reaction_spell_timing, record_reaction_spell
+        require_reaction_spell_timing(combat, caster_id, state)
+        try:
+            snapshot = prepare_combat_feather_fall(session, combat, event, [target])
+            effect = resolve_combat_feather_fall(session, combat, caster, snapshot, [owner],
+                cast_id=event['id'], target_entities=[target], component_others=await session_component_others(db, session))
+        except FeatherFallError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        after = get_turn_state(combat, caster_id)
+        record_reaction_spell(combat, caster_id, after)
+        save_turn_state(combat, caster_id, after)
+        result = {'trigger': TRIGGER, 'target_id': owner, 'protected': True}
+        narration = f'{caster.name}施放羽落术，{movement_value(target, "name", "坠落者")}开始缓慢下降。'
+        db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=narration))
+    else:
+        prompt = await _offer(db, session, combat, event, target, owner, [*private['declined'], caster_id])
+        if prompt:
+            narration = '等待下一位可施放羽落术的角色决定。'
+        else:
+            result, prompt = await _land(db, session, combat, target, event, owner)
+            from services.combat_hazard_service import hazard_result_to_log_text
+            narration = hazard_result_to_log_text(result)
+            if not prompt:
+                db.add(GameLog(session_id=session.id, role='system', log_type='combat',
+                    content=narration, dice_result={'hazard': result}))
+    frame['origin'] = deepcopy(combat.entity_positions[owner])
+    frame.pop('fall_wait', None)
+    if prompt and prompt.get('trigger') == TRIGGER:
+        frame['fall_wait'] = prompt['pending_reaction_id']
+    elif not prompt:
+        frame['hazard_results'] = {**frame['hazard_results'], owner: result}
+    save_movement_frame(combat, owner, frame)
+    return {'action': 'reaction', 'reaction_type': req.reaction_type, 'reaction_resolved': True,
+        'pending_reaction_id': req.pending_reaction_id, 'target_id': owner,
+        'pending_damage': bool(prompt and prompt.get('trigger') == TRIGGER),
+        'reaction_effect': effect if effect else {'hazard': result}, 'reaction_prompt': prompt,
+        'narration': narration, **({'dice_result': {'hazard': result}} if result and not effect else {})}

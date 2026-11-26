@@ -117,6 +117,22 @@ it('restores a live Magic Missile Shield prompt from the saved combat snapshot',
   }))
 })
 
+it('restores the original fall choice and submits its caster, falling target and trigger', () => {
+  const onReact = vi.fn()
+  const prompt = getPendingReactionPrompt({ pending_attack_reaction: {
+    trigger: 'fall_damage', reactor_character_id: 'wizard', target_id: 'falling',
+    pending_reaction_id: 'drop', combat_id: 'encounter', can_react: true,
+    context: '同行者开始坠落。', options: [{ type: 'feather_fall', label: '施放羽落术' }],
+  } }, 'wizard')
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="wizard" onReact={onReact} />)
+  expect(screen.getByRole('dialog', { name: '坠落时的羽落术' })).toBeInTheDocument()
+  expect(screen.getByText('坠落伤害尚未结算')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '施放羽落术' }))
+  expect(onReact).toHaveBeenCalledWith('feather_fall', 'falling', 'wizard', expect.objectContaining({
+    pending_reaction_id: 'drop', combat_id: 'encounter',
+  }))
+})
+
 it.each(['incoming_attack', 'magic_missile'])('closes a cancelled saved %s without offering Shield', trigger => {
   const onCancel = vi.fn(), onReact = vi.fn()
   const prompt = getPendingReactionPrompt({ pending_attack_reaction: {

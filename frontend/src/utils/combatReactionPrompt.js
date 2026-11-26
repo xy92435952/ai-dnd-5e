@@ -181,6 +181,7 @@ export function getReactionPromptContext(prompt = {}) {
 
 export function getReactionPromptMeta(prompt = {}) {
   if (prompt.trigger === 'area_shared_damage') return ['共享伤害骰 · 尚未扣血']
+  if (prompt.trigger === 'fall_damage') return ['坠落伤害尚未结算']
   const items = []
   if (prompt.trigger === 'hazard_absorb' && !prompt.cancelled_action) items.push('环境伤害 · 尚未扣血')
   if (prompt.trigger === 'magic_missile') items.push('魔法飞弹 · 无攻击检定')

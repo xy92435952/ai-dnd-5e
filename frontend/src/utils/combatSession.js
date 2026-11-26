@@ -232,6 +232,10 @@ export function getPendingReactionPrompt(turnState, playerId) {
     ...attackReaction,
     reactor_character_id: attackReaction.reactor_character_id || playerId,
   }
+  if (attackReaction?.trigger === 'fall_damage') return normalizePendingReactionPrompt({
+    ...attackReaction,
+    reactor_character_id: attackReaction.reactor_character_id || playerId,
+  }, attackReaction.target_id)
   const closingAbsentAttack = attackReaction?.cancellation_reason === 'participant_absent'
     && ['before_damage', 'before_hit_confirmation'].includes(attackReaction.resolution_stage)
     && attackReaction.can_react === true

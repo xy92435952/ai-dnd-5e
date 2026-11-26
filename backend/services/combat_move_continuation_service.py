@@ -227,6 +227,10 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
     from services.state_revision_service import commit_revisioned
     from schemas.ws_events import CombatUpdate
     state = save_paused_move(combat, req, **frame_args)
+    if pending_prompt.get('trigger') == 'fall_damage':
+        frame = movement_frame(combat, req.entity_id)
+        frame['fall_wait'] = pending_prompt['pending_reaction_id']
+        save_movement_frame(combat, req.entity_id, frame)
     stop_evasive(req.entity_id)
     await commit_revisioned(db, session, session_changed=enemy_inventory_snapshot(session) != enemy_inventory_before, combat_changed=True)
     snapshot = await _build_combat_snapshot(db, session, combat, viewer_character_id=str(req.entity_id))
@@ -236,12 +240,14 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
     evasive = frame_args.get('evasive')
     moved = frame_args.get('phase') in {'ready', 'hazard'}
     jump = (frame_args.get('movement_cost_breakdown') or {}).get('jump')
-    hazard_wait = ('已进入当前格，等待处理环境元素伤害' if pending_prompt.get('trigger') == 'hazard_absorb'
-                   else '已进入当前格，等待环境豁免选择')
+    hazard_wait = {'hazard_absorb': '已进入当前格，等待处理环境元素伤害',
+        'fall_damage': '已经开始坠落，等待羽落术选择'}.get(
+            pending_prompt.get('trigger'), '已进入当前格，等待环境豁免选择')
     return {'entity_id': req.entity_id, 'x': current['x'], 'y': current['y'],
         'positions': positions, 'entity_positions': positions, 'combat': snapshot,
         'combat_revision': int(session.combat_revision or 0), 'session_revision': int(session.session_revision or 0),
         'pending_movement': True, 'reaction_prompt': pending_prompt,
+        **({'pending_damage': True} if pending_prompt.get('trigger') == 'fall_damage' else {}),
         'pending_save': bool(state.get('pending_indomitable')) or pending_prompt.get('trigger') in {'failed_saving_throw', 'spell_save'},
         'turn_state': public_move_state(state), 'movement_used': state['movement_used'], 'movement_max': state['movement_max'],
         'narration': (f'{entity_name} 的移动暂停，等待反击选择。' if pending_prompt.get('trigger') == 'melee_attack_missed'

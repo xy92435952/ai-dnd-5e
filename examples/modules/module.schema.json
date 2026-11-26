@@ -487,7 +487,8 @@
             "half_cover",
             "three_quarters_cover",
             "difficult",
-            "hazard"
+            "hazard",
+            "drop"
           ],
           "title": "Terrain",
           "type": "string"
@@ -537,6 +538,34 @@
           ],
           "default": null,
           "title": "Damage Type"
+        },
+        "fall_from_z_ft": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Explicit original platform height in feet; required only for drop terrain.",
+          "title": "Fall From Z Ft"
+        },
+        "landing_z_ft": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Explicit landing height in feet, strictly below fall_from_z_ft.",
+          "title": "Landing Z Ft"
         }
       },
       "required": [
@@ -594,6 +623,21 @@
           "minimum": 0,
           "title": "Y",
           "type": "integer"
+        },
+        "z": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Explicit trusted combat starting height in feet; omitted keeps the old XY layout.",
+          "title": "Z"
         }
       },
       "required": [

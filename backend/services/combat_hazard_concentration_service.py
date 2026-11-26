@@ -58,6 +58,11 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
                 return waiting, prompt
     hazard = continuation['hazard']
     result = apply_hazard_damage_to_character(character, hazard, saving_throw=save)
+    if hazard.get('trigger') == 'fall_damage' and result['final_damage'] > 0 and not result.get('dead'):
+        from services.dnd_rules import normalize_conditions
+        conditions = list(character.conditions or [])
+        if 'prone' not in normalize_conditions(conditions):
+            character.conditions = [*conditions, 'prone']
     if continuation.get('hazard_absorption_effect'):
         result['absorb_elements'] = deepcopy(continuation['hazard_absorption_effect'])
     wake_magical_sleep(character, result['final_damage'])

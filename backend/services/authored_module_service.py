@@ -45,6 +45,11 @@ def authored_rag_chunks(parsed: dict) -> list[dict]:
         for index, item in enumerate(parsed.get(section, [])):
             if section in ("scenes", "npcs", "monsters"):
                 item = {key: value for key, value in item.items() if key not in {"visual", "combat_start", "physical_space", "physical_damage", "physical_creature", "physical_entity_id"}}
+            if section == "scenes" and isinstance(item.get("battlefield"), dict):
+                battlefield = item["battlefield"]
+                item["battlefield"] = {**battlefield, "cells": [
+                    {key: value for key, value in cell.items() if key not in {"fall_from_z_ft", "landing_z_ft"}}
+                    for cell in battlefield.get("cells", [])]}
             chunks.append({"chunk_id": f"{section}_{index}", "source_type": kind,
                            "content": json.dumps(item, ensure_ascii=False)})
     return chunks
