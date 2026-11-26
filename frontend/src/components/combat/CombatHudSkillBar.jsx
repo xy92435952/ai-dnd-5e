@@ -172,7 +172,8 @@ export default function CombatHudSkillBar({
             {chosen.skill.weapon_choices.map((weapon, index) => <option key={weapon.value} value={weapon.value}>{index + 1}. {weapon.label}</option>)}
           </select></label>}
           {chosen.skill.requires_destination && <SpellPointPicker combat={combat}
-            playerId={character?.id || session?.player?.id} teleport value={selectedPoint} onChange={setSelectedPoint} />}
+            playerId={character?.id || session?.player?.id} teleport
+            arcaneCharge={chosen.skill.k === 'arcane_charge'} value={selectedPoint} onChange={setSelectedPoint} />}
           {executionError && <p role="alert">{executionError}</p>}
           <div className="combat-action-preview-buttons">
             <button type="button" className="btn-gold" disabled={!chosen.canUse || isProcessing || syncBlocked || (chosen.skill.requires_destination && !selectedPoint)} onClick={execute}>继续：{chosen.skill.label}</button>

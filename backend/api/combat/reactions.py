@@ -552,6 +552,10 @@ async def _use_reaction(
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     incoming = ts.get('pending_attack_reaction') or {}
     if incoming.get('trigger') == 'fall_damage' and incoming.get('_combat_fall_event'):
+        if incoming.get('arcane_charge_fall_owner_id'):
+            from services.arcane_charge_feather_fall_counterspell_service import resolve_charge_fall
+            response = await resolve_charge_fall(db, session, combat, player, req, incoming)
+            return await _project_ai_control_prompts_for_user(db, session, user_id, response)
         if incoming.get('return_fall_event_id'):
             from services.combat_banishment_return_fall_reaction_service import resolve_return_fall
             response = await resolve_return_fall(db, session, combat, player, req, incoming)

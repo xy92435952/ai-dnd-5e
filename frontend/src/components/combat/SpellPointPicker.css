@@ -6,6 +6,7 @@
 .spell-point-grid button { aspect-ratio: 1; min-width: 0; font-size: 11px; border: 1px solid #4d412d; border-radius: 4px; background: #242016; color: #e8d5a8; }
 .spell-point-grid button[data-kind="enemy"] { border-color: #a04c41; background: #381b18; }
 .spell-point-grid button[data-kind="ally"] { border-color: #527fa0; background: #192d3b; }
+.spell-point-grid button[data-kind="charge-drop"] { border-color: #ba8052; color: #f6ca79; }
 .spell-point-grid button[aria-pressed="true"] { outline: 2px solid #f1cb72; background: #5c4628; }
 .spell-point-picker button:disabled { opacity: .4; cursor: not-allowed; }
 .spell-point-picker p { font-size: 12px; color: #c8b99d; line-height: 1.5; margin: 8px 0 0; }

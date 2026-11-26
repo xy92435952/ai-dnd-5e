@@ -4181,7 +4181,7 @@
         "ui": "探索私有提示支持多目标选择、冷读恢复与原名单重试，显示受控角色的场景下降进度。"
       },
       "gaps": [
-        "探索坠落入口允许合法已学的奥法骑士和诡术师。可信的同一次坠落支持60尺内选1至5名目标，各目标独立下降和落地。探索中的保护可随原位置与时钟进入同场战斗。探索中保护到期会接回原场景已保存的后果。正式作者战场中的普通移动、主动及反应和托管的武器推离攻击、普通推撞、机动攻击、准备移动和雷鸣波范围推离可触发坠落与羽落术，沿2014反制链续行原保护或原坠落。反应移动按参与者各自的实际高度判断落差，整步只付一次移动费用。同战场放逐返场保留原高度，原格被占则沿已签收规则选最近空格，实际进入可信落差格时接回原返场与羽落术。其他战内来源和通用期满伤害仍待接入。"
+        "探索坠落入口允许合法已学的奥法骑士和诡术师。可信的同一次坠落支持60尺内选1至5名目标，各目标独立下降和落地。探索中的保护可随原位置与时钟进入同场战斗。探索中保护到期会接回原场景已保存的后果。正式作者战场中的普通移动、主动及反应和托管的武器推离攻击、普通推撞、机动攻击、准备移动和雷鸣波范围推离可触发坠落与羽落术，沿2014反制链续行原保护或原坠落。反应移动按参与者各自的实际高度判断落差，整步只付一次移动费用。同战场放逐返场与奥能冲锋按已知地图高度进入实际落差时，可触发羽落术并恢复原命令。其他战内来源和通用期满伤害仍待接入。"
       ],
       "estimate_days": [
         0.5,
@@ -17835,7 +17835,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "06ee63f2eb0f59629d9ecaeefda5ae4485fa848087ba2ff3dd0fb83f45ccaefd",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "1678ed25fabe3f304310f092bdab2dae4051ec02c32936b78911156ec16ff73f",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

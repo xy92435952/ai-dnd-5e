@@ -63,6 +63,22 @@ describe('CombatHudSkillBar decision flow', () => {
     fireEvent.click(screen.getByRole('button', { name: /^奥能冲锋：/ }))
     expect(screen.getByRole('button', { name: '继续：奥能冲锋' })).toBeDisabled()
   })
+  it('warns about an Arcane Charge drop and sends the selected grid key', async () => {
+    const skill = { k: 'arcane_charge', label: '奥能冲锋', kind: 'free', available: true, requires_destination: true }
+    const { props } = setup({ skillBar: [skill], character: { id: 'hero' },
+      turnState: { action_surge_used_this_turn: true },
+      combat: { entity_positions: { hero: { x: 5, y: 5, z: 20 } },
+        grid_data: { '8_5': { terrain: 'drop', label: 'Broken ledge' } } } })
+    fireEvent.click(screen.getByRole('button', { name: /^奥能冲锋：/ }))
+    const drop = screen.getByRole('button', { name: '落差 8,5 · 15 尺' })
+    expect(drop).toHaveTextContent('↓')
+    fireEvent.click(drop)
+    expect(screen.getByRole('status')).toHaveTextContent('落点有落差，可能触发坠落')
+    expect(props.onSkillClick).not.toHaveBeenCalled()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '继续：奥能冲锋' })))
+    expect(props.onSkillClick).toHaveBeenCalledExactlyOnceWith({ ...skill, destination: '8_5' })
+  })
+
   it('inspects and selects a supported beast before confirming', async () => {
     const shape={k:'wild_shape',label:'野性变身',kind:'action',available:true,cost:'动作',form_choices:[
       {value:'Wolf',label:'狼',detail:'HP 11'}, {value:'Bear',label:'棕熊',detail:'HP 34'}]}

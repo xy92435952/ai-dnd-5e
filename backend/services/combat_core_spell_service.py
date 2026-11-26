@@ -159,11 +159,52 @@ def wake_magical_sleep(entity, damage=1):
     return True
 
 
+def _teleport_grapple_in_reach(source, target, *, include_altitude):
+    return (chebyshev_distance(source, target) <= 1
+        and (not include_altitude or abs(source.get('z', 0) - target.get('z', 0)) <= 5))
+
+
+async def apply_combat_teleport(db, *, caster_id, point, enemies, session, combat, include_altitude=False):
+    """Place the already validated destination and update affected grapple sources."""
+    from services.combat_spell_application_service import SpellApplicationResult
+
+    caster_id = str(caster_id)
+    result = SpellApplicationResult()
+    positions = dict(combat.entity_positions or {})
+    before = positions[str(caster_id)]
+    positions[str(caster_id)] = point
+    from services.mending_contact_events_service import forget_displaced_contacts
+    forget_displaced_contacts(session, combat.entity_positions, positions)
+    combat.entity_positions = positions
+    flag_modified(combat, 'entity_positions')
+    # Teleporting out of reach ends grapples, without movement/OA costs.
+    from services.combat_grapple_rules_service import grapple_sources, with_grapple_sources
+    for target_id in positions:
+        target = await resolve_target(db, enemies, target_id)
+        if target is None:
+            continue
+        durations = field(target, 'condition_durations', {}) or {}
+        sources = grapple_sources(durations)
+        remaining = [s for s in sources if _teleport_grapple_in_reach(positions.get(str(s)),
+            positions[target_id], include_altitude=include_altitude and (str(s) == caster_id or target_id == caster_id))]
+        if remaining != sources:
+            put(target, 'condition_durations', with_grapple_sources(durations, remaining))
+            if not remaining:
+                put(target, 'conditions', [c for c in field(target, 'conditions', []) or [] if c != 'grappled'])
+            result.enemies_changed |= isinstance(target, dict)
+    result.target_state = {'target_id': caster_id, 'position': point}
+    result.dice_detail = {'teleport': {'from': before, 'to': point}, 'mechanical_summary': '瞬移完成；不消耗移动力，不触发借机攻击。'}
+    return result
+
+
 async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_ids,
                            session=None, combat=None, destination=None, roller=None, caster=None, spell_mod=0, spell_save_dc=13, resolved_saves=None,
                            use_bardic_inspiration=False, bardic_inspiration_roll=None, bardic_target_id=None):
     from services.combat_spell_application_service import SpellApplicationResult
     from services.dnd_rules import roll_dice, default_death_saves
+    if kind == 'teleport':
+        return await apply_combat_teleport(db, caster_id=caster_id, point=valid_point(destination),
+            enemies=enemies, session=session, combat=combat)
     result = SpellApplicationResult()
     if kind == 'banishment':
         from services.combat_banishment_cast_service import apply_banishment_cast
@@ -193,32 +234,6 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
         result.target_new_hp = field(target, 'hp_current')
         result.condition_name = 'mage_armor'
         result.dice_detail = {'mechanical_summary': f"{field(target, 'name')}获得魔法护甲，当前 AC {result.target_state['ac']}；持续 8 小时，穿甲时结束。"}
-        return result
-    if kind == 'teleport':
-        point = valid_point(destination)
-        positions = dict(combat.entity_positions or {})
-        before = positions[str(caster_id)]
-        positions[str(caster_id)] = point
-        from services.mending_contact_events_service import forget_displaced_contacts
-        forget_displaced_contacts(session, combat.entity_positions, positions)
-        combat.entity_positions = positions
-        flag_modified(combat, 'entity_positions')
-        # Teleporting out of reach ends grapples, without movement/OA costs.
-        from services.combat_grapple_rules_service import grapple_sources, with_grapple_sources
-        for target_id in positions:
-            target = await resolve_target(db, enemies, target_id)
-            if target is None:
-                continue
-            durations = field(target, 'condition_durations', {}) or {}
-            sources = grapple_sources(durations)
-            remaining = [s for s in sources if chebyshev_distance(positions.get(str(s)), positions[target_id]) <= 1]
-            if remaining != sources:
-                put(target, 'condition_durations', with_grapple_sources(durations, remaining))
-                if not remaining:
-                    put(target, 'conditions', [c for c in field(target, 'conditions', []) or [] if c != 'grappled'])
-                result.enemies_changed |= isinstance(target, dict)
-        result.target_state = {'target_id': caster_id, 'position': point}
-        result.dice_detail = {'teleport': {'from': before, 'to': point}, 'mechanical_summary': '瞬移完成；不消耗移动力，不触发借机攻击。'}
         return result
     if kind == 'stabilize':
         target = await resolve_target(db, enemies, target_ids[0])

@@ -12,6 +12,26 @@ from services.combat_reaction_command_service import reaction_command_payload
 from services.state_revision_service import commit_revisioned, combat_revision_after_commit
 
 
+def update_charge_feature_receipt(session, combat, character, *, key, command, previous,
+        response, base_narration, hazard):
+    feature = deepcopy(previous.response)
+    feature.update({name: deepcopy(response[name]) for name in ('pending_save', 'pending_damage',
+        'pending_defense', 'reaction_prompt', 'target_state', 'combat_over', 'outcome', 'combat_revision', 'combat')})
+    if 'pending_counterspell' in feature or response.get('pending_counterspell'):
+        feature['pending_counterspell'] = bool(response.get('pending_counterspell'))
+    from services.combat_move_continuation_service import public_move_state
+    target = feature['target_state']
+    feature.update(actor_state=deepcopy(target), turn_state=public_move_state(get_turn_state(combat, character.id)),
+        class_resources=deepcopy(character.class_resources or {}), hp_current=character.hp_current,
+        temporary_hp=target.get('temporary_hp', 0), narration=base_narration + response['narration'])
+    for field in ('dice_result', 'special_action'):
+        feature[field] = {**feature[field], 'hazard_result': deepcopy(hazard),
+            **{name: deepcopy(feature[name]) for name in ('actor_state', 'target_state', 'turn_state',
+                'class_resources', 'narration')}}
+    remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=str(character.id),
+        payload=command, response=feature)
+
+
 async def resume_arcane_charge_hazard(db, *, session, combat, character, req, continuation, save):
     from api.combat._shared import _build_combat_snapshot, _broadcast_combat
     from api.combat.class_features import _class_feature_entity_state
@@ -19,6 +39,10 @@ async def resume_arcane_charge_hazard(db, *, session, combat, character, req, co
     from services.combat_service import CombatService
     from schemas.ws_events import CombatUpdate
     from services.combat_hazard_absence_service import hazard_position_matches, clear_absent_hazard_position
+    if continuation.get('arcane_charge_fall_id'):
+        from services.arcane_charge_fall_service import resume_charge_fall_concentration
+        return await resume_charge_fall_concentration(db, session=session, combat=combat,
+            character=character, req=req, continuation=continuation, save=save)
     state = get_turn_state(combat, character.id)
     current = (combat.turn_order or [])[combat.current_turn_index]
     if (not state.get('arcane_charge_used') or str(current.get('character_id')) != str(character.id)
@@ -60,19 +84,8 @@ async def resume_arcane_charge_hazard(db, *, session, combat, character, req, co
     if paid_identity:
         response.setdefault('pending_counterspell', False)
     if previous and previous.response:
-        feature = deepcopy(previous.response)
-        feature.update({field: deepcopy(response[field]) for field in ('pending_save', 'pending_damage',
-            'pending_defense', 'reaction_prompt', 'actor_state', 'target_state', 'turn_state',
-            'class_resources', 'combat_over', 'outcome', 'combat_revision', 'combat')})
-        if 'pending_counterspell' in feature or response.get('pending_counterspell'):
-            feature['pending_counterspell'] = bool(response.get('pending_counterspell'))
-        feature.update(hp_current=character.hp_current, temporary_hp=target.get('temporary_hp', 0),
-            narration=continuation['feature_narration'] + narration)
-        for field in ('dice_result', 'special_action'):
-            feature[field] = {**feature[field], 'hazard_result': deepcopy(hazard),
-                **{name: deepcopy(feature[name]) for name in ('actor_state', 'target_state', 'turn_state', 'class_resources', 'narration')}}
-        remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=str(character.id),
-            payload=command, response=feature)
+        update_charge_feature_receipt(session, combat, character, key=key, command=command, previous=previous,
+            response=response, base_narration=continuation['feature_narration'], hazard=hazard)
     refresh_hazard_receipts(session, combat, continuation, response)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=response)

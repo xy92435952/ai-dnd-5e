@@ -1,6 +1,8 @@
 """
 api.combat.class_features — combat class feature endpoint.
 """
+from uuid import uuid4
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -92,6 +94,12 @@ async def use_class_feature(
         raise HTTPException(409, '战斗已改变，请刷新后重试。')
     _assert_expected_turn_token(combat,req.expected_turn_token,detail_prefix='Class feature')
     await assert_can_act(session, user_id, player_id, db)
+    if req.feature_name == 'arcane_charge' and not receipt_key:
+        saved = _get_ts(combat, player_id).get('_arcane_charge_fall') or {}
+        if saved.get('feature_request') == req.model_dump():
+            replay = await replay_for_current_operator(db, session, user_id, saved['feature_key'], saved['feature_request'])
+            if replay is not None:
+                return replay
     assert_no_pending_boss_window(session)
     assert_no_pending_attack(combat)
     assert_no_pending_spell(combat)
@@ -113,8 +121,9 @@ async def use_class_feature(
     turn_state = _get_ts(combat, player_id)
     try:
         if req.feature_name == 'arcane_charge':
+            receipt_key = receipt_key or f'feature:auto:{uuid4()}'
             result = await resolve_arcane_charge(db, session=session, player=player, combat=combat,
-                turn_state=turn_state, destination=req.destination, command=req.model_dump())
+                turn_state=turn_state, destination=req.destination, command=req.model_dump(), receipt_key=receipt_key)
         elif req.feature_name == 'weapon_recall':
             from services.weapon_bond_service import resolve_combat_weapon_recall
             result = await resolve_combat_weapon_recall(db, session=session, character=player, combat=combat,
@@ -189,7 +198,7 @@ async def use_class_feature(
     if result.effects:
         class_feature_payload.update(result.effects)
 
-    waiting_for_damage = (result.reaction_prompt or {}).get('trigger') == 'hazard_absorb'
+    waiting_for_damage = (result.reaction_prompt or {}).get('trigger') in {'hazard_absorb', 'fall_damage'}
     response = {
         "action": "class_feature",
         "actor_id": str(player_id),
@@ -211,8 +220,14 @@ async def use_class_feature(
         "dice_result": class_feature_payload,
         "special_action": class_feature_payload,
     }
+    hazard = (result.effects or {}).get('hazard_result') or {}
+    if req.feature_name == 'arcane_charge' and hazard.get('trigger') == 'fall_damage' and not result.reaction_prompt:
+        from services.combat_outcome_service import check_and_cleanup_combat_outcome
+        over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
+            enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=svc.check_combat_over)
+        if over:
+            response.update(combat_over=True, outcome=outcome)
     if concentration_exit and concentration_exit.ended:
-        from uuid import uuid4
         response.update(result.effects)
         receipt_key = receipt_key or f'feature:auto:{uuid4()}'
         start_return_command(combat, kind='class_feature', actor_id=player_id,
@@ -230,10 +245,15 @@ async def use_class_feature(
     ))
     # Recall moves inventory; Rage ends campaign concentration and long casting.
     # Invalidate sheet commands prepared before either change as well as combat.
-    await commit_revisioned(db, session, session_changed=req.feature_name in {'weapon_recall', 'rage'}, combat_changed=True)
+    over = bool(response.get('combat_over'))
+    await commit_revisioned(db, session,
+        session_changed=over or req.feature_name in {'weapon_recall', 'rage'}, combat_changed=True)
+    if over:
+        from api.combat._shared import _release_turn_advance_lock
+        _release_turn_advance_lock(str(session.id))
     await _broadcast_combat(
         session,
-        combat,
+        None if over else combat,
         CombatUpdate(
             action="class_feature",
             reaction_prompt=response.get('reaction_prompt'),
@@ -254,6 +274,8 @@ async def use_class_feature(
             concentration_effect_updates=response.get('concentration_effect_updates', []),
             ready_action_failed=response.get('ready_action_failed'),
             banishment_return=response.get('banishment_return'),
+            combat_over=response.get('combat_over'),
+            outcome=response.get('outcome'),
         ),
         db=db,
     )
