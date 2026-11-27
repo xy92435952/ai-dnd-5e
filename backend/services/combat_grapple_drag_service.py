@@ -61,9 +61,13 @@ def build_grapple_drag_result(
         current = all_positions.get(target_id)
         if not current:
             continue
+        origin = {"x": _coord(current, "x"), "y": _coord(current, "y")}
+        if "z" in current:
+            origin["z"] = current["z"]
         destination = {
-            "x": _coord(current, "x") + dx,
-            "y": _coord(current, "y") + dy,
+            **origin,
+            "x": origin["x"] + dx,
+            "y": origin["y"] + dy,
         }
         blocked_reason = _drag_blocked_reason(
             destination=destination,
@@ -79,7 +83,7 @@ def build_grapple_drag_result(
             "target_id": target_id,
             **({"rescue":True} if target.get("rescue") else {}),
             "target_name": target.get("name") or "Target",
-            "from": {"x": _coord(current, "x"), "y": _coord(current, "y")},
+            "from": origin,
             "to": destination,
             "distance_ft": distance * 5,
             "steps": distance,

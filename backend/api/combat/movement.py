@@ -5,6 +5,7 @@ api.combat.movement — 网格移动 + 借机攻击触发
 """
 import uuid
 import random
+from copy import deepcopy
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -515,32 +516,40 @@ async def _execute_combat_move_segment(
                 movement_stop=movement_stop, ready_action_results=ready_action_results,
                 ready_trigger_index=index, ready_triggers=ready_triggers)
 
+    from services.combat_fall_move_service import GROUP, TRIGGER as FALL_TRIGGER, start_move_participant_fall
     from services.combat_hazard_decision_service import movement_hazard_with_choice
+    owner_id = str(req.entity_id)
     hazard_targets = (continuation or {}).get('hazard_targets')
     hazard_results = dict((continuation or {}).get('hazard_results') or {})
+    fall_group = deepcopy((continuation or {}).get(GROUP))
     if hazard_targets is None:
         hazard_targets = []
-        if (moved_distance > 0 and positions.get(str(req.entity_id)) == destination
+        if (moved_distance > 0 and positions.get(owner_id) == destination
                 and ((route_context or {}).get('air_step') or {}).get('last', True)):
-            hazard_targets.append(str(req.entity_id))
+            hazard_targets.append(owner_id)
         if moved_distance > 0:
             hazard_targets.extend(dragged['target_id'] for dragged in (grapple_drag or {}).get('targets', [])
                 if dragged.get('applied') and positions.get(dragged['target_id']) == dragged['to'])
+    entered = {trigger['target_id']: trigger['to'] for trigger in ready_triggers if trigger['from'] != trigger['to']}
     for identity in hazard_targets:
         if identity in hazard_results or identity not in positions:
             continue
         hazard = prompt = None
-        if identity == str(req.entity_id) and not req.jump_mode:
-            from services.combat_fall_move_service import start_move_fall
-            hazard, prompt = await start_move_fall(db, session, combat,
-                owner_id=identity, position=positions[identity])
-            positions = dict(combat.entity_positions or {})
-        if not hazard and not prompt:
+        handled = False
+        if not req.jump_mode and (fall_group is not None or positions[identity] == entered.get(identity)):
+            participants = {target: entered[target] for target in hazard_targets
+                if target not in hazard_results and target in entered and positions.get(target) == entered[target]}
+            if moved_distance != 1:
+                participants = {identity: participants[identity]} if identity in participants else {}
+            handled, hazard, prompt, fall_group = await start_move_participant_fall(db, session, combat,
+                owner_id=owner_id, target_id=identity, position=positions[identity], participants=participants,
+                fall_group=fall_group, request_id=req.request_id)
+        if not handled and identity in positions:
             hazard, prompt = await movement_hazard_with_choice(db, session=session, combat=combat,
-                entity_id=identity, position=positions[identity], owner_id=str(req.entity_id),
+                entity_id=identity, position=positions[identity], owner_id=owner_id,
                 request_id=req.request_id)
+        positions = dict(combat.entity_positions or {})
         if prompt:
-            from services.combat_move_continuation_service import pause_move
             return await pause_move(db, session, combat, req, entity_name=entity_name,
                 pending_prompt=prompt, enemy_inventory_before=enemy_inventory_before,
                 turn_state=_get_ts(combat, req.entity_id), stand_result=stand_result, evasive=evasive,
@@ -548,9 +557,9 @@ async def _execute_combat_move_segment(
                 grapple_drag=grapple_drag, phase='hazard', movement_start=cur, moved_distance=moved_distance,
                 movement_stop=movement_stop, ready_action_results=ready_action_results,
                 ready_trigger_index=len(ready_triggers), ready_triggers=ready_triggers,
-                hazard_targets=hazard_targets, hazard_results=hazard_results)
+                hazard_targets=hazard_targets, hazard_results=hazard_results, fall_group=fall_group)
         hazard_results[identity] = hazard
-        if hazard:
+        if hazard and not hazard.get('protected'):
             db.add(GameLog(session_id=session_id, role='system', content=hazard_result_to_log_text(hazard),
                 log_type='combat', dice_result={'hazard': hazard}))
         if ordinary_return_due(combat, req):
@@ -559,13 +568,42 @@ async def _execute_combat_move_segment(
                 movement_cost_breakdown=movement_cost_breakdown, grapple_drag=grapple_drag, phase='hazard',
                 movement_start=cur, moved_distance=moved_distance, movement_stop=movement_stop,
                 ready_action_results=ready_action_results, ready_trigger_index=len(ready_triggers),
-                ready_triggers=ready_triggers, hazard_targets=hazard_targets, hazard_results=hazard_results)
+                ready_triggers=ready_triggers, hazard_targets=hazard_targets, hazard_results=hazard_results,
+                fall_group=fall_group)
+    falls = {identity: hazard for identity, hazard in hazard_results.items()
+        if (hazard or {}).get('trigger') == FALL_TRIGGER}
+    if falls:
+        from services.combat_pushing_service import _release_separated_grapples
+
+        # Compare the final elevations only after every creature on this step
+        # has landed or begun its protected descent.
+        enemies = list((session.game_state or {}).get('enemies') or [])
+        released = {}
+        for identity in falls:
+            updates = await _release_separated_grapples(db, session, combat, enemies, identity, include_altitude=True)
+            released.update((entry['target_id'], entry) for entry in updates)
+        if released:
+            session.game_state = {**session.game_state, 'enemies': enemies}
+            flag_modified(session, 'game_state')
+            for identity in falls.keys() & released.keys():
+                hazard = falls[identity]
+                conditions = released[identity]['conditions']
+                hazard['conditions'] = deepcopy(conditions)
+                if hazard.get('target_state'):
+                    hazard['target_state']['conditions'] = deepcopy(conditions)
+        if owner_id in falls:
+            destination = positions.get(owner_id, destination)
+        if owner_id in falls or owner_id in released:
+            mover = await load_movement_actor(db, session, owner_id)
+            stand_result.conditions = list(movement_value(mover, 'conditions', []) or [])
+
     hazard_result = next((hazard_results[identity] for identity in hazard_targets if hazard_results.get(identity)), None)
-    if (hazard_result or {}).get('trigger') == 'fall_damage':
-        destination = positions.get(str(req.entity_id), destination)
     for dragged in (grapple_drag or {}).get('targets', []):
-        if hazard_results.get(dragged['target_id']):
-            dragged['hazard_result'] = hazard_results[dragged['target_id']]
+        identity = dragged['target_id']
+        if hazard_results.get(identity):
+            dragged['hazard_result'] = hazard_results[identity]
+        if identity in falls and identity in positions:
+            dragged['to'] = deepcopy(positions[identity])
 
     if req.jump_mode and moved_distance > 0 and ((route_context or {}).get('air_step') or {}).get('last', True):
         from services.combat_jump_service import settle_unconscious_landing
@@ -575,8 +613,14 @@ async def _execute_combat_move_segment(
             if hazard_result:
                 hazard_result['conditions'] = list(mover.conditions or [])
 
-    from services.combat_rescue_service import rescue_candidate
-    await rescue_candidate(db,await db.get(Character,req.entity_id),positions)
+    from services.combat_rescue_service import release_rescue, rescue_candidate
+    moving_character = await db.get(Character, req.entity_id)
+    rescued = await rescue_candidate(db, moving_character, positions)
+    if rescued and (owner_id in falls or str(rescued.id) in falls):
+        reach = max(5, int((moving_character.derived or {}).get('grapple_reach_ft', 5)))
+        height = abs(positions[owner_id].get('z', 0) - positions[str(rescued.id)].get('z', 0))
+        if height > reach:
+            release_rescue(moving_character, rescued)
 
     stop_evasive(req.entity_id)
     # 借机攻击后检查战斗是否结束

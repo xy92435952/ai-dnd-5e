@@ -409,7 +409,8 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             response.update(x=at['x'], y=at['y'])
             response['movement'].update(to=deepcopy(at), position=deepcopy(at))
         from services.combat_banishment_service import is_banished
-        stop = ('fall' if (response.get('hazard_result') or {}).get('trigger') == 'fall_damage' else
+        hazards = response.get('hazard_results') or [response.get('hazard_result') or {}]
+        stop = ('fall' if any(hazard.get('trigger') == 'fall_damage' for hazard in hazards) else
             'banished' if is_banished(actor) else 'displaced' if not _reached_route_point(at, leg['to']) else
             'incapacitated' if incapacitating_reasons(actor) or int(movement_value(actor, 'hp_current', 0) or 0) <= 0 else
             'prone' if 'prone' in normalize_conditions(movement_value(actor, 'conditions', []) or []) else None)

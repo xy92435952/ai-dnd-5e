@@ -59,14 +59,17 @@ def begin_paid_window(session, combat, caster, req, pending, payment, snapshot, 
     return window
 
 
-async def stage(db, *, session, combat, caster, req, pending, payment, snapshot):
+async def stage(db, *, session, combat, caster, req, pending, target=None, payment=None, snapshot=None):
     from services.combat_fall_move_service import validate_move_fall
 
     owner = pending['movement_owner_id']
-    _, frame = validate_move_fall(combat, req, pending)
-    window = begin_paid_window(session, combat, caster, req, pending, payment, snapshot, parent={
-        'parent_kind': KIND, 'movement_owner_id': owner,
-        'movement_request_stamp': combat_command_fingerprint(frame['request'])})
+    event, frame = validate_move_fall(combat, req, pending)
+    parent = {'parent_kind': KIND, 'movement_owner_id': owner,
+        'movement_request_stamp': combat_command_fingerprint(frame['request'])}
+    if snapshot is None:
+        window = await begin_nested_fall_spell(db, session, combat, caster, req, pending, event, target, parent=parent)
+    else:
+        window = begin_paid_window(session, combat, caster, req, pending, payment, snapshot, parent=parent)
     frame['fall_wait'] = window.pending_spell_id
     save_movement_frame(combat, owner, frame)
     await advance(db, session, combat, window)
@@ -75,7 +78,8 @@ async def stage(db, *, session, combat, caster, req, pending, payment, snapshot)
 
 def _parent(combat, window):
     from api.combat.schemas import ReactionRequest
-    from services.combat_fall_move_service import validate_move_fall
+    from services.combat_fall_move_service import GROUP, PRIVATE, validate_move_fall
+    from services.feather_fall_service import FeatherFallError
 
     cast = window.cast_state
     pending = window.pending_snapshot
@@ -89,12 +93,22 @@ def _parent(combat, window):
             or root_spell.caster_id != window.caster_id or root_spell.side != 'party' or root_spell.spell_name != '羽落术'
             or root_spell.spell_level != (cast.get('payment') or {}).get('slot_level_number')):
         return None
+    snapshot = cast.get('fall_snapshot') or {}
     try:
-        event, frame = validate_move_fall(combat, ReactionRequest(**payload), pending, wait_id=window.pending_spell_id)
-    except (HTTPException, ValueError, KeyError):
-        return None
-    if (event != (cast.get('fall_snapshot') or {}).get('event')
-            or cast.get('movement_request_stamp') != combat_command_fingerprint(frame['request'])):
+        req = ReactionRequest(**payload)
+        event, frame = validate_move_fall(combat, req, pending, wait_id=window.pending_spell_id)
+        if (event != snapshot.get('event')
+                or cast.get('movement_request_stamp') != combat_command_fingerprint(frame['request'])):
+            return None
+        if marker := pending.get(GROUP):
+            if (snapshot.get('version') != 2 or snapshot.get('events') != pending[PRIVATE]['events']
+                    or snapshot.get('fall_id') != marker['id']
+                    or snapshot.get('cast_id') != f"{marker['id']}:{req.pending_reaction_id}"
+                    or group_feather_selection(req, pending) != cast['payment']['target_ids']):
+                return None
+        elif snapshot.get('version') != 1:
+            return None
+    except (FeatherFallError, HTTPException, KeyError, TypeError, ValueError):
         return None
     return event, frame
 
@@ -129,7 +143,7 @@ def require_origin_receipt(session, window, *, combat):
     parent = _parent(combat, window)
     if parent is None:
         raise HTTPException(409, '原坠落位置、回合或移动已改变，请刷新。')
-    event, frame = parent
+    _, frame = parent
     cast = window.cast_state
     owner = str(cast['movement_owner_id'])
     origin = cast['origin']
@@ -140,8 +154,10 @@ def require_origin_receipt(session, window, *, combat):
     if request.request_id:
         require_waiting_receipt(session, window, f'move:{request.request_id}', owner, move_command_payload(request))
     try:
-        slip = require_combat_feather_fall_payment(session, combat, event['id'], window.caster_id,
-            cast['fall_snapshot'], [owner], cast['payment'])
+        snapshot, payment = cast['fall_snapshot'], cast['payment']
+        cast_id, selected = nested_feather_payment_identity(snapshot, payment)
+        slip = require_combat_feather_fall_payment(session, combat, cast_id, window.caster_id,
+            snapshot, selected, payment)
     except FeatherFallError as exc:
         raise HTTPException(409, str(exc)) from exc
     if slip.get('outcome') is not None:
@@ -169,12 +185,17 @@ def _cancel(db, session, combat, window):
     from api.combat.schemas import MoveRequest
     from services.combat_evasive_service import move_command_payload
     from services.combat_feather_fall_service import cancel_combat_feather_fall_payment
+    from services.feather_fall_service import FeatherFallError
 
     cast = window.cast_state
     owner, snapshot = cast['movement_owner_id'], cast['fall_snapshot']
+    payment = cast['payment']
+    try:
+        cast_id, selected = nested_feather_payment_identity(snapshot, payment)
+        cancel_combat_feather_fall_payment(session, combat, cast_id, window.caster_id, snapshot, selected, payment)
+    except (FeatherFallError, KeyError, TypeError) as exc:
+        raise HTTPException(409, '原羽落术费用或目标已改变，请刷新。') from exc
     window.outcome = 'cancelled'
-    cancel_combat_feather_fall_payment(session, combat, snapshot['event']['id'], window.caster_id,
-        snapshot, [owner], cast['payment'])
     finish_window(db, session, combat, window)
     frame = movement_frame(combat, owner, 0)
     if frame and frame.get('fall_wait') == window.pending_spell_id:
@@ -188,10 +209,17 @@ def _cancel(db, session, combat, window):
             remember_combat_response(session, key=key, combat_id=window.combat_id, actor_id=owner,
                 payload=payload, response={**row.response, 'reaction_prompt': None, 'pending_movement': False,
                     'pending_counterspell': False, 'pending_defense': False, 'pending_damage': False, 'combat': None})
-    return {'action': 'reaction', 'reaction_type': 'feather_fall', 'reaction_resolved': True,
+    response = {'action': 'reaction', 'reaction_type': 'feather_fall', 'reaction_resolved': True,
         'pending_reaction_id': window.pending_snapshot['pending_reaction_id'], 'actor_id': window.caster_id,
+        'target_id': snapshot['event']['target_id'],
         'reaction_prompt': None, 'pending_counterspell': False, 'pending_movement': False,
+        'pending_damage': False, 'pending_defense': False,
         'cancelled': True, 'narration': '原羽落术已失效，保留已支付的法术位和反应。'}
+    if snapshot['version'] == 2:
+        response['reaction_effect'] = {key: deepcopy(payment[key])
+            for key in ('slot_level', 'slot_level_number', 'reaction_spent', 'target_ids', 'target_names')}
+        response['reaction_effect'].update(outcome='cancelled', feather_fall_descents=[])
+    return response
 
 
 async def continue_cast(db, session, combat, window):

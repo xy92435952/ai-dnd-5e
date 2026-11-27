@@ -68,7 +68,8 @@ async def resolve_movement_hit(db, session, combat, character, *, attacker, resu
 def save_paused_move(combat, req, *, turn_state, stand_result, evasive, opp_results,
                      movement_cost, movement_cost_breakdown, grapple_drag, phase='opportunity',
                      movement_start=None, moved_distance=0, movement_stop=None, ready_action_results=None,
-                     ready_trigger_index=0, ready_triggers=None, hazard_targets=None, hazard_results=None):
+                     ready_trigger_index=0, ready_triggers=None, hazard_targets=None, hazard_results=None,
+                     fall_group=None):
     # Never persist ORM logs or an old copy of the actor's reaction/resources.
     from services.combat_death_save_service import turn_token
     frame = {'request': req.model_dump(), 'stand': {'stood_up': stand_result.stood_up,
@@ -82,6 +83,9 @@ def save_paused_move(combat, req, *, turn_state, stand_result, evasive, opp_resu
             {key: deepcopy(value) for key, value in entry.items() if key not in {'log', 'reaction_prompt'}}
             for entry in opp_results], 'movement_cost': movement_cost,
         'movement_cost_breakdown': deepcopy(movement_cost_breakdown), 'grapple_drag': deepcopy(grapple_drag)}
+    if fall_group is not None:
+        from services.combat_fall_move_service import GROUP
+        frame[GROUP] = deepcopy(fall_group)
     state = {**turn_state, **get_turn_state(combat, req.entity_id)}
     save_turn_state(combat, req.entity_id, state)
     return save_movement_frame(combat, req.entity_id, frame)
@@ -558,12 +562,23 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             moved.update(pending_movement=True, pending_save=waiting.get('trigger') in {'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw', 'weapon_damage_dice'},
                 reaction_prompt=waiting, turn_state=public_move_state(state))
             counter = bool(waiting.get('hazard_absorb_counterspell') or waiting.get('move_feather_fall_counterspell'))
+            fall_waiting = waiting.get('trigger') == 'fall_damage'
             if waiting.get(READY_WEAPON_SHIELD) or waiting.get(ENEMY_READY_SHIELD) or waiting.get(ENEMY_READY_SPELL_SHIELD):
                 moved.update(pending_counterspell=True, pending_damage=False, pending_defense=True)
-            elif counter or moved.get('pending_counterspell'):
+            elif counter or moved.get('pending_counterspell') or fall_waiting or frame.get('fall_wait'):
                 defending = counter or waiting.get('trigger') == 'hazard_absorb'
                 moved.update(pending_counterspell=counter,
-                    pending_damage=defending or waiting.get('trigger') == 'fall_damage', pending_defense=defending)
+                    pending_damage=defending or fall_waiting, pending_defense=defending)
+            if fall_waiting or frame.get('fall_wait') or waiting.get('move_feather_fall_counterspell'):
+                # An impact can already have changed positions while its
+                # concentration choice keeps the original movement paused.
+                positions = deepcopy(combat.entity_positions or {})
+                moved.update(positions=positions, entity_positions=positions)
+                if current := positions.get(owner_id):
+                    moved.update(x=current['x'], y=current['y'])
+                    if movement := moved.get('movement'):
+                        movement.update(to=deepcopy(current), position=deepcopy(current))
+                        moved.update(dice_result=deepcopy(movement), special_action=deepcopy(movement))
             saved = movement_frame(combat, owner_id, frame.get('depth', 0))
             completed = (saved.get('route') or {}).get('completed') or []
             moved['opportunity_attacks'] = [*[attack for piece in completed for attack in piece.get('opportunity_attacks') or []],
@@ -607,6 +622,10 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             hazard_flags = {'pending_counterspell': True, 'pending_defense': True, 'pending_damage': True}
             moved.update(hazard_flags)
             response.update(hazard_flags)
+        fall_progress = bool(frame.get('fall_wait') or prompt.get('trigger') == 'fall_damage'
+            or prompt.get('move_feather_fall_counterspell'))
+        if fall_progress:
+            response.update({flag: bool(moved.get(flag)) for flag in ('pending_counterspell', 'pending_damage', 'pending_defense')})
         from services.combat_ai_move_continuation_service import record_ai_move_result
         from services.character_control_service import is_ai_controlled
         mover = await db.get(Character, owner_id)
@@ -662,7 +681,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                         for flag in ('pending_concentration', 'pending_after_damage'):
                             previous[flag] = bool(moved.get(flag))
                     if (moved.get('pending_counterspell') or previous.get('pending_counterspell') or previous_spell_wait
-                            or next_spell_wait or enemy_opportunity_wait or enemy_opportunity_result):
+                            or next_spell_wait or enemy_opportunity_wait or enemy_opportunity_result or fall_progress):
                         previous.update(pending_counterspell=bool(moved.get('pending_counterspell')),
                             pending_damage=bool(moved.get('pending_damage')), pending_defense=bool(moved.get('pending_defense')))
                     previous['combat'] = None if response['combat_over'] else await _build_combat_snapshot(
