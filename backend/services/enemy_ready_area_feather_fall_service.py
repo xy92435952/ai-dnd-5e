@@ -1,4 +1,4 @@
-"""Resume the actual human move that released a paid Ready Thunderwave."""
+"""Resume the actual movement that released a paid Ready Thunderwave."""
 from copy import deepcopy
 
 from fastapi import HTTPException
@@ -25,9 +25,13 @@ async def require_ready_fall_origin(db, session, combat, window, frame, parent):
 
         response = require_npc_ready_area_origin(session, combat, window, frame, parent)
     else:
-        if human_ready_wave_movement(combat, ready) is None:
-            raise HTTPException(409, STALE)
         response = await require_ready_area_defense_origin(db, session, combat, window, frame, parent)
+        if human_ready_wave_movement(combat, ready) is None:
+            from services.combat_ai_move_continuation_service import require_ai_move_fall_parent
+
+            outer = movement_frame(combat, mover_id, 0)
+            if not require_ai_move_fall_parent(session, combat, mover_id, outer):
+                raise HTTPException(409, STALE)
     ready_results = response.get('ready_action_results') or []
     result = ready_results[-1] if ready_results else {}
     pending = frame['pending']
@@ -48,8 +52,8 @@ async def require_ready_fall_origin(db, session, combat, window, frame, parent):
 
 async def _refresh_ready_wait(db, session, combat, window, frame, ready):
     from services.combat_area_push_continuation_service import pause_area_push
+    from services.combat_move_continuation_service import refresh_ordinary_move_counter_receipts
     from services.combat_ready_spell_hit_service import ReadySpellHitPending
-    from services.hazard_absorb_counterspell_service import refresh_waiting_receipts
     from services.move_feather_fall_counterspell_service import counter_prompt
 
     caster_id = frame['source']['caster_id']
@@ -73,7 +77,7 @@ async def _refresh_ready_wait(db, session, combat, window, frame, ready):
         prompt = waiting.result['reaction_prompt']
     else:
         raise HTTPException(409, STALE)
-    refresh_waiting_receipts(session, window, prompt)
+    await refresh_ordinary_move_counter_receipts(db, session, combat, window, prompt, ready['_movement_owner_id'])
     row = combat_receipt(session, f'move:{request_id}')
     if row is None or row.response is None:
         raise HTTPException(409, STALE)

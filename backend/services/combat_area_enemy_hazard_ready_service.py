@@ -111,6 +111,7 @@ async def require_ready_area_defense_origin(db, session, combat, window, frame, 
 
 
 def close_ready_area_wait(db, session, combat, window, frame, result, *, targets=None):
+    from services.combat_ai_move_continuation_service import ai_move_fall_receipt_key
     from services.combat_ready_spell_hit_service import FRAME
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
     from services.state_revision_service import combat_revision_after_commit
@@ -125,12 +126,16 @@ def close_ready_area_wait(db, session, combat, window, frame, result, *, targets
     ended = {'reaction_prompt': None, 'pending_counterspell': False, 'pending_defense': False,
         'pending_damage': False, 'pending_save': False, 'pending_movement': False, 'combat_over': True}
     state = read_gameplay_state(session)
-    for row in state.adjudication.combat_commands.values():
+    ai_key = ai_move_fall_receipt_key(window.combat_id, window.turn_token)
+    for key, row in state.adjudication.combat_commands.items():
         if row.combat_id != window.combat_id or not row.response:
             continue
         for view in (row.response, row.response.get('movement_result') or {}):
             if (view.get('reaction_prompt') or {}).get('instant_spell_id') == window.pending_spell_id:
                 view.update(ended)
+                if key == ai_key:
+                    view.update(ai_counter_complete=True, ai_turn_resumable=False,
+                        combat=None, cancelled=True, player_can_react=False)
                 if targets is not None:
                     for entry in view.get('ready_action_results') or []:
                         if entry.get('actor_id') == caster_id and entry.get('awaiting_damage'):

@@ -19,11 +19,7 @@ STALE = '雷鸣波原施法、推离或羽落回执已改变，请刷新。'
 
 async def stage_enemy_area_fall(db, session, combat, enemy, event, continuation, progress, pending, cast_state):
     from services.combat_area_push_continuation_service import save_area_push_frame, supports_area_enemy_hazard
-    from services.combat_area_enemy_hazard_ready_service import human_ready_wave_movement
-
     family = continuation['family']
-    if family == 'area_ready' and human_ready_wave_movement(combat, cast_state['origin'].get('ready_action') or {}) is None:
-        return None, None
     if (family not in {'area', 'area_ready', 'area_ai', 'area_ready_ai'}
             or not supports_area_enemy_hazard(session, combat, pending, cast_state, continuation)):
         return None, None

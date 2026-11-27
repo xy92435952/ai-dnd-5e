@@ -543,7 +543,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             saved_defense=saved_defense_owner is not None)
 
     from services.combat_ai_move_continuation_service import (
-        remember_ai_move_fall_progress, require_ai_move_fall_parent,
+        ready_wave_fall_wait, remember_ai_move_fall_progress, require_ai_move_fall_parent,
     )
     if saved_defense_owner is None:
         require_ai_move_fall_parent(session, combat, owner_id, frame)
@@ -711,6 +711,13 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             if saved:
                 saved['child_receipts'] = protection_receipts
                 saved.pop('protection_receipts', None)
+                if ready_wave_fall_wait(combat, owner_id, prompt):
+                    # The creature that triggered Ready can itself be pushed
+                    # off the ledge while this original route is still open.
+                    saved['origin'] = deepcopy((combat.entity_positions or {}).get(owner_id))
+                    for trigger in saved.get('ready_triggers') or []:
+                        if trigger['target_id'] == owner_id and trigger['to'] != saved['origin']:
+                            trigger['displaced_to'] = deepcopy(saved['origin'])
                 if frame.get(OPPORTUNITY_AI_ORIGIN) and saved.get('kind') is None:
                     saved[OPPORTUNITY_AI_ORIGIN] = deepcopy(frame[OPPORTUNITY_AI_ORIGIN])
                 if voluntary_drag and frame.get('bound_parent_receipts'):

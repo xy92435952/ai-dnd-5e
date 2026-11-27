@@ -401,6 +401,10 @@ def require_ready_spell_origin(session, combat, ready_action, target_id, *, requ
             return _require_linked_pushing_before_roll(session, combat, ready_action, forced)
         declaration = _declaration(session, combat, ready_action)
         frame = movement_frame(combat, owner, 0)
+        if frame is None and held_ordinary_ready_area(ready_action):
+            from services.combat_linked_pushing_ready_service import _borrowed_root
+
+            frame = _borrowed_root(combat, owner)
         origins = [declaration, *(_move_origins(combat, frame, owner) if frame else [])]
         release = None
         if (held_ordinary_ready_area(ready_action) or held_ready_acid_splash(ready_action)
