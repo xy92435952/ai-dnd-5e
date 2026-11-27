@@ -91,6 +91,7 @@ def _remember_ai_wait(session, combat, window, frame, response, prompt):
     answer = {**response, 'reaction_prompt': deepcopy(prompt), 'pending_counterspell': True,
         'pending_damage': True, 'pending_defense': True, 'pending_save': False, 'pending_concentration': False}
     remember_result(session, combat, caster_id, window.turn_token, answer)
+    return answer
 
 
 def remember_waiting_cast(session, combat, req, child):

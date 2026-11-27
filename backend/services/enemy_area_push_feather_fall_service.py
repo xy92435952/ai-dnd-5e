@@ -24,14 +24,14 @@ async def stage_enemy_area_fall(db, session, combat, enemy, event, continuation,
     family = continuation['family']
     if family == 'area_ready' and human_ready_wave_movement(combat, cast_state['origin'].get('ready_action') or {}) is None:
         return None, None
-    if (family not in {'area', 'area_ready'}
+    if (family not in {'area', 'area_ready', 'area_ai'}
             or not supports_area_enemy_hazard(session, combat, pending, cast_state, continuation)):
         return None, None
     owner = event['target_id']
     window = await begin_enemy_fall_window(db, session, combat, enemy, event,
         pending={'movement_owner_id': owner, 'target_id': owner}, parent={
             'parent_kind': KIND, 'movement_family': 'area', 'movement_owner_id': owner,
-            'attack_id': pending['pending_spell_id'], 'opening': True, 'area_family': family,
+            'attack_id': _area_cast_id(pending), 'opening': True, 'area_family': family,
             'movement_depth': continuation['movement_depth'],
         })
     if window is None:
@@ -43,6 +43,10 @@ async def stage_enemy_area_fall(db, session, combat, enemy, event, continuation,
     effect, prompt = await open_enemy_fall_counter(db, session, combat, enemy, window)
     take_movement_frame(combat, owner, frame['depth'])
     return effect, prompt
+
+
+def _area_cast_id(pending):
+    return pending.get('pending_spell_id') or pending['area_sequence']['event_id']
 
 
 def enemy_area_parent(combat, window):
@@ -60,7 +64,7 @@ def enemy_area_parent(combat, window):
         saved, frame, _ = _require_frame(combat, owner, depth, wait_id=window.pending_spell_id, allow_absent=True)
         if (saved != event or frame['source']['family'] != cast.get('area_family', 'area')
                 or frame['origin'] != event['position']
-                or not _matches_drop(combat, event) or frame['pending']['pending_spell_id'] != cast['attack_id']
+                or not _matches_drop(combat, event) or _area_cast_id(frame['pending']) != cast['attack_id']
                 or _push_stamp(frame, owner) != cast.get('push_stamp')
                 or not cast.get('opening') and (frame.get('prompt') or {}).get('instant_spell_id') != window.pending_spell_id):
             return None
@@ -83,6 +87,11 @@ async def require_enemy_area_origin(db, session, combat, window):
     if frame['source']['family'] == 'area_ready':
         from services.enemy_ready_area_feather_fall_service import require_ready_fall_origin
         await require_ready_fall_origin(db, session, combat, window, frame, original)
+        require_enemy_fall_payment(session, combat, window)
+        return
+    if frame['source']['family'] == 'area_ai':
+        from services.enemy_ai_area_feather_fall_service import require_ai_enemy_fall_origin
+        require_ai_enemy_fall_origin(session, combat, window, frame, original)
         require_enemy_fall_payment(session, combat, window)
         return
     require_area_weapon_parent_receipts(session, combat, owner, frame)
@@ -133,6 +142,9 @@ async def continue_enemy_area_fall(db, session, combat, window):
     if frame['source']['family'] == 'area_ready':
         from services.enemy_ready_area_feather_fall_service import continue_ready_enemy_fall
         return await continue_ready_enemy_fall(db, session, combat, window, event, frame)
+    if frame['source']['family'] == 'area_ai':
+        from services.enemy_ai_area_feather_fall_service import continue_ai_enemy_fall
+        return await continue_ai_enemy_fall(db, session, combat, window, event, frame)
     pending, cast = frame['pending'], frame['cast_state']
     owner, caster_id = window.caster_id, frame['source']['caster_id']
     caster = await db.get(Character, caster_id)
