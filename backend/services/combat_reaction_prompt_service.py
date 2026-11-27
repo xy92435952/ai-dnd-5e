@@ -1,5 +1,4 @@
 """Pure incoming-attack reaction choices shared by live prompts and saved snapshots."""
-from types import SimpleNamespace
 from services.combat_resistance_service import resolve_incoming_damage, resolve_incoming_damage_details
 from services.combat_action_rules_service import can_take_reaction
 from services.dnd_rules import _normalize_class
@@ -116,7 +115,7 @@ def build_reaction_prompt(
     absorb_preview = calculate_absorb_elements_prevention(pending_reaction, player_check)
     absorb_slots = [selected for level in range(1, 10)
                     if (selected := choose_absorb_elements_slot(p_slots, slot_level=level))]
-    if not character_knows_absorb_elements(player_check) or absorb_preview["damage_prevented"] <= 0:
+    if not character_knows_absorb_elements(player_check) or not absorb_preview["damage_type"]:
         absorb_slots = []
     for slot_key, slot_level in absorb_slots:
         available_reactions.append({
@@ -241,15 +240,14 @@ def build_reaction_prompt(
         for reaction in available_reactions:
             if reaction["type"] not in {"shield", "uncanny_dodge", "absorb_elements"}:
                 continue
-            preview_actor = player_check
             if reaction["type"] == "absorb_elements":
-                preview_actor = SimpleNamespace(derived=player_check.derived, char_class=player_check.char_class,
-                    class_resources=player_check.class_resources,
-                    conditions=[*(player_check.conditions or []), f"{reaction['damage_type']}_resistance"])
-            after = resolve_incoming_damage(preview_actor, pending_reaction,
-                reaction_type=reaction["type"],
-                damage_prevented=reaction.get("damage_prevented", 0),
-                hit_blocked=bool(reaction.get("blocked_attacks")))
+                prevention = absorb_preview['damage_prevented'] if absorb_preview['affected_attack_index'] == 0 else 0
+                after = damage_without_reaction - prevention
+            else:
+                after = resolve_incoming_damage(player_check, pending_reaction,
+                    reaction_type=reaction["type"],
+                    damage_prevented=reaction.get("damage_prevented", 0),
+                    hit_blocked=bool(reaction.get("blocked_attacks")))
             reaction["damage_after_reaction"] = after
             reaction["damage_prevented"] = max(0, damage_without_reaction - after)
             if reaction["type"] == "absorb_elements":

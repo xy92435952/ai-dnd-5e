@@ -159,7 +159,7 @@ def unknown_origin_fields(resolution):
         if any(part.get('unverified_origin_damage') for part in components) else {})
 
 
-def resolve_typed_damage_resistance(target, components):
+def resolve_typed_damage_resistance(target, components, *, additional_resistance=None):
     """Keep raw and defended totals for every type, including cancelling adjustments."""
     # Different origins share a division when their actual defenses match.
     # Splitting every magical/nonmagical part would round universal resistance twice.
@@ -167,9 +167,12 @@ def resolve_typed_damage_resistance(target, components):
     unverified = {}
     for part in group_damage_origins(components):
         kind = part['damage_type']
-        defenses = ((enemy_damage_resistances(target), target.get('immunities', []),
-            target.get('vulnerabilities', [])) if isinstance(target, dict)
-            else _character_defenses(target, kind))
+        resistances, immunities, vulnerabilities = (
+            (enemy_damage_resistances(target), target.get('immunities', []), target.get('vulnerabilities', []))
+            if isinstance(target, dict) else _character_defenses(target, kind))
+        if additional_resistance and kind == additional_resistance:
+            resistances = {*resistances, additional_resistance}
+        defenses = resistances, immunities, vulnerabilities
         adjustments = damage_adjustments(kind, *defenses, magical=magical_origin(part)) if kind else (False, False, False)
         if (kind and part['damage'] > 0 and magical_origin(part) is None and not adjustments[0]
                 and adjustments[:2] != damage_adjustments(kind, *defenses, magical=False)[:2]):

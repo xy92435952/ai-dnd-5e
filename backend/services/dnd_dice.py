@@ -197,6 +197,11 @@ def roll_disadvantage(notation: str = "1d20") -> dict:
     return {**chosen, "disadvantage": True, "raw_rolls": [r1["total"], r2["total"]], "other_roll": (r2 if chosen is r1 else r1)["total"]}
 
 
+def armor_class_against_attack(base_ac: int, conditions: list[str] | None) -> int:
+    """Include active Shield in the AC used by actual and previewed attacks."""
+    return base_ac + (5 if "shield_spell" in (conditions or []) else 0)
+
+
 def roll_attack(
     attacker: dict,
     target: dict,
@@ -213,9 +218,7 @@ def roll_attack(
     """
     derived  = attacker.get("derived", {})
     atk_bonus = derived.get("ranged_attack_bonus" if is_ranged else "attack_bonus", 3)
-    target_ac = target.get("derived", {}).get("ac", 13)
-    if "shield_spell" in (target.get("conditions") or []):
-        target_ac += 5
+    target_ac = armor_class_against_attack(target.get("derived", {}).get("ac", 13), target.get("conditions"))
 
     if advantage and not disadvantage:
         d20_result = roll_advantage("1d20")

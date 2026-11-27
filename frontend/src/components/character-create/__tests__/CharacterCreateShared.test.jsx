@@ -137,6 +137,15 @@ describe('CharacterCreate shared controls', () => {
     expect(screen.getByText('斗士：')).toHaveClass('create-info-modal-item-name')
   })
 
+  it('describes the 2014 Improved Abjuration check bonus in the Wizard details', () => {
+    render(<CharacterCreateInfoModal type="class" itemKey="Wizard" onClose={vi.fn()} />)
+
+    expect(screen.getByRole('dialog', { name: '法师' })).toBeInTheDocument()
+    const abjuration = screen.getByText(/10级"精进防护"/)
+    expect(abjuration).toHaveTextContent(/施放需要进行属性检定的防护法术[^。]*将熟练加值加入该检定/)
+    expect(abjuration).toHaveTextContent('反制法术或消除魔法')
+  })
+
   it('renders skill and background modal body copy without inline chrome contracts', () => {
     const { rerender } = render(
       <CharacterCreateInfoModal type="skill" itemKey="察觉" onClose={vi.fn()} />,

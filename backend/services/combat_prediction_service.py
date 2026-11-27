@@ -1,6 +1,8 @@
 import re
 from typing import Any
 
+from services.dnd_dice import armor_class_against_attack
+
 
 ACTION_PREDICTION_MAP = {
     "atk": {"dice": "1d8", "avg": 4.5, "type": "切割", "ability": "str"},
@@ -116,6 +118,7 @@ def build_combat_prediction(
     is_ranged: bool,
     attack_modifiers: tuple[bool, bool],
     defense_modifiers: tuple[bool, bool],
+    target_conditions: list[str] | None = None,
     attack_modifier_sources: tuple[list[str], list[str]] | None = None,
     defense_modifier_sources: tuple[list[str], list[str]] | None = None,
     cover_bonus: int = 0,
@@ -123,7 +126,7 @@ def build_combat_prediction(
     weapon_profile: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     cover_bonus = max(0, int(cover_bonus or 0))
-    effective_target_ac = int(target["ac"] or 10) + cover_bonus
+    effective_target_ac = armor_class_against_attack(int(target["ac"] or 10), target_conditions) + cover_bonus
     if is_ranged:
         attack_bonus = attacker_derived.get(
             "ranged_attack_bonus",

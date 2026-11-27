@@ -126,7 +126,8 @@ async def test_absorb_elements_uses_elemental_rider_without_halving_weapon_damag
     combat_server_dice(d20=[10], damage=[5])
     waiting, request = await roll_damage(client, damage_battle)
     prompt = waiting['reaction_prompt']
-    assert prompt['options'][0]['type'] == 'absorb_elements'
+    absorb_choice = next(item for item in prompt['available_reactions'] if item['type'] == 'absorb_elements')
+    assert absorb_choice['type'] == 'absorb_elements'
     answer = choice(ward, combat, prompt, 'absorb_elements')
     url = f'/game/combat/{session.id}'
     done = await client.post(url + '/reaction', headers=headers, json=answer)
@@ -137,6 +138,14 @@ async def test_absorb_elements_uses_elemental_rider_without_halving_weapon_damag
     physical = next(item for item in parts if item['damage_type'] == 'slashing')
     assert fire['damage_after_resistance'] == fire['damage_before_resistance'] // 2
     assert physical['damage_after_resistance'] == physical['damage_before_resistance']
+    fire_before = fire['damage_before_resistance'] // (2 if resistant else 1)
+    actual_fire = fire['damage_after_resistance']
+    reduced = fire_before - actual_fire
+    assert absorb_choice['damage_prevented'] == reduced
+    assert absorb_choice['damage_after_reaction'] == root['total_damage']
+    effect = done.json()['reaction_effect']
+    assert (effect['original_damage'], effect['reduced_damage'], effect['damage_prevented']) == (
+        fire_before, actual_fire, reduced)
     await db_session.refresh(ward)
     await db_session.refresh(actor)
     assert ward.spell_slots == {'1st': 0, '2nd': 1}

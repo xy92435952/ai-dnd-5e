@@ -372,7 +372,7 @@ async def prepare_attack_roll(
     attack_maneuver = feint or spend_declared_maneuver(player, maneuver)
     attack_roll_result = roll_attack_func(
         attacker={"derived": attack_attacker_derived, "conditions": player_conditions},
-        target={"derived": attack_target_derived},
+        target={"derived": attack_target_derived, "conditions": target_conditions},
         is_ranged=is_ranged,
         advantage=final_advantage,
         disadvantage=final_disadvantage,

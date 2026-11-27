@@ -789,17 +789,24 @@ def calculate_uncanny_dodge_prevention(pending_reaction: dict[str, Any] | None) 
 
 
 def calculate_absorb_elements_prevention(pending_reaction: dict[str, Any] | None, character=None) -> dict[str, Any]:
-    """Return the damage prevented by Absorb Elements on matching elemental damage."""
-    for index, event in enumerate((pending_reaction or {}).get("events") or []):
-        if (pending_reaction or {}).get('damage_basis') == 'raw_v1' and event.get('damage_components') and event.get('hit'):
-            from services.combat_resistance_service import group_damage_components, apply_character_damage_resistance
-            eligible = [(kind, amount) for kind, amount in group_damage_components(event['damage_components']).items()
-                if kind in ABSORB_ELEMENTS_DAMAGE_TYPES and amount > 0
-                and (character is None or apply_character_damage_resistance(character, amount, kind)[0] > 0)]
-            if eligible:
-                kind, amount = eligible[0]
-                return {'damage_type': kind, 'original_damage': amount, 'reduced_damage': amount // 2,
-                    'damage_prevented': amount - amount // 2, 'affected_attack_index': index}
+    """Return the triggering energy and the incremental reduction from this cast."""
+    pending = pending_reaction or {}
+    for index, event in enumerate(pending.get('events') or []):
+        if pending.get('damage_basis') == 'raw_v1' and event.get('hit'):
+            from services.combat_damage_origin_service import group_damage_origins
+            from services.combat_resistance_service import resolve_typed_damage_resistance
+            parts = group_damage_origins(event.get('damage_components') or [event],
+                default_type=event.get('damage_type'))
+            before = resolve_typed_damage_resistance(character, parts)
+            for component in before['components']:
+                kind, current = component['damage_type'], component['damage_after_resistance']
+                if kind not in ABSORB_ELEMENTS_DAMAGE_TYPES or current <= 0:
+                    continue
+                after = resolve_typed_damage_resistance(character, parts, additional_resistance=kind)
+                reduced = next(part['damage_after_resistance'] for part in after['components']
+                    if part['damage_type'] == kind)
+                return {'damage_type': kind, 'original_damage': current, 'reduced_damage': reduced,
+                    'damage_prevented': current - reduced, 'affected_attack_index': index}
             continue
         damage = int(event.get("damage") or 0)
         damage_type = normalize_damage_type(event.get("damage_type"))

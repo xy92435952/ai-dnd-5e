@@ -285,6 +285,7 @@ async def predict_action_endpoint(
         is_ranged=req.is_ranged,
         attack_modifiers=attack_modifiers,
         defense_modifiers=defense_modifiers,
+        target_conditions=target_conditions,
         attack_modifier_sources=(attack_advantage_sources, attack_disadvantage_sources),
         defense_modifier_sources=defense_sources,
         cover_bonus=cover_info.bonus,
