@@ -196,3 +196,42 @@ async def resume_ai_exploration_counterspells(db, session):
             reaction_type='counterspell' if slot else 'decline', spell_slot_level=slot[1] if slot else None,
             target_id=view.get('target_id') if check else None)
         await stage_choice(db, session, actor, req)
+
+
+async def resume_ai_exploration_instant_counterspells(db, session):
+    """Resume only the currently blocked, already-paid exploration spell."""
+    from api.game_routes.exploration_reactions import resolve_pending_exploration_choice
+    from services.character_control_service import character_operator, is_ai_controlled
+    from services.exploration_reaction_service import pending_exploration_reaction
+    from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+    from services.instant_counterspell_service import (
+        EXPLORATION_SPELL_ENGINES, exploration_ai_counterspell_request, windows,
+    )
+
+    answered = set()
+    while not session.combat_active and (pending := pending_exploration_reaction(session)):
+        prompt_id = pending['id']
+        window = next((window for window in windows(session).values()
+            if window.engine in EXPLORATION_SPELL_ENGINES and window.mode == 'exploration'
+            and not window.outcome and window.reaction_id == prompt_id
+            and window.reactor_id == pending.get('reactor_character_id')), None)
+        if window is None:
+            return
+        reactor = await db.get(Character, window.reactor_id)
+        if reactor is None or not is_ai_controlled(session, reactor):
+            return
+        target = await db.get(Character, window.caster_id)
+        if target is None or prompt_id in answered:
+            raise HTTPException(409, '原探索反制的施法者或已保存选择已改变，请刷新。')
+        request = await exploration_ai_counterspell_request(db, session, reactor, pending)
+        operator = await character_operator(db, session, reactor)
+        user_id = operator or pending.get('trigger_actor_user_id') or str(session.user_id)
+        await resolve_pending_exploration_choice(db, session, reactor, target, pending, request,
+            user_id, automatic=True)
+        state = read_gameplay_state(session)
+        receipt = state.adjudication.reactions.get(prompt_id)
+        if receipt is None or receipt['character_id'] != str(reactor.id):
+            raise HTTPException(409, '原探索反制回执已改变，请刷新。')
+        receipt['automatic_counterspell'] = True
+        write_gameplay_state(session, state)
+        answered.add(prompt_id)

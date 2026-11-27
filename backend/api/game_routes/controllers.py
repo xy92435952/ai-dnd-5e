@@ -31,9 +31,12 @@ async def change_controller(session_id: str, character_id: str, request: Charact
     requested_user = user_id if request.kind == "human" else None
     requested_policy = "manual" if request.kind == "human" else request.policy
     control_changed = (previous.kind, previous.user_id, previous.policy) != (request.kind, requested_user, requested_policy)
-    waiting_ai_cast = request.kind == 'ai' and any(
-        row.counter_window and row.counter_window.reactor_id == str(character_id)
-        for row in read_gameplay_state(session).adjudication.long_castings.values())
+    adjudication = read_gameplay_state(session).adjudication
+    waiting_ai_cast = request.kind == 'ai' and (
+        any(row.counter_window and row.counter_window.reactor_id == str(character_id)
+            for row in adjudication.long_castings.values())
+        or any(window.mode == 'exploration' and window.reactor_id == str(character_id) and not window.outcome
+            for window in adjudication.instant_counter_windows.values()))
     if control_changed or waiting_ai_cast:
         if control_changed:
             set_character_control(session, character, user_id=requested_user, policy=requested_policy)

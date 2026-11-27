@@ -125,10 +125,11 @@ async def stage_trap_absorb_counterspell(db, session, target, pending):
     return _close(db, session, window), None
 
 
-async def advance_trap_absorb_counterspell(db, session, reactor, target, pending, req):
+async def advance_trap_absorb_counterspell(db, session, reactor, target, pending, req, *, automatic=False):
     """Apply precisely the current authorized counterspell and leave the injury to its caller."""
     from services.instant_counterspell_service import (
-        advance, clear_prompt, resolve_instant_counterspell_check, resolve_instant_cutting_words_check, windows,
+        advance, clear_prompt, require_exploration_ai_counterspell_choice, resolve_instant_counterspell_check,
+        resolve_instant_cutting_words_check, windows,
     )
     from services.long_casting_counterspell_service import _spend, counterspell_option_matches
 
@@ -143,6 +144,8 @@ async def advance_trap_absorb_counterspell(db, session, reactor, target, pending
     if original is None:
         raise _conflict()
     require_trap_absorb_payment(session, target, original)
+    if automatic:
+        await require_exploration_ai_counterspell_choice(db, session, reactor, pending, req)
     context = ExplorationCounterContext(session)
     if window.cutting_words_check:
         await resolve_instant_cutting_words_check(db, session, context, window, reactor,

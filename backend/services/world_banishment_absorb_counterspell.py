@@ -119,9 +119,11 @@ async def stage_world_return_absorption(db, session, event, target, *, user_id):
     return None
 
 
-async def resolve_counterspell_choice(db, session, reactor, pending, req, user_id, *, before_commit=None):
+async def resolve_counterspell_choice(db, session, reactor, pending, req, user_id, *,
+                                      before_commit=None, automatic=False, defer_commit=False):
     from services.instant_counterspell_service import (
-        advance, clear_prompt, resolve_instant_counterspell_check, resolve_instant_cutting_words_check, windows,
+        advance, clear_prompt, require_exploration_ai_counterspell_choice, resolve_instant_counterspell_check,
+        resolve_instant_cutting_words_check, windows,
     )
     from services.long_casting_counterspell_service import _spend, counterspell_option_matches
     from services.database_savepoint_service import transactional_savepoint
@@ -143,6 +145,8 @@ async def resolve_counterspell_choice(db, session, reactor, pending, req, user_i
     if target is None or str(target.session_id) != str(session.id):
         raise HTTPException(409, '原受伤角色不存在，请恢复原返场记录。')
     async with transactional_savepoint(db):
+        if automatic:
+            await require_exploration_ai_counterspell_choice(db, session, reactor, pending, req)
         context = ExplorationCounterContext(session)
         if window.cutting_words_check:
             await resolve_instant_cutting_words_check(db, session, context, window, reactor,
@@ -183,15 +187,17 @@ async def resolve_counterspell_choice(db, session, reactor, pending, req, user_i
         state = read_gameplay_state(session)
         state.adjudication.reactions[pending['id']] = {'character_id': str(reactor.id),
             'reaction_type': req.reaction_type, 'indomitable_die': req.indomitable_die,
-            'spell_slot_level': req.spell_slot_level, 'choice_payload': req.model_dump(), 'response': deepcopy(response)}
+            'spell_slot_level': req.spell_slot_level, 'choice_payload': req.model_dump(), 'response': deepcopy(response),
+            **({'automatic_counterspell': True} if automatic else {})}
         write_gameplay_state(session, state)
         _sync_receipts(session, event, response)
         if before_commit:
             await before_commit(project_saved_exploration_response(session, response, viewer_user_id=user_id))
-    from services.state_revision_service import commit_revisioned
-    await commit_revisioned(db, session, session_changed=True, combat_changed=False)
-    from api.deps import broadcast_to_session
-    from schemas.ws_events import GameplayUpdated
-    await broadcast_to_session(session, GameplayUpdated(reason='world_banishment_return').with_revisions(
-        session_revision=session.session_revision, combat_revision=session.combat_revision))
+    if not defer_commit:
+        from services.state_revision_service import commit_revisioned
+        await commit_revisioned(db, session, session_changed=True, combat_changed=False)
+        from api.deps import broadcast_to_session
+        from schemas.ws_events import GameplayUpdated
+        await broadcast_to_session(session, GameplayUpdated(reason='world_banishment_return').with_revisions(
+            session_revision=session.session_revision, combat_revision=session.combat_revision))
     return project_saved_exploration_response(session, response, viewer_user_id=user_id)

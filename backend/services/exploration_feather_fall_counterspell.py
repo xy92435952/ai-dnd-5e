@@ -111,11 +111,11 @@ async def begin_feather_counterspell(db, session, caster, pending, req, payment)
     return await _finish_or_wait(db, session, window)
 
 
-async def resolve_feather_counterspell(db, session, reactor, pending, req):
+async def resolve_feather_counterspell(db, session, reactor, pending, req, *, automatic=False):
     from services.counterspell_bardic_service import CHOICE
     from services.instant_counterspell_service import (
-        advance, clear_prompt, matches, resolve_instant_counterspell_check,
-        resolve_instant_cutting_words_check, windows,
+        advance, clear_prompt, matches, require_exploration_ai_counterspell_choice,
+        resolve_instant_counterspell_check, resolve_instant_cutting_words_check, windows,
     )
     from services.long_casting_counterspell_service import _spend, counterspell_option_matches
 
@@ -125,6 +125,8 @@ async def resolve_feather_counterspell(db, session, reactor, pending, req):
             or window.reactor_id != str(reactor.id) or window.reaction_id != pending['id']
             or req.prompt_id != pending['id']):
         raise _conflict()
+    if automatic:
+        await require_exploration_ai_counterspell_choice(db, session, reactor, pending, req)
     if window.cutting_words_check:
         await resolve_instant_cutting_words_check(db, session, context, window, reactor,
             choice=req.reaction_type, target_id=req.target_id)

@@ -31,9 +31,13 @@ from services.long_casting_counterspell_service import (
 BARDIC_CHECK = 'bardic_counterspell_check'
 CUTTING_WORDS_CHECK = 'cutting_words_counterspell_check'
 COUNTERSPELL_CHECKS = {BARDIC_CHECK, CUTTING_WORDS_CHECK}
-EXPLORATION_SPELL_ENGINES = {
-    'world_absorb', 'exploration_trap_absorb', 'exploration_trap_shield', 'exploration_feather_fall',
+EXPLORATION_COUNTERSPELL_MARKERS = {
+    'world_absorb': '_world_absorb_counterspell',
+    'exploration_trap_absorb': '_exploration_trap_absorb_counterspell',
+    'exploration_trap_shield': '_exploration_trap_shield_counterspell',
+    'exploration_feather_fall': '_exploration_feather_fall_counterspell',
 }
+EXPLORATION_SPELL_ENGINES = frozenset(EXPLORATION_COUNTERSPELL_MARKERS)
 
 
 FALL_COUNTER_PARENTS = {'move_feather_fall', 'pushing_feather_fall', 'shove_feather_fall',
@@ -421,7 +425,8 @@ async def resolve_instant_counterspell_check(db, session, combat, window, actor,
 async def resolve_instant_cutting_words_check(db, session, combat, window, actor, *, choice, target_id):
     """Settle one decision using the original roll, then move to the next observer."""
     from services.counterspell_cutting_words_service import (
-        counterspell_check_result, resolve_counterspell_check_choice, skip_absent_counterspell_participants,
+        counterspell_check_result, current_counterspell_check, resolve_counterspell_check_choice,
+        skip_absent_counterspell_participants,
     )
 
     finished, parent = _validate_cutting_words_check(session, window)
@@ -446,6 +451,11 @@ async def resolve_instant_cutting_words_check(db, session, combat, window, actor
     resolve_counterspell_check_choice(session, combat, actors, check, actor=actor, choice=choice,
         target_id=target_id, roll_dice_func=roll_dice)
     skip_absent_counterspell_participants(actors, check)
+    if window.mode == 'exploration':
+        while (next_choice := current_counterspell_check(check)) and is_ai_controlled(session, actors[next_choice.actor_id]):
+            resolve_counterspell_check_choice(session, combat, actors, check, actor=actors[next_choice.actor_id],
+                choice='decline', target_id=target_id, roll_dice_func=roll_dice)
+            skip_absent_counterspell_participants(actors, check)
     result = counterspell_check_result(check)
     clear_prompt(combat, window)
     if result is not None:
@@ -705,6 +715,11 @@ def record_resolution(db, session, window):
             'outcome': window.outcome, 'events': deepcopy(window.events)}))
 
 
+def _automatic_counterspell_allowed(actor, frame):
+    return (_side(actor) != frame.side
+        and (field(actor, 'class_resources', {}) or {}).get('counterspell_policy') != 'never')
+
+
 async def advance(db, session, combat, window):
     actors = await _actors(db,session)
     root = actors.get(window.caster_id)
@@ -760,10 +775,9 @@ async def advance(db, session, combat, window):
             continue
         candidate = next((actors[identity] for identity in identities
             if identity != frame.caster_id and identity not in frame.answered
-            and (_side(actors[identity]) != frame.side or not isinstance(actors[identity],dict) and not is_ai_controlled(session,actors[identity]))
-            and not counterspell_reason(session, combat, actors[identity], frame, actors)
-            and (not (isinstance(actors[identity],dict) or is_ai_controlled(session,actors[identity]))
-                or (field(actors[identity],'class_resources',{}) or {}).get('counterspell_policy') != 'never')),None)
+            and (not isinstance(actors[identity], dict) and not is_ai_controlled(session, actors[identity])
+                or _automatic_counterspell_allowed(actors[identity], frame))
+            and not counterspell_reason(session, combat, actors[identity], frame, actors)), None)
         if candidate is not None:
             identity = str(field(candidate,'id'))
             if not isinstance(candidate,dict) and not is_ai_controlled(session,candidate):
@@ -1242,6 +1256,56 @@ async def resolve(db, session, combat, actor, req, *, user_id):
     return await _project_combat_event_for_user(db, session, user_id, response)
 
 
+async def exploration_ai_counterspell_request(db, session, actor, pending):
+    """Derive one server choice for a saved world prompt now owned by AI."""
+    from schemas.game_requests import ExplorationReactionRequest
+    from services.exploration_counter_context import ExplorationCounterContext
+    from services.exploration_reaction_service import pending_exploration_reaction
+
+    conflict = '原探索反制提示或托管角色已改变，请恢复原选择。'
+    actor_id = str(actor.id)
+    marked = [(engine, pending[marker]) for engine, marker in EXPLORATION_COUNTERSPELL_MARKERS.items()
+        if pending.get(marker)]
+    if (len(marked) != 1 or not pending.get('id') or pending_exploration_reaction(session) != pending
+            or pending.get('reactor_character_id') != actor_id or not is_ai_controlled(session, actor)):
+        raise HTTPException(409, conflict)
+    engine, identity = marked[0]
+    window = windows(session).get(identity)
+    context = ExplorationCounterContext(session)
+    if (window is None or window.engine != engine or window.outcome or not window.stack
+            or window.reactor_id != actor_id or window.reaction_id != pending['id']
+            or not matches(session, context, window)):
+        raise HTTPException(409, conflict)
+    check = _pending_check_type(window)
+    if pending.get('type') != (check or 'counterspell'):
+        raise HTTPException(409, conflict)
+    command = {'character_id': actor_id, 'prompt_id': pending['id'], 'reaction_type': 'decline'}
+    if window.cutting_words_check:
+        finished, _ = _validate_cutting_words_check(session, window)
+        command['target_id'] = finished.caster_id
+    elif window.bardic_check:
+        _, parent, _ = _check_frames(window)
+        command['target_id'] = parent.caster_id
+    else:
+        actors = await _actors(db, session)
+        if actor_id not in actors or isinstance(actors[actor_id], dict):
+            raise HTTPException(409, conflict)
+        frame = window.stack[-1]
+        if pending.get('caster_id') != frame.caster_id or frame.countered or actor_id in frame.answered:
+            raise HTTPException(409, conflict)
+        if (_automatic_counterspell_allowed(actor, frame)
+                and not counterspell_reason(session, context, actor, frame, actors)
+                and (slot := choose_counterspell_slot(actor.spell_slots or {}, frame.spell_level))):
+            command.update(reaction_type='counterspell', spell_slot_level=slot[1])
+    return ExplorationReactionRequest(**command)
+
+
+async def require_exploration_ai_counterspell_choice(db, session, actor, pending, req):
+    expected = await exploration_ai_counterspell_request(db, session, actor, pending)
+    if req.model_dump() != expected.model_dump():
+        raise HTTPException(409, '托管反制选择已改变，请恢复原反应。')
+
+
 async def resume_ai(db, session, combat):
     from api.combat.schemas import ReactionRequest
     changed = False
@@ -1255,8 +1319,7 @@ async def resume_ai(db, session, combat):
         projected = await project(db, session, combat, actor, incoming)
         choice = choose_counterspell_slot(actor.spell_slots or {}, window.stack[-1].spell_level) if (
             not (window.bardic_check or window.cutting_words_check) and projected['options']
-            and (actor.class_resources or {}).get('counterspell_policy') != 'never'
-            and window.stack[-1].side != 'party') else None
+            and _automatic_counterspell_allowed(actor, window.stack[-1])) else None
         target_id = window.stack[-2 if window.bardic_check else -1].caster_id
         req = ReactionRequest(character_id=str(actor.id), combat_id=str(combat.id),
             pending_reaction_id=window.reaction_id, target_id=target_id,

@@ -379,6 +379,88 @@ describe('Adventure render smoke', () => {
     cleanup()
   })
 
+  it.each([['terminal', false], ['next human Counterspell', true]])(
+    'keeps the controller refresh on the %s result without submitting a Counterspell',
+    async (_outcome, withSuccessor) => {
+      const presenter = { id: 'hero', name: '岚', char_class: 'Wizard', hp_current: 18, derived: { hp_max: 18 } }
+      const nextCaster = { ...presenter, id: 'apprentice', name: '晴' }
+      const offer = { spell_slot_level: 3, label: '反制法术（3环）', cost: '反应 + 3环法术位' }
+      const pending = { id: 'already-paid-counter-old', type: 'counterspell', reactor_character_id: presenter.id,
+        reactor_character_name: presenter.name, context: '原反制选择：已支付的瞬时法术。', options: [offer] }
+      const next = { ...pending, id: 'already-paid-counter-next', reactor_character_id: nextCaster.id,
+        reactor_character_name: nextCaster.name, context: '下一位真人反制：已支付的瞬时法术。' }
+      const initial = { ...sessionFixture, session_revision: 17, is_multiplayer: !withSuccessor, player: presenter,
+        companions: withSuccessor ? [nextCaster] : [],
+        controlled_character_ids: withSuccessor ? [presenter.id, nextCaster.id] : [presenter.id],
+        game_state: { pending_exploration_reaction: pending, gameplay: { controllers: { hero: { kind: 'human' } } } } }
+      const current = { ...initial, session_revision: 18, controlled_character_ids: withSuccessor ? [nextCaster.id] : [],
+        game_state: { pending_exploration_reaction: withSuccessor ? next : null,
+          gameplay: { controllers: { hero: { kind: 'ai' } } } } }
+      const room = { session_id: 'sess-1', session_revision: 17, is_multiplayer: true, room_code: '234567',
+        current_speaker_user_id: 'me', active_group_id: 'main',
+        members: [{ user_id: 'me', display_name: 'Me', character_id: presenter.id, is_online: true }],
+        party_groups: [{ id: 'main', name: 'Main', location: 'Gatehouse', member_user_ids: ['me'] }] }
+      wsConnectedMock.mockReturnValue(!withSuccessor)
+      roomsGetMock.mockResolvedValue(room)
+      getSessionMock.mockResolvedValue(initial)
+      setCharacterControllerMock.mockImplementationOnce(async () => {
+        getSessionMock.mockResolvedValue(current)
+        roomsGetMock.mockResolvedValue({ ...room, session_revision: 18 })
+        return { character_id: presenter.id, controller: { kind: 'ai' }, session_revision: 18 }
+      })
+      const page = <MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+        <Route path="/adventure/:sessionId" element={<Adventure />} />
+      </Routes></MemoryRouter>
+      const view = render(page)
+      const role = { name: '反制法术' }
+      expect(await screen.findByRole('dialog', role)).toHaveTextContent(pending.context)
+      fireEvent.click(screen.getByText('角色托管设置'))
+      const delegate = screen.getByRole('button', { name: '岚：交给 AI' })
+      await waitFor(() => expect(delegate).toBeEnabled())
+
+      const stale = deferred()
+      if (!withSuccessor) {
+        const reads = getSessionMock.mock.calls.length
+        getSessionMock.mockReturnValueOnce(stale.promise)
+        await act(async () => wsEventHandlerRef.current({
+          type: 'gameplay_updated', reason: 'earlier-update', event_id: 'earlier-get', session_revision: 17,
+        }))
+        expect(getSessionMock).toHaveBeenCalledTimes(reads + 1)
+      }
+      fireEvent.click(delegate)
+      await waitFor(() => expect(screen.getByRole('button', { name: '岚：收回控制' })).toBeEnabled())
+      expect(setCharacterControllerMock.mock.calls).toEqual([['sess-1', presenter.id, 'ai']])
+      const expectCurrentPrompt = () => {
+        if (withSuccessor) {
+          const dialog = screen.getByRole('dialog', role)
+          expect(dialog).toHaveTextContent(next.context)
+          expect(dialog).not.toHaveTextContent(pending.context)
+          expect(within(dialog).getByRole('button', { name: /^反制法术（3环）/ })).toBeEnabled()
+        } else {
+          expect(screen.queryByRole('dialog', role)).not.toBeInTheDocument()
+        }
+      }
+      expectCurrentPrompt()
+      if (!withSuccessor) {
+        const reads = getSessionMock.mock.calls.length
+        await act(async () => stale.resolve(initial))
+        expectCurrentPrompt()
+        await act(async () => wsEventHandlerRef.current({ type: 'exploration_reaction_prompt', event_id: 'earlier-offer',
+          session_revision: 17, prompt: pending }))
+        expectCurrentPrompt()
+        expect(getSessionMock).toHaveBeenCalledTimes(reads)
+      }
+      expect(explorationReactionMock).not.toHaveBeenCalled()
+      expect(actionMock).not.toHaveBeenCalled()
+      view.unmount()
+      render(page)
+      await screen.findByRole('main', { name: '冒险主界面' })
+      await waitFor(expectCurrentPrompt)
+      expect(explorationReactionMock).not.toHaveBeenCalled()
+      cleanup()
+    },
+  )
+
   it('keeps an absent hero viewable and allows switching to a present hero to act', async () => {
     const hero = { id: 'hero', name: 'Absent hero', char_class: 'Fighter', race: 'Human', level: 1,
       hp_current: 12, hp_max: 12, derived: {}, class_resources: { world_presence: { status: 'departed', reason: 'banishment' } } }

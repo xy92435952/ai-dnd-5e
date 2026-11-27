@@ -55,6 +55,8 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         if not reactor:
             raise HTTPException(404, "反应角色不存在")
         await assert_can_act(session, user_id, reactor.id, db, require_current_turn=False, allow_incapacitated=True)
+        if cached.get('automatic_counterspell'):
+            raise HTTPException(409, '原反制已由当前托管完成，请刷新。')
         if (cached["reaction_type"] != req.reaction_type or cached.get('indomitable_die') != req.indomitable_die
                 or cached.get('spell_slot_level') != req.spell_slot_level
                 or cached.get('target_ids') != req.target_ids
@@ -105,7 +107,13 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         require_current_turn=False,
         allow_incapacitated=req.reaction_type in {"decline", "indomitable"},
     )
+    return await resolve_pending_exploration_choice(db, session, reactor, target, pending, req,
+        user_id, before_commit=before_commit)
 
+
+async def resolve_pending_exploration_choice(db, session, reactor, target, pending, req, user_id, *,
+                                             before_commit=None, automatic=False):
+    """Settle the authorized choice in its caller's transaction."""
     kind = pending.get('type', 'feather_fall')
     fall_counter = bool(pending.get('_exploration_feather_fall_counterspell'))
     from services.counterspell_cutting_words_service import CHECK_CHOICES
@@ -117,7 +125,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         from services.feather_fall_service import FeatherFallError
         try:
             return await resolve_feather_fall_group_reaction(db, session, reactor, pending, req, user_id,
-                before_commit=before_commit)
+                before_commit=before_commit, automatic=automatic)
         except FeatherFallError as exc:
             raise HTTPException(409, str(exc)) from exc
     if req.target_ids is not None:
@@ -125,7 +133,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     if pending.get('_world_absorb_counterspell'):
         from services.world_banishment_absorb_counterspell import resolve_counterspell_choice
         return await resolve_counterspell_choice(db, session, reactor, pending, req, user_id,
-            before_commit=before_commit)
+            before_commit=before_commit, automatic=automatic, defer_commit=automatic)
     if pending.get('_world_banishment_return'):
         from services.world_banishment_return_reaction import resolve_world_return_reaction
         try:
@@ -167,16 +175,16 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             result = {'save': concentration_log.dice_result, 'target_state': {}}
         elif trap_absorb:
             result = await _resolve_trap_absorb(db, session, reactor, target, pending, req,
-                user_id=user_id, counter=trap_counter)
+                user_id=user_id, counter=trap_counter, automatic=automatic)
         elif trap_shield:
             result = await _resolve_trap_shield(db, session, reactor, target, pending, req,
-                user_id=user_id, counter=shield_counter)
+                user_id=user_id, counter=shield_counter, automatic=automatic)
         elif kind == 'indomitable':
             from services.exploration_indomitable_service import resolve_exploration_indomitable
             result = await resolve_exploration_indomitable(db, session=session, target=target, pending=pending, req=req)
         elif fall_counter or kind == 'feather_fall' and accept:
             result, target, single_fall_id = await _resolve_single_feather_fall(
-                db, session, reactor, target, pending, req, counter=fall_counter)
+                db, session, reactor, target, pending, req, counter=fall_counter, automatic=automatic)
         else:
             if req.reaction_type not in {'feather_fall', 'decline'}:
                 raise ValueError('当前提示只能选择羽落术或放弃。')
@@ -360,7 +368,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         record['trap_shield_root'] for record in state.adjudication.reactions.values()
         if record.get('trap_shield_root') and record.get('trap_shield_next') == pending['id']), None)
     state.adjudication.reactions[pending["id"]] = {
-        "character_id": reactor_id, "reaction_type": req.reaction_type, "response": response,
+        "character_id": str(reactor.id), "reaction_type": req.reaction_type, "response": response,
         'indomitable_die': req.indomitable_die,
         **({'spell_slot_level': req.spell_slot_level, 'choice_payload': req.model_dump()}
             if trap_defense or fall_counter or req.metamagic or req.feather_fall_source else {}),
@@ -397,6 +405,8 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     for key in list(state.adjudication.reactions)[:-32]:
         del state.adjudication.reactions[key]
     write_gameplay_state(session, state)
+    if automatic:
+        return _project_response(response, user_id, session)
     if before_commit:
         await before_commit(_project_response(response, user_id, session) if single_fall_id or shield_root else response)
 
@@ -429,7 +439,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     return _project_response(response, user_id, session)
 
 
-async def _resolve_single_feather_fall(db, session, reactor, target, pending, req, *, counter):
+async def _resolve_single_feather_fall(db, session, reactor, target, pending, req, *, counter, automatic=False):
     from services.exploration_feather_fall_counterspell import begin_feather_counterspell, resolve_feather_counterspell
     from services.exploration_reaction_service import has_saved_feather_fall_injury
     from services.exploration_rules_service import apply_trap_resolution_to_target
@@ -437,7 +447,8 @@ async def _resolve_single_feather_fall(db, session, reactor, target, pending, re
     from services.spell_component_service import session_component_others
 
     if counter:
-        outcome, prompt, original, payment = await resolve_feather_counterspell(db, session, reactor, pending, req)
+        outcome, prompt, original, payment = await resolve_feather_counterspell(
+            db, session, reactor, pending, req, automatic=automatic)
         target = await db.get(Character, original['target_character_id'])
         if target is None or str(target.session_id) != str(session.id):
             raise HTTPException(409, '原坠落目标已缺失。')
@@ -468,7 +479,7 @@ async def _resolve_single_feather_fall(db, session, reactor, target, pending, re
     return result, target, original['id']
 
 
-async def _resolve_trap_shield(db, session, reactor, target, pending, req, *, user_id, counter):
+async def _resolve_trap_shield(db, session, reactor, target, pending, req, *, user_id, counter, automatic=False):
     from services.character_control_service import character_operator
     from services.combat_reaction_service import apply_paid_shield
     from services.exploration_consequence_service import require_trap_shield_consequences
@@ -484,7 +495,7 @@ async def _resolve_trap_shield(db, session, reactor, target, pending, req, *, us
 
     if counter:
         original, outcome, next_prompt = await advance_trap_shield_counterspell(
-            db, session, reactor, target, pending, req)
+            db, session, reactor, target, pending, req, automatic=automatic)
         effect = {'outcome': 'pending', 'counterspelled': False, 'cancelled': False}
     else:
         original = pending
@@ -527,7 +538,7 @@ def _public_trap_shield_effect(effect):
             if key in effect}
 
 
-async def _resolve_trap_absorb(db, session, reactor, target, pending, req, *, user_id, counter):
+async def _resolve_trap_absorb(db, session, reactor, target, pending, req, *, user_id, counter, automatic=False):
     from services.character_control_service import character_operator
     from services.exploration_consequence_service import require_trap_absorb_consequences
     from services.exploration_rules_service import apply_trap_resolution_to_target
@@ -540,7 +551,8 @@ async def _resolve_trap_absorb(db, session, reactor, target, pending, req, *, us
     from services.spell_component_service import session_component_others
 
     if counter:
-        original, outcome, next_prompt = await advance_trap_absorb_counterspell(db, session, reactor, target, pending, req)
+        original, outcome, next_prompt = await advance_trap_absorb_counterspell(
+            db, session, reactor, target, pending, req, automatic=automatic)
         effect = {'outcome': 'pending', 'counterspelled': False, 'cancelled': False}
     else:
         original = pending

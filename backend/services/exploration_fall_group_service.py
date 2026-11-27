@@ -220,7 +220,8 @@ async def _advance(applicator, session, frame, characters, ar):
         _save(session, frame)
 
 
-async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req, user_id, *, before_commit=None):
+async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req, user_id, *,
+                                              before_commit=None, automatic=False):
     from api.deps import char_brief
     from services.character_roster import CharacterRoster
     from services.state_applicator import StateApplicator
@@ -274,7 +275,8 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
     elif frame['phase'] == 'counterspell':
         if not pending.get(COUNTER):
             raise HTTPException(409, '原羽落反制阶段已改变。')
-        outcome, prompt, original, payment = await resolve_feather_counterspell(db, session, reactor, pending, req)
+        outcome, prompt, original, payment = await resolve_feather_counterspell(
+            db, session, reactor, pending, req, automatic=automatic)
         if original.get(PARENT) != frame['id'] or set(payment['target_ids']) != set(frame['selected_ids']):
             raise HTTPException(409, '原羽落术的付款或选择目标已改变。')
         if prompt:
@@ -358,6 +360,8 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
         from api.ws import _advance_speaker
         next_user = await _advance_speaker(db, session.id, str(frame['actor_user_id'] or user_id), commit=False)
     projected = project_saved_exploration_response(session, response, viewer_user_id=user_id)
+    if automatic:
+        return projected
     if before_commit:
         await before_commit(projected)
     revision = await commit_revisioned(db, session, session_changed=True, combat_changed=response['combat_triggered'])
