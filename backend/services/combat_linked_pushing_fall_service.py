@@ -250,16 +250,18 @@ async def finish_enemy_linked_fall(db, session, combat, event, frame, *, effect)
     if not isinstance(target, dict) or outcome not in {'resolved', 'countered', 'cancelled'}:
         raise HTTPException(409, STALE)
     name = movement_value(target, 'name', '坠落者')
+    caster_name = effect.get('caster_name') or name
     hazard = prompt = None
     protected = outcome == 'resolved'
     if protected:
         effect = {**effect, 'protected': True}
         hazard = _protected_enemy_fall(event, effect)
-        narration = f'{name}施放羽落术，开始缓慢下降。'
+        narration = (f'{caster_name}施放羽落术，开始缓慢下降。' if effect.get('caster_id') == event['target_id']
+            else f'{caster_name}施放羽落术，{name}开始缓慢下降。')
     else:
         prompt = await offer_fall_reaction(db, session, combat, event, target, parent=_prompt_parent(frame['pending']))
         reason = '已失效' if outcome == 'cancelled' else '被反制'
-        narration = f'{name}的羽落术{reason}。'
+        narration = f'{caster_name}的羽落术{reason}。'
         if prompt:
             narration += '等待下一位可施放羽落术的角色决定。'
         else:

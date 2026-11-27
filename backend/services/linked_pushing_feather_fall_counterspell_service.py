@@ -4,7 +4,7 @@ from copy import deepcopy
 
 from fastapi import HTTPException
 
-from models import Character
+from models import Character, CombatState
 from schemas.ws_events import CombatUpdate
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame
@@ -12,7 +12,7 @@ from services.enemy_feather_fall_counterspell_service import (
     begin_enemy_fall_window, enemy_fall_window_matches, finish_enemy_fall_spell,
     open_enemy_fall_counter, require_enemy_fall_payment,
 )
-from services.instant_counterspell_service import advance, matches, windows
+from services.instant_counterspell_service import advance, matches, save, windows
 from services.move_feather_fall_counterspell_service import (
     begin_paid_window, counter_prompt as project_counter_prompt, finish_window, require_waiting_receipt,
 )
@@ -71,7 +71,8 @@ async def stage_enemy_linked_fall(db, session, combat, pending, progress, target
     window = await begin_enemy_fall_window(db, session, combat, target, event,
         pending={'movement_owner_id': owner, 'target_id': owner}, parent={
             'parent_kind': KIND, 'movement_owner_id': owner, 'movement_depth': depth,
-            'attack_id': pending['pending_attack_id'], 'opening': True, 'movement_family': 'linked_pushing'})
+            'attack_id': pending['pending_attack_id'], 'opening': True, 'movement_family': 'linked_pushing'},
+        allow_ally=True)
     if window is None:
         return None, None
     previously_pending = progress['result'].get('pending_movement', False)
@@ -94,12 +95,12 @@ def _enemy_parent(combat, window):
     from services.combat_linked_pushing_fall_service import require_enemy_linked_fall
     from services.combat_linked_pushing_hazard_service import linked_ai_push_parent
 
-    cast, owner = window.cast_state, window.caster_id
+    cast = window.cast_state
+    owner, depth = cast.get('movement_owner_id'), cast.get('movement_depth')
     event = (cast.get('fall_snapshot') or {}).get('event') or {}
-    depth = cast.get('movement_depth')
-    if (cast.get('parent_kind') != KIND or depth != 1 or cast.get('movement_owner_id') != owner
+    if (cast.get('parent_kind') != KIND or depth != 1 or not owner or event.get('target_id') != owner
             or window.pending_snapshot != {'movement_owner_id': owner, 'target_id': owner}
-            or not enemy_fall_window_matches(combat, window, event)):
+            or not enemy_fall_window_matches(combat, window, event, allow_ally=True)):
         return None
     opening = cast.get('opening') is True
     try:
@@ -179,14 +180,19 @@ def bind_linked_enemy_fall(session, combat, prompt):
     if saved is None:
         raise HTTPException(409, _STALE)
     _, parent = saved
-    _, digest = linked_push_origin_records(session, combat, window, parent, bound=False,
+    origins, digest = linked_push_origin_records(session, combat, window, parent, bound=False,
         stamp_key=_BOUND, bind_ready_declaration=True)
+    if window.caster_id != window.cast_state['movement_owner_id']:
+        keys = [origin['key'] for origin in origins if not origin['key'].startswith('ready:')]
+        if window.cast_state.setdefault('linked_wait_receipt_keys', keys) != keys:
+            raise HTTPException(409, _STALE)
+        save(session, window)
     ai = linked_push_ai_opening_digest(session, combat, window, parent)
     frame = parent[0]
     progress = frame['progress']
     if progress.setdefault(_BOUND, digest) != digest or progress.setdefault(_AI_BOUND, ai) != ai:
         raise HTTPException(409, _STALE)
-    save_movement_frame(combat, window.caster_id, frame)
+    save_movement_frame(combat, window.cast_state['movement_owner_id'], frame)
 
 
 async def require_origin_receipt(db, session, window, *, combat):
@@ -205,7 +211,16 @@ async def require_origin_receipt(db, session, window, *, combat):
             raise HTTPException(409, _STALE)
         _, linked = saved
         frame = linked[0]
-        linked_push_origin_records(session, combat, window, linked, stamp_key=_BOUND, bind_ready_declaration=True)
+        origins, _ = linked_push_origin_records(session, combat, window, linked,
+            stamp_key=_BOUND, bind_ready_declaration=True)
+        if window.caster_id != window.cast_state['movement_owner_id']:
+            from services.combat_ai_move_continuation_service import require_ai_move_fall_parent
+
+            keys = [origin['key'] for origin in origins if not origin['key'].startswith('ready:')]
+            owner = window.cast_state['movement_owner_id']
+            if (window.cast_state.get('linked_wait_receipt_keys') != keys
+                    or require_ai_move_fall_parent(session, combat, owner, linked[1]) is None):
+                raise HTTPException(409, _STALE)
         if frame['progress'].get(_AI_BOUND) != linked_push_ai_opening_digest(session, combat, window, linked):
             raise HTTPException(409, _STALE)
         source = await db.get(Character, frame['source']['owner_id'])
@@ -251,6 +266,25 @@ async def require_origin_receipt(db, session, window, *, combat):
         raise HTTPException(409, '原羽落术费用已结算，请刷新。')
 
 
+async def require_waiting_ally_linked_replay(db, session, key, response):
+    prompt = response.get('reaction_prompt') or {}
+    wait_id = prompt.get('instant_spell_id')
+    active = windows(session)
+    window = next((candidate for candidate in active.values()
+        if candidate.cast_state.get('parent_kind') == KIND and candidate.cast_state.get('automatic_enemy')
+        and (candidate.cast_state.get('ally_caster_position')
+            or candidate.caster_id != candidate.pending_snapshot.get('target_id'))
+        and (key in (candidate.cast_state.get('linked_wait_receipt_keys') or [])
+            or candidate.pending_spell_id == wait_id)), None)
+    if window:
+        if not prompt.get(FLAG) or wait_id != window.pending_spell_id:
+            raise HTTPException(409, _STALE)
+        combat = await db.get(CombatState, window.combat_id)
+        await require_origin_receipt(db, session, window, combat=combat)
+    elif prompt.get(FLAG) and wait_id not in active:
+        raise HTTPException(409, _STALE)
+
+
 async def _continue_enemy(db, session, combat, window):
     from api.combat.schemas import ReactionRequest
     from services.character_control_service import character_operator
@@ -263,16 +297,16 @@ async def _continue_enemy(db, session, combat, window):
     from services.combat_reaction_move_continuation_service import finish_reaction_move_child
     from services.state_revision_service import combat_revision_after_commit
 
-    owner = window.caster_id
+    owner = window.cast_state['movement_owner_id']
     target = await load_movement_actor(db, session, owner)
-    response = {'action': 'reaction', 'actor_id': owner, 'target_id': owner, 'combat_id': window.combat_id,
+    response = {'action': 'reaction', 'actor_id': window.caster_id, 'target_id': owner, 'combat_id': window.combat_id,
         'combat_revision': combat_revision_after_commit(db, session), 'attack_roll_resumed': True}
     if window.cast_state.get('closing_combat'):
         saved = _enemy_parent(combat, window)
         window.outcome = 'cancelled'
         effect = finish_enemy_fall_spell(db, session, combat, window, None)
         response.update(reaction_effect=effect, narration='原反应攻击的羽落术已失效，保留已支付费用。')
-        response = close_linked_push_wait(session, combat, window, response, wait_key='fall_wait')
+        response = close_linked_push_wait(session, combat, window, response, owner_id=owner, wait_key='fall_wait')
         if saved and isinstance(target, dict):
             move = combat_receipt(session, f'move:{saved[1][2].request_id}')
             if move and move.response and move.combat_id == window.combat_id and move.actor_character_id == owner:

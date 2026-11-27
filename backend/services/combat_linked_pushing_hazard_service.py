@@ -101,20 +101,20 @@ def linked_push_origin_records(session, combat, window, parent, *, bound=True, s
     from services.ready_weapon_shield_counterspell_service import _require_movement_receipts
 
     frame, root, request = parent
-    caster = window.caster_id
+    target = request.entity_id
     pending, progress = frame['pending'], frame['progress']
     attack, maneuver = pending['attack_origin'], pending['maneuver']
     source, phase = maneuver['source_id'], root['phase']
     choice = attack.get('pushing_choice_origin') or {}
     releases = [entry for entry in root.get('child_receipts') or [] if entry.get('actor_id') == source
-        and _is_reaction(entry, combat, caster, 'ready_attack' if phase == 'ready' else 'opportunity_attack')]
+        and _is_reaction(entry, combat, target, 'ready_attack' if phase == 'ready' else 'opportunity_attack')]
     if (len(releases) != 1 or choice.get('actor_id') != source
-            or not _is_reaction(choice, combat, caster, 'pushing_attack')
+            or not _is_reaction(choice, combat, target, 'pushing_attack')
             or choice['payload'].get('pending_reaction_id') != attack.get('_paid_pushing_reaction_id')
             or choice['payload'].get('maneuver_distance_ft') != maneuver['distance_ft']
             or choice not in (root.get('child_receipts') or [])):
         raise HTTPException(409, _MISMATCH)
-    movement = {'key': f'move:{request.request_id}', 'actor_id': caster, 'payload': move_command_payload(request)}
+    movement = {'key': f'move:{request.request_id}', 'actor_id': target, 'payload': move_command_payload(request)}
     release = releases[0]
     origins = [movement, release, choice]
     declaration = attack.get('weapon_declaration_origin')
@@ -123,7 +123,7 @@ def linked_push_origin_records(session, combat, window, parent, *, bound=True, s
         if (phase != 'ready' or declaration.get('actor_id') != source or not payload.get('request_id')
                 or declaration.get('key') != f"ready:{payload['request_id']}"
                 or payload.get('combat_id') != window.combat_id or payload.get('entity_id') != source
-                or payload.get('action_type') != 'attack' or payload.get('target_id') not in {None, caster}):
+                or payload.get('action_type') != 'attack' or payload.get('target_id') not in {None, target}):
             raise HTTPException(409, _MISMATCH)
         origins.append(declaration)
     _require_movement_receipts(session, window.combat_id, origins)
@@ -131,20 +131,27 @@ def linked_push_origin_records(session, combat, window, parent, *, bound=True, s
     weapon_effect, push_effect = weapon.get('reaction_effect') or {}, push.get('reaction_effect') or {}
     phase_rows = (move.get('ready_action_results') or [] if phase == 'ready'
         else move.get('opportunity_attacks') or [])
-    hits = [entry for entry in phase_rows if entry.get('actor_id') == source and entry.get('target_id') == caster
+    hits = [entry for entry in phase_rows if entry.get('actor_id') == source and entry.get('target_id') == target
         and (entry.get('maneuver_effect') or {}).get('name') == 'pushing']
-    if (move.get('entity_id') != caster or not move.get('pending_movement')
+    if (move.get('entity_id') != target or not move.get('pending_movement')
             or (move.get('reaction_prompt') or {}).get('instant_spell_id') != window.pending_spell_id
-            or (move.get('entity_positions') or {}).get(caster) != progress['position']
+            or (move.get('entity_positions') or {}).get(target) != progress['position']
             or weapon.get('pending_reaction_id') != release['payload']['pending_reaction_id']
             or weapon_effect.get('type') != f'{phase}_trigger' or weapon_effect.get('accepted') is not True
-            or weapon_effect.get('target_id') != caster
+            or weapon_effect.get('target_id') != target
             or push.get('pending_reaction_id') != choice['payload']['pending_reaction_id']
             or push_effect.get('type') != 'hit_maneuver' or push_effect.get('accepted') is not True
-            or push_effect.get('target_id') != caster or len(hits) != 1
+            or push_effect.get('target_id') != target or len(hits) != 1
             or any((push_effect.get('maneuver') or {}).get(k) != maneuver[k]
                 for k in ('name', 'source_id', 'distance_ft', 'save_result'))):
         raise HTTPException(409, _MISMATCH)
+    if window.caster_id != target:
+        prompt = move['reaction_prompt']
+        if (prompt.get('pending_reaction_id') != window.reaction_id
+                or prompt.get('reactor_character_id') != window.reactor_id
+                or (not window.bardic_check and not window.cutting_words_check
+                    and prompt.get('caster_id') != window.stack[-1].caster_id)):
+            raise HTTPException(409, _MISMATCH)
     hit = hits[0]
     if (hit.get('attack_result') != pending['attack_roll']
             or any(hit['maneuver_effect'].get(k) != progress['result'].get(k)
@@ -173,11 +180,11 @@ def linked_push_ai_opening_digest(session, combat, window, parent):
     from services.ready_weapon_shield_counterspell_service import opportunity_ai_origin, _require_movement_receipts
 
     _, root, request = parent
-    caster = window.caster_id
+    target = request.entity_id
     payload = {'combat_id': window.combat_id, 'expected_turn_token': request.expected_turn_token}
     ready = {'key': f'ai-enemy-ready-spell-origin:{window.combat_id}:{request.expected_turn_token}',
-        'actor_id': caster, 'payload': payload}
-    opportunity = opportunity_ai_origin(combat, caster)
+        'actor_id': target, 'payload': payload}
+    opportunity = opportunity_ai_origin(combat, target)
     marker = root.get(AI_ORIGIN)
     origins = [origin for origin in (ready, opportunity) if combat_receipt(session, origin['key']) is not None]
     if marker and (marker.get('key') != opportunity['key'] or opportunity not in origins):
@@ -243,7 +250,8 @@ async def resume_linked_enemy_hazard(db, *, session, combat, window, result, pro
         reaction_prompt=prompt)
     response['narration'] = response.get('narration') or '敌方正在施放吸收元素，等待反制。'
     if window.cast_state.get('closing_combat'):
-        return close_linked_push_wait(session, combat, window, response, wait_key='enemy_hazard_wait')
+        return close_linked_push_wait(session, combat, window, response,
+            owner_id=window.caster_id, wait_key='enemy_hazard_wait')
     parent = _parent(combat, window)
     if parent is None:
         raise HTTPException(409, _MISMATCH)
@@ -280,14 +288,13 @@ async def resume_linked_enemy_hazard(db, *, session, combat, window, result, pro
         resolve_reaction=settle, saved_defense=True, publish=False)
 
 
-def close_linked_push_wait(session, combat, window, response, *, wait_key):
+def close_linked_push_wait(session, combat, window, response, *, owner_id, wait_key):
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 
-    caster = window.caster_id
-    frame = movement_frame(combat, caster, 1) or {}
+    frame = movement_frame(combat, owner_id, 1) or {}
     if (frame.get('progress') or {}).get(wait_key) == window.pending_spell_id:
-        take_movement_frame(combat, caster, 1)
-        take_movement_frame(combat, caster, 0)
+        take_movement_frame(combat, owner_id, 1)
+        take_movement_frame(combat, owner_id, 0)
     closed = {'reaction_prompt': None, 'pending_counterspell': False, 'pending_defense': False,
         'pending_damage': False, 'pending_save': False, 'pending_movement': False, 'combat_over': True}
     state = read_gameplay_state(session)

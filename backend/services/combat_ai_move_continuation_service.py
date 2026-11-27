@@ -177,8 +177,9 @@ def _settled_enemy_linked_fall(moved, owner_id):
     for hit in (*(moved.get('opportunity_attacks') or []), *(moved.get('ready_action_results') or [])):
         for hazard in (hit.get('maneuver_effect') or {}).get('hazards') or []:
             effect = hazard.get('feather_fall') or {}
+            targets = effect.get('target_ids') or (effect.get('caster_id'),)
             if (hazard.get('trigger') == 'fall_damage' and hazard.get('target_id') == owner_id
-                    and effect.get('caster_id') == owner_id and effect.get('reaction_spent')):
+                    and owner_id in targets and effect.get('reaction_spent')):
                 return True
     return False
 

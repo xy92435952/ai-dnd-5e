@@ -82,6 +82,11 @@ async def replay_for_current_operator(db, session, user_id, key, payload):
     from services.enemy_return_feather_fall_service import require_waiting_ally_return
 
     await require_waiting_ally_return(db, session, key, response)
+    if key.startswith('move:') or (key.startswith('reaction:') and payload.get('reaction_type') in
+            {'pushing_attack', 'opportunity_attack', 'ready_attack'}):
+        from services.linked_pushing_feather_fall_counterspell_service import require_waiting_ally_linked_replay
+
+        await require_waiting_ally_linked_replay(db, session, key, response)
     if key.startswith('move:') or (key.startswith('reaction:') and payload.get('reaction_type') == 'ready_spell'):
         from services.enemy_ready_area_feather_fall_service import require_waiting_ready_ally_origin
 
