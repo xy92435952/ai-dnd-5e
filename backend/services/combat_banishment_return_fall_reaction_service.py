@@ -64,10 +64,19 @@ def _parent(combat, window):
 
 
 def parent_matches(combat, window):
+    if window.cast_state.get('automatic_enemy'):
+        from services.enemy_return_feather_fall_service import enemy_return_parent
+
+        return enemy_return_parent(combat, window) is not None
     return _parent(combat, window) is not None
 
 
 def require_origin_receipt(session, window, *, combat):
+    if window.cast_state.get('automatic_enemy'):
+        from services.enemy_return_feather_fall_service import require_enemy_return_origin
+
+        require_enemy_return_origin(session, combat, window)
+        return
     parent = _parent(combat, window)
     if parent is None:
         raise HTTPException(409, '原放逐返场的坠落位置或命令已经改变，请刷新。')
@@ -210,6 +219,10 @@ async def resolve_return_fall(db, session, combat, caster, req, pending):
 
 
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('automatic_enemy'):
+        from services.enemy_return_feather_fall_service import continue_enemy_return_fall
+
+        return await continue_enemy_return_fall(db, session, combat, window)
     origin = window.cast_state['origin']
     caster = await db.get(Character, window.caster_id)
     parent = _parent(combat, window)

@@ -104,9 +104,25 @@ def require_enemy_hazard_origin(session, combat, window):
     replay_combat_response(receipt, frame['payload'])
 
 
+async def close_return_command(db, session, combat, frame):
+    from services.state_revision_service import combat_revision_after_commit
+
+    previous = frame.get('previous_returns') or {}
+    root = {**turn_start_wait_fields(None), 'banishment_return': {'command_id': frame['id'],
+        'hazards': deepcopy(previous.get('hazards') or []) + return_hazard_results(combat,
+            exclude_ids=frame['prior_completed_ids'], current_turn_only=False),
+        'ready_action_results': deepcopy(previous.get('ready_action_results') or []) + return_ready_results(combat,
+            exclude_ids=frame['prior_completed_ids'], current_turn_only=False),
+        'pending_reaction_id': None, 'pending_placement': False}, 'pending_return_placement': False,
+        'combat': None, 'combat_over': True, 'outcome': None, 'entity_positions': deepcopy(combat.entity_positions),
+        'combat_revision': combat_revision_after_commit(db, session)}
+    save_command_frame(combat, None)
+    await refresh_return_command_receipts(db, session, combat, frame['id'], root)
+    return root
+
+
 async def resume_enemy_hazard(db, *, session, combat, window, result, prompt):
     from services.combat_turn_start_hazard_service import enemy_hazard_choice_fields
-    from services.state_revision_service import combat_revision_after_commit
 
     continuation = window.cast_state['continuation']
     after = continuation['after']
@@ -115,17 +131,7 @@ async def resume_enemy_hazard(db, *, session, combat, window, result, prompt):
         result = {**result, 'trigger': 'banishment_return'}
         save_return_hazard(db, session, combat, continuation['return_event_id'], result=result)
     if window.cast_state.get('closing_combat'):
-        previous = frame.get('previous_returns') or {}
-        root = {**turn_start_wait_fields(None), 'banishment_return': {'command_id': frame['id'],
-            'hazards': deepcopy(previous.get('hazards') or []) + return_hazard_results(combat,
-                exclude_ids=frame['prior_completed_ids'], current_turn_only=False),
-            'ready_action_results': deepcopy(previous.get('ready_action_results') or []) + return_ready_results(combat,
-                exclude_ids=frame['prior_completed_ids'], current_turn_only=False),
-            'pending_reaction_id': None, 'pending_placement': False}, 'pending_return_placement': False,
-            'combat': None, 'combat_over': True, 'outcome': None, 'entity_positions': deepcopy(combat.entity_positions),
-            'combat_revision': combat_revision_after_commit(db, session)}
-        save_command_frame(combat, None)
-        await refresh_return_command_receipts(db, session, combat, frame['id'], root)
+        root = await close_return_command(db, session, combat, frame)
     else:
         root = await finish_return_command(db, session=session, combat=combat, after=after, waiting=prompt)
     choice = enemy_hazard_choice_fields(window, result, root.get('reaction_prompt'))

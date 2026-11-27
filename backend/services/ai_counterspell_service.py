@@ -196,6 +196,14 @@ async def replay_turn(db, session, combat, req, user_id):
         if combat is None or window is None:
             raise HTTPException(409, '原AI雷鸣波的地格反制等待已改变，请刷新。')
         await require_origin_receipt(db, session, combat, window)
+    elif current_prompt.get('return_feather_fall_counterspell') and current_prompt.get('hazard_target_id'):
+        from services.enemy_return_feather_fall_service import require_enemy_return_origin
+        from services.instant_counterspell_service import windows
+
+        window = windows(session).get(current_prompt.get('instant_spell_id'))
+        if combat is None or window is None:
+            raise HTTPException(409, '原AI回合的返场羽落等待已改变，请刷新。')
+        require_enemy_return_origin(session, combat, window)
     elif not AI_SHIELD_FLAGS.isdisjoint(current_prompt):
         from services.instant_counterspell_service import windows
         window = windows(session).get(current_prompt.get('instant_spell_id'))

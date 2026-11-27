@@ -693,7 +693,7 @@ export default function Combat() {
         classResources={classResources}
         onUseManeuver={handleManeuver}
         onCloseManeuver={() => setManeuverModalOpen(false)}
-        reactionPrompt={runtime.aiNeedsRecovery || runtime.checkNeedsRecovery ? null : displayedReaction}
+        reactionPrompt={returnNeedsRecovery || runtime.turnNeedsRecovery || runtime.checkNeedsRecovery ? null : displayedReaction}
         reactionRetryPending={reactionRetryPending}
         cuttingWordsConfirm={cuttingWordsConfirm}
         lairActionPrompt={runtime.turnNeedsRecovery ? null : lairActionPrompt}

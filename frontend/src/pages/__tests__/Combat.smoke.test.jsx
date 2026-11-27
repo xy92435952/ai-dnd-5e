@@ -28,6 +28,7 @@ const {
   endTurnMock,
   inspectEnemyMock,
   endCombatMock,
+  endConcentrationMock,
   aiTurnMock,
   recoverThrownWeaponsMock,
   useItemMock,
@@ -120,6 +121,7 @@ const {
   endTurnMock: vi.fn(),
   inspectEnemyMock: vi.fn(),
   endCombatMock: vi.fn(),
+  endConcentrationMock: vi.fn(),
   aiTurnMock: vi.fn(),
   recoverThrownWeaponsMock: vi.fn(),
   useItemMock: vi.fn(),
@@ -140,6 +142,7 @@ vi.mock('../../api/client', () => ({
     getSkillBar: getSkillBarMock,
     predict: vi.fn().mockResolvedValue(null),
     endCombat: endCombatMock,
+    endConcentration: endConcentrationMock,
     aiTurn: aiTurnMock,
     recoverThrownWeapons: recoverThrownWeaponsMock,
     endTurn: endTurnMock,
@@ -429,6 +432,35 @@ describe('Combat render smoke', () => {
     expect(screen.queryByText('adventure destination')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /结束回合/ })).toBeInTheDocument()
     expect(endTurnMock).not.toHaveBeenCalled()
+  })
+
+  it.each(['concentration', 'turn'])('recovers a pending %s command before showing enemy Feather Fall', async kind => {
+    const body = { combat_id: 'battle-1', character_id: 'char-1', request_id: 'lost-return-command' }
+    const turn = { delay: false, turnToken: '1:0:char-1',
+      context: { combatId: 'battle-1', requestId: body.request_id } }
+    const concentration = kind === 'concentration'
+    const key = concentration ? 'combat-return-command:concentration:sess-1:party' : 'combat-turn-command:sess-1'
+    sessionStorage.setItem(key, JSON.stringify(concentration ? { body } : turn))
+    const prompt = { pending_reaction_id: 'saved-return-counter', instant_spell_id: 'return-cast',
+      trigger: 'spell_cast', reactor_character_id: 'char-1', caster_id: 'enemy-1', hazard_target_id: 'enemy-1',
+      spell_name: '羽落术', options: [{ type: 'counterspell', label: '反制法术（3环）', spell_slot_level: 3 }] }
+    getCombatMock.mockResolvedValue({ ...combatFixture, reaction_pending: true,
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], pending_spell_reaction: prompt } } })
+    const recover = concentration ? endConcentrationMock : endTurnMock
+    recover.mockResolvedValue({ pending_counterspell: true, reaction_prompt: prompt })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    await screen.findByRole('region', { name: '当前回合状态' })
+    const button = screen.getByRole('button', { name: concentration ? '确认结束专注结果' : '确认回合结果' })
+    expect(screen.queryByRole('dialog', { name: '反应触发' })).not.toBeInTheDocument()
+    await waitFor(() => expect(button).toBeEnabled())
+    fireEvent.click(button)
+    await waitFor(() => expect(recover).toHaveBeenCalledExactlyOnceWith('sess-1', ...(concentration
+      ? [body.character_id, body] : [turn.turnToken, turn.context])))
+    await screen.findByRole('button', { name: /反制法术（3环）/ })
+    expect(sessionStorage.getItem(key)).toBeNull()
+    expect(useReactionMock).not.toHaveBeenCalled()
   })
 
   it('reconfirms a saved turn before resolving the new turn pending hit', async () => {

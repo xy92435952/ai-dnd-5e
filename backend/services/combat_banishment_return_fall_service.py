@@ -76,6 +76,10 @@ async def _waiting_prompt(db, session, combat, event):
         from services.combat_banishment_return_fall_reaction_service import counter_prompt, parent_matches
         if not window.reactor_id or window.outcome is not None or not parent_matches(combat, window):
             raise HTTPException(409, '原返场羽落术的反制窗口已经改变，请刷新。')
+        if window.cast_state.get('automatic_enemy'):
+            from services.enemy_return_feather_fall_service import require_enemy_return_origin
+
+            require_enemy_return_origin(session, combat, window)
         return await counter_prompt(db, session, combat, window)
 
     for actor_id, state in (combat.turn_states or {}).items():
@@ -119,17 +123,22 @@ async def settle_return_fall(db, *, session, combat, caster, pending, fall, even
     target = await return_fall_target(db, session, target_id)
     target_name = movement_value(target, 'name', '坠落者')
     after = event['fall_after']
+    caster_name = movement_value(caster, 'name', target_name)
+    enemy_cast = isinstance(caster, dict)
     protected = (effect is not None and not effect.get('counterspelled')
         and effect.get('outcome') != 'cancelled')
     if protected or is_falling_under_protection(session, combat, target_id):
-        narration = (f'{caster.name}施放羽落术，{target_name}开始缓慢下降。' if protected
+        narration = (f'{caster_name}施放羽落术，{target_name}开始缓慢下降。' if protected
             else f'{target_name}仍在羽落术保护下缓慢下降。')
-        db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=narration))
+        if not enemy_cast:
+            db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=narration))
         result = _fall_result(target, fall, protected=True)
+        if enemy_cast:
+            result.update(feather_fall=effect, damage=0, final_damage=0)
         save_return_hazard(db, session, combat, event['id'], result=result, return_fall=True)
         return result, None, narration
 
-    declined = [*pending[PRIVATE]['declined'], str(caster.id)] if caster else []
+    declined = [*pending[PRIVATE]['declined'], str(caster.id)] if caster and not enemy_cast else []
     prompt = await offer_fall_reaction(db, session, combat, fall, target,
         parent={'return_fall_event_id': event['id']}, declined=declined)
     if prompt:
@@ -143,11 +152,13 @@ async def settle_return_fall(db, *, session, combat, caster, pending, fall, even
         continuation['hazard_receipts'] = [receipt]
     result, prompt = await land_fall(db, session, combat, target, fall, continuation=continuation)
     result = {**result, 'trigger': TRIGGER, 'position': landing_position(fall)}
+    if enemy_cast:
+        result['feather_fall'] = effect
     save_return_hazard(db, session, combat, event['id'], result=result, prompt=prompt, return_fall=True)
     narration = hazard_result_to_log_text(result)
     if effect is not None:
         reason = '已失效' if effect.get('outcome') == 'cancelled' else '被反制'
-        narration = f'{caster.name}的羽落术{reason}。{narration}'
+        narration = f'{caster_name}的羽落术{reason}。{narration}'
     return result, prompt, narration
 
 
@@ -180,6 +191,13 @@ async def begin_return_fall(db, *, session, combat, owner_id, after, event=None)
         return None
     save_return_ready(combat, event['id'], fall_after=after, fall=fall)
     event = event_for(combat, event['id'])
-    _, prompt, _ = await settle_return_fall(db, session=session, combat=combat, caster=None,
-        pending=None, fall=fall, event=event)
+    effect = None
+    if isinstance(target, dict) and not is_falling_under_protection(session, combat, event['target_id']):
+        from services.enemy_return_feather_fall_service import stage_enemy_return_fall
+
+        effect, prompt = await stage_enemy_return_fall(db, session, combat, target, fall, event)
+        if prompt:
+            return prompt
+    _, prompt, _ = await settle_return_fall(db, session=session, combat=combat,
+        caster=target if effect else None, pending=None, fall=fall, event=event, effect=effect)
     return prompt

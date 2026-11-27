@@ -483,8 +483,9 @@ def prompt(window, actor, *, visible_caster_name=None):
             if window.cast_state.get('parent_kind') == 'recharge_feather_fall' else {}),
         **({'arcane_charge_feather_fall_counterspell': True}
             if window.cast_state.get('parent_kind') == 'arcane_charge_feather_fall' else {}),
-        **({'return_feather_fall_counterspell': True}
-            if window.cast_state.get('parent_kind') == 'return_feather_fall' else {}),
+        **({'return_feather_fall_counterspell': True,
+            **({'hazard_target_id': window.caster_id} if window.cast_state.get('automatic_enemy') else {})}
+            if parent_kind == 'return_feather_fall' else {}),
         **({'move_feather_fall_counterspell': True, 'movement_owner_id': window.pending_snapshot['movement_owner_id']}
             if window.cast_state.get('parent_kind') == 'move_feather_fall' else {}),
         **({'pushing_feather_fall_counterspell': True, 'pending_pushing': True,

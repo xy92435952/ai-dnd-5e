@@ -22,7 +22,7 @@ def _marker(window):
     return {'counterspell_id': window.pending_spell_id,
         'fingerprint': combat_command_fingerprint({
             'caster_id': window.caster_id, 'request_id': (
-                cast.get('movement_request_id') or cast.get('shove_request_id') or cast['attack_id']),
+                cast.get('movement_request_id') or cast.get('shove_request_id') or cast.get('return_event_id') or cast['attack_id']),
             'pending': window.pending_snapshot, 'snapshot': cast['fall_snapshot'], 'payment': cast['payment'],
         })}
 

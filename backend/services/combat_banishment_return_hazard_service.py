@@ -64,6 +64,10 @@ def public_return_hazard(result):
             if key in {'slot_level', 'slot_used', 'damage_dice', 'damage_type',
                        'resistance_condition', 'reaction_spent', 'type', 'caster_id',
                        'outcome', 'counterspelled', 'cancelled', 'counterspell_events'}}
+    if isinstance(result.get('feather_fall'), dict):
+        value['feather_fall'] = {key: deepcopy(item) for key, item in result['feather_fall'].items()
+            if key in {'type', 'caster_id', 'slot_level', 'slot_level_number', 'reaction_spent',
+                       'outcome', 'counterspelled', 'counterspell_events'}}
     if result.get('concentration_check'):
         value['concentration_check'] = {key: deepcopy(item)
             for key, item in result['concentration_check'].items()
