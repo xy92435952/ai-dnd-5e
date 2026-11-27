@@ -357,9 +357,13 @@ async def _execute_damage_roll(session_id, req, db, user_id):
     payload = {"pending_attack_id": req.pending_attack_id}
     record = combat_receipt(session, receipt_key)
     if record:
+        from services.enemy_reaction_move_feather_fall_service import require_waiting_ally_replay
+
         await assert_can_act(session, user_id, record.actor_character_id, db,
                              require_current_turn=False, allow_incapacitated=True)
-        return replay_combat_response(record, payload)
+        response = replay_combat_response(record, payload)
+        await require_waiting_ally_replay(db, session, receipt_key, response)
+        return response
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
 

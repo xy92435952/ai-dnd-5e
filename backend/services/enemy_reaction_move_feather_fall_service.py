@@ -3,7 +3,7 @@ from copy import deepcopy
 
 from fastapi import HTTPException
 
-from models import Character
+from models import Character, CombatState
 from schemas.ws_events import CombatUpdate
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.combat_grapple_rules_service import grapple_sources
@@ -14,7 +14,7 @@ from services.enemy_feather_fall_counterspell_service import (
     open_enemy_fall_counter, require_enemy_fall_payment,
 )
 from services.move_feather_fall_counterspell_service import counter_prompt, require_waiting_receipt
-from services.reaction_move_feather_fall_counterspell_service import KIND
+from services.reaction_move_feather_fall_counterspell_service import FLAG, KIND
 from services.ready_weapon_shield_counterspell_service import _maneuver_parent_receipts
 
 
@@ -48,7 +48,7 @@ async def stage_enemy_fall(db, session, combat, enemy, event, *, owner, particip
     if ready := source.get('ready_move_origin'):
         release = ready['release']['payload']
         parent.update(ready_move=True, movement_depth=source['depth'],
-            movement_request_id=release['pending_reaction_id'])
+            movement_request_id=release['pending_reaction_id'], root_move_receipt_key=ready['root']['key'])
     else:
         attack = source['prompt']['pending_attack_id']
         original = combat_receipt(session, f'damage:{attack}')
@@ -63,7 +63,8 @@ async def stage_enemy_fall(db, session, combat, enemy, event, *, owner, particip
             parent['ai_maneuver'] = True
         parent.update(attack_id=attack, movement_request_id=source['request']['pending_reaction_id'],
             attack_stamp=_attack_stamp(original.response))
-    window = await begin_enemy_fall_window(db, session, combat, enemy, event, pending=pending, parent=parent)
+    window = await begin_enemy_fall_window(db, session, combat, enemy, event,
+        pending=pending, parent=parent, allow_ally=True)
     if window is None:
         return None, None
     return await open_enemy_fall_counter(db, session, combat, enemy, window)
@@ -82,6 +83,8 @@ def _matches_source(combat, cast, frame):
         release = (origin.get('release') or {}).get('payload') or {}
         return (source.get('kind') == 'ready' and source.get('depth') == 1
             and release.get('pending_reaction_id') == cast['movement_request_id']
+            and cast.get('root_move_receipt_key', (origin.get('root') or {}).get('key'))
+                == (origin.get('root') or {}).get('key')
             and ready_parent_frame(combat, frame) is not None)
     from services.combat_reaction_movement_service import is_active_maneuver_move
 
@@ -97,9 +100,9 @@ def _parent(combat, window):
     from services.combat_reaction_move_fall_service import GROUP, _same_drop
     cast, pending = window.cast_state, window.pending_snapshot
     event = (cast.get('fall_snapshot') or {}).get('event') or {}
-    owner, target = cast.get('movement_owner_id'), window.caster_id
-    if (not owner or owner == target or pending.get('movement_owner_id') != owner
-            or pending.get('target_id') != target or not enemy_fall_window_matches(combat, window, event)
+    owner, target = cast.get('movement_owner_id'), event.get('target_id')
+    if (not owner or not target or owner == target or pending.get('movement_owner_id') != owner
+            or pending.get('target_id') != target or not enemy_fall_window_matches(combat, window, event, allow_ally=True)
             or not _same_drop(combat, event)
             or (combat.entity_positions or {}).get(target) != event['position']):
         return None
@@ -149,18 +152,50 @@ async def require_origin_receipt(db, session, combat, window):
         raise HTTPException(409, STALE)
     owner, frame = parent
     carrier = await db.get(Character, owner)
-    enemy = next((row for row in (session.game_state or {}).get('enemies', [])
-        if str(row.get('id')) == window.caster_id), None)
-    if (not carrier or str(carrier.session_id) != str(session.id) or not enemy
+    from services.combat_reaction_move_fall_service import _target
+
+    enemy = await _target(db, session, window.pending_snapshot['target_id'])
+    if (not carrier or str(carrier.session_id) != str(session.id) or not isinstance(enemy, dict)
             or owner not in grapple_sources(enemy.get('condition_durations'))):
         raise HTTPException(409, STALE)
     if window.cast_state.get('ready_move'):
         from services.enemy_ready_drag_feather_fall_service import require_ready_move_origins
 
-        require_ready_move_origins(session, combat, window, owner, frame)
+        root = require_ready_move_origins(session, combat, window, owner, frame)
+        _require_ally_prompt(window, root.get('reaction_prompt') or {})
     else:
         _require_maneuver_origins(session, combat, window, owner, frame)
     require_enemy_fall_payment(session, combat, window)
+
+
+async def require_waiting_ally_replay(db, session, key, response):
+    """Validate paid allied rescue when an original movement or damage command is retried."""
+    from services.instant_counterspell_service import windows
+
+    prompt = response.get('reaction_prompt') or {}
+    active = windows(session)
+    window = next((candidate for candidate in active.values()
+        if candidate.cast_state.get('parent_kind') == KIND and candidate.cast_state.get('automatic_enemy')
+        and (candidate.cast_state.get('ally_caster_position')
+            or candidate.caster_id != candidate.pending_snapshot.get('target_id'))
+        and (candidate.pending_spell_id == prompt.get('instant_spell_id')
+            or key in (candidate.cast_state.get('root_move_receipt_key'),
+                f"reaction:{candidate.cast_state.get('movement_request_id')}",
+                f"damage:{candidate.cast_state.get('attack_id')}"))), None)
+    if window is not None:
+        if (not prompt.get(FLAG) or window.pending_spell_id != prompt.get('instant_spell_id')):
+            raise HTTPException(409, STALE)
+        combat = await db.get(CombatState, window.combat_id)
+        await require_origin_receipt(db, session, combat, window)
+    elif prompt.get(FLAG) and prompt.get('instant_spell_id') not in active:
+        raise HTTPException(409, STALE)
+
+
+def _require_ally_prompt(window, prompt):
+    if (window.caster_id != window.pending_snapshot['target_id']
+            and not window.bardic_check and not window.cutting_words_check
+            and prompt.get('caster_id') != window.stack[-1].caster_id):
+        raise HTTPException(409, STALE)
 
 
 def _require_maneuver_origins(session, combat, window, owner, frame):
@@ -174,14 +209,16 @@ def _require_maneuver_origins(session, combat, window, owner, frame):
         for origin in origins]
     for receipt in (attack, move):
         prompt = receipt['reaction_prompt']
+        _require_ally_prompt(window, prompt)
         if (prompt.get('pending_reaction_id') != window.reaction_id
                 or prompt.get('reactor_character_id') != window.reactor_id):
             raise HTTPException(409, STALE)
     movement = move.get('reaction_effect') or {}
     points = move.get('entity_positions') or {}
+    target = window.cast_state['fall_snapshot']['event']
     if (_attack_stamp(attack) != window.cast_state['attack_stamp'] or move.get('actor_id') != owner
             or points.get(owner) != frame['origin']
-            or points.get(window.caster_id) != window.cast_state['fall_snapshot']['event']['position']
+            or points.get(target['target_id']) != target['position']
             or any(movement.get(key) != frame['result'].get(key) for key in _PROGRESS)):
         raise HTTPException(409, STALE)
 
@@ -270,8 +307,9 @@ async def continue_enemy_cast(db, session, combat, window):
     from services.state_revision_service import combat_revision_after_commit
 
     cast, pending = window.cast_state, window.pending_snapshot
-    event, target = cast['fall_snapshot']['event'], window.caster_id
-    response = {'action': 'reaction', 'target_id': target, 'actor_id': target,
+    event = cast['fall_snapshot']['event']
+    target = event['target_id']
+    response = {'action': 'reaction', 'target_id': target, 'actor_id': window.caster_id,
         'combat_revision': combat_revision_after_commit(db, session),
         'entity_positions': deepcopy(combat.entity_positions or {})}
     if cast.get('closing_combat') or window.outcome == 'cancelled':
@@ -307,7 +345,7 @@ async def continue_enemy_cast(db, session, combat, window):
         raise HTTPException(409, STALE)
     effect = finish_enemy_fall_spell(db, session, combat, window, enemy)
     response.update(reaction_effect=effect, narration=(f"{cast['actor_name']}的羽落术被反制。"
-        if effect.get('counterspelled') else f"{cast['actor_name']}施放羽落术，开始缓慢下降。"))
+        if effect.get('counterspelled') else f"{cast['actor_name']}施放羽落术，{enemy['name']}开始缓慢下降。"))
     group = frame['step'].get(GROUP)
     if group:
         record_enemy_group_fall(group, pending['participant_index'], effect)
