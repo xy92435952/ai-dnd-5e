@@ -71,20 +71,22 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
         if not enemy:
             return
         if damage_checkpoint is not None:
-            if damage_checkpoint.get('enemy_absorb_effect') or not (pending.get('attack_roll') or {}).get('hit'):
+            if (damage_checkpoint.get('enemy_absorb_effect') or damage_checkpoint.get('enemy_absorb_target_absent')
+                    or not area and not (pending.get('attack_roll') or {}).get('hit')):
                 return
             ray_index = None
-            if pending.get('ray_sequence'):
+            area_target_id = str(current_target) if area else None
+            if not area and pending.get('ray_sequence'):
                 from services.combat_ray_spell_service import active_ray_absorb_index
                 ray_index = active_ray_absorb_index(pending, current_target, damage_checkpoint)
                 if ray_index is None:
                     return
-            elif not pending.get('single_attack'):
+            elif not area and not pending.get('single_attack'):
                 return
             from services.enemy_spell_shield_counterspell_service import stage_enemy_spell_absorb
             await stage_enemy_spell_absorb(db, session=session, combat=combat, caster=caster,
                 enemy_id=str(current_target), pending=pending, spell=spell, cast_state=cast_state,
-                damage_checkpoint=damage_checkpoint, ray_index=ray_index)
+                damage_checkpoint=damage_checkpoint, ray_index=ray_index, area_target_id=area_target_id)
             return
         ray_index = None
         if pending.get('ray_sequence'):

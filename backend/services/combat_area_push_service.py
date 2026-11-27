@@ -96,7 +96,8 @@ async def advance_area_pushes(db, *, session, combat, caster, pending, cast_stat
     family = area_push_family(cast_state, family)
     caster_id = str(field(caster, 'id'))
     failed = [ident for ident in sequence['targets']
-        if not sequence['checkpoints'][ident]['save_result']['success']]
+        if not sequence['checkpoints'][ident].get('enemy_absorb_target_absent')
+        and not sequence['checkpoints'][ident]['save_result']['success']]
     state = sequence.setdefault('push_state', {'version': 1, 'family': family,
         'caster_id': caster_id, 'targets': failed, 'index': 0, 'progress': {}, 'object_index': 0})
     if state['targets'] != failed or state['family'] != family or state['caster_id'] != caster_id:

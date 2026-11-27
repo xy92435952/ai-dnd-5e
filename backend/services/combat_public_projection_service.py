@@ -38,6 +38,7 @@ def public_combat_payload(prompt):
         '_ready_release_origin', '_ready_automatic_release', '_pushing_maneuver_origin',
         'ray_roll_origin', 'ray_defense_origins', 'pending_enemy_spell_absorb',
         'enemy_absorb_effect', 'enemy_spell_absorb_effects', 'deferred_hit_effects',
+        'area_absorb_roll_origin', 'area_absorb_origins', 'enemy_absorb_target_absent',
         'pending_shove_fall',
         'blight_plant_snapshot', 'blight_plant_save', '_plant_bindings', '_plant_visibility', 'blight_plant_applications',
         '_ice_storm_terrain_sources', 'toll_spell_policy', 'toll_cast_snapshot', 'toll_target_facts',

@@ -147,6 +147,8 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
             sequence['shared_damage'] = {'raw': raw, 'dice': deepcopy(dice)}
     pending['area_cast_state'] = deepcopy(cast_state)
     if pending.get('area_damage'):
+        # JSON persistence separates the current checkpoint from its slot in the
+        # sequence. The current checkpoint owns the just-settled defense.
         sequence['checkpoints'][area_target(pending)] = pending['area_damage']
     if sequence.get('phase') == 'defenses':
         from services.combat_area_cutting_words_service import advance_area_shared_damage
@@ -185,7 +187,6 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
     if sequence.get('phase') == 'injuries':
         # These are simultaneous injuries. No concentration, retaliation, or
         # arrival may change another target's defenses or HP pools beforehand.
-        kwargs['enemies'] = list((session.game_state or {}).get('enemies', kwargs['enemies']))
         if ice_storm and 'terrain_effect' not in sequence:
             from services.combat_core_spell_service import field
             from services.combat_ice_storm_terrain_service import apply_ice_storm_terrain
@@ -197,6 +198,9 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
                 caster_id=str(field(caster, 'id')), cells=plan['terrain_cells'], application_id=sequence['event_id'])
         for target_id in sequence['targets']:
             checkpoint = sequence['checkpoints'][target_id]
+            if checkpoint.get('enemy_absorb_target_absent'):
+                continue
+            kwargs['enemies'] = list((session.game_state or {}).get('enemies', kwargs['enemies']))
             application = await apply_confirmed_spell_effects(db, **{**kwargs,
                 'target_ids': [target_id], 'damage_checkpoint': checkpoint,
                 'resolve_damage': lambda *_: (sequence['shared_damage']['raw'], deepcopy(sequence['shared_damage']['dice'])),
@@ -234,14 +238,15 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
         target_id = area_target(pending)
         checkpoint = sequence['checkpoints'][target_id]
         pending['area_damage'] = checkpoint
-        application = SpellApplicationResult(**deepcopy(checkpoint['application']))
-        if after_damage_hook:
-            await after_damage_hook(checkpoint, application)
-        else:
-            await after_area_damage(db, session=session, combat=combat, caster=caster,
-                pending=pending, spell=kwargs['spell'], cast_state=cast_state,
-                checkpoint=checkpoint, application=application)
-        sequence['results'].append(deepcopy(checkpoint['application']['target_state']))
+        if not checkpoint.get('enemy_absorb_target_absent'):
+            application = SpellApplicationResult(**deepcopy(checkpoint['application']))
+            if after_damage_hook:
+                await after_damage_hook(checkpoint, application)
+            else:
+                await after_area_damage(db, session=session, combat=combat, caster=caster,
+                    pending=pending, spell=kwargs['spell'], cast_state=cast_state,
+                    checkpoint=checkpoint, application=application)
+            sequence['results'].append(deepcopy(checkpoint['application']['target_state']))
         sequence['index'] += 1
         pending.pop('area_damage', None)
         pending.pop('hit_resolution', None)
@@ -308,6 +313,13 @@ async def refresh_area_checkpoint(db, sequence, checkpoint, target_id, arguments
         [int(c.get('roll', 0)) for c in (sequence.get('cutting_words') or {}).get('choices', [])] + [0])
     shared['reduction'] = min(shared['raw'], reduction)
     amount = max(0, shared['raw'] - reduction)
+    if checkpoint.get('enemy_absorb_effect'):
+        # Keep the precise post-save components offered to the paid NPC reaction.
+        # At injury time the shared primitive applies resistance to those components.
+        if checkpoint.get('raw_damage_effective') != amount:
+            raise HTTPException(409, '原区域法术的共享伤害已改变，请刷新。')
+        checkpoint['defense_offered'] = True
+        return
     target = await resolve_target(db, arguments['enemies'], target_id)
     save = deepcopy(arguments['resolved_saves'][target_id])
     components = resolve_spell_damage_components(arguments['spell_name'], arguments['spell'],
