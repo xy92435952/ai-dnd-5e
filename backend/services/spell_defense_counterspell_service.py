@@ -166,8 +166,8 @@ async def continue_cast(db, session, combat, window):
     response.update(reaction_type=context['kind'], pending_reaction_id=window.pending_snapshot['pending_reaction_id'],
         reaction_effect=effect, remaining_slots=dict(defender.spell_slots or {}) if owned else {},
         class_resources=dict(defender.class_resources or {}) if owned else {},
-        caster_turn_state=parent_response.get('turn_state'),
-        turn_state=public_move_state(get_turn_state(combat, window.caster_id)))
+        caster_turn_state=parent_response.get('turn_state'), _caster_turn_state_owner_id=context['parent_id'],
+        turn_state=public_move_state(get_turn_state(combat, window.caster_id)), _turn_state_owner_id=window.caster_id)
     remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
         actor_id=window.caster_id, payload=origin['payload'], response=response,
         follow_spell_receipt=parent_origin['receipt_key'])

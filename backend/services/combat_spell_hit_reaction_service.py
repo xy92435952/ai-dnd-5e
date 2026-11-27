@@ -276,7 +276,8 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
         'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True,
         'reaction_effect': {**effect, 'class_resources': dict(character.class_resources or {})},
         'remaining_slots': dict(character.spell_slots or {}), 'class_resources': dict(character.class_resources or {}),
-        'caster_turn_state': caster_response.get('turn_state'), 'turn_state': get_turn_state(combat, character.id)}
+        'caster_turn_state': caster_response.get('turn_state'), '_caster_turn_state_owner_id': caster_id,
+        'turn_state': get_turn_state(combat, character.id), '_turn_state_owner_id': str(character.id)}
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
     await commit_revisioned(db, session, session_changed=bool(caster_response.get('combat_over')), combat_changed=True)

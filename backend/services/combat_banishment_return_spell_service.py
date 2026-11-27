@@ -59,6 +59,7 @@ async def sync_spell_return_receipts(db, session, combat, frame, response):
             'reaction_type', 'pending_reaction_id', 'reaction_resolved', 'reaction_effect', 'dice_roll') if name in previous}}
         if str(record.actor_character_id) != frame['actor_id']:
             answer['caster_turn_state'] = deepcopy(response.get('turn_state'))
+            answer['_caster_turn_state_owner_id'] = frame['actor_id']
             if 'remaining_slots' not in previous:
                 answer.pop('remaining_slots', None)
         await refresh_spell_return_state(db, session, combat, answer, str(record.actor_character_id))
@@ -119,6 +120,7 @@ async def refresh_spell_return_state(db, session, combat, response, actor_id):
                     class_resources=public_class_resources(caster), concentration=caster.concentration)
         if 'caster_turn_state' in response:
             response['caster_turn_state'] = public_state(combat, caster_id)
+            response['_caster_turn_state_owner_id'] = str(caster_id)
     actor = await db.get(Character, actor_id)
     if actor and 'remaining_slots' in response:
         response['remaining_slots'] = dict(actor.spell_slots or {})

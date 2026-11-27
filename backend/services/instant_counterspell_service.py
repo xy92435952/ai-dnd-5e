@@ -1137,6 +1137,11 @@ async def remember_choices(db, session, combat, window, response):
     movement_receipt = (window.cast_state.get('area_spell_receipt') or window.cast_state.get('pushing_damage_receipt')
         or window.cast_state.get('maneuver_move_receipt') or window.cast_state.get('voluntary_move_receipt')
         or window.cast_state.get('shove_move_receipt') or window.cast_state.get('linked_pushing_move_receipt'))
+    # These engines return the original window caster's turn state. Special
+    # defense parents may instead return the interrupted attacker or mover.
+    window_turn_state_owner = window.caster_id if (window.engine in {'player', 'ready', 'ai', 'spell_defense'}
+        or (window.engine == 'defense' and parent_kind is None)) else None
+    caster_turn_state_owner = response.get('_turn_state_owner_id', window_turn_state_owner)
     answers = {}
     for choice in window.choices:
         actor = await db.get(Character, choice['actor_id'])
@@ -1144,6 +1149,8 @@ async def remember_choices(db, session, combat, window, response):
             'pending_reaction_id': choice['event_id'], 'remaining_slots': dict(actor.spell_slots or {}) if actor else {},
             'class_resources': public_class_resources(actor) if actor else {},
             'caster_turn_state': response.get('turn_state'),
+            '_caster_turn_state_owner_id': caster_turn_state_owner,
+            '_turn_state_owner_id': choice['actor_id'],
             'turn_state': public_move_state(get_turn_state(combat, choice['actor_id']))}
         key = f"reaction:{choice['event_id']}"
         if window.cast_state.get('automatic_enemy') or parent_kind in {'enemy_hazard_absorb', 'incoming_agathys_absorb'}:
@@ -1171,7 +1178,7 @@ async def replay_following_spell(db, session, record, previous):
     from services.concentration_identity_service import public_class_resources
     from services.ai_spell_enemy_shield_service import ABSORB_KIND as AI_ABSORB_KIND, KINDS as AI_SHIELDS, require_ai_shield_followup
     parent, seen, defense, followed_state = record, set(), None, None
-    parent_key = None
+    parent_key, followed_state_owner = None, None
     # A counter of Shield follows the defense, which in turn follows its paid
     # attack spell. Bounded traversal cannot revive an evicted or cyclic receipt.
     for _ in range(16):
@@ -1199,6 +1206,7 @@ async def replay_following_spell(db, session, record, previous):
             require_ai_shield_followup(prior, parent)
         if len(seen) == 1:
             followed_state = deepcopy(parent.response.get('turn_state'))
+            followed_state_owner = parent.response.get('_turn_state_owner_id', parent.actor_character_id)
     else:
         raise HTTPException(409, '施法回执关系过长，请刷新战斗状态。')
     answer = deepcopy(parent.response)
@@ -1224,13 +1232,15 @@ async def replay_following_spell(db, session, record, previous):
             answer['action'] = 'spell'
     answer.pop('ai_counter_complete', None)  # Private AI continuation checkpoint, not a public reaction field.
     answer.update(reaction_type=previous['reaction_type'], reaction_resolved=previous.get('reaction_resolved', True),
-        pending_reaction_id=previous['pending_reaction_id'], caster_turn_state=followed_state)
+        pending_reaction_id=previous['pending_reaction_id'], caster_turn_state=followed_state,
+        _caster_turn_state_owner_id=followed_state_owner)
     actor = await db.get(Character, record.actor_character_id)
     combat = await db.get(CombatState, record.combat_id)
     actor_turn = get_turn_state(combat, record.actor_character_id) if combat else None
     answer['remaining_slots'] = dict(actor.spell_slots or {}) if actor else {}
     answer['class_resources'] = public_class_resources(actor) if actor else {}
     answer['turn_state'] = public_move_state(actor_turn) if actor_turn is not None else previous.get('turn_state', {})
+    answer['_turn_state_owner_id'] = record.actor_character_id
     # The cast receipt can hide a defender's save prompt from the caster.
     # Recover it from the defender's own receipt only while that choice is live.
     prompt = previous.get('reaction_prompt') or {}

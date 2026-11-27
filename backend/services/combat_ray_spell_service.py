@@ -356,7 +356,9 @@ async def sync_ray_choice_receipts(db, *, session, combat, caster, sequence, res
             'reaction_effect': {**receipt['effect'], 'class_resources': resources},
             'remaining_slots': slots, 'class_resources': resources,
             'caster_turn_state': caster_response.get('turn_state'),
-            'turn_state': public_move_state(get_turn_state(combat, receipt['actor_id']))}
+            '_caster_turn_state_owner_id': str(caster.id),
+            'turn_state': public_move_state(get_turn_state(combat, receipt['actor_id'])),
+            '_turn_state_owner_id': receipt['actor_id']}
         from services.combat_ray_concentration_service import concentration_response
         concentration_response(answer, receipt['effect'])
         if receipt.get('dice_roll'):

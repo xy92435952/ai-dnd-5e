@@ -30,7 +30,9 @@ async def remember_bardic_spell_response(db, *, session, combat, origin, caster_
         'class_resources': dict(actor.class_resources or {}),
         'reaction_effect': {'class_resources': dict(actor.class_resources or {}),
             'used_bardic_inspiration': receipt['used']},
-        'caster_turn_state': caster_response.get('turn_state'), 'turn_state': get_turn_state(combat, actor.id)}
+        'caster_turn_state': caster_response.get('turn_state'),
+        '_caster_turn_state_owner_id': (caster_response.get('caster_state') or {}).get('entity_id'),
+        'turn_state': get_turn_state(combat, actor.id), '_turn_state_owner_id': str(actor.id)}
     response.pop('remaining_slots', None)
     remember_combat_response(session, key=receipt['key'], combat_id=str(combat.id),
         actor_id=str(actor.id), payload=receipt['payload'], response=response)
@@ -120,6 +122,7 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
     if str(character.id) != str(caster_id):
         response.pop('remaining_slots', None)
         response['caster_turn_state'] = response.pop('turn_state', None)
+        response['_caster_turn_state_owner_id'] = str(caster_id)
     if save.get('indomitable'):
         response['dice_roll'] = {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']), 'rolls': save['indomitable']['rolls'],
             'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}

@@ -357,7 +357,7 @@ async def _send_combat_payload(
                     **payload,
                     "combat": await _build_combat_snapshot(db, session, combat),
                 }
-            await broadcast_to_session(session, payload)
+            await broadcast_to_session(session, _project_receipt_turn_states(payload, viewer_character_id=None))
             return
         for viewer_user_id in viewer_user_ids:
             viewer_character_id = viewer_character_ids.get(str(viewer_user_id))
@@ -378,9 +378,10 @@ async def _send_combat_payload(
                     and str(driver_user_id) == str(viewer_user_id)
                 ),
             )
-            await ws_manager.send_to_user(session.id, viewer_user_id, viewer_payload)
+            await ws_manager.send_to_user(session.id, viewer_user_id,
+                _project_receipt_turn_states(viewer_payload, viewer_character_id=viewer_character_id))
         return
-    await broadcast_to_session(session, payload)
+    await broadcast_to_session(session, _project_receipt_turn_states(payload, viewer_character_id=None))
 
 
 def _project_turn_states_for_viewer(
@@ -458,6 +459,33 @@ def _project_turn_states_for_viewer(
                 public_state.get("ready_action_resolved")
             )
         projected[entity_id] = public_state
+    return projected
+
+
+_RECEIPT_TURN_STATE_OWNERS = {'caster_turn_state': '_caster_turn_state_owner_id', 'turn_state': '_turn_state_owner_id'}
+
+
+def _project_receipt_turn_states(value, *, viewer_character_id: CharacterView, single_player: bool = False):
+    """Project a saved receipt's additional turn states using their own owners."""
+    if isinstance(value, list):
+        return [_project_receipt_turn_states(item, viewer_character_id=viewer_character_id, single_player=single_player)
+                for item in value]
+    if not isinstance(value, dict):
+        return value
+    projected = {
+        key: _project_receipt_turn_states(item, viewer_character_id=viewer_character_id, single_player=single_player)
+        for key, item in value.items() if key not in _RECEIPT_TURN_STATE_OWNERS.values()
+    }
+    if single_player:
+        return projected
+    for field, marker in _RECEIPT_TURN_STATE_OWNERS.items():
+        state = projected.get(field)
+        if not isinstance(state, dict) or (field == 'turn_state' and marker not in value):
+            continue  # Ordinary command turn states use the existing actor projection.
+        owner_id = value.get(marker)
+        key = str(owner_id) if owner_id else ''
+        projected[field] = _project_turn_states_for_viewer({key: state},
+            viewer_character_id=viewer_character_id if owner_id else None)[key]
     return projected
 
 
@@ -554,7 +582,7 @@ def _project_combat_event_for_viewer(
     # while WS events also carry actor_id at the top level.
     ready_actor_id = ((payload.get('ready_action') or {}).get('actor_id')
         if payload.get('action') == 'ready_action' and isinstance(payload.get('ready_action'), dict) else None)
-    owner_id = payload.get('actor_id') or payload.get('entity_id') or ready_actor_id
+    owner_id = payload.get('_turn_state_owner_id') or payload.get('actor_id') or payload.get('entity_id') or ready_actor_id
     if owner_id and isinstance(payload.get('turn_state'), dict):
         clean = _project_turn_states_for_viewer({str(owner_id): payload['turn_state']},
             viewer_character_id=viewer_character_id)[str(owner_id)]
@@ -825,12 +853,14 @@ async def _project_combat_event_for_user(
             if _payload_has_ai_control_prompt(payload)
             else True
         )
-        return _project_combat_event_for_viewer(
+        projected = _project_combat_event_for_viewer(
             payload,
             viewer_character_id=viewer_character_id,
             viewer_can_drive_ai_combat=can_drive,
         )
+        return _project_receipt_turn_states(projected, viewer_character_id=viewer_character_id)
 
+    payload = _project_receipt_turn_states(payload, viewer_character_id=None, single_player=True)
     if not _payload_has_ai_control_prompt(payload):
         return payload
     can_drive = await _user_can_drive_ai_combat(db, session, user_id)

@@ -321,7 +321,9 @@ async def _resolve_bardic_spell_save_reaction(
         "dice_result": response_dice_result,
         "log_dice_result": response_dice_result,
         "turn_state": ts,
+        "_turn_state_owner_id": str(player_id),
         "caster_turn_state": confirmed.turn_state,
+        "_caster_turn_state_owner_id": str(caster_entity_id),
         "is_concentration": confirmed.is_concentration,
         "is_aoe": confirmed.is_aoe,
         "concentration_check": confirmed.concentration_check,
@@ -334,7 +336,8 @@ async def _resolve_bardic_spell_save_reaction(
 
     caster_response = {**response_payload, "turn_state": confirmed.turn_state,
         "class_resources": (confirmed.caster_state or {}).get("class_resources")}
-    for field in ("reaction_type", "reaction_effect", "caster_turn_state"):
+    for field in ("reaction_type", "reaction_effect", "caster_turn_state",
+                  "_caster_turn_state_owner_id", "_turn_state_owner_id"):
         caster_response.pop(field, None)
     from services.combat_banishment_return_spell_service import begin_spell_return, spell_return_fields
     caster_response, _ = await begin_spell_return(db, session=session, combat=combat, caster=caster,
