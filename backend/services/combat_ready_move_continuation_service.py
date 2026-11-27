@@ -166,7 +166,7 @@ async def finish_normal_root(db, *, session, combat, owner_id, frame, movement):
     from api.combat.schemas import MoveRequest
     from api.combat._shared import _build_combat_snapshot
     from schemas.combat_responses import MoveResult
-    from services.combat_ai_move_continuation_service import record_ai_move_result
+    from services.combat_ai_move_continuation_service import record_ai_move_result, remember_ai_move_fall_progress
     from services.character_control_service import is_ai_controlled
     from services.combat_evasive_service import move_command_payload
     from services.state_revision_service import combat_revision_after_commit
@@ -182,4 +182,7 @@ async def finish_normal_root(db, *, session, combat, owner_id, frame, movement):
     if req.request_id:
         remember_combat_response(session, key=f'move:{req.request_id}', combat_id=str(combat.id),
             actor_id=owner_id, payload=move_command_payload(req), response=movement)
+        ai_turn_resumable = await remember_ai_move_fall_progress(db, session, combat, owner_id, req, movement)
+        if ai_turn_resumable is not None:
+            return {**movement, 'ai_turn_resumable': ai_turn_resumable}
     return movement

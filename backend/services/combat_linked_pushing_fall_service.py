@@ -10,7 +10,7 @@ from services.combat_fall_move_service import (
     PRIVATE, TRIGGER, authored_drop_at, capture_fall, is_falling_under_protection, land_fall, offer_fall_reaction,
 )
 from services.combat_hazard_service import hazard_result_to_log_text
-from services.combat_movement_actor_service import load_movement_actor, movement_value
+from services.combat_movement_actor_service import load_movement_actor, movement_value, refresh_movement_actor
 from services.combat_movement_frame_service import movement_frame, save_movement_frame
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 
@@ -72,6 +72,11 @@ def _log_fall(db, session, hazard):
         content=hazard_result_to_log_text(hazard), dice_result={'hazard': deepcopy(hazard)}))
 
 
+def _protected_enemy_fall(event, effect):
+    return {'trigger': TRIGGER, 'target_id': event['target_id'], 'protected': True, 'final_damage': 0,
+        'feather_fall': effect}
+
+
 async def start_linked_pushing_fall(db, session, combat, pending, progress, target):
     """Check only a square that the paid push has actually entered."""
     from services.combat_banishment_service import is_banished
@@ -84,10 +89,24 @@ async def start_linked_pushing_fall(db, session, combat, pending, progress, targ
     if not event:
         return False, None, None
     progress['drop_entered'] = True
+    effect = None
+    if isinstance(target, dict) and pending['attack_origin'].get('pushing_weapon_source') == 'opportunity':
+        from services.linked_pushing_feather_fall_counterspell_service import stage_enemy_linked_fall
+
+        effect, prompt = await stage_enemy_linked_fall(db, session, combat, pending, progress, target, event)
+        if prompt:
+            progress.update(fall_event=event, fall_wait=prompt['instant_spell_id'])
+            return True, None, prompt
+        if effect and effect.get('outcome') == 'resolved':
+            return True, _protected_enemy_fall(event, effect), None
+        if effect:
+            target = refresh_movement_actor(session, target)
     prompt = await offer_fall_reaction(db, session, combat, event, target, parent=_prompt_parent(pending))
     hazard = None
     if not prompt:
         hazard, prompt = await _land(db, session, combat, pending, progress, target, event)
+        if effect:
+            hazard['feather_fall'] = effect
     if prompt:
         progress['fall_event'] = event
         progress['fall_wait'] = prompt['pending_reaction_id']
@@ -130,6 +149,21 @@ def require_linked_pushing_fall(combat, pending, *, wait_id=None):
             or pending.get('combat_id') != event['combat_id'] or pending.get('target_id') != owner
             or (pending.get(PRIVATE) or {}).get('event') != event or frame['origin'] != event['position']
             or not cell or cell['landing_z_ft'] != event['landing_z_ft'] or cell['label'] != event['label']):
+        raise HTTPException(409, STALE)
+    return event, frame
+
+
+def require_enemy_linked_fall(combat, owner, depth, wait_id):
+    from services.combat_linked_pushing_hazard_service import supports_linked_enemy_hazard
+
+    event, frame = _require_frame(combat, owner, depth, wait_id)
+    attack = frame['pending']
+    point = event['position']
+    cell = authored_drop_at(combat, point)
+    if (depth != 1 or attack['attack_origin'].get('pushing_weapon_source') != 'opportunity'
+            or not supports_linked_enemy_hazard(combat, attack)
+            or frame['origin'] != point or not cell or cell['landing_z_ft'] != event['landing_z_ft']
+            or cell['label'] != event['label']):
         raise HTTPException(409, STALE)
     return event, frame
 
@@ -209,6 +243,38 @@ async def _finish_choice(db, session, combat, caster, req, pending, event, frame
         'pending_save': bool(prompt) and not waiting_fall, 'remaining_slots': dict(caster.spell_slots or {}),
         'narration': narration, 'reaction_effect': effect if protected else {**(effect or {}), 'hazard': hazard},
         **({'dice_result': {'hazard': hazard}} if hazard else {})}
+
+
+async def finish_enemy_linked_fall(db, session, combat, event, frame, *, effect):
+    target = await _target(db, session, event['target_id'])
+    outcome = effect.get('outcome')
+    if not isinstance(target, dict) or outcome not in {'resolved', 'countered', 'cancelled'}:
+        raise HTTPException(409, STALE)
+    name = movement_value(target, 'name', '坠落者')
+    hazard = prompt = None
+    protected = outcome == 'resolved'
+    if protected:
+        effect = {**effect, 'protected': True}
+        hazard = _protected_enemy_fall(event, effect)
+        narration = f'{name}施放羽落术，开始缓慢下降。'
+    else:
+        prompt = await offer_fall_reaction(db, session, combat, event, target, parent=_prompt_parent(frame['pending']))
+        reason = '已失效' if outcome == 'cancelled' else '被反制'
+        narration = f'{name}的羽落术{reason}。'
+        if prompt:
+            narration += '等待下一位可施放羽落术的角色决定。'
+        else:
+            hazard, prompt = await _land(db, session, combat, frame['pending'], frame['progress'], target, event)
+            hazard['feather_fall'] = effect
+            narration += hazard_result_to_log_text(hazard)
+    _save_outcome(combat, frame, event, hazard, prompt)
+    waiting_fall = bool(prompt and prompt['trigger'] == TRIGGER)
+    return {'action': 'reaction', 'attack_roll_resumed': True, 'target_id': event['target_id'],
+        'reaction_prompt': prompt, 'pending_movement': bool(prompt), 'pending_counterspell': False,
+        'pending_damage': waiting_fall, 'pending_defense': waiting_fall,
+        'pending_save': bool(prompt) and not waiting_fall, 'narration': narration,
+        'reaction_effect': effect if protected else {**effect, 'hazard': hazard},
+        **({'dice_result': {'hazard': hazard}} if hazard and not protected else {})}
 
 
 async def require_linked_pushing_parent(db, session, combat, owner, frame):

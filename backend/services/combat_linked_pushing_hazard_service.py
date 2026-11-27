@@ -20,7 +20,7 @@ def linked_window(window):
     return continuation.get('source') == 'pushing' and continuation.get('movement_depth') is not None
 
 
-def _movement_parent(combat, pending, *, borrowed=False):
+def linked_ai_push_parent(combat, pending, *, borrowed=False):
     from api.combat.schemas import MoveRequest
     from services.combat_linked_pushing_ready_service import _borrowed_root
 
@@ -54,7 +54,7 @@ def _movement_parent(combat, pending, *, borrowed=False):
 
 
 def supports_linked_enemy_hazard(combat, pending):
-    return _movement_parent(combat, pending, borrowed=True) is not None
+    return linked_ai_push_parent(combat, pending, borrowed=True) is not None
 
 
 def _parent(combat, window):
@@ -66,7 +66,7 @@ def _parent(combat, window):
         return None
     frame = movement_frame(combat, caster, depth) or {}
     source, pending, progress = (frame.get(key) or {} for key in ('source', 'pending', 'progress'))
-    root = _movement_parent(combat, pending)
+    root = linked_ai_push_parent(combat, pending)
     result, plan = progress.get('result') or {}, progress.get('plan') or {}
     cursor, path = continuation.get('cursor'), plan.get('path') or []
     point = (window.pending_snapshot.get('hazard') or {}).get('position')
@@ -94,7 +94,7 @@ def linked_parent_matches(combat, window):
     return _parent(combat, window) is not None
 
 
-def _origin_records(session, combat, window, parent, *, bound=True):
+def linked_push_origin_records(session, combat, window, parent, *, bound=True, stamp_key=_BOUND):
     from services.combat_evasive_service import move_command_payload
     from services.combat_linked_pushing_ready_service import _is_reaction
     from services.ready_weapon_shield_counterspell_service import _require_movement_receipts
@@ -158,14 +158,14 @@ def _origin_records(session, combat, window, parent, *, bound=True):
         'superiority_roll': push.get('dice_roll'),
     }
     digest = combat_command_fingerprint(evidence)
-    saved = progress.get(_BOUND)
+    saved = progress.get(stamp_key)
     if (bound and saved is None) or (saved is not None and saved != digest):
         raise HTTPException(409, _MISMATCH)
     return origins, digest
 
 
 
-def _ai_opening_digest(session, combat, window, parent):
+def linked_push_ai_opening_digest(session, combat, window, parent):
     from services.combat_opportunity_trigger_service import AI_ORIGIN
     from services.ready_weapon_shield_counterspell_service import opportunity_ai_origin, _require_movement_receipts
 
@@ -193,7 +193,7 @@ def _ai_opening_digest(session, combat, window, parent):
 
 
 def _require_ai_opening(session, combat, window, parent):
-    actual = _ai_opening_digest(session, combat, window, parent)
+    actual = linked_push_ai_opening_digest(session, combat, window, parent)
     previous = parent[0]['progress'].get(_AI_BOUND)
     if previous is not None and previous != actual:
         raise HTTPException(409, _MISMATCH)
@@ -208,10 +208,10 @@ def bind_linked_enemy_hazard(session, combat, prompt):
     parent = _parent(combat, window)
     if parent is None:
         raise HTTPException(409, _MISMATCH)
-    _, digest = _origin_records(session, combat, window, parent, bound=False)
+    _, digest = linked_push_origin_records(session, combat, window, parent, bound=False)
     frame = parent[0]
     frame['progress'][_BOUND] = digest
-    frame['progress'][_AI_BOUND] = _ai_opening_digest(session, combat, window, parent)
+    frame['progress'][_AI_BOUND] = linked_push_ai_opening_digest(session, combat, window, parent)
     save_movement_frame(combat, window.caster_id, frame)
 
 
@@ -219,7 +219,7 @@ async def require_linked_hazard_origin(db, session, combat, window):
     parent = _parent(combat, window)
     if parent is None:
         raise HTTPException(409, _MISMATCH)
-    _origin_records(session, combat, window, parent)
+    linked_push_origin_records(session, combat, window, parent)
     _require_ai_opening(session, combat, window, parent)
     source = await db.get(Character, parent[0]['source']['owner_id'])
     if source is None or str(source.session_id) != str(session.id):
@@ -240,11 +240,11 @@ async def resume_linked_enemy_hazard(db, *, session, combat, window, result, pro
         reaction_prompt=prompt)
     response['narration'] = response.get('narration') or '敌方正在施放吸收元素，等待反制。'
     if window.cast_state.get('closing_combat'):
-        return _close_linked_hazard(session, combat, window, response)
+        return close_linked_push_wait(session, combat, window, response, wait_key='enemy_hazard_wait')
     parent = _parent(combat, window)
     if parent is None:
         raise HTTPException(409, _MISMATCH)
-    _origin_records(session, combat, window, parent)
+    linked_push_origin_records(session, combat, window, parent)
     _require_ai_opening(session, combat, window, parent)
     frame = parent[0]
     if prompt:
@@ -277,12 +277,12 @@ async def resume_linked_enemy_hazard(db, *, session, combat, window, result, pro
         resolve_reaction=settle, saved_defense=True, publish=False)
 
 
-def _close_linked_hazard(session, combat, window, response):
+def close_linked_push_wait(session, combat, window, response, *, wait_key):
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 
     caster = window.caster_id
     frame = movement_frame(combat, caster, 1) or {}
-    if (frame.get('progress') or {}).get('enemy_hazard_wait') == window.pending_spell_id:
+    if (frame.get('progress') or {}).get(wait_key) == window.pending_spell_id:
         take_movement_frame(combat, caster, 1)
         take_movement_frame(combat, caster, 0)
     closed = {'reaction_prompt': None, 'pending_counterspell': False, 'pending_defense': False,

@@ -175,7 +175,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             result_field = 'banishment_return' if return_command else 'turn_start_hazard'
             result_value = deepcopy(root[result_field])
         elif normal:
-            if (movement.get('reaction_prompt') or {}).get('enemy_hazard_absorb_counterspell'):
+            if any((movement.get('reaction_prompt') or {}).get(flag) for flag in (
+                    'enemy_hazard_absorb_counterspell', 'linked_pushing_feather_fall_counterspell')):
                 movement.update(pending_counterspell=True, pending_defense=True, pending_damage=True)
             if linked_pushing:
                 active = movement.get('reaction_prompt') or {}
@@ -322,6 +323,9 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                     follow_spell_receipt=record.follow_spell_receipt)
         remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=req.character_id,
             payload=payload, response=response)
+        if active.get('linked_pushing_feather_fall_counterspell'):
+            from services.linked_pushing_feather_fall_counterspell_service import bind_linked_enemy_fall
+            bind_linked_enemy_fall(session, combat, active)
         if riposte_origin and not response['awaiting_attack']:
             from services.combat_riposte_service import refresh_riposte_receipt
             await refresh_riposte_receipt(db, session, combat, riposte_origin,
@@ -342,7 +346,7 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             dice_result=response.get('dice_result'), combat_over=response['combat_over'], outcome=response['outcome'],
             **({field: response[field] for field in ('pending_counterspell', 'pending_defense',
                 'pending_damage', 'pending_save', 'pending_movement') if field in response}
-                if shield_waiting or shield_resolved or enemy_hazard_wait or enemy_hazard_resolved else {}),
+                if shield_waiting or shield_resolved or enemy_hazard_wait or enemy_hazard_resolved or awaiting_fall else {}),
             **({'banishment_return': response['banishment_return'], 'pending_save': response['pending_save'],
                 **({name: response.get(name) for name in ('return_boss', 'awaiting_attack', 'awaiting_reaction',
                     'legendary_action', 'lair_action')} if response.get('return_boss') else {}),

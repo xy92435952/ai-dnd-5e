@@ -664,12 +664,13 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 response.update(pending_defense=moved['pending_defense'], pending_concentration=moved['pending_concentration'],
                     pending_after_damage=moved['pending_after_damage'])
         enemy_hazard_wait = bool(prompt.get('enemy_hazard_absorb_counterspell'))
-        if enemy_hazard_wait:
+        linked_fall_wait = bool(prompt.get('linked_pushing_feather_fall_counterspell'))
+        if enemy_hazard_wait or linked_fall_wait:
             hazard_flags = {'pending_counterspell': True, 'pending_defense': True, 'pending_damage': True}
             moved.update(hazard_flags)
             response.update(hazard_flags)
         fall_progress = bool(frame.get('fall_wait') or prompt.get('trigger') == 'fall_damage'
-            or prompt.get('move_feather_fall_counterspell'))
+            or prompt.get('move_feather_fall_counterspell') or linked_fall_wait)
         if fall_progress:
             response.update({flag: bool(moved.get(flag)) for flag in ('pending_counterspell', 'pending_damage', 'pending_defense')})
         from services.combat_ai_move_continuation_service import record_ai_move_result
@@ -759,6 +760,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         if enemy_hazard_wait:
             from services.combat_linked_pushing_hazard_service import bind_linked_enemy_hazard
             bind_linked_enemy_hazard(session, combat, prompt)
+        if linked_fall_wait:
+            from services.linked_pushing_feather_fall_counterspell_service import bind_linked_enemy_fall
+            bind_linked_enemy_fall(session, combat, prompt)
         if enemy_ready_wait:
             bind_enemy_ready_shield(session, combat, prompt)
         if enemy_ready_spell_wait and (saved_defense_owner is None or previous_spell_wait
@@ -780,7 +784,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     shield_fields = ({key: response[key] for key in ('pending_counterspell', 'pending_defense',
         'pending_damage', 'pending_movement', 'pending_save', 'pending_concentration', 'pending_after_damage')
         if key in response} if (enemy_ready_spell_wait or enemy_ready_spell_result or previous_spell_wait or next_spell_wait
-            or enemy_opportunity_wait or enemy_opportunity_result or enemy_hazard_wait) else {})
+            or enemy_opportunity_wait or enemy_opportunity_result or enemy_hazard_wait or linked_fall_wait) else {})
     await _broadcast_combat(session, None if response['combat_over'] else combat,
         CombatUpdate(actor_id=req.character_id, action='reaction', narration=response.get('narration'),
             reaction_prompt=response.get('reaction_prompt'), reaction_type=req.reaction_type,

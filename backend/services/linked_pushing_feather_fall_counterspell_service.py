@@ -7,7 +7,11 @@ from fastapi import HTTPException
 from models import Character
 from schemas.ws_events import CombatUpdate
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
-from services.combat_movement_frame_service import save_movement_frame
+from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame
+from services.enemy_feather_fall_counterspell_service import (
+    begin_enemy_fall_window, enemy_fall_window_matches, finish_enemy_fall_spell,
+    open_enemy_fall_counter, require_enemy_fall_payment,
+)
 from services.instant_counterspell_service import advance, matches, windows
 from services.move_feather_fall_counterspell_service import (
     begin_paid_window, counter_prompt as project_counter_prompt, finish_window, require_waiting_receipt,
@@ -18,6 +22,9 @@ from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batc
 KIND = 'linked_pushing_feather_fall'
 FLAG = 'linked_pushing_feather_fall_counterspell'
 counter_prompt = project_counter_prompt
+_BOUND = 'enemy_fall_linked_receipts'
+_AI_BOUND = 'enemy_fall_linked_ai_opening'
+_STALE = '原借机攻击、推离或坠落回执已改变，请刷新。'
 
 
 def _step_stamp(frame):
@@ -52,6 +59,71 @@ async def stage(db, *, session, combat, caster, req, pending, payment, snapshot)
     return window
 
 
+async def stage_enemy_linked_fall(db, session, combat, pending, progress, target, event):
+    from services.combat_linked_pushing_hazard_service import linked_ai_push_parent
+    from services.combat_pushing_move_continuation_service import pause_pushing
+
+    attack = pending.get('attack_origin') or {}
+    if (attack.get('pushing_weapon_source') != 'opportunity'
+            or linked_ai_push_parent(combat, pending, borrowed=True) is None):
+        return None, None
+    owner = event['target_id']
+    depth = attack['movement_depth'] + 1
+    window = await begin_enemy_fall_window(db, session, combat, target, event,
+        pending={'movement_owner_id': owner, 'target_id': owner}, parent={
+            'parent_kind': KIND, 'movement_owner_id': owner, 'movement_depth': depth,
+            'attack_id': pending['pending_attack_id'], 'opening': True, 'movement_family': 'linked_pushing'})
+    if window is None:
+        return None, None
+    previously_pending = progress['result'].get('pending_movement', False)
+    progress.update(fall_event=deepcopy(event), fall_wait=window.pending_spell_id)
+    progress['result']['pending_movement'] = True
+    pause_pushing(combat, pending, progress, {'instant_spell_id': window.pending_spell_id})
+    frame = movement_frame(combat, owner, depth)
+    window.cast_state['step_stamp'] = _step_stamp(frame)
+    effect, prompt = await open_enemy_fall_counter(db, session, combat, target, window)
+    if prompt is None:
+        take_movement_frame(combat, owner, depth)
+        progress.pop('fall_event')
+        progress.pop('fall_wait')
+        progress['result']['pending_movement'] = previously_pending
+    return effect, prompt
+
+
+def _enemy_parent(combat, window):
+    from services.combat_fall_move_service import _matches_drop
+    from services.combat_linked_pushing_fall_service import require_enemy_linked_fall
+    from services.combat_linked_pushing_hazard_service import linked_ai_push_parent
+
+    cast, owner = window.cast_state, window.caster_id
+    event = (cast.get('fall_snapshot') or {}).get('event') or {}
+    depth = cast.get('movement_depth')
+    if (cast.get('parent_kind') != KIND or depth != 1 or cast.get('movement_owner_id') != owner
+            or window.pending_snapshot != {'movement_owner_id': owner, 'target_id': owner}
+            or not enemy_fall_window_matches(combat, window, event)):
+        return None
+    opening = cast.get('opening') is True
+    try:
+        if opening:
+            frame = movement_frame(combat, owner, depth)
+            if (not frame or frame['progress'].get('fall_wait') != window.pending_spell_id
+                    or frame['progress'].get('fall_event') != event
+                    or (combat.entity_positions or {}).get(owner) != event['position']
+                    or not _matches_drop(combat, event)):
+                return None
+        else:
+            saved, frame = require_enemy_linked_fall(combat, owner, depth, window.pending_spell_id)
+            if saved != event:
+                return None
+        root = linked_ai_push_parent(combat, frame['pending'], borrowed=opening)
+        if (root is None or frame['source']['pending_attack_id'] != cast.get('attack_id')
+                or _step_stamp(frame) != cast.get('step_stamp')):
+            return None
+    except (HTTPException, KeyError, TypeError, ValueError):
+        return None
+    return event, (frame, *root)
+
+
 def _parent(combat, window):
     from services.combat_linked_pushing_fall_service import require_linked_pushing_fall
 
@@ -78,6 +150,8 @@ def _parent(combat, window):
 
 
 def parent_matches(combat, window):
+    if window.cast_state.get('automatic_enemy'):
+        return _enemy_parent(combat, window) is not None
     return _parent(combat, window) is not None
 
 
@@ -89,6 +163,32 @@ def owns_counter_request(session, state, req):
     return bool(window and window.cast_state.get('parent_kind') == KIND)
 
 
+def is_bound_enemy_fall_wait(combat, owner, prompt):
+    frame = movement_frame(combat, owner, 1) or {}
+    progress = frame.get('progress') or {}
+    return (prompt.get('movement_owner_id') == owner and bool(progress.get(_BOUND))
+        and progress.get('fall_wait') == prompt.get('instant_spell_id'))
+
+
+def bind_linked_enemy_fall(session, combat, prompt):
+    from services.combat_linked_pushing_hazard_service import linked_push_ai_opening_digest, linked_push_origin_records
+
+    window = windows(session).get((prompt or {}).get('instant_spell_id'))
+    if not (window and window.cast_state.get('parent_kind') == KIND and window.cast_state.get('automatic_enemy')):
+        return
+    saved = _enemy_parent(combat, window)
+    if saved is None:
+        raise HTTPException(409, _STALE)
+    _, parent = saved
+    _, digest = linked_push_origin_records(session, combat, window, parent, bound=False, stamp_key=_BOUND)
+    ai = linked_push_ai_opening_digest(session, combat, window, parent)
+    frame = parent[0]
+    progress = frame['progress']
+    if progress.setdefault(_BOUND, digest) != digest or progress.setdefault(_AI_BOUND, ai) != ai:
+        raise HTTPException(409, _STALE)
+    save_movement_frame(combat, window.caster_id, frame)
+
+
 async def require_origin_receipt(db, session, window, *, combat):
     from api.combat.schemas import MoveRequest, ReactionRequest
     from services.combat_evasive_service import move_command_payload
@@ -97,6 +197,22 @@ async def require_origin_receipt(db, session, window, *, combat):
     from services.combat_linked_pushing_fall_service import require_linked_pushing_parent
     from services.feather_fall_service import FeatherFallError
 
+    if window.cast_state.get('automatic_enemy'):
+        from services.combat_linked_pushing_hazard_service import linked_push_ai_opening_digest, linked_push_origin_records
+
+        saved = _enemy_parent(combat, window)
+        if saved is None or window.cast_state.get('opening'):
+            raise HTTPException(409, _STALE)
+        _, linked = saved
+        frame = linked[0]
+        linked_push_origin_records(session, combat, window, linked, stamp_key=_BOUND)
+        if frame['progress'].get(_AI_BOUND) != linked_push_ai_opening_digest(session, combat, window, linked):
+            raise HTTPException(409, _STALE)
+        source = await db.get(Character, frame['source']['owner_id'])
+        if source is None or str(source.session_id) != str(session.id):
+            raise HTTPException(409, _STALE)
+        require_enemy_fall_payment(session, combat, window)
+        return
     parent = _parent(combat, window)
     if parent is None:
         raise HTTPException(409, '原反应攻击推离的位置或回合已改变，请刷新。')
@@ -135,7 +251,79 @@ async def require_origin_receipt(db, session, window, *, combat):
         raise HTTPException(409, '原羽落术费用已结算，请刷新。')
 
 
+async def _continue_enemy(db, session, combat, window):
+    from api.combat.schemas import ReactionRequest
+    from services.character_control_service import character_operator
+    from services.combat_ai_exit_receipt_service import remember_ai_exit
+    from services.combat_ai_move_continuation_service import finish_ai_move_fall_turn, paused_ai_move
+    from services.combat_linked_pushing_fall_service import finish_enemy_linked_fall
+    from services.combat_linked_pushing_hazard_service import close_linked_push_wait
+    from services.combat_movement_actor_service import load_movement_actor
+    from services.combat_move_continuation_service import refresh_ordinary_move_counter_receipts
+    from services.combat_reaction_move_continuation_service import finish_reaction_move_child
+    from services.state_revision_service import combat_revision_after_commit
+
+    owner = window.caster_id
+    target = await load_movement_actor(db, session, owner)
+    response = {'action': 'reaction', 'actor_id': owner, 'target_id': owner, 'combat_id': window.combat_id,
+        'combat_revision': combat_revision_after_commit(db, session), 'attack_roll_resumed': True}
+    if window.cast_state.get('closing_combat'):
+        saved = _enemy_parent(combat, window)
+        window.outcome = 'cancelled'
+        effect = finish_enemy_fall_spell(db, session, combat, window, None)
+        response.update(reaction_effect=effect, narration='原借机攻击的羽落术已失效，保留已支付费用。')
+        response = close_linked_push_wait(session, combat, window, response, wait_key='fall_wait')
+        if saved and isinstance(target, dict):
+            move = combat_receipt(session, f'move:{saved[1][2].request_id}')
+            if move and move.response and move.combat_id == window.combat_id and move.actor_character_id == owner:
+                terminal = paused_ai_move(combat, target,
+                    {**move.response, 'combat_over': True, 'cancelled': True, 'reaction_prompt': None})
+                finish_ai_move_fall_turn(session, combat, owner, window.turn_token, terminal)
+                remember_ai_exit(session, combat, owner, window.turn_token, terminal)
+        return response
+    saved = _enemy_parent(combat, window)
+    if not saved or not matches(session, combat, window):
+        raise HTTPException(409, _STALE)
+    event, (frame, _, _) = saved
+    if window.reactor_id:
+        prompt = await counter_prompt(db, session, combat, window)
+        _save_wait(combat, owner, frame, window, prompt)
+        await refresh_ordinary_move_counter_receipts(db, session, combat, window, prompt, owner)
+        return {**response, 'reaction_prompt': prompt, 'pending_movement': True, 'pending_counterspell': True,
+            'pending_defense': True, 'pending_damage': True, 'entity_positions': deepcopy(combat.entity_positions),
+            'narration': '敌方已支付羽落术费用，等待反制。'}
+    if not window.choices:
+        raise HTTPException(409, _STALE)
+    req = ReactionRequest.model_validate(window.choices[-1]['payload'])
+    observer = await db.get(Character, req.character_id)
+    if observer is None or str(observer.session_id) != str(session.id):
+        raise HTTPException(409, _STALE)
+    if window.outcome != 'cancelled' and not isinstance(target, dict):
+        raise HTTPException(409, _STALE)
+    effect = finish_enemy_fall_spell(db, session, combat, window, target)
+    receipts = {item['key']: item for item in frame.get('bound_parent_receipts', [])}
+    for choice in window.choices:
+        key = f"reaction:{choice['event_id']}"
+        receipts[key] = {'key': key, 'actor_id': choice['actor_id'], 'payload': deepcopy(choice['payload'])}
+    frame['bound_parent_receipts'] = list(receipts.values())
+
+    async def settle(_session_id, _req, _db, _user_id):
+        return await finish_enemy_linked_fall(db, session, combat, event, frame, effect=effect)
+
+    settled = await finish_reaction_move_child(db, session=session, combat=combat, frame=frame,
+        owner_id=owner, req=req, user_id=await character_operator(db, session, observer) or str(session.user_id),
+        resolve_reaction=settle, saved_defense=True, publish=False)
+    if settled.get('combat_over') and isinstance(target, dict):
+        remember_ai_exit(session, combat, owner, window.turn_token,
+            paused_ai_move(combat, target, settled['movement_result']))
+    return settled
+
+
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('automatic_enemy'):
+        response = await _continue_enemy(db, session, combat, window)
+        return response, CombatUpdate(**response)
+
     from api.combat.schemas import ReactionRequest
     from services.character_control_service import character_operator
     from services.combat_feather_fall_service import cancel_combat_feather_fall_payment

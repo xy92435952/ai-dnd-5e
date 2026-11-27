@@ -35,8 +35,14 @@ def _same_prompt(left, right):
 def _fall_wait(combat, owner_id, req, prompt):
     """Identify an authored ordinary fall and its own landing concentration."""
     frame = movement_frame(combat, owner_id, 0) or {}
-    if (not prompt or frame.get('kind') is not None or frame.get('phase') != 'hazard'
+    if (not prompt or frame.get('kind') is not None
             or (frame.get('request') or {}).get('request_id') != req.request_id):
+        return False
+    if frame.get('phase') == 'opportunity' and prompt.get('linked_pushing_feather_fall_counterspell'):
+        from services.linked_pushing_feather_fall_counterspell_service import is_bound_enemy_fall_wait
+
+        return is_bound_enemy_fall_wait(combat, owner_id, prompt)
+    if frame.get('phase') != 'hazard':
         return False
     wait_id = frame.get('fall_wait')
     if prompt.get('trigger') == 'fall_damage':
@@ -141,6 +147,16 @@ def finish_ai_move_fall_turn(session, combat, owner_id, token, result, *, waitin
     return result
 
 
+def _settled_enemy_opportunity_fall(moved, owner_id):
+    for hit in moved.get('opportunity_attacks') or []:
+        for hazard in (hit.get('maneuver_effect') or {}).get('hazards') or []:
+            effect = hazard.get('feather_fall') or {}
+            if (hazard.get('trigger') == 'fall_damage' and hazard.get('target_id') == owner_id
+                    and effect.get('caster_id') == owner_id and effect.get('reaction_spent')):
+                return True
+    return False
+
+
 async def remember_ai_move_fall_progress(db, session, combat, owner_id, req, moved):
     """Follow the same paid AI movement through reaction and concentration waits."""
     owner_id = str(owner_id)
@@ -150,7 +166,8 @@ async def remember_ai_move_fall_progress(db, session, combat, owner_id, req, mov
     if movement.get('request_id') != req.request_id or not req.request_id:
         return
     record = combat_receipt(session, ai_move_fall_receipt_key(str(combat.id), req.expected_turn_token))
-    if not (movement.get(_FALL_BINDING) or _fall_wait(combat, owner_id, req, moved.get('reaction_prompt'))):
+    if not (movement.get(_FALL_BINDING) or _fall_wait(combat, owner_id, req, moved.get('reaction_prompt'))
+            or _settled_enemy_opportunity_fall(moved, owner_id)):
         return
     move_record = _move_receipt(session, combat, owner_id, req)
     move = move_record.response
@@ -182,6 +199,7 @@ async def remember_ai_move_fall_progress(db, session, combat, owner_id, req, mov
     if complete:
         state.pop('ai_attack_continuation', None)
         save_turn_state(combat, owner_id, state)
+    return result['ai_turn_resumable']
 
 
 async def replay_ai_move_fall_turn(db, session, combat, req, user_id):
@@ -241,6 +259,14 @@ async def replay_ai_move_fall_turn(db, session, combat, req, user_id):
         if window is None:
             raise HTTPException(409, _STALE_FALL)
         require_origin_receipt(session, window, combat=combat)
+    if prompt.get('linked_pushing_feather_fall_counterspell'):
+        from services.instant_counterspell_service import windows
+        from services.linked_pushing_feather_fall_counterspell_service import require_origin_receipt
+
+        window = windows(session).get(prompt.get('instant_spell_id'))
+        if window is None:
+            raise HTTPException(409, _STALE_FALL)
+        await require_origin_receipt(db, session, window, combat=combat)
     return response
 
 
