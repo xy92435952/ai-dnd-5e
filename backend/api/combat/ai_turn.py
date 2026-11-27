@@ -351,7 +351,8 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
         for attack in result.get('opportunity_attacks') or [])
     spell_flags = ({field: result[field] for field in ('pending_movement', 'pending_counterspell',
         'pending_defense', 'pending_damage', 'pending_save', 'pending_concentration', 'pending_after_damage') if field in result}
-        if any((result.get('reaction_prompt') or {}).get(flag) for flag in AI_SHIELD_FLAGS | {SPELL_FLAG, WEAPON_FLAG})
+        if any((result.get('reaction_prompt') or {}).get(flag) for flag in AI_SHIELD_FLAGS | {
+            SPELL_FLAG, WEAPON_FLAG, 'enemy_hazard_absorb_counterspell'})
         or opportunity_shield or result.get('pending_concentration')
         or result.get('pending_after_damage') else {})
     await _broadcast_combat(
@@ -447,6 +448,14 @@ async def ai_combat_turn(
         from services.ai_spell_enemy_shield_service import FLAGS as AI_SHIELD_FLAGS, KINDS as AI_SHIELDS, bind_ai_shield
         replay = await replay_turn(db, session, combat, req, user_id)
         if replay is not None:
+            prompt = replay.get('reaction_prompt') or {}
+            if prompt.get('enemy_hazard_absorb_counterspell'):
+                from services.instant_counterspell_service import windows
+                from services.enemy_hazard_absorb_service import require_origin_receipt
+                window = windows(session).get(prompt.get('instant_spell_id'))
+                if combat is None or window is None:
+                    raise HTTPException(409, '原AI环境危险的敌方防御等待已改变，请刷新。')
+                require_origin_receipt(session, combat, window)
             return await _project_combat_event_for_user(db, session, user_id, replay)
         replay = await replay_ai_long_casting(db, session, combat, req, user_id)
         if replay:
@@ -493,14 +502,19 @@ async def ai_combat_turn(
                 result = merge_action_results(action_results)
                 casting_id = result.pop(MARKER, None)
                 over, outcome = bool((result or {}).get('combat_over')), (result or {}).get('outcome')
-                defense_wait = not AI_SHIELD_FLAGS.isdisjoint(result.get('reaction_prompt') or {})
+                prompt = result.get('reaction_prompt') or {}
+                defense_wait = not AI_SHIELD_FLAGS.isdisjoint(prompt)
+                hazard_wait = bool(prompt.get('enemy_hazard_absorb_counterspell'))
+                turn_hazard = result.get('turn_start_hazard') or {}
+                hazards = [result.get('hazard_result') or {}, turn_hazard, *turn_hazard.get('return_hazards', [])]
+                hazard_effect = any((hazard.get('absorb_elements') or {}).get('caster_id') for hazard in hazards)
                 dice = (result.get('dice_result') or {}).get('dice') or {}
                 defense_effect = isinstance(dice, dict) and any(effect.get('source') in AI_SHIELDS
                     for key in ('enemy_shields', 'enemy_absorptions') for effect in dice.get(key, []))
                 from services.combat_turn_start_hazard_service import has_feather_expiration
                 expiry = has_feather_expiration(result)
                 expiry_wait = expiry and bool(result.get('reaction_prompt'))
-                if not over and not expiry_wait and not defense_wait and automatic_objective(combat):
+                if not over and not expiry_wait and not defense_wait and not hazard_wait and automatic_objective(combat):
                     over, outcome = await check_and_cleanup_combat_outcome(
                         db, session=session, session_id=session_id,
                         enemies=list((session.game_state or {}).get('enemies', [])),
@@ -532,11 +546,11 @@ async def ai_combat_turn(
                     special = result.get('special_action') or {}
                     recharge_displacement = isinstance(special, dict) and any(
                         special.get(field) for field in ('push_distance_ft', 'pull_distance_ft'))
-                    if defense_wait or defense_effect:
+                    if defense_wait or defense_effect or hazard_wait or hazard_effect:
                         result['ai_counter_complete'] = not session.combat_active or turn_token(combat) != original_token
                     remember_result(session, combat, original_actor, original_token, result,
                         allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement or expiry
-                            or defense_wait or defense_effect))
+                            or defense_wait or defense_effect or hazard_wait or hazard_effect))
                     if defense_wait:
                         bind_ai_shield(session, combat, result['reaction_prompt'])
                     _remember_enemy_ready_spell_turn_origin(session, combat, original_actor, original_token, result)

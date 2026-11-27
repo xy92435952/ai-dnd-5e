@@ -537,7 +537,8 @@ async def _execute_combat_move_segment(
             positions = dict(combat.entity_positions or {})
         if not hazard and not prompt:
             hazard, prompt = await movement_hazard_with_choice(db, session=session, combat=combat,
-                entity_id=identity, position=positions[identity], owner_id=str(req.entity_id))
+                entity_id=identity, position=positions[identity], owner_id=str(req.entity_id),
+                request_id=req.request_id)
         if prompt:
             from services.combat_move_continuation_service import pause_move
             return await pause_move(db, session, combat, req, entity_name=entity_name,

@@ -29,7 +29,8 @@ def identity(combat_id, token):
 
 def remember_result(session, combat, actor_id, token, result, *, saved=None, allow_new_defense=False, complete=False):
     key = identity(str(combat.id), token)
-    if not allow_new_defense and not (saved or {}).get('counterspell_id') and combat_receipt(session, key) is None:
+    hazard_wait = (result.get('reaction_prompt') or {}).get('enemy_hazard_absorb_counterspell')
+    if not (allow_new_defense or hazard_wait or (saved or {}).get('counterspell_id') or combat_receipt(session, key)):
         return result
     answer = {**deepcopy(result), 'ai_counter_complete': bool(
         complete or not session.combat_active or turn_token(combat) != token)}

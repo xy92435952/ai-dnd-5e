@@ -62,7 +62,8 @@ def public_return_hazard(result):
         value['absorb_elements'] = {key: deepcopy(item)
             for key, item in result['absorb_elements'].items()
             if key in {'slot_level', 'slot_used', 'damage_dice', 'damage_type',
-                       'resistance_condition', 'reaction_spent'}}
+                       'resistance_condition', 'reaction_spent', 'type', 'caster_id',
+                       'outcome', 'counterspelled', 'cancelled', 'counterspell_events'}}
     if result.get('concentration_check'):
         value['concentration_check'] = {key: deepcopy(item)
             for key, item in result['concentration_check'].items()
@@ -123,6 +124,22 @@ def validate_return_choice(combat, character, req, continuation):
     return event
 
 
+def enemy_hazard_return_matches(combat, window):
+    continuation = window.cast_state['continuation']
+    event = event_for(combat, continuation.get('return_event_id'))
+    if not event or event['status'] == 'complete' or not event.get('hazard'):
+        return False
+    hazard = window.pending_snapshot['hazard']
+    current = _current_turn(combat)
+    return (event['target_id'] == window.caster_id
+        and event_turn(event) == current
+        and continuation.get('turn_start_owner_id') == current['actor_id']
+        and event.get('hazard_wait') == window.pending_spell_id
+        and event.get('hazard_result') is None
+        and arrival_position(event) == hazard['position']
+        and all(hazard.get(key) == value for key, value in event['hazard'].items()))
+
+
 def return_hazard_results(combat, *, exclude_ids=(), current_turn_only=True):
     current = _current_turn(combat)
     return [public_return_hazard(result) for event in _events(combat)
@@ -150,6 +167,16 @@ async def begin_return_hazards(db, *, session, combat, owner_id, after):
                 return prompt
             continue
         identity, target_id = event['id'], event['target_id']
+        window = None
+        if event.get('hazard_wait'):
+            from services.instant_counterspell_service import windows
+            window = windows(session).get(event['hazard_wait'])
+        if window is not None and window.cast_state.get('parent_kind') == 'enemy_hazard_absorb':
+            from services.enemy_hazard_absorb_service import counter_prompt, require_origin_receipt
+            if not window.reactor_id or window.outcome is not None or not enemy_hazard_return_matches(combat, window):
+                raise HTTPException(409, '原敌方返场危险等候的反制已经改变，请刷新。')
+            require_origin_receipt(session, combat, window)
+            return await counter_prompt(db, session, combat, window)
         actor = await db.get(Character, target_id)
         if actor is None:
             actor = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
@@ -161,8 +188,6 @@ async def begin_return_hazards(db, *, session, combat, owner_id, after):
             prompt = state.get('pending_indomitable') or {}
             if prompt.get('pending_reaction_id') == event['hazard_wait']:
                 return public_hazard_choices(prompt)
-            from services.instant_counterspell_service import windows
-            window = windows(session).get(event['hazard_wait'])
             if window is not None:
                 from services.combat_death_save_service import turn_token
                 continuation = (window.pending_snapshot.get('hazard_absorb') or {}).get('continuation') or {}
@@ -197,11 +222,15 @@ async def begin_return_hazards(db, *, session, combat, owner_id, after):
                 'damage': 0, 'final_damage': 0}
             save_return_hazard(db, session, combat, identity, result=result)
             continue
+        source = 'banishment_return' if after.get('kind') == 'banishment_command' else 'turn_start'
+        context = deepcopy(after)
+        if source == 'banishment_return' and isinstance(actor, dict):
+            from services.combat_banishment_return_command_service import command_origin, validate_return_command
+            context['origin'] = command_origin(validate_return_command(combat, after))
         result, prompt = await hazard_with_choice(db, session=session, combat=combat,
             entity_id=target_id, position=position, hazard_descriptor=deepcopy(event['hazard']),
-            continuation={'source': 'banishment_return' if after.get('kind') == 'banishment_command' else 'turn_start',
-                'return_event_id': identity,
-                'turn_start_owner_id': owner_id, 'after': deepcopy(after)})
+            continuation={'source': source, 'return_event_id': identity,
+                'turn_start_owner_id': owner_id, 'after': context})
         if result:
             result['trigger'] = 'banishment_return'
         save_return_hazard(db, session, combat, identity, result=result, prompt=prompt)

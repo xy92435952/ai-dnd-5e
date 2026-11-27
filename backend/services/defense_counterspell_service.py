@@ -139,6 +139,9 @@ async def continue_cast(db, session, combat, window):
     if window.cast_state.get('parent_kind') == 'hazard_absorb':
         from services.hazard_absorb_counterspell_service import continue_cast as continue_hazard
         return await continue_hazard(db, session, combat, window)
+    if window.cast_state.get('parent_kind') == 'enemy_hazard_absorb':
+        from services.enemy_hazard_absorb_service import continue_cast as continue_enemy_hazard
+        return await continue_enemy_hazard(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'boss_feather_fall':
         from services.combat_boss_feather_fall_counterspell_service import continue_cast as continue_boss_fall
         return await continue_boss_fall(db, session, combat, window)

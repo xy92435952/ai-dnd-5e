@@ -345,6 +345,11 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             spell_shield_waiting = bool(prompt.get(ENEMY_READY_SPELL_SHIELD))
             if spell_shield_waiting and (opening_route or prompt.get('voluntary_drag_pending')):
                 merged.update(pending_counterspell=True, pending_defense=True, pending_save=True, pending_damage=False)
+            if prompt.get('enemy_hazard_absorb_counterspell'):
+                from services.combat_command_service import remember_combat_response
+                from services.combat_evasive_service import move_command_payload
+                remember_combat_response(session, key=f'move:{req.request_id}', combat_id=str(combat.id),
+                    actor_id=req.entity_id, payload=move_command_payload(req), response=merged)
             if opening_route:
                 held_spell_trigger = ai_controlled and isinstance(actor, dict) and held_ready_spell_trigger(
                     combat, req.entity_id, prompt)

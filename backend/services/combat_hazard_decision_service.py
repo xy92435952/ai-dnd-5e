@@ -30,15 +30,15 @@ def public_hazard_choices(value):
         and not (private and key == 'continuation')}
 
 
-async def movement_hazard_with_choice(db, *, session, combat, entity_id, position, owner_id):
+async def movement_hazard_with_choice(db, *, session, combat, entity_id, position, owner_id, request_id=None):
     return await hazard_with_choice(db, session=session, combat=combat, entity_id=entity_id,
-        position=position, continuation={'source': 'ordinary_move', 'movement_owner_id': str(owner_id)})
+        position=position, continuation={'source': 'ordinary_move', 'movement_owner_id': str(owner_id),
+            'movement_request_id': request_id})
 
 
 async def hazard_with_choice(db, *, session, combat, entity_id, position, continuation, damage_resolver=None,
         hazard_descriptor=None):
-    # Legacy monster handlers remain available. Durable character hazards share
-    # damage and concentration so every movement family offers the same choice.
+    # Only contacts with a durable parent can open a hostile defense window.
     if hazard_descriptor is None and not movement_contacts_ground(combat, entity_id):
         return None, None
     character = await db.get(Character, entity_id)
@@ -47,6 +47,19 @@ async def hazard_with_choice(db, *, session, combat, entity_id, position, contin
     if is_banished(character or enemy):
         return None, None
     if character is None:
+        from services.enemy_hazard_parent_service import supports_enemy_hazard
+        if enemy is not None and not damage_resolver and supports_enemy_hazard(continuation):
+            from services.combat_hazard_service import resolve_described_hazard
+            from services.enemy_hazard_absorb_service import begin_enemy_hazard
+
+            hazard = (resolve_described_hazard(hazard_descriptor) if hazard_descriptor is not None
+                else resolve_movement_hazard(combat.grid_data, position))
+            if not hazard:
+                return None, None
+            if continuation['source'] in {'turn_start', 'banishment_return'}:
+                hazard['trigger'] = 'banishment_return' if continuation.get('return_event_id') else 'turn_start'
+            return await begin_enemy_hazard(db, session=session, combat=combat, enemy=enemy,
+                hazard=hazard, continuation=continuation)
         if hazard_descriptor is not None:
             from sqlalchemy.orm.attributes import flag_modified
             from services.combat_hazard_service import resolve_described_hazard, apply_hazard_damage_to_enemy

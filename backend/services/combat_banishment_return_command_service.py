@@ -11,7 +11,8 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character
 from services.combat_banishment_return_hazard_service import (
-    _current_turn, _events, event_turn, return_hazard_results, save_return_hazard, validate_return_choice,
+    _current_turn, _events, enemy_hazard_return_matches, event_turn,
+    return_hazard_results, save_return_hazard, validate_return_choice,
 )
 from services.combat_banishment_return_ready_service import return_ready_results
 from services.combat_command_service import remember_combat_response
@@ -74,6 +75,65 @@ def validate_return_command(combat, after):
     if not frame or after.get('command_id') != frame['id'] or frame['turn'] != _current_turn(combat):
         raise HTTPException(409, '返场后果的原命令或回合已经改变，请刷新。')
     return frame
+
+
+def enemy_hazard_parent_matches(combat, window):
+    after = window.cast_state['continuation']['after']
+    frame = command_frame(combat)
+    return bool(frame and after.get('command_id') == frame['id'] and frame['turn'] == _current_turn(combat)
+        and after.get('origin') == command_origin(frame)
+        and enemy_hazard_return_matches(combat, window))
+
+
+def command_origin(frame):
+    return {key: deepcopy(frame[key]) for key in ('key', 'actor_id', 'payload')}
+
+
+def require_enemy_hazard_origin(session, combat, window):
+    from services.combat_command_service import combat_receipt, replay_combat_response
+
+    frame = validate_return_command(combat, window.cast_state['continuation']['after'])
+    receipt = combat_receipt(session, frame['key'])
+    response = receipt.response if receipt else None
+    returned = (response or {}).get('banishment_return') or {}
+    prompt = (response or {}).get('reaction_prompt') or {}
+    if (not response or receipt.combat_id != str(combat.id) or str(receipt.actor_character_id) != frame['actor_id']
+            or returned.get('command_id') != frame['id'] or returned.get('pending_reaction_id') != window.pending_spell_id
+            or prompt.get('instant_spell_id') != window.pending_spell_id or prompt.get('hazard_target_id') != window.caster_id):
+        raise HTTPException(409, '原敌方返场危险所属命令回执已经改变，请刷新。')
+    replay_combat_response(receipt, frame['payload'])
+
+
+async def resume_enemy_hazard(db, *, session, combat, window, result, prompt):
+    from services.combat_turn_start_hazard_service import enemy_hazard_choice_fields
+    from services.state_revision_service import combat_revision_after_commit
+
+    continuation = window.cast_state['continuation']
+    after = continuation['after']
+    frame = validate_return_command(combat, after)
+    if result is not None:
+        result = {**result, 'trigger': 'banishment_return'}
+        save_return_hazard(db, session, combat, continuation['return_event_id'], result=result)
+    if window.cast_state.get('closing_combat'):
+        previous = frame.get('previous_returns') or {}
+        root = {**turn_start_wait_fields(None), 'banishment_return': {'command_id': frame['id'],
+            'hazards': deepcopy(previous.get('hazards') or []) + return_hazard_results(combat,
+                exclude_ids=frame['prior_completed_ids'], current_turn_only=False),
+            'ready_action_results': deepcopy(previous.get('ready_action_results') or []) + return_ready_results(combat,
+                exclude_ids=frame['prior_completed_ids'], current_turn_only=False),
+            'pending_reaction_id': None, 'pending_placement': False}, 'pending_return_placement': False,
+            'combat': None, 'combat_over': True, 'outcome': None, 'entity_positions': deepcopy(combat.entity_positions),
+            'combat_revision': combat_revision_after_commit(db, session)}
+        save_command_frame(combat, None)
+        await refresh_return_command_receipts(db, session, combat, frame['id'], root)
+    else:
+        root = await finish_return_command(db, session=session, combat=combat, after=after, waiting=prompt)
+    choice = enemy_hazard_choice_fields(window, result, root.get('reaction_prompt'))
+    for field in ('pending_movement', 'awaiting_attack', 'pending_save', 'pending_damage',
+            'pending_defense', 'pending_counterspell'):
+        if field in root:
+            choice[field] = root[field]
+    return {**root, **choice}
 
 
 async def _finish_manual_end(db, session, combat, *, exit_origin):

@@ -187,18 +187,13 @@ def apply_hazard_damage_to_enemy(
     hazard: dict[str, Any],
     *,
     combat_service: CombatService | None = None,
+    saving_throw=_UNROLLED_SAVE,
 ) -> dict[str, Any]:
     hp_before = max(0, int(enemy.get("hp_current", 0) or 0))
-    rolled_damage = max(0, int(hazard.get("rolled_damage", hazard.get("damage", 0)) or 0))
-    damage_type = str(hazard.get("damage_type") or DEFAULT_HAZARD_DAMAGE_TYPE)
-    saving_throw = resolve_hazard_entity_save(enemy, hazard, is_enemy=True)
-    damage_after_save = _damage_after_hazard_save(
-        rolled_damage,
-        hazard,
-        saving_throw,
-    )
-    resolution = resolve_typed_damage_resistance(enemy, [{'damage': damage_after_save,
-        'damage_type': damage_type, 'magical': magical_origin(hazard)}])
+    if saving_throw is _UNROLLED_SAVE:
+        saving_throw = resolve_hazard_entity_save(enemy, hazard, is_enemy=True)
+    preview = preview_hazard_damage(enemy, hazard, saving_throw)
+    damage_after_save, resolution = preview['damage_after_save'], preview['resolution']
     final_damage = resolution['damage']
     from services.combat_enemy_damage_service import apply_enemy_hit_points
     injury = apply_enemy_hit_points(enemy, final_damage)

@@ -16,7 +16,8 @@ FEATHER_RESULTS = 'feather_fall_expiration_results'
 
 
 def turn_start_wait_fields(prompt):
-    counter = bool(prompt and (prompt.get('hazard_absorb_counterspell') or prompt.get('return_feather_fall_counterspell')))
+    counter = bool(prompt and (prompt.get('hazard_absorb_counterspell') or prompt.get('enemy_hazard_absorb_counterspell')
+        or prompt.get('return_feather_fall_counterspell')))
     waiting_damage = counter or bool(prompt and prompt.get('trigger') in {'hazard_absorb', 'fall_damage'})
     return {'pending_save': bool(prompt) and prompt.get('trigger') in {
         'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw'},
@@ -48,7 +49,17 @@ def _return_wait(combat, prompt):
         'ready_action_results': return_ready_results(combat),
         **{key: value for key, value in turn_start_wait_fields(prompt).items()
             if key in {'pending_save', 'pending_damage', 'pending_defense', 'pending_counterspell'}},
-        'target_id': prompt['reactor_character_id'], 'pending_reaction_id': hazard_wait_identity(prompt)}
+        'target_id': prompt.get('hazard_target_id') or prompt['reactor_character_id'],
+        'pending_reaction_id': hazard_wait_identity(prompt)}
+    return _with_expirations(combat, result), prompt
+
+
+def _ordinary_wait(combat, entity_id, prompt, returned):
+    wait = turn_start_wait_fields(prompt)
+    result = {'trigger': 'turn_start', 'target_id': entity_id, 'pending_reaction_id': hazard_wait_identity(prompt),
+        **{key: wait[key] for key in ('pending_save', 'pending_damage', 'pending_defense', 'pending_counterspell') if key in wait}}
+    if returned:
+        result['return_hazards'] = returned
     return _with_expirations(combat, result), prompt
 
 
@@ -104,16 +115,24 @@ async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
         same_contact = any(result.get('applied') and result.get('trigger') != 'fall_damage'
             and result.get('target_id') == entity_id
             and result.get('position') == (combat.entity_positions or {}).get(entity_id) for result in returned)
-        result, prompt = (None, None) if same_contact else await hazard_with_choice(
-            db, session=session, combat=combat, entity_id=entity_id,
-            position=(combat.entity_positions or {}).get(entity_id),
-            continuation={'source': 'turn_start', 'after': deepcopy(after)})
+        if saved.get('ordinary_hazard_wait'):
+            from services.enemy_hazard_absorb_service import counter_prompt, require_origin_receipt
+            from services.instant_counterspell_service import windows
+            window = windows(session).get(saved['ordinary_hazard_wait'])
+            if (window is None or not window.reactor_id or window.outcome is not None
+                    or window.cast_state.get('parent_kind') != 'enemy_hazard_absorb'):
+                raise HTTPException(409, '回合开始危险的原反制已经改变，请刷新。')
+            require_origin_receipt(session, combat, window)
+            prompt = await counter_prompt(db, session, combat, window)
+        else:
+            result, prompt = (None, None) if same_contact else await hazard_with_choice(
+                db, session=session, combat=combat, entity_id=entity_id,
+                position=(combat.entity_positions or {}).get(entity_id),
+                continuation={'source': 'turn_start', 'after': deepcopy(after)})
         if prompt:
-            wait = turn_start_wait_fields(prompt)
-            result = {'trigger': 'turn_start',
-                **{key: wait[key] for key in ('pending_save', 'pending_damage', 'pending_defense', 'pending_counterspell') if key in wait},
-                'pending_reaction_id': hazard_wait_identity(prompt), 'target_id': entity_id}
-            return _with_expirations(combat, {**result, **({'return_hazards': returned} if returned else {})}), prompt
+            if prompt.get('enemy_hazard_absorb_counterspell'):
+                save_turn_start_effects(combat, ordinary_hazard_wait=hazard_wait_identity(prompt))
+            return _ordinary_wait(combat, entity_id, prompt, returned)
         save_turn_start_effects(combat, ordinary_hazard_complete=True, ordinary_hazard=result)
     else:
         result = saved.get('ordinary_hazard')
@@ -129,6 +148,106 @@ async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
     if readies:
         result = {**(result or {'trigger': 'banishment_returns'}), 'ready_action_results': readies}
     return _with_expirations(combat, result), prompt
+
+
+def enemy_hazard_parent_matches(combat, window):
+    from services.combat_banishment_return_hazard_service import _current_turn, enemy_hazard_return_matches
+
+    continuation = window.cast_state['continuation']
+    if continuation.get('return_event_id'):
+        return enemy_hazard_return_matches(combat, window)
+    saved = turn_start_effects(combat)
+    return (_current_turn(combat)['actor_id'] == window.caster_id
+        and saved.get('ordinary_hazard_wait') == window.pending_spell_id
+        and not saved.get('ordinary_hazard_complete'))
+
+
+def require_enemy_hazard_origin(session, combat, window):
+    from services.combat_command_service import combat_receipt, replay_combat_response
+
+    origin = window.cast_state['continuation']['after'].get('origin') or {}
+    receipt = combat_receipt(session, origin['key']) if origin.get('key') else None
+    response = receipt.response if receipt else None
+    hazard = (response or {}).get('turn_start_hazard') or {}
+    prompt = (response or {}).get('reaction_prompt') or {}
+    trigger = 'banishment_returns' if window.cast_state['continuation'].get('return_event_id') else 'turn_start'
+    if (not response or receipt.combat_id != str(combat.id)
+            or str(receipt.actor_character_id) != origin.get('actor_id')
+            or hazard.get('trigger') != trigger or hazard.get('target_id') != window.caster_id
+            or hazard.get('pending_reaction_id') != window.pending_spell_id
+            or prompt.get('instant_spell_id') != window.pending_spell_id or prompt.get('hazard_target_id') != window.caster_id):
+        raise HTTPException(409, '原敌方环境伤害所属回合回执已经改变，请刷新。')
+    replay_combat_response(receipt, origin['payload'])
+
+
+def enemy_hazard_choice_fields(window, result, prompt):
+    response = {'action': 'reaction_prompt' if prompt else 'environment_hazard',
+        'actor_id': window.caster_id, 'actor_name': window.cast_state['actor_name'],
+        'target_id': window.caster_id, 'target_name': window.cast_state['actor_name'],
+        'pending_counterspell': False, **turn_start_wait_fields(prompt), 'target_state': {}}
+    if result:
+        response.update(hazard=deepcopy(result), target_state=result.get('target_state') or {},
+            target_new_hp=result.get('hp_after'), damage=result.get('final_damage', 0),
+            dice_result={'hazard': deepcopy(result)}, narration=hazard_result_to_log_text(result),
+            reaction_effect={'absorb_elements': deepcopy(result['absorb_elements'])})
+    return response
+
+
+async def resume_enemy_hazard(db, *, session, combat, window, result, prompt):
+    from api.combat._shared import _build_combat_snapshot
+    from services.combat_banishment_return_hazard_service import _current_turn, return_hazard_results, save_return_hazard
+    from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    from services.combat_service import CombatService
+    from services.combat_turn_state_service import get_turn_state
+    from services.state_revision_service import combat_revision_after_commit
+
+    continuation = window.cast_state['continuation']
+    after = continuation['after']
+    owner = _current_turn(combat)['actor_id']
+    event_id = continuation.get('return_event_id')
+    closing = bool(window.cast_state.get('closing_combat'))
+    already_completed = turn_start_effects(combat).get('ordinary_hazard_complete')
+    if result is not None:
+        if event_id:
+            result = {**result, 'trigger': 'banishment_return'}
+            save_return_hazard(db, session, combat, event_id, result=result)
+        else:
+            save_turn_start_effects(combat, ordinary_hazard_wait=None, ordinary_hazard_complete=True, ordinary_hazard=result)
+
+    if closing:
+        hazard = {'trigger': 'banishment_returns', 'return_hazards': return_hazard_results(combat)} if event_id else result
+        hazard = _with_expirations(combat, hazard)
+    elif prompt and event_id:
+        hazard, _ = _return_wait(combat, prompt)
+    elif prompt:
+        hazard, _ = _ordinary_wait(combat, owner, prompt, return_hazard_results(combat))
+    else:
+        hazard, prompt = await begin_turn_start_hazard(db, session=session, combat=combat, entity_id=owner, after=after)
+
+    ordinary_log = ''
+    if not already_completed and (ordinary := turn_start_effects(combat).get('ordinary_hazard')):
+        ordinary_log = turn_start_hazard_narration(ordinary)
+        db.add(GameLog(session_id=session.id, role='system', content=ordinary_log,
+            log_type='combat', dice_result={'hazard': ordinary}))
+
+    over, outcome = closing, None
+    windows = {'lair_action_prompt': None, 'legendary_action_prompt': None}
+    if not closing and not prompt:
+        over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
+            enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
+        if not over:
+            windows = await _finish_windows(db, session, combat, after)
+
+    response = {**enemy_hazard_choice_fields(window, result, prompt), **windows,
+        'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
+        'confusion_turn': get_turn_state(combat, owner).get('confusion_turn'), 'turn_start_hazard': hazard,
+        'turn_start_hazard_log': ordinary_log, 'combat_over': over, 'outcome': outcome,
+        'entity_positions': deepcopy(combat.entity_positions or {}),
+        'combat_revision': combat_revision_after_commit(db, session),
+        'combat': None if over else await _build_combat_snapshot(db, session, combat,
+            viewer_character_id=after['origin']['actor_id'])}
+    _refresh_origin_receipts(session, window.pending_spell_id, response, combat_id=str(combat.id))
+    return response
 
 
 async def _finish_windows(db, session, combat, after):
@@ -157,7 +276,7 @@ async def _finish_windows(db, session, combat, after):
     return {'lair_action_prompt': lair, 'legendary_action_prompt': legendary}
 
 
-def _refresh_origin_receipts(session, event_id, response):
+def _refresh_origin_receipts(session, event_id, response, *, combat_id=None):
     """Refresh end-turn and preceding child receipts that reached this same hazard."""
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
     state = read_gameplay_state(session)
@@ -166,19 +285,20 @@ def _refresh_origin_receipts(session, event_id, response):
         'awaiting_attack', 'pending_movement', 'combat_over', 'outcome', 'lair_action_prompt', 'legendary_action_prompt', 'combat_revision', 'combat')
     for record in state.adjudication.combat_commands.values():
         previous = record.response
-        if not previous or (previous.get('turn_start_hazard') or {}).get('pending_reaction_id') != event_id:
+        if (not previous or (combat_id is not None and record.combat_id != combat_id)
+                or (previous.get('turn_start_hazard') or {}).get('pending_reaction_id') != event_id):
             continue
         record.response = {**previous, **{key: deepcopy(response.get(key)) for key in fields}}
-        if (previous.get('turn_start_hazard') or {}).get(FEATHER_RESULTS) and 'entity_positions' in previous:
+        if (combat_id is not None or (previous.get('turn_start_hazard') or {}).get(FEATHER_RESULTS)) and 'entity_positions' in previous:
             record.response['entity_positions'] = deepcopy(response.get('entity_positions', previous['entity_positions']))
         if 'pending_counterspell' in previous or response.get('pending_counterspell'):
             record.response['pending_counterspell'] = bool(response.get('pending_counterspell'))
         for key in ('actor_state', 'target_state'):
             if response.get('target_id') and (previous.get(key) or {}).get('target_id') == response['target_id']:
                 record.response[key] = {**previous[key], **deepcopy(response['target_state'])}
-        if str(record.actor_character_id) == response.get('target_id') and 'class_resources' in previous:
+        if str(record.actor_character_id) == response.get('target_id') and 'class_resources' in previous and 'class_resources' in response:
             record.response['class_resources'] = deepcopy(response['class_resources'])
-        if str(record.actor_character_id) == response.get('target_id') and 'turn_state' in previous:
+        if str(record.actor_character_id) == response.get('target_id') and 'turn_state' in previous and 'turn_state' in response:
             record.response['turn_state'] = deepcopy(response['turn_state'])
         changed = True
     if changed:

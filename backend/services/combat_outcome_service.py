@@ -21,7 +21,9 @@ async def check_and_cleanup_combat_outcome(
     sync_npc_combat_state(session, enemies)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
     from services.combat_banishment_return_hazard_service import has_unfinished_returns
-    if has_unfinished_returns(combat) or (session.game_state or {}).get('_combat_feather_fall_expiration'):
+    from services.combat_turn_start_effect_service import turn_start_effects
+    if (has_unfinished_returns(combat) or (session.game_state or {}).get('_combat_feather_fall_expiration')
+            or (combat and turn_start_effects(combat).get('ordinary_hazard_wait'))):
         return False, None
     if combat and any(state.get('pending_recharge_damage') or state.get('pending_boss_save_damage')
                       for state in (combat.turn_states or {}).values()):
