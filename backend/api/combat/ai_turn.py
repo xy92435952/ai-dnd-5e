@@ -207,8 +207,18 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
             continue
         if parent_kind == 'enemy_hazard_absorb':
             continuation = cast.get('continuation') or {}
-            if continuation.get('source') != 'pushing' or continuation.get('movement_owner_id') != actor_id:
+            linked_push = (continuation.get('source') == 'pushing'
+                and continuation.get('movement_owner_id') == actor_id)
+            ready_push = False
+            if continuation.get('source') == 'area_push' and continuation.get('family') == 'area_ready':
+                child = movement_frame(combat, continuation['movement_owner_id'], continuation['movement_depth']) or {}
+                ready = ((child.get('cast_state') or {}).get('origin') or {}).get('ready_action') or {}
+                ready_push = (child.get('kind') == 'area_push'
+                    and str(ready.get('_movement_owner_id') or ready.get('target_id')) == actor_id)
+            if not (linked_push or ready_push):
                 continue
+            if not same_move:
+                raise HTTPException(409, '原AI移动已改变，请刷新。')
             from services.enemy_hazard_absorb_service import counter_prompt, require_origin_receipt as require_hazard
             await require_hazard(db, session, combat, window)
             prompt = await counter_prompt(db, session, combat, window)
@@ -312,6 +322,11 @@ def _remember_enemy_ready_shield_turn(session, combat, actor_id, token, result, 
             kind = effect.get('type')
             absorbed_hazard = any(hazard.get('absorb_elements')
                 for hazard in (action.get('maneuver_effect') or {}).get('hazards', []))
+            absorbed_area_hazard = action.get('action_type') == 'spell' and any(
+                (hazard.get('absorb_elements') or {}).get('caster_id') == target.get('target_id')
+                and bool(target.get('target_id')) for target in action.get('target_results') or []
+                for hazard in (target.get('forced_movement') or {}).get('hazards', []))
+            absorbed_hazard = absorbed_hazard or absorbed_area_hazard
             if (absorbed_hazard or (kind == 'shield' and source in {'enemy_ready_weapon', 'enemy_ready_spell', 'enemy_opportunity'})
                     or (kind == 'absorb_elements' and source == 'enemy_ready_spell')):
                 if result.get('combat_over') and not absorbed_hazard and source != 'enemy_opportunity':

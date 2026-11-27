@@ -142,9 +142,11 @@ def pushing_ready_spell(combat, ready):
 
 def movement_ready_spell(combat, ready):
     from services.combat_acid_splash_service import held_ready_acid_splash
+    from services.combat_area_enemy_hazard_ready_service import human_ready_wave_movement
     from services.combat_linked_pushing_ready_service import linked_pushing_ready_spell
 
     return (area_ready_spell(combat, ready) or pushing_ready_spell(combat, ready)
+        or human_ready_wave_movement(combat, ready) is not None
         or maneuver_drag_ready_spell(combat, ready) or voluntary_drag_ready_spell(combat, ready)
         or shove_ready_spell(combat, ready) or linked_pushing_ready_spell(combat, ready)
         or (ordinary_ready_spell_parent(combat, ready, ready.get('target_id'))

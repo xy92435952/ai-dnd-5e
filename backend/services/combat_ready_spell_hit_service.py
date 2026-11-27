@@ -475,7 +475,8 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
             result = await confirm_pending_spell(db, session_id=str(session.id), combat_obj=combat,
                 caster=caster, caster_entity_id=caster_id, pending=pending, spell=spell,
                 state=session.game_state or {}, enemies=enemies, damage_values=None, session=session)
-        if req is not None and not enemy_defense and not effect.get('ray_target_choice') and not effect.get('area_shared_damage'):
+        if (req is not None and not enemy_defense and not effect.get('area_push_child')
+                and not effect.get('ray_target_choice') and not effect.get('area_shared_damage')):
             refresh_defender(result, character, req, effect)
         ready_result = finish_character_ready_spell(db=db, session=session, combat=combat, actor=caster,
             actor_id=caster_id, moving_id=ready['target_id'], ready_action=ready, spell=spell,

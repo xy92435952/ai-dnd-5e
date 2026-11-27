@@ -174,12 +174,23 @@ def movement_waiting_prompt(states, owner_id, *, combat=None):
             owner = movement_owner_for_prompt(pending)
             if combat is not None and owner is not None and owner != owner_id:
                 child = movement_frame(combat, owner)
-                while child and (child.get('source') or {}).get('kind') in {'ready', 'movement_hit'}:
-                    source = child['source']
-                    owner = source['parent_owner_id']
+                while child:
+                    source = child.get('source') or {}
+                    if source.get('kind') in {'ready', 'movement_hit'}:
+                        next_owner, next_depth = source['parent_owner_id'], source['parent_depth']
+                    elif (source.get('kind') == 'area_push' and source.get('family') == 'area_ready'
+                            and pending.get('enemy_hazard_absorb_counterspell') and child.get('phase') == 'hazard'
+                            and pending.get('instant_spell_id') == (child.get('prompt') or {}).get('instant_spell_id')):
+                        ready = child['cast_state']['origin']['ready_action']
+                        next_owner, next_depth = ready.get('_movement_owner_id'), ready.get('_movement_depth', 0)
+                    else:
+                        break
+                    if not next_owner or next_depth >= child.get('depth', 0):
+                        break
+                    owner = next_owner
                     if owner == owner_id:
                         break
-                    child = movement_frame(combat, owner, source['parent_depth'])
+                    child = movement_frame(combat, owner, next_depth)
             if owner != owner_id and not (actor_id == owner_id and owner is None):
                 continue
             if pending and (key == 'pending_indomitable' or pending.get('can_react') or

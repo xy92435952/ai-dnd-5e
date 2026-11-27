@@ -162,7 +162,7 @@ async def advance_area_pushes(db, *, session, combat, caster, pending, cast_stat
                 falling, prompt = await start_area_push_fall(db, session=session, combat=combat, target=target,
                     position=point, continuation=continuation, progress=progress)
                 if not falling:
-                    if supports_area_enemy_hazard(pending, cast_state, continuation):
+                    if supports_area_enemy_hazard(session, combat, pending, cast_state, continuation):
                         continuation['enemy_hazard_parent'] = True
                     hazard, prompt = await hazard_with_choice(db, session=session, combat=combat,
                         entity_id=ident, position=point, continuation=continuation)
@@ -200,7 +200,8 @@ async def advance_area_pushes(db, *, session, combat, caster, pending, cast_stat
                     ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
                         moving_id=ident, old_pos=old, new_pos=point, combat_service=svc,
                         has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=_resolve_opportunity_attacks,
-                        allow_incoming_reactions=True, movement_owner_id=ident, movement_depth=depth)
+                        allow_incoming_reactions=True, movement_owner_id=ident, movement_depth=depth,
+                        excluded_actor_id=caster_id if family in {'area_ready', 'area_ready_ai'} else None)
             prompt = next((row['reaction_prompt'] for row in ready if row.get('reaction_prompt')), None)
             entries = result['ready_action_results']
             for entry in ready:

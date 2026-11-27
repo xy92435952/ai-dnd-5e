@@ -289,8 +289,10 @@ async def handle_ai_spell_action(
     except (SpellSavePending, AiSpellHitPending) as waiting:
         from services.combat_death_save_service import turn_token
         from services.ai_spell_enemy_shield_service import ABSORB_FLAG, FLAGS as AI_DEFENSE_FLAGS, bind_ai_shield
+        from services.combat_area_enemy_hazard_ai_service import ai_area_hazard_prompt
         defense = isinstance(waiting, AiSpellHitPending)
-        enemy_cast_wait = not AI_DEFENSE_FLAGS.isdisjoint(waiting.prompt)
+        area_hazard = ai_area_hazard_prompt(waiting.prompt)
+        enemy_cast_wait = area_hazard or not AI_DEFENSE_FLAGS.isdisjoint(waiting.prompt)
         saved = {**cast_saved, 'decision': deepcopy(decision), 'decided_target_id': decided_target_id,
             'decided_reason': decided_reason, 'actor_derived': deepcopy(actor_derived),
             'turn_token': turn_token(combat),
@@ -349,7 +351,8 @@ async def handle_ai_spell_action(
             decision_label = ('环境豁免' if waiting.prompt.get('trigger') == 'failed_saving_throw'
                 else '受击防御' if defense else '推离途中的反应')
         if enemy_cast_wait:
-            decision_label = '反制敌方吸收元素' if waiting.prompt.get(ABSORB_FLAG) else '反制敌方护盾术'
+            decision_label = ('反制敌方吸收元素' if area_hazard or waiting.prompt.get(ABSORB_FLAG)
+                else '反制敌方护盾术')
         result = merge_spell_prefix(cast_saved, {'action': 'reaction_prompt',
             'pending_save': not area_push or waiting.prompt.get('trigger') == 'failed_saving_throw',
             **({'pending_movement': True} if area_push else {}),
@@ -370,7 +373,7 @@ async def handle_ai_spell_action(
             'combat_over': False, 'entity_positions': dict(combat.entity_positions or {})})
         if enemy_cast_wait:
             result.update(pending_counterspell=True, pending_defense=True, pending_damage=False,
-                ai_counter_complete=False, actor_is_enemy=False)
+                ai_counter_complete=False, actor_is_enemy=is_enemy if area_hazard else False)
             if seq:
                 result.update(ray_progress={'current': seq['index'] + 1, 'total': len(seq['targets'])},
                     dice_result={'type': 'ai_spell', 'dice': {'rays': visible,
@@ -380,7 +383,7 @@ async def handle_ai_spell_action(
                     attack_result=deepcopy(waiting.context['attack_roll']))
             remember_result(session, combat, actor_id, saved['turn_token'], result, saved=saved,
                 allow_new_defense=True)
-            if resume_cast:
+            if not area_hazard and resume_cast:
                 bind_ai_shield(session, combat, waiting.prompt)
         if 'ray_of_frost_damage_snapshot' in waiting.context.get('spell_data', {}):
             remember_result(session, combat, actor_id, saved['turn_token'], result,
@@ -507,6 +510,9 @@ async def handle_ai_spell_action(
     }
     result = await finish_ai_spell_turn(db, session=session, combat=combat, actor_id=actor_id,
         actor_name=actor_name, saved=cast_saved, result=merge_spell_prefix(cast_saved, result))
-    remember_result(session, combat, actor_id, cast_saved['turn_token'], result, saved=cast_saved)
+    absorbed_terrain = any(hazard.get('absorb_elements') for target in spell_resolution.target_results or []
+        for hazard in (target.get('forced_movement') or {}).get('hazards', []))
+    remember_result(session, combat, actor_id, cast_saved['turn_token'], result, saved=cast_saved,
+        allow_new_defense=absorbed_terrain)
     await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     return result

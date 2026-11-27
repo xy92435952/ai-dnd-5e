@@ -36,6 +36,11 @@ def remember_result(session, combat, actor_id, token, result, *, saved=None, all
         complete or not session.combat_active or turn_token(combat) != token)}
     remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=actor_id,
         payload={'combat_id': str(combat.id), 'expected_turn_token': token}, response=answer)
+    if hazard_wait:
+        from services.combat_area_enemy_hazard_ai_service import ai_area_hazard_prompt, bind_ai_area_hazard
+
+        if ai_area_hazard_prompt(answer['reaction_prompt']):
+            bind_ai_area_hazard(session, combat, answer['reaction_prompt'])
     if result.get('ai_turn_continues'):
         state = get_turn_state(combat, actor_id)
         state['ai_spell_return_prefix'] = {'turn_token': token, 'results': [deepcopy(result)]}
@@ -66,8 +71,17 @@ async def replay_turn(db, session, combat, req, user_id):
         FLAGS as AI_SHIELD_FLAGS, KINDS as AI_SHIELDS, require_ai_shield_origin, require_paid_ai_shield_receipts,
     )
     from services.enemy_spell_shield_counterspell_service import ABSORB_EFFECTS, EFFECTS
+    from services.combat_area_enemy_hazard_ai_service import ai_area_hazard_prompt
     current_prompt = response.get('reaction_prompt') or {}
-    if not AI_SHIELD_FLAGS.isdisjoint(current_prompt):
+    if ai_area_hazard_prompt(current_prompt):
+        from services.enemy_hazard_absorb_service import require_origin_receipt
+        from services.instant_counterspell_service import windows
+
+        window = windows(session).get(current_prompt.get('instant_spell_id'))
+        if combat is None or window is None:
+            raise HTTPException(409, '原AI雷鸣波的地格反制等待已改变，请刷新。')
+        await require_origin_receipt(db, session, combat, window)
+    elif not AI_SHIELD_FLAGS.isdisjoint(current_prompt):
         from services.instant_counterspell_service import windows
         window = windows(session).get(current_prompt.get('instant_spell_id'))
         if combat is None or window is None:
@@ -200,8 +214,9 @@ async def continue_cast(db, session, combat, window):
         else:
             if window.outcome in {'countered', 'cancelled'}:
                 saved['completed_resolution'] = asdict(await cancelled_resolution(db, session, caster, window))
-            elif not isinstance(caster, dict) and context['spell_data'].get('name_en') in {
-                    'Fire Bolt', 'Magic Missile', 'Scorching Ray'} and window.choices:
+            elif window.choices and (context['spell_data'].get('name_en') == 'Thunderwave'
+                    or not isinstance(caster, dict) and context['spell_data'].get('name_en') in {
+                        'Fire Bolt', 'Magic Missile', 'Scorching Ray'}):
                 saved['original_counterspell_choices'] = deepcopy(window.choices)
             saved['counter_resolution'] = deepcopy(window.cast_state['context'])
             state = session.game_state or {}

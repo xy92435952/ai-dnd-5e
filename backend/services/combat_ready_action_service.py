@@ -260,6 +260,7 @@ async def resolve_ready_actions_for_movement(
     movement_owner_id: str | None = None,
     movement_depth: int = 0,
     released_only: bool = False,
+    excluded_actor_id: str | None = None,
 ) -> list[dict[str, Any]]:
     if not old_pos or not new_pos or old_pos == new_pos:
         return []
@@ -273,6 +274,8 @@ async def resolve_ready_actions_for_movement(
     results: list[dict[str, Any]] = []
 
     for actor_id in list(states):
+        if actor_id == excluded_actor_id:
+            continue
         from services.combat_banishment_return_ready_spell_service import ready_return_frame
         released = ready_return_frame(combat, actor_id, {'_movement_owner_id': str(movement_owner_id or moving_id),
             '_movement_depth': movement_depth, 'target_id': moving_id})
