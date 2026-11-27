@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 from fastapi import HTTPException
-from models import Character, GameLog
+from models import Character, CombatState, GameLog
 from schemas.ws_events import CombatUpdate
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.enemy_feather_fall_counterspell_service import (
@@ -11,7 +11,7 @@ from services.enemy_feather_fall_counterspell_service import (
 )
 from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame
 from services.combat_turn_state_service import get_turn_state
-from services.move_feather_fall_counterspell_service import KIND, counter_prompt, require_waiting_receipt
+from services.move_feather_fall_counterspell_service import FLAG, KIND, counter_prompt, require_waiting_receipt
 
 
 _STALE = '原敌方羽落术、落差或移动回执已改变，请刷新。'
@@ -82,7 +82,7 @@ def enemy_parent_matches(combat, window):
     target_id = event.get('target_id')
     if (not owner or not target_id or bool(origin) != (owner != target_id)
             or window.pending_snapshot != {'movement_owner_id': owner, 'target_id': target_id}
-            or not enemy_fall_window_matches(combat, window, event, allow_ally=not origin)):
+            or not enemy_fall_window_matches(combat, window, event, allow_ally=True)):
         return False
     positions = combat.entity_positions or {}
     if cast.get('opening') is True:
@@ -107,14 +107,15 @@ def _require_drag_receipt(session, owner, window, frame, row):
     drag = response.get('grapple_drag') or (response.get('movement') or {}).get('grapple_drag') or {}
     expected_cost = saved['movement_cost'] + sum(piece['movement']['movement_cost']
         for piece in frame['route']['completed'])
+    target_id = window.pending_snapshot['target_id']
     target = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
-        if str(enemy.get('id')) == window.caster_id), None)
+        if str(enemy.get('id')) == target_id), None)
     if (target is None or owner not in grapple_sources(target.get('condition_durations'))
             or response.get('entity_id') != owner or response.get('movement_used') != saved['movement_used']
             or response.get('movement_cost') != expected_cost or positions.get(owner) != saved['owner_to']
-            or positions.get(window.caster_id) != saved['entry']['to']
+            or positions.get(target_id) != saved['entry']['to']
             or drag.get('actor_id') != owner or not drag.get('applied')
-            or not any(entry.get('target_id') == window.caster_id and entry.get('applied')
+            or not any(entry.get('target_id') == target_id and entry.get('applied')
                 and entry.get('to') == saved['entry']['to'] for entry in drag.get('targets', []))
             or prompt.get('movement_owner_id') != owner or prompt.get('pending_reaction_id') != window.reaction_id
             or prompt.get('reactor_character_id') != window.reactor_id):
@@ -138,16 +139,43 @@ def require_enemy_fall_origin(session, combat, window):
     if drag:
         _require_drag_receipt(session, owner, window, frame, row)
     if ally:
+        prompt = row.response.get('reaction_prompt') or {}
+        if (not window.bardic_check and not window.cutting_words_check
+                and prompt.get('caster_id') != window.stack[-1].caster_id):
+            raise HTTPException(409, _STALE)
         paid_state = row.response.get('turn_state') or {}
         current_state = get_turn_state(combat, owner)
-        if any(key not in paid_state or paid_state[key] != current_state.get(key)
-                for key in ('movement_used', 'action_used', 'bonus_action_used', 'disengaged')):
+        if ('movement_used' not in paid_state or paid_state['movement_used'] != current_state.get('movement_used')
+                or any(paid_state.get(key, False) != current_state.get(key, False)
+                    for key in ('action_used', 'bonus_action_used', 'disengaged'))):
             raise HTTPException(409, _STALE)
     if (not drag or drag.get('ai_move')) and not require_ai_move_fall_parent(
             session, combat, owner, frame, require_frame_stamp=ally):
         raise HTTPException(409, _STALE)
     require_enemy_fall_payment(session, combat, window)
     return row
+
+
+async def require_waiting_ally_move(db, session, key, response):
+    """A retried movement must still belong to the paid hostile rescue it shows."""
+    from services.instant_counterspell_service import windows
+
+    prompt = response.get('reaction_prompt') or {}
+    waiting_id = prompt.get('instant_spell_id')
+    active = windows(session)
+    window = next((candidate for candidate in active.values()
+        if candidate.cast_state.get('parent_kind') == KIND and candidate.cast_state.get('automatic_enemy')
+        and (candidate.cast_state.get('ally_caster_position')
+            or candidate.caster_id != candidate.pending_snapshot.get('target_id'))
+        and (candidate.pending_spell_id == waiting_id or key == f"move:{candidate.cast_state.get('movement_request_id')}")), None)
+    if window:
+        if (window.pending_spell_id != waiting_id or not prompt.get(FLAG)
+                or key != f"move:{window.cast_state.get('movement_request_id')}"):
+            raise HTTPException(409, _STALE)
+        combat = await db.get(CombatState, window.combat_id)
+        require_enemy_fall_origin(session, combat, window)
+    elif prompt.get(FLAG) and waiting_id not in active:
+        raise HTTPException(409, _STALE)
 
 
 async def stage_enemy_fall(db, session, combat, enemy, event, request_id, *, owner_id, drag_motion=None):
@@ -168,7 +196,7 @@ async def stage_enemy_fall(db, session, combat, enemy, event, request_id, *, own
             return None, None
     window = await begin_enemy_fall_window(db, session, combat, enemy, event,
         pending={'movement_owner_id': owner_id, 'target_id': target_id}, parent=parent,
-        allow_ally=owner_id == target_id and drag_motion is None)
+        allow_ally=owner_id != target_id or drag_motion is None)
     if window is None:
         return None, None
     return await open_enemy_fall_counter(db, session, combat, enemy, window)

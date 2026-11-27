@@ -245,6 +245,8 @@ async def _cancel(db, session, combat, window):
             fields.extend(('target_ids', 'target_names'))
         response['reaction_effect'] = {**{key: deepcopy(payment[key]) for key in fields},
             'outcome': 'cancelled', 'feather_fall_descents': []}
+        if cast.get('automatic_enemy') and response['target_id'] != window.caster_id:
+            response['reaction_effect'].update(caster_id=window.caster_id, target_ids=[response['target_id']])
     if (ai_parent or cast.get('drag_origin')) and moved is not None:
         response.update(combat_over=closed, pending_save=False, pending_concentration=False, combat=None,
             movement_result=moved)

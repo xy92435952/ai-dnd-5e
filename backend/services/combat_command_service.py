@@ -83,6 +83,10 @@ async def replay_for_current_operator(db, session, user_id, key, payload):
         from services.enemy_ready_area_feather_fall_service import require_waiting_ready_ally_origin
 
         await require_waiting_ready_ally_origin(db, session, key, response)
+    if key.startswith('move:'):
+        from services.enemy_move_feather_fall_service import require_waiting_ally_move
+
+        await require_waiting_ally_move(db, session, key, response)
     if key.startswith('move:') or (key.startswith('reaction:') and payload.get('reaction_type') in
             {'maneuver_move', 'ready_move'}):
         from services.enemy_reaction_move_feather_fall_service import require_waiting_ally_replay
