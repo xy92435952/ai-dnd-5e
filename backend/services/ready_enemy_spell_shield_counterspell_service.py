@@ -1,4 +1,4 @@
-"""Resolve enemy Shield during a readied spell without losing the movement parent."""
+"""Resolve enemy spell defenses during a readied spell's movement parent."""
 from contextlib import nullcontext
 from copy import deepcopy
 from uuid import uuid4
@@ -592,6 +592,14 @@ async def require_origin_receipt(db, session, combat, window):
     absent = {identity for identity, entity in participants_by_id.items() if is_banished(entity)}
     if not context.get(f'{family or "ai"}_origin_bound') or not parent_matches(combat, window, absent=absent):
         raise ReadySpellOriginConflict()
+    if context.get('defense') == 'absorb_elements':
+        ready_frame = context['parent_frame']
+        parent = ready_frame['context']
+        pending = parent['pending']
+        if _ready_absorb_checkpoint(ready_frame['ready_action'], ready_frame['spell'],
+                window.caster_id, pending.get('attack_roll'), parent,
+                pending.get(context['damage_key'])) != context['damage_key']:
+            raise ReadySpellOriginConflict()
     if family == 'area':
         from services.ready_weapon_shield_counterspell_service import require_area_weapon_parent_receipts
 
@@ -619,20 +627,90 @@ async def require_origin_receipt(db, session, combat, window):
 
 
 def _settle(db, session, combat, window, enemy, outcome):
-    from services.enemy_shield_service import apply_enemy_shield
-
     save(session, window, remove=True)
     _clear_defense(combat, window)
     window.outcome = outcome
     record_resolution(db, session, window)
+    effect = _ready_defense_effect(window, outcome=outcome)
     if outcome == 'resolved':
-        apply_enemy_shield(session, combat, enemy, window.cast_state['payment']['slot_level'])
+        if window.cast_state.get('defense') == 'absorb_elements':
+            from services.enemy_absorb_elements_service import apply_enemy_absorb
+
+            effect.update(apply_enemy_absorb(session, combat, enemy, window.cast_state['payment']))
+        else:
+            from services.enemy_shield_service import apply_enemy_shield
+
+            apply_enemy_shield(session, combat, enemy, window.cast_state['payment']['slot_level'])
     mark_session_revision_changed(session)
-    return {**_effect(window, outcome=outcome), 'source': 'enemy_ready_spell'}
+    return effect
+
+
+def _ready_defense_effect(window, *, outcome):
+    if window.cast_state.get('defense') != 'absorb_elements':
+        return {**_effect(window, outcome=outcome), 'source': 'enemy_ready_spell'}
+    cast, payment = window.cast_state, window.cast_state['payment']
+    effect = {'type': 'absorb_elements', 'source': 'enemy_ready_spell', 'reactor_id': window.caster_id,
+        'reactor_name': cast['actor_name'], 'spell_slot_level': payment['slot_level'],
+        'slot_used': payment['slot_used'], 'damage_type': payment['damage_type'],
+        'counterspelled': outcome == 'countered', 'cancelled': outcome == 'cancelled'}
+    if cast.get('ray_index'):
+        effect['ray_index'] = cast['ray_index']
+    if 'original_damage' in payment:
+        effect['original_damage'] = payment['original_damage']
+        if outcome in {'resolved', 'countered'}:
+            reduced = payment['reduced_damage'] if outcome == 'resolved' else effect['original_damage']
+            effect.update(reduced_damage=reduced, damage_prevented=effect['original_damage'] - reduced)
+    return effect
+
+
+def _save_ready_absorb_effect(pending, damage_key, effect):
+    from services.enemy_spell_shield_counterspell_service import ABSORB_EFFECTS
+
+    pending[damage_key]['enemy_absorb_effect'] = deepcopy(effect)
+    pending.setdefault(ABSORB_EFFECTS, []).append(deepcopy(effect))
+
+
+def _ready_absorb_checkpoint(ready_action, spell, enemy_id, attack_roll, context, checkpoint):
+    from services.combat_ray_spell_service import active_ray_absorb_index, is_ray_spell
+
+    pending = context.get('pending') or {}
+    origin = (context.get('cast_state') or {}).get('origin') or {}
+    ray = bool(pending.get('ray_sequence'))
+    key = 'ray_damage' if ray else 'single_damage'
+    if (not isinstance(checkpoint, dict) or checkpoint is not pending.get(key)
+            or origin.get('source') != 'ready_spell' or origin.get('caster_id') != str(ready_action.get('actor_id'))
+            or origin.get('ready_action') != ready_action or pending.get('target_ids') != [enemy_id]
+            or not pending.get('slot_already_consumed') or pending.get('attack_roll') != attack_roll
+            or (attack_roll or {}).get('hit') is not True or not checkpoint.get('rolled')
+            or checkpoint.get('resolved') or checkpoint.get('application') or checkpoint.get('enemy_absorb_effect')
+            or not isinstance(checkpoint.get('components'), list) or not checkpoint['components']):
+        return None
+    if ray:
+        return key if is_ray_spell(spell) and active_ray_absorb_index(pending, enemy_id, checkpoint) is not None else None
+    single = pending.get('single_attack') or {}
+    return key if single.get('target_id') == enemy_id and single.get('hit_id') else None
 
 
 async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, caster_name, ready_action,
         spell, spell_name, enemy_id, attack_roll, context, magic_missile=False):
+    return await _stage_enemy_ready_spell_defense(db, session=session, combat=combat,
+        caster_id=caster_id, caster_name=caster_name, ready_action=ready_action, spell=spell,
+        spell_name=spell_name, enemy_id=enemy_id, attack_roll=attack_roll, context=context,
+        magic_missile=magic_missile)
+
+
+async def stage_enemy_ready_spell_absorb(db, *, session, combat, caster_id, caster_name, ready_action,
+        spell, spell_name, enemy_id, attack_roll, context, damage_checkpoint):
+    key = _ready_absorb_checkpoint(ready_action, spell, enemy_id, attack_roll, context, damage_checkpoint)
+    if key is not None:
+        return await _stage_enemy_ready_spell_defense(db, session=session, combat=combat,
+            caster_id=caster_id, caster_name=caster_name, ready_action=ready_action, spell=spell,
+            spell_name=spell_name, enemy_id=enemy_id, attack_roll=attack_roll, context=context,
+            absorb_damage_key=key)
+
+
+async def _stage_enemy_ready_spell_defense(db, *, session, combat, caster_id, caster_name, ready_action,
+        spell, spell_name, enemy_id, attack_roll, context, magic_missile=False, absorb_damage_key=None):
     from services.combat_magic_missile_service import is_magic_missile, missile_shield_offered, missile_target
     from services.combat_ray_spell_service import is_focused_ray_target, is_ray_spell, is_selected_ready_ray
     from services.combat_reaction_service import character_knows_shield
@@ -694,16 +772,34 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
     ready_target = enemy if ready_target_id == enemy_id else _enemy(session, ready_target_id)
     caster = await db.get(Character, caster_id)
     positions = combat.entity_positions or {}
-    if (not enemy or not ready_target or not caster or not character_knows_shield(enemy)
+    if (not enemy or not ready_target or not caster
             or not present_in_scene(caster, session)
             or not all(identity in positions for identity in (caster_id, enemy_id, owner, ready_target_id))):
         return None
     others = await session_component_others(db, session)
-    choice = enemy_shield_payment_choice(session, combat, enemy, attack_roll,
-        component_others=others, magic_missile=magic_missile)
-    if choice is None:
-        return None
-    payment = pay_enemy_shield(session, combat, enemy, choice, component_others=others)
+    title = '护盾术'
+    if absorb_damage_key:
+        from services.enemy_absorb_elements_service import enemy_absorb_payment_choice, pay_enemy_absorb
+
+        choice = enemy_absorb_payment_choice(session, combat, enemy, pending[absorb_damage_key]['components'],
+            component_others=others)
+        if choice is None:
+            return None
+        if family is None and single_attack and fire_bolt and not ray_spell:
+            release = _ready_release_origin(combat, ready_action)
+            if release is not None:
+                _require_movement_receipts(session, str(combat.id), [release])
+                _require_ready_release_response(session, ready_action, release)
+        payment = pay_enemy_absorb(session, combat, enemy, choice, component_others=others)
+        title = '吸收元素'
+    else:
+        if not character_knows_shield(enemy):
+            return None
+        choice = enemy_shield_payment_choice(session, combat, enemy, attack_roll,
+            component_others=others, magic_missile=magic_missile)
+        if choice is None:
+            return None
+        payment = pay_enemy_shield(session, combat, enemy, choice, component_others=others)
     mark_session_revision_changed(session)
     identity = str(uuid4())
     previous = get_turn_state(combat, caster_id).get(FRAME)
@@ -721,9 +817,12 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
             'movement_owner_id': owner, 'movement_depth': ready_action.get('_movement_depth', 0),
             'actor_name': enemy['name'], 'payment': payment,
             **({'movement_family': family} if family else {}),
-            **({'ordinary_single_attack': True} if single_attack and not fire_bolt else {}),
+            **({'ordinary_single_attack': True} if single_attack and (not fire_bolt or absorb_damage_key) else {}),
+            **({'defense': 'absorb_elements', 'damage_key': absorb_damage_key}
+                if absorb_damage_key else {}),
+            **({'ray_index': ray_sequence['index'] + 1} if absorb_damage_key and ray_sequence else {}),
             **({'area_spell_receipt': forced['cast_state']['origin']['receipt_key']}
-                if family == 'area' and (magic_missile or ray_spell) else {}),
+                if family == 'area' and (magic_missile or ray_spell or absorb_damage_key) else {}),
             **({'pushing_damage_receipt': f"damage:{forced['source']['pending_attack_id']}"}
                 if family == 'pushing' else {}),
             **({'maneuver_move_receipt': f"reaction:{forced['source']['prompt']['pending_reaction_id']}"}
@@ -739,14 +838,15 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
             'movement_position': deepcopy(positions[owner]),
             **({'ray_selection': ray_selection} if ray_selection else {})},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=enemy_id, side='enemy',
-            spell_name='护盾术', spell_level=payment['slot_level'])])
+            spell_name=title, spell_level=payment['slot_level'])])
     save(session, window)
     await advance(db, session, combat, window)
     if window.reactor_id:
         reactor = await db.get(Character, window.reactor_id)
         result = await wait_enemy_ready_spell_hit(db, combat=combat, caster_id=caster_id, caster_name=caster_name,
             ready_action=ready_action, spell_name=spell_name, enemy=ready_target, attack_roll=attack_roll,
-            reaction_prompt=prompt(window, reactor), shield_enemy_name=enemy['name'], ray_sequence=ray_sequence)
+            reaction_prompt=prompt(window, reactor), shield_enemy_name=enemy['name'], ray_sequence=ray_sequence,
+            **({'defense_spell_name': title} if absorb_damage_key else {}))
         raise ReadySpellHitPending(result)
     state = get_turn_state(combat, caster_id)
     if previous is None:
@@ -754,7 +854,10 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
     else:
         state[FRAME] = previous
     save_turn_state(combat, caster_id, state)
-    return _settle(db, session, combat, window, _enemy(session, enemy_id), window.outcome)
+    effect = _settle(db, session, combat, window, _enemy(session, enemy_id), window.outcome)
+    if absorb_damage_key:
+        _save_ready_absorb_effect(pending, absorb_damage_key, effect)
+    return effect
 
 
 async def continue_cast(db, session, combat, window):
@@ -767,6 +870,7 @@ async def continue_cast(db, session, combat, window):
     from services.combat_ready_spell_hit_service import continue_ready_spell_choice
 
     cast = window.cast_state
+    absorb = cast.get('defense') == 'absorb_elements'
     family = cast.get('movement_family')
     caster, enemy, present = await participants(db, session, window)
     closing = bool(cast.get('closing_combat') or not session.combat_active)
@@ -774,7 +878,7 @@ async def continue_cast(db, session, combat, window):
     if window.reactor_id:
         reactor = await db.get(Character, window.reactor_id)
         waiting = prompt(window, reactor)
-        effect = {**_effect(window, outcome=None), 'source': 'enemy_ready_spell'}
+        effect = _ready_defense_effect(window, outcome=None)
     else:
         waiting = None
         outcome = window.outcome if valid else 'cancelled'
@@ -811,8 +915,12 @@ async def continue_cast(db, session, combat, window):
             return {'action': 'reaction', 'reaction_type': request.reaction_type, 'reaction_resolved': True,
                 'pending_reaction_id': request.pending_reaction_id, 'pending_counterspell': True,
                 'pending_defense': True, 'pending_save': True, 'reaction_prompt': waiting,
-                'reaction_effect': effect, 'narration': '敌方护盾术等待反制，原准备法术保持暂停。'}
+                'reaction_effect': effect, 'narration': (
+                    '敌方吸收元素等待反制，原准备法术保持暂停。' if absorb
+                    else '敌方护盾术等待反制，原准备法术保持暂停。')}
         parent = deepcopy(cast['parent_frame'])
+        if absorb:
+            _save_ready_absorb_effect(parent['context']['pending'], cast['damage_key'], effect)
         state = get_turn_state(combat, cast['parent_id'])
         state.pop(FRAME, None)
         save_turn_state(combat, cast['parent_id'], state)

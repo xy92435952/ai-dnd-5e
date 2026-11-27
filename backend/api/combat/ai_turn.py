@@ -314,8 +314,10 @@ def _remember_enemy_ready_shield_turn(session, combat, actor_id, token, result, 
             ((action.get('maneuver_effect') or {}).get('ready_action_results') or [])]
         for action in (*actions, *linked):
             effect = action.get('reaction_effect') or {}
-            if effect.get('type') == 'shield' and effect.get('source') in {
-                    'enemy_ready_weapon', 'enemy_ready_spell', 'enemy_opportunity'}:
+            source = effect.get('source')
+            kind = effect.get('type')
+            if ((kind == 'shield' and source in {'enemy_ready_weapon', 'enemy_ready_spell', 'enemy_opportunity'})
+                    or (kind == 'absorb_elements' and source == 'enemy_ready_spell')):
                 if result.get('combat_over') and effect['source'] != 'enemy_opportunity':
                     continue
                 if effect['source'] in {'enemy_ready_spell', 'enemy_opportunity'}:
