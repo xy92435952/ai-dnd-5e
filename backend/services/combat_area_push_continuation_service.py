@@ -414,10 +414,57 @@ async def resume_area_push_hazard(db, *, session, combat, character, req, contin
         prompt=prompt, concentration=bool(continuation.get('completed_hazard')))
 
 
-async def finish_ready_area_movement(db, *, session, combat, ready, pending, req, user_id, response):
+async def _remember_ready_fall_wait(db, session, combat, owner, outer, req, response):
+    from services.combat_command_service import combat_receipt, remember_combat_response
+    from services.combat_reaction_command_service import reaction_command_payload
+    from services.combat_ready_move_continuation_service import paused_normal_move, finish_normal_root
+
+    prompt = response['reaction_prompt']
+    key = f'reaction:{req.pending_reaction_id}'
+    child = {'key': key, 'actor_id': str(req.character_id), 'payload': reaction_command_payload(req)}
+    receipts = {saved['key']: saved for saved in outer.get('child_receipts', [])}
+    receipts[key] = child
+    outer['child_receipts'] = list(receipts.values())
+    save_movement_frame(combat, owner, outer)
+    paused = paused_normal_move(session, combat, owner, outer, prompt)
+    moved = await finish_normal_root(db, session=session, combat=combat, owner_id=owner, frame=outer, movement=paused)
+    fields = {'pending_movement': True, 'pending_save': moved['pending_save'], 'reaction_prompt': prompt,
+        'pending_damage': bool(response.get('pending_damage') or prompt.get('trigger') == 'fall_damage'),
+        'combat_revision': moved['combat_revision'],
+        'entity_positions': moved['entity_positions']}
+    response = {**response, **fields, 'actor_id': child['actor_id']}
+    for receipt in receipts.values():
+        previous = combat_receipt(session, receipt['key'])
+        if receipt['key'] != key and (not previous or previous.response is None):
+            continue
+        answer = response if receipt['key'] == key else {**previous.response, **fields}
+        remember_combat_response(session, key=receipt['key'], combat_id=str(combat.id),
+            actor_id=receipt['actor_id'], payload=receipt['payload'], response=answer,
+            follow_spell_receipt=previous.follow_spell_receipt if previous else None)
+    return response
+
+
+def _finish_ready_fall_receipts(session, combat, outer):
+    from services.combat_command_service import combat_receipt, remember_combat_response
+
+    flags = ('pending_damage', 'pending_defense', 'pending_counterspell')
+    for saved in outer.get('child_receipts', []):
+        receipt = combat_receipt(session, saved['key'])
+        if receipt and receipt.response and any(receipt.response.get(flag) for flag in flags):
+            response = {**receipt.response, **dict.fromkeys(flags, False)}
+            remember_combat_response(session, key=saved['key'], combat_id=str(combat.id),
+                actor_id=saved['actor_id'], payload=saved['payload'], response=response,
+                follow_spell_receipt=receipt.follow_spell_receipt)
+
+
+async def finish_ready_area_movement(db, *, session, combat, ready, pending, req, user_id, response,
+        remember_fall_wait=False):
     """Finish the trigger's original movement only after the paid push sequence ends."""
     sequence = pending['area_sequence']
-    if not sequence.get('displacements_complete'):
+    complete = sequence.get('displacements_complete')
+    waiting_fall = (remember_fall_wait and not complete
+        and (response.get('reaction_prompt') or {}).get('area_push_pending'))
+    if not complete and not waiting_fall:
         return response
     owner = str(ready.get('_movement_owner_id') or ready['target_id'])
     outer = movement_frame(combat, owner, ready.get('_movement_depth', 0))
@@ -432,6 +479,10 @@ async def finish_ready_area_movement(db, *, session, combat, ready, pending, req
         identity = str(trigger.get('target_id'))
         if identity in sequence['push_state']['targets']:
             trigger['displaced_to'] = deepcopy((combat.entity_positions or {}).get(identity))
+    if waiting_fall:
+        if not outer.get('kind') and outer.get('request') and outer.get('depth', 0) == 0:
+            return await _remember_ready_fall_wait(db, session, combat, owner, outer, req, response)
+        return {**response, 'pending_movement': True}
     save_movement_frame(combat, owner, outer)
 
     from services.combat_move_continuation_service import finish_movement_reaction
@@ -439,8 +490,11 @@ async def finish_ready_area_movement(db, *, session, combat, ready, pending, req
     async def settled_child(_session_id, _req, _db, _user):
         return response
 
-    return await finish_movement_reaction(db, session_id=str(session.id), req=req, user_id=user_id,
+    moved = await finish_movement_reaction(db, session_id=str(session.id), req=req, user_id=user_id,
         resolve_reaction=settled_child, saved_defense_owner=owner)
+    if remember_fall_wait and not moved.get('pending_movement'):
+        _finish_ready_fall_receipts(session, combat, outer)
+    return moved
 
 
 async def advance_area_push_frame(db, session, combat, owner_id, frame, waiting):
@@ -612,7 +666,8 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
                 effect={**deepcopy(child.get('reaction_effect') or {}), 'area_push_child': True}, user_id=user_id)
             if source['family'] in {'area_ready', 'area_ready_ai'}:
                 response = await finish_ready_area_movement(db, session=session, combat=combat,
-                    ready=parent['ready_action'], pending=pending, req=req, user_id=user_id, response=response)
+                    ready=parent['ready_action'], pending=pending, req=req, user_id=user_id, response=response,
+                    remember_fall_wait=bool(fall))
         if area_weapon:
             paused_owner, next_prompt = _area_waiting_child(combat, source)
             bind_shield = area_ready_shield_binder(next_prompt)

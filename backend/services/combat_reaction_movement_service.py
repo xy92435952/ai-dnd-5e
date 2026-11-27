@@ -248,6 +248,7 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
     from services.combat_core_spell_service import sight_blocked
     from services.combat_service import CombatService
     from services.combat_movement_protection_service import clear_unavailable_movement_attacks
+    from services.combat_reaction_move_fall_service import reaction_move_group_fall, start_reaction_move_fall
     from services.ready_enemy_weapon_shield_service import FLAG, resuming_ready_movement
     from api.combat._shared import _has_ally_adjacent_to
     speed_fraction = Fraction(speed_fraction)
@@ -429,13 +430,15 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             trigger = step['triggers'][participant]
             identity, before, destination = trigger['target_id'], trigger['from'], trigger['to']
             displaced = (combat.entity_positions or {}).get(identity) != destination
-            if not displaced and not (resume_entered and participant == trigger_index):
+            fresh_hazard = not displaced and not (resume_entered and participant == trigger_index)
+            fall = await reaction_move_group_fall(db, session=session, combat=combat, step=step,
+                participant=participant, owner_id=owner_id, depth=movement_depth,
+                allow_new=fresh_hazard and bool(authored_drop_at(combat, destination))) if source else None
+            if fresh_hazard or fall is not None:
                 fall_event = None
                 if source:
                     from services.combat_reaction_hazard_service import reaction_hazard_with_choice
-                    fall = None
-                    if authored_drop_at(combat, destination):
-                        from services.combat_reaction_move_fall_service import start_reaction_move_fall
+                    if fall is None and authored_drop_at(combat, destination):
                         fall = await start_reaction_move_fall(db, session=session, combat=combat,
                             entity_id=identity, position=destination, owner_id=owner_id,
                             depth=movement_depth, participant=participant)

@@ -1,12 +1,14 @@
-"""Resolve an authored fall in one participant of an already paid reaction move."""
+"""Resolve authored falls from an already paid reaction movement step."""
 from copy import deepcopy
+from uuid import uuid4
 
 from fastapi import HTTPException
 
 from models import GameLog
 from services.combat_death_save_service import turn_token
 from services.combat_fall_move_service import (
-    PRIVATE, TRIGGER, authored_drop_at, capture_fall, is_falling_under_protection, land_fall, offer_fall_reaction,
+    PRIVATE, TRIGGER, authored_drop_at, capture_fall, group_fall_targets, is_falling_under_protection,
+    land_fall, offer_fall_reaction,
 )
 from services.combat_hazard_service import hazard_result_to_log_text
 from services.combat_movement_actor_service import load_movement_actor, movement_value
@@ -15,6 +17,7 @@ from services.combat_turn_state_service import get_turn_state, save_turn_state
 
 
 SOURCE = 'reaction_move_fall'
+GROUP = 'boss_fall_group'  # Shared serialized key for a simultaneous combat fall prompt.
 STALE_FALL = '原反应移动的坠落、目标位置或所等反应已经改变，请刷新。'
 
 
@@ -59,6 +62,120 @@ async def start_reaction_move_fall(db, *, session, combat, entity_id, position, 
     return hazard, prompt, event
 
 
+def _group_member(step, participant):
+    return next((row for row in (step.get(GROUP) or {}).get('members', [])
+        if row['participant'] == participant), None)
+
+
+def _open_group_events(group):
+    return [row['event'] for row in group['members'] if row['stage'] == 'falling']
+
+
+def _group_marker(group, events):
+    return {'id': group['id'], 'fall_ids': [event['id'] for event in events]}
+
+
+async def _offer_group(db, session, combat, group, *, owner_id, depth):
+    events = _open_group_events(group)
+    if events:
+        lead = events[0]
+        parent = {**_prompt_parent(owner_id, depth), GROUP: _group_marker(group, events)}
+        prompt = await offer_fall_reaction(db, session, combat, lead,
+            await _target(db, session, lead['target_id']), parent=parent,
+            declined=group['declined'], events=events)
+        if prompt:
+            return prompt
+    group['phase'] = 'landing'
+    return None
+
+
+async def _capture_group(db, session, combat, step, first):
+    members = []
+    for index, trigger in enumerate(step['triggers'][first:], start=first):
+        identity = trigger['target_id']
+        event = capture_fall(combat, target_id=identity, position=trigger['to'])
+        falling = (event and not is_falling_under_protection(session, combat, identity)
+            and await _target(db, session, identity) is not None)
+        if falling:
+            members.append({'participant': index, 'event': event, 'stage': 'falling'})
+        elif index == first:
+            return None
+    if len(members) < 2:
+        return None
+    return {'id': str(uuid4()), 'phase': 'offering', 'members': members, 'declined': []}
+
+
+async def reaction_move_group_fall(db, *, session, combat, step, participant, owner_id, depth, allow_new):
+    """Offer one choice for the actual step, then settle landings in trigger order."""
+    group = step.get(GROUP)
+    if group is None:
+        if not allow_new or len(step['triggers']) - participant < 2:
+            return None
+        group = await _capture_group(db, session, combat, step, participant)
+        if group is None:
+            return None
+        step[GROUP] = group
+        step['fall_stops_route'] = True
+        prompt = await _offer_group(db, session, combat, group, owner_id=owner_id, depth=depth)
+        if prompt:
+            return None, prompt, group['members'][0]['event']
+    member = _group_member(step, participant)
+    if not member:
+        return None
+    event = member['event']
+    if group['phase'] != 'landing':
+        raise HTTPException(409, STALE_FALL)
+    if member['stage'] in {'protected', 'landed'}:
+        return None, None, event
+    if member['stage'] != 'falling':
+        raise HTTPException(409, STALE_FALL)
+    target = await _target(db, session, event['target_id'])
+    if target is None or (combat.entity_positions or {}).get(event['target_id']) != event['position']:
+        member['stage'] = 'landed'
+        return None
+    if not _same_drop(combat, event):
+        raise HTTPException(409, STALE_FALL)
+    hazard, prompt = await _land(db, session, combat, target, event,
+        owner_id=owner_id, depth=depth, participant=participant)
+    member['stage'] = 'concentration' if prompt else 'landed'
+    return hazard, prompt, event
+
+
+def _same_drop(combat, event):
+    cell = authored_drop_at(combat, event['position'])
+    return bool(cell and cell['landing_z_ft'] == event['landing_z_ft'] and cell['label'] == event['label'])
+
+
+def _require_group(combat, frame, pending):
+    group = frame['step'].get(GROUP)
+    if not group or group.get('phase') != 'offering':
+        raise HTTPException(409, STALE_FALL)
+    events = _open_group_events(group)
+    private = pending.get(PRIVATE) or {}
+    if (not events or pending.get(GROUP) != _group_marker(group, events)
+            or private.get('group_id') != group['id'] or private.get('events') != events
+            or private.get('event') != events[0] or private.get('declined') != group['declined']
+            or pending.get('target_id') != events[0]['target_id']):
+        raise HTTPException(409, STALE_FALL)
+    triggers = frame['step']['triggers']
+    first = frame['ready_trigger_index']
+    members = group['members']
+    indices = [row.get('participant') for row in members]
+    if (len(indices) < 2 or indices[0] != first
+            or any(type(index) is not int or not first <= index < len(triggers) for index in indices)
+            or indices != sorted(set(indices))):
+        raise HTTPException(409, STALE_FALL)
+    for row, index in zip(members, indices):
+        event = row['event']
+        if (row['stage'] not in {'falling', 'protected'}
+                or event['combat_id'] != str(combat.id) or event['turn_token'] != frame['turn_token']
+                or triggers[index]['target_id'] != event['target_id'] or triggers[index]['to'] != event['position']
+                or (combat.entity_positions or {}).get(event['target_id']) != event['position']
+                or not _same_drop(combat, event)):
+            raise HTTPException(409, STALE_FALL)
+    return events[0]
+
+
 def _require_frame(combat, owner_id, depth, *, wait_id):
     frame = movement_frame(combat, owner_id, depth) if owner_id and type(depth) is int else None
     if (not frame or frame.get('kind') != 'reaction' or frame.get('phase') != 'hazard'
@@ -81,13 +198,16 @@ def require_reaction_move_fall(combat, pending, *, wait_id=None):
     owner_id, depth = pending.get('movement_owner_id'), pending.get('movement_depth')
     event, frame, trigger = _require_frame(combat, owner_id, depth,
         wait_id=wait_id or pending.get('pending_reaction_id'))
-    point, target_id = event['position'], event['target_id']
-    cell = authored_drop_at(combat, point)
     if (pending.get('reaction_move_fall') is not True or pending.get('trigger') != TRIGGER
-            or pending.get('combat_id') != event['combat_id'] or pending.get('target_id') != target_id
+            or pending.get('combat_id') != event['combat_id']):
+        raise HTTPException(409, STALE_FALL)
+    if frame['step'].get(GROUP):
+        return _require_group(combat, frame, pending), frame
+    point, target_id = event['position'], event['target_id']
+    if (pending.get(GROUP) or pending.get('target_id') != target_id
             or (pending.get(PRIVATE) or {}).get('event') != event or trigger['to'] != point
             or (combat.entity_positions or {}).get(target_id) != point
-            or not cell or cell['landing_z_ft'] != event['landing_z_ft'] or cell['label'] != event['label']):
+            or not _same_drop(combat, event)):
         raise HTTPException(409, STALE_FALL)
     return event, frame
 
@@ -124,6 +244,9 @@ def _save_outcome(combat, frame, *, owner_id, target_id, hazard, prompt):
     if prompt:
         frame['fall_wait'] = prompt['pending_reaction_id']
     else:
+        member = _group_member(frame['step'], frame['ready_trigger_index']) if frame['step'].get(GROUP) else None
+        if member and member['stage'] == 'concentration':
+            member['stage'] = 'landed'
         frame.pop('fall_wait', None)
         frame.pop('fall_event', None)
         if hazard:
@@ -141,6 +264,8 @@ def _require_choice(combat, caster, req, pending):
 
 
 async def _finish_choice(db, session, combat, caster, req, pending, event, frame, target, *, effect=None):
+    if pending.get(GROUP):
+        return await _finish_group_choice(db, session, combat, caster, req, pending, frame, effect=effect)
     owner_id, depth = pending['movement_owner_id'], pending['movement_depth']
     target_id = event['target_id']
     hazard = prompt = None
@@ -174,10 +299,46 @@ async def _finish_choice(db, session, combat, caster, req, pending, event, frame
         **({'dice_result': {'hazard': hazard}} if hazard else {})}
 
 
+async def _finish_group_choice(db, session, combat, caster, req, pending, frame, *, effect):
+    owner_id, depth = pending['movement_owner_id'], pending['movement_depth']
+    group = frame['step'][GROUP]
+    protected = (effect or {}).get('target_ids', []) if (effect and not effect.get('counterspelled')
+        and effect.get('outcome') != 'cancelled') else []
+    if set(protected) - {event['target_id'] for event in _open_group_events(group)}:
+        raise HTTPException(409, STALE_FALL)
+    for member in group['members']:
+        if member['event']['target_id'] in protected:
+            member['stage'] = 'protected'
+    group['declined'].append(str(caster.id))
+    prompt = await _offer_group(db, session, combat, group, owner_id=owner_id, depth=depth)
+    if prompt:
+        frame['fall_wait'] = prompt['pending_reaction_id']
+    else:
+        frame.pop('fall_wait', None)
+        frame.pop('fall_event', None)
+    save_movement_frame(combat, owner_id, frame)
+    if protected:
+        effect['protected'] = True
+        names = '、'.join(effect['target_names'])
+        narration = f'{caster.name}施放羽落术，{names}开始缓慢下降。'
+        db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=narration))
+    elif effect:
+        reason = '已失效' if effect.get('outcome') == 'cancelled' else '被反制'
+        narration = f'{caster.name}的羽落术{reason}。'
+    else:
+        narration = '放弃本次羽落术反应。'
+    if prompt:
+        narration += '等待下一位可施放羽落术的角色决定。'
+    return {'action': 'reaction', 'reaction_type': req.reaction_type, 'reaction_resolved': True,
+        'pending_reaction_id': req.pending_reaction_id, 'target_id': pending['target_id'],
+        'pending_counterspell': False, 'pending_defense': False, 'pending_damage': bool(prompt),
+        'pending_save': False, 'remaining_slots': dict(caster.spell_slots or {}),
+        'reaction_prompt': prompt, 'narration': narration, 'reaction_effect': effect}
+
+
 async def complete_paid_reaction_move_fall(db, *, session, combat, caster, req, window):
-    from services.combat_feather_fall_service import cancel_combat_feather_fall_payment, finish_combat_feather_fall
     from services.feather_fall_service import FeatherFallError
-    from services.move_feather_fall_counterspell_service import finish_window
+    from services.move_feather_fall_counterspell_service import finish_nested_fall_spell
 
     if window.reactor_id or window.outcome not in {'resolved', 'countered', 'cancelled'}:
         raise HTTPException(409, '原羽落术尚未完成反制结算。')
@@ -188,20 +349,11 @@ async def complete_paid_reaction_move_fall(db, *, session, combat, caster, req, 
     target = await _target(db, session, target_id)
     if target is None:
         raise HTTPException(409, STALE_FALL)
-    snapshot, payment = window.cast_state['fall_snapshot'], window.cast_state['payment']
     try:
-        if window.outcome == 'cancelled':
-            cancel_combat_feather_fall_payment(session, combat, event['id'], str(caster.id), snapshot, [target_id], payment)
-            effect = {key: payment[key] for key in ('slot_level', 'slot_level_number', 'reaction_spent')}
-            effect.update(outcome='cancelled', feather_fall_descents=[])
-        else:
-            effect = finish_combat_feather_fall(session, combat, caster, snapshot, [target_id], cast_id=event['id'],
-                target_entities=[target], payment=payment, countered=window.outcome == 'countered')
+        targets = await group_fall_targets(db, session, pending) if pending.get(GROUP) else None
     except FeatherFallError as exc:
         raise HTTPException(409, str(exc)) from exc
-    finish_window(db, session, combat, window)
-    if window.events or window.choices:
-        effect.update(outcome=window.outcome, counterspell_events=deepcopy(window.events))
+    effect = finish_nested_fall_spell(db, session, combat, caster, window, event, target, targets=targets)
     return await _finish_choice(db, session, combat, caster, req, pending, event, frame, target, effect=effect)
 
 
@@ -219,24 +371,9 @@ async def resolve_reaction_move_fall(db, *, session, combat, req, pending, caste
         save_turn_state(combat, caster_id, state)
         return await _finish_choice(db, session, combat, caster, req, pending, event, frame, target)
 
-    from services.combat_feather_fall_service import begin_combat_feather_fall, prepare_combat_feather_fall
-    from services.combat_reaction_spell_timing_service import record_reaction_spell, require_reaction_spell_timing
-    from services.feather_fall_service import FeatherFallError
     from services.reaction_move_feather_fall_counterspell_service import counter_prompt, stage
-    from services.spell_component_service import session_component_others
 
-    require_reaction_spell_timing(combat, caster_id, state)
-    try:
-        snapshot = prepare_combat_feather_fall(session, combat, event, [target])
-        payment = begin_combat_feather_fall(session, combat, caster, snapshot, [target_id], cast_id=event['id'],
-            target_entities=[target], component_others=await session_component_others(db, session))
-    except FeatherFallError as exc:
-        raise HTTPException(409, str(exc)) from exc
-    state = get_turn_state(combat, caster_id)
-    record_reaction_spell(combat, caster_id, state)
-    save_turn_state(combat, caster_id, state)
-    window = await stage(db, session=session, combat=combat, caster=caster, req=req, pending=pending,
-        snapshot=snapshot, payment=payment)
+    window = await stage(db, session=session, combat=combat, caster=caster, req=req, pending=pending, target=target)
     if not window.reactor_id:
         return await complete_paid_reaction_move_fall(db, session=session, combat=combat, caster=caster, req=req, window=window)
     return {'action': 'reaction', 'reaction_type': req.reaction_type, 'reaction_resolved': True,

@@ -4279,6 +4279,9 @@
         "docs/eldritch-e02-pure-recharge-feather-fall-180.md",
         "backend/tests/integration/test_recharge_simultaneous_feather_fall_244.py",
         "docs/eldritch-e02-recharge-simultaneous-feather-fall-244.md",
+        "backend/tests/integration/test_reaction_move_simultaneous_feather_fall_245.py",
+        "backend/tests/integration/test_thunderwave_sequential_falls_245.py",
+        "docs/eldritch-e02-reaction-move-simultaneous-feather-fall-245.md",
         "backend/tests/integration/test_combat_feather_fall_expiration_181.py",
         "docs/eldritch-e02-combat-feather-fall-expiration-181.md",
         "backend/tests/integration/test_feather_fall_combat_exit_182.py",
@@ -4291,10 +4294,10 @@
         "duration_end": "反应处理/护盾或抗性的结束时钟不能互相替代；逐项见gaps。",
         "persistence_replay": "有持久pending_reaction与原命令续行；不同父动作必须逐一验证恢复。",
         "multiplayer": "由反应角色控制者选择；敌方、AI托管和控制交接须按触发链验收。",
-        "ui": "探索和已接入的战斗推拉共同坠落提示支持多目标选择和原名单重试。"
+        "ui": "探索、已接入的战斗推拉及同一步反应移动共同坠落提示支持多目标选择和原名单重试。"
       },
       "gaps": [
-        "每日备法按实际准备名单判断，作者战场法师明确空名单和其他准备的坠落已验。探索坠落入口允许合法已学的奥法骑士和诡术师。可信的同一次坠落支持60尺内选1至5名目标，各目标独立下降和落地。探索中的保护可随原位置与时钟进入同场战斗。探索中保护到期会接回原场景已保存的后果。含可信已保存原陷阱后果的探索羽落入战后也能在到期时落地，沿原回合、实际伤后专注、不屈和原回执结算。主动退战及共同终态的最后六秒到期后，在同场探索中接回原落地与操作者的专注选择。正式作者战场中的普通移动、主动及反应和托管的武器推离攻击、普通推撞、机动攻击、准备移动和雷鸣波范围推离可触发坠落与羽落术，沿2014反制链续行原保护或原坠落。反应移动按参与者各自的实际高度判断落差，整步只付一次移动费用。同战场放逐返场、奥能冲锋、有伤害或纯推拉的怪物充能及传奇与巢穴的豁免型推拉按已知地图高度进入实际落差时，可触发羽落术并恢复原命令。范围怪物充能及传奇与巢穴动作内，同一推拉步实际坠落的生物可同组选择，反制后仅选中者各自下降，后续步坠落另行结算。其他战内来源和通用期满伤害仍待接入。"
+        "每日备法按实际准备名单判断，作者战场法师明确空名单和其他准备的坠落已验。探索坠落入口允许合法已学的奥法骑士和诡术师。可信的同一次坠落支持60尺内选1至5名目标，各目标独立下降和落地。探索中的保护可随原位置与时钟进入同场战斗。探索中保护到期会接回原场景已保存的后果。含可信已保存原陷阱后果的探索羽落入战后也能在到期时落地，沿原回合、实际伤后专注、不屈和原回执结算。主动退战及共同终态的最后六秒到期后，在同场探索中接回原落地与操作者的专注选择。正式作者战场中的普通移动、主动及反应和托管的武器推离攻击、普通推撞、机动攻击、准备移动和雷鸣波范围推离可触发坠落与羽落术，沿2014反制链续行原保护或原坠落。反应移动按参与者各自的实际高度判断落差，同一步进入落差的拖带参与者可共同选择，整步只付一次移动费用。同战场放逐返场、奥能冲锋、有伤害或纯推拉的怪物充能及传奇与巢穴的豁免型推拉按已知地图高度进入实际落差时，可触发羽落术并恢复原命令。范围怪物充能及传奇与巢穴动作内，同一推拉步实际坠落的生物可同组选择，反制后仅选中者各自下降，后续步坠落另行结算。其他战内来源和通用期满伤害仍待接入。"
       ],
       "estimate_days": [
         0.5,
@@ -18079,7 +18082,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "3066f4bc268581e8584028590c067b08fc8a1f03c7ae45ed3a6f5d46c7b734b5",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "fd24ae64f6f12ef2ee7af329731038db4d9fbddc84ac2aa444b0ea3fe81c8a0d",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
