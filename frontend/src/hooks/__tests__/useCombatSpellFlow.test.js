@@ -48,6 +48,33 @@ beforeEach(() => {
     dice_detail: { base_roll: { notation: '2d6', rolls: [3, 4], total: 7 } } })
 })
 describe('authoritative spell flow', () => {
+  it.each([
+    ['ordinary components', {}, {}, '言语成分', false],
+    ['authoritative Subtle material check', { spell_subtle_material_status: {
+      '5e_2014:spell:chromatic-orb': '缺少施法材料：钻石',
+    } }, {}, '缺少施法材料：钻石'],
+    ['spent action', {}, { action_used: true }, '本回合动作已使用'],
+    ['armor restriction', { spell_casting_block_reason: '没有重甲熟练，不能施法' }, {}, '没有重甲熟练'],
+    ['wild shape', { class_resources: { wild_shape_active: true } }, {}, '野性变身'],
+    ['unlearned metamagic', { class_resources: { metamagic_known: ['quickened', 'extended'] } }, {}, '尚未学会精妙法术'],
+    ['insufficient points', { class_resources: { sorcery_points: 0 } }, {}, '术法点不足'],
+  ])('does not bypass %s at submission', async (_label, overrides, turn, reason, subtle = true) => {
+    const id = '5e_2014:spell:chromatic-orb'
+    const orb = { name: '繁彩球', name_en: 'Chromatic Orb', level: 1, type: 'damage', casting_time: 'action',
+      component_definition: { spell_id: id, components: ['V', 'S', 'M'] } }
+    const p = props({ playerSpellSlots: { '1st': 1 } })
+    p.combat.entities.p = { ...p.combat.entities.p, char_class: 'Sorcerer', level: 3,
+      spell_material_status: { [id]: '此法术需要言语成分，沉默时无法施放。' },
+      spell_subtle_material_status: { [id]: null }, ...overrides,
+      class_resources: { metamagic_known: ['subtle', 'extended'], sorcery_points: 1, ...overrides.class_resources } }
+    p.combat.turn_states = { p: turn }
+    const { result } = renderHook(() => useCombatSpellFlow(p))
+    await act(() => result.current.handleCastSpell(orb, 1,
+      { metamagic: subtle ? 'subtle' : '', spell_damage_type: 'fire' }))
+    expect(p.setError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(reason))
+    expect(spellRoll).not.toHaveBeenCalled()
+    expect(spellConfirm).not.toHaveBeenCalled()
+  })
   it('preserves the saved result identity and role for HTTP and recovered spell receipts', async () => {
     spellConfirm.mockResolvedValue({ narration: '法术命中', log_id: 'saved-result', log_role: 'companion_Wizard' })
     const p = props()

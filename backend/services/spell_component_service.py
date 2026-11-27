@@ -67,6 +67,14 @@ def component_definition(spell):
     return {key: deepcopy(value) for key, value in row.items() if key != 'source_key'}
 
 
+def subtle_spell_components(spell):
+    """Remove V and S only when the 2014 spell's components are verified."""
+    definition = component_definition(spell)
+    if definition is None:
+        raise HTTPException(409, '无法确认此法术的成分，不能应用精妙超魔。')
+    return [part for part in definition['components'] if part not in ('V', 'S')]
+
+
 def occupied_casting_hands(caster, others=()):
     from services.combat_held_item_service import occupied_hands
     from services.combat_grapple_rules_service import grapple_sources

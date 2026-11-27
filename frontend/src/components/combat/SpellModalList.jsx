@@ -22,6 +22,7 @@ export default function SpellModalList({
   fireBoltObjectId = null,
   blightPlantId = null,
   selectedSpell,
+  metamagic,
   setSelectedSpell,
   onSpellHover,
 }) {
@@ -123,7 +124,7 @@ export default function SpellModalList({
             )}
             {spell.desc && <p className="spell-modal-list-desc">{spell.desc}</p>}
             {spell.material_component && <p className="spell-modal-list-desc is-material" aria-label={`施法材料 ${spell.name}`}>
-              {spellMaterialReason(spell, caster) || spellMaterialSummary(spell)}
+              {spellMaterialReason(spell, caster, isSel ? metamagic : undefined) || spellMaterialSummary(spell)}
             </p>}
             <RuleSupportNote support={spell.support} expanded={isSel} />
           </div>

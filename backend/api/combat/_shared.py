@@ -150,6 +150,7 @@ async def _build_combat_snapshot(
     enemies = state.get("enemies", []) or []
     entities: dict = {}
     material_actors = []
+    viewer_ids = {viewer_character_id} if isinstance(viewer_character_id, str) else set(viewer_character_id or [])
     seen_character_ids: set[str] = set()
     from services.character_control_service import is_ai_controlled
     from services.gameplay_domain import controller_for
@@ -180,10 +181,15 @@ async def _build_combat_snapshot(
         if character_id and str(character_id) not in seen_character_ids:
             await add_character(character_id=str(character_id))
 
-    from services.spell_material_service import material_status
+    from services.spell_material_service import material_status, subtle_material_status
+    component_others = [*material_actors, *enemies]
     for character in material_actors:
-        entities[str(character.id)]['spell_material_status'] = material_status(character,
-            others=[*material_actors, *enemies])
+        entity = entities[str(character.id)]
+        entity['spell_material_status'] = material_status(character, others=component_others)
+        if not session.is_multiplayer or str(character.id) in viewer_ids:
+            subtle_status = subtle_material_status(character, others=component_others)
+            if subtle_status is not None:
+                entity['spell_subtle_material_status'] = subtle_status
 
     for enemy in enemies:
         enemy_id = enemy.get("id")
@@ -222,7 +228,6 @@ async def _build_combat_snapshot(
 
     projected_states = await project_pending_reactions(db, combat, project_pending_smites(combat))
     from services.combat_held_item_service import public_ground_items
-    viewer_ids = {viewer_character_id} if isinstance(viewer_character_id, str) else set(viewer_character_id or [])
     ground = {}
     for character in await roster.party():
         if str(character.id) in viewer_ids:
@@ -566,6 +571,12 @@ def _project_combat_event_for_viewer(
             snapshot['turn_states'], viewer_character_id=viewer_character_id,
             public_ready_action_actor_ids={str(entry.get('character_id')) for entry in snapshot.get('turn_order', [])
                 if isinstance(entry, dict) and entry.get('is_enemy')})}}
+    if isinstance(snapshot, dict) and isinstance(snapshot.get('entities'), dict):
+        entities = {actor_id: {key: value for key, value in entity.items() if key != 'spell_subtle_material_status'}
+            if (isinstance(entity, dict) and 'spell_subtle_material_status' in entity
+                and not _viewer_matches_character(viewer_character_id, actor_id))
+            else entity for actor_id, entity in snapshot['entities'].items()}
+        projected = {**projected, 'combat': {**projected['combat'], 'entities': entities}}
     if isinstance(snapshot, dict) and 'feather_fall_descents' in snapshot:
         rows = [row for row in snapshot['feather_fall_descents']
                 if _viewer_matches_character(viewer_character_id, row['character_id'])]

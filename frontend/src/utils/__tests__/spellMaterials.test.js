@@ -19,6 +19,21 @@ describe('server material previews', () => {
     expect(spellMaterialReason(spell, caster)).toBe('')
     expect(spellMaterialReason(spell, { equipment: {} })).toContain('尚未载入')
   })
+  it('uses only the server projection to clear a legacy verbal or somatic failure', () => {
+    const id = spell.material_component.spell_id
+    const audited = { ...spell, component_definition: { spell_id: id, components: ['V', 'S', 'M'] } }
+    const verbal = '此法术需要言语成分，沉默时无法施放。'
+    const legacy = { spell_material_status: { [id]: verbal } }
+    expect(spellMaterialReason(audited, legacy, 'subtle')).toBe(verbal)
+    expect(spellMaterialReason(audited, { spell_material_status: { [id]: null } }, 'subtle')).toBe('')
+    expect(spellMaterialReason(audited, { ...legacy, spell_subtle_material_status: { other: null } }, 'subtle')).toBe(verbal)
+    const projected = { ...legacy, spell_subtle_material_status: { [id]: '缺少施法材料：鞣制皮革' } }
+    expect(spellMaterialReason(audited, projected, 'subtle')).toContain('鞣制皮革')
+    projected.spell_subtle_material_status[id] = null
+    expect(spellMaterialReason(audited, projected)).toBe(verbal)
+    expect(spellMaterialReason(audited, projected, 'subtle')).toBe('')
+    expect(spellMaterialReason(spell, projected, 'subtle')).toContain('无法确认此法术的成分')
+  })
   it.each([
     ['Fighter', 'Component Pouch', true], ['Rogue', 'Arcane Focus', false],
     ['Wizard', 'Arcane Focus', true], ['法师', '奥术法器', true],

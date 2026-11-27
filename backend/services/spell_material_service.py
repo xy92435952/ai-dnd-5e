@@ -104,17 +104,18 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_
             return None
     if omit_verbal_somatic:
         # Server-only option from a qualified paid/planned cast; material stays mandatory.
-        from services.spell_component_service import validate_component_parts
-        if definition is None:
-            raise HTTPException(409, '无法确认此法术的成分，不能应用精妙超魔。')
-        validate_component_parts(caster, [part for part in definition['components'] if part not in ('V', 'S')], others=others)
+        from services.spell_component_service import subtle_spell_components, validate_component_parts
+        remaining = subtle_spell_components(spell)
+        validate_component_parts(caster, remaining, others=others)
     else:
         validate_spell_components(caster, spell, others=others)
     requirement = material_requirement(spell)
     if requirement is None:
+        if omit_verbal_somatic and 'M' in remaining:
+            raise HTTPException(409, '此法术的材料取用尚未核实，不能应用精妙超魔。')
         return None
     if omit_verbal_somatic:
-        requirement = {**requirement, 'components': [part for part in requirement['components'] if part not in ('V', 'S')]}
+        requirement = {**requirement, 'components': remaining}
     equipment = deepcopy(field(caster, 'equipment', {}) or {})
     if not isinstance(equipment, dict):
         raise HTTPException(409, '背包材料记录无法识别，请先检查角色装备；未消耗本次施法资源。')
@@ -208,26 +209,38 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_
     raise HTTPException(400, f"缺少施法材料：{requirement['label']}{alternatives}。")
 
 
-def material_error(caster, spell, *, others=(), target_ids=None):
+def material_error(caster, spell, *, others=(), target_ids=None, omit_verbal_somatic=False):
     """Preview candidate materials by default; actual casts must pass targets."""
     try:
-        plan_spell_material(caster, spell, others=others, target_ids=target_ids)
+        plan_spell_material(caster, spell, others=others, target_ids=target_ids,
+            omit_verbal_somatic=omit_verbal_somatic)
     except HTTPException as exc:
         return str(exc.detail)
     return None
 
 
-def material_status(caster, *, others=()):
+def material_status(caster, *, others=(), omit_verbal_somatic=False):
     """Implemented component checks only; null does not certify full rules."""
     from services.spell_component_service import component_definition
     from services.spell_service import SPELL_REGISTRY
-    status = {requirement['spell_id']: material_error(caster, {'name_en': name}, others=others)
+    options = {'others': others, 'omit_verbal_somatic': omit_verbal_somatic}
+    status = {requirement['spell_id']: material_error(caster, {'name_en': name}, **options)
               for name, requirement in REQUIREMENTS.items()}
     for spell in SPELL_REGISTRY.values():
         definition = component_definition(spell)
         if definition:
-            status[definition['spell_id']] = material_error(caster, spell, others=others)
+            status[definition['spell_id']] = material_error(caster, spell, **options)
     return status
+
+
+def subtle_material_status(caster, *, others=()):
+    """Return the component preview only for a caster who learned Subtle Spell."""
+    from services.metamagic_learning_service import require_known
+    try:
+        require_known(caster, 'subtle')
+    except HTTPException:
+        return None
+    return material_status(caster, others=others, omit_verbal_somatic=True)
 
 
 async def plan_session_spell_material(db, session, caster, spell, *, enemies=None, target_ids=(), omit_verbal_somatic=False, learning_source=None):
@@ -238,8 +251,11 @@ async def plan_session_spell_material(db, session, caster, spell, *, enemies=Non
     if material_requirement(spell) is None and component_definition(spell) is None:
         # New Tome grants still require verified components. The old unknown
         # spell fast path must not skip the source-specific admission check.
-        return plan_spell_material(caster, spell, learning_source=learning_source) if (spell.get('level') == 0
-            or 'magical_secrets' in (field(caster, 'class_resources', {}) or {})) else None
+        if (omit_verbal_somatic or spell.get('level') == 0
+                or 'magical_secrets' in (field(caster, 'class_resources', {}) or {})):
+            return plan_spell_material(caster, spell, learning_source=learning_source,
+                omit_verbal_somatic=omit_verbal_somatic)
+        return None
     from services.spell_component_service import session_component_others
     others = await session_component_others(db, session, enemies=enemies)
     return plan_spell_material(caster, spell, others=others, target_ids=target_ids, omit_verbal_somatic=omit_verbal_somatic,

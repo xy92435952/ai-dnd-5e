@@ -6,7 +6,7 @@ import { isFireBolt } from '../../utils/fireBolt'
 import SpellMissilePicker from './SpellMissilePicker'
 import { spellMissileCount, spellMissileTargets, spellMissileDisabledReason } from '../../utils/spellMissiles'
 import { chromaticOrbElements, isChromaticOrb, chromaticOrbChoiceError } from '../../utils/chromaticOrb'
-import { knownMetamagic } from '../../utils/metamagic'
+import { availableSorceryPoints, knownMetamagic, metamagicCosts } from '../../utils/metamagic'
 import BanishmentTargetPicker from './BanishmentTargetPicker'
 import AcidSplashTargetPicker from './AcidSplashTargetPicker'
 import { isAcidSplash, acidSplashTargetError } from '../../utils/acidSplash'
@@ -166,23 +166,19 @@ export default function SpellModal({
 
   const isSorcerer = ['Sorcerer', '术士'].includes(caster?.char_class) && caster?.level >= 3
   const learnedMetamagic = knownMetamagic(caster)
-  const sorceryPoints = caster?.class_resources?.sorcery_points ?? (caster?.level || 0)
-  const metamagicCost = metamagic === 'quickened' ? 2 : metamagic === 'extended' ? 1 : 0
+  const sorceryPoints = availableSorceryPoints(caster)
+  const metamagicCost = metamagicCosts[metamagic] || 0
+  const castOptions = { spell: effectiveSpell, level, available: selectedAvailable, playerId, combat, metamagic }
   const selectionUnavailable = Boolean(selectedSpell && !spells.some(spell => spell.name === selectedSpell.name))
     || Boolean(metamagic && !learnedMetamagic.includes(metamagic))
-  const castDisabledReason = (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (acidSplash ? acidSplashTargetError({ ids: acidIds, playerId, combat }) : '') || (banishing ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || (rayCount ? spellRayDisabledReason({spell: effectiveSpell, level, available: selectedAvailable, playerId, combat}, submittedRayTargets) : getSpellCastDisabledReason({
-    spell: effectiveSpell,
-    level,
+  const castDisabledReason = (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (acidSplash ? acidSplashTargetError({ ids: acidIds, playerId, combat }) : '') || (banishing ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || (rayCount ? spellRayDisabledReason(castOptions, submittedRayTargets) : getSpellCastDisabledReason({
+    ...castOptions,
     cantrips,
-    available: selectedAvailable,
     selectedTarget: primaryTarget,
-    playerId,
-    combat,
     aoeHover: effectiveAoe,
     destination: teleport ? selectedPoint : null,
   }))
-  const missileError = missileCount ? spellMissileDisabledReason({ spell: effectiveSpell, level,
-    available: selectedAvailable, playerId, combat }, missileTargets) : ''
+  const missileError = missileCount ? spellMissileDisabledReason(castOptions, missileTargets) : ''
   const effectiveCastDisabledReason = orbError || (missileCount
     ? (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || missileError
     : castDisabledReason)
@@ -267,6 +263,7 @@ export default function SpellModal({
           fireBoltObjectId={fireBoltObjectId}
           blightPlantId={plantId}
           selectedSpell={selectedSpell}
+          metamagic={metamagic}
           setSelectedSpell={selectSpell}
           onSpellHover={usesLockedPreview && lockedCenter ? undefined : onSpellHover}
         />
@@ -291,8 +288,12 @@ export default function SpellModal({
             <option value="">普通施法</option>
             {learnedMetamagic.includes('quickened') && <option value="quickened" disabled={sorceryPoints < 2 || /bonus|reaction|附赠|反应/i.test(selectedSpell.casting_time || '')}>瞬发 · 2 点 · 附赠动作</option>}
             {learnedMetamagic.includes('extended') && <option value="extended" disabled={sorceryPoints < 1 || !['Guidance','Resistance','Bless','Hold Person','Entangle','Web','Faerie Fire','Blindness/Deafness','Fear','Silence','Hex',"Hunter's Mark",'Divine Favor','Bane'].includes(selectedSpell.name_en)}>延时 · 1 点 · 持续时间翻倍</option>}
+            {learnedMetamagic.includes('subtle') && <option value="subtle"
+              disabled={sorceryPoints < metamagicCosts.subtle || !selectedSpell.component_definition?.spell_id}>精妙 · 1 点 · 免言语和姿势</option>}
           </select>
-          <small>{metamagic ? `确认施法时消耗 ${metamagicCost} 点，剩余 ${sorceryPoints-metamagicCost} 点。` : '仅显示已学且本入口支持的瞬发/延时；其余超魔效果待接入。'}</small>
+          {metamagic && metamagicCost <= sorceryPoints && <small>{`确认施法时消耗 ${metamagicCost} 点，剩余 ${sorceryPoints - metamagicCost} 点。`}</small>}
+          {metamagic === 'subtle' && selectedSpell.component_definition?.components?.includes('M') &&
+            <small>仍须提供材料，施法可能被察觉并遭到反制。</small>}
         </label>}
         {banishing && <BanishmentTargetPicker combat={combat} ids={banishIds} level={level}
           onChange={ids => setBanishChoice({ key: banishKey, ids })} />}

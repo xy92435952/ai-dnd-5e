@@ -165,6 +165,7 @@ async def prepare_spell_roll(
     from services.metamagic_service import tune_spell
     direct_frost = (not release_readied_spell and spell.get('name_en') == 'Ray of Frost'
         and spell.get('rules_version', '5e_2014') == '5e_2014')
+    subtle = not release_readied_spell and metamagic == 'subtle'
     if not release_readied_spell:
         spell = tune_spell(caster, spell, metamagic)
         if spell.get('name_en') == 'Fire Bolt':
@@ -276,7 +277,7 @@ async def prepare_spell_roll(
         caster_id=caster_id, positions=dict(combat_obj.entity_positions or {}) if combat_obj else {},
         grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
         target_ids=raw_ids, aoe_center=aoe_center, destination=destination, spell_level=spell_level,
-        check_casting=not release_readied_spell)
+        check_casting=not release_readied_spell, omit_verbal_somatic=subtle)
     if spell.get("type") == "damage" and not is_aoe and not raw_ids:
         raise CombatSpellRollError(400, "请选择一个法术目标")
     from services.combat_spell_target_service import single_target_damage_error
@@ -295,12 +296,14 @@ async def prepare_spell_roll(
         else await collect_spell_target_names(db, raw_ids, enemies, session=session))
     if not release_readied_spell:
         from services.spell_material_service import plan_session_spell_material
-        await plan_session_spell_material(db, session, caster, spell, enemies=enemies, target_ids=raw_ids)
+        await plan_session_spell_material(db, session, caster, spell, enemies=enemies, target_ids=raw_ids,
+            omit_verbal_somatic=subtle)
 
     if planned_rays is not None:
         from services.combat_ray_spell_service import validate_ray_targets
         await validate_ray_targets(db, caster=caster, caster_id=caster_id, session=session,
-            combat=combat_obj, enemies=enemies, targets=planned_rays, check_casting=not release_readied_spell)
+            combat=combat_obj, enemies=enemies, targets=planned_rays, check_casting=not release_readied_spell,
+            omit_verbal_somatic=subtle)
 
     positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
     if object_plan:

@@ -16,6 +16,8 @@ const {
   setControllerMock,
   getSpellsMock,
   getSkillBarMock,
+  spellRollMock,
+  spellConfirmMock,
   roomsGetMock,
   attackRollMock,
   maneuverMock,
@@ -110,6 +112,8 @@ const {
   setControllerMock: vi.fn(),
   getSpellsMock: vi.fn(),
   getSkillBarMock: vi.fn(),
+  spellRollMock: vi.fn(),
+  spellConfirmMock: vi.fn(),
   roomsGetMock: vi.fn(),
   attackRollMock: vi.fn(),
   maneuverMock: vi.fn(),
@@ -140,6 +144,8 @@ vi.mock('../../api/client', () => ({
     setCharacterController: setControllerMock,
     getSpells: getSpellsMock,
     getSkillBar: getSkillBarMock,
+    spellRoll: spellRollMock,
+    spellConfirm: spellConfirmMock,
     predict: vi.fn().mockResolvedValue(null),
     endCombat: endCombatMock,
     endConcentration: endConcentrationMock,
@@ -717,6 +723,58 @@ describe('Combat render smoke', () => {
     })))
     expect(readyActionMock).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('dialog', { name: '选择法术' })).not.toBeInTheDocument()
+  })
+
+  it.each([false, true])('uses the server Subtle preview through the spellbook with a material requirement (%s)', async material => {
+    const id = `5e_2014:spell:${material ? 'chromatic-orb' : 'magic-missile'}`
+    const spell = { name: material ? '繁彩球' : '魔法飞弹', name_en: material ? 'Chromatic Orb' : 'Magic Missile',
+      level: 1, type: 'damage', casting_time: 'action', range: 18,
+      component_definition: { spell_id: id, components: material ? ['V', 'S', 'M'] : ['V', 'S'] },
+      ...(material ? { material_component: { spell_id: id, label: '单颗价值至少50金币的钻石', cost_gp: 50, consumed: false } } : {}) }
+    const caster = { char_class: 'Sorcerer', level: 3, class_resources: { sorcery_points: 2, metamagic_known: ['subtle', 'extended'] },
+      conditions: ['silenced'], spell_material_status: { [id]: '此法术需要言语成分，沉默时无法施放。' },
+      spell_subtle_material_status: { [id]: material ? '缺少施法材料：单颗价值至少50金币的钻石' : null } }
+    getSpellsMock.mockResolvedValue([spell])
+    getSessionMock.mockResolvedValue({ ...sessionFixture, player: { ...sessionFixture.player, ...caster,
+      known_spells: [spell.name_en], prepared_spells: [spell.name_en] } })
+    getCombatMock.mockResolvedValue({ ...combatFixture, entities: { ...combatFixture.entities,
+      'char-1': { ...combatFixture.entities['char-1'], ...caster } } })
+    getSkillBarMock.mockResolvedValue({ bar: [{ k: 'spell', label: '法术书', kind: 'spell',
+      cost: '选择法术', available: true, requires_target: false }] })
+    spellRollMock.mockResolvedValue({ pending_spell_id: 'subtle-action' })
+    spellConfirmMock.mockResolvedValue({ combat_revision: 1, narration: '魔法飞弹已结算',
+      target_id: 'enemy-1', target_new_hp: 1, remaining_slots: { '1st': 1 },
+      class_resources: { ...caster.class_resources, sorcery_points: 1 }, turn_state: { action_used: true } })
+    const { container } = render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    await screen.findByText(/结束回合/)
+    fireEvent.click(container.querySelector('.unit-chip.enemy'))
+    fireEvent.click(await screen.findByRole('button', { name: /^法术书：/ }))
+    fireEvent.click(screen.getByRole('button', { name: '继续：法术书' }))
+    const picker = await screen.findByRole('dialog', { name: '选择法术' })
+    fireEvent.click(within(picker).getByRole('tab', { name: '1 环法术，可用 2' }))
+    fireEvent.click(within(picker).getByRole('option', { name: `选择 ${spell.name}` }))
+    if (material) fireEvent.change(within(picker).getByLabelText('繁彩球伤害类型'), { target: { value: 'fire' } })
+    const castButton = within(picker).getByRole('button', { name: `施放【${spell.name}】` })
+    expect(castButton).toBeDisabled()
+    expect(castButton).toHaveAttribute('title', expect.stringContaining('言语成分'))
+    fireEvent.change(within(picker).getByRole('combobox', { name: '超魔选择' }), { target: { value: 'subtle' } })
+    expect(within(picker).getByRole('button', { name: `准备【${spell.name}】` })).toBeDisabled()
+    if (material) {
+      expect(castButton).toBeDisabled()
+      expect(castButton).toHaveAttribute('title', expect.stringContaining('单颗价值至少50金币的钻石'))
+      expect(spellRollMock).not.toHaveBeenCalled()
+      expect(spellConfirmMock).not.toHaveBeenCalled()
+      return
+    }
+    expect(castButton).toBeEnabled()
+    fireEvent.click(castButton)
+    await waitFor(() => expect(spellRollMock).toHaveBeenCalledExactlyOnceWith('sess-1', expect.objectContaining({
+      spell_name: spell.name, spell_level: 1, metamagic: 'subtle', target_ids: ['enemy-1', 'enemy-1', 'enemy-1'],
+    })))
+    expect(spellConfirmMock).toHaveBeenCalledExactlyOnceWith('sess-1', 'subtle-action', {})
+    expect(readyActionMock).not.toHaveBeenCalled()
   })
 
   it('can prepare for a banished target to return without selecting it for an immediate attack', async () => {

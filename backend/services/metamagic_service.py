@@ -1,6 +1,8 @@
 """Limited 2014 metamagic: validate at proposal, spend once at confirmation."""
 from fastapi import HTTPException
 
+SUBTLE_ROLL_ORIGIN = 'subtle_roll_origin'
+
 EXTENDED_SPELLS = {'Guidance', 'Resistance', 'Bless', 'Hold Person', 'Entangle', 'Web',
                    'Faerie Fire', 'Blindness/Deafness', 'Fear', 'Silence', 'Hex', "Hunter's Mark", 'Divine Favor', 'Bane'}
 
@@ -20,13 +22,17 @@ def tune_spell(character, spell, option=None):
         return spell
     if _normalize_class(getattr(character, 'char_class', '')) != 'Sorcerer' or int(character.level) < 3:
         raise HTTPException(400, '超魔需要术士 3 级。')
-    if option not in {'quickened', 'extended'}:
+    if option not in {'quickened', 'extended', 'subtle'}:
         raise HTTPException(400, '此超魔选项尚未支持。')
     from services.metamagic_learning_service import require_known
     require_known(character, option)
     cost = 2 if option == 'quickened' else 1
     if points(character) < cost:
         raise HTTPException(400, f'需要 {cost} 点术法点。')
+    if option == 'subtle':
+        from services.spell_component_service import subtle_spell_components
+        subtle_spell_components(spell)
+        return spell
     tuned = dict(spell)
     if option == 'quickened':
         from services.combat_spell_roll_service import spell_action_cost
@@ -42,6 +48,28 @@ def tune_spell(character, spell, option=None):
             raise HTTPException(400, '延时需要至少持续一分钟的法术。')
         tuned['_metamagic_duration'] = min(14400, rounds * 2)
     return tuned
+
+
+def require_subtle_roll_receipt(session, combat, caster_id, pending):
+    """Confirmation must use the original proposal's Subtle Spell choice."""
+    origin = pending.get(SUBTLE_ROLL_ORIGIN)
+    if origin is None and pending.get('metamagic') != 'subtle':
+        return
+    from services.combat_command_service import combat_command_fingerprint, combat_receipt
+    try:
+        key, payload = origin['key'], origin['payload']
+        record = combat_receipt(session, key)
+        valid = (pending.get('metamagic') == payload.get('metamagic') == 'subtle'
+            and key == f"spell-roll:{payload['request_id']}"
+            and record is not None and record.response is not None
+            and record.combat_id == str(combat.id) and record.actor_character_id == str(caster_id)
+            and record.fingerprint == combat_command_fingerprint(payload)
+            and record.response.get('pending_spell_id') == pending['pending_spell_id']
+            and record.response.get('spell_level') == pending['spell_level'])
+    except (TypeError, KeyError, AttributeError):
+        valid = False
+    if not valid:
+        raise HTTPException(409, '原精妙施法提议或超魔选择已改变，请刷新。')
 
 
 def spend_metamagic(character, option):

@@ -3160,7 +3160,7 @@
         "combat_mode": "action",
         "limitations": [
           "采用当前二维5尺方格；项目裁定沿八方向按格中心落入长15尺、末端宽15尺的锥形判定，边界计入，墙体阻断。默认不包含施法者所在格，可明确选择包含；友军和仍存活的0HP生物也受影响。",
-          "需要言语和姿势；项目裁定双手须可用，战争施法者仅免武器或盾牌占手，擒抱、救援及其他持物仍限制手势。真正免除姿势成分时无需手势；当前未开放本法术的精妙施法入口。",
+          "需要言语和姿势；项目裁定双手须可用，战争施法者仅免武器或盾牌占手，擒抱、救援及其他持物仍限制手势。普通精妙施法免除言语、姿势及相应的双手手势。",
           "生物共享一次伤害骰，分别处理敏捷掩护、豁免与防御选择。物体不受本法术伤害，不排除魔法物体；纯点燃不掷伤害骰，也不产生切割之语窗口。点燃须有可信场景资料，无配置不自动逐轮伤害或蔓延。",
           "支持普通、AI及玩家准备法术；准备时保存方向和原点选项，释放时从施法者当时的位置判定。移动生物只是触发者。敌方既存准备法术可恢复释放，不新增自主准备策略。"
         ],
@@ -10902,6 +10902,8 @@
       ],
       "evidence": [
         "backend/tests/unit/test_combat_reaction_service.py",
+        "backend/tests/integration/test_subtle_spell_285.py",
+        "docs/eldritch-e02-subtle-spell-285.md",
         "frontend/src/components/character-create/__tests__/CharacterCreateShared.test.jsx",
         "docs/eldritch-e02-shield-ac-and-defense-rolls-284.md",
         "backend/tests/integration/test_counterspell_check_210.py",
@@ -10926,7 +10928,7 @@
         "ui": "214与215真实桌面和窄屏确认低环待决、刷新恢复、接受或放弃、原命令重取和冷启动。探索选择有组件与原生接口验收。"
       },
       "gaps": [
-        "涉及准备名单的反应入口共用法术身份及准备资格判断。普通瞬时及持续施法共用反制栈和检定。同环或更高环自动成功，低环使用施法属性；十级防护法师熟练、吟游诗人万事通和受中毒影响的劣势有真实原生验收。低环检定保留原骰。角色创建向导正确列出10级防护法师使用防护法术时的熟练加值。诗人激励和切割之语各自基于原检定选择，全部选择后统一计算，多个切割之语取最大减值。瞬时战斗、长施法和已接探索反制均已验收。正式模组怪物的低环检定采用显式施法属性或职业属性，可信旧遭遇按原来源恢复。战斗反制的黑暗视觉、真实视觉和盲视沿三维视距，兼容缺省高度。战斗中同阵营真人可反制可见长施法；托管接手同阵营待选反应时走原放弃回执。"
+        "涉及准备名单的反应入口共用法术身份及准备资格判断。普通瞬时及持续施法共用反制栈和检定。普通精妙施法免除V/S后，仅在保留可察觉材料时沿原可见反制资格，按原付费与回执结算。同环或更高环自动成功，低环使用施法属性；十级防护法师熟练、吟游诗人万事通和受中毒影响的劣势有真实原生验收。低环检定保留原骰。角色创建向导正确列出10级防护法师使用防护法术时的熟练加值。诗人激励和切割之语各自基于原检定选择，全部选择后统一计算，多个切割之语取最大减值。瞬时战斗、长施法和已接探索反制均已验收。正式模组怪物的低环检定采用显式施法属性或职业属性，可信旧遭遇按原来源恢复。战斗反制的黑暗视觉、真实视觉和盲视沿三维视距，兼容缺省高度。战斗中同阵营真人可反制可见长施法；托管接手同阵营待选反应时走原放弃回执。"
       ],
       "estimate_days": [
         0.5,
@@ -18155,7 +18157,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "d972c31798f1c28f5bbc9f2bc37269595b8920eb79a82046d301f0fdb23ecdb9",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "6edf2f3f4058080b0ed919ff777151de8f5e2c2427a5f03899ee9cf0362f2ddc",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

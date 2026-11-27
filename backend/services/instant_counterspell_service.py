@@ -798,12 +798,20 @@ async def cancelled_result(db,session,combat,caster,pending,window):
 async def stage(db, *, session,combat,caster,pending,cast_state):
     if cast_state['origin'].get('source') not in {'spell_confirm', 'ready_wild_magic'} or pending.get('counterspell_checked'):
         return None
-    from services.concentration_identity_service import INSTANCE_KEY
-    window=InstantCounterWindow(combat_id=str(combat.id),turn_token=turn_token(combat),caster_id=str(caster.id),
-        pending_spell_id=pending['pending_spell_id'],cast_state=deepcopy(cast_state),pending_snapshot=deepcopy(pending),
-        concentration_id=(caster.class_resources or {}).get(INSTANCE_KEY,{}).get('id') if cast_state['spell'].get('concentration') else None,
-        stack=[LongCounterFrame(id=str(uuid4()),caster_id=str(caster.id),side='party',spell_name=pending['spell_name'],spell_level=pending['spell_level'])])
-    pending.update(counterspell_checked=True,pending_counterspell=True,cast_costs_paid=True,slot_already_consumed=True)
+    from services.spell_component_service import subtle_spell_components
+    perceptible = (cast_state['origin']['source'] != 'spell_confirm' or pending.get('metamagic') != 'subtle'
+        or bool(subtle_spell_components(cast_state['spell'])))
+    window = None
+    if perceptible:
+        from services.concentration_identity_service import INSTANCE_KEY
+
+        concentration = (caster.class_resources or {}).get(INSTANCE_KEY, {})
+        window = InstantCounterWindow(combat_id=str(combat.id), turn_token=turn_token(combat), caster_id=str(caster.id),
+            pending_spell_id=pending['pending_spell_id'], cast_state=deepcopy(cast_state), pending_snapshot=deepcopy(pending),
+            concentration_id=concentration.get('id') if cast_state['spell'].get('concentration') else None,
+            stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
+                spell_name=pending['spell_name'], spell_level=pending['spell_level'])])
+    pending.update(counterspell_checked=True,pending_counterspell=perceptible,cast_costs_paid=True,slot_already_consumed=True)
     state=get_turn_state(combat,caster.id)
     # Pay the action now so an own-turn bonus spell also constrains Counterspell.
     action=pending.get('action_cost','action')
@@ -813,6 +821,8 @@ async def stage(db, *, session,combat,caster,pending,cast_state):
         if not pending['is_cantrip']: state['leveled_action_spell_cast']=True
     state['pending_spell']=deepcopy(pending)
     save_turn_state(combat,caster.id,state)
+    if window is None:
+        return None
     await advance(db,session,combat,window)
     if window.reactor_id:
         from services.combat_spell_hit_reaction_service import SpellHitPending

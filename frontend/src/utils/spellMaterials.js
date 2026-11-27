@@ -1,10 +1,17 @@
 // Preview audited server requirements; absence of metadata is not a component waiver.
-export function spellMaterialReason(spell, caster) {
+export function spellMaterialReason(spell, caster, metamagic) {
   if (caster?.spell_casting_block_reason) return caster.spell_casting_block_reason
-  const material = spell?.material_component
-  const componentId = material?.spell_id || spell?.component_definition?.spell_id
+  const subtle = metamagic === 'subtle'
+  const auditedId = spell?.component_definition?.spell_id
+  if (subtle && !auditedId) return '无法确认此法术的成分，不能应用精妙法术'
+  const componentId = subtle ? auditedId : spell?.material_component?.spell_id || auditedId
   if (!componentId) return ''
   if (!caster) return '角色施法成分信息尚未载入，请刷新后重试'
+  if (subtle && Object.hasOwn(caster.spell_subtle_material_status || {}, componentId)) {
+    return caster.spell_subtle_material_status[componentId] || ''
+  }
+  // A legacy snapshot's single ordinary failure cannot establish which other
+  // components still block the cast. Only the server can clear that failure.
   if (Object.hasOwn(caster.spell_material_status || {}, componentId)) {
     return caster.spell_material_status[componentId] || ''
   }

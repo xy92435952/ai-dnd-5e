@@ -35,3 +35,31 @@ it('a chosen element cannot bypass the authoritative missing diamond reason', as
   expect(screen.getByRole('button', { name: '准备【繁彩球】' })).toBeDisabled()
   expect(screen.getAllByText(/缺少单颗价值至少50金币的钻石/).length).toBeGreaterThan(0)
 })
+
+it('keeps the diamond mandatory with Subtle and sends the original element when the diamond is present', async () => {
+  const audited = { ...spell, component_definition: { spell_id: 'orb', components: ['V', 'S', 'M'] } }
+  const missing = '缺少单颗价值至少50金币的钻石'
+  const caster = { ...combat.entities.p, char_class: 'Sorcerer', level: 3,
+    class_resources: { sorcery_points: 2, metamagic_known: ['subtle', 'extended'] },
+    spell_material_status: { orb: '此法术需要言语成分，沉默时无法施放。' },
+    spell_subtle_material_status: { orb: missing } }
+  const cast = vi.fn()
+  const props = { spells: [audited], quickPick: spell.name, playerId: 'p', selectedTarget: 'e', slots: { '1st': 2 },
+    onCast: cast, onReady: vi.fn(), onClose: vi.fn() }
+  const { rerender } = render(<SpellModal {...props} combat={{ ...combat, entities: { ...combat.entities, p: caster } }} />)
+  fireEvent.change(await screen.findByLabelText('繁彩球伤害类型'), { target: { value: 'cold' } })
+  const button = screen.getByRole('button', { name: '施放【繁彩球】' })
+  expect(button).toBeDisabled()
+  fireEvent.change(screen.getByRole('combobox', { name: '超魔选择' }), { target: { value: 'subtle' } })
+  expect(button).toBeDisabled()
+  expect(screen.getByLabelText('施法材料 繁彩球')).toHaveTextContent(missing)
+  expect(screen.getByText('仍须提供材料，施法可能被察觉并遭到反制。')).toBeInTheDocument()
+  expect(cast).not.toHaveBeenCalled()
+  rerender(<SpellModal {...props} combat={{ ...combat, entities: { ...combat.entities,
+    p: { ...caster, spell_subtle_material_status: { orb: null } } } }} />)
+  expect(button).toBeEnabled()
+  expect(screen.getByLabelText('施法材料 繁彩球')).toHaveTextContent('不消耗')
+  expect(screen.getByRole('button', { name: '准备【繁彩球】' })).toBeDisabled()
+  fireEvent.click(button)
+  expect(cast).toHaveBeenCalledExactlyOnceWith(audited, 1, { metamagic: 'subtle', spell_damage_type: 'cold' })
+})

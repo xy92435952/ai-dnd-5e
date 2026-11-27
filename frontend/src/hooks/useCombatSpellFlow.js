@@ -88,9 +88,11 @@ export function useCombatSpellFlow({
       const areaSpell = { ...spell,
         ...(typeof placement.area_include_origin === 'boolean' ? { area_include_origin: placement.area_include_origin } : {}),
         ...(typeof placement.area_face_offset_ft === 'number' ? { area_face_offset_ft: placement.area_face_offset_ft } : {}) }
+      const castOptions = { spell: placement.metamagic === 'quickened' ? { ...areaSpell, casting_time: 'bonus_action' } : areaSpell,
+        level, available, playerId, combat, metamagic: placement.metamagic }
       const plannedRays = spellRayCount(spell, level) ? spellRayTargets(spell, level, placement.target_ids, selectedTarget) : null
       const rays = placement.ray_targeting === 'sequential' ? plannedRays?.slice(0, 1) : plannedRays
-      const rayError = rays ? spellRayDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, playerId, combat }, rays) : ''
+      const rayError = rays ? spellRayDisabledReason(castOptions, rays) : ''
       const banishIds = isBanishment(spell) ? placement.target_ids || (selectedTarget ? [selectedTarget] : []) : null
       const banishError = banishIds ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : ''
       const acidIds = isAcidSplash(spell) ? placement.target_ids || (selectedTarget ? [selectedTarget] : []) : null
@@ -104,8 +106,10 @@ export function useCombatSpellFlow({
       if (fireBoltTargets && (!Array.isArray(fireBoltTargets) || fireBoltTargets.length !== 1)) {
         setError('火焰射线只能选择一个攻击目标'); return
       }
-      const missileError = missiles ? spellMissileDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, playerId, combat }, missiles) : ''
-      const blocked = chromaticOrbChoiceError(spell, placement.spell_damage_type) || missileError || acidError || banishError || rayError || getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...areaSpell, casting_time: 'bonus_action' } : areaSpell, level, available, selectedTarget: blightTargets?.[0] || fireBoltTargets?.[0] || missiles?.[0] || acidIds?.[0] || banishIds?.[0] || rays?.[0] || selectedTarget, playerId, combat,
+      const missileError = missiles ? spellMissileDisabledReason(castOptions, missiles) : ''
+      const blocked = chromaticOrbChoiceError(spell, placement.spell_damage_type) || missileError || acidError || banishError || rayError || getSpellCastDisabledReason({
+        ...castOptions,
+        selectedTarget: blightTargets?.[0] || fireBoltTargets?.[0] || missiles?.[0] || acidIds?.[0] || banishIds?.[0] || rays?.[0] || selectedTarget,
         aoeHover: center, destination: placement.destination })
       if (blocked) { setError(blocked); return }
       const targetIds = blightTargets || fireBoltTargets || missiles || acidIds || banishIds || rays || collectSpellCastTargetIds({ spell: areaSpell, selectedTarget, playerId, combat, aoeHover: center, level })

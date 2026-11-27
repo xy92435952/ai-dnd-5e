@@ -242,6 +242,7 @@ class EntitySnapshot(BaseModel):
     death_saves: Optional[dict[str, Any]] = None
     life_state: Optional[str] = None
     spell_material_status: Optional[dict[str, Optional[str]]] = None
+    spell_subtle_material_status: Optional[dict[str, Optional[str]]] = None
     spell_casting_block_reason: Optional[str] = None
     derived: dict[str, Any] = {}
 

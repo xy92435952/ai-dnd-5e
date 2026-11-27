@@ -103,6 +103,9 @@ async def confirm_pending_spell(
         from services.combat_wild_magic_continuation_service import resume_wild_magic_fireball
         return await resume_wild_magic_fireball(db, session=session, combat=combat_obj,
             caster=caster, pending=pending, check_combat_outcome_func=check_combat_outcome_func)
+    from services.metamagic_service import require_subtle_roll_receipt
+    require_subtle_roll_receipt(session, combat_obj, caster_entity_id, pending)
+    subtle = pending.get('metamagic') == 'subtle'
     from services.combat_ray_spell_service import is_ray_spell, confirm_ray_spell
     from services.combat_acid_splash_service import is_acid_splash, validate_first_cantrip_targets
     from services.combat_magic_missile_service import is_magic_missile, prepare_magic_missile_plan
@@ -256,11 +259,18 @@ async def confirm_pending_spell(
             from services.metamagic_service import tune_spell
             if not resolution and not pending.get('cast_costs_paid'):
                 spell = tune_spell(caster, spell, pending.get('metamagic'))
+                if subtle:
+                    from services.combat_action_rules_service import CombatActionRuleError, validate_can_take_action
+                    try:
+                        validate_can_take_action(caster)
+                    except CombatActionRuleError as exc:
+                        raise HTTPException(exc.status_code, exc.detail) from exc
             resolved_core_targets = await validate_core_spell(db, session=session, name=runtime_spell_name, spell=spell, caster=caster,
                 caster_id=caster_entity_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                 grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
                 target_ids=resolved_core_targets, aoe_center=pending.get('aoe_center'), destination=pending.get('destination'), spell_level=pending['spell_level'],
-                check_casting=not (resolution or pending.get('cast_costs_paid') or pending.get('slot_already_consumed')))
+                check_casting=not (resolution or pending.get('cast_costs_paid') or pending.get('slot_already_consumed')),
+                omit_verbal_somatic=subtle)
         except HTTPException as exc:
             core_error = str(exc.detail)
             support_error = core_error
@@ -269,7 +279,7 @@ async def confirm_pending_spell(
     if not support_error and not resolution and not pending.get('cast_costs_paid') and not pending.get('slot_already_consumed'):
         try:
             material_plan = await plan_session_spell_material(db, session, caster, spell, enemies=enemies,
-                target_ids=resolved_core_targets)
+                target_ids=resolved_core_targets, omit_verbal_somatic=subtle)
         except HTTPException as exc:
             core_error = support_error = str(exc.detail)
     if support_error:

@@ -159,6 +159,9 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     prepared.pending_spell.update({"combat_id": str(combat_obj.id), "turn_token": req.expected_turn_token})
+    if req.metamagic == 'subtle':
+        from services.metamagic_service import SUBTLE_ROLL_ORIGIN
+        prepared.pending_spell[SUBTLE_ROLL_ORIGIN] = {'key': receipt_key, 'payload': deepcopy(payload)}
     from services.combat_area_cast_service import is_thunderwave
     if is_thunderwave(spell):
         prepared.pending_spell['area_roll_origin'] = {'key': receipt_key, 'payload': deepcopy(payload)}
@@ -308,6 +311,8 @@ async def spell_confirm(
     if pending.get("combat_id") and pending["combat_id"] != str(combat_obj.id):
         raise HTTPException(409, "待处理法术不属于当前战斗")
     _assert_expected_turn_token(combat_obj, pending.get("turn_token"), detail_prefix="Spell confirmation")
+    from services.metamagic_service import require_subtle_roll_receipt
+    require_subtle_roll_receipt(session, combat_obj, caster_entity_id, pending)
     if req.use_bardic_inspiration:
         bardic_target_id = req.bardic_target_id
         pending_targets = list(pending.get("target_ids") or [])

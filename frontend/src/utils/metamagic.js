@@ -1,4 +1,9 @@
 export const legacyMetamagic = ['quickened', 'extended']
+export const metamagicCosts = { quickened: 2, extended: 1, subtle: 1 }
+
+export function availableSorceryPoints(character) {
+  return character?.class_resources?.sorcery_points ?? (character?.level || 0)
+}
 
 export function metamagicCapacity(classKey, level) {
   return ['Sorcerer', '术士'].includes(classKey) && level >= 3 ? 2 + Number(level >= 10) + Number(level >= 17) : 0

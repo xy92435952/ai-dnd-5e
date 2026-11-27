@@ -130,14 +130,15 @@ def ray_targets(spell, level, targets):
     return list(targets)
 
 
-async def validate_ray_targets(db, *, caster, caster_id, session, combat, enemies, targets, check_casting=True):
+async def validate_ray_targets(db, *, caster, caster_id, session, combat, enemies, targets,
+                               check_casting=True, omit_verbal_somatic=False):
     from services.combat_presence_service import require_present
     require_present(caster)
     from services.combat_core_spell_service import resolve_target, field, sight_blocked
     from services.weapon_bond_service import plane_of
     from services.combat_spell_target_service import validate_spell_range
     from services.combat_charmed_service import is_charmed_by_target, CHARMED_HARMFUL_SPELL_ERROR
-    if check_casting and 'silenced' in (field(caster, 'conditions', []) or []):
+    if check_casting and not omit_verbal_somatic and 'silenced' in (field(caster, 'conditions', []) or []):
         raise HTTPException(400, '灼热射线需要言语成分，沉默中无法施放。')
     positions = dict(combat.entity_positions or {}) if combat else {}
     validate_spell_range(target_ids=targets, positions=positions, caster_id=caster_id, spell_range_ft=24)
@@ -173,7 +174,8 @@ async def confirm_ray_spell(db, **kwargs):
         raise HTTPException(400, '灼热射线需要完整的逐束施法流程。')
     if not pending.get('cast_costs_paid'):
         await validate_ray_targets(db, caster=caster, caster_id=kwargs['caster_entity_id'],
-            session=session, combat=combat, enemies=kwargs['enemies'], targets=seq['targets'])
+            session=session, combat=combat, enemies=kwargs['enemies'], targets=seq['targets'],
+            omit_verbal_somatic=pending.get('metamagic') == 'subtle')
     kwargs['save_origin'] = origin
     targets, results = seq['targets'], seq['results']
     while seq['index'] < len(targets) and not seq.get('stopped'):

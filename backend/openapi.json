@@ -4197,6 +4197,27 @@
               }
             ],
             "title": "Spell Material Status"
+          },
+          "spell_subtle_material_status": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spell Subtle Material Status"
           }
         },
         "required": [

@@ -76,14 +76,14 @@ def validate_teleport(*, caster, caster_id, positions, grid, destination):
 
 async def validate_core_spell(db, *, name, spell, caster, caster_id, positions, grid,
                               enemies, target_ids, aoe_center=None, destination=None, session=None, spell_level=None,
-                              check_casting=True):
+                              check_casting=True, omit_verbal_somatic=False):
     from services.combat_temporary_hp_service import is_armor_of_agathys
     if is_armor_of_agathys(name, spell):
         if target_ids and target_ids != [str(caster_id)]:
             raise HTTPException(400, '寒冰护甲只能以施法者自身为目标。')
         return [str(caster_id)]
     kind = core_spell_kind(name, spell)
-    if check_casting and kind:
+    if check_casting and kind and not omit_verbal_somatic:
         from services.spell_component_service import validate_verbal_component
         validate_verbal_component(caster, spell, unknown_requires_verbal=True)
     if kind == 'banishment':

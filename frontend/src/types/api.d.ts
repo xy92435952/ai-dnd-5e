@@ -4209,6 +4209,10 @@ export interface components {
             spell_material_status?: {
                 [key: string]: string | null;
             } | null;
+            /** Spell Subtle Material Status */
+            spell_subtle_material_status?: {
+                [key: string]: string | null;
+            } | null;
         } & {
             [key: string]: unknown;
         };
