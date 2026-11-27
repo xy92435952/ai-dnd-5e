@@ -101,6 +101,12 @@ async def _entity(db, session, enemies, identity):
 
 
 async def _release_separated_grapples(db, session, combat, enemies, moved_id, *, include_altitude=False):
+    return await release_separated_grapples(
+        db, session, combat, enemies, {str(moved_id)}, include_altitude=include_altitude)
+
+
+async def release_separated_grapples(db, session, combat, enemies, moved_ids, *, include_altitude=False):
+    """Reconcile the sources attached to a batch of moved creatures."""
     from services.combat_grapple_rules_service import grapple_sources, with_grapple_sources
     from services.dnd_rules import normalize_condition
     positions, updates = combat.entity_positions or {}, []
@@ -112,7 +118,7 @@ async def _release_separated_grapples(db, session, combat, enemies, moved_id, *,
         sources = grapple_sources(durations)
         remaining = []
         for source_id in sources:
-            if str(identity) != str(moved_id) and str(source_id) != str(moved_id):
+            if str(identity) not in moved_ids and source_id not in moved_ids:
                 remaining.append(source_id)
                 continue
             source = await _entity(db, session, enemies, source_id)
@@ -120,7 +126,8 @@ async def _release_separated_grapples(db, session, combat, enemies, moved_id, *,
             source_pos = positions.get(str(source_id))
             distance = chebyshev_distance(source_pos, position) * 5
             if include_altitude and source_pos:
-                distance = max(distance, abs(position.get('z', 0) - source_pos.get('z', 0)))
+                height = abs((position.get('z') or 0) - (source_pos.get('z') or 0))
+                distance = max(distance, height)
             if distance <= reach:
                 remaining.append(source_id)
         if remaining == sources:

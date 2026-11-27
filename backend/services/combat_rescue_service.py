@@ -47,6 +47,28 @@ async def rescue_candidate(db, actor, positions):
     return target
 
 
+async def release_separated_rescues(db, session, combat, moved_ids):
+    """Release paired rescue links outside reach after all descents finish."""
+    if not moved_ids:
+        return
+    party = {str(character.id): character for character in await CharacterRoster(db, session).party()
+             if character.session_id is None or str(character.session_id) == str(session.id)}
+    positions = combat.entity_positions or {}
+    for actor_id, actor in party.items():
+        target_id = str((actor.class_resources or {}).get('rescue_target') or '')
+        if actor_id not in moved_ids and target_id not in moved_ids:
+            continue
+        target = party.get(target_id)
+        start, end = positions.get(actor_id), positions.get(target_id)
+        if not (target and start and end and (target.class_resources or {}).get('assisted_by') == actor_id):
+            continue
+        reach = max(5, int((actor.derived or {}).get('grapple_reach_ft', 5)))
+        horizontal = max(abs(start['x'] - end['x']), abs(start['y'] - end['y'])) * 5
+        height = abs((start.get('z') or 0) - (end.get('z') or 0))
+        if max(horizontal, height) > reach:
+            release_rescue(actor, target)
+
+
 async def resolve_rescue(db, *, session, combat, player, target_id, turn_state, release=False):
     try:validate_can_take_action(player)
     except CombatActionRuleError as exc:raise HTTPException(exc.status_code,exc.detail) from exc

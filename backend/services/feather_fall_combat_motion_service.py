@@ -228,6 +228,26 @@ def advance_combat_feather_fall_motion(session, combat):
     return public_combat_feather_fall_rows(session, combat)
 
 
+async def advance_combat_feather_fall_and_release(db, session, combat):
+    """Apply this clock tick's descent before checking physical holds."""
+    previous = combat.entity_positions or {}
+    rows = advance_combat_feather_fall_motion(session, combat)
+    moved_ids = {str(identity) for identity, point in (combat.entity_positions or {}).items()
+                if point and point.get('z', 0) != (previous.get(identity) or {}).get('z', 0)}
+    if moved_ids:
+        from services.combat_pushing_service import release_separated_grapples
+        from services.combat_rescue_service import release_separated_rescues
+
+        enemies = deepcopy((session.game_state or {}).get('enemies') or [])
+        updates = await release_separated_grapples(db, session, combat, enemies, moved_ids, include_altitude=True)
+        enemy_ids = {str(enemy['id']) for enemy in enemies if enemy.get('id')}
+        if any(update['target_id'] in enemy_ids for update in updates):
+            session.game_state = {**(session.game_state or {}), 'enemies': enemies}
+            flag_modified(session, 'game_state')
+        await release_separated_rescues(db, session, combat, moved_ids)
+    return rows
+
+
 def public_combat_feather_fall_rows(session, combat):
     motion = _motion()
     ledger = motion._ledger(session)

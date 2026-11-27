@@ -183,8 +183,8 @@ async def advance_combat_clock(db, session, combat, *, previous_round):
     if clock.round_number != previous_round or combat.round_number != previous_round + 1:
         raise HTTPException(409, '战斗轮次未连续推进，不能补造经过时间。')
     timing = await advance_clock_interval(db, session, f'combat-clock:{combat.id}:{previous_round}')
-    from services.feather_fall_motion_service import advance_feather_fall_motion
-    advance_feather_fall_motion(session, combat=combat)
+    from services.feather_fall_combat_motion_service import advance_combat_feather_fall_and_release
+    await advance_combat_feather_fall_and_release(db, session, combat)
     from services.condition_time_service import advance_ordinary_sources
     from services.condition_period_service import combat_period
     await advance_ordinary_sources(db, session, elapsed_rounds=timing['elapsed_rounds'],
@@ -230,7 +230,8 @@ async def leave_combat_clock(db, session, combat):
     await close_counterspell_windows(db, session, combat)
     from services.instant_counterspell_service import close_windows
     await close_windows(db, session, combat)
-    from services.feather_fall_motion_service import advance_feather_fall_motion, handoff_feather_fall_motion
+    from services.feather_fall_combat_motion_service import advance_combat_feather_fall_and_release
+    from services.feather_fall_motion_service import handoff_feather_fall_motion
     state = read_gameplay_state(session)
     order = combat.turn_order or []
     index = combat.current_turn_index or 0
@@ -244,7 +245,7 @@ async def leave_combat_clock(db, session, combat):
     if active_round:
         timing = await advance_clock_interval(db, session, f'combat-clock:{combat.id}:final')
         final_elapsed = timing['elapsed_rounds']
-        advance_feather_fall_motion(session, combat=combat)
+        await advance_combat_feather_fall_and_release(db, session, combat)
         from services.condition_time_service import advance_ordinary_sources
         from services.condition_period_service import combat_period
         await advance_ordinary_sources(db, session, elapsed_rounds=timing['elapsed_rounds'],
