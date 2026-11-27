@@ -168,6 +168,30 @@ def movement_owner_for_prompt(pending):
         ((pending.get('continuation') or {}).get('pending_hit') or {}).get('movement_owner_id'))
 
 
+async def refresh_ordinary_move_counter_receipts(db, session, combat, window, prompt, owner_id):
+    """Advance a nested counter window without bypassing an owned AI turn receipt."""
+    from api.combat.schemas import MoveRequest
+    from fastapi import HTTPException
+    from services.combat_ai_move_continuation_service import (
+        ai_move_fall_receipt_key, remember_ai_move_fall_progress, require_ai_move_fall_parent,
+    )
+    from services.combat_command_service import combat_receipt
+    from services.hazard_absorb_counterspell_service import refresh_waiting_receipts
+
+    frame = movement_frame(combat, owner_id, 0)
+    parent = require_ai_move_fall_parent(session, combat, owner_id, frame) if frame else None
+    if parent:
+        previous = parent.response.get('reaction_prompt') or {}
+        if previous.get('instant_spell_id') != window.pending_spell_id:
+            raise HTTPException(409, '原AI移动的防御反制窗口已改变，请刷新。')
+    key = ai_move_fall_receipt_key(window.combat_id, window.turn_token) if parent else None
+    refresh_waiting_receipts(session, window, prompt, exclude_receipt_key=key)
+    if parent:
+        request = MoveRequest(**frame['request'])
+        moved = combat_receipt(session, f'move:{request.request_id}').response
+        await remember_ai_move_fall_progress(db, session, combat, owner_id, request, moved)
+
+
 def movement_waiting_prompt(states, owner_id, *, combat=None):
     """Only saved children of this move can hold up or resume its execution."""
     ordered = [owner_id, *(actor_id for actor_id in states if actor_id != owner_id)]
@@ -505,6 +529,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             riposte_origin=riposte_origin, protection_trigger=protection_trigger,
             saved_defense=saved_defense_owner is not None)
 
+    from services.combat_ai_move_continuation_service import (
+        remember_ai_move_fall_progress, require_ai_move_fall_parent,
+    )
+    if saved_defense_owner is None:
+        require_ai_move_fall_parent(session, combat, owner_id, frame)
     previous_spell_wait = ready_enemy_spell_movement_child(combat, owner_id, frame, ready_spell_prompt)
     voluntary_drag = bool(frame.get('voluntary_drag_move'))
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
@@ -729,6 +758,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             await refresh_riposte_receipt(db, session, combat, riposte_origin,
                 reactor_id=req.character_id, concentration_check=response.get('concentration_check'),
                 movement=moved if riposte_origin['actor_id'] == str(owner_id) else None)
+        await remember_ai_move_fall_progress(db, session, combat, owner_id, move_req, moved)
     await commit_revisioned(db, session, session_changed=bool(response['combat_over']), combat_changed=True)
     shield_fields = ({key: response[key] for key in ('pending_counterspell', 'pending_defense',
         'pending_damage', 'pending_movement', 'pending_save', 'pending_concentration', 'pending_after_damage')

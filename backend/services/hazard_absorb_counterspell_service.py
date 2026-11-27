@@ -141,11 +141,12 @@ def settle_paid(db, session, combat, character, req, continuation, saving):
             'absorb_elements': effect}
 
 
-def refresh_waiting_receipts(session, window, public, *, from_reaction_id=None, hidden_origin=None):
+def refresh_waiting_receipts(session, window, public, *, from_reaction_id=None, hidden_origin=None,
+        exclude_receipt_key=None):
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
     state = read_gameplay_state(session)
     for key, row in state.adjudication.combat_commands.items():
-        if row.combat_id != window.combat_id or not row.response:
+        if key == exclude_receipt_key or row.combat_id != window.combat_id or not row.response:
             continue
         if key == hidden_origin and row.response.get('pending_movement') and not row.response.get('reaction_prompt'):
             # The original caster's receipt deliberately omits a different
@@ -170,12 +171,19 @@ async def continue_cast(db, session, combat, window):
     from api.combat.schemas import ReactionRequest
     from services.character_control_service import character_operator
     from services.combat_hazard_decision_service import resume_hazard_save
-    from services.combat_move_continuation_service import finish_movement_reaction
+    from services.combat_move_continuation_service import (
+        finish_movement_reaction, refresh_ordinary_move_counter_receipts,
+    )
     origin = window.cast_state['origin']
+    original = window.pending_snapshot['hazard_absorb']
+    owner = original['continuation'].get('movement_owner_id')
     character = await db.get(Character, window.caster_id)
     if window.reactor_id:
         public = await counter_prompt(db, session, combat, window)
-        refresh_waiting_receipts(session, window, public)
+        if owner and original['continuation'].get('source') == 'ordinary_move':
+            await refresh_ordinary_move_counter_receipts(db, session, combat, window, public, owner)
+        else:
+            refresh_waiting_receipts(session, window, public)
         response = deepcopy(combat_receipt(session, origin['receipt_key']).response)
     elif not character or not matches(session, combat, window) or window.cast_state.get('closing_combat'):
         window.outcome = 'cancelled'
@@ -185,9 +193,7 @@ async def continue_cast(db, session, combat, window):
             'reaction_effect': {'absorb_elements': effect}, 'reaction_prompt': None, 'cancelled': True,
             'pending_counterspell': False, 'narration': '原环境施法已失效，保留已付反应和法术位。'}
     else:
-        original = window.pending_snapshot['hazard_absorb']
         continuation = {**deepcopy(original['continuation']), 'hazard_absorption_paid': window.pending_spell_id}
-        owner = continuation.get('movement_owner_id')
         request = ReactionRequest(**origin['payload'])
 
         async def resume(_session_id, _request, _db, _user_id):

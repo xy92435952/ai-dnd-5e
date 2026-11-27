@@ -4286,6 +4286,9 @@
         "docs/eldritch-e02-ai-thunderwave-fall-receipts-246.md",
         "backend/tests/integration/test_voluntary_drag_feather_fall_247.py",
         "docs/eldritch-e02-voluntary-drag-feather-fall-247.md",
+        "backend/tests/integration/test_ai_move_feather_fall_248.py",
+        "backend/tests/integration/test_ai_move_fall_elemental_followup_248.py",
+        "docs/eldritch-e02-ai-move-feather-fall-248.md",
         "backend/tests/integration/test_combat_feather_fall_expiration_181.py",
         "docs/eldritch-e02-combat-feather-fall-expiration-181.md",
         "backend/tests/integration/test_feather_fall_combat_exit_182.py",
@@ -18086,7 +18089,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "1272ff1d03a4b35a606fc3069e862d1ac848057bdc54ea07006ed86d987ce2bf",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "24cf730ff21cd482cfae8d691fc3b7e734d3c4d41e139b20971a3795b3212397",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

@@ -358,13 +358,16 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
     from services.ready_enemy_weapon_shield_service import FLAG as WEAPON_FLAG
     from services.ai_spell_enemy_shield_service import FLAGS as AI_SHIELD_FLAGS
     from services.ai_counterspell_service import is_ai_area_fall_prompt
+    prompt = result.get('reaction_prompt') or {}
     opportunity_shield = any((attack.get('reaction_effect') or {}).get('source') == 'enemy_opportunity'
         for attack in result.get('opportunity_attacks') or [])
     spell_flags = ({field: result[field] for field in ('pending_movement', 'pending_counterspell',
         'pending_defense', 'pending_damage', 'pending_save', 'pending_concentration', 'pending_after_damage') if field in result}
-        if any((result.get('reaction_prompt') or {}).get(flag) for flag in AI_SHIELD_FLAGS | {
+        if any(prompt.get(flag) for flag in AI_SHIELD_FLAGS | {
             SPELL_FLAG, WEAPON_FLAG, 'enemy_hazard_absorb_counterspell', 'enemy_agathys_absorb_counterspell'})
-        or is_ai_area_fall_prompt(result.get('reaction_prompt')) or opportunity_shield or result.get('pending_concentration')
+        or (result.get('pending_movement') and (prompt.get('trigger') == 'fall_damage'
+            or prompt.get('move_feather_fall_counterspell'))) or is_ai_area_fall_prompt(prompt)
+        or opportunity_shield or result.get('pending_concentration')
         or result.get('pending_after_damage') else {})
     await _broadcast_combat(
         session,
@@ -438,14 +441,20 @@ async def ai_combat_turn(
 
     async with _get_turn_advance_lock(session_id):
         from services.combat_ai_exit_receipt_service import replay_ai_exit, remember_ai_exit
-        replay = await replay_ai_exit(db, session, req, user_id)
-        if replay is not None:
-            return await _project_combat_event_for_user(db, session, user_id, replay)
         from services.encounter_objectives import automatic_objective
         from services.state_revision_service import atomic_combat_batch
         from services.combat_outcome_service import check_and_cleanup_combat_outcome
         from services.combat_service import CombatService
+        from services.combat_ai_move_continuation_service import (
+            finish_ai_move_fall_turn, replay_ai_move_fall_turn, waiting_ai_move_fall,
+        )
         combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+        replay = await replay_ai_move_fall_turn(db, session, combat, req, user_id)
+        if replay is not None:
+            return await _project_combat_event_for_user(db, session, user_id, replay)
+        replay = await replay_ai_exit(db, session, req, user_id)
+        if replay is not None:
+            return await _project_combat_event_for_user(db, session, user_id, replay)
         replay = await _replay_enemy_ready_shield_turn(db, session, combat, req, user_id)
         if replay is not None:
             return await _project_combat_event_for_user(db, session, user_id, replay)
@@ -524,6 +533,7 @@ async def ai_combat_turn(
                 casting_id = result.pop(MARKER, None)
                 over, outcome = bool((result or {}).get('combat_over')), (result or {}).get('outcome')
                 prompt = result.get('reaction_prompt') or {}
+                move_fall_wait = waiting_ai_move_fall(combat, original_actor, result) if combat else None
                 area_fall_wait = bool(current_ai_area_fall_prompt(combat, original_actor, original_token))
                 if area_fall_wait:
                     await require_ai_area_fall_wait(db, session, combat, original_actor, original_token, prompt)
@@ -541,7 +551,8 @@ async def ai_combat_turn(
                 from services.combat_turn_start_hazard_service import has_feather_expiration
                 expiry = has_feather_expiration(result)
                 expiry_wait = expiry and bool(result.get('reaction_prompt'))
-                if not (over or expiry_wait or defense_wait or hazard_wait or agathys_wait or area_fall_wait) and automatic_objective(combat):
+                if not (over or expiry_wait or defense_wait or hazard_wait or agathys_wait or area_fall_wait
+                        or move_fall_wait) and automatic_objective(combat):
                     over, outcome = await check_and_cleanup_combat_outcome(
                         db, session=session, session_id=session_id,
                         enemies=list((session.game_state or {}).get('enemies', [])),
@@ -562,9 +573,10 @@ async def ai_combat_turn(
                     save_spell_prefix(combat, original_actor, action_results[:-1])
                     from services.combat_turn_state_service import save_turn_state
                     current_ai = _get_ts(combat, original_actor)
-                    if any((current_ai.get('ai_attack_continuation') or {}).get(key)
-                            for key in ('return_summary', 'ai_aftermath_id')):
-                        current_ai['ai_attack_continuation']['return_prefix'] = deepcopy(action_results[:-1])
+                    parent_ai = current_ai.get('ai_attack_continuation') or {}
+                    if any(parent_ai.get(key) for key in ('return_summary', 'ai_aftermath_id')) or (parent_ai
+                            and result.get('pending_movement') and len(action_results) > 1):
+                        parent_ai['return_prefix'] = deepcopy(action_results[:-1])
                         save_turn_state(combat, original_actor, current_ai)
                     result = await update_ai_return_receipt(db, session=session, combat=combat,
                         actor_id=original_actor, token=original_token, result=result)
@@ -593,6 +605,8 @@ async def ai_combat_turn(
                     await _remember_enemy_ready_spell_turn_origin(db, session, combat, original_actor, original_token, result)
                     _remember_enemy_opportunity_turn_origin(session, combat, original_actor, result)
                     _remember_enemy_ready_shield_turn(session, combat, original_actor, original_token, result, saved_ai)
+                    result = finish_ai_move_fall_turn(session, combat, original_actor, original_token, result,
+                        waiting_move=move_fall_wait)
                     remember_ai_exit(session, combat, original_actor, original_token, result)
             await commit_revisioned(db, session, session_changed=over, combat_changed=True)
         except BaseException:

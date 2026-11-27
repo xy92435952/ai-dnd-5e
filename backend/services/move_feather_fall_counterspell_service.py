@@ -136,6 +136,7 @@ def require_waiting_receipt(session, window, key, actor_id, payload, *, waiting=
 
 def require_origin_receipt(session, window, *, combat):
     from api.combat.schemas import MoveRequest
+    from services.combat_ai_move_continuation_service import require_ai_move_fall_parent
     from services.combat_evasive_service import move_command_payload
     from services.combat_feather_fall_service import require_combat_feather_fall_payment
     from services.feather_fall_service import FeatherFallError
@@ -153,6 +154,7 @@ def require_origin_receipt(session, window, *, combat):
     request = MoveRequest(**frame['request'])
     if request.request_id:
         require_waiting_receipt(session, window, f'move:{request.request_id}', owner, move_command_payload(request))
+    require_ai_move_fall_parent(session, combat, owner, frame)
     try:
         snapshot, payment = cast['fall_snapshot'], cast['payment']
         cast_id, selected = nested_feather_payment_identity(snapshot, payment)
@@ -181,8 +183,11 @@ def finish_window(db, session, combat, window):
     record_resolution(db, session, window)
 
 
-def _cancel(db, session, combat, window):
+async def _cancel(db, session, combat, window):
     from api.combat.schemas import MoveRequest
+    from services.combat_ai_move_continuation_service import (
+        record_ai_move_result, remember_ai_move_fall_progress, require_ai_move_fall_parent,
+    )
     from services.combat_evasive_service import move_command_payload
     from services.combat_feather_fall_service import cancel_combat_feather_fall_payment
     from services.feather_fall_service import FeatherFallError
@@ -190,6 +195,10 @@ def _cancel(db, session, combat, window):
     cast = window.cast_state
     owner, snapshot = cast['movement_owner_id'], cast['fall_snapshot']
     payment = cast['payment']
+    frame = movement_frame(combat, owner, 0)
+    owns_frame = bool(frame and frame.get('fall_wait') == window.pending_spell_id)
+    ai_parent = require_ai_move_fall_parent(session, combat, owner, frame) if owns_frame else None
+    closed = bool(cast.get('closing_combat') or not session.combat_active)
     try:
         cast_id, selected = nested_feather_payment_identity(snapshot, payment)
         cancel_combat_feather_fall_payment(session, combat, cast_id, window.caster_id, snapshot, selected, payment)
@@ -197,8 +206,8 @@ def _cancel(db, session, combat, window):
         raise HTTPException(409, '原羽落术费用或目标已改变，请刷新。') from exc
     window.outcome = 'cancelled'
     finish_window(db, session, combat, window)
-    frame = movement_frame(combat, owner, 0)
-    if frame and frame.get('fall_wait') == window.pending_spell_id:
+    moved = None
+    if owns_frame:
         take_movement_frame(combat, owner, 0)
         request = MoveRequest(**frame['request'])
         key = f'move:{request.request_id}'
@@ -206,38 +215,73 @@ def _cancel(db, session, combat, window):
         payload = move_command_payload(request)
         if (row and row.response and row.combat_id == window.combat_id and row.actor_character_id == owner
                 and row.fingerprint == combat_command_fingerprint(payload)):
+            moved = {**row.response, 'reaction_prompt': None, 'pending_movement': False,
+                'pending_counterspell': False, 'pending_defense': False, 'pending_damage': False, 'combat': None}
+            if ai_parent:
+                moved.update(cancelled=True, pending_save=False, pending_concentration=False,
+                    combat_over=closed)
             remember_combat_response(session, key=key, combat_id=window.combat_id, actor_id=owner,
-                payload=payload, response={**row.response, 'reaction_prompt': None, 'pending_movement': False,
-                    'pending_counterspell': False, 'pending_defense': False, 'pending_damage': False, 'combat': None})
+                payload=payload, response=moved)
+            if ai_parent:
+                if not closed:
+                    record_ai_move_result(combat, owner, request, moved)
+                await remember_ai_move_fall_progress(db, session, combat, owner, request, moved)
     response = {'action': 'reaction', 'reaction_type': 'feather_fall', 'reaction_resolved': True,
         'pending_reaction_id': window.pending_snapshot['pending_reaction_id'], 'actor_id': window.caster_id,
         'target_id': snapshot['event']['target_id'],
         'reaction_prompt': None, 'pending_counterspell': False, 'pending_movement': False,
         'pending_damage': False, 'pending_defense': False,
         'cancelled': True, 'narration': '原羽落术已失效，保留已支付的法术位和反应。'}
-    if snapshot['version'] == 2:
-        response['reaction_effect'] = {key: deepcopy(payment[key])
-            for key in ('slot_level', 'slot_level_number', 'reaction_spent', 'target_ids', 'target_names')}
-        response['reaction_effect'].update(outcome='cancelled', feather_fall_descents=[])
+    if snapshot['version'] == 2 or ai_parent:
+        fields = ['slot_level', 'slot_level_number', 'reaction_spent']
+        if snapshot['version'] == 2:
+            fields.extend(('target_ids', 'target_names'))
+        response['reaction_effect'] = {**{key: deepcopy(payment[key]) for key in fields},
+            'outcome': 'cancelled', 'feather_fall_descents': []}
+    if ai_parent and moved is not None:
+        response.update(combat_over=closed, pending_save=False, pending_concentration=False, combat=None,
+            movement_result=moved)
+        if closed:
+            _close_child_receipts(session, window, frame, moved)
     return response
+
+
+def _close_child_receipts(session, window, frame, moved):
+    flags = {key: moved[key] for key in ('reaction_prompt', 'pending_movement', 'pending_counterspell',
+        'pending_defense', 'pending_damage', 'pending_save', 'pending_concentration', 'combat_over', 'combat')}
+    paid_key = window.cast_state['origin']['receipt_key']
+    for child in frame.get('child_receipts') or []:
+        if child['key'] == paid_key:
+            continue
+        row = combat_receipt(session, child['key'])
+        if not row or not row.response:
+            continue
+        if (row.combat_id != window.combat_id or row.actor_character_id != child['actor_id']
+                or row.fingerprint != combat_command_fingerprint(child['payload'])):
+            raise HTTPException(409, '原坠落反应回执已改变，请刷新。')
+        answer = {**row.response, **flags, 'movement_result': deepcopy(moved)}
+        remember_combat_response(session, key=child['key'], combat_id=window.combat_id,
+            actor_id=child['actor_id'], payload=child['payload'], response=answer,
+            follow_spell_receipt=row.follow_spell_receipt)
 
 
 async def continue_cast(db, session, combat, window):
     from api.combat.schemas import ReactionRequest
     from services.character_control_service import character_operator
     from services.combat_fall_move_service import complete_paid_fall
-    from services.combat_move_continuation_service import finish_movement_reaction
-    from services.hazard_absorb_counterspell_service import refresh_waiting_receipts
+    from services.combat_move_continuation_service import (
+        finish_movement_reaction, refresh_ordinary_move_counter_receipts,
+    )
 
     cast = window.cast_state
     origin = cast['origin']
     caster = await db.get(Character, window.caster_id)
     if window.reactor_id:
         public = await counter_prompt(db, session, combat, window)
-        refresh_waiting_receipts(session, window, public)
+        await refresh_ordinary_move_counter_receipts(db, session, combat, window, public, cast['movement_owner_id'])
         response = deepcopy(combat_receipt(session, origin['receipt_key']).response)
     elif not caster or not matches(session, combat, window) or cast.get('closing_combat'):
-        response = _cancel(db, session, combat, window)
+        response = await _cancel(db, session, combat, window)
     else:
         request = ReactionRequest(**origin['payload'])
 
