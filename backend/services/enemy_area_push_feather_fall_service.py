@@ -15,6 +15,7 @@ from services.move_feather_fall_counterspell_service import counter_prompt, requ
 
 
 STALE = '雷鸣波原施法、推离或羽落回执已改变，请刷新。'
+_ALLY_FAMILIES = {'area', 'area_ai'}
 
 
 async def stage_enemy_area_fall(db, session, combat, enemy, event, continuation, progress, pending, cast_state):
@@ -29,7 +30,7 @@ async def stage_enemy_area_fall(db, session, combat, enemy, event, continuation,
             'parent_kind': KIND, 'movement_family': 'area', 'movement_owner_id': owner,
             'attack_id': _area_cast_id(pending), 'opening': True, 'area_family': family,
             'movement_depth': continuation['movement_depth'],
-        }, allow_ally=family == 'area')
+        }, allow_ally=family in _ALLY_FAMILIES)
     if window is None:
         return None, None
     progress.update(fall_event=deepcopy(event), fall_wait=window.pending_spell_id, fall_stops_route=True)
@@ -55,7 +56,7 @@ def enemy_area_parent(combat, window):
     family = cast.get('area_family', 'area')
     if (cast.get('parent_kind') != KIND or not owner or owner != event.get('target_id')
             or window.pending_snapshot != {'movement_owner_id': owner, 'target_id': owner}
-            or not enemy_fall_window_matches(combat, window, event, allow_ally=family == 'area')):
+            or not enemy_fall_window_matches(combat, window, event, allow_ally=family in _ALLY_FAMILIES)):
         return None
     try:
         depth = cast.get('movement_depth', 0)

@@ -1,4 +1,4 @@
-"""Continue the exact paid AI Thunderwave after a displaced enemy casts Feather Fall."""
+"""Continue the paid AI Thunderwave after hostile Feather Fall."""
 from copy import deepcopy
 
 from fastapi import HTTPException
@@ -29,12 +29,37 @@ def require_ai_enemy_fall_origin(session, combat, window, frame, parent):
     response = require_ai_area_fall_receipt(session, combat, frame, prompt)
     if not response or not response.get('pending_counterspell') or not response.get('pending_damage'):
         raise HTTPException(409, STALE)
+    if window.caster_id != window.cast_state['movement_owner_id']:
+        _require_ally_ai_wait(window, frame, response)
     require_paid_ai_shield_receipts(session, combat, caster_id, parent)
     for choice in window.choices:
         row = combat_receipt(session, f"reaction:{choice['event_id']}")
         if not row or row.combat_id != window.combat_id or row.actor_character_id != choice['actor_id']:
             raise HTTPException(409, STALE)
         replay_combat_response(row, choice['payload'])
+
+
+def _require_ally_ai_wait(window, frame, response):
+    from services.area_push_feather_fall_counterspell_service import FLAG
+    from services.combat_area_spell_service import area_results, public_area_objects
+
+    pending = frame['pending']
+    targets, objects = area_results(pending), public_area_objects(pending)
+    shared = pending['area_sequence']['shared_damage']['dice']
+    dice = response.get('dice_detail') or {}
+    visible = {target.get('target_id') or target.get('id'): target
+        for target in response.get('target_results') or [] if isinstance(target, dict)}
+    expected = {FLAG: True, 'movement_owner_id': window.cast_state['movement_owner_id']}
+    if not window.cast_state.get('closing_combat') and not window.bardic_check and not window.cutting_words_check:
+        expected['caster_id'] = window.stack[-1].caster_id
+    if (any(visible.get(target['target_id']) != target for target in targets)
+            or response.get('object_results') != objects
+            or dice.get('target_results') != targets or dice.get('object_results') != objects
+            or any(dice.get(key) != value for key, value in shared.items())
+            or any((prompt or {}).get(key) != value
+                for prompt in (frame.get('prompt'), response.get('reaction_prompt'))
+                for key, value in expected.items())):
+        raise HTTPException(409, STALE)
 
 
 async def continue_ai_enemy_fall(db, session, combat, window, event, frame):
@@ -47,7 +72,7 @@ async def continue_ai_enemy_fall(db, session, combat, window, event, frame):
     from services.move_feather_fall_counterspell_service import counter_prompt
     from services.state_revision_service import combat_revision_after_commit
 
-    caster_id, owner = frame['source']['caster_id'], window.caster_id
+    caster_id, owner = frame['source']['caster_id'], event['target_id']
     previous = require_ai_area_fall_receipt(session, combat, frame, frame['prompt'])
     saved = deepcopy(get_turn_state(combat, caster_id).get('ai_spell_continuation') or {})
     if not previous or not saved.get(AI_AREA_FALL_RECEIPT_BOUND):
