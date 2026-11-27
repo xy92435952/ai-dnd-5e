@@ -196,7 +196,9 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
     if not owner and not movement and not supports_incoming(incoming, combat):
         raise HTTPException(409, '地狱斥责所属伤害流程已改变，请刷新。')
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
-        payment = pay_rebuke(caster, req.spell_slot_level, source=req.rebuke_source)
+        mode = getattr(req, 'metamagic', None)
+        metamagic = {'metamagic': mode, 'session': session} if mode is not None else {}
+        payment = pay_rebuke(caster, req.spell_slot_level, source=req.rebuke_source, **metamagic)
         cast_id = str(uuid4())
         window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=turn_token(combat),
             caster_id=str(caster.id), pending_spell_id=cast_id, pending_snapshot=deepcopy(incoming),
@@ -207,7 +209,8 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
                 'spell_save_dc': rebuke_save_dc(caster, payment),
                 'origin': {'receipt_key': f'reaction:{req.pending_reaction_id}', 'payload': deepcopy(payload)}, **movement},
             stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
-                spell_name='Hellish Rebuke', spell_level=payment['slot_level'])])
+                spell_name='Hellish Rebuke', spell_level=payment['slot_level'],
+                metamagic=payment.get('metamagic'))])
         if window.cast_state['parent_kind'] == 'incoming_rebuke' and isinstance(target, dict):
             attack = _ordinary_attack_origin(combat, incoming, str(caster.id))
             if attack:

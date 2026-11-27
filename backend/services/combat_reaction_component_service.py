@@ -14,27 +14,33 @@ REACTION_COMPONENT_SPELLS = {
     'counterspell': {'name_en': 'Counterspell', 'level': 3},
     'hellish_rebuke': {'name_en': 'Hellish Rebuke', 'level': 1},
 }
+HELLISH_REBUKE_COMPONENTS = ('V', 'S')  # PHB 2014, outside the Wizard component manifest.
 
 
 def subtle_reaction_error(session, character, reaction_type):
     spell = REACTION_COMPONENT_SPELLS.get(reaction_type)
-    if reaction_type not in {'shield', 'absorb_elements', 'counterspell'}:
+    if reaction_type not in REACTION_COMPONENT_SPELLS:
         return '该反应尚不能使用精妙超魔。'
     from services.character_control_service import is_ai_controlled
-    from services.metamagic_service import tune_spell
+    from services.metamagic_service import tune_spell, require_metamagic_choice
     from services.spell_casting_state_service import validate_spell_casting_state
     from services.spell_component_service import subtle_spell_components
 
     if isinstance(character, dict):
         return '精妙反应需要角色当前操作者选择。'
     try:
-        tune_spell(character, spell, 'subtle')
+        if reaction_type == 'hellish_rebuke':
+            require_metamagic_choice(character, 'subtle')
+        else:
+            tune_spell(character, spell, 'subtle')
         player_controlled = (not is_ai_controlled(session, character) if session is not None
             else getattr(character, 'is_player', False))
         if not player_controlled:
             return '精妙反应需要角色当前操作者选择。'
         validate_spell_casting_state(character)
-        if subtle_spell_components(spell):
+        remaining = ([part for part in HELLISH_REBUKE_COMPONENTS if part not in {'V', 'S'}]
+            if reaction_type == 'hellish_rebuke' else subtle_spell_components(spell))
+        if remaining:
             return '该反应法术仍有需要处理的材料成分。'
     except HTTPException as exc:
         return str(exc.detail)
@@ -72,7 +78,7 @@ def reaction_component_error(character, reaction_type, *, others=(), metamagic=N
         if reaction_type == 'hellish_rebuke':
             # Outside the Wizard identity manifest. Audited separately at:
             # https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells#HellishRebuke
-            validate_component_parts(character, ('V', 'S'), others=others)
+            validate_component_parts(character, HELLISH_REBUKE_COMPONENTS, others=others)
         else:
             validate_spell_components(character, spell, others=others)
     except HTTPException as exc:

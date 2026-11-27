@@ -9,12 +9,16 @@ from tests.ready_trigger_helpers import post_with_ready_release
 pytestmark = pytest.mark.integration
 
 
-async def begin(client, db, fixture, dice, *, bardic=False, concentration=False, evasion=False, immune=False):
+async def begin(client, db, fixture, dice, *, bardic=False, concentration=False, evasion=False, immune=False, subtle=False):
     session, hero, attacker, combat, body, host, guest = fixture
     hero.class_resources = {**hero.class_resources, 'superiority_dice_remaining': 0, 'temporary_hp': 0,
         'armor_of_agathys_active': False}
     hero.known_spells = ['Hellish Rebuke']
     hero.spell_slots = {'1st': 2}
+    if subtle:
+        hero.char_class, hero.subclass, hero.level = 'Sorcerer', 'Draconic Bloodline', 5
+        hero.conditions = ['silenced']
+        hero.class_resources = {**hero.class_resources, 'metamagic_known': ['subtle'], 'sorcery_points': 1}
     attacker.concentration = 'Bless' if concentration else None
     if bardic:
         attacker.class_resources = {**attacker.class_resources, 'bardic_inspiration': {'die': 'd6', 'uses_remaining': 1}}
@@ -28,17 +32,24 @@ async def begin(client, db, fixture, dice, *, bardic=False, concentration=False,
     first = response.json()
     assert first['pending_movement'] and first['reaction_prompt']['options'][0]['type'] == 'hellish_rebuke'
     decision = choice(hero, combat, first['reaction_prompt'], 'hellish_rebuke')
+    if subtle:
+        options = [item for item in first['reaction_prompt']['options'] if item['type'] == 'hellish_rebuke']
+        option, = options
+        assert option['metamagic'] == 'subtle'
+        decision.update(metamagic='subtle', spell_slot_level=option['spell_slot_level'], target_id=attacker.id)
     return url, first, decision
 
 
-@pytest.mark.parametrize('mode', ['success', 'indomitable', 'decline', 'bardic_success', 'bardic_then_indomitable', 'bardic_decline', 'concentration', 'evasion', 'immune'])
+@pytest.mark.parametrize('mode', ['success', 'subtle_success', 'indomitable', 'decline', 'bardic_success', 'bardic_then_indomitable', 'bardic_decline', 'concentration', 'evasion', 'immune'])
 async def test_character_rebuke_chain(client, db_session, cross_ready, combat_server_dice, mode):
     session, hero, attacker, combat, body, host, guest = cross_ready
     url, first, decision = await begin(client, db_session, cross_ready, combat_server_dice,
-        bardic=mode.startswith('bardic'), concentration=mode == 'concentration', evasion=mode == 'evasion', immune=mode == 'immune')
+        bardic=mode.startswith('bardic'), concentration=mode == 'concentration', evasion=mode == 'evasion',
+        immune=mode == 'immune', subtle=mode == 'subtle_success')
     assert (await client.post(url + '/reaction', headers=guest, json=decision)).status_code == 403
     assert (await client.post(url + '/reaction', headers=host, json={**decision, 'target_id': 'enemy'})).status_code == 409
-    combat_server_dice(d20=[20 if mode in {'success', 'evasion', 'immune'} else 10 if mode == 'bardic_success' else 1], damage=[6, 4])
+    saves_without_choice = {'success', 'subtle_success', 'evasion', 'immune'}
+    combat_server_dice(d20=[20 if mode in saves_without_choice else 10 if mode == 'bardic_success' else 1], damage=[6, 4])
     rebuke = await client.post(url + '/reaction', headers=host, json=decision)
     assert rebuke.status_code == 200, rebuke.text
     result = rebuke.json()
@@ -46,7 +57,7 @@ async def test_character_rebuke_chain(client, db_session, cross_ready, combat_se
     await db_session.refresh(attacker)
     assert hero.spell_slots['1st'] == 1
     assert (await client.post(url + '/reaction', headers=host, json=decision)).json() == result
-    if mode not in {'success', 'evasion', 'immune'}:
+    if mode not in saves_without_choice:
         assert result['pending_movement'] and result['reaction_prompt'] is None
         assert attacker.hp_current == 30
         host_view = (await client.get(url, headers=host)).json()
@@ -96,6 +107,9 @@ async def test_character_rebuke_chain(client, db_session, cross_ready, combat_se
     original = await client.post(url + '/reaction', headers=host, json=decision)
     assert original.status_code == 200, original.text
     assert original.json()['reaction_effect']['damage_dealt'] == damage
+    if mode == 'subtle_success':
+        assert original.json()['reaction_effect']['metamagic'] == 'subtle'
+        assert hero.class_resources['sorcery_points'] == 0
     assert original.json()['dice_result']['type'] == 'reaction'
     assert original.json()['dice_result']['reaction_type'] == 'hellish_rebuke'
     assert not original.json()['pending_save']

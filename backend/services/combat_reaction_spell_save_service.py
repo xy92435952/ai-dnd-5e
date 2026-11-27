@@ -42,7 +42,8 @@ async def start_character_rebuke(db, *, session, combat, caster, target, req, pe
         from services.rebuke_counterspell_service import stage
         return await stage(db, session, combat, caster, target, req, pending, command_payload)
     from services.hellish_rebuke_service import pay_rebuke, rebuke_save_dc
-    payment = pay_rebuke(caster, req.spell_slot_level, source=req.rebuke_source)
+    payment = pay_rebuke(caster, req.spell_slot_level, source=req.rebuke_source,
+        metamagic=getattr(req, 'metamagic', None), session=session)
     state = get_turn_state(combat, caster.id)
     record_reaction_spell(combat, caster.id, state)
     state.pop('pending_attack_reaction', None)

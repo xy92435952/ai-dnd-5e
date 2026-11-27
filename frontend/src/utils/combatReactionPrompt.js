@@ -14,7 +14,8 @@ export function resolveReactionPromptTargetId(prompt = {}) {
 
 export function spellReactionOptionKey(option, type = option.type) {
   if (!supportsSubtleSpellReaction(type)) return null
-  return `${type}:${option.spell_slot_level ?? ''}:${option.shield_source ?? ''}:${option.metamagic ?? ''}`
+  const source = option.shield_source ?? option.rebuke_source ?? ''
+  return `${type}:${option.spell_slot_level ?? ''}:${source}:${option.metamagic ?? ''}`
 }
 
 export function normalizeReactionOptions(prompt = {}) {
@@ -41,7 +42,7 @@ export function normalizeReactionOptions(prompt = {}) {
   }))
 
   return rawOptions.map(option => {
-    const reaction = (option.spell_slot_level != null || option.shield_source
+    const reaction = (option.spell_slot_level != null || option.shield_source || option.rebuke_source
       ? reactions.find(item => (item.type === option.type || item.id === option.type)
         && item.spell_slot_level === option.spell_slot_level
         && item.shield_source === option.shield_source

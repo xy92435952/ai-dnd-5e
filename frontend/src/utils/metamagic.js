@@ -21,7 +21,7 @@ export function subtleMetamagicReason(character) {
 }
 
 export function supportsSubtleSpellReaction(reactionType) {
-  return ['counterspell', 'shield', 'absorb_elements', 'feather_fall'].includes(reactionType)
+  return ['counterspell', 'shield', 'absorb_elements', 'feather_fall', 'hellish_rebuke'].includes(reactionType)
 }
 
 export function spellReactionMetamagic(reactionType, choice) {

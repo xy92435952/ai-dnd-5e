@@ -54,7 +54,7 @@ it('serializes only explicit reaction spell metamagic on the existing combat and
   const exploration = (type, options = {}) => gameApi.useExplorationReaction('s', type, 'sorcerer', 'world-counter', options)
   for (const [send, endpoint, identifiers, spells] of [
     [combat, '/game/combat/s/reaction', { pending_reaction_id: 'counter', combat_id: 'battle', target_id: 'mage' },
-      ['counterspell', 'shield', 'absorb_elements']],
+      ['counterspell', 'shield', 'absorb_elements', 'hellish_rebuke']],
     [exploration, '/game/sessions/s/exploration-reaction', { prompt_id: 'world-counter' }, ['counterspell', 'absorb_elements']],
   ]) {
     for (const reactionType of spells) {
@@ -200,11 +200,19 @@ it.each(['shield', 'absorb_elements'])('sends the selected %s slot and omits a l
   expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('spell_slot_level')
 })
 
-it('sends explicit Infernal Legacy without changing legacy slot requests', async () => {
+it('sends explicit Infernal Legacy with the optional Subtle mode and preserves the fixed second level', async () => {
   await gameApi.useReaction('s', 'hellish_rebuke', 'enemy', 'hero', {
     pendingReactionId: 'event', combatId: 'battle', spellSlotLevel: 2, rebukeSource: 'infernal_legacy',
   })
   expect(post.mock.calls.at(-1)[1]).toMatchObject({ rebuke_source: 'infernal_legacy', spell_slot_level: 2 })
+  expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('metamagic')
+  await gameApi.useReaction('s', 'hellish_rebuke', 'enemy', 'hero', {
+    pendingReactionId: 'event', combatId: 'battle', spellSlotLevel: 2, rebukeSource: 'infernal_legacy', metamagic: 'subtle',
+  })
+  expect(post).toHaveBeenLastCalledWith('/game/combat/s/reaction', {
+    reaction_type: 'hellish_rebuke', target_id: 'enemy', character_id: 'hero', pending_reaction_id: 'event',
+    combat_id: 'battle', spell_slot_level: 2, rebuke_source: 'infernal_legacy', metamagic: 'subtle',
+  })
   await gameApi.useReaction('s', 'hellish_rebuke', 'enemy', 'hero', { pendingReactionId: 'event', combatId: 'battle' })
   expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('rebuke_source')
 })

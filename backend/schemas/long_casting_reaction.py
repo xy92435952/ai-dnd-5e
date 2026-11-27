@@ -18,7 +18,7 @@ class LongCounterFrame(BaseModel):
     @model_validator(mode='after')
     def subtle_reaction_only(self):
         if self.metamagic:
-            floors = {'Counterspell': 3, '护盾术': 1, '吸收元素': 1}
+            floors = {'Counterspell': 3, '护盾术': 1, '吸收元素': 1, 'Hellish Rebuke': 1}
             if self.side != 'party' or self.spell_level < floors.get(self.spell_name, 10):
                 raise ValueError('Subtle Spell must belong to an eligible paid character reaction')
         return self

@@ -230,7 +230,7 @@ def build_reaction_prompt(
     reactions = available_reactions
     available_reactions = [item for item in reactions
         if not reaction_component_error(player_check, item['type'], others=component_others)]
-    for kind in ('shield', 'absorb_elements'):
+    for kind in ('shield', 'absorb_elements', 'hellish_rebuke'):
         if not any(item['type'] == kind for item in reactions):
             continue
         if not subtle_reaction_error(session, player_check, kind):

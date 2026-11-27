@@ -13,13 +13,13 @@ def points(character):
     return max(0, int(resources.get('sorcery_points', level if level >= 2 else 0)))
 
 
-def tune_spell(character, spell, option=None):
+def require_metamagic_choice(character, option):
     from services.dnd_rules import _normalize_class
     resources = getattr(character, 'class_resources', None) or {}
     if resources.get('wild_shape_active') and int(getattr(character, 'level', 1) or 1) < 18:
         raise HTTPException(400, '野性变身中不能施法，请先恢复原形。')
     if not option:
-        return spell
+        return
     if _normalize_class(getattr(character, 'char_class', '')) != 'Sorcerer' or int(character.level) < 3:
         raise HTTPException(400, '超魔需要术士 3 级。')
     if option not in {'quickened', 'extended', 'subtle'}:
@@ -29,6 +29,12 @@ def tune_spell(character, spell, option=None):
     cost = 2 if option == 'quickened' else 1
     if points(character) < cost:
         raise HTTPException(400, f'需要 {cost} 点术法点。')
+
+
+def tune_spell(character, spell, option=None):
+    require_metamagic_choice(character, option)
+    if not option:
+        return spell
     if option == 'subtle':
         from services.spell_component_service import subtle_spell_components
         subtle_spell_components(spell)

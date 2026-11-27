@@ -1149,7 +1149,8 @@ async def _use_reaction(
                 await commit_revisioned(db, session, session_changed=True, combat_changed=True)
                 await _broadcast_combat(session, combat, CombatUpdate(**response), db=db)
             return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-        rebuke_payment = pay_rebuke(player, req.spell_slot_level, source=req.rebuke_source)
+        rebuke_payment = pay_rebuke(player, req.spell_slot_level, source=req.rebuke_source,
+            metamagic=req.metamagic, session=session)
 
         record_reaction_spell(combat, player_id, ts)
         ts.pop("pending_attack_reaction", None)

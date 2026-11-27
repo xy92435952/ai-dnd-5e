@@ -65,6 +65,6 @@ def test_shield_choices_do_not_change_hellish_rebuke_cost_or_payload(knows_shiel
     _, _, prompt = build_reaction_prompt(actor, {}, 'hero', 'Enemy', 'enemy', 5, result)
     rebuke = next(item for item in prompt['available_reactions'] if item['type'] == 'hellish_rebuke')
     assert rebuke['slot_level'] == '1st' and rebuke['slots_remaining'] == 2
-    assert rebuke['cost'] == '1st-level spell slot' and 'spell_slot_level' not in rebuke
+    assert rebuke['cost'] == '反应 + 1环法术位' and rebuke['spell_slot_level'] == 1
     option = next(item for item in prompt['options'] if item['type'] == 'hellish_rebuke')
-    assert 'spell_slot_level' not in option
+    assert option['spell_slot_level'] == 1

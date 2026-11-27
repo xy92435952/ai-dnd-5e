@@ -732,17 +732,25 @@ describe('reaction command lifecycle', () => {
     expect(useReaction.mock.calls).toEqual([original, original])
   })
 
-  it('retries the exact racial source after remount even if the player clicks a spell slot', async () => {
+  it.each([
+    ['ordinary racial', { rebuke_source: 'infernal_legacy' }, { rebukeSource: 'infernal_legacy' }],
+    ['subtle racial', { rebuke_source: 'infernal_legacy', metamagic: 'subtle' }, { rebukeSource: 'infernal_legacy', metamagic: 'subtle' }],
+    ['subtle spell slot', { metamagic: 'subtle' }, { metamagic: 'subtle' }],
+  ])('retries the exact %s Rebuke source, mode, and attacker after remount', async (_label, chosen, expected) => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))
-    await act(async () => first.result.current.handleReaction('hellish_rebuke', null, 'hero', {
-      spell_slot_level: 2, rebuke_source: 'infernal_legacy',
+    await act(async () => first.result.current.handleReaction('hellish_rebuke', 'original-attacker', 'hero', {
+      spell_slot_level: 2, ...chosen,
     }))
     const original = useReaction.mock.calls[0]
-    expect(original[4]).toMatchObject({ rebukeSource: 'infernal_legacy', spellSlotLevel: 2 })
+    expect(original).toEqual(['session', 'hellish_rebuke', 'original-attacker', 'hero', {
+      pendingReactionId: 'event', combatId: 'battle', spellSlotLevel: 2, ...expected,
+    }])
     first.unmount()
     const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
-    await act(async () => restored.result.current.handleReaction('hellish_rebuke', null, 'hero', { spell_slot_level: 2 }))
+    await act(async () => restored.result.current.handleReaction('hellish_rebuke', 'different', 'hero', {
+      spell_slot_level: 2, ...(chosen.rebuke_source ? {} : { rebuke_source: 'infernal_legacy' }),
+    }))
     expect(useReaction.mock.calls[1]).toEqual(original)
   })
 

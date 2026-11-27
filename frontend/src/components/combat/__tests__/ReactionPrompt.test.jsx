@@ -96,6 +96,38 @@ it('restores a long-casting counterspell choice with slot costs and original rea
   }))
 })
 
+it.each(['live', 'available-only'])('keeps ordinary and Subtle Hellish Rebuke keys distinct for both same-ring resources (%s)', projection => {
+  const onReact = vi.fn()
+  const spellSlot = { id: 'hellish_rebuke', type: 'hellish_rebuke', name: '地狱斥责（2环）', spell_slot_level: 2, cost: '反应 + 2环法术位' }
+  const infernal = { ...spellSlot, name: '地狱斥责（地狱传承·二环）', rebuke_source: 'infernal_legacy', cost: '反应 + 地狱传承次数' }
+  const options = [spellSlot, infernal, ...[spellSlot, infernal].map(option => ({
+    ...option, name: `精妙${option.name}`, metamagic: 'subtle', cost: `${option.cost} + 1术法点`,
+  }))]
+  const snapshot = (available_reactions) => ({
+    trigger: 'incoming_attack', resolution_stage: 'after_damage', pending_reaction_id: 'rebuke', combat_id: 'battle',
+    reactor_character_id: 'hero', attacker_id: 'real-attacker', available_reactions,
+    ...(projection === 'live' ? { options: available_reactions.map(({ type, name, spell_slot_level, rebuke_source, metamagic }) => ({
+      type, label: name, spell_slot_level, ...(rebuke_source ? { rebuke_source } : {}), ...(metamagic ? { metamagic } : {}),
+    })) } : {}),
+  })
+  const { rerender } = render(<ReactionPrompt currentCharacterId="hero" prompt={snapshot(options)} onReact={onReact} />)
+  const button = option => screen.getByRole('button', { name: name => name.startsWith(option.name) })
+  const originals = options.map(button)
+  rerender(<ReactionPrompt currentCharacterId="hero" prompt={snapshot([...options].reverse())} onReact={onReact} />)
+  options.forEach((option, index) => {
+    const current = button(option)
+    expect(current).toBe(originals[index])
+    expect(current).toHaveTextContent(option.cost)
+    fireEvent.click(current)
+    const [kind, target, actor, chosen] = onReact.mock.calls[index]
+    expect([kind, target, actor]).toEqual(['hellish_rebuke', 'real-attacker', 'hero'])
+    expect(chosen).toMatchObject({ spell_slot_level: 2, pending_reaction_id: 'rebuke', combat_id: 'battle' })
+    expect(chosen.rebuke_source).toBe(option.rebuke_source)
+    if (option.metamagic) expect(chosen.metamagic).toBe(option.metamagic)
+    else expect(chosen).not.toHaveProperty('metamagic')
+  })
+})
+
 it('sends the selected Rebuke level and original damage trigger after refresh', () => {
   const onReact = vi.fn()
   const prompt = getPendingReactionPrompt({ pending_attack_reaction: {

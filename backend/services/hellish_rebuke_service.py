@@ -61,14 +61,23 @@ def choose_rebuke_slot(caster, level=None, *, source=None):
     return {'slot_used': choice[0], 'slot_level': choice[1]}
 
 
-def pay_rebuke(caster, level=None, *, source=None):
+def pay_rebuke(caster, level=None, *, source=None, metamagic=None, session=None):
     payment = choose_rebuke_slot(caster, level, source=source)
+    if metamagic is not None:
+        if metamagic != 'subtle':
+            raise HTTPException(409, '该地狱斥责超魔选项不可用。')
+        from services.combat_reaction_component_service import require_reaction_components
+        require_reaction_components(caster, 'hellish_rebuke', metamagic=metamagic, session=session)
     if source == 'infernal_legacy':
         caster.class_resources = {**(caster.class_resources or {}), INFERNAL_REBUKE_USED: True}
-        return payment
-    slots = dict(caster.spell_slots or {})
-    slots[payment['slot_used']] -= 1
-    caster.spell_slots = slots
+    else:
+        slots = dict(caster.spell_slots or {})
+        slots[payment['slot_used']] -= 1
+        caster.spell_slots = slots
+    if metamagic == 'subtle':
+        from services.metamagic_service import spend_metamagic
+        spend_metamagic(caster, metamagic)
+        payment.update(metamagic=metamagic, sorcery_points_paid=1)
     return payment
 
 
