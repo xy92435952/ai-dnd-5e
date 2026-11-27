@@ -305,7 +305,7 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
         from services.combat_ready_action_service import (
             matching_ready_action_actor_ids_for_movement, resolve_ready_actions_for_movement,
         )
-        from services.combat_ready_trigger_service import shield_ready_spell
+        from services.combat_ready_trigger_service import held_ordinary_ready_area, shield_ready_spell
         from services.combat_movement_frame_service import movement_frame, take_movement_frame
         from services.combat_reaction_command_service import strip_nested_ready_prompts
         from services.ready_enemy_weapon_shield_service import resuming_ready_movement
@@ -323,9 +323,10 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
         if has_shield_parent and not displaced and not movement_frame(combat, identity, depth):
             matching = matching_ready_action_actor_ids_for_movement(combat, moving_id=identity, old_pos=old, new_pos=point)
             states = combat.turn_states or {}
-            if any(shield_ready_spell((states.get(actor_id) or {}).get('ready_action') or {}) for actor_id in matching):
+            held_actions = ((states.get(actor_id) or {}).get('ready_action') or {} for actor_id in matching)
+            if any(shield_ready_spell(held) or (direct and held_ordinary_ready_area(held)) for held in held_actions):
                 linked_ready = linked_parent
-                # The actual entered square must be available before an automatic release can pay Shield.
+                # A paid defense must bind the actual entered square even during an automatic release.
                 if linked_ready:
                     provisional_root = provision_linked_pushing_ready_root(combat, identity, point)
                 pause_pushing(combat, pending, progress, None)

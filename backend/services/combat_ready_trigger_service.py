@@ -120,7 +120,7 @@ def pushing_ready_spell(combat, ready):
 
     owner = ready.get('_movement_owner_id')
     if (not owner or str(ready.get('target_id')) != str(owner) or ready.get('_movement_depth', 0)
-            or not shield_ready_spell(ready)):
+            or not (shield_ready_spell(ready) or held_ordinary_ready_area(ready))):
         return False
     parent = movement_frame(combat, owner, 0) or {}
     source = parent.get('source') or {}
@@ -156,7 +156,8 @@ def shove_ready_spell(combat, ready):
     from services.combat_shove_ready_service import is_shove_ready_parent
 
     owner = ready.get('_movement_owner_id')
-    if not owner or owner != ready.get('target_id') or ready.get('_movement_depth', 0) or not shield_ready_spell(ready):
+    if (not owner or owner != ready.get('target_id') or ready.get('_movement_depth', 0)
+            or not (shield_ready_spell(ready) or held_ordinary_ready_area(ready))):
         return False
     frame = movement_frame(combat, owner, 0)
     return bool(frame and frame.get('phase') == 'ready' and is_shove_ready_parent(combat, frame)

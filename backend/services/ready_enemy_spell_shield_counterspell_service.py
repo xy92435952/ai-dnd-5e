@@ -764,7 +764,7 @@ async def _stage_enemy_ready_spell_defense(db, *, session, combat, caster_id, ca
         return None
     if forced is None and not ordinary_ready_spell_parent(combat, ready_action, owner):
         return None
-    if area_absorb and forced is not None and family != 'area':
+    if area_absorb and forced is not None and family not in {'area', 'pushing', 'shove'}:
         return None
     pending = context.get('pending') or context
     single_attack = fire_bolt
@@ -998,4 +998,8 @@ async def continue_cast(db, session, combat, window):
             if pending.get(FLAG) or forced_ray_target or ready_enemy_spell_movement_child(combat, owner, frame, pending):
                 response['reaction_prompt'] = pending
     response['reaction_effect'] = effect
-    return response, CombatUpdate(**response)
+    event = CombatUpdate(**response)
+    if cast.get('damage_key') == 'area_damage' and family in {'pushing', 'shove'}:
+        # The forced-move reply carries the reacting character's turn state.
+        event.actor_id = request.character_id
+    return response, event
