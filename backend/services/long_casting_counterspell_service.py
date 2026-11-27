@@ -1,7 +1,7 @@
 """Counterspell windows for paid combat actions of registered long spells.
 
 The stack is private and durable. Each reaction spends its own resource once,
-then offers opponents a chance to interrupt it before resolving its parent.
+then offers other eligible creatures a chance to interrupt it before resolving its parent.
 Caller owns the campaign lock and transaction; no model calls or turn advance.
 """
 from copy import deepcopy
@@ -206,11 +206,14 @@ async def project_long_counterspell(db, session, combat, actor, pending):
         if freeze_bardic_counterspell_check(session, actor, window.check.result) != _check_data(window):
             return {**projected, 'context': '原诗人激励骰已不可用，可保留原检定。'}
         return _prompt(record, window.stack[-1], actor, window.reaction_id)
-    reason = _reason(session, combat, actor, window.stack[-1], actors,
+    frame = window.stack[-1]
+    if frame.caster_id == str(actor.id):
+        return {**projected, 'context': '不能反制自己正在施放的法术。可放弃反应继续结算。'}
+    reason = _reason(session, combat, actor, frame, actors,
         learning_source=record.execution.learning_source if record.execution else None)
     if reason:
         return {**projected, 'context': reason + ' 可放弃反应继续结算。'}
-    return _prompt(record, window.stack[-1], actor, window.reaction_id)
+    return _prompt(record, frame, actor, window.reaction_id)
 
 
 def _spend(session, combat, actor, frame, window, *, slot_level=None):
@@ -388,8 +391,8 @@ async def _advance(db, session, combat, caster, record):
             continue
         candidate = next((actors[identity] for identity in identities
             if identity not in frame.answered and identity != frame.caster_id
-            and (_side(actors[identity]) != frame.side or window.mode == 'exploration'
-                and not isinstance(actors[identity], dict) and not is_ai_controlled(session, actors[identity]))
+            and (_side(actors[identity]) != frame.side
+                or not isinstance(actors[identity], dict) and not is_ai_controlled(session, actors[identity]))
             and not _reason(session, combat, actors[identity], frame, actors,
                 learning_source=record.execution.learning_source if record.execution else None)
             and (not (isinstance(actors[identity], dict) or is_ai_controlled(session, actors[identity]))
@@ -544,11 +547,12 @@ async def resume_ai_long_counterspells(db, session, combat):
         if pending.get('pending_reaction_id') != window.reaction_id:
             raise HTTPException(409, '待选反制与保存的施法事件不一致，未切换控制或消耗资源。')
         choice = None
-        if long_counterspell_choice_kind(window) == 'counterspell':
+        frame = window.stack[-1]
+        if long_counterspell_choice_kind(window) == 'counterspell' and _side(actor) != frame.side:
             projected = await project_long_counterspell(db, session, combat, actor, pending)
             decline = not projected['options'] or (actor.class_resources or {}).get('counterspell_policy') == 'never'
             if not decline:
-                choice = choose_counterspell_slot(actor.spell_slots or {}, window.stack[-1].spell_level)
+                choice = choose_counterspell_slot(actor.spell_slots or {}, frame.spell_level)
         req = ReactionRequest(character_id=str(actor.id), combat_id=str(combat.id),
             pending_reaction_id=window.reaction_id, target_id=pending['caster_id'],
             reaction_type='counterspell' if choice else 'decline', spell_slot_level=choice[1] if choice else None)

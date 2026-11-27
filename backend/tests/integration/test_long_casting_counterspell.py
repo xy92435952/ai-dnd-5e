@@ -307,11 +307,15 @@ async def test_second_party_caster_can_defend_after_first_declines(client, db_se
     await begin(db, s, req)
     first = await prompt(client, s, c, headers)
     response = await react(client, s, headers, choice(c, combat, first, 'decline'))
-    assert response['awaiting_reaction'] == (not ai)
+    assert response['awaiting_reaction']
     if not ai:
         saved = await prompt(client, s, peer, headers)
         response = await react(client, s, headers, choice(peer, combat, saved))
-    assert response['phase'] == 'casting'
+    assert response['awaiting_reaction'] and response['phase'] == 'casting'
+    nested = await prompt(client, s, c, headers)
+    assert nested['caster_id'] == peer.id and nested['spell_name'] == 'Counterspell'
+    response = await react(client, s, headers, choice(c, combat, nested, 'decline'))
+    assert response['phase'] == 'casting' and not response['awaiting_reaction']
     await db.refresh(peer)
     await db.refresh(c)
     assert peer.spell_slots['3rd'] == 0 and c.spell_slots['3rd'] == 2

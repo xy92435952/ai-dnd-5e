@@ -1,4 +1,5 @@
 """Resolve fear against current positions; unseen sources still bar approach."""
+from math import inf
 import re
 
 from services.combat_source_maneuver_service import MENACING
@@ -50,10 +51,17 @@ def can_see_fear_source(actor, source, origin, destination, grid):
         return False
     from services.dnd_rules import normalize_conditions
     from services.combat_tactical_service import terrain_kind
-    distance = max(abs(origin['x'] - destination['x']), abs(origin['y'] - destination['y'])) * 5
-    blindsight = _sense_range(actor, 'blindsight') > 0 and distance <= _sense_range(actor, 'blindsight')
-    truesight = _sense_range(actor, 'truesight') > 0 and distance <= _sense_range(actor, 'truesight')
-    darkvision = _sense_range(actor, 'darkvision') > 0 and distance <= _sense_range(actor, 'darkvision')
+    dx, dy = destination['x'] - origin['x'], destination['y'] - origin['y']
+    steps = max(abs(dx), abs(dy))
+    origin_height, destination_height = origin.get('z', 0), destination.get('z', 0)
+    valid_height = all(type(z) in (int, float) and 0 <= z < inf
+        for z in (origin_height, destination_height))
+    # An unknown elevation cannot extend a special sense. Obstruction rays remain planar.
+    distance = max(steps * 5, abs(origin_height - destination_height)) if valid_height else inf
+    blindsight, truesight, darkvision = (
+        0 < (reach := _sense_range(actor, sense)) and distance <= reach
+        for sense in ('blindsight', 'truesight', 'darkvision')
+    )
     own = set(normalize_conditions(_get(actor, 'conditions', []) or []))
     other = set(normalize_conditions(_get(source, 'conditions', []) or []))
     if 'blinded' in own and not blindsight:
@@ -62,8 +70,6 @@ def can_see_fear_source(actor, source, origin, destination, grid):
         return False
     if 'invisible' in other and not (blindsight or truesight):
         return False
-    dx, dy = destination['x'] - origin['x'], destination['y'] - origin['y']
-    steps = max(abs(dx), abs(dy))
     for index in range(steps + 1):
         x, y = (origin['x'] + round(dx * index / steps), origin['y'] + round(dy * index / steps)) if steps else (origin['x'], origin['y'])
         kind = terrain_kind((grid or {}).get(f'{x}_{y}', ''))
