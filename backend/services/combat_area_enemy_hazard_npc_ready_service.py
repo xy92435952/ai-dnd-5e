@@ -81,7 +81,9 @@ def require_npc_ready_area_origin(session, combat, window, frame, parent):
 
     ready = parent.get('ready_action') or {}
     pending, cast = frame['pending'], frame['cast_state']
-    continuation = area_push_origin(combat, pending, cast, window.caster_id)
+    feather_fall = window.cast_state.get('parent_kind') == 'area_push_feather_fall'
+    displaced_id = window.cast_state['movement_owner_id'] if feather_fall else window.caster_id
+    continuation = area_push_origin(combat, pending, cast, displaced_id)
     state = get_turn_state(combat, frame['source']['caster_id'])
     if (not state.get('reaction_used') or state.get('ready_action')
             or parent.get('engine') != 'enemy' or parent.get('combat_id') != str(combat.id)
@@ -95,15 +97,19 @@ def require_npc_ready_area_origin(session, combat, window, frame, parent):
         raise HTTPException(409, _MISMATCH)
     outer, response = move
     prompt = response.get('reaction_prompt') or {}
-    if window.cast_state.get('parent_kind') == 'area_push_feather_fall':
+    if feather_fall:
         target_id = prompt.get('movement_owner_id') if prompt.get('area_push_feather_fall_counterspell') else None
     else:
         target_id = prompt.get('hazard_target_id')
+    caster = _enemy(session, frame['source']['caster_id'])
     if (prompt.get('instant_spell_id') != window.pending_spell_id
             or prompt.get('pending_reaction_id') != window.reaction_id
             or prompt.get('reactor_character_id') != window.reactor_id
-            or target_id != window.caster_id
-            or _enemy(session, frame['source']['caster_id']) is None):
+            or target_id != displaced_id
+            or caster is None):
+        raise HTTPException(409, _MISMATCH)
+    if (feather_fall and window.caster_id != displaced_id and 'slots_remaining' in ready
+            and (caster.get('spell_slots') or {}).get(ready.get('slot_key')) != ready['slots_remaining']):
         raise HTTPException(409, _MISMATCH)
     _require_movement_receipts(session, str(combat.id), [
         *outer.get('child_receipts', []), *outer.get('protection_receipts', []),

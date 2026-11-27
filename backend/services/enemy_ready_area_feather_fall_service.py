@@ -11,8 +11,8 @@ from services.combat_area_enemy_hazard_ready_service import (
 from services.combat_area_spell_service import area_results
 from services.combat_command_service import combat_command_fingerprint, combat_receipt
 from services.combat_movement_frame_service import movement_frame, take_movement_frame
-from services.combat_turn_state_service import get_turn_state
-from services.enemy_feather_fall_counterspell_service import finish_enemy_fall_spell
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.enemy_feather_fall_counterspell_service import _marker, finish_enemy_fall_spell
 
 
 STALE = '原准备雷鸣波、移动或坠落回执已改变，请刷新。'
@@ -44,19 +44,43 @@ async def require_waiting_ready_ally_origin(db, session, key, response):
     active = windows(session)
     window = next((window for window in active.values()
         if window.cast_state.get('parent_kind') == KIND and window.cast_state.get('automatic_enemy')
-        and (window.cast_state.get('area_family') == 'area_ready' or 'ready_fall_receipt_keys' in window.cast_state)
+        and (window.cast_state.get('area_family') in {'area_ready', 'area_ready_ai'}
+            or 'ready_fall_receipt_keys' in window.cast_state)
         and ('ally_caster_position' in window.cast_state
             or window.caster_id != window.cast_state.get('movement_owner_id'))
         and (key in (window.cast_state.get('ready_fall_receipt_keys') or [])
             or window.pending_spell_id == waiting_id)), None)
     if window:
-        if (window.cast_state.get('area_family') != 'area_ready'
+        if (window.cast_state.get('area_family') not in {'area_ready', 'area_ready_ai'}
                 or key not in (window.cast_state.get('ready_fall_receipt_keys') or [])):
             raise HTTPException(409, STALE)
         combat = await db.get(CombatState, window.combat_id)
         await require_enemy_area_origin(db, session, combat, window)
     elif prompt.get(FLAG) and waiting_id not in active:
         raise HTTPException(409, STALE)
+
+
+def bind_opening_npc_ready_ally_move(session, combat, prompt):
+    """The first NPC release can occur before the outer route has a frame."""
+    from services.instant_counterspell_service import save, windows
+
+    window = windows(session).get(prompt.get('instant_spell_id'))
+    if (not window or not window.cast_state.get('automatic_enemy')
+            or window.cast_state.get('area_family') != 'area_ready_ai'
+            or window.caster_id == window.cast_state.get('movement_owner_id')):
+        return
+    cast = window.cast_state
+    frame = movement_frame(combat, cast['movement_owner_id'], cast['movement_depth']) or {}
+    ready = ((frame.get('cast_state') or {}).get('origin') or {}).get('ready_action')
+    origin = ready_fall_origin(combat, ready) if ready else {}
+    state = get_turn_state(combat, window.caster_id)
+    if (not origin or state.get('pending_defense_cast') != _marker(window)
+            or any(key in cast and cast[key] != value for key, value in origin.items())):
+        raise HTTPException(409, STALE)
+    cast.update(origin)
+    state['pending_defense_cast'] = _marker(window)
+    save_turn_state(combat, window.caster_id, state)
+    save(session, window)
 
 
 async def require_ready_fall_origin(db, session, combat, window, frame, parent):

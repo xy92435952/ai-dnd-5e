@@ -93,7 +93,8 @@ def enemy_fall_caster(session, window):
         if str(enemy.get('id')) == window.caster_id), None)
 
 
-async def begin_enemy_fall_window(db, session, combat, enemy, event, *, pending, parent, allow_ally=False):
+async def begin_enemy_fall_window(db, session, combat, enemy, event, *,
+        pending, parent, allow_ally=False, excluded_caster_id=None):
     from services.instant_counterspell_service import save
     from services.spell_component_service import session_component_others
 
@@ -104,7 +105,8 @@ async def begin_enemy_fall_window(db, session, combat, enemy, event, *, pending,
     except FeatherFallError:
         return None
     caster = next((candidate for candidate in _eligible_casters(session, combat, enemy, allow_ally=allow_ally)
-        if combat_feather_fall_option(session, combat, candidate, snapshot, target_entities=[enemy],
+        if str(candidate['id']) != excluded_caster_id
+        and combat_feather_fall_option(session, combat, candidate, snapshot, target_entities=[enemy],
             component_others=others)), None)
     if caster is None:
         return None

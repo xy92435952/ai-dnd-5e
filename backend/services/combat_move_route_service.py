@@ -385,6 +385,9 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             if spell_shield_waiting and (opening_route or prompt.get('voluntary_drag_pending')):
                 merged.update(pending_counterspell=True, pending_defense=True, pending_save=True, pending_damage=False)
             if prompt.get('area_push_feather_fall_counterspell'):
+                from services.enemy_ready_area_feather_fall_service import bind_opening_npc_ready_ally_move
+
+                bind_opening_npc_ready_ally_move(session, combat, prompt)
                 merged.update(pending_counterspell=True, pending_defense=True, pending_damage=True)
             if prompt.get('enemy_hazard_absorb_counterspell'):
                 from services.combat_command_service import remember_combat_response

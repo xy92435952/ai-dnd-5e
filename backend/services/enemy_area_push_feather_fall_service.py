@@ -15,7 +15,6 @@ from services.move_feather_fall_counterspell_service import counter_prompt, requ
 
 
 STALE = '雷鸣波原施法、推离或羽落回执已改变，请刷新。'
-_ALLY_FAMILIES = {'area', 'area_ai', 'area_ready'}
 
 
 async def stage_enemy_area_fall(db, session, combat, enemy, event, continuation, progress, pending, cast_state):
@@ -28,13 +27,13 @@ async def stage_enemy_area_fall(db, session, combat, enemy, event, continuation,
     parent = {'parent_kind': KIND, 'movement_family': 'area', 'movement_owner_id': owner,
         'attack_id': _area_cast_id(pending), 'opening': True, 'area_family': family,
         'movement_depth': continuation['movement_depth']}
-    if family == 'area_ready':
+    if family in {'area_ready', 'area_ready_ai'}:
         from services.enemy_ready_area_feather_fall_service import ready_fall_origin
 
         parent.update(ready_fall_origin(combat, cast_state['origin']['ready_action']))
     window = await begin_enemy_fall_window(db, session, combat, enemy, event,
         pending={'movement_owner_id': owner, 'target_id': owner}, parent=parent,
-        allow_ally=family in _ALLY_FAMILIES)
+        allow_ally=True, excluded_caster_id=continuation['caster_id'] if family == 'area_ready_ai' else None)
     if window is None:
         return None, None
     progress.update(fall_event=deepcopy(event), fall_wait=window.pending_spell_id, fall_stops_route=True)
@@ -60,7 +59,7 @@ def enemy_area_parent(combat, window):
     family = cast.get('area_family', 'area')
     if (cast.get('parent_kind') != KIND or not owner or owner != event.get('target_id')
             or window.pending_snapshot != {'movement_owner_id': owner, 'target_id': owner}
-            or not enemy_fall_window_matches(combat, window, event, allow_ally=family in _ALLY_FAMILIES)):
+            or not enemy_fall_window_matches(combat, window, event, allow_ally=True)):
         return None
     try:
         depth = cast.get('movement_depth', 0)
