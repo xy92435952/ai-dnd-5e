@@ -5620,6 +5620,9 @@
       ],
       "evidence": [
         "backend/tests/unit/test_combat_reaction_service.py",
+        "backend/tests/integration/test_delegated_legacy_spell_enemy_shield_232.py",
+        "backend/tests/integration/test_delegated_cantrip_saved_level_232.py",
+        "docs/eldritch-e02-delegated-hit-rider-shield-232.md",
         "backend/tests/integration/test_spell_hit_shield.py",
         "backend/tests/integration/test_ready_spell_shield.py",
         "backend/tests/integration/test_e02_shield_154.py",
@@ -5701,7 +5704,7 @@
         "ui": "反应面板与原动作等待；普通法术书标明reaction，完整触发/可选法术位待逐项核对。"
       },
       "gaps": [
-        "角色法术位使用共用每日备法判定，魔法学徒仍走独立次数。已有持久反应和1–9环选环。法师按明确准备名单校验，涵盖主动确认的空名单，来源不明的旧空表沿用兼容。魔法学徒按专长次数施放1环，独立于合法法术位选项。主动及准备武器的提前命中确认沿共享反制链。敌方已能按合法成分、准备名单和实际法术位阻挡主动武器及精准攻击，接共享反制栈。直接单次法术攻击与魔法飞弹分配已接敌方护盾及反制；玩家在普通及AI移动时释放的准备武器攻击已接敌方护盾与反制，涵盖骰后精准。首次普通移动中的托管释放也沿原移动及反制回执，包含攻击后游击移动。主动武器推离触发的玩家和托管准备攻击均接护盾与反制，沿已结算主攻击及其原回执继续推离。机动攻击拖带敌人触发准备武器、火焰箭、魔法飞弹及灼热射线时，可沿原攻击及受益者移动回执恢复路线。分投飞弹和逐束选择分别保存实际施盾者。普通主动移动拖带敌人时，这三种准备法术沿载体的原多格移动及各施盾者回执继续。普通推撞确实入格时也按原推撞和各次准备、护盾与反制回执续行。雷鸣波推离后触发准备武器时，直接及分步施法随原共享骰、各原豁免和实际准备、确认回执继续护盾与反制。普通敌方移动触发的单次准备法术攻击按正式身份与原命中接护盾和反制，真实霜能射线、冻寒之触和繁彩球各保留原效果与回执。其他多段法术或由未接入来源触发的准备仍待验。"
+        "角色法术位使用共用每日备法判定，魔法学徒仍走独立次数。已有持久反应和1–9环选环。法师按明确准备名单校验，涵盖主动确认的空名单，来源不明的旧空表沿用兼容。魔法学徒按专长次数施放1环，独立于合法法术位选项。主动及准备武器的提前命中确认沿共享反制链。敌方已能按合法成分、准备名单和实际法术位阻挡主动武器及精准攻击，接共享反制栈。直接单次法术攻击与魔法飞弹分配已接敌方护盾及反制；玩家在普通及AI移动时释放的准备武器攻击已接敌方护盾与反制，涵盖骰后精准。首次普通移动中的托管释放也沿原移动及反制回执，包含攻击后游击移动。主动武器推离触发的玩家和托管准备攻击均接护盾与反制，沿已结算主攻击及其原回执继续推离。机动攻击拖带敌人触发准备武器、火焰箭、魔法飞弹及灼热射线时，可沿原攻击及受益者移动回执恢复路线。分投飞弹和逐束选择分别保存实际施盾者。普通主动移动拖带敌人时，这三种准备法术沿载体的原多格移动及各施盾者回执继续。普通推撞确实入格时也按原推撞和各次准备、护盾与反制回执续行。雷鸣波推离后触发准备武器时，直接及分步施法随原共享骰、各原豁免和实际准备、确认回执继续护盾与反制。普通敌方移动触发的单次准备法术攻击按正式身份与原命中接护盾和反制，真实霜能射线、冻寒之触和繁彩球各保留原效果与回执。托管盟友的冻寒之触、致病射线、电爪按原攻击先判敌方护盾，命中后按原骰及附效续行。其他多段法术或由未接入来源触发的准备仍待验。"
       ],
       "estimate_days": [
         0.25,
@@ -18043,7 +18046,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "cf2c6c3f6b53b04eb6596a268ed8399ae21faa088cc1b19e5e1cff4635d3df99",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "1d67aab0e2234ec0fe4ccb243e4d5a22a3a50766d97b77df57a3613c111cfa6f",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

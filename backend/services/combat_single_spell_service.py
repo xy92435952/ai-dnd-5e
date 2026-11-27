@@ -44,7 +44,7 @@ def require_fire_bolt_damage(spell):
     return deepcopy(saved)
 
 
-def _ai_frost_dice(character_level):
+def _ai_d8_cantrip_dice(character_level):
     from services.cantrip_scaling_service import cantrip_damage_dice
     return cantrip_damage_dice({'type': 'damage', 'level': 0,
         'cantrip_scale': {'1': '1d8', '5': '2d8', '11': '3d8', '17': '4d8'}}, character_level)
@@ -58,7 +58,7 @@ def bind_ai_frost_damage(spell, character_level):
             or type(character_level) is not int or character_level < 1):
         raise HTTPException(409, '霜能射线的施法等级事实不完整，请核实存档。')
     bound = deepcopy(spell)
-    dice = _ai_frost_dice(character_level)
+    dice = _ai_d8_cantrip_dice(character_level)
     bound.update(damage_dice=dice, damage_type='cold', ray_of_frost_damage_snapshot={
         'version': 1, 'character_level': character_level, 'damage_dice': dice, 'damage_type': 'cold'})
     return bound
@@ -73,11 +73,37 @@ def require_ai_frost_damage(spell):
             or spell.get('rules_version', '5e_2014') != '5e_2014'
             or not isinstance(saved, dict) or type(saved.get('version')) is not int
             or saved['version'] != 1 or type(level) is not int or level < 1
-            or saved.get('damage_dice') != _ai_frost_dice(level)
+            or saved.get('damage_dice') != _ai_d8_cantrip_dice(level)
             or spell.get('damage_dice') != saved['damage_dice']
             or saved.get('damage_type') != 'cold' or spell.get('damage_type') != 'cold'):
         raise HTTPException(409, '原霜能射线伤害事实不完整，请核实存档。')
     return deepcopy(saved)
+
+
+AI_HIT_CANTRIP_DAMAGE_TYPES = {'Chill Touch': 'necrotic', 'Shocking Grasp': 'lightning'}
+AI_HIT_CANTRIP_DAMAGE = 'ai_hit_cantrip_damage_snapshot'
+
+
+def bind_ai_hit_cantrip_damage(spell, character_level):
+    damage_type = AI_HIT_CANTRIP_DAMAGE_TYPES[spell['name_en']]
+    dice = _ai_d8_cantrip_dice(character_level)
+    return {**spell, 'damage_dice': dice, 'damage_type': damage_type, AI_HIT_CANTRIP_DAMAGE: {
+        'version': 1, 'character_level': character_level, 'damage_dice': dice, 'damage_type': damage_type}}
+
+
+def require_ai_hit_cantrip_damage(spell):
+    saved = spell.get(AI_HIT_CANTRIP_DAMAGE)
+    level = saved.get('character_level') if isinstance(saved, dict) else None
+    damage_type = AI_HIT_CANTRIP_DAMAGE_TYPES.get(spell.get('name_en'))
+    if (not damage_type or spell.get('level') != 0 or spell.get('type') != 'damage'
+            or spell.get('rules_version', '5e_2014') != '5e_2014'
+            or not isinstance(saved, dict) or saved.get('version') != 1
+            or type(level) is not int or level < 1
+            or saved.get('damage_dice') != _ai_d8_cantrip_dice(level)
+            or spell.get('damage_dice') != saved['damage_dice']
+            or saved.get('damage_type') != damage_type or spell.get('damage_type') != damage_type):
+        raise HTTPException(409, '原戏法的等级或伤害记录已改变，请刷新。')
+    return saved
 
 
 def single_target(pending):
@@ -143,6 +169,13 @@ def resolve_single_damage(pending, spell, *, resolved_saves=None):
         amount = base['total']
         return amount, {'base_roll': base, 'extra_rolls': [], 'total': amount,
             'damage_components': [{'damage': amount, 'damage_type': 'cold', 'magical': True}]}
+    if spell.get('name_en') in AI_HIT_CANTRIP_DAMAGE_TYPES:
+        saved = require_ai_hit_cantrip_damage(spell)
+        from services.dnd_rules import roll_dice
+        base = roll_dice(saved['damage_dice'])
+        amount = base['total']
+        return amount, {'base_roll': base, 'extra_rolls': [], 'total': amount,
+            'damage_components': [{'damage': amount, 'damage_type': saved['damage_type'], 'magical': True}]}
     if (spell.get('name_en') != 'Ray of Sickness' or spell.get('level') != 1
             or not spell.get('damage_dice') or not spell.get('upcast_dice')):
         raise HTTPException(409, '原单次法术伤害事实不完整，请核实存档。')

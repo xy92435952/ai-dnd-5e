@@ -80,7 +80,8 @@ def require_ai_shield_origin(session, combat, window):
         raise HTTPException(409, _MISMATCH)
     context = window.pending_snapshot
     original_hit = saved.get('hit_resolution') or {}
-    if (original_hit.get('spell_data') or {}).get('name_en') == 'Chromatic Orb' and context != original_hit:
+    original_spell = (original_hit.get('spell_data') or {}).get('name_en')
+    if original_spell in {'Chromatic Orb', 'Chill Touch', 'Ray of Sickness', 'Shocking Grasp'} and context != original_hit:
         raise HTTPException(409, _MISMATCH)
     if cast['parent_kind'] == ABSORB_KIND:
         key = cast['damage_key']

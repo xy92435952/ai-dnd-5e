@@ -399,7 +399,9 @@ async def resolve_ai_spell_action(
     area_plan = deepcopy(require_area_plan(resumed)) if resumed and any(key in resumed for key in ('area_spell_policy', 'area_plan', 'area_cast_snapshot')) else None
     area_snapshot = require_area_cast((resumed or {}).get('area_cast_snapshot')) if area_plan else None
     from services.combat_single_spell_service import (
+        AI_HIT_CANTRIP_DAMAGE, AI_HIT_CANTRIP_DAMAGE_TYPES, bind_ai_hit_cantrip_damage,
         bind_fire_bolt_damage, require_fire_bolt_damage, bind_ai_frost_damage, require_ai_frost_damage,
+        require_ai_hit_cantrip_damage,
     )
     from services.combat_banishment_service import is_banished
     if not resumed and is_banished(caster):
@@ -434,6 +436,11 @@ async def resolve_ai_spell_action(
             if not single_attack or single_attack.get('target_id') != str(spell_target):
                 raise HTTPException(409, '原霜能射线的目标或攻击记录已改变，请刷新。')
             character_level = require_ai_frost_damage(spell_data)['character_level']
+        if (AI_HIT_CANTRIP_DAMAGE in spell_data
+                or single_attack and spell_data.get('name_en') in AI_HIT_CANTRIP_DAMAGE_TYPES):
+            if not single_attack or single_attack.get('target_id') != str(spell_target):
+                raise HTTPException(409, '原戏法的目标或攻击记录已改变，请刷新。')
+            character_level = require_ai_hit_cantrip_damage(spell_data)['character_level']
         spell_level = resumed['spell_level']
         spell_mod = resumed['spell_mod']
         spell_save_dc = resumed['spell_save_dc']
@@ -632,6 +639,14 @@ async def resolve_ai_spell_action(
                 and spell_data.get('rules_version', '5e_2014') == '5e_2014'):
             spell_data = bind_ai_frost_damage(spell_data, character_level)
             single_attack = new_single_attack(spell_target)
+        if (combat is not None and ready_cast is None and not is_enemy
+                and spell_data.get('name_en') in AI_HIT_CANTRIP_DAMAGE_TYPES
+                and spell_data.get('rules_version', '5e_2014') == '5e_2014'):
+            from services.character_control_service import is_ai_controlled
+
+            if isinstance(caster, Character) and is_ai_controlled(session, caster):
+                spell_data = bind_ai_hit_cantrip_damage(spell_data, character_level)
+                single_attack = new_single_attack(spell_target)
         if not area_plan and decision.get('_planned') and spell_data.get('aoe') and spell_type == 'damage':
             from services.combat_ai_area_targets import planned_area_targets
             planned_area = planned_area_targets(spell_data, _caster_id(caster), spell_target,

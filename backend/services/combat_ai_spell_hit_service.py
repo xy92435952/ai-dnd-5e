@@ -49,7 +49,8 @@ async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, con
             family = 'ray'
         elif missile_defense and missile and missile_shield_offered(context, target_id):
             family = 'missile'
-        elif (spell.get('name_en') in {'Fire Bolt', 'Ray of Frost', 'Chromatic Orb'}
+        elif (spell.get('name_en') in {'Fire Bolt', 'Ray of Frost', 'Chromatic Orb',
+                'Chill Touch', 'Ray of Sickness', 'Shocking Grasp'}
                 and (context.get('single_attack') or {}).get('target_id') == target_id
                 and not context.get('single_damage') and not context.get('ready_cast')):
             family = 'single'
