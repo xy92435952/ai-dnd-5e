@@ -51,9 +51,14 @@ def boss_command_key(req, kind):
 async def prepare_boss_command(db, session, req, *, kind, skip=False):
     """Caller must authorize the current AI driver before replay or execution."""
     payload = boss_command_payload(req, kind=kind, skip=skip)
-    record = combat_receipt(session, boss_command_key(req, kind))
+    key = boss_command_key(req, kind)
+    record = combat_receipt(session, key)
     if record is not None:
-        return None, None, replay_combat_response(record, payload)
+        from services.combat_boss_feather_fall_counterspell_service import require_waiting_enemy_replay
+
+        response = replay_combat_response(record, payload)
+        await require_waiting_enemy_replay(db, session, req.combat_id, key, response)
+        return None, None, response
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session.id)
                              .order_by(CombatState.created_at.desc()))
     if not session.combat_active or combat is None or str(combat.id) != req.combat_id:

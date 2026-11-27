@@ -31,8 +31,46 @@ async def _project_paid_prompt(db, session, combat, window):
     return await counter_prompt(db, session, combat, window)
 
 
+async def _offer_enemy_fall(db, session, combat, frame, fall, target, *, markers, save_wait, declined, events):
+    from services.combat_boss_feather_fall_counterspell_service import KIND
+    from services.combat_boss_save_damage_service import receipt_key
+    from services.combat_fall_move_service import PRIVATE, group_fall_targets
+    from services.enemy_feather_fall_counterspell_service import begin_enemy_fall_window, open_enemy_fall_counter
+
+    pending = {**markers, 'target_id': fall['target_id'], PRIVATE: {'declined': list(declined)}}
+    group = markers.get(groups.GROUP)
+    targets = None
+    if group:
+        pending[PRIVATE]['events'] = events
+        targets = await group_fall_targets(db, session, pending)
+    elif not isinstance(target, dict):
+        return None, None
+
+    window = await begin_enemy_fall_window(db, session, combat, target, fall, pending=pending,
+        parent={'parent_kind': KIND, 'boss_action_id': frame['id'], 'boss_stamp': frame['fingerprint'],
+            'boss_receipt_key': receipt_key(frame)},
+        allow_ally=True, group_id=group['id'] if group else None, events=events, targets=targets,
+        declined=declined)
+    if window is None:
+        return None, None
+    save_wait(window.pending_spell_id)
+    return await open_enemy_fall_counter(db, session, combat, target, window, targets=targets)
+
+
 _parent = ForcedFallContinuation(MARKER, SOURCE, PROGRESS, STALE, OBSTACLES, 'blocked_terrain',
-    require_boss_frame, save_boss_frame, _project_paid_prompt, block_corners=False, cell_kind=_boss_cell_kind)
+    require_boss_frame, save_boss_frame, _project_paid_prompt, block_corners=False, cell_kind=_boss_cell_kind,
+    offer_automatic_fall=_offer_enemy_fall)
+
+
+def require_boss_fall_events(combat, pending, wait_id):
+    if pending.get(groups.GROUP):
+        return groups.require_group_fall(combat, pending, _parent, wait_id)
+    fall, frame, event = _parent._require_fall(combat, pending.get(MARKER), wait_id, stage='fall')
+    if pending.get('target_id') != fall['target_id']:
+        raise HTTPException(409, STALE)
+    return [fall], frame, event
+
+
 def validate_boss_fall(combat, req, pending, *, wait_id=None):
     if pending.get(groups.GROUP):
         return groups.validate_group(combat, req, pending, _parent, wait_id=wait_id)
@@ -77,7 +115,7 @@ async def advance_boss_displacement(db, session, combat, frame, event, target, *
     return movement, prompt
 
 
-async def settle_boss_fall(db, session, combat, caster, req, pending, fall, frame, event, *, effect=None, user_id=None):
+async def settle_boss_fall(db, session, combat, caster, pending, fall, frame, event, *, effect=None, user_id=None):
     from services.combat_boss_save_damage_service import resume
 
     if pending.get(groups.GROUP):

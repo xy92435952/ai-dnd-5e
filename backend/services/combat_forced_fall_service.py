@@ -12,6 +12,7 @@ from services.combat_fall_move_service import (
     PRIVATE, TRIGGER, authored_drop_at, capture_fall, is_falling_under_protection,
     land_fall, offer_fall_reaction, project_fall_prompt,
 )
+from services.combat_movement_actor_service import movement_value
 from services.combat_tactical_service import terrain_kind
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.mending_contact_events_service import forget_displaced_contacts
@@ -126,6 +127,14 @@ async def _release_grapples(db, session, combat, target_id, movement, hazard=Non
                     for key in ('conditions', 'condition_durations')})
 
 
+def protected_fall(fall, effect):
+    if (effect and not effect.get('counterspelled') and effect.get('outcome') != 'cancelled'
+            and fall['target_id'] in effect['target_ids']):
+        return {'trigger': TRIGGER, 'target_id': fall['target_id'], 'position': deepcopy(fall['position']),
+            'label': fall['label'], 'protected': True}
+    return None
+
+
 @dataclass(frozen=True)
 class ForcedFallContinuation:
     """Bind the common displacement sequence to one action's saved parent."""
@@ -141,6 +150,17 @@ class ForcedFallContinuation:
     project_paid_prompt: Callable
     block_corners: bool = True
     cell_kind: Callable = terrain_kind
+    offer_automatic_fall: Callable | None = None
+
+    async def offer_fall(self, db, session, combat, frame, fall, target, *, markers, save_wait,
+                         declined=(), events=None):
+        if self.offer_automatic_fall:
+            effect, prompt = await self.offer_automatic_fall(db, session, combat, frame, fall, target,
+                markers=markers, save_wait=save_wait, declined=declined, events=events)
+            if effect or prompt:
+                return effect, prompt
+        return None, await offer_fall_reaction(db, session, combat, fall, target,
+            parent=markers, declined=declined, events=events)
 
     async def _land(self, db, session, combat, frame, target, progress, *, member_index=None):
         fall = progress['fall_event']
@@ -160,10 +180,12 @@ class ForcedFallContinuation:
             _log_fall(db, session, hazard)
         return hazard, prompt
 
-    def _store(self, combat, frame, event, progress, *, prompt=None, hazard=None):
+    def _store(self, combat, frame, event, progress, *, prompt=None, hazard=None, wait_id=None):
         progress['movement']['fall'] = hazard
-        progress['wait_id'] = prompt['pending_reaction_id'] if prompt else None
-        progress['stage'] = ('concentration' if hazard else 'fall') if prompt else 'done'
+        if prompt:
+            wait_id = prompt.get('instant_spell_id') or prompt['pending_reaction_id']
+        progress['wait_id'] = wait_id
+        progress['stage'] = ('concentration' if hazard else 'fall') if wait_id else 'done'
         event[self.progress] = progress
         event['result']['forced_movement'] = deepcopy(progress['movement'])
         self.save_frame(combat, frame)
@@ -221,9 +243,11 @@ class ForcedFallContinuation:
         if not fall:
             raise HTTPException(409, self.stale)
         progress = {'fall_event': fall, 'movement': movement}
-        prompt = await offer_fall_reaction(db, session, combat, fall, target, parent={self.marker: _marker(frame, fall)})
-        hazard = None
-        if not prompt:
+        effect, prompt = await self.offer_fall(db, session, combat, frame, fall, target,
+            markers={self.marker: _marker(frame, fall)},
+            save_wait=lambda identity: self._store(combat, frame, event, progress, wait_id=identity))
+        hazard = protected_fall(fall, effect)
+        if not prompt and not hazard:
             hazard, prompt = await self._land(db, session, combat, frame, target, progress)
         self._store(combat, frame, event, progress, prompt=prompt, hazard=hazard)
         return deepcopy(movement), prompt
@@ -288,15 +312,15 @@ class ForcedFallContinuation:
         if not target or is_banished(target):
             raise HTTPException(409, self.stale)
         progress = event[self.progress]
-        prompt = hazard = None
-        if effect is not None and not effect.get('counterspelled') and effect.get('outcome') != 'cancelled':
-            hazard = {'trigger': TRIGGER, 'target_id': identity, 'position': deepcopy(fall['position']),
-                'label': fall['label'], 'protected': True}
-        else:
-            declined = [*pending[PRIVATE]['declined'], str(caster.id)]
-            prompt = await offer_fall_reaction(db, session, combat, fall, target,
-                parent={self.marker: _marker(frame, fall)}, declined=declined)
-            if not prompt:
+        prompt = None
+        hazard = protected_fall(fall, effect)
+        if not hazard:
+            declined = [*pending[PRIVATE]['declined'], str(movement_value(caster, 'id'))]
+            rescue, prompt = await self.offer_fall(db, session, combat, frame, fall, target,
+                markers={self.marker: _marker(frame, fall)}, declined=declined,
+                save_wait=lambda identity: self._store(combat, frame, event, progress, wait_id=identity))
+            hazard = protected_fall(fall, rescue)
+            if not prompt and not hazard:
                 hazard, prompt = await self._land(db, session, combat, frame, target, progress)
         self._store(combat, frame, event, progress, prompt=prompt, hazard=hazard)
         return {**(effect or {}), **({'hazard': deepcopy(hazard)} if hazard else {})}

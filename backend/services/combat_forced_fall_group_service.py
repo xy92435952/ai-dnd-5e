@@ -12,9 +12,9 @@ from services.combat_fall_move_service import (
     PRIVATE, TRIGGER, authored_drop_at, capture_fall, is_falling_under_protection, project_fall_prompt,
 )
 from services.combat_forced_fall_service import (
-    _marker, _release_grapples, move_forced_target, plan_forced_displacement,
+    _marker, _release_grapples, move_forced_target, plan_forced_displacement, protected_fall,
 )
-from services.combat_movement_actor_service import load_movement_actor
+from services.combat_movement_actor_service import load_movement_actor, movement_value
 from services.combat_turn_state_service import get_turn_state
 from services.instant_counterspell_service import windows
 
@@ -157,21 +157,36 @@ def _require_position(combat, fall, frame, parent):
         raise HTTPException(409, parent.stale)
 
 
-async def _offer_group(db, session, combat, frame, parent, group, rows):
-    from services.combat_forced_fall_service import offer_fall_reaction
+def _protect_group(combat, frame, parent, members, effect):
+    for index, fall in members:
+        if hazard := protected_fall(fall, effect):
+            event = frame['targets'][index]
+            parent._store(combat, frame, event, event[parent.progress], hazard=hazard)
 
-    members = _open_members(rows)
-    lead_index, lead = members[0]
-    falls = [fall for _, fall in members]
-    prompt = await offer_fall_reaction(db, session, combat, lead,
-        await load_movement_actor(db, session, lead['target_id']),
-        parent={parent.marker: _marker(frame, lead, lead_index),
-            GROUP: {'id': group['id'], 'fall_ids': [fall['id'] for fall in falls]}},
-        declined=group['declined'], events=falls)
-    group['wait_id'] = prompt['pending_reaction_id'] if prompt else None
-    group['stage'] = 'offering' if prompt else 'landing'
+
+async def _offer_group(db, session, combat, frame, parent, group, rows):
+    def save_wait(wait_id):
+        group.update(wait_id=wait_id, stage='offering')
+        parent.save_frame(combat, frame)
+
+    while members := _open_members(rows):
+        lead_index, lead = members[0]
+        falls = [fall for _, fall in members]
+        effect, prompt = await parent.offer_fall(db, session, combat, frame, lead,
+            await load_movement_actor(db, session, lead['target_id']),
+            markers={parent.marker: _marker(frame, lead, lead_index),
+                GROUP: {'id': group['id'], 'fall_ids': [fall['id'] for fall in falls]}},
+            save_wait=save_wait, declined=group['declined'], events=falls)
+        if prompt:
+            save_wait(prompt.get('instant_spell_id') or prompt['pending_reaction_id'])
+            return prompt
+        if not effect:
+            break
+        _protect_group(combat, frame, parent, members, effect)
+        group['declined'].append(effect['caster_id'])
+    group.update(wait_id=None, stage='landing')
     parent.save_frame(combat, frame)
-    return prompt
+    return None
 
 
 async def stage_group(db, session, combat, frame, parent, plans):
@@ -241,27 +256,34 @@ async def advance_group(db, session, combat, frame, parent):
     return None
 
 
-def validate_group(combat, req, pending, parent, *, wait_id=None):
+def require_group_fall(combat, pending, parent, wait_id):
     frame = parent.require_frame(combat)
     group, rows = _group_entries(frame, parent)
     members = _open_members(rows)
     falls = [fall for _, fall in members]
-    private = pending.get(PRIVATE) or {}
-    if (not falls or group['stage'] != 'offering' or not group['wait_id']
-            or group['wait_id'] != (wait_id or req.pending_reaction_id)
+    if (not falls or group['stage'] != 'offering' or not wait_id or group['wait_id'] != wait_id
             or pending.get(GROUP) != {'id': group['id'], 'fall_ids': [fall['id'] for fall in falls]}
-            or private.get('group_id') != group['id'] or private.get('events') != falls
-            or private.get('event') != falls[0] or private.get('declined') != group['declined']
             or pending.get(parent.marker) != _marker(frame, falls[0], members[0][0])
-            or pending.get('target_id') != falls[0]['target_id'] or pending.get('trigger') != TRIGGER
+            or pending.get('target_id') != falls[0]['target_id']):
+        raise HTTPException(409, parent.stale)
+    for fall in falls:
+        _require_position(combat, fall, frame, parent)
+    return falls, frame, frame['targets'][members[0][0]]
+
+
+def validate_group(combat, req, pending, parent, *, wait_id=None):
+    falls, frame, event = require_group_fall(combat, pending, parent, wait_id or req.pending_reaction_id)
+    group = frame[GROUP]
+    private = pending.get(PRIVATE) or {}
+    if (private.get('group_id') != group['id'] or private.get('events') != falls
+            or private.get('event') != falls[0] or private.get('declined') != group['declined']
+            or pending.get('trigger') != TRIGGER
             or req.combat_id != str(combat.id) or req.character_id != pending.get('reactor_character_id')
             or req.pending_reaction_id != pending.get('pending_reaction_id')
             or req.reaction_type not in {'decline', 'feather_fall'} or req.pending_spell_id
             or req.target_id not in {None, falls[0]['target_id']}):
         raise HTTPException(409, parent.stale)
-    for fall in falls:
-        _require_position(combat, fall, frame, parent)
-    return falls[0], frame, frame['targets'][members[0][0]]
+    return falls[0], frame, event
 
 
 def save_group_wait(combat, frame, parent, wait_id):
@@ -293,15 +315,9 @@ async def settle_group(db, session, combat, frame, parent, caster, *, effect=Non
     members = _open_members(rows)
     if not members or set(protected) - {fall['target_id'] for _, fall in members}:
         raise HTTPException(409, parent.stale)
-    for index, fall in members:
-        if fall['target_id'] not in protected:
-            continue
-        event = frame['targets'][index]
-        hazard = {'trigger': TRIGGER, 'target_id': fall['target_id'], 'position': deepcopy(fall['position']),
-            'label': fall['label'], 'protected': True}
-        parent._store(combat, frame, event, event[parent.progress], hazard=hazard)
+    _protect_group(combat, frame, parent, members, effect)
     if _open_members(rows):
-        group['declined'].append(str(caster.id))
+        group['declined'].append(str(movement_value(caster, 'id')))
         prompt = await _offer_group(db, session, combat, frame, parent, group, rows)
         if not prompt:
             await advance_group(db, session, combat, frame, parent)
