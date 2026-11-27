@@ -56,6 +56,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         if (cached["reaction_type"] != req.reaction_type or cached.get('indomitable_die') != req.indomitable_die
                 or cached.get('spell_slot_level') != req.spell_slot_level
                 or cached.get('target_ids') != req.target_ids
+                or req.target_id is not None and 'choice_payload' not in cached
                 or (req.character_id and req.character_id != reactor.id)
                 or ('choice_payload' in cached and cached['choice_payload'] != req.model_dump())):
             raise HTTPException(409, "同一反应不能重复更改决定")
@@ -102,6 +103,9 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     )
 
     kind = pending.get('type', 'feather_fall')
+    if (req.target_id is not None and kind != 'bardic_counterspell_check'
+            or req.reaction_type == 'bardic_counterspell_check' and kind != 'bardic_counterspell_check'):
+        raise HTTPException(409, '当前没有对应的反制检定选择。')
     if pending.get('_feather_fall_group'):
         from services.exploration_fall_group_service import resolve_feather_fall_group_reaction
         from services.feather_fall_service import FeatherFallError

@@ -14,6 +14,14 @@ class LongCounterFrame(BaseModel):
     countered: bool = False
 
 
+class LongCounterCheck(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    frame_id: str
+    parent_frame_id: str
+    result: dict
+    inspiration: dict
+
+
 class LongCounterWindow(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     version: Literal[1] = 1
@@ -26,6 +34,7 @@ class LongCounterWindow(BaseModel):
     events: list[dict] = Field(default_factory=list, max_length=300)
     reactor_id: str | None = None
     reaction_id: str | None = None
+    check: LongCounterCheck | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def pending_identity(self):
@@ -33,6 +42,9 @@ class LongCounterWindow(BaseModel):
             raise ValueError('A counterspell decision requires both actor and trigger identities')
         if len({frame.id for frame in self.stack}) != len(self.stack):
             raise ValueError('Counterspell frames require distinct identities')
+        if self.check is not None and (len(self.stack) < 2 or self.reactor_id != self.stack[-1].caster_id
+                or self.check.frame_id != self.stack[-1].id or self.check.parent_frame_id != self.stack[-2].id):
+            raise ValueError('A paid Counterspell check must match the final two frames')
         return self
 
 
@@ -51,11 +63,14 @@ class ExplorationCounterChoice(BaseModel):
     casting_id: str = Field(min_length=1, max_length=100)
     pending_reaction_id: str = Field(min_length=1, max_length=100)
     expected_world_tick: int = Field(ge=0)
-    reaction_type: Literal['counterspell', 'decline']
+    reaction_type: Literal['counterspell', 'decline', 'bardic_counterspell_check']
     spell_slot_level: int | None = Field(default=None, ge=3, le=9)
+    target_id: str | None = Field(default=None, min_length=1, max_length=100, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def choice(self):
         if (self.reaction_type == 'counterspell') != (self.spell_slot_level is not None):
             raise ValueError('Select a slot only when casting Counterspell')
+        if self.reaction_type == 'bardic_counterspell_check' and self.target_id is None:
+            raise ValueError('Identify the original Counterspell target')
         return self

@@ -56,12 +56,13 @@ class SelectEncounterTemplateRequest(BaseModel):
 
 
 class ExplorationReactionRequest(BaseModel):
-    reaction_type: Literal["feather_fall", "indomitable", "absorb_elements", "counterspell", "decline"]
+    reaction_type: Literal["feather_fall", "indomitable", "absorb_elements", "counterspell", "bardic_counterspell_check", "decline"]
     character_id: Optional[str] = None
     prompt_id: Optional[str] = Field(default=None, min_length=1, max_length=300)
     indomitable_die: Optional[Literal['used', 'other']] = None
     spell_slot_level: int | None = Field(default=None, ge=1, le=9, strict=True)
     target_ids: list[str] | None = Field(default=None, min_length=1, max_length=5)
+    target_id: str | None = Field(default=None, min_length=1, max_length=128, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def validate_save_choice(self):
@@ -75,6 +76,10 @@ class ExplorationReactionRequest(BaseModel):
             raise ValueError('A spell reaction requires the original exploration prompt ID')
         if self.reaction_type == 'counterspell' and self.spell_slot_level is not None and self.spell_slot_level < 3:
             raise ValueError('Counterspell requires a slot of at least 3rd level')
+        if self.reaction_type == 'bardic_counterspell_check' and not (self.target_id and self.prompt_id):
+            raise ValueError('Counterspell check requires the original caster and exploration prompt')
+        if self.target_id is not None and self.reaction_type not in {'bardic_counterspell_check', 'decline'}:
+            raise ValueError('Only a Counterspell check binds an individual caster')
         if self.target_ids is not None and (
             self.reaction_type != 'feather_fall' or not self.prompt_id
             or any(not identity.strip() or len(identity) > 128 for identity in self.target_ids)

@@ -37,6 +37,10 @@ async def resolve_return(session_id: str, request: WorldReturnCommand,
     before = deepcopy(session.game_state)
     try:
         result = await execute_return(db, session, request, user_id=user_id)
+        if (result.get('exploration_reaction_prompt') or {}).get('type') == 'bardic_counterspell_check':
+            from services.exploration_reaction_service import refresh_world_counterspell_prompt
+            result = {**result, 'exploration_reaction_prompt': await refresh_world_counterspell_prompt(
+                db, session, result['exploration_reaction_prompt'])}
         changed = before != session.game_state or bool(db.new) or any(db.is_modified(obj, include_collections=True) for obj in db.dirty)
         if changed:
             await commit_revisioned(db, session, session_changed=True, combat_changed=False)

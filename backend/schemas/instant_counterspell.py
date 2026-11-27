@@ -4,6 +4,16 @@ from pydantic import BaseModel, ConfigDict, Field
 from schemas.long_casting_reaction import LongCounterFrame
 
 
+class InstantCounterCheck(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    version: Literal[1] = 1
+    finished_frame_id: str
+    parent_frame_id: str
+    counter_reaction_id: str
+    check: dict
+    fingerprint: str
+
+
 class InstantCounterWindow(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     version: Literal[1] = 1
@@ -23,4 +33,5 @@ class InstantCounterWindow(BaseModel):
     choices: list[dict] = Field(default_factory=list, max_length=100)
     reactor_id: str | None = None
     reaction_id: str | None = None
+    bardic_check: InstantCounterCheck | None = None
     outcome: Literal['countered', 'resolved', 'cancelled'] | None = None

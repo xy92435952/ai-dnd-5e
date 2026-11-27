@@ -799,7 +799,9 @@ async def _project_combat_event_for_user(
 ) -> dict:
     """Apply the same prompt privacy rules to direct HTTP responses as WS events."""
     from services.combat_hazard_decision_service import public_hazard_choices
-    payload = _public_spell_save_prompt(public_hazard_choices(payload))
+    from services.instant_counterspell_service import refresh_bardic_check_response
+
+    payload = await refresh_bardic_check_response(db, session, _public_spell_save_prompt(public_hazard_choices(payload)))
     if 'exploration_reaction_prompt' in payload:
         from services.exploration_reaction_service import project_saved_exploration_response
         payload = project_saved_exploration_response(session, payload, viewer_user_id=user_id)

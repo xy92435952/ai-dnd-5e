@@ -296,3 +296,20 @@ it('does not replace newer progress with a late command read', async () => {
   await act(async () => resolve({ view: { ...progress, session_revision: 2, casting: { ...progress.casting, credited_rounds: 5 } } }))
   expect(screen.getByRole('progressbar')).toHaveAttribute('value', '7')
 })
+
+it('resumes a paid long-casting check without submitting another spell slot', async () => {
+  const paidCheck = { type: 'bardic_counterspell_check', casting_id: 'peer-cast', pending_reaction_id: 'paid-check',
+    target_id: 'counter-caster', expected_world_tick: 1, context: '反制检定已掷骰',
+    check_roll: { d20: 9, rolls: [9], total: 12 },
+    options: [{ type: 'bardic_counterspell_check', label: '使用诗人激励 d6', cost: '消耗一个 d6 激励骰' }],
+  }
+  gameApi.longCastingView.mockResolvedValue({ ...idle, known: false, reaction: paidCheck })
+  gameApi.longCastingCommand.mockResolvedValue({ view: { ...idle, session_revision: 1 } })
+  render(<LongCastingPanel {...props} />)
+  expect(await screen.findByText('d20 9 · 检定总值 12')).toBeVisible()
+  fireEvent.click(await screen.findByRole('button', { name: /使用诗人激励 d6/ }))
+  await waitFor(() => expect(gameApi.longCastingCommand).toHaveBeenCalledWith('save', 'hero', 'user', 'reaction', {
+    casting_id: 'peer-cast', pending_reaction_id: 'paid-check', target_id: 'counter-caster',
+    expected_world_tick: 1, reaction_type: 'bardic_counterspell_check', spell_slot_level: null,
+  }))
+})

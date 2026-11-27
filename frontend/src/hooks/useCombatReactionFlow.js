@@ -81,7 +81,12 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
         showDice({ source: 'server', faces: die.faces, result: die.total, rolls: die.rolls,
           count: 1, label: '闪避步法：本次移动护甲加值' })
       }
-      const bardic = result.target_state?.save?.bardic_inspiration || result.reaction_effect?.bardic_inspiration
+      const counterCheck = current.type === 'bardic_counterspell_check'
+        ? result.counterspell_check || result.dice_result?.counterspell_events?.find(
+          event => event.kind === 'resolved' && event.caster_id === current.characterId && event.bardic_inspiration)
+        : null
+      const bardic = counterCheck?.bardic_inspiration || result.target_state?.save?.bardic_inspiration
+        || result.reaction_effect?.bardic_inspiration
       if (bardic?.roll != null) showDice({ source: 'server', faces: Number(bardic.die.slice(1)),
         result: bardic.roll, rolls: [bardic.roll], count: 1, label: 'Bardic Inspiration' })
       if (!appendEndSaveLogs(addLog, result) && result.narration) addLog({

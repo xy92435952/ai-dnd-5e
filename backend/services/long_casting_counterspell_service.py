@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character, GameLog
-from schemas.long_casting_reaction import LongCounterFrame, LongCounterWindow
+from schemas.long_casting_reaction import LongCounterCheck, LongCounterFrame, LongCounterWindow
 from schemas.physical_damage import TouchPosition
 from services.banishment_world_service import present_in_scene
 from services.character_control_service import is_ai_controlled
@@ -24,6 +24,7 @@ from services.combat_reaction_component_service import reaction_component_error
 from services.combat_reaction_service import character_knows_counterspell, choose_counterspell_slot, resolve_counterspell_result
 from services.combat_reaction_spell_timing_service import reaction_spell_error, record_reaction_spell
 from services.combat_turn_state_service import get_turn_state
+from services.counterspell_bardic_service import CHOICE
 from services.exploration_counter_context import save_counter_turn as save_turn_state
 from services.dnd_rules import roll_dice, SPELL_PREPARATION_TYPE, _normalize_class
 from services.gameplay_domain import read_gameplay_state
@@ -110,6 +111,15 @@ def _clear_prompts(combat, casting_id):
 
 
 def _prompt(record, frame, actor, reaction_id):
+    if record.counter_window.check:
+        from services.counterspell_bardic_service import bardic_counterspell_check_prompt
+
+        window = record.counter_window
+        return {
+            **bardic_counterspell_check_prompt(actor, _check_data(window), reaction_id=reaction_id,
+                target_id=window.stack[-2].caster_id),
+            'long_casting_id': record.id, 'long_counter_frame_id': frame.id, 'combat_id': window.combat_id,
+        }
     from services.combat_reaction_service import SLOT_LEVELS
     actor_id = str(field(actor, 'id'))
     options = [{'type': 'counterspell', 'label': f'反制法术（{level}环）',
@@ -126,8 +136,20 @@ def _prompt(record, frame, actor, reaction_id):
         'can_react': True, 'options': options}
 
 
+def _check_data(window):
+    return {'result': window.check.result, 'inspiration': window.check.inspiration}
+
+
+def _paid_check_invalid(session, combat, actor, window, actors):
+    identity = str(field(actor, 'id'))
+    return (identity not in actors or not can_take_reaction(actor)
+            or _visible_in_range(session, combat, actor, actors.get(window.stack[-2].caster_id)))
+
+
 async def project_long_counterspell(db, session, combat, actor, pending):
     projected = {**pending, 'can_react': True, 'options': []}
+    if pending.get('type') == CHOICE:
+        projected['available_reactions'] = []
     record = read_gameplay_state(session).adjudication.long_castings.get(pending.get('long_casting_id'))
     window = record.counter_window if record else None
     if (not actor or not record or record.phase not in ACTIVE or not window
@@ -143,6 +165,15 @@ async def project_long_counterspell(db, session, combat, actor, pending):
     from services.long_spell_execution_service import execution_error
     if not root or not _concentrating(root, record) or await execution_error(db, session, root, record):
         return {**projected, 'cancellation_reason': 'casting_changed', 'context': '原施法已经失效，可结束旧反应；不会再次扣费。'}
+    if window.check:
+        from services.counterspell_bardic_service import freeze_bardic_counterspell_check
+
+        if _paid_check_invalid(session, combat, actor, window, actors):
+            return {**projected, 'cancellation_reason': 'participant_absent',
+                'context': '反制者或原目标已不符合条件，可结束检定；不会再次扣费。'}
+        if freeze_bardic_counterspell_check(session, actor, window.check.result) != _check_data(window):
+            return {**projected, 'context': '原诗人激励骰已不可用，可保留原检定。'}
+        return _prompt(record, window.stack[-1], actor, window.reaction_id)
     reason = _reason(session, combat, actor, window.stack[-1], actors,
         learning_source=record.execution.learning_source if record.execution else None)
     if reason:
@@ -208,6 +239,48 @@ def _orphan(session, combat, record):
     return record
 
 
+def _finish_counter(window, result):
+    finished = window.stack.pop()
+    parent = window.stack[-1]
+    window.events.append({'kind': 'resolved', 'caster_id': finished.caster_id, 'frame_id': finished.id,
+                          'target_frame_id': parent.id, **result})
+    if result['success']:
+        parent.countered = True
+
+
+def _cancelled_check():
+    return {'success': False, 'cancelled': True, 'reason': 'participant_or_range_changed'}
+
+
+async def resolve_long_counterspell_check(db, session, combat, actor, record, req):
+    """Settle the same paid check, leaving the caller's original casting action in place."""
+    from services.counterspell_bardic_service import resolve_bardic_counterspell_check
+    from services.long_casting_service import _concentrating
+    from services.long_spell_execution_service import execution_error
+
+    window = record.counter_window
+    if (not window or not window.check or window.reactor_id != str(actor.id)
+            or window.reaction_id != req.pending_reaction_id
+            or req.reaction_type not in {CHOICE, 'decline'}
+            or req.target_id != window.stack[-2].caster_id or req.spell_slot_level is not None):
+        raise HTTPException(409, '所选诗人激励与原反制检定不一致，请刷新。')
+    actors = await _actors(db, session)
+    root = actors.get(record.caster_id)
+    valid = (record.phase in ACTIVE and root and context_matches(session, combat, window) and _concentrating(root, record)
+        and not await execution_error(db, session, root, record)
+        and not _paid_check_invalid(session, combat, actor, window, actors))
+    use = req.reaction_type == CHOICE
+    if use and not valid:
+        raise HTTPException(409, '原反制检定已失效，可结束旧选择。')
+    result = (resolve_bardic_counterspell_check(actor, _check_data(window), use=use, roll_dice_func=roll_dice)
+        if valid else _cancelled_check())
+    _clear_prompts(combat, record.id)
+    window.check = None
+    window.reactor_id = window.reaction_id = None
+    _finish_counter(window, result)
+    return result
+
+
 async def _advance(db, session, combat, caster, record):
     window = record.counter_window
     actors = await _actors(db, session)
@@ -216,6 +289,8 @@ async def _advance(db, session, combat, caster, record):
     from services.long_spell_execution_service import execution_error
     if await execution_error(db, session, caster, record):
         return _close(db, session, combat, caster, record, reason='spell_state_changed')
+    if window.check:
+        return record
     order = [str(row.get('character_id')) for row in combat.turn_order or []]
     identities = sorted(actors, key=lambda identity: (order.index(identity) if identity in order else len(order), identity))
     while window.stack:
@@ -248,19 +323,25 @@ async def _advance(db, session, combat, caster, record):
             continue
         if len(window.stack) == 1:
             return _close(db, session, combat, caster, record)
-        finished = window.stack.pop()
-        parent = window.stack[-1]
+        finished, parent = window.stack[-1], window.stack[-2]
         finisher = actors.get(finished.caster_id)
         if _visible_in_range(session, combat, finisher, actors.get(parent.caster_id)) or not can_take_reaction(finisher):
-            result = {'success': False, 'cancelled': True, 'reason': 'participant_or_range_changed'}
+            result = _cancelled_check()
         else:
             result = await resolve_counterspell_result(db, session, combat, caster=finisher,
                 countered_spell_level=parent.spell_level, counterspell_slot_level=finished.spell_level,
                 roll_dice_func=roll_dice)
-        window.events.append({'kind': 'resolved', 'caster_id': finished.caster_id, 'frame_id': finished.id,
-                              'target_frame_id': parent.id, **result})
-        if result['success']:
-            parent.countered = True
+            from services.counterspell_bardic_service import freeze_bardic_counterspell_check
+
+            if check := freeze_bardic_counterspell_check(session, finisher, result):
+                window.check = LongCounterCheck(frame_id=finished.id, parent_frame_id=parent.id, **check)
+                window.reactor_id, window.reaction_id = finished.caster_id, str(uuid4())
+                state = get_turn_state(combat, finished.caster_id)
+                state['pending_spell_reaction'] = _prompt(record, finished, finisher, window.reaction_id)
+                save_turn_state(combat, finished.caster_id, state)
+                _save(session, record)
+                return record
+        _finish_counter(window, result)
     raise ValueError('A counterspell stack must retain its root until closed')
 
 
@@ -305,8 +386,12 @@ async def _stage_long_counterspell_choice(db, session, combat, actor, req):
     if (not window or window.reaction_id != req.pending_reaction_id or window.reactor_id != str(actor.id)
             or window.stack[-1].id != pending.get('long_counter_frame_id') or window.combat_id != str(combat.id)):
         raise HTTPException(409, '反制事件已改变，请刷新当前状态。')
-    if req.reaction_type not in ('counterspell', 'decline') or req.pending_spell_id:
-        raise HTTPException(409, '本次触发仅可反制法术或放弃。')
+    check_choice = window.check is not None
+    choice_kind = CHOICE if check_choice else 'counterspell'
+    if req.reaction_type not in (choice_kind, 'decline') or req.pending_spell_id:
+        raise HTTPException(409, '所选反应与当前反制阶段不一致。')
+    if check_choice and (req.target_id != window.stack[-2].caster_id or req.spell_slot_level is not None):
+        raise HTTPException(409, '所选诗人激励与原反制检定不一致，请刷新。')
     caster = await db.get(Character, record.caster_id)
     orphan = caster is None or str(caster.session_id) != str(session.id)
     if orphan and req.reaction_type != 'decline':
@@ -315,7 +400,11 @@ async def _stage_long_counterspell_choice(db, session, combat, actor, req):
         if not orphan:
             record = reconcile_long_casting(session, caster, record.id)
         frame = window.stack[-1]
-        if req.reaction_type == 'counterspell':
+        check_result = None
+        record.counter_window = window
+        if check_choice and not orphan:
+            check_result = await resolve_long_counterspell_check(db, session, combat, actor, record, req)
+        elif req.reaction_type == 'counterspell':
             projected = await project_long_counterspell(db, session, combat, actor, pending)
             if not projected['options']:
                 raise HTTPException(409, projected['context'])
@@ -324,9 +413,9 @@ async def _stage_long_counterspell_choice(db, session, combat, actor, req):
             state = get_turn_state(combat, actor.id)
             state.pop('pending_spell_reaction', None)
             save_turn_state(combat, actor.id, state)
-        frame.answered.append(str(actor.id))
-        window.reactor_id, window.reaction_id = None, None
-        record.counter_window = window
+        if not check_choice:
+            frame.answered.append(str(actor.id))
+            window.reactor_id = window.reaction_id = None
         record = _orphan(session, combat, record) if orphan else await _advance(db, session, combat, caster, record)
         effect = None
         if record.phase == 'ready' and record.counter_window is None:
@@ -340,6 +429,8 @@ async def _stage_long_counterspell_choice(db, session, combat, actor, req):
             'awaiting_reaction': record.counter_window is not None,
             'narration': '反制选择已保存；施法中断。' if record.phase == 'interrupted' else '反制选择已保存。',
             'actor_state': {'id': str(actor.id), 'spell_slots': deepcopy(actor.spell_slots or {})}}
+        if check_result is not None:
+            response['counterspell_check'] = check_result
         remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
             actor_id=str(actor.id), payload=reaction_command_payload(req), response=response)
     return response
@@ -364,11 +455,14 @@ async def resume_ai_long_counterspells(db, session, combat):
         pending = get_turn_state(combat, actor.id).get('pending_spell_reaction') or {}
         if pending.get('pending_reaction_id') != window.reaction_id:
             raise HTTPException(409, '待选反制与保存的施法事件不一致，未切换控制或消耗资源。')
-        projected = await project_long_counterspell(db, session, combat, actor, pending)
-        decline = not projected['options'] or (actor.class_resources or {}).get('counterspell_policy') == 'never'
-        choice = None if decline else choose_counterspell_slot(actor.spell_slots or {}, window.stack[-1].spell_level)
+        choice = None
+        if not window.check:
+            projected = await project_long_counterspell(db, session, combat, actor, pending)
+            decline = not projected['options'] or (actor.class_resources or {}).get('counterspell_policy') == 'never'
+            if not decline:
+                choice = choose_counterspell_slot(actor.spell_slots or {}, window.stack[-1].spell_level)
         req = ReactionRequest(character_id=str(actor.id), combat_id=str(combat.id),
-            pending_reaction_id=window.reaction_id, target_id=window.stack[-1].caster_id,
+            pending_reaction_id=window.reaction_id, target_id=pending['caster_id'],
             reaction_type='counterspell' if choice else 'decline', spell_slot_level=choice[1] if choice else None)
         await _stage_long_counterspell_choice(db, session, combat, actor, req)
         changed = True

@@ -3808,6 +3808,19 @@ export interface components {
             /** Activity Id */
             activity_id: string;
         };
+        /** CounterspellCheckRoll */
+        CounterspellCheckRoll: {
+            /** D20 */
+            d20: number;
+            /** Feature Bonus */
+            feature_bonus: number;
+            /** Modifier */
+            modifier: number;
+            /** Rolls */
+            rolls: number[];
+            /** Total */
+            total: number;
+        };
         /** CreateCharacterRequest */
         CreateCharacterRequest: {
             ability_scores: components["schemas"]["AbilityScores"];
@@ -4242,6 +4255,41 @@ export interface components {
             /** Remaining Seconds */
             remaining_seconds: number;
         };
+        /** ExplorationCounterCheckOption */
+        ExplorationCounterCheckOption: {
+            /** Cost */
+            cost: string;
+            /** Inspiration Die */
+            inspiration_die: string;
+            /** Label */
+            label: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "bardic_counterspell_check";
+        };
+        /** ExplorationCounterCheckView */
+        ExplorationCounterCheckView: {
+            /** Casting Id */
+            casting_id: string;
+            check_roll: components["schemas"]["CounterspellCheckRoll"];
+            /** Context */
+            context: string;
+            /** Expected World Tick */
+            expected_world_tick: number;
+            /** Options */
+            options: components["schemas"]["ExplorationCounterCheckOption"][];
+            /** Pending Reaction Id */
+            pending_reaction_id: string;
+            /** Target Id */
+            target_id: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "bardic_counterspell_check";
+        };
         /** ExplorationCounterChoice */
         ExplorationCounterChoice: {
             /** Casting Id */
@@ -4256,11 +4304,13 @@ export interface components {
              * Reaction Type
              * @enum {string}
              */
-            reaction_type: "counterspell" | "decline";
+            reaction_type: "counterspell" | "decline" | "bardic_counterspell_check";
             /** Request Id */
             request_id: string;
             /** Spell Slot Level */
             spell_slot_level?: number | null;
+            /** Target Id */
+            target_id?: string | null;
         };
         /** ExplorationCounterOption */
         ExplorationCounterOption: {
@@ -4298,9 +4348,11 @@ export interface components {
              * Reaction Type
              * @enum {string}
              */
-            reaction_type: "feather_fall" | "indomitable" | "absorb_elements" | "counterspell" | "decline";
+            reaction_type: "feather_fall" | "indomitable" | "absorb_elements" | "counterspell" | "bardic_counterspell_check" | "decline";
             /** Spell Slot Level */
             spell_slot_level?: number | null;
+            /** Target Id */
+            target_id?: string | null;
             /** Target Ids */
             target_ids?: string[] | null;
         };
@@ -4790,7 +4842,8 @@ export interface components {
             metamagic_options?: components["schemas"]["MendingMetamagicOption"][];
             /** Next Offset */
             next_offset?: number | null;
-            reaction?: components["schemas"]["ExplorationCounterView"] | null;
+            /** Reaction */
+            reaction?: components["schemas"]["ExplorationCounterView"] | components["schemas"]["ExplorationCounterCheckView"] | null;
             /** Reaction Actor Id */
             reaction_actor_id?: string | null;
             /** Search Disabled Reason */

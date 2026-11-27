@@ -3027,6 +3027,42 @@
         "title": "ContinueNarrativeActivity",
         "type": "object"
       },
+      "CounterspellCheckRoll": {
+        "properties": {
+          "d20": {
+            "title": "D20",
+            "type": "integer"
+          },
+          "feature_bonus": {
+            "title": "Feature Bonus",
+            "type": "integer"
+          },
+          "modifier": {
+            "title": "Modifier",
+            "type": "integer"
+          },
+          "rolls": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Rolls",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "d20",
+          "rolls",
+          "modifier",
+          "feature_bonus",
+          "total"
+        ],
+        "title": "CounterspellCheckRoll",
+        "type": "object"
+      },
       "CreateCharacterRequest": {
         "properties": {
           "ability_scores": {
@@ -4273,6 +4309,86 @@
         "title": "ExplorationActivitySummary",
         "type": "object"
       },
+      "ExplorationCounterCheckOption": {
+        "properties": {
+          "cost": {
+            "title": "Cost",
+            "type": "string"
+          },
+          "inspiration_die": {
+            "title": "Inspiration Die",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "type": {
+            "const": "bardic_counterspell_check",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "label",
+          "cost",
+          "inspiration_die"
+        ],
+        "title": "ExplorationCounterCheckOption",
+        "type": "object"
+      },
+      "ExplorationCounterCheckView": {
+        "properties": {
+          "casting_id": {
+            "title": "Casting Id",
+            "type": "string"
+          },
+          "check_roll": {
+            "$ref": "#/components/schemas/CounterspellCheckRoll"
+          },
+          "context": {
+            "title": "Context",
+            "type": "string"
+          },
+          "expected_world_tick": {
+            "title": "Expected World Tick",
+            "type": "integer"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorationCounterCheckOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "pending_reaction_id": {
+            "title": "Pending Reaction Id",
+            "type": "string"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "bardic_counterspell_check",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "casting_id",
+          "pending_reaction_id",
+          "expected_world_tick",
+          "context",
+          "target_id",
+          "check_roll",
+          "options"
+        ],
+        "title": "ExplorationCounterCheckView",
+        "type": "object"
+      },
       "ExplorationCounterChoice": {
         "additionalProperties": false,
         "properties": {
@@ -4302,7 +4418,8 @@
           "reaction_type": {
             "enum": [
               "counterspell",
-              "decline"
+              "decline",
+              "bardic_counterspell_check"
             ],
             "title": "Reaction Type",
             "type": "string"
@@ -4325,6 +4442,19 @@
               }
             ],
             "title": "Spell Slot Level"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
           }
         },
         "required": [
@@ -4449,6 +4579,7 @@
               "indomitable",
               "absorb_elements",
               "counterspell",
+              "bardic_counterspell_check",
               "decline"
             ],
             "title": "Reaction Type",
@@ -4466,6 +4597,19 @@
               }
             ],
             "title": "Spell Slot Level"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
           },
           "target_ids": {
             "anyOf": [
@@ -5901,9 +6045,13 @@
                 "$ref": "#/components/schemas/ExplorationCounterView"
               },
               {
+                "$ref": "#/components/schemas/ExplorationCounterCheckView"
+              },
+              {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Reaction"
           },
           "reaction_actor_id": {
             "anyOf": [

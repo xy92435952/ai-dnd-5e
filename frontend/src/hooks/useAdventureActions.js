@@ -269,6 +269,7 @@ export function useAdventureActions({
       ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),
       ...(option.spell_slot_level == null ? {} : { spellSlotLevel: option.spell_slot_level }),
       ...(option.target_ids ? { targetIds: [...option.target_ids] } : {}),
+      ...(prompt?.type === 'bardic_counterspell_check' ? { targetId: prompt.target_id } : {}),
     }
     const current = reactionRetry || { reactionType, prompt, options: Object.keys(options).length ? options : null }
     const remember = choice => {

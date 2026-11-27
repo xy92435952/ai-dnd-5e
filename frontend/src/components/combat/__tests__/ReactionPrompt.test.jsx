@@ -1222,3 +1222,21 @@ it.each(['live', 'available-only'])('distinguishes the Magic Initiate Shield cho
   expect(onReact.mock.calls[1][3]).toMatchObject({ spell_slot_level: 1 })
   expect(onReact.mock.calls[1][3]).not.toHaveProperty('shield_source')
 })
+
+it('shows the saved lower-ring check and sends the original caster and paid check ID', () => {
+  const onReact = vi.fn()
+  const onCancel = vi.fn()
+  const pending = { type: 'bardic_counterspell_check', trigger: 'bardic_counterspell_check',
+    pending_reaction_id: 'paid-check', combat_id: 'battle', reactor_character_id: 'hero',
+    caster_id: 'mage', check_roll: { d20: 9, rolls: [12, 9], total: 12 },
+    options: [{ type: 'bardic_counterspell_check', label: '使用诗人激励 d6', cost: '消耗一个 d6 激励骰' }],
+  }
+  const prompt = getPendingReactionPrompt({ reaction_used: true, pending_spell_reaction: pending }, 'hero')
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} onCancel={onCancel} />)
+  expect(screen.getByRole('dialog', { name: '反制检定：诗人激励' })).toHaveTextContent('d20 12、9，取 9 · 检定总值 12')
+  fireEvent.click(screen.getByRole('button', { name: /使用诗人激励 d6/ }))
+  expect(onReact).toHaveBeenCalledWith('bardic_counterspell_check', 'mage', 'hero',
+    expect.objectContaining({ pending_reaction_id: 'paid-check', combat_id: 'battle' }))
+  fireEvent.click(screen.getByRole('button', { name: '保留原检定' }))
+  expect(onCancel).toHaveBeenCalledWith(prompt)
+})

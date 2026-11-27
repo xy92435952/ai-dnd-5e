@@ -30,7 +30,10 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         decision = '完成法术豁免选择'
     if prompt.get('trigger') == 'ray_target_choice':
         decision = '选择下一束目标或停止剩余射线'
-    if prompt.get('trigger') == 'spell_cast':
+    counter_check = prompt.get('trigger') == 'bardic_counterspell_check'
+    if counter_check:
+        decision = '对反制检定使用诗人激励'
+    elif prompt.get('trigger') == 'spell_cast':
         decision = '施放反制法术'
     if prompt.get('trigger') == 'area_shared_damage':
         decision = '使用切割之语降低共享伤害骰'
@@ -98,7 +101,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         # The ready caster can differ from the Thunderwave caster. Keep the
         # live prompt for the viewer-specific replay projection.
         response['reaction_prompt'] = prompt
-    if pending.get('pending_enemy_spell_shield'):
+    if counter_check or pending.get('pending_enemy_spell_shield'):
         # The receipt owns the complete prompt. The public projector admits its
         # current reaction owner, even when the spell caster is someone else.
         response.update(pending_counterspell=True, reaction_prompt=prompt)

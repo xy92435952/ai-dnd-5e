@@ -158,3 +158,15 @@ describe('ExplorationReactionPrompt', () => {
     expect(onResolve).not.toHaveBeenCalled()
   })
 })
+
+it('keeps the original exploration check when the grant is gone', () => {
+  const onResolve = vi.fn()
+  const saved = { id: 'paid-check', type: 'bardic_counterspell_check', target_id: 'caster',
+    context: '原诗人激励骰已不可用，可保留原检定。', check_roll: { d20: 9, total: 12 }, options: [] }
+  render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
+  expect(screen.getByRole('dialog', { name: '反制检定：诗人激励' })).toHaveTextContent('d20 9 · 检定总值 12')
+  const [keep] = screen.getAllByRole('button')
+  expect(keep).toHaveAccessibleName('保留原检定')
+  fireEvent.click(keep)
+  expect(onResolve).toHaveBeenCalledWith('decline', saved)
+})

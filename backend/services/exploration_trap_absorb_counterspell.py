@@ -11,6 +11,7 @@ from schemas.instant_counterspell import InstantCounterWindow
 from schemas.long_casting_reaction import LongCounterFrame
 from services.character_control_service import character_operator
 from services.exploration_consequence_service import require_trap_absorb_consequences
+from services.counterspell_bardic_service import CHOICE
 from services.exploration_counter_context import ExplorationCounterContext
 from services.exploration_reaction_service import pending_exploration_reaction
 from services.exploration_trap_absorb_service import PARENT, require_trap_absorb_payment
@@ -65,7 +66,7 @@ async def _counter_prompt(db, session, window, target):
     result.pop('instant_spell_id', None)
     result.pop('pending_reaction_id', None)
     original = window.cast_state['original_absorb_pending']
-    result.update(id=window.reaction_id, type='counterspell', can_decline=True,
+    result.update(id=window.reaction_id, type=CHOICE if window.bardic_check else 'counterspell', can_decline=True,
         reactor_character_name=actor.name, reactor_user_id=operator,
         target_character_id=str(target.id), target_character_name=target.name,
         trigger_actor_user_id=original.get('trigger_actor_user_id'), **{COUNTER: window.pending_spell_id})
@@ -126,7 +127,7 @@ async def stage_trap_absorb_counterspell(db, session, target, pending):
 
 async def advance_trap_absorb_counterspell(db, session, reactor, target, pending, req):
     """Apply precisely the current authorized counterspell and leave the injury to its caller."""
-    from services.instant_counterspell_service import advance, clear_prompt, windows
+    from services.instant_counterspell_service import advance, clear_prompt, resolve_instant_counterspell_check, windows
     from services.long_casting_counterspell_service import _spend
 
     window = windows(session).get(pending.get(COUNTER))
@@ -134,23 +135,32 @@ async def advance_trap_absorb_counterspell(db, session, reactor, target, pending
             or pending_exploration_reaction(session) != pending
             or window.reactor_id != str(reactor.id) or window.caster_id != str(target.id)
             or window.reaction_id != pending.get('id') or req.prompt_id != pending.get('id')
-            or req.character_id not in (None, str(reactor.id))
-            or req.reaction_type not in {'counterspell', 'decline'}):
+            or req.character_id not in (None, str(reactor.id))):
         raise _conflict()
     original = root_pending(session, window)
     if original is None:
         raise _conflict()
     require_trap_absorb_payment(session, target, original)
     context = ExplorationCounterContext(session)
-    frame = window.stack[-1]
-    if req.reaction_type == 'counterspell':
-        refreshed = await project_trap_absorb_counterspell(db, session, reactor, pending)
-        if not refreshed['options']:
-            raise HTTPException(409, refreshed['context'])
-        _spend(session, context, reactor, frame, window, slot_level=req.spell_slot_level)
-    frame.answered.append(str(reactor.id))
+    if window.bardic_check:
+        if req.reaction_type not in {CHOICE, 'decline'}:
+            raise _conflict()
+        await resolve_instant_counterspell_check(db, session, context, window, reactor,
+            use=req.reaction_type == CHOICE, target_id=req.target_id)
+    else:
+        if req.reaction_type not in {'counterspell', 'decline'} or req.target_id is not None:
+            raise _conflict()
+        frame = window.stack[-1]
+        if req.reaction_type == 'counterspell':
+            refreshed = await project_trap_absorb_counterspell(db, session, reactor, pending)
+            if not refreshed['options']:
+                raise HTTPException(409, refreshed['context'])
+            _spend(session, context, reactor, frame, window, slot_level=req.spell_slot_level)
+            window.choices.append({'actor_id': str(reactor.id), 'event_id': req.prompt_id,
+                'payload': req.model_dump(), 'kind': 'counterspell', 'target_id': frame.caster_id})
+        frame.answered.append(str(reactor.id))
+        clear_prompt(context, window)
     window.cast_state['waiting_prompt_id'] = pending['id']
-    clear_prompt(context, window)
     await advance(db, session, context, window)
     if window.reactor_id:
         return original, None, await _counter_prompt(db, session, window, target)

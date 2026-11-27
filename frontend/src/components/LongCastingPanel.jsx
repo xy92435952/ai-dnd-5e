@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { gameApi } from '../api/client'
+import { formatCounterspellCheckRoll } from '../utils/combatReactionPrompt'
 import './LongCastingPanel.css'
 
 const subscribe = callback => {
@@ -105,6 +106,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
 
   if (!characterId || !userId || (!view?.known && !view?.casting && !view?.reaction && !pending && !error)) return null
   const reaction = view?.reaction
+  const counterCheck = reaction?.type === 'bardic_counterspell_check'
   const casting = view?.casting
   const active = casting && (['casting', 'ready'].includes(casting.phase) || casting.awaiting_reaction)
   const target = view?.targets?.find(item => JSON.stringify(item.target) === selected)
@@ -113,6 +115,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
     casting_id: reaction.casting_id, pending_reaction_id: reaction.pending_reaction_id,
     expected_world_tick: reaction.expected_world_tick, reaction_type: reactionType,
     spell_slot_level: slot ?? null,
+    ...(counterCheck ? { target_id: reaction.target_id } : {}),
   })
   return <details ref={panel} className="long-casting-panel panel" open={Boolean(casting) || Boolean(reaction) || Boolean(pending) || (touchResult?.scope === touchScope && Boolean(touchResult.message)) || undefined}>
     <summary>{reaction ? '施法反应 · 等待你的选择' : `修复术${active ? ` · ${casting.credited_rounds}/${casting.required_rounds} 轮` : ' · 修补物品'}`}</summary>
@@ -129,13 +132,15 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
       </div>}
       {reaction && <section aria-label="探索反制选择">
         <p>{reaction.context}</p>
-        <p>使用反制消耗一次反应和所选法术位，不额外推进时间；也可以放弃。</p>
+        <p>{counterCheck ? formatCounterspellCheckRoll(reaction.check_roll)
+          : '使用反制消耗一次反应和所选法术位，不额外推进时间；也可以放弃。'}</p>
         <div className="long-casting-actions">
-          {reaction.options.map(option => <button type="button" className="btn-gold" key={option.spell_slot_level}
-            disabled={blocked} onClick={() => react('counterspell', option.spell_slot_level)}>
-            {option.label} · {option.effect}
+          {reaction.options.map(option => <button type="button" className="btn-gold" key={option.spell_slot_level ?? option.type}
+            disabled={blocked} onClick={() => react(option.type || 'counterspell', option.spell_slot_level)}>
+            {option.label} · {option.effect || option.cost}
           </button>)}
-          <button type="button" className="btn-ghost" disabled={blocked} onClick={() => react('decline')}>放弃本次反制</button>
+          <button type="button" className="btn-ghost" disabled={blocked}
+            onClick={() => react('decline')}>{counterCheck ? '保留原检定' : '放弃本次反制'}</button>
         </div>
       </section>}
       {!reaction && view?.reaction_actor_id && <p role="status">有角色正在选择是否反制。请切换至该角色，或等待其操作者处理。</p>}

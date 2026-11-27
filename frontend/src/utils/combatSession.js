@@ -239,9 +239,13 @@ export function getPendingReactionPrompt(turnState, playerId) {
   const closingAbsentAttack = attackReaction?.cancellation_reason === 'participant_absent'
     && ['before_damage', 'before_hit_confirmation'].includes(attackReaction.resolution_stage)
     && attackReaction.can_react === true
-  if (turnState.reaction_used && !closingAbsentAttack) return null
+  const spellReaction = turnState.pending_spell_reaction
+  const paidCounterCheck = spellReaction?.trigger === 'bardic_counterspell_check'
+  const mayShowAttackReaction = !turnState.reaction_used || closingAbsentAttack
+  if (!mayShowAttackReaction && !paidCounterCheck) return null
 
-  if (['incoming_attack', 'magic_missile', 'area_shared_damage', 'hazard_absorb'].includes(attackReaction?.trigger) && attackReaction.can_react !== false) {
+  if (mayShowAttackReaction && ['incoming_attack', 'magic_missile', 'area_shared_damage', 'hazard_absorb'].includes(attackReaction?.trigger)
+    && attackReaction.can_react !== false) {
     const targetId = attackReaction.attacker_id || attackReaction.target_id || null
     return normalizePendingReactionPrompt({
       ...attackReaction,
@@ -250,8 +254,7 @@ export function getPendingReactionPrompt(turnState, playerId) {
     }, targetId)
   }
 
-  const spellReaction = turnState.pending_spell_reaction
-  if (spellReaction?.trigger === 'spell_cast' && spellReaction.can_react !== false) {
+  if ((paidCounterCheck || spellReaction?.trigger === 'spell_cast') && spellReaction.can_react !== false) {
     const targetId = spellReaction.target_id || spellReaction.caster_id || null
     return normalizePendingReactionPrompt({
       ...spellReaction,

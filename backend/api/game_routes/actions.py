@@ -105,6 +105,10 @@ async def _player_action_locked(req, db, user_id):
                 if cached_actor:
                     await assert_can_act(session, user_id, cached_actor, db,
                                          require_current_turn=False, allow_incapacitated=True)
+                if (cached.get('exploration_reaction_prompt') or {}).get('type') == 'bardic_counterspell_check':
+                    from services.exploration_reaction_service import refresh_world_counterspell_prompt
+                    cached = {**cached, 'exploration_reaction_prompt': await refresh_world_counterspell_prompt(
+                        db, session, cached['exploration_reaction_prompt'])}
                 return cached
         if session.combat_active:
             from services.combat_boss_command_service import assert_no_pending_boss_window
@@ -133,8 +137,14 @@ async def _player_action_locked(req, db, user_id):
             await assert_can_act(session,user_id,record.actor_character_id,db,require_current_turn=False,
                                  allow_incapacitated=record.phase == 'completed')
             if record.phase == "completed":
-                from services.exploration_reaction_service import project_saved_exploration_response
-                return project_saved_exploration_response(session, record.response, viewer_user_id=user_id)
+                from services.exploration_reaction_service import (
+                    project_saved_exploration_response, refresh_world_counterspell_prompt,
+                )
+                response = project_saved_exploration_response(session, record.response, viewer_user_id=user_id)
+                if (response.get('exploration_reaction_prompt') or {}).get('type') == 'bardic_counterspell_check':
+                    response['exploration_reaction_prompt'] = await refresh_world_counterspell_prompt(
+                        db, session, response['exploration_reaction_prompt'])
+                return response
             if record.phase != "resolved":
                 raise HTTPException(409,"请先投掷并结算当前检定")
             req = req.model_copy(update={"action_text":continuation_text(record),"action_source":"system_action"})

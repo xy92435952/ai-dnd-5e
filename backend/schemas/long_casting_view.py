@@ -57,7 +57,7 @@ class LongCastingView(BaseModel):
     continue_disabled_reason: str | None = None
     touch_disabled_reason: str | None = None
     search_disabled_reason: str | None = None
-    reaction: 'ExplorationCounterView | None' = None
+    reaction: 'ExplorationCounterView | ExplorationCounterCheckView | None' = None
     reaction_actor_id: str | None = None
 
 
@@ -74,6 +74,32 @@ class ExplorationCounterView(BaseModel):
     expected_world_tick: int
     context: str
     options: list[ExplorationCounterOption]
+
+
+class CounterspellCheckRoll(BaseModel):
+    d20: int
+    rolls: list[int]
+    modifier: int
+    feature_bonus: int
+    total: int
+
+
+class ExplorationCounterCheckOption(BaseModel):
+    type: Literal['bardic_counterspell_check']
+    label: str
+    cost: str
+    inspiration_die: str
+
+
+class ExplorationCounterCheckView(BaseModel):
+    type: Literal['bardic_counterspell_check']
+    casting_id: str
+    pending_reaction_id: str
+    expected_world_tick: int
+    context: str
+    target_id: str
+    check_roll: CounterspellCheckRoll
+    options: list[ExplorationCounterCheckOption]
 
 
 class LongCastingResult(BaseModel):

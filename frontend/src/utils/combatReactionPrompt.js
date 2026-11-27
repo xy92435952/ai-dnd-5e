@@ -182,7 +182,17 @@ export function getReactionPromptContext(prompt = {}) {
   return '选择反应'
 }
 
+export function formatCounterspellCheckRoll(check) {
+  if (!Number.isInteger(check?.d20) || !Number.isInteger(check.total)) return ''
+  const rolled = check.rolls?.length > 1 ? `d20 ${check.rolls.join('、')}，取 ${check.d20}` : `d20 ${check.d20}`
+  return `${rolled} · 检定总值 ${check.total}`
+}
+
 export function getReactionPromptMeta(prompt = {}) {
+  if (prompt.trigger === 'bardic_counterspell_check') {
+    const roll = formatCounterspellCheckRoll(prompt.check_roll)
+    return roll ? [roll] : []
+  }
   if (prompt.trigger === 'area_shared_damage') return ['共享伤害骰 · 尚未扣血']
   if (prompt.trigger === 'fall_damage') return ['坠落伤害尚未结算']
   const items = []

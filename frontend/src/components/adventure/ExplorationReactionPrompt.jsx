@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { formatCounterspellCheckRoll } from '../../utils/combatReactionPrompt'
 
 function reactionOption(prompt) {
   return prompt?.available_reactions?.[0] || prompt?.options?.[0] || {}
@@ -63,6 +64,22 @@ export default function ExplorationReactionPrompt({
       <button className="choice" disabled={disabled} onClick={() => onResolve?.('decline', prompt)}>保留原豁免结果</button>
     </div>
   </div>
+
+  if (prompt.type === 'bardic_counterspell_check') {
+    return <div className="exploration-reaction-prompt" role="dialog" aria-label="反制检定：诗人激励" aria-modal="true">
+      <h3>反制检定：诗人激励</h3>
+      <p>{prompt.reactor_character_name} · {prompt.context}</p>
+      <p>{formatCounterspellCheckRoll(prompt.check_roll)}</p>
+      <div className="exploration-reaction-prompt__actions">
+        {(prompt.options || []).map(option => <button key={option.type} type="button" className="choice action"
+          disabled={disabled} onClick={() => onResolve?.(option.type, prompt)}>
+          <span className="body">{option.label}<small>{option.cost}</small></span>
+        </button>)}
+        <button type="button" className="choice" disabled={disabled}
+          onClick={() => onResolve?.('decline', prompt)}>保留原检定</button>
+      </div>
+    </div>
+  }
 
   if (['absorb_elements', 'counterspell'].includes(prompt.type)) {
     const countering = prompt.type === 'counterspell'

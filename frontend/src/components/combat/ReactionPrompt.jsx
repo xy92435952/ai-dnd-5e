@@ -48,6 +48,7 @@ export default function ReactionPrompt({
     : prompt.cancelled_action === 'reaction_spell' ? '未结算的斥责伤害已取消，先前伤害与已付反应、法术位保留。'
     : prompt.cancelled_action === 'concentration' ? '旧专注等待已结束，先前伤害保留。'
     : prompt.cancelled_action === 'hazard' ? '本次环境伤害已取消，原骰点和已付成本保留。' : '攻击已取消，原骰点和已付成本保留。'
+  const choosingCounterspellCheck = prompt.trigger === 'bardic_counterspell_check'
   const choosingRay = prompt.trigger === 'ray_target_choice'
   const choosingFall = prompt.trigger === 'fall_damage'
   const choosingTemporaryHp = prompt.trigger === 'temporary_hp_choice'
@@ -56,13 +57,13 @@ export default function ReactionPrompt({
   const choosingSharedDamage = prompt.trigger === 'area_shared_damage'
   const readyTitle = { readied_attack: '准备攻击机会', readied_spell: '准备法术机会', readied_move: '准备移动机会' }[prompt.trigger]
   const choosingReady = Boolean(readyTitle)
-  const choiceLabel = choosingTemporaryHp ? '临时生命' : choosingRay ? '射线目标' : choosingSave ? '豁免选择' : choosingManeuver ? '战技' : '反应'
+  const choiceLabel = choosingCounterspellCheck ? '检定选择' : choosingTemporaryHp ? '临时生命' : choosingRay ? '射线目标' : choosingSave ? '豁免选择' : choosingManeuver ? '战技' : '反应'
   const optionCountLabel = options.length > 0 ? `${options.length} 个可用${choiceLabel}` : `没有可用${choiceLabel}`
 
   if (!canReact) {
     return (
       <aside className="reaction-watch" role="status" aria-live="polite">
-        <strong>{choosingTemporaryHp ? '临时生命选择' : choosingRay ? '下一束射线' : choosingSave ? '豁免选择' : choosingManeuver ? '战技选择' : '反应窗口'}</strong>
+        <strong>{choosingCounterspellCheck ? '反制检定' : choosingTemporaryHp ? '临时生命选择' : choosingRay ? '下一束射线' : choosingSave ? '豁免选择' : choosingManeuver ? '战技选择' : '反应窗口'}</strong>
         <span>{prompt.automatic_reaction ? `${reactorLabel} 正在处理托管反应` : `${reactorLabel} 正在选择${choiceLabel}`}</span>
       </aside>
     )
@@ -87,7 +88,7 @@ export default function ReactionPrompt({
         <header className="reaction-prompt-head">
           <span className="reaction-prompt-icon" aria-hidden="true">⚡</span>
           <div>
-            <p id={titleId} className="reaction-prompt-title">{choosingFall ? '坠落时的羽落术' : choosingSharedDamage ? '共享伤害：切割之语' : choosingTemporaryHp ? '选择临时生命' : choosingRay ? '选择下一束射线目标' : choosingOpportunity ? '借机攻击机会' : choosingReady ? readyTitle : choosingProtection ? '护卫：攻击前选择' : choosingSave ? (prompt.trigger === 'failed_saving_throw' ? '豁免失败：不屈' : ['reaction_saving_throw', 'spell_save'].includes(prompt.trigger) ? '法术豁免：吟游激励' : '战技豁免：吟游激励') : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
+            <p id={titleId} className="reaction-prompt-title">{choosingCounterspellCheck ? '反制检定：诗人激励' : choosingFall ? '坠落时的羽落术' : choosingSharedDamage ? '共享伤害：切割之语' : choosingTemporaryHp ? '选择临时生命' : choosingRay ? '选择下一束射线目标' : choosingOpportunity ? '借机攻击机会' : choosingReady ? readyTitle : choosingProtection ? '护卫：攻击前选择' : choosingSave ? (prompt.trigger === 'failed_saving_throw' ? '豁免失败：不屈' : ['reaction_saving_throw', 'spell_save'].includes(prompt.trigger) ? '法术豁免：吟游激励' : '战技豁免：吟游激励') : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
             <p id={contextId} className="reaction-prompt-context">{context}</p>
           </div>
         </header>
@@ -146,7 +147,7 @@ export default function ReactionPrompt({
             </div>
           ))}
           <button disabled={busy || retryPending} className="btn-ghost reaction-prompt-decline" onClick={() => onCancel?.(prompt)}>
-            {closingAbsentManeuver ? cancelledLabel : choosingSharedDamage ? '不使用切割之语' : choosingTemporaryHp ? `保留原池：${prompt.old_temporary_hp}点（${prompt.old_source_name}）` : choosingRay ? '停止剩余射线（不退还法术位）' : choosingOpportunity ? '忽略这次机会，保留反应' : choosingReady ? '忽略这次触发，保留反应' : prompt.trigger === 'spell_save' ? '不使用激励' : choosingSave ? '采用原结果' : choosingManeuver ? '不使用战技' : '放弃反应'}
+            {choosingCounterspellCheck ? '保留原检定' : closingAbsentManeuver ? cancelledLabel : choosingSharedDamage ? '不使用切割之语' : choosingTemporaryHp ? `保留原池：${prompt.old_temporary_hp}点（${prompt.old_source_name}）` : choosingRay ? '停止剩余射线（不退还法术位）' : choosingOpportunity ? '忽略这次机会，保留反应' : choosingReady ? '忽略这次触发，保留反应' : prompt.trigger === 'spell_save' ? '不使用激励' : choosingSave ? '采用原结果' : choosingManeuver ? '不使用战技' : '放弃反应'}
           </button>
         </div>
       </section>

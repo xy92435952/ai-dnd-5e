@@ -329,6 +329,15 @@ def require_reaction_trigger(combat, actor_id, req, state):
     if not pending or str(combat.id) != req.combat_id:
         raise HTTPException(409, "反应触发事件已变化，请刷新战斗状态")
     trigger = pending.get("trigger")
+    from services.counterspell_bardic_service import CHOICE
+
+    if trigger == CHOICE:
+        target_id = pending.get('caster_id')
+        if req.reaction_type not in {CHOICE, 'decline'} or req.target_id != target_id:
+            raise HTTPException(409, '当前选择必须绑定原反制检定及对应施法者。')
+        return pending, target_id
+    if req.reaction_type == CHOICE:
+        raise HTTPException(409, '当前没有对应的反制检定选择。')
     if req.reaction_type != "decline":
         stage = pending.get("resolution_stage")
         if ((stage == "before_damage" and req.reaction_type == "hellish_rebuke")

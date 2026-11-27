@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from models import Character
 from schemas.instant_counterspell import InstantCounterWindow
 from schemas.long_casting_reaction import LongCounterFrame
+from services.counterspell_bardic_service import CHOICE
 from services.exploration_counter_context import ExplorationCounterContext
 from services.exploration_reaction_service import (
     pending_exploration_reaction, persist_pending_exploration_reaction,
@@ -52,7 +53,7 @@ async def _prompt(db, session, window):
     result = prompt(window, actor)
     result.pop('combat_id', None)
     result.pop('pending_reaction_id', None)
-    result.update(id=window.reaction_id, type='counterspell', can_decline=True,
+    result.update(id=window.reaction_id, type=CHOICE if window.bardic_check else 'counterspell', can_decline=True,
         reactor_character_name=actor.name,
         reactor_user_id=await character_operator(db, session, actor),
         target_character_id=window.caster_id,
@@ -119,7 +120,7 @@ async def stage_world_return_absorption(db, session, event, target, *, user_id):
 
 
 async def resolve_counterspell_choice(db, session, reactor, pending, req, user_id, *, before_commit=None):
-    from services.instant_counterspell_service import windows, advance, clear_prompt
+    from services.instant_counterspell_service import windows, advance, clear_prompt, resolve_instant_counterspell_check
     from services.long_casting_counterspell_service import _spend
     from services.database_savepoint_service import transactional_savepoint
     from services.world_banishment_return_reaction import (
@@ -128,7 +129,7 @@ async def resolve_counterspell_choice(db, session, reactor, pending, req, user_i
     window = windows(session).get(pending.get(MARKER))
     if (not window or window.engine != 'world_absorb' or window.outcome
             or window.reactor_id != str(reactor.id) or window.reaction_id != pending.get('id')
-            or req.prompt_id != pending.get('id') or req.reaction_type not in {'counterspell', 'decline'}
+            or req.prompt_id != pending.get('id')
             or pending.get(PARENT) != window.cast_state.get('return_event_id')
             or pending.get('target_character_id') != window.caster_id):
         raise HTTPException(409, '反制选择与原返场事件不符，请恢复原选择。')
@@ -141,14 +142,24 @@ async def resolve_counterspell_choice(db, session, reactor, pending, req, user_i
         raise HTTPException(409, '原受伤角色不存在，请恢复原返场记录。')
     async with transactional_savepoint(db):
         context = ExplorationCounterContext(session)
-        frame = window.stack[-1]
-        if req.reaction_type == 'counterspell':
-            projected = await project_world_absorb_counterspell(db, session, reactor, pending)
-            if not projected['options']:
-                raise HTTPException(409, projected['context'])
-            _spend(session, context, reactor, frame, window, slot_level=req.spell_slot_level)
-        frame.answered.append(str(reactor.id))
-        clear_prompt(context, window)
+        if window.bardic_check:
+            if req.reaction_type not in {CHOICE, 'decline'}:
+                raise HTTPException(409, '当前请选择是否对原反制检定使用诗人激励。')
+            await resolve_instant_counterspell_check(db, session, context, window, reactor,
+                use=req.reaction_type == CHOICE, target_id=req.target_id)
+        else:
+            if req.reaction_type not in {'counterspell', 'decline'} or req.target_id is not None:
+                raise HTTPException(409, '反制选择与原返场事件不符，请恢复原选择。')
+            frame = window.stack[-1]
+            if req.reaction_type == 'counterspell':
+                projected = await project_world_absorb_counterspell(db, session, reactor, pending)
+                if not projected['options']:
+                    raise HTTPException(409, projected['context'])
+                _spend(session, context, reactor, frame, window, slot_level=req.spell_slot_level)
+                window.choices.append({'actor_id': str(reactor.id), 'event_id': req.prompt_id,
+                    'payload': req.model_dump(), 'kind': 'counterspell', 'target_id': frame.caster_id})
+            frame.answered.append(str(reactor.id))
+            clear_prompt(context, window)
         clear_pending_exploration_reaction(session)
         event['reaction_ids'] = list(dict.fromkeys([*(event.get('reaction_ids') or []), pending['id']]))
         save_event(session, event)
@@ -166,7 +177,7 @@ async def resolve_counterspell_choice(db, session, reactor, pending, req, user_i
         state = read_gameplay_state(session)
         state.adjudication.reactions[pending['id']] = {'character_id': str(reactor.id),
             'reaction_type': req.reaction_type, 'indomitable_die': req.indomitable_die,
-            'spell_slot_level': req.spell_slot_level, 'response': deepcopy(response)}
+            'spell_slot_level': req.spell_slot_level, 'choice_payload': req.model_dump(), 'response': deepcopy(response)}
         write_gameplay_state(session, state)
         _sync_receipts(session, event, response)
         if before_commit:

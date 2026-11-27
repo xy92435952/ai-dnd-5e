@@ -12,7 +12,10 @@ from schemas.long_casting_reaction import LongCounterWindow, LongCounterFrame
 from services.gameplay_domain import read_gameplay_state
 from services.long_casting_service import ACTIVE, _save, reconcile_long_casting
 from services.exploration_counter_context import ExplorationCounterContext, budget, save_budget
-from services.long_casting_counterspell_service import _advance, _orphan, _prompt, _spend, project_long_counterspell
+from services.counterspell_bardic_service import CHOICE
+from services.long_casting_counterspell_service import (
+    _advance, _orphan, _prompt, _spend, project_long_counterspell, resolve_long_counterspell_check,
+)
 
 
 def windows(session):
@@ -101,11 +104,13 @@ async def exploration_counter_view(db, session, actor):
     context = ExplorationCounterContext(session)
     pending = _prompt(row, window.stack[-1], actor, window.reaction_id)
     projected = await project_long_counterspell(db, session, context, actor, pending)
-    return {'casting_id': row.id, 'pending_reaction_id': window.reaction_id,
-        'expected_world_tick': budget(session).world_tick,
-        'context': projected['context'],
-        'options': [{'label': option['label'], 'spell_slot_level': option['spell_slot_level'],
-            'effect': option['effect'], 'cost': option['cost']} for option in projected['options']]}
+    origin = {'casting_id': row.id, 'pending_reaction_id': window.reaction_id,
+        'expected_world_tick': budget(session).world_tick, 'context': projected['context']}
+    if window.check is not None:
+        return {**origin, 'type': CHOICE, 'target_id': projected['target_id'],
+            'check_roll': projected['check_roll'], 'options': projected['options']}
+    return {**origin, 'options': [{'label': option['label'], 'spell_slot_level': option['spell_slot_level'],
+        'effect': option['effect'], 'cost': option['cost']} for option in projected['options']]}
 
 
 async def stage_choice(db, session, actor, req):
@@ -131,15 +136,23 @@ async def stage_choice(db, session, actor, req):
         orphan = caster is None or str(caster.session_id) != str(session.id)
         if not orphan:
             row = reconcile_long_casting(session, caster, row.id)
-        frame = window.stack[-1]
-        if req.reaction_type == 'counterspell':
-            projected = await exploration_counter_view(db, session, actor)
-            if not projected or not projected['options']:
-                raise HTTPException(409, projected['context'] if projected else '原反制已失效，可放弃继续。')
-            _spend(session, context, actor, frame, window, slot_level=req.spell_slot_level)
-        frame.answered.append(str(actor.id))
-        window.reactor_id, window.reaction_id = None, None
-        row.counter_window = window
+        window = row.counter_window
+        if orphan and req.reaction_type == CHOICE:
+            raise HTTPException(409, '原施法者已离场，可保留原反制检定。')
+        if not orphan and window.check is not None:
+            await resolve_long_counterspell_check(db, session, context, actor, row, req)
+        elif not orphan:
+            if req.reaction_type == CHOICE or getattr(req, 'target_id', None) is not None:
+                raise HTTPException(409, '当前没有对应的反制检定选择。')
+            frame = window.stack[-1]
+            if req.reaction_type == 'counterspell':
+                projected = await exploration_counter_view(db, session, actor)
+                if not projected or not projected['options']:
+                    raise HTTPException(409, projected['context'] if projected else '原反制已失效，可放弃继续。')
+                _spend(session, context, actor, frame, window, slot_level=req.spell_slot_level)
+            frame.answered.append(str(actor.id))
+            window.reactor_id, window.reaction_id = None, None
+            row.counter_window = window
         row = _orphan(session, context, row) if orphan else await _advance(db, session, context, caster, row)
         row = await _remember_closed(db, session, caster, row, window, finish=True)
         await pump(db, session, finish=True)
@@ -161,10 +174,11 @@ async def resume_ai_exploration_counterspells(db, session):
             return
         view = await exploration_counter_view(db, session, actor)
         # AI never attacks an ally's spell; human same-side choices stay available.
-        decline = (not view['options'] or window.stack[-1].side == 'party'
+        decline = (window.check is not None or not view['options'] or window.stack[-1].side == 'party'
             or (actor.class_resources or {}).get('counterspell_policy') == 'never')
         slot = None if decline else choose_counterspell_slot(actor.spell_slots or {}, window.stack[-1].spell_level)
         req = ExplorationCounterChoice(request_id=window.reaction_id, character_id=str(actor.id),
             casting_id=row.id, pending_reaction_id=window.reaction_id, expected_world_tick=budget(session).world_tick,
-            reaction_type='counterspell' if slot else 'decline', spell_slot_level=slot[1] if slot else None)
+            reaction_type='counterspell' if slot else 'decline', spell_slot_level=slot[1] if slot else None,
+            target_id=view.get('target_id') if window.check is not None else None)
         await stage_choice(db, session, actor, req)
