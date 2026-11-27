@@ -289,6 +289,7 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
     owner_id = str(movement_value(actor, 'id', None))
     movement_depth = (source or {}).get('depth', 0)
     active_maneuver = is_active_maneuver_move(source)
+    paid_drag = active_maneuver or bool((source or {}).get('ready_move_origin'))
     def pause_return(index, phase, step, opportunity_index=0, trigger_index=0):
         paused = _pause_reaction_move(combat, actor, source=source, plan=plan, result=result,
             cursor=index, phase=phase, step=step, opportunity_index=opportunity_index, trigger_index=trigger_index,
@@ -422,7 +423,7 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             result['path'].append(dict(point))
             reached = deepcopy(after[owner_id])
             result.update(to=reached, distance_ft=len(result['path']) * 5, cost_ft=result['cost_ft'] + cost)
-            if active_maneuver:
+            if paid_drag:
                 step['grapple_targets'] = [row['target_id'] for row in (drag or {}).get('targets', [])
                     if row.get('applied') and not row.get('rescue')]
             step['triggers'] = [{'target_id': owner_id, 'from': old, 'to': reached},
@@ -435,7 +436,7 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             displaced = (combat.entity_positions or {}).get(identity) != destination
             fresh_hazard = not displaced and not (resume_entered and participant == trigger_index)
             paid_step = {'source': source, 'plan': plan, 'cursor': index, 'step': step, 'result': result,
-                'ready_trigger_index': participant} if active_maneuver and step.get('grapple_targets') else None
+                'ready_trigger_index': participant} if paid_drag and step.get('grapple_targets') else None
             fall = await reaction_move_group_fall(db, session=session, combat=combat, step=step,
                 participant=participant, owner_id=owner_id, depth=movement_depth,
                 allow_new=fresh_hazard and bool(authored_drop_at(combat, destination)), movement=paid_step) if source else None

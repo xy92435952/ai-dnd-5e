@@ -351,6 +351,13 @@ export default function Combat() {
     finally { setReconnecting(false) }
   }
 
+  const readyDisabled = !canActThisTurn || isProcessing || combatSyncBlocked || Boolean(combatOver)
+    || runtime.checkNeedsRecovery || returnNeedsRecovery || runtime.attackNeedsRecovery
+    || runtime.spellNeedsRecovery || runtime.maneuverNeedsRecovery || turnState?.action_used || turnState?.reaction_used
+  const chooseReadyMove = targetId => actions.onSkillClick({
+    k: 'ready_move', mode: 'ready_move', ready_action_type: 'move', available: true, targetId,
+  })
+
   // ── 渲染 ───────────────────────────────────────────────
   const aiRecoveryPanel = <AiTurnRecoveryPanel key={`ai:${sessionId}:${myUserId}`}
     sessionId={sessionId} userId={myUserId} disabled={isProcessing || combatSyncBlocked}
@@ -527,10 +534,9 @@ export default function Combat() {
           onClick={() => { actions.cancelReadyMove?.(); setMoveMode(value => !value); document.getElementById('combat-battlefield')?.scrollIntoView({block:'start'}) }}>
           {moveMode ? '退出移动' : '移动'}
         </button>
-        <button type="button" disabled={!canActThisTurn || isProcessing || combatSyncBlocked || !!combatOver
-          || turnState?.action_used || turnState?.reaction_used || !selectedTarget}
+        <button type="button" disabled={readyDisabled || !selectedTarget}
           title="先选定触发目标，再选目的地；消耗本回合动作，目标移动时使用反应移动"
-          onClick={() => actions.onSkillClick({ k: 'ready_move', mode: 'ready_move', ready_action_type: 'move', available: true })}>
+          onClick={() => chooseReadyMove(selectedTarget)}>
           准备移动
         </button>
         <a href="#combat-command-hud">选择行动</a>
@@ -538,10 +544,7 @@ export default function Combat() {
       </nav>
       <ReadyAttackControl key={playerId || myCharacterId} actor={controlledCharacter} isRanged={isRanged}
         ready={turnState?.ready_action} combat={combat} actorId={playerId} selectedTarget={selectedTarget}
-        disabled={!canActThisTurn || isProcessing || combatSyncBlocked || !!combatOver || runtime.checkNeedsRecovery || returnNeedsRecovery
-          || runtime.attackNeedsRecovery || runtime.spellNeedsRecovery || runtime.maneuverNeedsRecovery
-          || turnState?.action_used || turnState?.reaction_used}
-        onReady={actions.handleReadyAttack} />
+        disabled={readyDisabled} onReady={actions.handleReadyAttack} onReadyMove={chooseReadyMove} />
 
       <CombatStage
         feedback={feedback}

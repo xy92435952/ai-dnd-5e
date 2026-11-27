@@ -28,7 +28,7 @@ async def plan_character_ready_move(db, *, session, combat, actor, destination, 
 async def resolve_character_ready_move(db, *, session, combat, actor, moving_id, ready,
         old_pos=None, allow_incoming_reactions=False):
     from services.combat_ready_trigger_service import (
-        ReadyTriggerPending, clear_ready_trigger, ready_action_before_release,
+        FRAME, ReadyTriggerPending, clear_ready_trigger, ready_action_before_release,
     )
     state = get_turn_state(combat, movement_value(actor, 'id'))
     summary = {'type': 'ready_action', 'action_type': 'move', 'actor_id': str(movement_value(actor, 'id')),
@@ -55,6 +55,8 @@ async def resolve_character_ready_move(db, *, session, combat, actor, moving_id,
             await ready_action_before_release(db, session, combat, actor, moving_id, ready, old_pos)
         except ReadyTriggerPending as waiting:
             return waiting.result
+    trigger = get_turn_state(combat, movement_value(actor, 'id')).get(FRAME) or {}
+    ready_move_origin = trigger.get('ready_move_origin') if trigger.get('decision') == 'ready_move' else None
     clear_ready_trigger(combat, movement_value(actor, 'id'))
     state = get_turn_state(combat, movement_value(actor, 'id'))
     # Remove the declaration before nested movement triggers inspect this actor.
@@ -63,6 +65,8 @@ async def resolve_character_ready_move(db, *, session, combat, actor, moving_id,
     source = {'kind': 'ready', 'summary': deepcopy(summary), 'plan': deepcopy(plan),
         'parent_owner_id': ready.get('_movement_owner_id', moving_id),
         'parent_depth': ready.get('_movement_depth', 0), 'depth': ready.get('_movement_depth', 0) + 1}
+    if ready_move_origin:
+        source['ready_move_origin'] = deepcopy(ready_move_origin)
     movement = await execute_reaction_movement(db, session=session, combat=combat, actor=actor,
         path=plan['path'], stand_up=plan['stand_up'], protected_target_id=None, speed_fraction=1,
         evasive_footwork=bool(ready.get('evasive_footwork')), source=source if allow_incoming_reactions else None)

@@ -247,3 +247,19 @@ describe('persistent combat checks', () => {
     expect(view.result.current.checkNeedsRecovery).toBe(false)
   })
 })
+
+it('recovers a Ready move declaration with the original destination and request identity', async () => {
+  gameApi.readyAction.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ narration: '已准备移动' })
+  const first = mount()
+  await act(async () => first.result.current.handleCheckAction({ kind: 'ready_move', targetId: 'ally', x: 3, y: 6,
+    evasiveFootwork: true, trigger: 'target_moves', triggerMatch: 'any_movement', conditionText: '同伴移动' }))
+  const call = gameApi.readyAction.mock.calls[0]
+  expect(call[3]).toMatchObject({ actionType: 'move', moveToX: 3, moveToY: 6, evasiveFootwork: true,
+    triggerMatch: 'any_movement', conditionText: '同伴移动', requestId: expect.any(String), combatId: 'battle' })
+  first.unmount()
+  const restored = mount({ canActThisTurn: false })
+  expect(restored.result.current.checkNeedsRecovery).toBe(true)
+  await act(async () => restored.result.current.handleRecoverCheck())
+  expect(gameApi.readyAction.mock.calls[1]).toEqual(call)
+  expect(restored.result.current.checkNeedsRecovery).toBe(false)
+})

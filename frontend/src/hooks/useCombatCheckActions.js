@@ -65,6 +65,12 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
           if (intent.aoeDirection) body.aoe_direction = intent.aoeDirection
           if (typeof intent.areaIncludeOrigin === 'boolean') body.area_include_origin = intent.areaIncludeOrigin
           if (typeof intent.areaFaceOffsetFt === 'number') body.area_face_offset_ft = intent.areaFaceOffsetFt
+        } else if (intent.kind === 'ready_move') {
+          Object.assign(body, { entity_id: intent.actorId || actorId, target_id: intent.targetId,
+            move_to_x: intent.x, move_to_y: intent.y, trigger: intent.trigger || 'target_moves' })
+          if (intent.triggerMatch) body.trigger_match = intent.triggerMatch
+          if (intent.conditionText) body.condition_text = intent.conditionText
+          if (intent.evasiveFootwork) body.evasive_footwork = true
         } else if (intent.kind === 'move') {
           Object.assign(body,{entity_id:actorId,to_x:intent.x,to_y:intent.y})
           if (intent.evasiveFootwork) body.evasive_footwork = true
@@ -90,11 +96,12 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
         }
         remember(command)
       }
-      const result = ['ready_attack', 'ready_spell'].includes(command.kind)
+      const result = ['ready_attack', 'ready_spell', 'ready_move'].includes(command.kind)
         ? await gameApi.readyAction(sessionId, command.body.entity_id, command.body.target_id, {
           combatId: command.body.combat_id, expectedTurnToken: command.body.expected_turn_token,
-          requestId: command.body.request_id, isRanged: command.body.is_ranged,
-          attackManeuver: command.body.attack_maneuver,
+          requestId: command.body.request_id,
+          ...(command.kind !== 'ready_move' ? { isRanged: command.body.is_ranged,
+            attackManeuver: command.body.attack_maneuver } : {}),
           ...(command.kind === 'ready_spell' ? { actionType: 'spell', spellName: command.body.spell_name,
             spellLevel: command.body.spell_level,
             ...(command.body.aoe_center ? { aoeCenter: command.body.aoe_center } : {}),
@@ -103,7 +110,12 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
             ...(typeof command.body.area_face_offset_ft === 'number' ? { areaFaceOffsetFt: command.body.area_face_offset_ft } : {}),
             ...(command.body.spell_target_id ? { spellTargetId: command.body.spell_target_id } : {}),
             ...(command.body.spell_damage_type ? { spellDamageType: command.body.spell_damage_type } : {}),
-            ...(command.body.ray_targeting ? { rayTargeting: command.body.ray_targeting } : {}) } : {}) })
+            ...(command.body.ray_targeting ? { rayTargeting: command.body.ray_targeting } : {}) } : {}),
+          ...(command.kind === 'ready_move' ? { actionType: 'move', trigger: command.body.trigger,
+            moveToX: command.body.move_to_x, moveToY: command.body.move_to_y,
+            ...(command.body.trigger_match ? { triggerMatch: command.body.trigger_match } : {}),
+            ...(command.body.condition_text ? { conditionText: command.body.condition_text } : {}),
+            ...(command.body.evasive_footwork ? { evasiveFootwork: true } : {}) } : {}) })
         : command.kind === 'move'
         ? await gameApi.move(sessionId,command.body.entity_id,command.body.to_x,command.body.to_y,command.body.expected_turn_token,
           {request_id:command.body.request_id,combat_id:command.body.combat_id,
@@ -136,14 +148,15 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
           : result.narration
         if (narration) addLog?.({ role: command.kind === 'inspect' ? 'system' : 'player',
           content: narration, log_type: command.kind === 'inspect' ? 'dice' : 'combat',
-          dice_result: result.dice_result,
-          state_changes: buildCombatStateChangeSummary(result, { targetName: result.target_name }) })
+          dice_result: result.dice_result || (command.kind === 'ready_move' && result.ready_action
+            ? { type: 'ready_action_declared', ready_action: result.ready_action } : undefined),
+          state_changes: buildCombatStateChangeSummary(result, { targetName: result.target_name || result.ready_action?.target_name }) })
         command = { ...command, logged: true }
         remember(command)
       }
       // The receipt may predate a new turn, controller or battle. Never merge its
       // old combat, conditions or resources over the latest accepted snapshot.
-      const fresh = await onLoadCombat?.({ throwOnError: true, scheduleAi: command.kind !== 'move' && !['rescue_drag','release_rescue'].includes(command.kind) })
+      const fresh = await onLoadCombat?.({ throwOnError: true, scheduleAi: !['move', 'ready_move', 'rescue_drag', 'release_rescue'].includes(command.kind) })
       if (!fresh) throw new Error('尚未确认最新战斗状态，请重试取回行动结果。')
       if (!current()) return false
       remember(null)

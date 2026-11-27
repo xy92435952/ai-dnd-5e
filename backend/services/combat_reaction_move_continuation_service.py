@@ -176,7 +176,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             result_value = deepcopy(root[result_field])
         elif normal:
             if any((movement.get('reaction_prompt') or {}).get(flag) for flag in (
-                    'enemy_hazard_absorb_counterspell', 'linked_pushing_feather_fall_counterspell')):
+                    'enemy_hazard_absorb_counterspell', 'linked_pushing_feather_fall_counterspell',
+                    'reaction_move_feather_fall_counterspell')):
                 movement.update(pending_counterspell=True, pending_defense=True, pending_damage=True)
             if linked_pushing:
                 active = movement.get('reaction_prompt') or {}

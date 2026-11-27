@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { banishmentLabel, banishmentStatus, isBanished } from '../../utils/banishment'
 
-export default function ReadyAttackControl({ actor, disabled, isRanged, onReady, ready, combat, actorId, selectedTarget }) {
+export default function ReadyAttackControl({ actor, disabled, isRanged, onReady, onReadyMove, ready, combat, actorId, selectedTarget }) {
   const [precision, setPrecision] = useState(false)
   const [lunging, setLunging] = useState(false)
   const [readyTarget, setReadyTarget] = useState(null)
@@ -40,6 +40,9 @@ export default function ReadyAttackControl({ actor, disabled, isRanged, onReady,
       onClick={() => onReady({ isRanged, precision: precision && canUsePrecision,
         ...(combat ? { targetId } : {}),
         ...(lunging && canUseLunging ? { attackManeuver: 'lunging' } : {}) })}>准备攻击</button>
+    {onReadyMove && <button type="button" className="ready-move-desktop" disabled={blocked}
+      title="先选触发目标，再选移动目的地"
+      onClick={() => onReadyMove(targetId)}>准备移动</button>}
     {hasPrecision && <label title="攻击前使用精准攻击；触发时才扣优势骰，届时耗尽则普通攻击">
       <input type="checkbox" checked={precision && canUsePrecision} disabled={blocked || !canUsePrecision}
         onChange={event => { setPrecision(event.target.checked); setLunging(false) }} />预用精准

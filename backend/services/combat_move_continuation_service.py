@@ -604,7 +604,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             moved.update(pending_movement=True, pending_save=waiting.get('trigger') in {'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw', 'weapon_damage_dice'},
                 reaction_prompt=waiting, turn_state=public_move_state(state))
             counter = bool(waiting.get('hazard_absorb_counterspell') or waiting.get('move_feather_fall_counterspell')
-                or waiting.get('area_push_feather_fall_counterspell'))
+                or waiting.get('area_push_feather_fall_counterspell')
+                or waiting.get('reaction_move_feather_fall_counterspell'))
             fall_waiting = waiting.get('trigger') == 'fall_damage'
             if waiting.get(READY_WEAPON_SHIELD) or waiting.get(ENEMY_READY_SHIELD) or waiting.get(ENEMY_READY_SPELL_SHIELD):
                 moved.update(pending_counterspell=True, pending_damage=False, pending_defense=True)
@@ -613,7 +614,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 moved.update(pending_counterspell=counter,
                     pending_damage=defending or fall_waiting, pending_defense=defending)
             if (fall_waiting or frame.get('fall_wait') or waiting.get('move_feather_fall_counterspell')
-                    or waiting.get('area_push_feather_fall_counterspell')):
+                    or waiting.get('area_push_feather_fall_counterspell')
+                    or waiting.get('reaction_move_feather_fall_counterspell')):
                 # An impact can already have changed positions while its
                 # concentration choice keeps the original movement paused.
                 positions = deepcopy(combat.entity_positions or {})
@@ -668,7 +670,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                     pending_after_damage=moved['pending_after_damage'])
         enemy_hazard_wait = bool(prompt.get('enemy_hazard_absorb_counterspell'))
         linked_fall_wait = bool(prompt.get('linked_pushing_feather_fall_counterspell'))
-        fall_counter_wait = linked_fall_wait or bool(prompt.get('area_push_feather_fall_counterspell'))
+        fall_counter_wait = linked_fall_wait or bool(prompt.get('area_push_feather_fall_counterspell')
+            or prompt.get('reaction_move_feather_fall_counterspell'))
         if enemy_hazard_wait or fall_counter_wait:
             hazard_flags = {'pending_counterspell': True, 'pending_defense': True, 'pending_damage': True}
             moved.update(hazard_flags)

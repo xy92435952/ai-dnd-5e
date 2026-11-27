@@ -118,6 +118,7 @@
 .encounter-result-summary p { margin:8px 0; }
 @media(max-width:760px) {
   .combat-page-shell { padding-bottom:64px; }
+  .ready-attack-control .ready-move-desktop { display:none; }
   .combat-mobile-shortcuts { display:flex; gap:8px; position:fixed; z-index:60; left:0; right:0; bottom:0;
     padding:8px 12px max(8px,env(safe-area-inset-bottom)); background:#181a18f5; border-top:1px solid #9b855b; }
   .combat-mobile-shortcuts a,.combat-mobile-shortcuts button { flex:1; display:flex; align-items:center; justify-content:center;

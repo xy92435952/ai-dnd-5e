@@ -678,13 +678,15 @@ describe('Combat render smoke', () => {
     </Routes></MemoryRouter>)
     await screen.findByText(/结束回合/)
     fireEvent.click(container.querySelector('.unit-chip.enemy'))
-    fireEvent.click(screen.getByRole('button', { name: '准备移动', exact: true }))
+    fireEvent.click(within(screen.getByRole('navigation', { name: '战斗快捷操作' }))
+      .getByRole('button', { name: '准备移动', exact: true }))
     fireEvent.click(await screen.findByRole('checkbox', { name: /准备移动触发时使用闪避步法/ }))
     fireEvent.click(container.querySelector('[data-grid-key="4_5"]'))
     fireEvent.click(screen.getByRole('button', { name: '确认移动' }))
     await waitFor(() => expect(readyActionMock).toHaveBeenCalledWith('sess-1', 'char-1', 'enemy-1', {
       actionType: 'move', trigger: 'target_moves', moveToX: 4, moveToY: 5,
       combatId: 'battle-1', expectedTurnToken: '2:0:char-1', evasiveFootwork: true,
+      requestId: expect.any(String),
     }))
     expect(moveMock).not.toHaveBeenCalled()
   })

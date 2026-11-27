@@ -368,6 +368,13 @@ async def resolve_ready_trigger(db, *, session, combat, character, req):
         raise HTTPException(409, '当前无法发动准备动作，可以放弃这次机会。')
     key, payload = f'reaction:{req.pending_reaction_id}', reaction_command_payload(req)
     if accepted:
+        if action_type == 'move':
+            from services.enemy_ready_drag_feather_fall_service import capture_ready_move_parent
+
+            origin = capture_ready_move_parent(session, combat, character, ready, req, parent,
+                release={'key': key, 'actor_id': str(character.id), 'payload': payload})
+            if origin:
+                frame['ready_move_origin'] = origin
         if action_type == 'spell':
             from services.combat_ready_spell_targets_service import validate_release_targets
             frame['spell_target_ids'] = await validate_release_targets(db, session, combat, character,

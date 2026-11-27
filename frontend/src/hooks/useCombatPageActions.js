@@ -679,23 +679,16 @@ export function useCombatPageActions({
         setMoveMode(false)
         return
       }
-      const result = readyMoveDraft
-        ? await gameApi.readyAction(sessionId, readyMoveDraft.actorId || entityId, readyMoveDraft.targetId, {
-          actionType: 'move',
-          trigger: readyMoveDraft.trigger || 'target_moves',
-          ...(readyMoveDraft.triggerMatch || readyMoveDraft.trigger_match
-            ? { triggerMatch: readyMoveDraft.triggerMatch || readyMoveDraft.trigger_match }
-            : {}),
-          moveToX: x,
-          moveToY: y,
-          ...(readyMoveDraft.conditionText || readyMoveDraft.condition_text
-            ? { conditionText: readyMoveDraft.conditionText || readyMoveDraft.condition_text }
-            : {}),
-          expectedTurnToken: getCombatTurnToken(combat),
-          ...(options.evasiveFootwork ? { evasiveFootwork: true, combatId: combat?.combat_id } : {}),
-        })
-        : await handleCheckAction({ kind: 'move', x, y, ...(options.evasiveFootwork ? { evasiveFootwork: true } : {}),
-          ...(options.jumpMode ? { jumpMode: options.jumpMode } : {}) })
+      if (readyMoveDraft) {
+        await handleCheckAction({ kind: 'ready_move', ...readyMoveDraft, x, y,
+          evasiveFootwork: Boolean(options.evasiveFootwork) })
+        setReadyMoveDraft(null)
+        setMoveMode(false)
+        return
+      }
+      const result = await handleCheckAction({ kind: 'move', x, y,
+        ...(options.evasiveFootwork ? { evasiveFootwork: true } : {}),
+        ...(options.jumpMode ? { jumpMode: options.jumpMode } : {}) })
       if (result) {
         playCombatResult(sessionId, result)
         if (result.combat_over) {
@@ -712,15 +705,6 @@ export function useCombatPageActions({
         // The accepted snapshot may select a different owned reaction actor.
         // A movement receipt still carries the original mover's budget.
         if (result.turn_state && !result.combat_over && !result.combat) setTurnState(result.turn_state)
-        if (readyMoveDraft && result.narration) {
-          addLog?.({
-            role: 'player',
-            content: result.narration,
-            log_type: 'combat',
-            state_changes: buildCombatStateChangeSummary(result, { targetName: result.ready_action?.target_name || readyMoveDraft.targetId }),
-            dice_result: result.ready_action ? { type: 'ready_action_declared', ready_action: result.ready_action } : undefined,
-          })
-        }
         ;(result.opportunity_attacks || []).forEach(opportunity => {
           const attack = opportunity.attack_result || opportunity.attack_roll || opportunity.attack || {}
           addLog?.({
@@ -817,7 +801,6 @@ export function useCombatPageActions({
           })
         }
       }
-      if (readyMoveDraft) setReadyMoveDraft(null)
       setMoveMode(false)
     } catch (e) {
       setError(formatCombatError(e))

@@ -349,6 +349,8 @@ async def ready_action(
                 or is_acid_splash(spell) and spell.get('rules_version', '5e_2014') == '5e_2014'
                 or not req.spell_target_id and is_ordinary_ready_single_attack(spell_name, spell)):
             ready_payload['ready_declaration_origin'] = {'key': receipt_key, 'payload': payload}
+    if req.action_type == 'move' and receipt_key:
+        ready_payload['ready_declaration_origin'] = {'key': receipt_key, 'payload': payload}
     if req.action_type == 'attack' and receipt_key:
         from services.battle_master_service import known_maneuvers
 

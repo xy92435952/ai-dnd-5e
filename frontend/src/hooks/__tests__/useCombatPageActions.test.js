@@ -2570,7 +2570,9 @@ describe('useCombatPageActions websocket sync', () => {
       moveToY: 6,
       conditionText: '当 Goblin 冲过桥头时移动',
       expectedTurnToken: '1:0:guest-char',
-      ...(evasive ? { evasiveFootwork: true, combatId: 'battle-ready' } : {}),
+      requestId: expect.any(String),
+      combatId: 'battle-ready',
+      ...(evasive ? { evasiveFootwork: true } : {}),
     })
     expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     expect(deps.setCombat).not.toHaveBeenCalledWith(combatSnapshot)

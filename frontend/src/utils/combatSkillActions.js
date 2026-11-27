@@ -62,7 +62,7 @@ export function createCombatSkillClickHandler({
 
     try {
       if (skill.mode === 'ready_move' || skill.ready_action_type === 'move') {
-        const targetId = getSelectedTarget()
+        const targetId = skill.targetId || getSelectedTarget()
         if (!targetId) { setError('璇峰厛閫夋嫨鐩爣'); return }
         beginReadyMove?.({
           actorId: getActorId?.(),

@@ -1,4 +1,4 @@
-"""Bind a dragged enemy's Feather Fall to a paid Maneuvering Attack step."""
+"""Bind a dragged enemy's Feather Fall to a paid reaction movement step."""
 from copy import deepcopy
 
 from fastapi import HTTPException
@@ -14,11 +14,11 @@ from services.enemy_feather_fall_counterspell_service import (
     open_enemy_fall_counter, require_enemy_fall_payment,
 )
 from services.move_feather_fall_counterspell_service import counter_prompt, require_waiting_receipt
-from services.reaction_move_feather_fall_counterspell_service import FLAG, KIND
+from services.reaction_move_feather_fall_counterspell_service import KIND
 from services.ready_weapon_shield_counterspell_service import _maneuver_parent_receipts
 
 
-STALE = '原机动攻击的拖带、坠落或回执已改变，请刷新。'
+STALE = '原反应移动的拖带、坠落或回执已改变，请刷新。'
 _PROGRESS = ('from', 'to', 'path', 'requested_path', 'distance_ft', 'cost_ft', 'hazards')
 _ATTACK = ('d20', 'attack_result', 'total_damage', 'raw_damage', 'damage_roll', 'damage_rolls',
     'maneuver_damage', 'target_id', 'actor_id')
@@ -41,15 +41,21 @@ async def stage_enemy_fall(db, session, combat, enemy, event, *, owner, particip
     if target not in step.get('grapple_targets', ()):
         return None, None
     source = movement['source']
-    attack = source['prompt']['pending_attack_id']
-    original = combat_receipt(session, f'damage:{attack}')
-    if not original or not original.response:
-        raise HTTPException(409, STALE)
     pending = {'movement_owner_id': owner, 'target_id': target, 'participant_index': participant,
         'resume_index': movement['ready_trigger_index']}
-    parent = {'parent_kind': KIND, 'movement_owner_id': owner, 'opening': True, 'attack_id': attack,
-        'movement_request_id': source['request']['pending_reaction_id'],
-        'step_stamp': _step_stamp(movement), 'attack_stamp': _attack_stamp(original.response)}
+    parent = {'parent_kind': KIND, 'movement_owner_id': owner, 'opening': True,
+        'step_stamp': _step_stamp(movement)}
+    if ready := source.get('ready_move_origin'):
+        release = ready['release']['payload']
+        parent.update(ready_move=True, movement_depth=source['depth'],
+            movement_request_id=release['pending_reaction_id'])
+    else:
+        attack = source['prompt']['pending_attack_id']
+        original = combat_receipt(session, f'damage:{attack}')
+        if not original or not original.response:
+            raise HTTPException(409, STALE)
+        parent.update(attack_id=attack, movement_request_id=source['request']['pending_reaction_id'],
+            attack_stamp=_attack_stamp(original.response))
     window = await begin_enemy_fall_window(db, session, combat, enemy, event, pending=pending, parent=parent)
     if window is None:
         return None, None
@@ -60,10 +66,24 @@ def _attack_stamp(response):
     return combat_command_fingerprint({key: response.get(key) for key in _ATTACK})
 
 
-def _parent(combat, window):
-    from services.combat_reaction_move_fall_service import GROUP, _same_drop
+def _matches_source(combat, cast, frame):
+    source = frame['source']
+    if cast.get('ready_move'):
+        from services.enemy_ready_drag_feather_fall_service import ready_parent_frame
+
+        origin = source.get('ready_move_origin') or {}
+        release = (origin.get('release') or {}).get('payload') or {}
+        return (source.get('kind') == 'ready' and source.get('depth') == 1
+            and release.get('pending_reaction_id') == cast['movement_request_id']
+            and ready_parent_frame(combat, frame) is not None)
     from services.combat_reaction_movement_service import is_active_maneuver_move
 
+    return (is_active_maneuver_move(source) and source['prompt']['pending_attack_id'] == cast['attack_id']
+        and source['request']['pending_reaction_id'] == cast['movement_request_id'])
+
+
+def _parent(combat, window):
+    from services.combat_reaction_move_fall_service import GROUP, _same_drop
     cast, pending = window.cast_state, window.pending_snapshot
     event = (cast.get('fall_snapshot') or {}).get('event') or {}
     owner, target = cast.get('movement_owner_id'), window.caster_id
@@ -74,19 +94,18 @@ def _parent(combat, window):
         return None
     if cast.get('opening') is True:
         return owner, None
-    frame = movement_frame(combat, owner, 0)
+    depth = cast.get('movement_depth', 0)
+    frame = movement_frame(combat, owner, depth)
     if not frame:
         return None
     try:
-        source, step = frame['source'], frame['step']
+        step = frame['step']
         participant, resume = pending['participant_index'], pending['resume_index']
         triggers = step['triggers']
-        if (frame['kind'] != 'reaction' or frame['phase'] != 'hazard' or frame['depth'] != 0
+        if (frame['kind'] != 'reaction' or frame['phase'] != 'hazard' or frame['depth'] != depth
                 or frame['turn_token'] != window.turn_token or frame['fall_wait'] != window.pending_spell_id
                 or frame['fall_event'] != event or not step['fall_stops_route']
-                or not is_active_maneuver_move(source)
-                or source['prompt']['pending_attack_id'] != cast['attack_id']
-                or source['request']['pending_reaction_id'] != cast['movement_request_id']
+                or not _matches_source(combat, cast, frame)
                 or not movement_origin_matches(combat, owner, frame)
                 or not get_turn_state(combat, owner).get('reaction_used')
                 or type(participant) is not int or not 0 < participant < len(triggers)
@@ -124,6 +143,16 @@ async def require_origin_receipt(db, session, combat, window):
     if (not carrier or str(carrier.session_id) != str(session.id) or not enemy
             or owner not in grapple_sources(enemy.get('condition_durations'))):
         raise HTTPException(409, STALE)
+    if window.cast_state.get('ready_move'):
+        from services.enemy_ready_drag_feather_fall_service import require_ready_move_origins
+
+        require_ready_move_origins(session, combat, window, owner, frame)
+    else:
+        _require_maneuver_origins(session, combat, window, owner, frame)
+    require_enemy_fall_payment(session, combat, window)
+
+
+def _require_maneuver_origins(session, combat, window, owner, frame):
     origins = _maneuver_parent_receipts(combat, owner, frame)
     attack, move = [require_waiting_receipt(session, window, origin['key'], origin['actor_id'], origin['payload']).response
         for origin in origins]
@@ -139,14 +168,16 @@ async def require_origin_receipt(db, session, combat, window):
             or points.get(window.caster_id) != window.cast_state['fall_snapshot']['event']['position']
             or any(movement.get(key) != frame['result'].get(key) for key in _PROGRESS)):
         raise HTTPException(409, STALE)
-    require_enemy_fall_payment(session, combat, window)
 
 
 def _closed_receipts(session, combat, window, response):
     owner = window.cast_state['movement_owner_id']
-    current = movement_frame(combat, owner, 0)
+    depth = window.cast_state.get('movement_depth', 0)
+    current = movement_frame(combat, owner, depth)
     if not current or current.get('fall_wait') != window.pending_spell_id:
         return response
+    if window.cast_state.get('ready_move'):
+        return _closed_ready_receipts(session, combat, window, owner, current, response)
     origins = _maneuver_parent_receipts(combat, owner, current)
     movement = {**current['result'], 'pending_movement': False, 'reaction_prompt': None, 'stop_reason': 'combat_ended'}
     end = {'reaction_prompt': None, 'pending_movement': False, 'pending_counterspell': False,
@@ -166,6 +197,42 @@ def _closed_receipts(session, combat, window, response):
             actor_id=origin['actor_id'], payload=origin['payload'], response=updated,
             follow_spell_receipt=row.follow_spell_receipt)
     return {**response, **end}
+
+
+def _closed_ready_receipts(session, combat, window, owner, child, response):
+    saved = child['source']['ready_move_origin']
+    root = saved['root']
+    parent = movement_frame(combat, root['actor_id'], 0)
+    if not parent:
+        return response
+    take_movement_frame(combat, owner, child['depth'])
+    take_movement_frame(combat, root['actor_id'], 0)
+    end = {'reaction_prompt': None, 'pending_movement': False, 'pending_counterspell': False,
+        'pending_defense': False, 'pending_damage': False, 'pending_save': False, 'combat': None,
+        'combat_over': True, 'cancelled': True, 'combat_revision': response['combat_revision'],
+        'entity_positions': response['entity_positions']}
+    root_receipt = combat_receipt(session, root['key'])
+    if not root_receipt or not root_receipt.response:
+        return {**response, **end}
+    movement = {**root_receipt.response, **end}
+    ready_results = deepcopy(movement.get('ready_action_results') or [])
+    for entry in ready_results:
+        if entry.get('actor_id') == owner and entry.get('action_type') == 'move' and entry.get('pending_movement'):
+            entry.update(pending_movement=False, reaction_prompt=None,
+                movement_stop={'reason': 'combat_ended', 'to': entry.get('to')})
+    movement['ready_action_results'] = ready_results
+    origins = list({origin['key']: origin for origin in [root, saved['release'],
+        *parent.get('child_receipts', []), *child.get('child_receipts', [])]}.values())
+    for origin in origins:
+        row = combat_receipt(session, origin['key'])
+        if (not row or not row.response or row.combat_id != window.combat_id or row.actor_character_id != origin['actor_id']
+                or row.fingerprint != combat_command_fingerprint(origin['payload'])):
+            continue
+        updated = movement if origin['key'] == root['key'] else {**row.response, **end, 'movement_result': movement}
+        remember_combat_response(session, key=origin['key'], combat_id=window.combat_id,
+            actor_id=origin['actor_id'], payload=origin['payload'], response=updated,
+            follow_spell_receipt=row.follow_spell_receipt)
+    return {**response, **end, 'movement_result': movement}
 
 
 async def continue_enemy_cast(db, session, combat, window):
@@ -200,9 +267,14 @@ async def continue_enemy_cast(db, session, combat, window):
         public = await counter_prompt(db, session, combat, window)
         refresh_waiting_receipts(session, window, public)
         move_key = f"reaction:{cast['movement_request_id']}"
-        movement = deepcopy(combat_receipt(session, move_key).response['reaction_effect'])
-        movement['reaction_prompt'] = public
-        response.update(reaction_prompt=public, reaction_movement_result=movement, pending_movement=True,
+        original = combat_receipt(session, move_key).response
+        if cast.get('ready_move'):
+            response['movement_result'] = deepcopy(original['movement_result'])
+        else:
+            movement = deepcopy(original['reaction_effect'])
+            movement['reaction_prompt'] = public
+            response['reaction_movement_result'] = movement
+        response.update(reaction_prompt=public, pending_movement=True,
             pending_counterspell=True, pending_damage=True, pending_defense=True,
             narration='敌方已支付羽落术费用，等待反制。')
         return response, CombatUpdate(**response)
@@ -225,11 +297,11 @@ async def continue_enemy_cast(db, session, combat, window):
         prompt = None
         if effect.get('counterspelled'):
             enemy = await _target(db, session, target)
-            prompt = await offer_fall_reaction(db, session, combat, event, enemy, parent=_prompt_parent(owner, 0))
+            prompt = await offer_fall_reaction(db, session, combat, event, enemy, parent=_prompt_parent(owner, frame['depth']))
             hazard = None
             if not prompt:
                 hazard, prompt = await _land(db, session, combat, enemy, event,
-                    owner_id=owner, depth=0, participant=pending['participant_index'])
+                    owner_id=owner, depth=frame['depth'], participant=pending['participant_index'])
                 hazard['feather_fall'] = deepcopy(effect)
                 effect['hazard'] = deepcopy(hazard)
                 response['dice_result'] = {'hazard': deepcopy(hazard)}
