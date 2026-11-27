@@ -9,7 +9,7 @@ from services.combat_active_aftermath_service import FRAME, live_target_state, r
 from services.combat_command_service import combat_command_fingerprint, combat_receipt
 from services.combat_death_save_service import turn_token
 from services.combat_fall_move_service import PRIVATE, TRIGGER
-from services.combat_movement_actor_service import load_movement_actor, movement_value
+from services.combat_movement_actor_service import load_movement_actor, movement_value, refresh_movement_actor
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch, commit_revisioned
 
@@ -21,6 +21,11 @@ def _prompt_parent(pending):
 
 def _set_wait(progress, event, reaction_id):
     progress['fall_wait'] = {'event_id': event['id'], 'reaction_id': reaction_id, 'cursor': progress['cursor']}
+
+
+def _protected_enemy_fall(event, effect):
+    return {'trigger': TRIGGER, 'target_id': event['target_id'], 'protected': True,
+        'final_damage': 0, 'feather_fall': effect}
 
 
 async def _land_pushed_creature(db, session, combat, pending, progress, target, event):
@@ -37,10 +42,21 @@ async def _land_pushed_creature(db, session, combat, pending, progress, target, 
     return result, prompt
 
 
+async def _fall_fallback(db, session, combat, pending, progress, target, event, *, declined=()):
+    from services.combat_fall_move_service import offer_fall_reaction
+
+    prompt = await offer_fall_reaction(db, session, combat, event, target,
+        parent=_prompt_parent(pending), declined=declined)
+    if prompt:
+        _set_wait(progress, event, prompt['pending_reaction_id'])
+        return None, prompt
+    return await _land_pushed_creature(db, session, combat, pending, progress, target, event)
+
+
 async def start_pushing_fall(db, session, combat, pending, progress, target):
     """Called only after the original weapon push enters its saved step."""
     from services.combat_banishment_service import is_banished
-    from services.combat_fall_move_service import capture_fall, is_falling_under_protection, offer_fall_reaction
+    from services.combat_fall_move_service import capture_fall, is_falling_under_protection
 
     identity = str(pending['target_id'])
     if (is_banished(target) or str(movement_value(target, 'id', '')) != identity
@@ -50,20 +66,27 @@ async def start_pushing_fall(db, session, combat, pending, progress, target):
     if not event:
         return False, None, None
     progress['drop_entered'] = True
-    prompt = await offer_fall_reaction(db, session, combat, event, target, parent=_prompt_parent(pending))
-    if prompt:
-        _set_wait(progress, event, prompt['pending_reaction_id'])
-        return True, None, prompt
-    result, prompt = await _land_pushed_creature(db, session, combat, pending, progress, target, event)
+    effect = None
+    if isinstance(target, dict) and (pending.get('attack_origin') or {}).get('kind') is None:
+        from services.pushing_feather_fall_counterspell_service import stage_enemy_pushing_fall
+
+        effect, prompt = await stage_enemy_pushing_fall(db, session, combat, pending, progress, target, event)
+        if prompt:
+            _save_enemy_fall_wait(combat, pending, progress, event, prompt['instant_spell_id'])
+            return True, None, prompt
+        if effect and effect.get('outcome') == 'resolved':
+            return True, _protected_enemy_fall(event, effect), None
+        if effect:
+            target = refresh_movement_actor(session, target)
+    result, prompt = await _fall_fallback(db, session, combat, pending, progress, target, event)
+    if result and effect:
+        result['feather_fall'] = effect
     return True, result, prompt
 
 
-def require_pushing_fall(combat, caster_id, req, pending, *, wait_id=None):
+def _require_pushing_fall_frame(combat, owner, attack_id, event, expected_wait):
     from services.combat_fall_move_service import authored_drop_at
 
-    owner = pending.get('active_aftermath_owner_id')
-    attack_id = pending.get('pending_attack_id')
-    event = (pending.get(PRIVATE) or {}).get('event') or {}
     state = get_turn_state(combat, owner)
     frame = deepcopy(state.get(FRAME) or {})
     attack, progress = frame.get('pending') or {}, frame.get('pushing') or {}
@@ -72,7 +95,6 @@ def require_pushing_fall(combat, caster_id, req, pending, *, wait_id=None):
     position, target_id = event.get('position'), event.get('target_id')
     path, cursor = (progress.get('plan') or {}).get('path') or [], progress.get('cursor')
     cell = authored_drop_at(combat, position) if isinstance(position, dict) and {'x', 'y', 'z'} <= position.keys() else None
-    expected_wait = wait_id or req.pending_reaction_id
     if (not attack_id or not owner or not target_id or not event.get('id') or not expected_wait
             or frame.get('combat_id') != str(combat.id) or frame.get('turn_token') != turn_token(combat)
             or event.get('combat_id') != str(combat.id) or event.get('turn_token') != frame.get('turn_token')
@@ -83,14 +105,7 @@ def require_pushing_fall(combat, caster_id, req, pending, *, wait_id=None):
             or type(cursor) is not int or not 0 <= cursor < len(path) or path[cursor] != position
             or wait != {'event_id': event['id'], 'reaction_id': expected_wait, 'cursor': cursor}
             or progress.get('position') != position or (combat.entity_positions or {}).get(target_id) != position
-            or not cell or cell['landing_z_ft'] != event.get('landing_z_ft') or cell['label'] != event.get('label')
-            or pending.get('trigger') != TRIGGER or pending.get('combat_id') != str(combat.id)
-            or pending.get('target_id') != target_id or pending.get('reactor_character_id') != str(caster_id)
-            or req.character_id != str(caster_id) or req.combat_id != str(combat.id)
-            or req.pending_reaction_id != pending.get('pending_reaction_id')
-            or req.pending_spell_id or req.target_id not in {None, target_id}
-            or req.reaction_type not in {'feather_fall', 'decline'}
-            or (wait_id is None and get_turn_state(combat, caster_id).get('pending_attack_reaction') != pending)):
+            or not cell or cell['landing_z_ft'] != event.get('landing_z_ft') or cell['label'] != event.get('label')):
         raise HTTPException(409, '原推离坠落的攻击、位置或反应已改变，请刷新。')
     if origin_kind == 'ai_attack':
         saved = state.get('ai_attack_continuation') or {}
@@ -102,13 +117,55 @@ def require_pushing_fall(combat, caster_id, req, pending, *, wait_id=None):
                 or not state.get('action_used') or type(count) is not int or count < 1
                 or count != saved.get('total_attacks') or count != state.get('attacks_made')):
             raise HTTPException(409, '原托管推离攻击的回合或已支付攻击记录已改变，请刷新。')
+    return frame
+
+
+def require_pushing_fall(combat, caster_id, req, pending, *, wait_id=None):
+    owner, attack_id = pending.get('active_aftermath_owner_id'), pending.get('pending_attack_id')
+    event = (pending.get(PRIVATE) or {}).get('event') or {}
+    target_id = event.get('target_id')
+    frame = _require_pushing_fall_frame(combat, owner, attack_id, event, wait_id or req.pending_reaction_id)
+    if (pending.get('trigger') != TRIGGER or pending.get('combat_id') != str(combat.id)
+            or pending.get('target_id') != target_id or pending.get('reactor_character_id') != str(caster_id)
+            or req.character_id != str(caster_id) or req.combat_id != str(combat.id)
+            or req.pending_reaction_id != pending.get('pending_reaction_id')
+            or req.pending_spell_id or req.target_id not in {None, target_id}
+            or req.reaction_type not in {'feather_fall', 'decline'}
+            or (wait_id is None and get_turn_state(combat, caster_id).get('pending_attack_reaction') != pending)):
+        raise HTTPException(409, '原推离坠落的攻击、位置或反应已改变，请刷新。')
     return event, frame
+
+
+def require_enemy_pushing_fall(combat, owner, attack_id, event, wait_id):
+    frame = _require_pushing_fall_frame(combat, owner, attack_id, event, wait_id)
+    attack, push = frame['pending'], frame['pushing']
+    result, cursor = push['result'], push['cursor']
+    if ((attack.get('attack_origin') or {}).get('kind') is not None or attack.get('target_is_enemy') is not True
+            or not attack.get('_pushing_maneuver_origin')
+            or (attack['maneuver'].get('save_result') or {}).get('success') is not False
+            or result.get('pending_movement') is not True or result.get('path') != push['plan']['path'][:cursor + 1]
+            or result.get('distance_ft') != (cursor + 1) * 5):
+        raise HTTPException(409, '原推离攻击或已进入路线已改变，请刷新。')
+    return frame
 
 
 def _save_frame(combat, owner_id, frame):
     state = get_turn_state(combat, owner_id)
     state[FRAME] = frame
     save_turn_state(combat, owner_id, state)
+
+
+def _save_enemy_fall_wait(combat, pending, progress, event, spell_id):
+    # The first projection checks the window's parent before the damage
+    # handler has attached its full aftermath and original damage receipt.
+    owner = str(pending['maneuver']['source_id'])
+    _set_wait(progress, event, spell_id)
+    progress['result']['pending_movement'] = True
+    frame = get_turn_state(combat, owner).get(FRAME) or {}
+    if (frame.get('pending') or {}).get('pending_attack_id') != pending['pending_attack_id']:
+        frame = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
+            'pending': deepcopy(pending), 'receipts': []}
+    _save_frame(combat, owner, {**frame, 'pushing': deepcopy(progress)})
 
 
 def set_pushing_fall_wait(combat, owner_id, frame, wait_id):
@@ -146,7 +203,6 @@ def _response(combat, caster, req, target, effect, narration):
 
 
 async def _finish(db, session, combat, caster, req, pending, event, frame, source, target, root, *, effect=None):
-    from services.combat_fall_move_service import offer_fall_reaction
     from services.combat_hazard_service import hazard_result_to_log_text
 
     progress = frame['pushing']
@@ -158,14 +214,9 @@ async def _finish(db, session, combat, caster, req, pending, event, frame, sourc
         db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=narration))
     else:
         declined = [*pending[PRIVATE]['declined'], str(caster.id)]
-        prompt = await offer_fall_reaction(db, session, combat, event, target,
-            parent=_prompt_parent(frame['pending']), declined=declined)
-        if prompt:
-            _set_wait(progress, event, prompt['pending_reaction_id'])
-            narration = '等待下一位可施放羽落术的角色决定。'
-        else:
-            hazard, prompt = await _land_pushed_creature(db, session, combat, frame['pending'], progress, target, event)
-            narration = hazard_result_to_log_text(hazard)
+        hazard, prompt = await _fall_fallback(db, session, combat, frame['pending'], progress, target, event,
+            declined=declined)
+        narration = hazard_result_to_log_text(hazard) if hazard else '等待下一位可施放羽落术的角色决定。'
         if effect is not None:
             reason = '已失效' if effect.get('outcome') == 'cancelled' else '被反制'
             narration = f'{caster.name}的羽落术{reason}。{narration}'
@@ -181,6 +232,49 @@ async def _finish(db, session, combat, caster, req, pending, event, frame, sourc
     response = await refresh_aftermath(db, session=session, combat=combat, character=caster, req=req,
         source=source, target=target, frame=frame, root=root, response=response)
     return root, response
+
+
+async def finish_enemy_pushing_fall(db, session, combat, window, event, frame, *, effect, prompt=None):
+    from services.combat_hazard_service import hazard_result_to_log_text
+
+    pending, progress = frame['pending'], frame['pushing']
+    source, target = await _participants(db, session, combat, _prompt_parent(pending), event)
+    if not isinstance(target, dict):
+        raise HTTPException(409, '原推离施法目标已改变，请刷新。')
+    name = movement_value(target, 'name', '坠落者')
+    root = deepcopy(pushing_fall_receipt(session, combat, str(source.id), pending['pending_attack_id']).response)
+    hazard = None
+    if effect is None:
+        narration = f'{name}已支付羽落术费用，等待反制。坠落伤害尚未结算。'
+    else:
+        progress.pop('fall_wait', None)
+        if effect.get('outcome') == 'resolved':
+            effect = {**effect, 'protected': True}
+            hazard = _protected_enemy_fall(event, effect)
+            narration = f'{name}施放羽落术，开始缓慢下降。'
+        else:
+            hazard, prompt = await _fall_fallback(db, session, combat, pending, progress, target, event)
+            if hazard:
+                hazard['feather_fall'] = effect
+            reason = '已失效' if effect.get('outcome') == 'cancelled' else '被反制'
+            continuation = hazard_result_to_log_text(hazard) if hazard else '等待下一位可施放羽落术的角色决定。'
+            narration = f'{name}的羽落术{reason}。{continuation}'
+        if not prompt:
+            if hazard:
+                progress['result']['hazards'].append(hazard)
+            progress['phase'] = 'ready'
+
+    _save_frame(combat, str(source.id), frame)
+    response = {'action': 'reaction', 'actor_id': event['target_id'], 'actor_name': name,
+        'combat_id': str(combat.id), 'target_id': event['target_id'], 'target_state': live_target_state(target),
+        'reaction_effect': {**effect, 'hazard': hazard} if effect else None, 'narration': narration,
+        'reaction_prompt': prompt, 'attack_roll_resumed': True}
+    if hazard:
+        response['dice_result'] = {'hazard': hazard}
+    receipts = [{'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'],
+        'payload': choice['payload']} for choice in window.choices] if effect else ()
+    return await refresh_aftermath(db, session=session, combat=combat, character=target, req=None,
+        source=source, target=target, frame=frame, root=root, response=response, continuation_receipts=receipts)
 
 
 async def refresh_waiting_pushing_fall(db, session, combat, caster, req, window):

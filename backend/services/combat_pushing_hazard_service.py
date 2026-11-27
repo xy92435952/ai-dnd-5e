@@ -190,29 +190,41 @@ def _enemy_push_record(session, window, owner, attack_id, frame, *, require_boun
             or any(effect.get(key) != progress.get(key) for key in
                 ('path', 'save', 'distance_ft', 'requested_distance_ft', 'hazards', 'from', 'to'))):
         raise HTTPException(409, _PUSH_MISMATCH)
-    digest = combat_command_fingerprint({key: response.get(key) for key in (
-        'damage_dice', 'damage_roll', 'damage_rolls', 'critical_damage_rolls', 'damage_total',
-        'total_damage', 'raw_damage', 'maneuver_damage', 'target_id')})
+    digest = pushing_weapon_damage_stamp(response)
     saved_digest = pushing.get('enemy_hazard_damage_receipt')
     if ((require_bound and saved_digest is None) or (saved_digest is not None and saved_digest != digest)):
         raise HTTPException(409, _PUSH_MISMATCH)
 
-    origin = state['_pushing_maneuver_origin']
+    require_paid_pushing_maneuver(session, state, window.combat_id, owner, attack_id, window.caster_id)
+    return root, digest
+
+
+def pushing_weapon_damage_stamp(response):
+    from services.combat_command_service import combat_command_fingerprint
+
+    return combat_command_fingerprint({key: response.get(key) for key in (
+        'damage_dice', 'damage_roll', 'damage_rolls', 'critical_damage_rolls', 'damage_total',
+        'total_damage', 'raw_damage', 'maneuver_damage', 'target_id')})
+
+
+def require_paid_pushing_maneuver(session, pending, combat_id, owner, attack_id, target_id):
+    from services.combat_command_service import combat_command_fingerprint
+
+    origin = pending.get('_pushing_maneuver_origin') or {}
     payload = origin.get('payload') or {}
     selection_id = f'hit_maneuver_{attack_id}'
     declaration = combat_receipt(session, origin.get('key'))
     accepted = declaration.response if declaration else None
     if (not accepted or origin.get('key') != f'reaction:{selection_id}' or origin.get('actor_id') != owner
-            or declaration.combat_id != window.combat_id or declaration.actor_character_id != owner
+            or declaration.combat_id != combat_id or declaration.actor_character_id != owner
             or declaration.fingerprint != combat_command_fingerprint(payload)
-            or payload.get('pending_reaction_id') != selection_id or payload.get('combat_id') != window.combat_id
-            or payload.get('character_id') != owner or payload.get('target_id') != window.caster_id
+            or payload.get('pending_reaction_id') != selection_id or payload.get('combat_id') != combat_id
+            or payload.get('character_id') != owner or payload.get('target_id') != target_id
             or payload.get('reaction_type') != 'pushing_attack'
-            or payload.get('maneuver_distance_ft') != state['maneuver']['distance_ft']
+            or payload.get('maneuver_distance_ft') != pending['maneuver']['distance_ft']
             or accepted.get('reaction_type') != 'pushing_attack' or accepted.get('attack_maneuver_resolved') is not True
-            or accepted.get('pending_attack_id') != attack_id or accepted.get('target_id') != window.caster_id):
+            or accepted.get('pending_attack_id') != attack_id or accepted.get('target_id') != target_id):
         raise HTTPException(409, _PUSH_MISMATCH)
-    return root, digest
 
 
 def bind_enemy_push_origin(session, combat, prompt):
