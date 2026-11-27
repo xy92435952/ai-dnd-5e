@@ -83,12 +83,18 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
             from services.combat_banishment_return_ai_spell_service import decorate_ai_spell_return
             result = await decorate_ai_spell_return(db, session=session, combat=combat,
                 actor_id=caster_id, token=saved['turn_token'], result=result)
-            if automatic_objective(combat) and not result.get('pending_save'):
+            from services.ai_counterspell_service import (
+                current_ai_area_fall_prompt, remember_result, require_ai_area_fall_wait,
+            )
+            area_fall_wait = bool(current_ai_area_fall_prompt(combat, caster_id, saved['turn_token']))
+            if area_fall_wait:
+                await require_ai_area_fall_wait(db, session, combat, caster_id, saved['turn_token'],
+                    result.get('reaction_prompt'))
+            if automatic_objective(combat) and not (result.get('pending_save') or area_fall_wait):
                 over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
                     enemies=list((session.game_state or {}).get('enemies', [])),
                     check_combat_over=CombatService().check_combat_over)
                 result = {**result, 'combat_over': over, 'outcome': outcome}
-            from services.ai_counterspell_service import remember_result
             # Acid's non-spell defenses have no Counterspell parent to create
             # the original AI receipt. Retain it once a real defense was chosen.
             # Pure save/concentration continuations keep their existing boundary.
@@ -98,7 +104,7 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
                 or (saved.get('hit_resolution') or {}).get('missile_sequence'))
                 and saved.get('hit_reaction'))
             remember_result(session, combat, caster_id, saved['turn_token'], result, saved=saved,
-                allow_new_defense=acid_defense)
+                allow_new_defense=acid_defense or area_fall_wait)
             prompt = result.get('reaction_prompt')
             response = {**result, 'pending_save': bool(result.get('pending_save')),
                 'pending_defense': bool(result.get('pending_defense')),

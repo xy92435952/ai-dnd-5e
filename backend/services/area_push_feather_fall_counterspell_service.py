@@ -81,7 +81,17 @@ def owns_counter_request(session, state, req):
     return bool(window and window.cast_state.get('parent_kind') == KIND)
 
 
+def _remember_ai_wait(session, combat, window, frame, response, prompt):
+    from services.ai_counterspell_service import remember_result
+
+    caster_id = frame['source']['caster_id']
+    answer = {**response, 'reaction_prompt': deepcopy(prompt), 'pending_counterspell': True,
+        'pending_damage': True, 'pending_defense': True, 'pending_save': False, 'pending_concentration': False}
+    remember_result(session, combat, caster_id, window.turn_token, answer)
+
+
 def remember_waiting_cast(session, combat, req, child):
+    from services.combat_area_push_continuation_service import require_ai_area_fall_receipt
     from services.combat_reaction_command_service import reaction_command_payload
     from services.hazard_absorb_counterspell_service import refresh_waiting_receipts
 
@@ -97,8 +107,12 @@ def remember_waiting_cast(session, combat, req, child):
         raise HTTPException(409, '原雷鸣波推离位置已改变，请刷新。')
     _, frame = parent
     area_origin = frame['cast_state']['origin']
+    ai_response = (require_ai_area_fall_receipt(session, combat, frame, window.pending_snapshot)
+        if frame['source']['family'] == 'area_ai' else None)
     refresh_waiting_receipts(session, window, prompt, from_reaction_id=req.pending_reaction_id,
         hidden_origin=area_origin.get('receipt_key'))
+    if ai_response is not None:
+        _remember_ai_wait(session, combat, window, frame, ai_response, prompt)
     # Direct spell confirmation can deliberately hide another actor's prompt;
     # save the internal identity here so its replay can follow the exact cast.
     if key := area_origin.get('receipt_key'):
@@ -117,7 +131,7 @@ def remember_waiting_cast(session, combat, req, child):
 
 
 async def require_origin_receipt(db, session, window, *, combat):
-    from services.combat_area_push_continuation_service import require_area_push_parent
+    from services.combat_area_push_continuation_service import require_ai_area_fall_receipt, require_area_push_parent
     from services.combat_feather_fall_service import require_combat_feather_fall_payment
     from services.feather_fall_service import FeatherFallError
 
@@ -131,6 +145,14 @@ async def require_origin_receipt(db, session, window, *, combat):
         raise HTTPException(409, '原雷鸣波羽落术反应已经改变，请刷新。')
     require_waiting_receipt(session, window, origin['receipt_key'], window.caster_id, origin['payload'])
     await require_area_push_parent(db, session, combat, cast['movement_owner_id'], frame)
+    if frame['source']['family'] == 'area_ai':
+        waiting = frame['prompt']
+        closing = cast.get('closing_combat') and window.outcome == 'cancelled'
+        if (waiting.get('instant_spell_id') != window.pending_spell_id
+                or not closing and (waiting.get('pending_reaction_id') != window.reaction_id
+                    or waiting.get('reactor_character_id') != window.reactor_id)):
+            raise HTTPException(409, 'AI雷鸣波原羽落术反制回执已改变，请刷新。')
+        require_ai_area_fall_receipt(session, combat, frame, waiting)
     area_origin = frame['cast_state']['origin']
     if key := area_origin.get('receipt_key'):
         require_waiting_receipt(session, window, key, frame['source']['caster_id'], area_origin['payload'])
@@ -143,9 +165,42 @@ async def require_origin_receipt(db, session, window, *, combat):
         raise HTTPException(409, '原雷鸣波羽落术费用已结算，请刷新。')
 
 
+async def _close_owned_ai_fall(db, session, combat, window, frame, previous):
+    from services.ai_counterspell_service import remember_result
+    from services.combat_ai_spell_save_decision_service import sync_ai_spell_choices
+    from services.combat_area_spell_service import area_results
+    from services.combat_movement_frame_service import take_movement_frame
+    from services.combat_turn_state_service import get_turn_state, save_turn_state
+
+    caster_id, owner = frame['source']['caster_id'], window.cast_state['movement_owner_id']
+    saved = get_turn_state(combat, caster_id)['ai_spell_continuation']
+    take_movement_frame(combat, owner, frame['depth'])
+    # Movement frames can be owned by the original caster. Re-read the
+    # updated turn state so closing the spell cannot restore that frame.
+    turn = get_turn_state(combat, caster_id)
+    turn.pop('ai_spell_continuation', None)
+    save_turn_state(combat, caster_id, turn)
+    pending = frame['pending']
+    target = pending['area_sequence']['checkpoints'][owner]['application']['target_state']
+    target['forced_movement']['pending_movement'] = False
+    targets = area_results(pending)
+    response = {**previous, 'target_results': targets, 'reaction_prompt': None,
+        'player_can_react': False, 'pending_movement': False, 'pending_damage': False,
+        'pending_defense': False, 'pending_counterspell': False, 'pending_save': False,
+        'pending_concentration': False, 'pending_after_damage': False, 'ai_turn_continues': False,
+        'combat_over': True, 'combat': None, 'cancelled': True,
+        'narration': '原雷鸣波推离已随战斗结束，保留已结算的伤害。'}
+    if isinstance(response.get('dice_detail'), dict):
+        response['dice_detail']['target_results'] = deepcopy(targets)
+    remember_result(session, combat, caster_id, window.turn_token, response, complete=True)
+    await sync_ai_spell_choices(db, session=session, combat=combat, saved=saved, result=response)
+    return response
+
+
 async def continue_cast(db, session, combat, window):
     from api.combat.schemas import ReactionRequest
     from services.character_control_service import character_operator
+    from services.combat_area_push_continuation_service import require_ai_area_fall_receipt
     from services.combat_area_push_fall_service import complete_paid_area_push_fall, set_area_push_fall_wait
     from services.combat_feather_fall_service import cancel_combat_feather_fall_payment
     from services.combat_move_continuation_service import finish_movement_reaction
@@ -157,6 +212,11 @@ async def continue_cast(db, session, combat, window):
     caster = await db.get(Character, window.caster_id)
     parent = _parent(combat, window)
     if not caster or not parent or not matches(session, combat, window) or cast.get('closing_combat'):
+        ai_response = None
+        if parent and cast.get('closing_combat') and parent[1]['source']['family'] == 'area_ai':
+            _, frame = parent
+            await require_origin_receipt(db, session, window, combat=combat)
+            ai_response = require_ai_area_fall_receipt(session, combat, frame, frame['prompt'])
         snapshot = cast['fall_snapshot']
         event = snapshot['event']
         window.outcome = 'cancelled'
@@ -168,11 +228,22 @@ async def continue_cast(db, session, combat, window):
             'reaction_prompt': None, 'pending_counterspell': False, 'pending_defense': False,
             'pending_damage': False, 'pending_movement': False, 'cancelled': True,
             'narration': '原雷鸣波羽落术已失效，保留已支付的法术位和反应。'}
+        if ai_response is not None:
+            terminal = await _close_owned_ai_fall(db, session, combat, window, frame, ai_response)
+            payment = cast['payment']
+            response = {**terminal, **{key: response[key] for key in ('reaction_type',
+                'reaction_resolved', 'pending_reaction_id', 'remaining_slots', 'narration')},
+                'reaction_effect': {'outcome': 'cancelled', 'feather_fall_descents': [],
+                    **{key: payment[key] for key in ('slot_level', 'slot_level_number', 'reaction_spent')}}}
     elif window.reactor_id:
         _, frame = parent
+        ai_response = (require_ai_area_fall_receipt(session, combat, frame, frame['prompt'])
+            if frame['source']['family'] == 'area_ai' else None)
         prompt = await counter_prompt(db, session, combat, window)
         set_area_push_fall_wait(combat, owner, frame, window.pending_spell_id, prompt=prompt)
         refresh_waiting_receipts(session, window, prompt)
+        if ai_response is not None:
+            _remember_ai_wait(session, combat, window, frame, ai_response, prompt)
         response = deepcopy(combat_receipt(session, origin['receipt_key']).response)
     else:
         request = ReactionRequest(**origin['payload'])

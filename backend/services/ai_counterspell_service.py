@@ -8,13 +8,21 @@ from fastapi import HTTPException
 
 from schemas.instant_counterspell import InstantCounterWindow
 from schemas.long_casting_reaction import LongCounterFrame
-from services.combat_command_service import combat_receipt, remember_combat_response, replay_combat_response
+from services.combat_command_service import (
+    combat_command_fingerprint, combat_receipt, remember_combat_response, replay_combat_response,
+)
 from services.combat_core_spell_service import field
 from services.combat_death_save_service import turn_token
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.concentration_identity_service import INSTANCE_KEY
 from services.instant_counterspell_service import advance, save, prompt, record_resolution, root_pending, matches
 from services.long_casting_counterspell_service import _actors, _reason, _side
+
+
+AI_AREA_FALL_RECEIPT_BOUND = 'area_fall_ai_receipt_bound'
+_AREA_FALL_MISMATCH = '原AI雷鸣波的坠落等待或回执已改变，请刷新。'
+_AREA_FALL_WAIT = ('trigger', 'pending_reaction_id', 'reactor_character_id',
+    'movement_owner_id', 'instant_spell_id')
 
 
 class AiCounterspellPending(Exception):
@@ -27,15 +35,93 @@ def identity(combat_id, token):
     return f'ai-counterspell:{combat_id}:{token}'
 
 
+def is_ai_area_fall_prompt(prompt):
+    return bool(prompt and prompt.get('area_push_pending')
+        and (prompt.get('area_push_fall') or prompt.get('area_push_feather_fall_counterspell')))
+
+
+def current_ai_area_fall_prompt(combat, actor_id, token):
+    if combat is None:
+        return None
+    continuation = get_turn_state(combat, actor_id).get('ai_spell_continuation') or {}
+    if continuation.get('turn_token') != token:
+        return None
+    sequence = (continuation.get('hit_resolution') or {}).get('area_sequence') or {}
+    push = sequence.get('push_state') or {}
+    index, targets = push.get('index'), push.get('targets') or []
+    if (sequence.get('phase') != 'displacements' or push.get('family') != 'area_ai'
+            or push.get('caster_id') != str(actor_id) or type(index) is not int or not 0 <= index < len(targets)):
+        return None
+    prompt = ((push.get('progress') or {}).get(targets[index]) or {}).get('waiting_prompt')
+    return prompt if is_ai_area_fall_prompt(prompt) else None
+
+
+async def require_ai_area_fall_wait(db, session, combat, actor_id, token, prompt):
+    """Validate the current fall against the paid Thunderwave displacement."""
+    from services.combat_area_push_continuation_service import require_area_push_parent
+    from services.combat_area_push_fall_service import require_area_push_fall, require_area_push_fall_hazard
+    from services.combat_area_spell_service import require_area_plan
+    from services.combat_movement_frame_service import movement_frame
+
+    def same_wait(candidate):
+        return candidate and all(candidate.get(key) == prompt.get(key) for key in _AREA_FALL_WAIT)
+
+    current = current_ai_area_fall_prompt(combat, actor_id, token)
+    if not is_ai_area_fall_prompt(prompt) or not same_wait(current) or not session.combat_active:
+        raise HTTPException(409, _AREA_FALL_MISMATCH)
+    order, index = combat.turn_order or [], combat.current_turn_index or 0
+    if (not 0 <= index < len(order) or str(order[index].get('character_id')) != str(actor_id)
+            or turn_token(combat) != token):
+        raise HTTPException(409, _AREA_FALL_MISMATCH)
+    owner, reactor = prompt.get('movement_owner_id'), prompt.get('reactor_character_id')
+    if not owner or not reactor or not prompt.get('pending_reaction_id'):
+        raise HTTPException(409, _AREA_FALL_MISMATCH)
+    frame = movement_frame(combat, owner, 0)
+    source = (frame or {}).get('source') or {}
+    if (source.get('family') != 'area_ai' or source.get('caster_id') != str(actor_id)
+            or not same_wait(frame.get('prompt'))):
+        raise HTTPException(409, _AREA_FALL_MISMATCH)
+    _, _, _, parent = await require_area_push_parent(db, session, combat, owner, frame)
+    pending = frame['pending']
+    if (frame['cast_state'].get('origin') != {'source': 'ai_spell'}
+            or pending.get('area_spell_policy') != 1 or pending.get('ready_cast')
+            or require_area_plan(pending).get('kind') != 'thunderwave'
+            or not (pending.get('area_sequence') or {}).get('shared_damage')):
+        raise HTTPException(409, _AREA_FALL_MISMATCH)
+    state = get_turn_state(combat, reactor)
+    if prompt.get('area_push_feather_fall_counterspell'):
+        if not same_wait(state.get('pending_spell_reaction')):
+            raise HTTPException(409, _AREA_FALL_MISMATCH)
+    elif prompt.get('_area_push_fall_concentration'):
+        saved = state.get('pending_indomitable') or {}
+        if saved.get('pending_reaction_id') != prompt['pending_reaction_id'] or reactor != owner:
+            raise HTTPException(409, _AREA_FALL_MISMATCH)
+        require_area_push_fall_hazard(combat, saved.get('continuation') or {}, wait_id=prompt['pending_reaction_id'])
+    else:
+        saved = state.get('pending_attack_reaction')
+        if not same_wait(saved):
+            raise HTTPException(409, _AREA_FALL_MISMATCH)
+        require_area_push_fall(combat, saved)
+    return parent
+
+
 def remember_result(session, combat, actor_id, token, result, *, saved=None, allow_new_defense=False, complete=False):
     key = identity(str(combat.id), token)
     hazard_wait = (result.get('reaction_prompt') or {}).get('enemy_hazard_absorb_counterspell')
-    if not (allow_new_defense or hazard_wait or (saved or {}).get('counterspell_id') or combat_receipt(session, key)):
+    if not (allow_new_defense or hazard_wait or (saved or {}).get(AI_AREA_FALL_RECEIPT_BOUND)
+            or (saved or {}).get('counterspell_id') or combat_receipt(session, key)):
         return result
     answer = {**deepcopy(result), 'ai_counter_complete': bool(
         complete or not session.combat_active or turn_token(combat) != token)}
     remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=actor_id,
         payload={'combat_id': str(combat.id), 'expected_turn_token': token}, response=answer)
+    # The private digest travels with the paid area frame. A preexisting frame
+    # without this binding may have been saved before first receipts were written.
+    if current_ai_area_fall_prompt(combat, actor_id, token) and is_ai_area_fall_prompt(answer.get('reaction_prompt')):
+        state = get_turn_state(combat, actor_id)
+        continuation = state['ai_spell_continuation']
+        continuation[AI_AREA_FALL_RECEIPT_BOUND] = combat_command_fingerprint(answer)
+        save_turn_state(combat, actor_id, state)
     if hazard_wait:
         from services.combat_area_enemy_hazard_ai_service import ai_area_hazard_prompt, bind_ai_area_hazard
 
@@ -55,6 +141,14 @@ async def replay_turn(db, session, combat, req, user_id):
     if record is None:
         from services.rebuke_counterspell_service import replay_unanswered_incoming_attack
         return await replay_unanswered_incoming_attack(db, session, combat, combat_id, token)
+    active_area_fall = None
+    if combat and str(combat.id) == combat_id:
+        order, index = combat.turn_order or [], combat.current_turn_index or 0
+        if 0 <= index < len(order) and turn_token(combat) == token:
+            current_actor = str(order[index].get('character_id'))
+            active_area_fall = current_ai_area_fall_prompt(combat, current_actor, token)
+            if active_area_fall and record.actor_character_id != current_actor:
+                raise HTTPException(409, _AREA_FALL_MISMATCH)
     from models import Character
     actor = await db.get(Character, record.actor_character_id)
     if actor:
@@ -65,6 +159,28 @@ async def replay_turn(db, session, combat, req, user_id):
     if record.combat_id != combat_id:
         raise HTTPException(409, '原AI施法所属战斗已改变，请刷新。')
     response = replay_combat_response(record, {'combat_id': combat_id, 'expected_turn_token': token})
+    current_prompt = response.get('reaction_prompt') or {}
+    continuation = (get_turn_state(combat, record.actor_character_id).get('ai_spell_continuation') or {}) if combat else {}
+    area_fall = (active_area_fall
+        or is_ai_area_fall_prompt(current_prompt) and continuation.get(AI_AREA_FALL_RECEIPT_BOUND))
+    if area_fall:
+        if (combat is None or str(combat.id) != combat_id or response.get('actor_id') != record.actor_character_id
+                or response.get('ai_counter_complete') or not response.get('pending_movement')):
+            raise HTTPException(409, _AREA_FALL_MISMATCH)
+        parent = await require_ai_area_fall_wait(db, session, combat, record.actor_character_id, token, current_prompt)
+        digest = parent.get(AI_AREA_FALL_RECEIPT_BOUND)
+        if digest is not None and digest != combat_command_fingerprint(response):
+            raise HTTPException(409, _AREA_FALL_MISMATCH)
+        from services.ai_spell_enemy_shield_service import require_paid_ai_shield_receipts
+        require_paid_ai_shield_receipts(session, combat, record.actor_character_id, parent)
+        if current_prompt.get('area_push_feather_fall_counterspell'):
+            from services.area_push_feather_fall_counterspell_service import require_origin_receipt
+            from services.instant_counterspell_service import windows
+            window = windows(session).get(current_prompt.get('instant_spell_id'))
+            if window is None:
+                raise HTTPException(409, _AREA_FALL_MISMATCH)
+            await require_origin_receipt(db, session, window, combat=combat)
+        return response
     if not response.get('ai_counter_complete') and response.get('ai_turn_continues'):
         return None
     from services.ai_spell_enemy_shield_service import (
@@ -72,7 +188,6 @@ async def replay_turn(db, session, combat, req, user_id):
     )
     from services.enemy_spell_shield_counterspell_service import ABSORB_EFFECTS, EFFECTS
     from services.combat_area_enemy_hazard_ai_service import ai_area_hazard_prompt
-    current_prompt = response.get('reaction_prompt') or {}
     if ai_area_hazard_prompt(current_prompt):
         from services.enemy_hazard_absorb_service import require_origin_receipt
         from services.instant_counterspell_service import windows

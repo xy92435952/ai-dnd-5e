@@ -357,13 +357,14 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
     from services.ready_enemy_spell_shield_counterspell_service import FLAG as SPELL_FLAG
     from services.ready_enemy_weapon_shield_service import FLAG as WEAPON_FLAG
     from services.ai_spell_enemy_shield_service import FLAGS as AI_SHIELD_FLAGS
+    from services.ai_counterspell_service import is_ai_area_fall_prompt
     opportunity_shield = any((attack.get('reaction_effect') or {}).get('source') == 'enemy_opportunity'
         for attack in result.get('opportunity_attacks') or [])
     spell_flags = ({field: result[field] for field in ('pending_movement', 'pending_counterspell',
         'pending_defense', 'pending_damage', 'pending_save', 'pending_concentration', 'pending_after_damage') if field in result}
         if any((result.get('reaction_prompt') or {}).get(flag) for flag in AI_SHIELD_FLAGS | {
             SPELL_FLAG, WEAPON_FLAG, 'enemy_hazard_absorb_counterspell', 'enemy_agathys_absorb_counterspell'})
-        or opportunity_shield or result.get('pending_concentration')
+        or is_ai_area_fall_prompt(result.get('reaction_prompt')) or opportunity_shield or result.get('pending_concentration')
         or result.get('pending_after_damage') else {})
     await _broadcast_combat(
         session,
@@ -454,7 +455,9 @@ async def ai_combat_turn(
         if replay:
             return await _project_combat_event_for_user(db, session, user_id, replay)
         from services.combat_ai_long_casting_service import MARKER, replay_ai_long_casting, remember_ai_long_casting
-        from services.ai_counterspell_service import replay_turn, remember_result
+        from services.ai_counterspell_service import (
+            current_ai_area_fall_prompt, replay_turn, remember_result, require_ai_area_fall_wait,
+        )
         from services.ai_spell_enemy_shield_service import FLAGS as AI_SHIELD_FLAGS, KINDS as AI_SHIELDS, bind_ai_shield
         replay = await replay_turn(db, session, combat, req, user_id)
         if replay is not None:
@@ -521,6 +524,9 @@ async def ai_combat_turn(
                 casting_id = result.pop(MARKER, None)
                 over, outcome = bool((result or {}).get('combat_over')), (result or {}).get('outcome')
                 prompt = result.get('reaction_prompt') or {}
+                area_fall_wait = bool(current_ai_area_fall_prompt(combat, original_actor, original_token))
+                if area_fall_wait:
+                    await require_ai_area_fall_wait(db, session, combat, original_actor, original_token, prompt)
                 defense_wait = not AI_SHIELD_FLAGS.isdisjoint(prompt)
                 hazard_wait = bool(prompt.get('enemy_hazard_absorb_counterspell'))
                 agathys_wait = bool(prompt.get('enemy_agathys_absorb_counterspell'))
@@ -535,7 +541,7 @@ async def ai_combat_turn(
                 from services.combat_turn_start_hazard_service import has_feather_expiration
                 expiry = has_feather_expiration(result)
                 expiry_wait = expiry and bool(result.get('reaction_prompt'))
-                if not (over or expiry_wait or defense_wait or hazard_wait or agathys_wait) and automatic_objective(combat):
+                if not (over or expiry_wait or defense_wait or hazard_wait or agathys_wait or area_fall_wait) and automatic_objective(combat):
                     over, outcome = await check_and_cleanup_combat_outcome(
                         db, session=session, session_id=session_id,
                         enemies=list((session.game_state or {}).get('enemies', [])),
@@ -572,7 +578,7 @@ async def ai_combat_turn(
                     if agathys_wait:
                         result['ai_turn_continues'] = False
                     remember_result(session, combat, original_actor, original_token, result,
-                        allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement or expiry
+                        allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement or expiry or area_fall_wait
                             or defense_wait or defense_effect or hazard_wait or hazard_effect or agathys_wait or agathys_effect))
                     if agathys_wait:
                         from services.ai_agathys_absorb_parent_service import bind_paid_agathys_parent

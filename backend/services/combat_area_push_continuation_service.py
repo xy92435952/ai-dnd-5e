@@ -163,6 +163,31 @@ async def require_area_push_parent(db, session, combat, owner_id, frame):
     return chain, root_owner, root, parent
 
 
+def require_ai_area_fall_receipt(session, combat, frame, prompt):
+    """Use a live paid frame for old saves only if it never bound an AI receipt."""
+    from services.ai_counterspell_service import AI_AREA_FALL_RECEIPT_BOUND, identity
+    from services.combat_command_service import combat_command_fingerprint, combat_receipt, replay_combat_response
+
+    caster_id, token = frame['source']['caster_id'], frame['turn_token']
+    command = {'combat_id': str(combat.id), 'expected_turn_token': token}
+    row = combat_receipt(session, identity(command['combat_id'], token))
+    parent = get_turn_state(combat, caster_id).get('ai_spell_continuation') or {}
+    digest = parent.get(AI_AREA_FALL_RECEIPT_BOUND)
+    if row is None and not digest:
+        return None
+    if row is None or row.combat_id != command['combat_id'] or row.actor_character_id != caster_id:
+        raise HTTPException(409, 'AI雷鸣波原回执已缺失或改变，请刷新。')
+    response = replay_combat_response(row, command)
+    waiting = response.get('reaction_prompt') or {}
+    fields = ('pending_reaction_id', 'reactor_character_id', 'movement_owner_id', 'trigger', 'instant_spell_id')
+    if (response.get('actor_id') != caster_id or response.get('ai_counter_complete')
+            or not response.get('pending_movement') or not prompt.get('pending_reaction_id')
+            or not waiting.get('area_push_pending') or (digest and digest != combat_command_fingerprint(response))
+            or any(waiting.get(key) != prompt.get(key) for key in fields)):
+        raise HTTPException(409, 'AI雷鸣波原坠落等待回执已改变，请刷新。')
+    return response
+
+
 def supports_area_enemy_hazard(session, combat, pending, cast_state, continuation):
     """Check the origin before an enemy pays for its environmental reaction."""
     family = continuation['family']
@@ -592,6 +617,8 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
     incoming = frame.get('prompt') or {}
     expected_choice = (incoming.get('pending_reaction_id') == req.pending_reaction_id
         and incoming.get('reactor_character_id') == str(req.character_id))
+    if source['family'] == 'area_ai' and fall and expected_choice:
+        require_ai_area_fall_receipt(session, combat, root, incoming)
     counter_choice = (incoming.get(SPELL_SHIELD) and incoming.get('instant_spell_id')
         and expected_choice and req.reaction_type in {'counterspell', 'decline'})
     ready = {}
@@ -656,6 +683,11 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
             context = {'pending': pending, 'cast_state': cast_state}
             if source['family'] == 'area_ai':
                 parent['hit_resolution'] = pending
+                if fall:
+                    # This is the verified continuation of the original paid
+                    # cast, including saves that predate its initial AI receipt.
+                    from services.ai_counterspell_service import AI_AREA_FALL_RECEIPT_BOUND
+                    parent[AI_AREA_FALL_RECEIPT_BOUND] = True
             elif source['family'] == 'area_ready_ai':
                 context = pending
             elif source['family'] == 'area_ready':
