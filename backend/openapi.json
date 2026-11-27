@@ -3027,6 +3027,93 @@
         "title": "ContinueNarrativeActivity",
         "type": "object"
       },
+      "CounterspellCheckModifier": {
+        "properties": {
+          "die": {
+            "title": "Die",
+            "type": "string"
+          },
+          "roll": {
+            "title": "Roll",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "die",
+          "roll"
+        ],
+        "title": "CounterspellCheckModifier",
+        "type": "object"
+      },
+      "CounterspellCheckOutcome": {
+        "properties": {
+          "bardic_inspiration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CounterspellCheckModifier"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cutting_words": {
+            "items": {
+              "$ref": "#/components/schemas/CounterspellCuttingWordsUse"
+            },
+            "title": "Cutting Words",
+            "type": "array"
+          },
+          "cutting_words_reduction": {
+            "title": "Cutting Words Reduction",
+            "type": "integer"
+          },
+          "d20": {
+            "title": "D20",
+            "type": "integer"
+          },
+          "dc": {
+            "title": "Dc",
+            "type": "integer"
+          },
+          "feature_bonus": {
+            "title": "Feature Bonus",
+            "type": "integer"
+          },
+          "modifier": {
+            "title": "Modifier",
+            "type": "integer"
+          },
+          "rolls": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Rolls",
+            "type": "array"
+          },
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "d20",
+          "rolls",
+          "modifier",
+          "feature_bonus",
+          "total",
+          "dc",
+          "success",
+          "cutting_words",
+          "cutting_words_reduction"
+        ],
+        "title": "CounterspellCheckOutcome",
+        "type": "object"
+      },
       "CounterspellCheckRoll": {
         "properties": {
           "d20": {
@@ -3061,6 +3148,29 @@
           "total"
         ],
         "title": "CounterspellCheckRoll",
+        "type": "object"
+      },
+      "CounterspellCuttingWordsUse": {
+        "properties": {
+          "actor_id": {
+            "title": "Actor Id",
+            "type": "string"
+          },
+          "die": {
+            "title": "Die",
+            "type": "string"
+          },
+          "roll": {
+            "title": "Roll",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "die",
+          "roll",
+          "actor_id"
+        ],
+        "title": "CounterspellCuttingWordsUse",
         "type": "object"
       },
       "CreateCharacterRequest": {
@@ -4324,7 +4434,10 @@
             "type": "string"
           },
           "type": {
-            "const": "bardic_counterspell_check",
+            "enum": [
+              "bardic_counterspell_check",
+              "cutting_words_counterspell_check"
+            ],
             "title": "Type",
             "type": "string"
           }
@@ -4371,7 +4484,10 @@
             "type": "string"
           },
           "type": {
-            "const": "bardic_counterspell_check",
+            "enum": [
+              "bardic_counterspell_check",
+              "cutting_words_counterspell_check"
+            ],
             "title": "Type",
             "type": "string"
           }
@@ -4419,7 +4535,8 @@
             "enum": [
               "counterspell",
               "decline",
-              "bardic_counterspell_check"
+              "bardic_counterspell_check",
+              "cutting_words_counterspell_check"
             ],
             "title": "Reaction Type",
             "type": "string"
@@ -4580,6 +4697,7 @@
               "absorb_elements",
               "counterspell",
               "bardic_counterspell_check",
+              "cutting_words_counterspell_check",
               "decline"
             ],
             "title": "Reaction Type",
@@ -5831,6 +5949,60 @@
           "casting_id"
         ],
         "title": "LongCastingCancel",
+        "type": "object"
+      },
+      "LongCastingReactionResult": {
+        "properties": {
+          "awaiting_reaction": {
+            "title": "Awaiting Reaction",
+            "type": "boolean"
+          },
+          "casting_id": {
+            "title": "Casting Id",
+            "type": "string"
+          },
+          "combat_revision": {
+            "title": "Combat Revision",
+            "type": "integer"
+          },
+          "counterspell_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CounterspellCheckOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credited_rounds": {
+            "title": "Credited Rounds",
+            "type": "integer"
+          },
+          "phase": {
+            "enum": [
+              "casting",
+              "ready",
+              "completed",
+              "interrupted"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "casting_id",
+          "phase",
+          "credited_rounds",
+          "awaiting_reaction",
+          "session_revision",
+          "combat_revision"
+        ],
+        "title": "LongCastingReactionResult",
         "type": "object"
       },
       "LongCastingResult": {
@@ -17428,7 +17600,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LongCastingResult"
+                  "$ref": "#/components/schemas/LongCastingReactionResult"
                 }
               }
             },

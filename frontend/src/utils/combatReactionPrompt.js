@@ -182,14 +182,30 @@ export function getReactionPromptContext(prompt = {}) {
   return '选择反应'
 }
 
+export function isCounterspellCheck(type) {
+  return type === 'bardic_counterspell_check' || type === 'cutting_words_counterspell_check'
+}
+
 export function formatCounterspellCheckRoll(check) {
   if (!Number.isInteger(check?.d20) || !Number.isInteger(check.total)) return ''
   const rolled = check.rolls?.length > 1 ? `d20 ${check.rolls.join('、')}，取 ${check.d20}` : `d20 ${check.d20}`
   return `${rolled} · 检定总值 ${check.total}`
 }
 
+export function formatCounterspellCheckResult(check) {
+  if (!Array.isArray(check?.cutting_words) || !Number.isInteger(check.cutting_words_reduction)
+      || !Number.isInteger(check.total) || !Number.isInteger(check.dc)) return ''
+  const inspiration = check.bardic_inspiration?.roll ?? 0
+  const reduction = check.cutting_words_reduction
+  const original = check.total - inspiration + reduction
+  const bonus = inspiration ? ` + 诗人激励 ${inspiration}` : ''
+  const rolls = check.cutting_words.map(({ roll }) => roll).join('、')
+  const penalty = reduction ? ` − 切割之语 ${reduction}${check.cutting_words.length > 1 ? `（${rolls} 取最大）` : ''}` : ' · 未使用切割之语'
+  return `反制检定 ${original}${bonus}${penalty} · 总值 ${check.total}／DC ${check.dc} · ${check.success ? '成功' : '失败'}`
+}
+
 export function getReactionPromptMeta(prompt = {}) {
-  if (prompt.trigger === 'bardic_counterspell_check') {
+  if (isCounterspellCheck(prompt.trigger)) {
     const roll = formatCounterspellCheckRoll(prompt.check_roll)
     return roll ? [roll] : []
   }

@@ -12,6 +12,7 @@
  *
  * 抽出后，Adventure 只负责把 state/setter 传进来并把返回的 handler 塞回现有子组件。
  */
+import { isCounterspellCheck } from '../utils/combatReactionPrompt'
 import { useCallback, useRef, useState } from 'react'
 import { useRestCommands } from './useRestCommands'
 import { gameApi, charactersApi } from '../api/client'
@@ -269,7 +270,7 @@ export function useAdventureActions({
       ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),
       ...(option.spell_slot_level == null ? {} : { spellSlotLevel: option.spell_slot_level }),
       ...(option.target_ids ? { targetIds: [...option.target_ids] } : {}),
-      ...(prompt?.type === 'bardic_counterspell_check' ? { targetId: prompt.target_id } : {}),
+      ...(isCounterspellCheck(prompt?.type) ? { targetId: prompt.target_id } : {}),
     }
     const current = reactionRetry || { reactionType, prompt, options: Object.keys(options).length ? options : null }
     const remember = choice => {

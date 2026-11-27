@@ -6,6 +6,7 @@ import { damageOriginWarnings } from '../../utils/damageOrigin'
 import {
   getReactionPromptContext,
   getReactionPromptMeta,
+  isCounterspellCheck,
   isReactionPromptForCharacter,
   normalizeReactionOptions,
 } from '../../utils/combatReactionPrompt'
@@ -48,7 +49,9 @@ export default function ReactionPrompt({
     : prompt.cancelled_action === 'reaction_spell' ? '未结算的斥责伤害已取消，先前伤害与已付反应、法术位保留。'
     : prompt.cancelled_action === 'concentration' ? '旧专注等待已结束，先前伤害保留。'
     : prompt.cancelled_action === 'hazard' ? '本次环境伤害已取消，原骰点和已付成本保留。' : '攻击已取消，原骰点和已付成本保留。'
-  const choosingCounterspellCheck = prompt.trigger === 'bardic_counterspell_check'
+  const choosingCounterspellCheck = isCounterspellCheck(prompt.trigger)
+  const counterspellCut = prompt.trigger === 'cutting_words_counterspell_check'
+  const counterspellTitle = counterspellCut ? '反制检定：切割之语' : '反制检定：诗人激励'
   const choosingRay = prompt.trigger === 'ray_target_choice'
   const choosingFall = prompt.trigger === 'fall_damage'
   const choosingTemporaryHp = prompt.trigger === 'temporary_hp_choice'
@@ -88,7 +91,7 @@ export default function ReactionPrompt({
         <header className="reaction-prompt-head">
           <span className="reaction-prompt-icon" aria-hidden="true">⚡</span>
           <div>
-            <p id={titleId} className="reaction-prompt-title">{choosingCounterspellCheck ? '反制检定：诗人激励' : choosingFall ? '坠落时的羽落术' : choosingSharedDamage ? '共享伤害：切割之语' : choosingTemporaryHp ? '选择临时生命' : choosingRay ? '选择下一束射线目标' : choosingOpportunity ? '借机攻击机会' : choosingReady ? readyTitle : choosingProtection ? '护卫：攻击前选择' : choosingSave ? (prompt.trigger === 'failed_saving_throw' ? '豁免失败：不屈' : ['reaction_saving_throw', 'spell_save'].includes(prompt.trigger) ? '法术豁免：吟游激励' : '战技豁免：吟游激励') : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
+            <p id={titleId} className="reaction-prompt-title">{choosingCounterspellCheck ? counterspellTitle : choosingFall ? '坠落时的羽落术' : choosingSharedDamage ? '共享伤害：切割之语' : choosingTemporaryHp ? '选择临时生命' : choosingRay ? '选择下一束射线目标' : choosingOpportunity ? '借机攻击机会' : choosingReady ? readyTitle : choosingProtection ? '护卫：攻击前选择' : choosingSave ? (prompt.trigger === 'failed_saving_throw' ? '豁免失败：不屈' : ['reaction_saving_throw', 'spell_save'].includes(prompt.trigger) ? '法术豁免：吟游激励' : '战技豁免：吟游激励') : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
             <p id={contextId} className="reaction-prompt-context">{context}</p>
           </div>
         </header>
@@ -147,7 +150,7 @@ export default function ReactionPrompt({
             </div>
           ))}
           <button disabled={busy || retryPending} className="btn-ghost reaction-prompt-decline" onClick={() => onCancel?.(prompt)}>
-            {choosingCounterspellCheck ? '保留原检定' : closingAbsentManeuver ? cancelledLabel : choosingSharedDamage ? '不使用切割之语' : choosingTemporaryHp ? `保留原池：${prompt.old_temporary_hp}点（${prompt.old_source_name}）` : choosingRay ? '停止剩余射线（不退还法术位）' : choosingOpportunity ? '忽略这次机会，保留反应' : choosingReady ? '忽略这次触发，保留反应' : prompt.trigger === 'spell_save' ? '不使用激励' : choosingSave ? '采用原结果' : choosingManeuver ? '不使用战技' : '放弃反应'}
+            {choosingCounterspellCheck ? (counterspellCut ? '不使用切割之语' : '保留原检定') : closingAbsentManeuver ? cancelledLabel : choosingSharedDamage ? '不使用切割之语' : choosingTemporaryHp ? `保留原池：${prompt.old_temporary_hp}点（${prompt.old_source_name}）` : choosingRay ? '停止剩余射线（不退还法术位）' : choosingOpportunity ? '忽略这次机会，保留反应' : choosingReady ? '忽略这次触发，保留反应' : prompt.trigger === 'spell_save' ? '不使用激励' : choosingSave ? '采用原结果' : choosingManeuver ? '不使用战技' : '放弃反应'}
           </button>
         </div>
       </section>

@@ -1,6 +1,7 @@
 import { savedTollRoll } from './tollTheDead'
 import { buildHazardDiceResult, localizedDamageType, localizedSaveAbility } from './combatHazards'
 import { buildCombatRuleTags } from './combatRuleTags'
+import { formatCounterspellCheckResult } from './combatReactionPrompt'
 import { damageOriginWarnings } from './damageOrigin'
 import { savedWildFireball, wildFireballApplied, wildFireballReadyAlias, wildFireballRolls, wildFireballTargetStates } from './wildMagicFireball'
 
@@ -1275,6 +1276,7 @@ export function buildCombatLogView(log = {}) {
   const rawDice = log.dice_result || null
   const dice = normalizeHazardDice(rawDice) || rawDice
   const attack = dice?.attack || {}
+  const counterspellEvents = dice?.type === 'instant_counterspell' ? dice.events : dice?.counterspell_events
   const rules = compact([
     log.rule_result,
     formatAttackRule(attack),
@@ -1284,6 +1286,7 @@ export function buildCombatLogView(log = {}) {
     ...formatHazardRules(dice),
     formatReactionPreventionRule(log.reaction_effect || (dice?.type === 'reaction' ? dice : null)),
     formatCuttingWordsRule(dice?.cutting_words),
+    ...(counterspellEvents || []).map(formatCounterspellCheckResult),
   ])
   const diceEntries = wildFireballReadyAlias(dice) ? [] : buildDiceSections(dice)
   const wildEntries = wildFireballLogEntries(dice)

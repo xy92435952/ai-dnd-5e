@@ -66,7 +66,7 @@ async def _counter_prompt(db, session, window, target):
     result.pop('instant_spell_id', None)
     result.pop('pending_reaction_id', None)
     original = window.cast_state['original_absorb_pending']
-    result.update(id=window.reaction_id, type=CHOICE if window.bardic_check else 'counterspell', can_decline=True,
+    result.update(id=window.reaction_id, type=result.get('type') or 'counterspell', can_decline=True,
         reactor_character_name=actor.name, reactor_user_id=operator,
         target_character_id=str(target.id), target_character_name=target.name,
         trigger_actor_user_id=original.get('trigger_actor_user_id'), **{COUNTER: window.pending_spell_id})
@@ -127,7 +127,9 @@ async def stage_trap_absorb_counterspell(db, session, target, pending):
 
 async def advance_trap_absorb_counterspell(db, session, reactor, target, pending, req):
     """Apply precisely the current authorized counterspell and leave the injury to its caller."""
-    from services.instant_counterspell_service import advance, clear_prompt, resolve_instant_counterspell_check, windows
+    from services.instant_counterspell_service import (
+        advance, clear_prompt, resolve_instant_counterspell_check, resolve_instant_cutting_words_check, windows,
+    )
     from services.long_casting_counterspell_service import _spend
 
     window = windows(session).get(pending.get(COUNTER))
@@ -142,7 +144,10 @@ async def advance_trap_absorb_counterspell(db, session, reactor, target, pending
         raise _conflict()
     require_trap_absorb_payment(session, target, original)
     context = ExplorationCounterContext(session)
-    if window.bardic_check:
+    if window.cutting_words_check:
+        await resolve_instant_cutting_words_check(db, session, context, window, reactor,
+            choice=req.reaction_type, target_id=req.target_id)
+    elif window.bardic_check:
         if req.reaction_type not in {CHOICE, 'decline'}:
             raise _conflict()
         await resolve_instant_counterspell_check(db, session, context, window, reactor,

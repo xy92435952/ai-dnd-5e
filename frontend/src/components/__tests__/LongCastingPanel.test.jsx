@@ -313,3 +313,21 @@ it('resumes a paid long-casting check without submitting another spell slot', as
     expected_world_tick: 1, reaction_type: 'bardic_counterspell_check', spell_slot_level: null,
   }))
 })
+
+it('keeps the finished Cutting Words check visible to an observer who does not know Mending', async () => {
+  const reaction = { type: 'cutting_words_counterspell_check', casting_id: 'peer-cast',
+    pending_reaction_id: 'paid-check', target_id: 'counter-caster', expected_world_tick: 1,
+    context: '等待所有参与者', check_roll: { d20: 11, rolls: [11], total: 14 },
+    options: [{ type: 'cutting_words_counterspell_check', label: '使用切割之语 d6' }],
+  }
+  const observer = { ...idle, known: false }
+  gameApi.longCastingView.mockResolvedValue({ ...observer, reaction })
+  gameApi.longCastingCommand.mockResolvedValue({
+    view: { ...observer, session_revision: 1 },
+    result: { counterspell_check: { total: 12, dc: 14, success: false,
+      cutting_words: [{ roll: 2 }], cutting_words_reduction: 2 } },
+  })
+  render(<LongCastingPanel {...props} />)
+  fireEvent.click(await screen.findByRole('button', { name: /使用切割之语 d6/ }))
+  expect(await screen.findByText('反制检定 14 − 切割之语 2 · 总值 12／DC 14 · 失败')).toBeVisible()
+})

@@ -1,6 +1,7 @@
 """Private reaction stack for one already-paid ordinary spell."""
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
+from schemas.counterspell_cutting_words import CounterspellCuttingWordsCheck
 from schemas.long_casting_reaction import LongCounterFrame
 
 
@@ -34,4 +35,7 @@ class InstantCounterWindow(BaseModel):
     reactor_id: str | None = None
     reaction_id: str | None = None
     bardic_check: InstantCounterCheck | None = None
+    cutting_words_check: CounterspellCuttingWordsCheck | None = Field(default=None, exclude_if=lambda value: value is None)
+    cutting_words_fingerprint: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    cutting_words_prompt: dict | None = Field(default=None, exclude_if=lambda value: value is None)
     outcome: Literal['countered', 'resolved', 'cancelled'] | None = None

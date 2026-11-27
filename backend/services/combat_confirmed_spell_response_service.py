@@ -30,9 +30,11 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         decision = '完成法术豁免选择'
     if prompt.get('trigger') == 'ray_target_choice':
         decision = '选择下一束目标或停止剩余射线'
-    counter_check = prompt.get('trigger') == 'bardic_counterspell_check'
+    from services.counterspell_cutting_words_service import CHECK_CHOICES, CUTTING_WORDS_CHECK
+    counter_check = prompt.get('trigger') in CHECK_CHOICES
     if counter_check:
-        decision = '对反制检定使用诗人激励'
+        decision = ('对反制检定使用切割之语' if prompt['trigger'] == CUTTING_WORDS_CHECK
+            else '对反制检定使用诗人激励')
     elif prompt.get('trigger') == 'spell_cast':
         decision = '施放反制法术'
     if prompt.get('trigger') == 'area_shared_damage':

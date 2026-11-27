@@ -85,14 +85,14 @@ class CounterspellCheckRoll(BaseModel):
 
 
 class ExplorationCounterCheckOption(BaseModel):
-    type: Literal['bardic_counterspell_check']
+    type: Literal['bardic_counterspell_check', 'cutting_words_counterspell_check']
     label: str
     cost: str
     inspiration_die: str
 
 
 class ExplorationCounterCheckView(BaseModel):
-    type: Literal['bardic_counterspell_check']
+    type: Literal['bardic_counterspell_check', 'cutting_words_counterspell_check']
     casting_id: str
     pending_reaction_id: str
     expected_world_tick: int
@@ -109,6 +109,27 @@ class LongCastingResult(BaseModel):
     awaiting_reaction: bool
     session_revision: int
     combat_revision: int
+
+
+class CounterspellCheckModifier(BaseModel):
+    die: str
+    roll: int
+
+
+class CounterspellCuttingWordsUse(CounterspellCheckModifier):
+    actor_id: str
+
+
+class CounterspellCheckOutcome(CounterspellCheckRoll):
+    dc: int
+    success: bool
+    bardic_inspiration: CounterspellCheckModifier | None = None
+    cutting_words: list[CounterspellCuttingWordsUse]
+    cutting_words_reduction: int
+
+
+class LongCastingReactionResult(LongCastingResult):
+    counterspell_check: CounterspellCheckOutcome | None = None
 
 
 class MendingTouchResult(BaseModel):

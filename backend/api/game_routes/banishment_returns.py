@@ -37,7 +37,8 @@ async def resolve_return(session_id: str, request: WorldReturnCommand,
     before = deepcopy(session.game_state)
     try:
         result = await execute_return(db, session, request, user_id=user_id)
-        if (result.get('exploration_reaction_prompt') or {}).get('type') == 'bardic_counterspell_check':
+        from services.counterspell_cutting_words_service import CHECK_CHOICES
+        if (result.get('exploration_reaction_prompt') or {}).get('type') in CHECK_CHOICES:
             from services.exploration_reaction_service import refresh_world_counterspell_prompt
             result = {**result, 'exploration_reaction_prompt': await refresh_world_counterspell_prompt(
                 db, session, result['exploration_reaction_prompt'])}

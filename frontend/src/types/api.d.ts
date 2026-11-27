@@ -3808,6 +3808,35 @@ export interface components {
             /** Activity Id */
             activity_id: string;
         };
+        /** CounterspellCheckModifier */
+        CounterspellCheckModifier: {
+            /** Die */
+            die: string;
+            /** Roll */
+            roll: number;
+        };
+        /** CounterspellCheckOutcome */
+        CounterspellCheckOutcome: {
+            bardic_inspiration?: components["schemas"]["CounterspellCheckModifier"] | null;
+            /** Cutting Words */
+            cutting_words: components["schemas"]["CounterspellCuttingWordsUse"][];
+            /** Cutting Words Reduction */
+            cutting_words_reduction: number;
+            /** D20 */
+            d20: number;
+            /** Dc */
+            dc: number;
+            /** Feature Bonus */
+            feature_bonus: number;
+            /** Modifier */
+            modifier: number;
+            /** Rolls */
+            rolls: number[];
+            /** Success */
+            success: boolean;
+            /** Total */
+            total: number;
+        };
         /** CounterspellCheckRoll */
         CounterspellCheckRoll: {
             /** D20 */
@@ -3820,6 +3849,15 @@ export interface components {
             rolls: number[];
             /** Total */
             total: number;
+        };
+        /** CounterspellCuttingWordsUse */
+        CounterspellCuttingWordsUse: {
+            /** Actor Id */
+            actor_id: string;
+            /** Die */
+            die: string;
+            /** Roll */
+            roll: number;
         };
         /** CreateCharacterRequest */
         CreateCharacterRequest: {
@@ -4265,9 +4303,9 @@ export interface components {
             label: string;
             /**
              * Type
-             * @constant
+             * @enum {string}
              */
-            type: "bardic_counterspell_check";
+            type: "bardic_counterspell_check" | "cutting_words_counterspell_check";
         };
         /** ExplorationCounterCheckView */
         ExplorationCounterCheckView: {
@@ -4286,9 +4324,9 @@ export interface components {
             target_id: string;
             /**
              * Type
-             * @constant
+             * @enum {string}
              */
-            type: "bardic_counterspell_check";
+            type: "bardic_counterspell_check" | "cutting_words_counterspell_check";
         };
         /** ExplorationCounterChoice */
         ExplorationCounterChoice: {
@@ -4304,7 +4342,7 @@ export interface components {
              * Reaction Type
              * @enum {string}
              */
-            reaction_type: "counterspell" | "decline" | "bardic_counterspell_check";
+            reaction_type: "counterspell" | "decline" | "bardic_counterspell_check" | "cutting_words_counterspell_check";
             /** Request Id */
             request_id: string;
             /** Spell Slot Level */
@@ -4348,7 +4386,7 @@ export interface components {
              * Reaction Type
              * @enum {string}
              */
-            reaction_type: "feather_fall" | "indomitable" | "absorb_elements" | "counterspell" | "bardic_counterspell_check" | "decline";
+            reaction_type: "feather_fall" | "indomitable" | "absorb_elements" | "counterspell" | "bardic_counterspell_check" | "cutting_words_counterspell_check" | "decline";
             /** Spell Slot Level */
             spell_slot_level?: number | null;
             /** Target Id */
@@ -4781,6 +4819,25 @@ export interface components {
             character_id: string;
             /** Request Id */
             request_id: string;
+        };
+        /** LongCastingReactionResult */
+        LongCastingReactionResult: {
+            /** Awaiting Reaction */
+            awaiting_reaction: boolean;
+            /** Casting Id */
+            casting_id: string;
+            /** Combat Revision */
+            combat_revision: number;
+            counterspell_check?: components["schemas"]["CounterspellCheckOutcome"] | null;
+            /** Credited Rounds */
+            credited_rounds: number;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "casting" | "ready" | "completed" | "interrupted";
+            /** Session Revision */
+            session_revision: number;
         };
         /** LongCastingResult */
         LongCastingResult: {
@@ -10621,7 +10678,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LongCastingResult"];
+                    "application/json": components["schemas"]["LongCastingReactionResult"];
                 };
             };
             /** @description Validation Error */

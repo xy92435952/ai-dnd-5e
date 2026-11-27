@@ -201,7 +201,8 @@ def project_game_state_exploration_reaction(
 
 async def refresh_world_counterspell_prompt(db, session, projected):
     """Refresh choices after the normal viewer filter, without changing the saved trigger."""
-    if not projected or projected.get('type') not in {'counterspell', 'bardic_counterspell_check'}:
+    from services.counterspell_cutting_words_service import CHECK_CHOICES
+    if not projected or projected.get('type') not in {'counterspell', *CHECK_CHOICES}:
         return projected
     pending = pending_exploration_reaction(session) or {}
     if (not (pending.get('_world_absorb_counterspell') or pending.get('_exploration_trap_absorb_counterspell'))

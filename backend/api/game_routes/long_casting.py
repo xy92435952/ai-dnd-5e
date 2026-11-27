@@ -9,7 +9,9 @@ from api.deps import get_user_id, get_session_or_404, assert_can_act, broadcast_
 from database import get_db
 from models import Character, CombatState
 from schemas.long_casting_command import MendingStart, MendingTouch, TactileSearch, LongCastingStep, LongCastingCancel
-from schemas.long_casting_view import LongCastingView, LongCastingResult, MendingTouchResult, TactileSearchResult
+from schemas.long_casting_view import (
+    LongCastingView, LongCastingResult, LongCastingReactionResult, MendingTouchResult, TactileSearchResult,
+)
 from schemas.long_casting_reaction import ExplorationCounterChoice
 from services.gameplay_lock import serialized_gameplay_mutation
 
@@ -114,7 +116,8 @@ async def cancel_casting(session_id: str, req: LongCastingCancel, db: AsyncSessi
     return await _execute(db, session_id, req, user_id, 'cancel')
 
 
-@router.post('/{session_id}/casting/reaction', response_model=LongCastingResult)
+@router.post('/{session_id}/casting/reaction', response_model=LongCastingReactionResult,
+    response_model_exclude_unset=True)
 @serialized_gameplay_mutation
 async def react_to_casting(session_id: str, req: ExplorationCounterChoice, db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
     return await _execute(db, session_id, req, user_id, 'reaction')

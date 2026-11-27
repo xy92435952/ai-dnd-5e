@@ -803,3 +803,14 @@ it('shows every AI ray from the saved spell dice instead of only the final attac
   expect(items.some(text => text.includes('第2束 → 牧师') && text.includes('6点火焰伤害'))).toBe(true)
   expect(items.some(text => text.includes('第3束 → 战士') && text.includes('0点火焰伤害'))).toBe(true)
 })
+
+it('formats completed Counterspell modifiers together in the saved log', () => {
+  const events = [{ kind: 'paid', spell_level: 3 }, {
+    kind: 'resolved', total: 14, dc: 14, success: true, bardic_inspiration: { roll: 4 },
+    cutting_words: [{ roll: 2 }, { roll: 3 }], cutting_words_reduction: 3,
+  }]
+  const log = buildCombatLogView({ dice_result: { type: 'instant_counterspell', events } })
+  expect(log.sections.find(section => section.kind === 'rules')?.items).toEqual([
+    '反制检定 13 + 诗人激励 4 − 切割之语 3（2、3 取最大） · 总值 14／DC 14 · 成功',
+  ])
+})

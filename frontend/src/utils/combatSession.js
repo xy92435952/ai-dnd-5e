@@ -1,5 +1,5 @@
 import { getPlayerTurnState } from './combat'
-import { resolveReactionPromptTargetId } from './combatReactionPrompt'
+import { isCounterspellCheck, resolveReactionPromptTargetId } from './combatReactionPrompt'
 
 export function selectCombatCharacter(combat, session) {
   const party = [session?.player, ...(session?.companions || [])].filter(Boolean)
@@ -240,7 +240,7 @@ export function getPendingReactionPrompt(turnState, playerId) {
     && ['before_damage', 'before_hit_confirmation'].includes(attackReaction.resolution_stage)
     && attackReaction.can_react === true
   const spellReaction = turnState.pending_spell_reaction
-  const paidCounterCheck = spellReaction?.trigger === 'bardic_counterspell_check'
+  const paidCounterCheck = isCounterspellCheck(spellReaction?.trigger)
   const mayShowAttackReaction = !turnState.reaction_used || closingAbsentAttack
   if (!mayShowAttackReaction && !paidCounterCheck) return null
 

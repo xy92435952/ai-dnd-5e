@@ -1240,3 +1240,21 @@ it('shows the saved lower-ring check and sends the original caster and paid chec
   fireEvent.click(screen.getByRole('button', { name: '保留原检定' }))
   expect(onCancel).toHaveBeenCalledWith(prompt)
 })
+
+it('binds the Lore observer and checked caster and hides the choice from another character', () => {
+  const onReact = vi.fn()
+  const pending = { type: 'cutting_words_counterspell_check', trigger: 'cutting_words_counterspell_check',
+    pending_reaction_id: 'lore-check', combat_id: 'battle', reactor_character_id: 'lore',
+    caster_id: 'enemy', check_roll: { d20: 11, rolls: [11], total: 14 },
+    options: [{ type: 'cutting_words_counterspell_check', label: '使用切割之语 d6' }],
+  }
+  const { rerender } = render(<ReactionPrompt prompt={pending} currentCharacterId="caster" onReact={onReact} />)
+  expect(screen.getByRole('status')).toHaveTextContent('lore')
+  expect(screen.queryByText('d20 11 · 检定总值 14')).toBeNull()
+  rerender(<ReactionPrompt prompt={pending} currentCharacterId="lore" onReact={onReact} />)
+  const dialog = screen.getByRole('dialog', { name: '反制检定：切割之语' })
+  expect(dialog).toHaveTextContent('d20 11 · 检定总值 14')
+  fireEvent.click(screen.getByRole('button', { name: /使用切割之语 d6/ }))
+  expect(onReact).toHaveBeenCalledWith('cutting_words_counterspell_check', 'enemy', 'lore',
+    expect.objectContaining({ pending_reaction_id: 'lore-check', combat_id: 'battle' }))
+})

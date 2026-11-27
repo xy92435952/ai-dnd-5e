@@ -105,7 +105,8 @@ async def _player_action_locked(req, db, user_id):
                 if cached_actor:
                     await assert_can_act(session, user_id, cached_actor, db,
                                          require_current_turn=False, allow_incapacitated=True)
-                if (cached.get('exploration_reaction_prompt') or {}).get('type') == 'bardic_counterspell_check':
+                from services.counterspell_cutting_words_service import CHECK_CHOICES
+                if (cached.get('exploration_reaction_prompt') or {}).get('type') in CHECK_CHOICES:
                     from services.exploration_reaction_service import refresh_world_counterspell_prompt
                     cached = {**cached, 'exploration_reaction_prompt': await refresh_world_counterspell_prompt(
                         db, session, cached['exploration_reaction_prompt'])}
@@ -141,7 +142,8 @@ async def _player_action_locked(req, db, user_id):
                     project_saved_exploration_response, refresh_world_counterspell_prompt,
                 )
                 response = project_saved_exploration_response(session, record.response, viewer_user_id=user_id)
-                if (response.get('exploration_reaction_prompt') or {}).get('type') == 'bardic_counterspell_check':
+                from services.counterspell_cutting_words_service import CHECK_CHOICES
+                if (response.get('exploration_reaction_prompt') or {}).get('type') in CHECK_CHOICES:
                     response['exploration_reaction_prompt'] = await refresh_world_counterspell_prompt(
                         db, session, response['exploration_reaction_prompt'])
                 return response

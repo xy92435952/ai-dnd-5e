@@ -1,6 +1,7 @@
 """Private durable counterspell stack attached to one paid casting action."""
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from schemas.counterspell_cutting_words import CounterspellCuttingWordsCheck
 
 
 class LongCounterFrame(BaseModel):
@@ -35,6 +36,8 @@ class LongCounterWindow(BaseModel):
     reactor_id: str | None = None
     reaction_id: str | None = None
     check: LongCounterCheck | None = Field(default=None, exclude_if=lambda value: value is None)
+    cutting_words_check: CounterspellCuttingWordsCheck | None = Field(
+        default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def pending_identity(self):
@@ -45,6 +48,14 @@ class LongCounterWindow(BaseModel):
         if self.check is not None and (len(self.stack) < 2 or self.reactor_id != self.stack[-1].caster_id
                 or self.check.frame_id != self.stack[-1].id or self.check.parent_frame_id != self.stack[-2].id):
             raise ValueError('A paid Counterspell check must match the final two frames')
+        check = self.cutting_words_check
+        if check is not None:
+            seat = len(check.decisions)
+            if (self.check is not None or len(self.stack) < 2 or seat >= len(check.participants)
+                    or check.participants[seat].actor_id != self.reactor_id
+                    or check.frame_id != self.stack[-1].id or check.parent_frame_id != self.stack[-2].id
+                    or check.caster_id != self.stack[-1].caster_id):
+                raise ValueError('A Counterspell modifier sequence must match the paid frames and current participant')
         return self
 
 
@@ -63,7 +74,7 @@ class ExplorationCounterChoice(BaseModel):
     casting_id: str = Field(min_length=1, max_length=100)
     pending_reaction_id: str = Field(min_length=1, max_length=100)
     expected_world_tick: int = Field(ge=0)
-    reaction_type: Literal['counterspell', 'decline', 'bardic_counterspell_check']
+    reaction_type: Literal['counterspell', 'decline', 'bardic_counterspell_check', 'cutting_words_counterspell_check']
     spell_slot_level: int | None = Field(default=None, ge=3, le=9)
     target_id: str | None = Field(default=None, min_length=1, max_length=100, exclude_if=lambda value: value is None)
 
@@ -71,6 +82,6 @@ class ExplorationCounterChoice(BaseModel):
     def choice(self):
         if (self.reaction_type == 'counterspell') != (self.spell_slot_level is not None):
             raise ValueError('Select a slot only when casting Counterspell')
-        if self.reaction_type == 'bardic_counterspell_check' and self.target_id is None:
+        if self.reaction_type in {'bardic_counterspell_check', 'cutting_words_counterspell_check'} and self.target_id is None:
             raise ValueError('Identify the original Counterspell target')
         return self

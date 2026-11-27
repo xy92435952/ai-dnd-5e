@@ -103,8 +103,9 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     )
 
     kind = pending.get('type', 'feather_fall')
-    if (req.target_id is not None and kind != 'bardic_counterspell_check'
-            or req.reaction_type == 'bardic_counterspell_check' and kind != 'bardic_counterspell_check'):
+    from services.counterspell_cutting_words_service import CHECK_CHOICES
+    if (req.target_id is not None and kind not in CHECK_CHOICES
+            or req.reaction_type in CHECK_CHOICES and req.reaction_type != kind):
         raise HTTPException(409, '当前没有对应的反制检定选择。')
     if pending.get('_feather_fall_group'):
         from services.exploration_fall_group_service import resolve_feather_fall_group_reaction

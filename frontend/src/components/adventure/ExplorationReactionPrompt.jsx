@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatCounterspellCheckRoll } from '../../utils/combatReactionPrompt'
+import { formatCounterspellCheckRoll, isCounterspellCheck } from '../../utils/combatReactionPrompt'
 
 function reactionOption(prompt) {
   return prompt?.available_reactions?.[0] || prompt?.options?.[0] || {}
@@ -65,9 +65,11 @@ export default function ExplorationReactionPrompt({
     </div>
   </div>
 
-  if (prompt.type === 'bardic_counterspell_check') {
-    return <div className="exploration-reaction-prompt" role="dialog" aria-label="反制检定：诗人激励" aria-modal="true">
-      <h3>反制检定：诗人激励</h3>
+  if (isCounterspellCheck(prompt.type)) {
+    const cutting = prompt.type === 'cutting_words_counterspell_check'
+    const title = cutting ? '反制检定：切割之语' : '反制检定：诗人激励'
+    return <div className="exploration-reaction-prompt" role="dialog" aria-label={title} aria-modal="true">
+      <h3>{title}</h3>
       <p>{prompt.reactor_character_name} · {prompt.context}</p>
       <p>{formatCounterspellCheckRoll(prompt.check_roll)}</p>
       <div className="exploration-reaction-prompt__actions">
@@ -76,7 +78,7 @@ export default function ExplorationReactionPrompt({
           <span className="body">{option.label}<small>{option.cost}</small></span>
         </button>)}
         <button type="button" className="choice" disabled={disabled}
-          onClick={() => onResolve?.('decline', prompt)}>保留原检定</button>
+          onClick={() => onResolve?.('decline', prompt)}>{cutting ? '不使用切割之语' : '保留原检定'}</button>
       </div>
     </div>
   }

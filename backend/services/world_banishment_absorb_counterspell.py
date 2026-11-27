@@ -53,7 +53,7 @@ async def _prompt(db, session, window):
     result = prompt(window, actor)
     result.pop('combat_id', None)
     result.pop('pending_reaction_id', None)
-    result.update(id=window.reaction_id, type=CHOICE if window.bardic_check else 'counterspell', can_decline=True,
+    result.update(id=window.reaction_id, type=result.get('type') or 'counterspell', can_decline=True,
         reactor_character_name=actor.name,
         reactor_user_id=await character_operator(db, session, actor),
         target_character_id=window.caster_id,
@@ -120,7 +120,9 @@ async def stage_world_return_absorption(db, session, event, target, *, user_id):
 
 
 async def resolve_counterspell_choice(db, session, reactor, pending, req, user_id, *, before_commit=None):
-    from services.instant_counterspell_service import windows, advance, clear_prompt, resolve_instant_counterspell_check
+    from services.instant_counterspell_service import (
+        advance, clear_prompt, resolve_instant_counterspell_check, resolve_instant_cutting_words_check, windows,
+    )
     from services.long_casting_counterspell_service import _spend
     from services.database_savepoint_service import transactional_savepoint
     from services.world_banishment_return_reaction import (
@@ -142,7 +144,10 @@ async def resolve_counterspell_choice(db, session, reactor, pending, req, user_i
         raise HTTPException(409, '原受伤角色不存在，请恢复原返场记录。')
     async with transactional_savepoint(db):
         context = ExplorationCounterContext(session)
-        if window.bardic_check:
+        if window.cutting_words_check:
+            await resolve_instant_cutting_words_check(db, session, context, window, reactor,
+                choice=req.reaction_type, target_id=req.target_id)
+        elif window.bardic_check:
             if req.reaction_type not in {CHOICE, 'decline'}:
                 raise HTTPException(409, '当前请选择是否对原反制检定使用诗人激励。')
             await resolve_instant_counterspell_check(db, session, context, window, reactor,
