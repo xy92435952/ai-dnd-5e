@@ -279,6 +279,9 @@ async def spell_confirm(
     payload = req.model_dump(exclude={"damage_values", "bardic_inspiration_roll"})
     replay = await replay_for_current_operator(db, session, user_id, receipt_key, payload)
     if replay is not None:
+        from services.enemy_area_push_feather_fall_service import require_waiting_direct_ally_origin
+
+        await require_waiting_direct_ally_origin(db, session, req.pending_spell_id)
         return replay
 
     combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))

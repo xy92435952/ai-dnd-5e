@@ -1,10 +1,10 @@
-"""A hostile creature's paid Feather Fall during a Thunderwave push."""
+"""A paid hostile Feather Fall during a Thunderwave push."""
 from copy import deepcopy
 
 from fastapi import HTTPException
-from models import Character
+from models import Character, CombatState
 from schemas.ws_events import CombatUpdate
-from services.area_push_feather_fall_counterspell_service import KIND, _push_stamp
+from services.area_push_feather_fall_counterspell_service import FLAG, KIND, _push_stamp
 from services.combat_command_service import combat_receipt, remember_combat_response
 from services.combat_movement_frame_service import take_movement_frame
 from services.enemy_feather_fall_counterspell_service import (
@@ -29,7 +29,7 @@ async def stage_enemy_area_fall(db, session, combat, enemy, event, continuation,
             'parent_kind': KIND, 'movement_family': 'area', 'movement_owner_id': owner,
             'attack_id': _area_cast_id(pending), 'opening': True, 'area_family': family,
             'movement_depth': continuation['movement_depth'],
-        })
+        }, allow_ally=family == 'area')
     if window is None:
         return None, None
     progress.update(fall_event=deepcopy(event), fall_wait=window.pending_spell_id, fall_stops_route=True)
@@ -49,16 +49,18 @@ def enemy_area_parent(combat, window):
     from services.combat_area_push_fall_service import _require_frame
     from services.combat_fall_move_service import _matches_drop
 
-    cast, owner = window.cast_state, window.caster_id
+    cast = window.cast_state
+    owner = cast.get('movement_owner_id')
     event = (cast.get('fall_snapshot') or {}).get('event') or {}
-    if (cast.get('parent_kind') != KIND or cast.get('movement_owner_id') != owner
+    family = cast.get('area_family', 'area')
+    if (cast.get('parent_kind') != KIND or not owner or owner != event.get('target_id')
             or window.pending_snapshot != {'movement_owner_id': owner, 'target_id': owner}
-            or not enemy_fall_window_matches(combat, window, event)):
+            or not enemy_fall_window_matches(combat, window, event, allow_ally=family == 'area')):
         return None
     try:
         depth = cast.get('movement_depth', 0)
         saved, frame, _ = _require_frame(combat, owner, depth, wait_id=window.pending_spell_id, allow_absent=True)
-        if (saved != event or frame['source']['family'] != cast.get('area_family', 'area')
+        if (saved != event or frame['source']['family'] != family
                 or frame['origin'] != event['position']
                 or not _matches_drop(combat, event) or _area_cast_id(frame['pending']) != cast['attack_id']
                 or _push_stamp(frame, owner) != cast.get('push_stamp')
@@ -67,6 +69,29 @@ def enemy_area_parent(combat, window):
     except (HTTPException, KeyError, TypeError, ValueError):
         return None
     return event, frame
+
+
+async def require_waiting_direct_ally_origin(db, session, pending_spell_id):
+    from services.instant_counterspell_service import windows
+
+    receipt = combat_receipt(session, f'spell-confirm:{pending_spell_id}')
+    saved_response = (receipt.response or {}) if receipt else {}
+    saved_prompt = saved_response.get('reaction_prompt') or {}
+    waiting_id = saved_prompt.get('instant_spell_id')
+    active = windows(session)
+    window = next((window for window in active.values()
+        if window.cast_state.get('parent_kind') == KIND
+        and window.cast_state.get('automatic_enemy')
+        and ('ally_caster_position' in window.cast_state
+            or window.caster_id != window.cast_state.get('movement_owner_id'))
+        and (window.cast_state.get('attack_id') == pending_spell_id or window.pending_spell_id == waiting_id)), None)
+    if window:
+        if window.cast_state.get('attack_id') != pending_spell_id or window.cast_state.get('area_family') != 'area':
+            raise HTTPException(409, STALE)
+        combat = await db.get(CombatState, window.combat_id)
+        await require_enemy_area_origin(db, session, combat, window)
+    elif saved_prompt.get(FLAG) and waiting_id not in active:
+        raise HTTPException(409, STALE)
 
 
 async def require_enemy_area_origin(db, session, combat, window):
@@ -78,7 +103,7 @@ async def require_enemy_area_origin(db, session, combat, window):
     if parent is None or window.cast_state.get('opening'):
         raise HTTPException(409, STALE)
     _, frame = parent
-    owner = window.caster_id
+    owner = window.cast_state['movement_owner_id']
     _, _, _, original = await require_area_push_parent(db, session, combat, owner, frame)
     if frame['source']['family'] in {'area_ready', 'area_ready_ai'}:
         from services.enemy_ready_area_feather_fall_service import require_ready_fall_origin
@@ -100,14 +125,39 @@ async def require_enemy_area_origin(db, session, combat, window):
             or row.response.get('target_results') != targets or dice.get('target_results') != targets
             or any(dice.get(key) != value for key, value in shared.items())):
         raise HTTPException(409, STALE)
+    if window.caster_id != owner:
+        _require_ally_area_wait(window, frame, row.response, targets, shared)
     require_enemy_fall_payment(session, combat, window)
+
+
+def _require_ally_area_wait(window, frame, response, targets, shared):
+    from services.combat_area_spell_service import public_area_objects
+
+    owner = window.cast_state['movement_owner_id']
+    objects = public_area_objects(frame['pending'])
+    total = sum(row.get('damage', 0) for row in [*targets, *objects])
+    dice_result = response.get('dice_result') or {}
+    dice = dice_result.get('dice') or {}
+    expected_prompt = {FLAG: True, 'instant_spell_id': window.pending_spell_id, 'movement_owner_id': owner}
+    if not window.cast_state.get('closing_combat'):
+        expected_prompt.update(pending_reaction_id=window.reaction_id, reactor_character_id=window.reactor_id)
+        if not window.bardic_check and not window.cutting_words_check:
+            expected_prompt['caster_id'] = window.stack[-1].caster_id
+    if (not response.get('pending_counterspell') or not response.get('pending_damage')
+            or response.get('damage') != total or dice_result.get('damage') != total
+            or dice.get('target_results') != targets or dice.get('object_results') != objects
+            or any(dice.get(key) != value for key, value in shared.items())
+            or any((prompt or {}).get(key) != value
+                for prompt in (frame.get('prompt'), response.get('reaction_prompt'))
+                for key, value in expected_prompt.items())):
+        raise HTTPException(409, STALE)
 
 
 def _closing_area_response(combat, frame, window, previous):
     from services.combat_area_spell_service import area_results
 
     pending = frame['pending']
-    owner = window.caster_id
+    owner = window.cast_state['movement_owner_id']
     sequence = pending['area_sequence']
     progress = sequence['push_state']['progress'][owner]
     target = sequence['checkpoints'][owner]['application']['target_state']
@@ -142,7 +192,7 @@ async def continue_enemy_area_fall(db, session, combat, window):
         from services.enemy_ai_area_feather_fall_service import continue_ai_enemy_fall
         return await continue_ai_enemy_fall(db, session, combat, window, event, frame)
     pending, cast = frame['pending'], frame['cast_state']
-    owner, caster_id = window.caster_id, frame['source']['caster_id']
+    owner, caster_id = event['target_id'], frame['source']['caster_id']
     caster = await db.get(Character, caster_id)
     if not caster or str(caster.session_id) != str(session.id):
         raise HTTPException(409, STALE)
