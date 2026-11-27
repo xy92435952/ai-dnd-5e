@@ -6,6 +6,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from models import Character
 
 from services.character_control_service import character_operator
+from services.combat_ai_aftermath_service import settled_weapon_reaction
 from services.combat_concentration_service import do_concentration_check
 from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
 from services.combat_ready_spell_concentration_service import clear_ready_spell_for_lost_concentration
@@ -87,13 +88,16 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
             require_rebuke_damage_binding(session, combat, character, pending)
         # Only cancel before HP: paid Rebuke retains its original cast and dice.
         # Already-triggered armor retaliation and ongoing damage are unaffected.
-        return {'damage': 0, 'damage_before_reaction': int(pending['events'][0]['damage']),
+        cancelled = {'damage': 0, 'damage_before_reaction': int(pending['events'][0]['damage']),
             **{key: pending[key] for key in ('movement_sweep_id', 'movement_sweep_actor_id',
                 'active_sweep_id', 'active_sweep_retaliation') if key in pending},
             'damage_basis': pending.get('damage_basis', 'defended_legacy'),
             'hit_blocked': True, 'cancelled': True, 'cancellation_reason': 'participant_absent',
             'target_state': {**build_character_target_state(character), 'target_name': character.name},
             'reaction_prompt': None, 'concentration_check': None}
+        if continuation_origin:
+            settled_weapon_reaction(combat, character, pending, cancelled)
+        return cancelled
     automatic = None
     if reaction_type is None and not damage_prevented and not hit_blocked:
         from services.combat_parry_service import automatic_parry
@@ -226,13 +230,18 @@ async def finish_incoming_hit(db, session, combat, character, pending, settled, 
     if ready_clear and ready_clear.ready_action_failed:
         target["ready_action_failed"] = ready_clear.ready_action_failed
 
+    check = concentration_log.dice_result if concentration_log else None
+    if continuation_origin:
+        settled_weapon_reaction(combat, character, pending,
+            {**settled, 'target_state': target, 'concentration_check': check})
+
     # Hellish Rebuke is a distinct, post-damage trigger. A prevented hit, zero
     # damage, an unconscious reactor or a dead attacker cannot trigger it.
     prompt = get_turn_state(combat, character.id).get('pending_indomitable')
     if not prompt:
         from services.combat_banishment_return_ai_service import defer_ai_incoming_returns
         deferred = await defer_ai_incoming_returns(db, session, combat, character, pending, damage,
-            check=concentration_log.dice_result if concentration_log else None, receipts=[continuation_origin])
+            check=check, receipts=[continuation_origin])
         if not deferred:
             from services.combat_banishment_return_move_service import defer_moving_hit_return
             deferred = await defer_moving_hit_return(db, session, combat, character, pending, damage, receipts=[continuation_origin])
@@ -245,8 +254,7 @@ async def finish_incoming_hit(db, session, combat, character, pending, settled, 
         if not deferred:
             prompt = await offer_after_incoming_damage(db, session, combat, character, pending, damage)
     prompt = prompt or retaliation_prompt
-    return {**settled, "target_state": target, "reaction_prompt": prompt,
-        "concentration_check": concentration_log.dice_result if concentration_log else None}
+    return {**settled, "target_state": target, "reaction_prompt": prompt, "concentration_check": check}
 
 
 async def incoming_damage_source(db, session, actor_id):

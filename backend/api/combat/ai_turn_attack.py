@@ -185,6 +185,8 @@ async def handle_ai_attack_action(
     post_attack = (resume_attack or {}).get('post_attack')
     from services.combat_banishment_return_ai_service import INCOMING, incoming_return_summary
     returned_attack = (resume_attack or {}).get('return_summary') or incoming_return_summary(combat, actor_id, resume_attack)
+    if returned_attack is None and _get_ts(combat, actor_id).get('_ai_weapon_reaction_turn'):
+        returned_attack = (resume_attack or {}).get('incoming_summary')
     from services.combat_ai_aftermath_service import resume_ai_followup
     resolved_attacks = resume_ai_followup(session, resume_attack) if (resume_attack or {}).get('ai_aftermath_id') else None
     if resolved_attacks:

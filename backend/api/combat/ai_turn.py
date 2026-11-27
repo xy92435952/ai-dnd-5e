@@ -513,6 +513,7 @@ async def ai_combat_turn(
                 raise HTTPException(409, 'AI回合位置已改变，请刷新。')
         original_token = turn_token(combat) if combat else None
         original_actor = (combat.turn_order[combat.current_turn_index or 0]['character_id'] if combat else None)
+        weapon_reaction = bool(combat and _get_ts(combat, original_actor).get('_ai_weapon_reaction_turn') == original_token)
         # Movement, its saved decision and the action commit together, including
         # ordinary encounters. Intermediate legs must never publish partial turns.
         try:
@@ -600,10 +601,16 @@ async def ai_combat_turn(
                         result['ai_counter_complete'] = not session.combat_active or turn_token(combat) != original_token
                     if agathys_wait:
                         result['ai_turn_continues'] = False
+                    weapon_reaction_finished = weapon_reaction and (over or turn_token(combat) != original_token)
+                    if weapon_reaction_finished:
+                        current_ai = _get_ts(combat, original_actor)
+                        current_ai.pop('_ai_weapon_reaction_turn', None)
+                        if turn_token(combat) != original_token:
+                            save_turn_state(combat, original_actor, current_ai)
                     remember_result(session, combat, original_actor, original_token, result,
                         allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement or expiry or area_fall_wait
                             or defense_wait or defense_effect or hazard_wait or hazard_effect or agathys_wait or agathys_effect
-                            or return_fall_wait or return_fall))
+                            or return_fall_wait or return_fall or weapon_reaction_finished))
                     if agathys_wait:
                         from services.ai_agathys_absorb_parent_service import bind_paid_agathys_parent
 
@@ -675,7 +682,7 @@ async def _ai_combat_turn_locked(
     ai_atk_max, ai_move_max = await _calc_entity_turn_limits(db, session, actor_id)
     current_turn_state = _get_ts(combat, actor_id)
     resume_attack = current_turn_state.get("ai_attack_continuation")
-    paid_attack_complete = bool((resume_attack or {}).get('post_attack')
+    paid_attack_complete = bool(current_turn_state.get('_ai_weapon_reaction_turn') == current_token or (resume_attack or {}).get('post_attack')
         or current_turn_state.get('_ai_incoming_return')
         or (resume_attack or {}).get('ai_aftermath_id') or (resume_attack or {}).get('return_summary')
         or ((resume_attack or {}).get('decision') or {}).get('_commanders_origin'))

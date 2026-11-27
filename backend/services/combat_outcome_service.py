@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import Character, CombatState
+from services.combat_ai_aftermath_service import remember_weapon_reaction_exit
 
 
 async def check_and_cleanup_combat_outcome(
@@ -46,6 +47,7 @@ async def check_and_cleanup_combat_outcome(
             await clear_rescue_links(db,session)
             from services.combat_absorb_elements_service import clear_combat_absorb_elements
             await clear_combat_absorb_elements(db, session)
+            remember_weapon_reaction_exit(session, combat, result['outcome'])
             await finish_combat_clock(db, session, combat)
             await db.delete(combat)
             return True, result['outcome']
@@ -67,6 +69,7 @@ async def check_and_cleanup_combat_outcome(
         await clear_rescue_links(db,session)
         from services.combat_absorb_elements_service import clear_combat_absorb_elements
         await clear_combat_absorb_elements(db, session)
+        remember_weapon_reaction_exit(session, combat, outcome)
         await finish_combat_clock(db, session, combat)
         try:
             result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))

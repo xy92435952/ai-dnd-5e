@@ -2,6 +2,68 @@
 from copy import deepcopy
 
 
+def settled_weapon_reaction(combat, character, pending, settled):
+    """Attach a paid defender's hit to the NPC action that was waiting for it."""
+    origin = pending.get('ai_weapon_origin') or {}
+    if not origin or combat is None or not combat.turn_order:
+        return
+    from services.combat_death_save_service import turn_token
+    from services.combat_turn_state_service import get_turn_state, save_turn_state
+
+    token = turn_token(combat)
+    actor_id = str(pending['attacker_id'])
+    current = combat.turn_order[combat.current_turn_index or 0]
+    if (not current.get('is_enemy') or str(current['character_id']) != actor_id
+            or origin.get('turn_token') != token):
+        return
+    state = get_turn_state(combat, actor_id)
+    continuation = state.get('ai_attack_continuation') or {}
+    retaliation = settled['target_state'].get('retaliation') or {}
+    if continuation.get('return_summary') or retaliation.get('enemy_absorption'):
+        return  # Each paid follow-up owns its own summary and receipt.
+    summary = continuation.get('incoming_summary') or {}
+    if (state.get('ai_start_token') != token or not summary or summary.get('paid_hit')
+            or str(summary.get('actor_id')) != actor_id
+            or str(continuation.get('target_id')) != str(character.id)
+            or str(summary.get('target_id')) != str(character.id)):
+        return
+
+    damage = settled['damage']
+    summary['paid_hit'] = True
+    summary['damage'] += damage
+    summary['target_new_hp'] = character.hp_current
+    summary['target_state'] = deepcopy(settled['target_state'])
+    if settled.get('cancelled'):
+        summary['narrations'].append(f"{summary['actor_name']} 的原攻击已因参与者离场取消。")
+    else:
+        summary['narrations'].append(f"{summary['actor_name']} 对 {character.name} 造成 {damage} 点伤害。")
+    if settled.get('concentration_check'):
+        summary['concentration_checks'].append(deepcopy(settled['concentration_check']))
+    state['_ai_weapon_reaction_turn'] = token
+    save_turn_state(combat, actor_id, state)
+
+
+def remember_weapon_reaction_exit(session, combat, outcome):
+    """A defender's reaction can settle the encounter before AI has another request."""
+    if combat is None or not combat.turn_order:
+        return
+    from services.combat_ai_exit_receipt_service import remember_ai_exit
+    from services.combat_death_save_service import turn_token
+    from services.combat_turn_state_service import get_turn_state
+    from services.rebuke_counterspell_service import _public_attack
+
+    actor_id = combat.turn_order[combat.current_turn_index or 0]['character_id']
+    token = turn_token(combat)
+    state = get_turn_state(combat, actor_id)
+    summary = (state.get('ai_attack_continuation') or {}).get('incoming_summary') or {}
+    if state.get('_ai_weapon_reaction_turn') != token or not summary.get('paid_hit'):
+        return
+    result = {**_public_attack(combat, summary), 'combat_over': True, 'outcome': outcome, 'combat': None,
+        'player_can_react': False, 'reaction_prompt': None,
+        'concentration_check': next(reversed(summary['concentration_checks']), None)}
+    remember_ai_exit(session, combat, actor_id, token, result)
+
+
 def save_ai_followup(session, combat, actor, pending, effect, prompt, summary,
         *, decision, reason, completed, total, pending_movement=True):
     from services.combat_active_aftermath_service import public_state, waiting_flags
