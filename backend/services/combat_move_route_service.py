@@ -190,7 +190,8 @@ def _merge(response, route, req):
         movement['jump'] = {**route['jump'], 'landed': False, **movement.get('jump', {})}
         jump = movement['jump']
         jump['distance_travelled_feet'] = max(0, len(path) * 5 - jump['approach_feet'])
-        jump['in_flight'] = jump['distance_travelled_feet'] > 0 and not jump['landed']
+        authored_fall = jump.get('landing_model') == 'authored_drop'
+        jump['in_flight'] = jump['distance_travelled_feet'] > 0 and not (jump['landed'] or authored_fall)
         if (response.get('movement_stop') or {}).get('reason') == 'banished' and not jump.get('landed'):
             # Removal from this battlefield has no landing square or entry
             # hazard here, even if it interrupts a projected airborne step.
@@ -224,7 +225,9 @@ def _merge(response, route, req):
         if movement.get('movement_stop'):
             merged['narration'] += ' 路线已中断，停在当前位置。'
         jump = movement.get('jump') or {}
-        if jump.get('landed'):
+        if jump.get('landing_model') == 'authored_drop':
+            merged['narration'] += (' 跳远中断后进入落差。' if jump.get('interrupted') else ' 跳远后进入落差。')
+        elif jump.get('landed'):
             merged['narration'] += (f" 跳远中断，实际前进{jump['distance_travelled_feet']}尺后在当前格落地。"
                 if jump.get('interrupted') else f" 跳远{jump['jump_distance_feet']}尺。")
             if jump.get('landing_check'):
@@ -284,7 +287,7 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             raise HTTPException(409, '待恢复移动的请求、位置或回合已经改变，请刷新。')
         if continuation.get('terminal_move_response'):
             from services.combat_jump_hazard_service import resume_landing_response
-            response = resume_landing_response(actor, continuation)
+            response = await resume_landing_response(db, session, combat, actor, continuation)
             return await _finish_route(db, session, combat, req, _merge(response, route, req))
     else:
         if not session.combat_active:
@@ -434,9 +437,14 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         # Only actual ground contact triggers the current cell's landing/hazard.
         from services.combat_jump_service import settle_interrupted_level_jump
         landed = await settle_interrupted_level_jump(db, session, combat, actor,
-            merged['movement']['jump'], merged.get('movement_stop'))
+            merged['movement']['jump'], merged.get('movement_stop'), request_id=req.request_id)
         response['movement']['jump'] = landed['jump']
         response['hazard_result'] = landed['hazard_result']
+        if landed['jump'].get('landing_model') == 'authored_drop':
+            from services.combat_jump_hazard_service import sync_authored_jump_position
+            sync_authored_jump_position(combat, req.entity_id, response)
+            if landed['hazard_result']:
+                response['hazard_results'] = [*(response.get('hazard_results') or []), landed['hazard_result']]
         response['conditions'] = list(movement_value(actor, 'conditions', []) or [])
         response['movement']['conditions'] = list(movement_value(actor, 'conditions', []) or [])
         merged = _merge(response, route, req)

@@ -355,6 +355,16 @@ async def refresh_movement_hit_state(db, combat, owner_id, reactor_id, response)
     save_turn_state(combat, owner_id, state)
 
 
+def jump_contact_payload(jump, position, *, moved):
+    """Distinguish entering a drop from reaching its ground."""
+    if jump.get('landing_model') != 'authored_drop':
+        return {**jump, 'landed': moved and position == jump['landing']}
+    fall_from = (jump.get('fall_entry') or jump['landing']).get('z', 0)
+    landed = moved and (position.get('z') or 0) < fall_from
+    return {**jump, 'landed': landed, 'in_flight': False,
+        **({'actual_landing': deepcopy(position)} if landed else {})}
+
+
 async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, enemy_inventory_before, **frame_args):
     from api.combat._shared import _build_combat_snapshot, _broadcast_combat
     from services.combat_enemy_weapon_service import enemy_inventory_snapshot
@@ -392,7 +402,7 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
             else f"{entity_name} {hazard_wait if frame_args.get('phase') == 'hazard' else '已进入当前格，等待准备动作结算' if moved else '的移动等待反应结算，尚未离开当前格'}。"),
         'movement': {'type': 'movement', 'pending': True, 'from': frame_args.get('movement_start') or current,
             'to': current, 'attempted_to': {'x': req.to_x, 'y': req.to_y},
-            **({'jump': {**jump, 'landed': moved and current == jump['landing']}} if jump else {}),
+            **({'jump': jump_contact_payload(jump, current, moved=moved)} if jump else {}),
             **({'evasive_footwork': {**evasive, 'ended': False}} if evasive else {})},
         'opportunity_attacks': [{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']}
             for entry in frame_args['opp_results']], 'ready_action_results': frame_args.get('ready_action_results') or [],
@@ -607,13 +617,18 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                     moved.update(x=current['x'], y=current['y'])
                     if movement := moved.get('movement'):
                         movement.update(to=deepcopy(current), position=deepcopy(current))
+                        jump = movement.get('jump') or {}
+                        if jump.get('landing_model') == 'authored_drop':
+                            movement['jump'] = jump_contact_payload(jump, current, moved=True)
                         moved.update(dice_result=deepcopy(movement), special_action=deepcopy(movement))
             saved = movement_frame(combat, owner_id, frame.get('depth', 0))
-            completed = (saved.get('route') or {}).get('completed') or []
-            moved['opportunity_attacks'] = [*[attack for piece in completed for attack in piece.get('opportunity_attacks') or []],
-                *[{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']} for entry in saved['opportunities']]]
-            moved['ready_action_results'] = [*[ready for piece in completed for ready in piece.get('ready_action_results') or []],
-                *[{key: value for key, value in entry.items() if key != 'reaction_prompt'} for entry in saved.get('ready_actions', [])]]
+            # Interrupted-jump terminal frames already carry the original attack lists.
+            if not saved.get('terminal_move_response'):
+                completed = (saved.get('route') or {}).get('completed') or []
+                moved['opportunity_attacks'] = [*[attack for piece in completed for attack in piece.get('opportunity_attacks') or []],
+                    *[{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']} for entry in saved['opportunities']]]
+                moved['ready_action_results'] = [*[ready for piece in completed for ready in piece.get('ready_action_results') or []],
+                    *[{key: value for key, value in entry.items() if key != 'reaction_prompt'} for entry in saved.get('ready_actions', [])]]
         if voluntary_drag:
             for entry in moved.get('ready_action_results') or []:
                 strip_nested_ready_prompts(entry)

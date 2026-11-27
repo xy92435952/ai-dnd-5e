@@ -93,13 +93,37 @@ async def settle_jump_landing(db, session, combat, actor, jump):
     return check
 
 
-async def settle_interrupted_level_jump(db, session, combat, actor, jump, stop):
-    """Ground contact on the existing flat map; never invent a falling height.
+async def finish_interrupted_jump_impact(db, session, combat, actor, jump, hazard):
+    """Project and reconcile an actual landing after an interrupted authored fall."""
+    if hazard.get('protected'):
+        return
+    from services.combat_pushing_service import release_separated_grapples
+    from services.combat_rescue_service import release_separated_rescues
+
+    identity = str(actor.id)
+    jump.update(landed=True, actual_landing=deepcopy(combat.entity_positions[identity]))
+    enemies = deepcopy((session.game_state or {}).get('enemies') or [])
+    updates = await release_separated_grapples(db, session, combat, enemies, {identity}, include_altitude=True)
+    enemy_ids = {str(enemy['id']) for enemy in enemies if enemy.get('id')}
+    if any(update['target_id'] in enemy_ids for update in updates):
+        session.game_state = {**session.game_state, 'enemies': enemies}
+        flag_modified(session, 'game_state')
+    for update in updates:
+        if update['target_id'] == identity:
+            hazard['conditions'] = deepcopy(update['conditions'])
+            if hazard.get('target_state'):
+                hazard['target_state']['conditions'] = deepcopy(update['conditions'])
+    await release_separated_rescues(db, session, combat, {identity})
+
+
+async def settle_interrupted_level_jump(db, session, combat, actor, jump, stop, *, request_id):
+    """Only an authored drop at the actual contact point changes the jump's height.
 
     The actor is already at the last traversed square. No additional movement,
     opportunity attack or Ready-movement event occurs on this vertical contact.
     """
     from models import GameLog
+    from services.combat_fall_move_service import start_move_participant_fall
     from services.combat_hazard_service import hazard_result_to_log_text
     from services.combat_hazard_decision_service import movement_hazard_with_choice
     from services.combat_turn_state_service import get_turn_state, save_turn_state
@@ -112,10 +136,24 @@ async def settle_interrupted_level_jump(db, session, combat, actor, jump, stop):
         'landing_difficult': difficult_terrain_at(combat.grid_data, f"{position['x']}_{position['y']}", position=position),
         'landing_model': 'level_ground'}
     result.pop('landing_check', None)
+    identity = str(actor.id)
+    handled, hazard, prompt, _ = await start_move_participant_fall(db, session, combat,
+        owner_id=identity, target_id=identity, position=position,
+        participants={identity: position}, request_id=request_id)
+    if handled:
+        result.update(landed=False, landing_model='authored_drop', landing_difficult=False,
+            fall_entry=deepcopy(position))
+        result.pop('actual_landing')
+        if hazard and not prompt:
+            await finish_interrupted_jump_impact(db, session, combat, actor, result, hazard)
+            if not hazard.get('protected'):
+                db.add(GameLog(session_id=str(session.id), role='system', content=hazard_result_to_log_text(hazard),
+                    log_type='combat', dice_result={'hazard': hazard}))
+        return {'jump': result, 'hazard_result': hazard if not prompt else None, 'reaction_prompt': prompt}
     if 'prone' not in normalize_conditions(actor.conditions or []):
         await settle_jump_landing(db, session, combat, actor, result)
     hazard, prompt = await movement_hazard_with_choice(db, session=session, combat=combat,
-        entity_id=str(actor.id), position=position, owner_id=str(actor.id))
+        entity_id=identity, position=position, owner_id=identity)
     if settle_unconscious_landing(actor, result) and hazard:
         hazard['conditions'] = list(actor.conditions or [])
     if hazard:

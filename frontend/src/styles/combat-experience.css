@@ -38,6 +38,8 @@
 /* Explicitly preserve a scrollable page when the expanded preview grows. */
 .combat-page-shell:has(.combat-action-preview) { height:auto; min-height:100dvh; overflow:visible; }
 .combat-page-shell .combat-stage.token-stage .battlefield-toolbar { position:relative; inset:auto; max-width:100%; width:100%; box-sizing:border-box; grid-column:1/-1; }
+.combat-page-shell .battlefield-toolbar.battlefield-jump-controls { display:flex; flex-wrap:wrap; }
+.battlefield-jump-controls .battlefield-jump-note { flex-basis:100%; min-width:0; font-size:13px; line-height:1.45; }
 .combat-page-shell .combat-stage.token-stage { padding-top:16px; }
 @media(max-width:800px) { .combat-page-shell .combat-stage.token-stage .target-card-wrap { max-height:45dvh; overflow:auto; } }
 

@@ -20,6 +20,15 @@ describe('long jump previews', () => {
     expect(buildLongJumpPreview({ ...base, mode: 'standing', to: { x: 3, y: 1 } }).blockedReason).toContain('9尺上限')
     expect(buildLongJumpPreview({ ...base, to: { x: 3, y: 1 } }).blockedReason).toContain('10尺')
   })
+  it('warns for approaches and landings on a gap while excluding airborne cells', () => {
+    for (const cell of ['2_1', '7_1']) {
+      const contact = buildLongJumpPreview({ ...base, gridData: { [cell]: 'drop' } })
+      expect(contact.notice).toContain('接触落差')
+    }
+    const crossing = buildLongJumpPreview({ ...base, terrainDetails: { '4_1': { terrain: 'drop' } } })
+    expect(crossing.notice).not.toContain('接触落差')
+    expect(crossing.groundContacts.map(point => point.cell)).toEqual(['2_1', '3_1', '7_1'])
+  })
   it('warns about run-up hazards while allowing the server to settle each ground square', () => {
     const result = buildLongJumpPreview({ ...base, gridData: { '2_1': 'hazard' } })
     expect(result.blockedReason).toBe('')

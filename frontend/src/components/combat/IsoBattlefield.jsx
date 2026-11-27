@@ -56,8 +56,12 @@ export default function IsoBattlefield({
   const previewState = preview ? buildMovementCellState({ ...preview, terrainDetails, walls,
     entityPositions, entities, currentTurnCharacterId, playerId, turnState, jumpMode }) : null
   const route = new Set((previewState?.path || []).map(p => `${p.x}_${p.y}`))
-  const risk = previewState?.path?.some(p => hazards.has(`${p.x}_${p.y}`)
-    && !['difficult', 'difficult_terrain'].includes(terrainDetails[`${p.x}_${p.y}`]?.terrain))
+  const riskPath = previewState?.groundContacts ?? previewState?.path
+  const risk = riskPath?.some(({ x, y }) => {
+    const key = `${x}_${y}`
+    const terrain = terrainDetails[key]?.terrain
+    return hazards.has(key) && !['difficult', 'difficult_terrain'].includes(terrain) && !(jumpMode && terrain === 'drop')
+  })
   const origin = entityPositions?.[currentTurnCharacterId || playerId]
   const leavesReach = origin && preview && !turnState?.disengaged && Object.entries(entities || {}).some(([id, entity]) => {
     const position = entityPositions?.[id]
@@ -275,7 +279,8 @@ function buildMovementCellState({
     const occupied = path.slice(jumpMode === 'running' ? 2 : 0).some(cell => Object.entries(entityPositions)
       .some(([id, pos]) => id !== actorId && pos.x === cell.x && pos.y === cell.y))
     const reason = jump.blockedReason || (occupied ? '跳跃路线有其他生物，无法确认跨越高度。' : '')
-    return { disabledReason: reason, title: reason || jump.notice, path, totalCost: jump.totalCost, jumpNotice: jump.notice }
+    return { disabledReason: reason, title: reason || jump.notice, path, groundContacts: jump.groundContacts,
+      totalCost: jump.totalCost, jumpNotice: jump.notice }
   }
   const difficultExtra = turnState.mobile_ignores_difficult_terrain ? 0 : difficultTerrainExtra(path, terrainDetails, actorPosition?.z ?? 0)
   const dragged = findDraggedEntity({ actorId, entities })

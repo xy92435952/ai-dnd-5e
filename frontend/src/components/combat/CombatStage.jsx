@@ -112,15 +112,17 @@ export default function CombatStage({
       {turnState?.jump_in_flight && <p className="battlefield-toolbar" role="status">
         跳远途中暂停：已跃过 {turnState.jump_in_flight.distance_feet} 尺。当前棋子表示空中位置的投影，等待反应结算后继续。
       </p>}
-      {moveMode && !readyMove && jumpProfile && <div className="battlefield-toolbar">
+      {moveMode && !readyMove && jumpProfile && <div className="battlefield-toolbar battlefield-jump-controls">
         <label>移动方式 <select aria-label="移动方式" value={jumpMode || 'walk'} disabled={inspectBusy}
           onChange={event => setJumpChoice({ actorId: playerId, mode: event.target.value === 'walk' ? null : event.target.value })}>
           <option value="walk">步行</option>
           <option value="standing">立定跳远 · 最远 {jumpProfile.standing_long_jump_feet} 尺</option>
           <option value="running">助跑跳远 · 最远 {jumpProfile.running_long_jump_feet} 尺</option>
         </select></label>
-        {jumpMode && <span>{jumpMode === 'running' ? '从当前位置先走10尺再起跳，助跑计入路线与移动力。' : '从当前位置直接起跳。'}
-          按5尺格选择落点；困难地形落地可能倒地。途中可能触发反应；被中断时在当前格落地。本入口按平面地形结算。</span>}
+        {jumpMode && <span className="battlefield-jump-note">
+          {jumpMode === 'running' ? '先助跑10尺，计入移动力。' : '从当前位置直接起跳。'}
+          助跑或落脚碰到落差时，按实际高度判定坠落。
+        </span>}
       </div>}
       {moveMode && readyMove && <p className="battlefield-toolbar" role="status">
         选择准备移动的目的地：现在消耗动作，选定目标移动时自动使用反应；独立计算速度，不扣普通移动力。倒伏时先起身。

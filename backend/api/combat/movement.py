@@ -237,8 +237,11 @@ async def _execute_combat_move_segment(
     ready_action_results = []
     destination = {"x": req.to_x, "y": req.to_y}
     from services.banishment_return_geometry_service import occupancy_position
-    if not req.jump_mode and occupancy_position(cur) and cur.get('z', 0):
+    # An airborne leg is a level projection, so it retains the saved layer.
+    if occupancy_position(cur) and (cur.get('z', 0) or (req.jump_mode and 'z' in cur)):
         destination['z'] = cur['z']
+    air_step = (route_context or {}).get('air_step')
+    jump_contact = bool(req.jump_mode and (air_step or {}).get('last', True))
     from services.combat_ice_storm_terrain_service import sync_ice_storm_terrain
     sync_ice_storm_terrain(session, combat)
     entity_name = await _get_entity_name(db, session, req.entity_id)
@@ -423,7 +426,6 @@ async def _execute_combat_move_segment(
             forget_displaced_contacts(session, combat.entity_positions, positions)
         combat.entity_positions = positions
         flag_modified(combat, 'entity_positions')
-        air_step = (route_context or {}).get('air_step')
         if air_step and moved_distance > 0:
             ts = _get_ts(combat, req.entity_id)
             if air_step['last']:
@@ -432,11 +434,14 @@ async def _execute_combat_move_segment(
                 ts['jump_in_flight'] = {'distance_feet': (air_step['index'] + 1) * 5,
                     'position': dict(destination)}
             _save_ts(combat, req.entity_id, ts)
-        if req.jump_mode and moved_distance > 0 and ((route_context or {}).get('air_step') or {}).get('last', True):
+        if jump_contact and moved_distance > 0:
+            from services.combat_fall_move_service import authored_drop_at
             from services.combat_jump_service import settle_jump_landing
-            mover = await db.get(Character, req.entity_id)
-            await settle_jump_landing(db, session, combat, mover, movement_cost_breakdown['jump'])
-            stand_result.conditions = list(mover.conditions or [])
+
+            if not authored_drop_at(combat, destination):
+                mover = await db.get(Character, req.entity_id)
+                await settle_jump_landing(db, session, combat, mover, movement_cost_breakdown['jump'])
+                stand_result.conditions = list(mover.conditions or [])
 
     # Resume the exact participant whose Ready trigger is waiting. Earlier
     # participants have already completed this square; later ones are unvisited.
@@ -447,7 +452,7 @@ async def _execute_combat_move_segment(
                 for entry in (grapple_drag or {}).get('targets', []) if entry.get('applied')]]
             if moved_distance > 0 and cur else [])
     trigger_index = (continuation or {}).get('ready_trigger_index', 0)
-    from services.combat_move_continuation_service import pause_move, save_paused_move
+    from services.combat_move_continuation_service import jump_contact_payload, pause_move, save_paused_move
     from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame
     from services.combat_reaction_command_service import strip_nested_ready_prompts
     from services.combat_ready_trigger_service import held_ordinary_ready_area, shield_ready_spell
@@ -525,7 +530,7 @@ async def _execute_combat_move_segment(
     if hazard_targets is None:
         hazard_targets = []
         if (moved_distance > 0 and positions.get(owner_id) == destination
-                and ((route_context or {}).get('air_step') or {}).get('last', True)):
+                and (air_step or {}).get('last', True)):
             hazard_targets.append(owner_id)
         if moved_distance > 0:
             hazard_targets.extend(dragged['target_id'] for dragged in (grapple_drag or {}).get('targets', [])
@@ -536,7 +541,7 @@ async def _execute_combat_move_segment(
             continue
         hazard = prompt = None
         handled = False
-        if not req.jump_mode and (fall_group is not None or positions[identity] == entered.get(identity)):
+        if (not req.jump_mode or jump_contact) and (fall_group is not None or positions[identity] == entered.get(identity)):
             participants = {target: entered[target] for target in hazard_targets
                 if target not in hazard_results and target in entered and positions.get(target) == entered[target]}
             if moved_distance != 1:
@@ -544,6 +549,9 @@ async def _execute_combat_move_segment(
             handled, hazard, prompt, fall_group = await start_move_participant_fall(db, session, combat,
                 owner_id=owner_id, target_id=identity, position=positions[identity], participants=participants,
                 fall_group=fall_group, request_id=req.request_id)
+            if handled and jump_contact:
+                movement_cost_breakdown['jump'].update(
+                    landing_model='authored_drop', fall_entry=deepcopy(entered[identity]))
         if not handled and identity in positions:
             hazard, prompt = await movement_hazard_with_choice(db, session=session, combat=combat,
                 entity_id=identity, position=positions[identity], owner_id=owner_id,
@@ -605,7 +613,7 @@ async def _execute_combat_move_segment(
         if identity in falls and identity in positions:
             dragged['to'] = deepcopy(positions[identity])
 
-    if req.jump_mode and moved_distance > 0 and ((route_context or {}).get('air_step') or {}).get('last', True):
+    if jump_contact and moved_distance > 0 and not (hazard_result or {}).get('protected'):
         from services.combat_jump_service import settle_unconscious_landing
         mover = await db.get(Character, req.entity_id)
         if settle_unconscious_landing(mover, movement_cost_breakdown['jump']):
@@ -654,7 +662,7 @@ async def _execute_combat_move_segment(
         movement_payload['evasive_footwork'] = {**evasive, 'ended': True}
     if (movement_cost_breakdown or {}).get('jump'):
         jump = movement_cost_breakdown['jump']
-        movement_payload['jump'] = {**jump, 'landed': moved_distance > 0 and destination == jump['landing']}
+        movement_payload['jump'] = jump_contact_payload(jump, destination, moved=moved_distance > 0)
     movement_narration = _format_movement_narration(movement_payload)
     jump = movement_payload.get('jump')
     if jump and jump['landed']:
