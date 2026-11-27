@@ -24,16 +24,19 @@ class WeaponDicePending(Exception):
         super().__init__('weapon damage dice choice')
 
 
-def refresh_active_choice_response(session, response):
+async def refresh_active_choice_response(db, session, response):
     """A later defense may have advanced the attack after this choice was saved."""
     attack_id = response.get('pending_attack_id')
     if not response.get('weapon_dice_choice') or not attack_id:
         return response
-    root = combat_receipt(session, f'damage:{attack_id}')
+    key = f'damage:{attack_id}'
+    root = combat_receipt(session, key)
     if not root or root.response is None:
         raise HTTPException(409, '本次攻击的详细回执已过期，请刷新战斗状态。')
     if root.combat_id != response.get('combat_id') or root.actor_character_id != response.get('actor_id'):
         raise HTTPException(409, '原攻击回执不匹配，请刷新战斗状态。')
+    from services.enemy_active_weapon_absorb_service import require_waiting_replay
+    await require_waiting_replay(db, session, key, root.response)
     return {**deepcopy(root.response), **{key: deepcopy(response[key]) for key in
         ('reaction_type', 'reaction_resolved', 'attack_roll_resumed', 'weapon_dice_choice')}}
 
@@ -168,6 +171,7 @@ async def resolve_active_choice(db, *, session, combat, character, req):
             reaction_type=req.reaction_type, reaction_resolved=True, attack_roll_resumed=True,
             **{key: result[key] for key in ('narration', 'target_id', 'target_name', 'target_new_hp',
                 'target_state', 'actor_state', 'total_damage', 'damage_roll', 'dice_result', 'reaction_prompt',
+                'reaction_effect', 'pending_attack_id', 'pending_defense', 'pending_counterspell',
                 'pending_damage', 'pending_save', 'pending_concentration', 'pending_retaliation',
                 'pending_after_damage', 'pending_pushing', 'pending_movement', 'combat_over', 'outcome') if key in result}), db=db)
     return result

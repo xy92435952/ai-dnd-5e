@@ -115,6 +115,9 @@ async def stage(db, session, combat, caster, req, incoming, payload):
 
 
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('parent_kind') == 'enemy_active_weapon_absorb':
+        from services.enemy_active_weapon_absorb_service import continue_cast as continue_weapon_absorb
+        return await continue_weapon_absorb(db, session, combat, window)
     from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD, continue_cast as continue_enemy
     if window.cast_state.get('parent_kind') == ENEMY_SHIELD:
         return await continue_enemy(db, session, combat, window)

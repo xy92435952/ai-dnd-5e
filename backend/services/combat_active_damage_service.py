@@ -22,7 +22,10 @@ FRAME = 'pending_active_damage'
 
 async def stage_active_damage(db, *, session, combat, character, pending, resolution, origin):
     if resolution.target_is_enemy:
-        return None
+        from services.enemy_active_weapon_absorb_service import stage_active_weapon_absorb
+
+        return await stage_active_weapon_absorb(db, session=session, combat=combat, attacker=character,
+            pending=pending, resolution=resolution, origin=origin)
     target = await db.get(Character, resolution.target_id)
     if not target or str(target.session_id) != str(session.id):
         raise HTTPException(409, '原伤害目标已经变化，请刷新。')

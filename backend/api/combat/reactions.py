@@ -491,7 +491,7 @@ async def _use_reaction(
         replay = await replay_for_current_operator(db, session, user_id, receipt_key, reaction_payload)
         if replay is not None:
             from services.combat_weapon_dice_choice_service import refresh_active_choice_response
-            replay = refresh_active_choice_response(session, replay)
+            replay = await refresh_active_choice_response(db, session, replay)
             return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
     if req.pending_spell_id:
         if not req.character_id:

@@ -229,7 +229,45 @@ describe('authoritative combat attacks', () => {
     expect(attackRoll.mock.calls[1][1]).toEqual(intent)
     expect(damageRoll.mock.calls).toEqual([['session', 'hit-1'], ['session', 'hit-1']])
     expect(resumed.result.current.attackNeedsRecovery).toBe(false)
+    expect(resumed.deps.showDice).not.toHaveBeenCalled()
     expect(playAudio).not.toHaveBeenCalled() // Restored receipts do not replay audio.
+  })
+  it.each([4, 2])('shows the actual weapon reroll of %s without replaying the original attack die', async rerolled => {
+    damageRoll.mockResolvedValueOnce({ ...damage, pending_damage: true, pending_save: true, pending_weapon_dice: true })
+      .mockResolvedValueOnce({ ...damage, damage_rolls: [rerolled, 5],
+        damage_roll: { gwf_choices: [{ index: 0, original: 2, result: rerolled }] } })
+    const first = setup({ setReactionPrompt: vi.fn() })
+    await run(first.result)
+    expect(first.deps.showDice.mock.calls.map(([dice]) => dice.faces)).toEqual([20, 6])
+    first.unmount()
+    const resumed = setup()
+    await run(resumed.result)
+    expect(resumed.deps.showDice.mock.calls).toEqual([[expect.objectContaining({ faces: 6, rolls: [rerolled, 5] })]])
+    expect(damageRoll.mock.calls).toEqual([['session', 'hit-1'], ['session', 'hit-1']])
+  })
+  it('keeps a saved Counterspell wait across a missing or older GET until a current snapshot closes it', async () => {
+    const base = setup()
+    const old = { ...base.deps.combat, combat_revision: 3 }
+    base.deps.loadCombatSnapshot.mockRejectedValueOnce(new Error('lost GET'))
+    damageRoll.mockResolvedValueOnce({ ...damage, combat_revision: 4, pending_damage: true, pending_save: true,
+      pending_counterspell: true, reaction_prompt: null, narration: '已保存原伤害骰，等待反制。' })
+    base.rerender({ ...base.deps, combat: old })
+    await run(base.result)
+    expect(base.result.current.attackWaitingForSave).toBe(true)
+
+    base.rerender({ ...base.deps, combat: { ...old, turn_states: { hero: { pending_attack: hit } } } })
+    expect(base.result.current.attackWaitingForSave).toBe(true)
+    await run(base.result)
+    expect(base.deps.setError).toHaveBeenLastCalledWith(expect.stringContaining('等待反制法术结算'))
+    expect(damageRoll).toHaveBeenCalledTimes(1)
+
+    base.rerender({ ...base.deps, combat: { ...old, combat_revision: 5 } })
+    expect(base.result.current.attackWaitingForSave).toBe(false)
+    expect(base.result.current.attackNeedsRecovery).toBe(true)
+    await run(base.result)
+    expect(attackRoll.mock.calls[1][1]).toEqual(attackRoll.mock.calls[0][1])
+    expect(damageRoll.mock.calls).toEqual([['session', 'hit-1'], ['session', 'hit-1']])
+    expect(base.result.current.attackNeedsRecovery).toBe(false)
   })
   it('blocks duplicate damage from a recovered waiting snapshot', async () => {
     const pending = { ...hit, pending_damage: true, pending_save: true }

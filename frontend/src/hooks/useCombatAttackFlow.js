@@ -71,7 +71,14 @@ export function useCombatAttackFlow({
   const serverIntent = combat?.turn_states?.[playerId]?.pending_attack_intent
   const command = useMemo(() => (retry?.key === key ? retry.command : readCommand(key))
     || (serverIntent ? { intent: serverIntent } : null), [retry, key, serverIntent])
-  const pending = combat?.turn_states?.[playerId]?.pending_attack
+  const serverPending = combat?.turn_states?.[playerId]?.pending_attack
+  // A returned damage wait can be newer than the last accepted GET.
+  const savedDamage = command?.pending?.pending_damage ? command.pending : null
+  const savedRevision = savedDamage?.combat_revision
+  const snapshotRevision = combat?.combat_revision
+  const showSavedDamage = savedDamage && (Number.isInteger(savedRevision) && Number.isInteger(snapshotRevision)
+    ? snapshotRevision < savedRevision : !serverPending)
+  const pending = showSavedDamage ? savedDamage : serverPending
   const pendingAttack = pending?.hit || pending?.maneuver_prompt || pending?.pending_riposte ? pending : command?.pending
   const activeKey = useRef(key)
   const flight = useRef(null)
@@ -99,7 +106,7 @@ export function useCombatAttackFlow({
     try {
       let attack = pendingAttack
       // Re-read the original receipt if another device may have resolved this choice.
-      if ((attack?.pending_maneuver || attack?.pending_save) && saved?.intent && !pending) attack = null
+      if ((attack?.pending_maneuver || attack?.pending_save) && saved?.intent && !serverPending) attack = null
       if (!attack) {
         if (!saved) {
           saved = { intent: {
@@ -132,9 +139,12 @@ export function useCombatAttackFlow({
           if (stillActive()) addLog({ role: 'system', content: result.narration, log_type: 'combat' })
           return
         }
+        const attackRolls = result.d20_rolls || [result.d20]
+        const attackDice = [result.d20, result.other_roll, ...attackRolls].join(':')
+        const showAttack = stillActive() && saved.shownAttackDice !== attackDice
         if (result.hit || result.pending_maneuver || result.pending_riposte) {
           attack = result
-          saved = { ...saved, pending: result }
+          saved = { ...saved, pending: result, ...(showAttack ? { shownAttackDice: attackDice } : {}) }
           remember(saved)
         } else {
           remember(null)
@@ -151,11 +161,9 @@ export function useCombatAttackFlow({
         if (result.bardic_inspiration?.spent) setUseBardicAttack?.(false)
         const weaponLog = formatWeaponResourceLog(result.weapon_resource)
         if (weaponLog) addLog({ role: 'system', content: weaponLog, log_type: 'system' })
-        showDice({ source: 'server', faces: 20, result: result.d20,
-          rolls: result.d20_rolls || [result.d20], otherRoll: result.other_roll,
-          count: result.d20_rolls?.length || 1,
-          label: result.maneuver?.name === 'precision' ? `攻击检定（精准 +${result.maneuver.roll}）` : '攻击检定',
-        })
+        if (showAttack) showDice({ source: 'server', faces: 20, result: result.d20,
+          rolls: attackRolls, otherRoll: result.other_roll, count: attackRolls.length || 1,
+          label: result.maneuver?.name === 'precision' ? `攻击检定（精准 +${result.maneuver.roll}）` : '攻击检定' })
         if (!result.hit && !result.pending_maneuver) playResult(result, { recovery: Boolean(command), eventId: saved.intent.request_id })
         addLog({ role: 'player', content: result.narration || (
           `${result.attacker_name} 攻击 ${result.target_name}：${result.hit ? '命中' : '未命中'}（${result.attack_total} vs AC${result.target_ac}）`
@@ -188,7 +196,7 @@ export function useCombatAttackFlow({
       // The hit can come from a snapshot after the original attack intent was
       // cleared. Once the push has finished on the server, confirm its already
       // paid damage using the saved hit ID.
-      const recoverPaidPush = !pending && !saved?.intent && attack.pending_pushing && attack.pending_attack_id
+      const recoverPaidPush = !serverPending && !saved?.intent && attack.pending_pushing && attack.pending_attack_id
       if ((attack.pending_save || attack.maneuver?.save_pending) && !recoverPaidPush) {
         setError(attack.pending_return ? '原攻击伤害已经结算，正在等待返场危险或准备动作；可以刷新进度。'
           : attack.pending_after_damage ? '原攻击伤害已经结算，正在等待伤后反应及豁免选择；可以刷新进度。'
@@ -197,6 +205,7 @@ export function useCombatAttackFlow({
           : attack.pending_retaliation ? '原攻击伤害已经结算，正在等待反伤减免选择；可以刷新进度。'
           : attack.pending_concentration ? '伤害已经结算，正在等待专注豁免选择；可以刷新进度。'
           : attack.pending_weapon_dice ? '武器伤害骰已保存，请先完成巨武器战斗的逐骰选择。'
+          : attack.pending_damage && attack.pending_counterspell ? '伤害骰已保存，正在等待反制法术结算；可以刷新进度。'
           : attack.pending_damage ? '伤害已经掷出，正在等待目标选择伤害减免；可以刷新进度。'
           : attack.pending_counterspell ? '正在等待护盾术的反制结算；选择完成后可继续结算本次攻击。'
           : attack.pending_defense ? '正在等待目标选择护盾术；选择完成后可继续结算本次攻击。'
@@ -210,19 +219,26 @@ export function useCombatAttackFlow({
       saved = { ...saved, pending: attack }
       remember(saved)
       const damage = await gameApi.damageRoll(sessionId, attack.pending_attack_id)
+      const { faces } = parseDiceNotation(damage.damage_dice || attack.damage_dice || '1d8')
+      const rolls = [...(damage.damage_rolls || []), ...(damage.critical_damage_rolls || [])]
+      const rerolls = (damage.damage_roll?.gwf_choices || []).map(({ index, result }) => `${index}=${result}`)
+      const damageDice = [faces, ...rolls, ...rerolls].join(':')
+      const showDamage = stillActive() && rolls.length > 0 && saved.shownDamageDice !== damageDice
+      if (showDamage) saved = { ...saved, shownDamageDice: damageDice }
       if (damage.pending_damage) {
         remember({ ...saved, pending: { ...attack, pending_save: true, pending_damage: true,
+          combat_revision: damage.combat_revision ?? attack.combat_revision,
+          pending_defense: Boolean(damage.pending_defense), pending_counterspell: Boolean(damage.pending_counterspell),
           pending_weapon_dice: Boolean(damage.pending_weapon_dice) } })
         needsRefresh = true
         if (!stillActive()) return
         setReactionPrompt?.(damage.reaction_prompt || null)
+        if (showDamage) showDice({ source: 'server', faces, result: rolls.reduce((a, b) => a + b, 0),
+          rolls, count: rolls.length, label: damage.pending_weapon_dice ? '武器伤害骰（等待逐骰选择）' : '伤害骰（等待减免选择）' })
         if (!command?.pending?.pending_damage) {
-          const { faces } = parseDiceNotation(damage.damage_dice || attack.damage_dice || '1d8')
-          const rolls = [...(damage.damage_rolls || []), ...(damage.critical_damage_rolls || [])]
-          if (rolls.length) showDice({ source: 'server', faces, result: rolls.reduce((a, b) => a + b, 0),
-            rolls, count: rolls.length, label: damage.pending_weapon_dice ? '武器伤害骰（等待逐骰选择）' : '伤害骰（等待减免选择）' })
           addLog({ role: 'player', log_type: 'combat', content: damage.narration,
-            dice_result: damage.dice_result, rule_result: damage.pending_weapon_dice ? '等待逐骰选择，尚未扣除HP' : '等待伤害减免，尚未扣除HP' })
+            dice_result: damage.dice_result, rule_result: damage.pending_weapon_dice ? '等待逐骰选择，尚未扣除HP'
+              : damage.pending_counterspell ? '等待反制法术结算，尚未扣除HP' : '等待伤害减免，尚未扣除HP' })
         }
         return
       }
@@ -247,9 +263,7 @@ export function useCombatAttackFlow({
       }
       playResult(damage, { recovery: Boolean(command || pendingAttack),
         eventId: `${sessionId}:damage:${attack.pending_attack_id}`, fallback: damage.is_crit ? 'crit' : 'hit' })
-      const { faces } = parseDiceNotation(damage.damage_dice || attack.damage_dice || '1d8')
-      const rolls = [...(damage.damage_rolls || []), ...(damage.critical_damage_rolls || [])]
-      if (rolls.length) showDice({ source: 'server', faces, result: rolls.reduce((a, b) => a + b, 0),
+      if (showDamage) showDice({ source: 'server', faces, result: rolls.reduce((a, b) => a + b, 0),
         rolls, count: rolls.length,
         label: `${damage.is_crit ? '伤害骰（暴击）' : '伤害骰'}${damage.maneuver_damage
           ? ` · ${{ trip: '绊摔', goading: '挑衅', menacing: '威吓', pushing: '推离', lunging: '突刺', disarm: '缴械', distracting: '扰乱', maneuvering: '机动', feinting: '佯攻' }[damage.maneuver_damage.name] || '战技'} d${damage.maneuver_damage.faces}：${damage.maneuver_damage.rolls.join('+')}` : ''}${damage.sweeping_attack
@@ -306,7 +320,7 @@ export function useCombatAttackFlow({
     setError, showDice, addLog, setTurnState, setCombat, setSelectedTarget,
     setSmitePrompt, setCombatOver, loadCombatSnapshot, classResources,
     useLuckyAttack, setUseLuckyAttack, useBardicAttack, setUseBardicAttack,
-    setClassResources, setReactionPrompt, command, pendingAttack, pending, key, remember])
+    setClassResources, setReactionPrompt, command, pendingAttack, serverPending, key, remember])
 
   return { handleAttack, onAttackManeuverResolved, attackNeedsRecovery: Boolean(command || pendingAttack),
     attackWaitingForSave: Boolean(pending?.pending_defense || pending?.pending_damage || pending?.pending_concentration || pending?.pending_retaliation || pending?.pending_riposte || pending?.pending_after_damage || pending?.pending_pushing || pending?.maneuver?.save_pending) }

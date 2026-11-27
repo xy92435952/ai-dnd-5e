@@ -77,6 +77,10 @@ def root_pending(combat, window):
         from services.spell_defense_counterspell_service import root_pending as defense_root
         return defense_root(combat, window)
     if window.engine == 'defense':
+        if window.cast_state.get('parent_kind') == 'enemy_active_weapon_absorb':
+            from services.enemy_active_weapon_absorb_service import parent_matches as weapon_absorb_matches
+            if not weapon_absorb_matches(combat, window):
+                return None
         from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD, parent_matches as enemy_shield_matches
         if window.cast_state.get('parent_kind') == ENEMY_SHIELD and not enemy_shield_matches(combat, window):
             return None
@@ -475,7 +479,7 @@ def prompt(window, actor, *, visible_caster_name=None, modes=None):
         and (window.cast_state.get('parent_frame') or {}).get('source') == 'opportunity')
     movement_family = window.cast_state.get('movement_family') if parent_kind == 'ready_enemy_spell_shield' else None
     named_absorb = (parent_kind in {ABSORB_KIND, AI_ABSORB_KIND, 'incoming_rebuke_absorb',
-            'enemy_hazard_absorb', 'incoming_agathys_absorb'}
+            'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_active_weapon_absorb'}
         or parent_kind == 'ready_enemy_spell_shield' and window.cast_state.get('defense') == 'absorb_elements')
     named_defense = (named_shield or named_absorb or window.cast_state.get('automatic_enemy')
         or movement_family in {'area', 'pushing', 'maneuver_drag', 'voluntary_drag', 'shove', 'linked_pushing'})
@@ -580,7 +584,8 @@ async def project(db, session, combat, actor, pending):
             {**pending, 'can_react': True}, '原施法已变化，请结束旧反应；不会新增扣费。')
     actors = await _actors(db,session)
     from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD, participants as enemy_shield_participants
-    if window.cast_state.get('parent_kind') == ENEMY_SHIELD and not (await enemy_shield_participants(db, session, window))[2]:
+    if (window.cast_state.get('parent_kind') in {ENEMY_SHIELD, 'enemy_active_weapon_absorb'}
+            and not (await enemy_shield_participants(db, session, window))[2]):
         return _unavailable_prompt(pending, '原攻击或敌方施法者已离场，可结束本次反制。')
     from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, participants as spell_shield_participants
     if window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS and not (await spell_shield_participants(db, session, window))[2]:
@@ -735,7 +740,7 @@ async def advance(db, session, combat, window):
     weapon_hit_absent = (window.cast_state.get('parent_kind') in WEAPON_SHIELD_PARENTS
         and not (await participants(db, session, window))[1])
     from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD, participants as enemy_shield_participants
-    enemy_shield_absent = (window.cast_state.get('parent_kind') == ENEMY_SHIELD
+    enemy_weapon_absent = (window.cast_state.get('parent_kind') in {ENEMY_SHIELD, 'enemy_active_weapon_absorb'}
         and not (await enemy_shield_participants(db, session, window))[2])
     from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, participants as spell_shield_participants
     spell_shield_absent = (window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS
@@ -750,7 +755,7 @@ async def advance(db, session, combat, window):
     ai_shield_absent = (window.cast_state.get('parent_kind') in AI_SHIELDS
         and not (await ai_shield_participants(db, session, window))[2])
     if (not matches(session,combat,window) or root is None or not present_in_scene(root, session)
-            or absent_ai_rebuke or weapon_hit_absent or enemy_shield_absent or spell_shield_absent
+            or absent_ai_rebuke or weapon_hit_absent or enemy_weapon_absent or spell_shield_absent
             or ready_enemy_absent or ready_spell_absent or ai_shield_absent or not can_take_reaction(root)
             or window.engine == 'ready' and not hold_matches(root, window)):
         clear_prompt(combat,window)
@@ -990,7 +995,7 @@ async def stage_choice(db, session, combat, actor, req):
     from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS
     saved_parent = window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS | {
         ENEMY_SHIELD, READY_ENEMY_SHIELD, READY_SPELL_SHIELD,
-        'incoming_rebuke_absorb', 'enemy_hazard_absorb', 'incoming_agathys_absorb'}
+        'incoming_rebuke_absorb', 'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_active_weapon_absorb'}
     from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
     batch = atomic_combat_batch(db) if saved_parent and not db.sync_session.info.get(COMBAT_BATCH_KEY) else nullcontext()
     with batch:
@@ -1013,6 +1018,9 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
     from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD, require_origin_receipt as require_enemy_shield
     if window.cast_state.get('parent_kind') == ENEMY_SHIELD:
         require_enemy_shield(session, window)
+    if window.cast_state.get('parent_kind') == 'enemy_active_weapon_absorb':
+        from services.enemy_active_weapon_absorb_service import require_origin_receipt as require_weapon_absorb
+        require_weapon_absorb(session, combat, window)
     from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, require_origin_receipt as require_spell_shield
     if window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS:
         require_spell_shield(session, window)
@@ -1160,7 +1168,8 @@ async def remember_choices(db, session, combat, window, response):
         remember_combat_response(session, key=key, combat_id=window.combat_id,
             actor_id=choice['actor_id'], payload=choice['payload'], response=answer, follow_spell_receipt=follow)
         if follow and (movement_receipt or parent_kind in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS
-                | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS | {ENEMY_SHIELD, 'incoming_rebuke_absorb'}):
+                | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS
+                | {ENEMY_SHIELD, 'incoming_rebuke_absorb', 'enemy_active_weapon_absorb'}):
             answer = await replay_following_spell(db, session, combat_receipt(session, key), answer)
         answers[choice['event_id']] = answer
     return answers
@@ -1210,6 +1219,9 @@ async def replay_following_spell(db, session, record, previous):
     else:
         raise HTTPException(409, '施法回执关系过长，请刷新战斗状态。')
     answer = deepcopy(parent.response)
+    if parent_key is not None:
+        from services.enemy_active_weapon_absorb_service import require_waiting_replay
+        await require_waiting_replay(db, session, parent_key, answer)
     voluntary_move = parent_key is not None and parent_key.startswith('move:')
     shoved = (parent_key is not None and parent_key.startswith('turn-command:') and answer.get('action') == 'shove')
     if (defense or {}).get('source') == 'enemy_ready_spell' and (

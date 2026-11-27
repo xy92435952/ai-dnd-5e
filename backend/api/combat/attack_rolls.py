@@ -358,11 +358,13 @@ async def _execute_damage_roll(session_id, req, db, user_id):
     record = combat_receipt(session, receipt_key)
     if record:
         from services.enemy_reaction_move_feather_fall_service import require_waiting_ally_replay
+        from services.enemy_active_weapon_absorb_service import require_waiting_replay
 
         await assert_can_act(session, user_id, record.actor_character_id, db,
                              require_current_turn=False, allow_incapacitated=True)
         response = replay_combat_response(record, payload)
         await require_waiting_ally_replay(db, session, receipt_key, response)
+        await require_waiting_replay(db, session, receipt_key, response)
         return response
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
@@ -432,7 +434,7 @@ async def _execute_damage_roll(session_id, req, db, user_id):
         pending=pending, damage_resolution=damage_resolution)
 
 
-async def finish_attack_damage(db, *, session, combat, player, pending, damage_resolution):
+async def finish_attack_damage(db, *, session, combat, player, pending, damage_resolution, enemy_absorb=None):
     """Settle a saved damage roll; only internal continuations may bypass the roll step."""
     session_id, attacker_entity_id, player_name = str(session.id), str(player.id), player.name
     receipt_key = f"damage:{pending['pending_attack_id']}"
@@ -575,6 +577,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             "damage_after_resistance": damage_resolution.damage_after_resistance,
             "resistance_applied": damage_resolution.resistance_applied,
             "resistance_sources": list(damage_resolution.resistance_sources),
+            **({'reaction_effect': enemy_absorb} if enemy_absorb else {}),
         },
     ))
     if conc_log:
@@ -654,6 +657,10 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         "turn_state":           {k: v for k, v in followups["turn_state"].items() if k != "pending_active_aftermath"},
         **ready_shield_flags, **push_defense_flags,
     }
+    if enemy_absorb:
+        response.update(action='attack', pending_attack_id=pending['pending_attack_id'],
+            actor_name=player_name, attack_result=attack_log_result,
+            reaction_effect=enemy_absorb, _turn_state_owner_id=attacker_entity_id)
     if sweeping:
         from services.combat_temporary_hp_service import build_character_target_state
         response['actor_state'] = build_character_target_state(player)
@@ -730,6 +737,8 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             outcome=outcome,
             **({'pending_movement': True, **ready_shield_flags, **push_defense_flags}
                 if ready_shield_waiting or push_defense_waiting else {}),
+            **({'reaction_effect': enemy_absorb, 'pending_attack_id': pending['pending_attack_id']}
+                if enemy_absorb else {}),
         ),
         db=db,
     )

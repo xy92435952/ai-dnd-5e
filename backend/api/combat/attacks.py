@@ -87,6 +87,8 @@ async def combat_action(session_id: str, req: CombatActionRequest,
                         "attack_result", "damage", "total_damage", "damage_roll", "damage_type", "crit_extra",
                         "sneak_attack", "sneak_attack_damage", "extra_damage_notes", "weapon_resource",
                         "defender_interception", "concentration_check", "combat_over", "outcome",
+                        "reaction_effect", "reaction_prompt", "pending_attack_id", "pending_damage",
+                        "pending_save", "pending_defense", "pending_counterspell",
                     ) if key in response}), db=db)
             except Exception:
                 pass
