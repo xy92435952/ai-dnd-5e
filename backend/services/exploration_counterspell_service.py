@@ -15,7 +15,7 @@ from services.exploration_counter_context import ExplorationCounterContext, budg
 from services.counterspell_cutting_words_service import CHECK_CHOICES
 from services.long_casting_counterspell_service import (
     _actors, _advance, _orphan, _prompt, _spend, long_counterspell_choice_kind, project_long_counterspell,
-    resolve_long_counterspell_check, resolve_long_counterspell_cutting_words,
+    counterspell_option_matches, resolve_long_counterspell_check, resolve_long_counterspell_cutting_words,
 )
 
 
@@ -116,7 +116,8 @@ async def exploration_counter_view(db, session, actor):
         return {**origin, 'type': kind, 'target_id': projected['target_id'],
             'check_roll': projected['check_roll'], 'options': projected['options']}
     return {**origin, 'options': [{'label': option['label'], 'spell_slot_level': option['spell_slot_level'],
-        'effect': option['effect'], 'cost': option['cost']} for option in projected['options']]}
+        'effect': option['effect'], 'cost': option['cost'],
+        **({'metamagic': option['metamagic']} if option.get('metamagic') else {})} for option in projected['options']]}
 
 
 async def stage_choice(db, session, actor, req):
@@ -156,9 +157,10 @@ async def stage_choice(db, session, actor, req):
             frame = window.stack[-1]
             if req.reaction_type == 'counterspell':
                 projected = await exploration_counter_view(db, session, actor)
-                if not projected or not projected['options']:
-                    raise HTTPException(409, projected['context'] if projected else '原反制已失效，可放弃继续。')
-                _spend(session, context, actor, frame, window, slot_level=req.spell_slot_level)
+                if not projected or not counterspell_option_matches(projected['options'],
+                        slot_level=req.spell_slot_level, metamagic=req.metamagic):
+                    raise HTTPException(409, '所选反制方式或法术位已不可用，请刷新或放弃。')
+                _spend(session, context, actor, frame, window, slot_level=req.spell_slot_level, metamagic=req.metamagic)
             frame.answered.append(str(actor.id))
             window.reactor_id, window.reaction_id = None, None
             row.counter_window = window

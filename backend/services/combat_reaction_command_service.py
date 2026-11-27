@@ -22,7 +22,7 @@ def reaction_command_payload(req, *, spell_save=False):
     if getattr(req, 'gwf_dice', None) is None:
         excluded.add('gwf_dice')
     for key in ('maneuver_move_path', 'maneuver_stand_up', 'evasive_footwork', 'spell_slot_level',
-                'shield_source', 'rebuke_source', 'attack_maneuver', 'automatic_reaction'):
+                'shield_source', 'rebuke_source', 'attack_maneuver', 'automatic_reaction', 'metamagic'):
         if getattr(req, key, None) is None:
             excluded.add(key)
     if getattr(req, 'maneuver_item_key', None) is None:

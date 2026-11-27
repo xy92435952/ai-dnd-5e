@@ -216,6 +216,25 @@ it('offers a reaction to an observer who does not know Mending without auto-subm
   }))
 })
 
+it('shows both long-casting reaction costs and freezes the selected same-tier Subtle option', async () => {
+  const subtle = { ...reaction.options[0], label: '精妙反制法术（3环）', metamagic: 'subtle',
+    cost: '反应 + 3环法术位 + 1点术法点', effect: '自动反制' }
+  gameApi.longCastingView.mockResolvedValue({ ...idle, known: false, targets: [],
+    reaction: { ...reaction, options: [reaction.options[0], subtle] } })
+  gameApi.longCastingCommand.mockResolvedValue({ view: idle })
+  render(<LongCastingPanel {...props} />)
+  const button = await screen.findByRole('button', { name: /^精妙反制法术（3环）/ })
+  expect(screen.getByRole('region', { name: '探索反制选择' })).toContainElement(button)
+  expect(screen.getByRole('button', { name: /^反制法术（3环）/ })).toBeEnabled()
+  expect(button).toHaveTextContent(subtle.cost)
+  expect(button).toHaveTextContent(subtle.effect)
+  fireEvent.click(button)
+  await waitFor(() => expect(gameApi.longCastingCommand).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', 'reaction', {
+    casting_id: 'peer-cast', pending_reaction_id: 'choice-1', expected_world_tick: 1,
+    reaction_type: 'counterspell', spell_slot_level: 3, metamagic: 'subtle',
+  }))
+})
+
 it('keeps free decline when a saved reaction has lost its available slots', async () => {
   gameApi.longCastingView.mockResolvedValue({ ...idle, known: false, reaction: { ...reaction, options: [], context: '法术位不足。可放弃。' } })
   gameApi.longCastingCommand.mockResolvedValue({ view: idle })

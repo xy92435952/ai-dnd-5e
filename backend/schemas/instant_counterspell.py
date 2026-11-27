@@ -34,6 +34,8 @@ class InstantCounterWindow(BaseModel):
     choices: list[dict] = Field(default_factory=list, max_length=100)
     reactor_id: str | None = None
     reaction_id: str | None = None
+    counterspell_modes: list[Literal['subtle'] | None] | None = Field(
+        default=None, exclude_if=lambda value: value is None)
     bardic_check: InstantCounterCheck | None = None
     cutting_words_check: CounterspellCuttingWordsCheck | None = Field(default=None, exclude_if=lambda value: value is None)
     cutting_words_fingerprint: str | None = Field(default=None, exclude_if=lambda value: value is None)

@@ -141,6 +141,7 @@ class ReactionRequest(BaseModel):
         default=None, description='使用魔法学徒次数施放护盾术时指定，省略法术位环级。',
     )
     rebuke_source: Optional[Literal['infernal_legacy']] = None
+    metamagic: Literal['subtle'] | None = Field(default=None, exclude_if=lambda value: value is None)
     attack_maneuver: Optional[Literal['none', 'precision', 'lunging']] = None
     maneuver_distance_ft: Optional[Literal[0, 5, 10, 15]] = None
     maneuver_item_key: Optional[str] = Field(default=None, min_length=1, max_length=100)
@@ -150,6 +151,8 @@ class ReactionRequest(BaseModel):
 
     @model_validator(mode="after")
     def server_bardic_dice(self):
+        if self.metamagic is not None and self.reaction_type != 'counterspell':
+            raise ValueError('只有反制法术反应可以选择精妙超魔')
         if self.shield_source is not None and (self.reaction_type != 'shield'
                 or 'spell_slot_level' in self.model_fields_set):
             raise ValueError('魔法学徒只可用于护盾术反应，必须省略法术位环级')

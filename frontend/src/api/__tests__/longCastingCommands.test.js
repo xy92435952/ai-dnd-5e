@@ -50,14 +50,16 @@ describe('durable long casting intent', () => {
     expect(api.post.mock.calls[1][1]).toEqual(original)
     expect(original.learning_source).toBe('magic_initiate:Wizard')
   })
-  it('recovers the identical reaction after reload even after the next event has appeared', async () => {
+  it('recovers the identical Subtle reaction after reload even after the next event has appeared', async () => {
     const { api, commands, storage } = setup()
     const reaction = { casting_id: 'peer', pending_reaction_id: 'event', expected_world_tick: 1 }
     api.get.mockResolvedValue({ ...current(1), reaction })
     api.post.mockRejectedValueOnce(new Error('lost reaction response'))
     await expect(commands.run('save', 'hero', 'user', 'reaction', { ...reaction,
-      reaction_type: 'counterspell', spell_slot_level: 3 })).rejects.toThrow('lost reaction response')
+      reaction_type: 'counterspell', spell_slot_level: 3, metamagic: 'subtle' })).rejects.toThrow('lost reaction response')
     const original = api.post.mock.calls[0][1]
+    expect(original).toMatchObject({ ...reaction, reaction_type: 'counterspell', spell_slot_level: 3,
+      metamagic: 'subtle', character_id: 'hero', request_id: expect.any(String) })
     expect(original.mode).toBeUndefined()
     expect(original.combat_id).toBeUndefined()
     const reloaded = createLongCastingCommands(api, () => storage)

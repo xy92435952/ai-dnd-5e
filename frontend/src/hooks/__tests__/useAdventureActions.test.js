@@ -97,18 +97,19 @@ describe('useAdventureActions', () => {
     expect(deps.setPendingExplorationReaction).toHaveBeenLastCalledWith({ id: 'fall-2', type: 'feather_fall' })
   })
 
-  it.each(['absorb_elements', 'counterspell'])('replays the same %s slot after a lost response', async reactionType => {
+  it.each([['absorb_elements', undefined], ['counterspell', undefined], ['counterspell', 'subtle']])('replays the same %s slot and mode (%s) after a lost response', async (reactionType, metamagic) => {
     gameApi.useExplorationReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce({ narrative: '返场危险已结算' })
     const deps = makeDeps()
     const saved = { id: 'world-reaction', type: reactionType, reactor_character_id: 'wizard' }
     const first = renderHook(() => useAdventureActions(deps))
     await act(async () => first.result.current.handleExplorationReaction(reactionType, saved,
-      { spell_slot_level: 3 }))
+      { spell_slot_level: 3, ...(metamagic ? { metamagic } : {}) }))
     first.unmount()
     const restored = renderHook(() => useAdventureActions(deps))
     await act(async () => restored.result.current.handleExplorationReaction())
-    const command = ['sess-1', reactionType, 'wizard', 'world-reaction', { spellSlotLevel: 3 }]
+    const command = ['sess-1', reactionType, 'wizard', 'world-reaction', { spellSlotLevel: 3,
+      ...(metamagic ? { metamagic } : {}) }]
     expect(gameApi.useExplorationReaction.mock.calls).toEqual([command, command])
     expect(restored.result.current.explorationReactionRetry).toBeNull()
   })

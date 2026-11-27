@@ -51,6 +51,27 @@ describe('ExplorationReactionPrompt', () => {
     expect(onResolve).toHaveBeenLastCalledWith('decline', saved)
   })
 
+  it('retains and submits distinct same-tier exploration Counterspell buttons', () => {
+    const onResolve = vi.fn()
+    const ordinary = { spell_slot_level: 3, label: '反制法术（3环）', cost: '反应 + 3环法术位' }
+    const subtle = { ...ordinary, metamagic: 'subtle', label: '精妙反制法术（3环）', cost: '反应 + 3环法术位 + 1点术法点' }
+    const saved = { id: 'world-counter', type: 'counterspell', reactor_character_name: '术士', options: [ordinary, subtle] }
+    const { rerender } = render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
+    const subtleButton = screen.getByRole('button', { name: /^精妙反制法术（3环）/ })
+    const ordinaryButton = screen.getByRole('button', { name: /^反制法术（3环）/ })
+    expect(subtleButton).toHaveTextContent(subtle.cost)
+    const reordered = { ...saved, options: [subtle, ordinary] }
+    rerender(<ExplorationReactionPrompt prompt={reordered} onResolve={onResolve} />)
+    expect(screen.getByRole('button', { name: /^精妙反制法术（3环）/ })).toBe(subtleButton)
+    expect(screen.getByRole('button', { name: /^反制法术（3环）/ })).toBe(ordinaryButton)
+    fireEvent.click(subtleButton)
+    expect(onResolve).toHaveBeenLastCalledWith('counterspell', reordered, subtle)
+    fireEvent.click(ordinaryButton)
+    expect(onResolve).toHaveBeenLastCalledWith('counterspell', reordered, ordinary)
+    fireEvent.click(screen.getByRole('button', { name: '放弃反制' }))
+    expect(onResolve).toHaveBeenLastCalledWith('decline', reordered)
+  })
+
   it('shows the saved return hazard and sends the selected Absorb Elements slot', () => {
     const onResolve = vi.fn()
     const saved = { id: 'return-absorb', type: 'absorb_elements', reactor_character_name: 'Lyra',

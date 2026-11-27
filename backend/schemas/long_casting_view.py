@@ -66,6 +66,7 @@ class ExplorationCounterOption(BaseModel):
     spell_slot_level: int
     effect: str
     cost: str
+    metamagic: Literal['subtle'] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ExplorationCounterView(BaseModel):

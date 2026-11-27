@@ -20,8 +20,8 @@ from services.combat_action_rules_service import can_take_reaction
 from services.combat_core_spell_service import field, sight_blocked
 from services.exploration_counter_context import context_token as turn_token, context_matches
 from services.combat_fear_service import can_see_fear_source
-from services.combat_reaction_component_service import reaction_component_error
-from services.combat_reaction_service import character_knows_counterspell, choose_counterspell_slot, resolve_counterspell_result
+from services.combat_reaction_component_service import REACTION_COMPONENT_SPELLS, reaction_component_error
+from services.combat_reaction_service import SLOT_LEVELS, character_knows_counterspell, choose_counterspell_slot, resolve_counterspell_result
 from services.combat_reaction_spell_timing_service import reaction_spell_error, record_reaction_spell
 from services.combat_turn_state_service import get_turn_state
 from services.counterspell_bardic_service import CHOICE
@@ -59,7 +59,27 @@ def _prepared(actor):
     return True
 
 
-def _reason(session, combat, actor, frame, actors, *, slots=True, learning_source=None):
+def _subtle_counterspell_error(session, actor, metamagic):
+    if metamagic != 'subtle' or isinstance(actor, dict) or is_ai_controlled(session, actor):
+        return '精妙反制需要角色当前操作者选择。'
+    from services.metamagic_service import tune_spell
+    from services.spell_casting_state_service import validate_spell_casting_state
+    from services.spell_component_service import subtle_spell_components
+
+    spell = REACTION_COMPONENT_SPELLS['counterspell']
+    try:
+        tune_spell(actor, spell, metamagic)
+        validate_spell_casting_state(actor)
+        if subtle_spell_components(spell):
+            return '反制法术的剩余成分尚未核实，不能施放精妙反制。'
+    except HTTPException as exc:
+        return str(exc.detail)
+    return None
+
+
+def _reason(session, combat, actor, frame, actors, *, slots=True, learning_source=None, metamagic=None):
+    if frame.metamagic == 'subtle':
+        return '这次精妙反制没有可感知的施法成分，不能触发反制。'
     caster = actors.get(frame.caster_id)
     if caster is None or not present_in_scene(caster, session) or not present_in_scene(actor, session):
         return '施法者或反制者已不在当前场景。'
@@ -75,11 +95,57 @@ def _reason(session, combat, actor, frame, actors, *, slots=True, learning_sourc
         return '当前未学会或未准备反制法术。'
     if reason := reaction_spell_error(combat, actor_id, state):
         return reason
-    if reason := reaction_component_error(actor, 'counterspell', others=tuple(actors.values())):
-        return reason
+    component_error = (reaction_component_error(actor, 'counterspell', others=tuple(actors.values()))
+        if metamagic is None else _subtle_counterspell_error(session, actor, metamagic))
+    if component_error:
+        return component_error
     if slots and not choose_counterspell_slot(field(actor, 'spell_slots', {}), frame.spell_level):
         return '没有可用的三环或更高法术位。'
     return _visible_in_range(session, combat, actor, caster)
+
+
+def counterspell_cast_modes(session, combat, actor, frame, actors, *, learning_source=None):
+    """List legal modes without changing the legacy automatic choice."""
+    normal_error = _reason(session, combat, actor, frame, actors, learning_source=learning_source)
+    modes = [] if normal_error else [None]
+    if (not isinstance(actor, dict) and _normalize_class(field(actor, 'char_class', '')) == 'Sorcerer'
+            and not _reason(session, combat, actor, frame, actors, learning_source=learning_source, metamagic='subtle')):
+        modes.append('subtle')
+    return modes, normal_error
+
+
+def counterspell_reason(session, combat, actor, frame, actors, *, learning_source=None):
+    modes, normal_error = counterspell_cast_modes(session, combat, actor, frame, actors,
+        learning_source=learning_source)
+    return None if modes else normal_error
+
+
+def counterspell_options(actor, frame, *, modes=(None,)):
+    slots = field(actor, 'spell_slots', {}) or {}
+    actor_id = str(field(actor, 'id'))
+    options = []
+    for mode in modes:
+        for key, level in SLOT_LEVELS.items():
+            if level < 3 or int(slots.get(key) or 0) <= 0:
+                continue
+            option = {'type': 'counterspell', 'label': f'反制法术（{level}环）',
+                'target_id': frame.caster_id, 'character_id': actor_id, 'spell_slot_level': level,
+                'cost': f'反应 + {level}环法术位',
+                'effect': '自动反制（仍可能被反制）' if level >= frame.spell_level
+                    else f'施法属性检定 DC {10 + frame.spell_level}'}
+            if mode == 'subtle':
+                option.update(metamagic='subtle', label=f'精妙反制法术（{level}环）',
+                    cost=f'反应 + {level}环法术位 + 1术法点',
+                    effect='自动反制' if level >= frame.spell_level else option['effect'])
+            options.append(option)
+    return options
+
+
+def counterspell_option_matches(options, *, slot_level=None, metamagic=None):
+    if metamagic is not None and slot_level is None:
+        return False
+    return any(row.get('type', 'counterspell') == 'counterspell' and row.get('metamagic') == metamagic
+        and (slot_level is None or row.get('spell_slot_level') == slot_level) for row in options)
 
 
 def _visible_in_range(session, combat, actor, caster):
@@ -127,7 +193,7 @@ def long_counterspell_choice_target(window):
     return window.stack[-2 if window.check else -1].caster_id
 
 
-def _prompt(record, frame, actor, reaction_id, *, session=None, combat=None, actors=None):
+def _prompt(record, frame, actor, reaction_id, *, session=None, combat=None, actors=None, modes=(None,)):
     window = record.counter_window
     if window.cutting_words_check is not None:
         from services.counterspell_cutting_words_service import counterspell_check_prompt
@@ -143,20 +209,13 @@ def _prompt(record, frame, actor, reaction_id, *, session=None, combat=None, act
                 target_id=window.stack[-2].caster_id),
             'long_casting_id': record.id, 'long_counter_frame_id': frame.id, 'combat_id': window.combat_id,
         }
-    from services.combat_reaction_service import SLOT_LEVELS
     actor_id = str(field(actor, 'id'))
-    options = [{'type': 'counterspell', 'label': f'反制法术（{level}环）',
-        'target_id': frame.caster_id, 'character_id': actor_id, 'spell_slot_level': level,
-        'cost': f'反应 + {level}环法术位',
-        'effect': '自动反制（仍可能被反制）' if level >= frame.spell_level else f'施法属性检定 DC {10 + frame.spell_level}'}
-        for key, level in SLOT_LEVELS.items()
-        if level >= 3 and int((field(actor, 'spell_slots', {}) or {}).get(key) or 0) > 0]
     return {'trigger': 'spell_cast', 'long_casting_id': record.id, 'long_counter_frame_id': frame.id,
         'pending_reaction_id': reaction_id, 'caster_id': frame.caster_id, 'reactor_id': actor_id,
         'reactor_character_id': actor_id, 'combat_id': record.counter_window.combat_id,
         'spell_name': frame.spell_name, 'spell_level': frame.spell_level, 'spell_target_id': None,
         'context': '眼前的施法者正在施法。反制可能被再次反制；已经使用的反应和法术位不会退还。',
-        'can_react': True, 'options': options}
+        'can_react': True, 'options': counterspell_options(actor, frame, modes=modes)}
 
 
 def _check_data(window):
@@ -165,8 +224,10 @@ def _check_data(window):
 
 def _paid_check_invalid(session, combat, actor, window, actors):
     identity = str(field(actor, 'id'))
+    finished, parent = window.stack[-1], window.stack[-2]
     return (identity not in actors or not can_take_reaction(actor)
-            or _visible_in_range(session, combat, actor, actors.get(window.stack[-2].caster_id)))
+            or finished.metamagic == 'subtle' and not paid_counterspell_matches(window, finished, parent)
+            or _visible_in_range(session, combat, actor, actors.get(parent.caster_id)))
 
 
 async def project_long_counterspell(db, session, combat, actor, pending):
@@ -209,16 +270,24 @@ async def project_long_counterspell(db, session, combat, actor, pending):
     frame = window.stack[-1]
     if frame.caster_id == str(actor.id):
         return {**projected, 'context': '不能反制自己正在施放的法术。可放弃反应继续结算。'}
-    reason = _reason(session, combat, actor, frame, actors,
+    modes, reason = counterspell_cast_modes(session, combat, actor, frame, actors,
         learning_source=record.execution.learning_source if record.execution else None)
-    if reason:
+    if not modes:
         return {**projected, 'context': reason + ' 可放弃反应继续结算。'}
-    return _prompt(record, frame, actor, window.reaction_id)
+    return _prompt(record, frame, actor, window.reaction_id, modes=modes)
 
 
-def _spend(session, combat, actor, frame, window, *, slot_level=None):
+def _spend(session, combat, actor, frame, window, *, slot_level=None, metamagic=None):
     from services.combat_ai_spell_service import consume_named_spell_slot
-    from services.combat_reaction_service import SLOT_LEVELS
+    from services.metamagic_service import spend_metamagic
+
+    if frame.metamagic == 'subtle':
+        raise HTTPException(409, '这次反制没有可感知的施法成分。')
+    if metamagic is not None:
+        if slot_level is None:
+            raise HTTPException(409, '精妙反制必须选择法术位。')
+        if error := _subtle_counterspell_error(session, actor, metamagic):
+            raise HTTPException(409, error)
     choice = choose_counterspell_slot(field(actor, 'spell_slots', {}), frame.spell_level)
     if slot_level is not None:
         choice = next(((key, value) for key, value in SLOT_LEVELS.items() if value == slot_level and value >= 3
@@ -228,6 +297,7 @@ def _spend(session, combat, actor, frame, window, *, slot_level=None):
     slot_key, level = choice
     if not consume_named_spell_slot(actor, slot_key):
         raise HTTPException(409, '反制法术位已改变；未消耗反应。')
+    spend_metamagic(actor, metamagic)
     actor_id = str(field(actor, 'id'))
     state = get_turn_state(combat, actor_id)
     state.pop('pending_spell_reaction', None)
@@ -244,9 +314,18 @@ def _spend(session, combat, actor, frame, window, *, slot_level=None):
     else:
         flag_modified(actor, 'spell_slots')
     window.events.append({'kind': 'paid', 'caster_id': actor_id, 'slot_key': slot_key, 'slot_level': level,
-                          'target_frame_id': frame.id})
+        'target_frame_id': frame.id,
+        **({'metamagic': 'subtle', 'sorcery_points_paid': 1} if metamagic == 'subtle' else {})})
     window.stack.append(LongCounterFrame(id=str(uuid4()), caster_id=actor_id, side=_side(actor),
-        spell_name='Counterspell', spell_level=level))
+        spell_name='Counterspell', spell_level=level, metamagic=metamagic))
+
+
+def paid_counterspell_matches(window, finished, parent):
+    return any(event.get('kind') == 'paid' and event.get('caster_id') == finished.caster_id
+        and event.get('target_frame_id') == parent.id and event.get('slot_level') == finished.spell_level
+        and event.get('metamagic') == finished.metamagic
+        and (finished.metamagic is None or event.get('sorcery_points_paid') == 1)
+        for event in window.events)
 
 
 def _close(db, session, combat, caster, record, *, countered=False, reason=None):
@@ -393,7 +472,7 @@ async def _advance(db, session, combat, caster, record):
             if identity not in frame.answered and identity != frame.caster_id
             and (_side(actors[identity]) != frame.side
                 or not isinstance(actors[identity], dict) and not is_ai_controlled(session, actors[identity]))
-            and not _reason(session, combat, actors[identity], frame, actors,
+            and not counterspell_reason(session, combat, actors[identity], frame, actors,
                 learning_source=record.execution.learning_source if record.execution else None)
             and (not (isinstance(actors[identity], dict) or is_ai_controlled(session, actors[identity]))
                  or (field(actors[identity], 'class_resources', {}) or {}).get('counterspell_policy') != 'never')), None)
@@ -402,7 +481,9 @@ async def _advance(db, session, combat, caster, record):
             if not isinstance(candidate, dict) and not is_ai_controlled(session, candidate):
                 window.reactor_id, window.reaction_id = identity, str(uuid4())
                 state = get_turn_state(combat, identity)
-                state['pending_spell_reaction'] = _prompt(record, frame, candidate, window.reaction_id)
+                modes, _ = counterspell_cast_modes(session, combat, candidate, frame, actors,
+                    learning_source=record.execution.learning_source if record.execution else None)
+                state['pending_spell_reaction'] = _prompt(record, frame, candidate, window.reaction_id, modes=modes)
                 save_turn_state(combat, identity, state)
                 _save(session, record)
                 return record
@@ -497,9 +578,11 @@ async def _stage_long_counterspell_choice(db, session, combat, actor, req):
             check_result = await resolve_long_counterspell_check(db, session, combat, actor, record, req)
         elif req.reaction_type == 'counterspell':
             projected = await project_long_counterspell(db, session, combat, actor, pending)
-            if not projected['options']:
-                raise HTTPException(409, projected['context'])
-            _spend(session, combat, actor, frame, window, slot_level=req.spell_slot_level)
+            metamagic = getattr(req, 'metamagic', None)
+            if not counterspell_option_matches(projected['options'], slot_level=req.spell_slot_level, metamagic=metamagic):
+                raise HTTPException(409, projected['context'] if not projected['options']
+                    else '所选反制法术位或超魔已不可用；未消耗反应。')
+            _spend(session, combat, actor, frame, window, slot_level=req.spell_slot_level, metamagic=metamagic)
         else:
             state = get_turn_state(combat, actor.id)
             state.pop('pending_spell_reaction', None)
@@ -520,6 +603,10 @@ async def _stage_long_counterspell_choice(db, session, combat, actor, req):
             'awaiting_reaction': record.counter_window is not None,
             'narration': '反制选择已保存；施法中断。' if record.phase == 'interrupted' else '反制选择已保存。',
             'actor_state': {'id': str(actor.id), 'spell_slots': deepcopy(actor.spell_slots or {})}}
+        if req.reaction_type == 'counterspell' and getattr(req, 'metamagic', None) == 'subtle':
+            from services.concentration_identity_service import public_class_resources
+            response['actor_state']['class_resources'] = public_class_resources(actor)
+            response.update(metamagic='subtle', sorcery_points_paid=1)
         if check_result is not None:
             response['counterspell_check'] = check_result
         remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),

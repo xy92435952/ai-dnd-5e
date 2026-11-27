@@ -56,7 +56,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         if (cached["reaction_type"] != req.reaction_type or cached.get('indomitable_die') != req.indomitable_die
                 or cached.get('spell_slot_level') != req.spell_slot_level
                 or cached.get('target_ids') != req.target_ids
-                or req.target_id is not None and 'choice_payload' not in cached
+                or (req.target_id is not None or req.metamagic is not None) and 'choice_payload' not in cached
                 or (req.character_id and req.character_id != reactor.id)
                 or ('choice_payload' in cached and cached['choice_payload'] != req.model_dump())):
             raise HTTPException(409, "同一反应不能重复更改决定")

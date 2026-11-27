@@ -327,7 +327,7 @@ describe('Combat render smoke', () => {
     await waitFor(() => expect(sessionStorage.getItem(key)).toBeNull())
   })
 
-  it('confirms the original AI action before opening its saved Counterspell choice', async () => {
+  it.each([false, true])('confirms the original AI action before opening its saved Counterspell choice (Subtle %s)', async subtle => {
     localStorage.setItem('user', JSON.stringify({ user_id: 'host-user' }))
     const key = 'ai-turn-command:host-user:sess-1'
     const intent = { combat_id: 'battle-1', expected_turn_token: '2:1:enemy-1' }
@@ -335,7 +335,10 @@ describe('Combat render smoke', () => {
     const prompt = { trigger: 'spell_cast', pending_reaction_id: 'ready-ward-counter',
       combat_id: intent.combat_id, caster_id: 'enemy-1', reactor_character_id: 'char-1',
       spell_name: '护盾术', spell_level: 1, can_react: true, ready_enemy_weapon_shield_counterspell: true,
-      options: [{ type: 'counterspell', label: '反制法术（3环）', spell_slot_level: 3, target_id: 'enemy-1' }] }
+      options: [
+        { type: 'counterspell', label: '反制法术（3环）', spell_slot_level: 3, target_id: 'enemy-1' },
+        { type: 'counterspell', label: '精妙反制法术（3环）', spell_slot_level: 3, target_id: 'enemy-1', metamagic: 'subtle' },
+      ] }
     getCombatMock.mockResolvedValue({ ...combatFixture, current_turn_index: 1, reaction_pending: true,
       turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], pending_spell_reaction: prompt } } })
     let finishAiReplay
@@ -359,9 +362,10 @@ describe('Combat render smoke', () => {
 
     const dialog = await screen.findByRole('dialog', { name: '反应触发' })
     expect(sessionStorage.getItem(key)).toBeNull()
-    fireEvent.click(within(dialog).getByRole('button', { name: '反制法术（3环）' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: subtle ? '精妙反制法术（3环）' : '反制法术（3环）' }))
     await waitFor(() => expect(useReactionMock).toHaveBeenCalledExactlyOnceWith('sess-1', 'counterspell', 'enemy-1', 'char-1',
-      { pendingReactionId: prompt.pending_reaction_id, combatId: intent.combat_id, spellSlotLevel: 3 }))
+      { pendingReactionId: prompt.pending_reaction_id, combatId: intent.combat_id, spellSlotLevel: 3,
+        ...(subtle ? { metamagic: 'subtle' } : {}) }))
     await waitFor(() => expect(dialog).not.toBeInTheDocument())
   })
 

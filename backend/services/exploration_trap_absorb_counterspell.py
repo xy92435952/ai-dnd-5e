@@ -53,7 +53,7 @@ def root_pending(session, window):
 
 
 async def _counter_prompt(db, session, window, target):
-    from services.instant_counterspell_service import prompt
+    from services.instant_counterspell_service import exploration_counterspell_prompt
 
     actor = await db.get(Character, window.reactor_id)
     if actor is None or actor.session_id not in (None, session.id):
@@ -61,7 +61,7 @@ async def _counter_prompt(db, session, window, target):
     operator = await character_operator(db, session, actor)
     if not operator:
         raise _conflict()
-    result = prompt(window, actor)
+    result = await exploration_counterspell_prompt(db, session, window, actor)
     result.pop('combat_id', None)
     result.pop('instant_spell_id', None)
     result.pop('pending_reaction_id', None)
@@ -130,7 +130,7 @@ async def advance_trap_absorb_counterspell(db, session, reactor, target, pending
     from services.instant_counterspell_service import (
         advance, clear_prompt, resolve_instant_counterspell_check, resolve_instant_cutting_words_check, windows,
     )
-    from services.long_casting_counterspell_service import _spend
+    from services.long_casting_counterspell_service import _spend, counterspell_option_matches
 
     window = windows(session).get(pending.get(COUNTER))
     if (window is None or window.engine != ENGINE or window.outcome
@@ -158,9 +158,10 @@ async def advance_trap_absorb_counterspell(db, session, reactor, target, pending
         frame = window.stack[-1]
         if req.reaction_type == 'counterspell':
             refreshed = await project_trap_absorb_counterspell(db, session, reactor, pending)
-            if not refreshed['options']:
-                raise HTTPException(409, refreshed['context'])
-            _spend(session, context, reactor, frame, window, slot_level=req.spell_slot_level)
+            if not counterspell_option_matches(refreshed['options'],
+                    slot_level=req.spell_slot_level, metamagic=req.metamagic):
+                raise HTTPException(409, '所选反制方式或法术位已不可用，请刷新或放弃。')
+            _spend(session, context, reactor, frame, window, slot_level=req.spell_slot_level, metamagic=req.metamagic)
             window.choices.append({'actor_id': str(reactor.id), 'event_id': req.prompt_id,
                 'payload': req.model_dump(), 'kind': 'counterspell', 'target_id': frame.caster_id})
         frame.answered.append(str(reactor.id))

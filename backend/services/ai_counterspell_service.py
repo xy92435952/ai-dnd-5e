@@ -16,7 +16,7 @@ from services.combat_death_save_service import turn_token
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.concentration_identity_service import INSTANCE_KEY
 from services.instant_counterspell_service import advance, save, prompt, record_resolution, root_pending, matches
-from services.long_casting_counterspell_service import _actors, _reason, _side
+from services.long_casting_counterspell_service import _actors, _side, counterspell_reason
 
 
 AI_AREA_FALL_RECEIPT_BOUND = 'area_fall_ai_receipt_bound'
@@ -265,7 +265,7 @@ async def stage(db, *, session, combat, caster, actor_name, context, origin):
     frame = LongCounterFrame(id=str(uuid4()), caster_id=caster_id, side=_side(caster),
         spell_name=context['spell_name'], spell_level=context['spell_level'])
     actors = await _actors(db, session)
-    if not any(identity != caster_id and not _reason(session, combat, actor, frame, actors)
+    if not any(identity != caster_id and not counterspell_reason(session, combat, actor, frame, actors)
             for identity, actor in actors.items()):
         return None
     counter_id = str(uuid4())

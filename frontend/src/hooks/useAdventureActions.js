@@ -269,6 +269,7 @@ export function useAdventureActions({
     const options = {
       ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),
       ...(option.spell_slot_level == null ? {} : { spellSlotLevel: option.spell_slot_level }),
+      ...(reactionType === 'counterspell' && option.metamagic === 'subtle' ? { metamagic: option.metamagic } : {}),
       ...(option.target_ids ? { targetIds: [...option.target_ids] } : {}),
       ...(isCounterspellCheck(prompt?.type) ? { targetId: prompt.target_id } : {}),
     }

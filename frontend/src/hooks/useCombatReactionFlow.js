@@ -38,6 +38,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
         options: pendingSpellId ? { pendingSpellId } : {
           pendingReactionId, combatId: option.combat_id || prompt.combat_id || combat?.combat_id,
           ...(option.spell_slot_level != null ? { spellSlotLevel: option.spell_slot_level } : {}),
+          ...(type === 'counterspell' && option.metamagic === 'subtle' ? { metamagic: option.metamagic } : {}),
           ...(option.rebuke_source ? { rebukeSource: option.rebuke_source } : {}),
           ...(option.shield_source ? { shieldSource: option.shield_source } : {}),
           ...(option.attack_maneuver != null ? { attackManeuver: option.attack_maneuver } : {}),

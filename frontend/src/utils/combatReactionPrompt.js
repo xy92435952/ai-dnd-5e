@@ -10,6 +10,10 @@ export function resolveReactionPromptTargetId(prompt = {}) {
   return prompt.target_id || prompt.attacker_id || prompt.caster_id || prompt.spell_target_id || null
 }
 
+export function counterspellOptionKey(option) {
+  return `counterspell:${option.spell_slot_level ?? ''}:${option.metamagic ?? ''}`
+}
+
 export function normalizeReactionOptions(prompt = {}) {
   const reactions = prompt.available_reactions || []
   const promptTargetId = resolveReactionPromptTargetId(prompt)
@@ -27,6 +31,7 @@ export function normalizeReactionOptions(prompt = {}) {
     damage_prevented: reaction.damage_prevented,
     die: reaction.die,
     ...(reaction.spell_slot_level != null ? { spell_slot_level: reaction.spell_slot_level } : {}),
+    ...(reaction.metamagic === 'subtle' ? { metamagic: reaction.metamagic } : {}),
     ...(reaction.rebuke_source ? { rebuke_source: reaction.rebuke_source } : {}),
     ...(reaction.shield_source ? { id: reaction.id, shield_source: reaction.shield_source,
       resource_source: reaction.resource_source } : {}),
@@ -37,7 +42,8 @@ export function normalizeReactionOptions(prompt = {}) {
       ? reactions.find(item => (item.type === option.type || item.id === option.type)
         && item.spell_slot_level === option.spell_slot_level
         && item.shield_source === option.shield_source
-        && item.rebuke_source === option.rebuke_source)
+        && item.rebuke_source === option.rebuke_source
+        && (item.metamagic ?? null) === (option.metamagic ?? null))
       : reactionsByType.get(option.type)) || {}
     const enriched = {
       ...option,

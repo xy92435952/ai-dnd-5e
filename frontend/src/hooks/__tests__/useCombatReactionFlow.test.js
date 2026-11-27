@@ -696,6 +696,21 @@ describe('reaction command lifecycle', () => {
     expect(useReaction.mock.calls[1]).toEqual(original)
   })
 
+  it.each([undefined, 'subtle'])('replays the exact Counterspell mode (%s) when the other same-slot option appears', async metamagic => {
+    useReaction.mockRejectedValueOnce(new Error('network'))
+    const first = renderHook(() => useCombatReactionFlow(props()))
+    await act(async () => first.result.current.handleReaction('counterspell', 'mage', 'hero',
+      { spell_slot_level: 3, ...(metamagic ? { metamagic } : {}) }))
+    const original = useReaction.mock.calls[0]
+    expect(original).toEqual(['session', 'counterspell', 'mage', 'hero', { spellSlotLevel: 3,
+      pendingReactionId: 'event', combatId: 'battle', ...(metamagic ? { metamagic } : {}) }])
+    first.unmount()
+    const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
+    await act(async () => restored.result.current.handleReaction('counterspell', 'mage', 'hero',
+      { spell_slot_level: 3, ...(metamagic ? {} : { metamagic: 'subtle' }) }))
+    expect(useReaction.mock.calls[1]).toEqual(original)
+  })
+
   it('retries the exact racial source after remount even if the player clicks a spell slot', async () => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))

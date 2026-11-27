@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { gameApi } from '../api/client'
-import { formatCounterspellCheckResult, formatCounterspellCheckRoll, isCounterspellCheck } from '../utils/combatReactionPrompt'
+import { counterspellOptionKey, formatCounterspellCheckResult, formatCounterspellCheckRoll, isCounterspellCheck } from '../utils/combatReactionPrompt'
 import './LongCastingPanel.css'
 
 const subscribe = callback => {
@@ -115,10 +115,11 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
   const active = casting && (['casting', 'ready'].includes(casting.phase) || casting.awaiting_reaction)
   const target = view?.targets?.find(item => JSON.stringify(item.target) === selected)
   const blocked = disabled || busy || Boolean(pending)
-  const react = (reactionType, slot) => execute('reaction', {
+  const react = (reactionType, option = {}) => execute('reaction', {
     casting_id: reaction.casting_id, pending_reaction_id: reaction.pending_reaction_id,
     expected_world_tick: reaction.expected_world_tick, reaction_type: reactionType,
-    spell_slot_level: slot ?? null,
+    spell_slot_level: option.spell_slot_level ?? null,
+    ...(reactionType === 'counterspell' && option.metamagic === 'subtle' ? { metamagic: option.metamagic } : {}),
     ...(counterCheck ? { target_id: reaction.target_id } : {}),
   })
   return <details ref={panel} className="long-casting-panel panel" open={Boolean(casting) || Boolean(reaction) || Boolean(pending) || Boolean(message) || undefined}>
@@ -137,11 +138,12 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
       {reaction && <section aria-label={cutting ? '反制检定：切割之语' : '探索反制选择'}>
         <p>{reaction.context}</p>
         <p>{counterCheck ? formatCounterspellCheckRoll(reaction.check_roll)
-          : '使用反制消耗一次反应和所选法术位，不额外推进时间；也可以放弃。'}</p>
+          : '选择反制方式和环位。反制不会额外推进时间。'}</p>
         <div className="long-casting-actions">
-          {reaction.options.map(option => <button type="button" className="btn-gold" key={option.spell_slot_level ?? option.type}
-            disabled={blocked} onClick={() => react(option.type || 'counterspell', option.spell_slot_level)}>
-            {option.label} · {option.effect || option.cost}
+          {reaction.options.map(option => <button type="button" className="btn-gold"
+            key={counterCheck ? option.type : counterspellOptionKey(option)}
+            disabled={blocked} onClick={() => react(option.type || 'counterspell', option)}>
+            {option.label}{option.cost && ` · ${option.cost}`}{option.effect && ` · ${option.effect}`}
           </button>)}
           <button type="button" className="btn-ghost" disabled={blocked}
             onClick={() => react('decline')}>{cutting ? '不使用切割之语' : counterCheck ? '保留原检定' : '放弃本次反制'}</button>

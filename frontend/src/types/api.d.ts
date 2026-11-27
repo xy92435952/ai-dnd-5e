@@ -4340,6 +4340,8 @@ export interface components {
             character_id: string;
             /** Expected World Tick */
             expected_world_tick: number;
+            /** Metamagic */
+            metamagic?: "subtle" | null;
             /** Pending Reaction Id */
             pending_reaction_id: string;
             /**
@@ -4362,6 +4364,8 @@ export interface components {
             effect: string;
             /** Label */
             label: string;
+            /** Metamagic */
+            metamagic?: "subtle" | null;
             /** Spell Slot Level */
             spell_slot_level: number;
         };
@@ -4384,6 +4388,8 @@ export interface components {
             character_id?: string | null;
             /** Indomitable Die */
             indomitable_die?: ("used" | "other") | null;
+            /** Metamagic */
+            metamagic?: "subtle" | null;
             /** Prompt Id */
             prompt_id?: string | null;
             /**
@@ -5687,6 +5693,8 @@ export interface components {
             maneuver_move_path?: components["schemas"]["ReactionMovePoint"][] | null;
             /** Maneuver Stand Up */
             maneuver_stand_up?: boolean | null;
+            /** Metamagic */
+            metamagic?: "subtle" | null;
             /** Pending Reaction Id */
             pending_reaction_id?: string | null;
             /** Pending Spell Id */

@@ -26,6 +26,7 @@ const {
   generateJournalMock,
   rollDice3DMock,
   getSessionMock,
+  explorationReactionMock,
   pendingActionMock,
   retryableActionMock,
   recoverActionMock,
@@ -60,6 +61,7 @@ const {
   generateJournalMock: vi.fn(),
   rollDice3DMock: vi.fn(),
   getSessionMock: vi.fn(),
+  explorationReactionMock: vi.fn(),
   pendingActionMock: vi.fn(),
   retryableActionMock: vi.fn(),
   recoverActionMock: vi.fn(),
@@ -78,6 +80,7 @@ vi.mock('../../api/client', () => ({
     aiTurn: vi.fn(),
     longCastingView: vi.fn().mockResolvedValue({ known: false, casting: null }),
     getSession: getSessionMock,
+    useExplorationReaction: explorationReactionMock,
     pendingAction: pendingActionMock,
     retryableAction: retryableActionMock,
     recoverAction: recoverActionMock,
@@ -920,6 +923,38 @@ describe('Adventure render smoke', () => {
     expect(screen.getByText('辨认门后声音')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /继续聆听门后的声音/ })).not.toBeInTheDocument()
 
+    cleanup()
+  })
+
+  it('replays the exact saved exploration Subtle Counterspell from the adventure page', async () => {
+    const choice = { id: 'world-counter', type: 'counterspell', reactor_character_id: 'char-1', reactor_character_name: '术士',
+      options: [{ spell_slot_level: 3, label: '反制法术（3环）', cost: '反应 + 3环法术位' },
+        { spell_slot_level: 3, label: '精妙反制法术（3环）', metamagic: 'subtle', cost: '反应 + 3环法术位 + 1点术法点' }] }
+    const game = { ...sessionFixture,
+      player: { id: 'char-1', name: '术士', hp_current: 20, char_class: 'Sorcerer', derived: { hp_max: 20 } },
+      game_state: { pending_exploration_reaction: choice } }
+    getSessionMock.mockResolvedValue(game)
+    explorationReactionMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockImplementationOnce(async () => {
+      getSessionMock.mockResolvedValue({ ...game, game_state: {} })
+      return { exploration_reaction_prompt: null }
+    })
+    const page = <MemoryRouter initialEntries={['/adventure/sess-1']}>
+      <Routes><Route path="/adventure/:sessionId" element={<Adventure />} /></Routes>
+    </MemoryRouter>
+    const first = render(page)
+    const dialog = await screen.findByRole('dialog', { name: '反制法术' })
+    expect(within(dialog).getByRole('button', { name: /^反制法术（3环）/ })).toBeEnabled()
+    fireEvent.click(within(dialog).getByRole('button', { name: /^精妙反制法术（3环）/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '重试上次探索选择' })).toBeEnabled())
+    const original = ['sess-1', 'counterspell', 'char-1', 'world-counter', { spellSlotLevel: 3, metamagic: 'subtle' }]
+    expect(explorationReactionMock.mock.calls).toEqual([original])
+    first.unmount()
+    render(page)
+    const retry = await screen.findByRole('dialog', { name: '确认上次探索选择' })
+    fireEvent.click(within(retry).getByRole('button', { name: '重试上次探索选择' }))
+    await waitFor(() => expect(explorationReactionMock.mock.calls).toEqual([original, original]))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '确认上次探索选择' })).not.toBeInTheDocument())
+    expect(actionMock).not.toHaveBeenCalled()
     cleanup()
   })
 

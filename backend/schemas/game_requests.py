@@ -61,11 +61,14 @@ class ExplorationReactionRequest(BaseModel):
     prompt_id: Optional[str] = Field(default=None, min_length=1, max_length=300)
     indomitable_die: Optional[Literal['used', 'other']] = None
     spell_slot_level: int | None = Field(default=None, ge=1, le=9, strict=True)
+    metamagic: Literal['subtle'] | None = Field(default=None, exclude_if=lambda value: value is None)
     target_ids: list[str] | None = Field(default=None, min_length=1, max_length=5)
     target_id: str | None = Field(default=None, min_length=1, max_length=128, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def validate_save_choice(self):
+        if self.metamagic is not None and self.reaction_type != 'counterspell':
+            raise ValueError('Only Counterspell can choose Subtle Spell')
         if self.indomitable_die and self.reaction_type != 'indomitable':
             raise ValueError('Only Indomitable chooses a saving throw die')
         if self.reaction_type == 'indomitable' and not self.prompt_id:

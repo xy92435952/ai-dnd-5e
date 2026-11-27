@@ -13,6 +13,13 @@ class LongCounterFrame(BaseModel):
     spell_level: int = Field(ge=0, le=9)
     answered: list[str] = Field(default_factory=list)
     countered: bool = False
+    metamagic: Literal['subtle'] | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode='after')
+    def subtle_counterspell_only(self):
+        if self.metamagic and (self.spell_name != 'Counterspell' or self.side != 'party' or self.spell_level < 3):
+            raise ValueError('Subtle Spell must belong to a paid character Counterspell')
+        return self
 
 
 class LongCounterCheck(BaseModel):
@@ -76,10 +83,13 @@ class ExplorationCounterChoice(BaseModel):
     expected_world_tick: int = Field(ge=0)
     reaction_type: Literal['counterspell', 'decline', 'bardic_counterspell_check', 'cutting_words_counterspell_check']
     spell_slot_level: int | None = Field(default=None, ge=3, le=9)
+    metamagic: Literal['subtle'] | None = Field(default=None, exclude_if=lambda value: value is None)
     target_id: str | None = Field(default=None, min_length=1, max_length=100, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def choice(self):
+        if self.metamagic is not None and self.reaction_type != 'counterspell':
+            raise ValueError('Only Counterspell can choose Subtle Spell')
         if (self.reaction_type == 'counterspell') != (self.spell_slot_level is not None):
             raise ValueError('Select a slot only when casting Counterspell')
         if self.reaction_type in {'bardic_counterspell_check', 'cutting_words_counterspell_check'} and self.target_id is None:

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  counterspellOptionKey,
   getReactionOptionHpPreview,
   getReactionOptionOutcome,
   getReactionPromptContext,
@@ -153,6 +154,19 @@ describe('combatReactionPrompt', () => {
         label: 'Counterspell - Cancel the spell',
       }),
     ])
+  })
+
+  it('keeps cost and identity separate for same-slot Counterspell variants', () => {
+    const ordinary = { type: 'counterspell', spell_slot_level: 3, name: '反制法术（3环）', cost: '反应 + 3环法术位' }
+    const subtle = { ...ordinary, metamagic: 'subtle', name: '精妙反制法术（3环）', cost: '反应 + 3环法术位 + 1点术法点' }
+    const base = { trigger: 'spell_cast', caster_id: 'mage', reactor_character_id: 'hero', available_reactions: [ordinary, subtle] }
+    const [normal, enhanced] = normalizeReactionOptions(base)
+    expect(normal).not.toHaveProperty('metamagic')
+    expect(enhanced.metamagic).toBe('subtle')
+    expect(counterspellOptionKey(normal)).not.toBe(counterspellOptionKey(enhanced))
+    const options = [{ type: 'counterspell', spell_slot_level: 3, metamagic: 'subtle' },
+      { type: 'counterspell', spell_slot_level: 3, metamagic: null }]
+    expect(normalizeReactionOptions({ ...base, options }).map(option => option.cost)).toEqual([subtle.cost, ordinary.cost])
   })
 
   it('previews reaction damage prevention as before and after hp', () => {

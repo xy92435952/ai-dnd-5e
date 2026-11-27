@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatCounterspellCheckRoll, isCounterspellCheck } from '../../utils/combatReactionPrompt'
+import { counterspellOptionKey, formatCounterspellCheckRoll, isCounterspellCheck } from '../../utils/combatReactionPrompt'
 
 function reactionOption(prompt) {
   return prompt?.available_reactions?.[0] || prompt?.options?.[0] || {}
@@ -95,7 +95,7 @@ export default function ExplorationReactionPrompt({
       {Number.isFinite(prompt.damage_before) && Number.isFinite(prompt.damage_after)
         && <p>{prompt.trap_name || hazard}预计造成 {prompt.damage_before} 点伤害，吸收后为 {prompt.damage_after} 点。</p>}
       <div className="exploration-reaction-prompt__actions">
-        {(prompt.options || []).map(option => <button key={option.spell_slot_level} type="button"
+        {(prompt.options || []).map(option => <button key={countering ? counterspellOptionKey(option) : option.spell_slot_level} type="button"
           className="choice action" disabled={disabled} onClick={() => onResolve?.(prompt.type, prompt, option)}>
           <span className="body">{option.label}<small>{option.cost}</small>
             {countering && option.effect && <small>{option.effect}</small>}

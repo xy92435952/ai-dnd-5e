@@ -45,12 +45,12 @@ def root_pending(session, window):
 
 async def _prompt(db, session, window):
     from services.character_control_service import character_operator
-    from services.instant_counterspell_service import prompt
+    from services.instant_counterspell_service import exploration_counterspell_prompt
     actor = await db.get(Character, window.reactor_id)
     if actor is None or str(actor.session_id) != str(session.id):
         raise HTTPException(409, '原反制角色不存在，请恢复原场景记录。')
     target = await db.get(Character, window.caster_id)
-    result = prompt(window, actor)
+    result = await exploration_counterspell_prompt(db, session, window, actor)
     result.pop('combat_id', None)
     result.pop('pending_reaction_id', None)
     result.update(id=window.reaction_id, type=result.get('type') or 'counterspell', can_decline=True,
@@ -123,7 +123,7 @@ async def resolve_counterspell_choice(db, session, reactor, pending, req, user_i
     from services.instant_counterspell_service import (
         advance, clear_prompt, resolve_instant_counterspell_check, resolve_instant_cutting_words_check, windows,
     )
-    from services.long_casting_counterspell_service import _spend
+    from services.long_casting_counterspell_service import _spend, counterspell_option_matches
     from services.database_savepoint_service import transactional_savepoint
     from services.world_banishment_return_reaction import (
         finish_world_return_absorption, _bind_prompt, _response, _sync_receipts,
@@ -158,9 +158,10 @@ async def resolve_counterspell_choice(db, session, reactor, pending, req, user_i
             frame = window.stack[-1]
             if req.reaction_type == 'counterspell':
                 projected = await project_world_absorb_counterspell(db, session, reactor, pending)
-                if not projected['options']:
-                    raise HTTPException(409, projected['context'])
-                _spend(session, context, reactor, frame, window, slot_level=req.spell_slot_level)
+                if not counterspell_option_matches(projected['options'],
+                        slot_level=req.spell_slot_level, metamagic=req.metamagic):
+                    raise HTTPException(409, '所选反制方式或法术位已不可用，请刷新或放弃。')
+                _spend(session, context, reactor, frame, window, slot_level=req.spell_slot_level, metamagic=req.metamagic)
                 window.choices.append({'actor_id': str(reactor.id), 'event_id': req.prompt_id,
                     'payload': req.model_dump(), 'kind': 'counterspell', 'target_id': frame.caster_id})
             frame.answered.append(str(reactor.id))

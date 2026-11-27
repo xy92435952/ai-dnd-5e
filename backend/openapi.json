@@ -4546,6 +4546,18 @@
             "title": "Expected World Tick",
             "type": "integer"
           },
+          "metamagic": {
+            "anyOf": [
+              {
+                "const": "subtle",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic"
+          },
           "pending_reaction_id": {
             "maxLength": 100,
             "minLength": 1,
@@ -4619,6 +4631,18 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "metamagic": {
+            "anyOf": [
+              {
+                "const": "subtle",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic"
           },
           "spell_slot_level": {
             "title": "Spell Slot Level",
@@ -4697,6 +4721,18 @@
               }
             ],
             "title": "Indomitable Die"
+          },
+          "metamagic": {
+            "anyOf": [
+              {
+                "const": "subtle",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic"
           },
           "prompt_id": {
             "anyOf": [
@@ -8512,6 +8548,18 @@
               }
             ],
             "title": "Maneuver Stand Up"
+          },
+          "metamagic": {
+            "anyOf": [
+              {
+                "const": "subtle",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic"
           },
           "pending_reaction_id": {
             "anyOf": [

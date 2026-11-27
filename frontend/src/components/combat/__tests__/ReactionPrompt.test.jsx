@@ -3,6 +3,27 @@ import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 import { getPendingReactionPrompt } from '../../../utils/combatSession'
 
+it('keeps same-tier ordinary and Subtle Counterspell buttons stable when the server reorders them', () => {
+  const onReact = vi.fn()
+  const ordinary = { type: 'counterspell', spell_slot_level: 3, label: '反制法术（3环）', cost: '反应 + 3环法术位' }
+  const subtle = { ...ordinary, metamagic: 'subtle', label: '精妙反制法术（3环）', cost: '反应 + 3环法术位 + 1点术法点' }
+  const event = { trigger: 'spell_cast', caster_id: 'enemy', reactor_character_id: 'hero', combat_id: 'battle',
+    pending_reaction_id: 'saved-counter', options: [ordinary, subtle] }
+  const { rerender } = render(<ReactionPrompt prompt={event} currentCharacterId="hero" onReact={onReact} />)
+  const ordinaryButton = screen.getByRole('button', { name: /^反制法术（3环）/ })
+  const subtleButton = screen.getByRole('button', { name: /^精妙反制法术（3环）/ })
+  expect(subtleButton).toHaveTextContent(subtle.cost)
+  expect(ordinaryButton).toHaveTextContent(ordinary.cost)
+  rerender(<ReactionPrompt prompt={{ ...event, options: [subtle, ordinary] }} currentCharacterId="hero" onReact={onReact} />)
+  expect(screen.getByRole('button', { name: /^精妙反制法术（3环）/ })).toBe(subtleButton)
+  expect(screen.getByRole('button', { name: /^反制法术（3环）/ })).toBe(ordinaryButton)
+  fireEvent.click(subtleButton)
+  expect(onReact).toHaveBeenLastCalledWith('counterspell', 'enemy', 'hero', expect.objectContaining({ ...subtle,
+    pending_reaction_id: 'saved-counter', combat_id: 'battle' }))
+  fireEvent.click(ordinaryButton)
+  expect(onReact.mock.calls.at(-1)[3]).not.toHaveProperty('metamagic')
+})
+
 it('selects only chosen falling creatures and resets a fresh fall prompt', () => {
   const onReact = vi.fn()
   const targets = ['甲', '乙', '丙', '丁', '戊', '己'].map((name, index) => ({ id: String(index), name }))

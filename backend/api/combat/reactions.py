@@ -1165,6 +1165,8 @@ async def _use_reaction(
             session_id=session_id, enemies=enemies, check_combat_over=svc.check_combat_over)
 
     elif req.reaction_type == "counterspell":
+        if req.metamagic is not None:
+            raise HTTPException(409, "此旧反制窗口没有精妙选项，请按当前窗口选择。")
         if pending_spell_reaction.get("trigger") != "spell_cast":
             raise HTTPException(400, "No spell is pending Counterspell")
         if not character_knows_counterspell(player):
