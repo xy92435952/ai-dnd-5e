@@ -90,7 +90,7 @@ def _move_receipt(session, combat, owner_id, req):
     return record
 
 
-def require_ai_move_fall_parent(session, combat, owner_id, frame):
+def require_ai_move_fall_parent(session, combat, owner_id, frame, *, require_frame_stamp=False):
     """Verify the paid AI turn and original movement before resolving a child."""
     from api.combat.schemas import MoveRequest
 
@@ -110,7 +110,8 @@ def require_ai_move_fall_parent(session, combat, owner_id, frame):
         raise HTTPException(409, _STALE_FALL)
     replay_combat_response(record, _turn_payload(combat_id, token))
     move_record = _move_receipt(session, combat, owner_id, MoveRequest(**request))
-    if (binding.get('ai_response') != combat_command_fingerprint(record.response)
+    if (require_frame_stamp and binding.get('move_frame') != combat_command_fingerprint(frame)
+            or binding.get('ai_response') != combat_command_fingerprint(record.response)
             or binding.get('movement_payload') != move_record.fingerprint
             or binding.get('movement_response') != combat_command_fingerprint(move_record.response)
             or not move_record.response.get('pending_movement')
@@ -126,11 +127,15 @@ def _remember_fall_turn(session, combat, owner_id, token, result, *, move_record
         actor_id=owner_id, payload=_turn_payload(combat_id, token), response=response)
     if move_record is not None:
         state = get_turn_state(combat, owner_id)
-        state['ai_attack_continuation']['movement'][_FALL_BINDING] = {
+        binding = {
             'ai_response': combat_command_fingerprint(response),
             'movement_payload': move_record.fingerprint,
             'movement_response': combat_command_fingerprint(move_record.response),
         }
+        prompt = move_record.response.get('reaction_prompt') or {}
+        if prompt.get('move_feather_fall_counterspell'):
+            binding['move_frame'] = combat_command_fingerprint(movement_frame(combat, owner_id, 0))
+        state['ai_attack_continuation']['movement'][_FALL_BINDING] = binding
         save_turn_state(combat, owner_id, state)
     return response
 

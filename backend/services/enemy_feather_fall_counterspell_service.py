@@ -24,7 +24,7 @@ def _marker(window):
             'caster_id': window.caster_id, 'request_id': (
                 cast.get('movement_request_id') or cast.get('shove_request_id') or cast.get('return_event_id') or cast['attack_id']),
             'pending': window.pending_snapshot, 'snapshot': cast['fall_snapshot'], 'payment': cast['payment'],
-            **({'ally_caster_position': cast['ally_caster_position']} if 'ally_caster_position' in cast else {}),
+            **{key: cast[key] for key in ('ally_caster_position', 'ally_slot_remaining') if key in cast},
         })}
 
 
@@ -58,8 +58,14 @@ def require_enemy_fall_payment(session, combat, window):
     if snapshot['event']['target_id'] != owner:
         from services.enemy_shield_service import _saved_enemy
 
-        if _saved_enemy(session, combat, owner) is None:
+        caster = _saved_enemy(session, combat, owner)
+        if caster is None:
             raise HTTPException(409, '原敌方羽落术施法者已离场。')
+        if 'ally_slot_remaining' in cast:
+            remaining = (caster.get('spell_slots') or {}).get(cast['payment']['slot_level'])
+            if (type(remaining) is not int or remaining != cast['ally_slot_remaining']
+                    or get_turn_state(combat, owner).get('reaction_used') is not True):
+                raise HTTPException(409, '原敌方羽落术的法术位或反应费用已改变，请刷新。')
     try:
         slip = require_combat_feather_fall_payment(
             session, combat, snapshot['fall_id'], owner, snapshot, [snapshot['event']['target_id']], cast['payment'])
@@ -117,6 +123,8 @@ async def begin_enemy_fall_window(db, session, combat, enemy, event, *, pending,
             spell_name='羽落术', spell_level=payment['slot_level_number'])])
     if caster_id != target_id:
         window.cast_state['ally_caster_position'] = deepcopy(combat.entity_positions[caster_id])
+        paid_caster = enemy_fall_caster(session, window)
+        window.cast_state['ally_slot_remaining'] = paid_caster['spell_slots'][payment['slot_level']]
     state = get_turn_state(combat, caster_id)
     state['pending_defense_cast'] = _marker(window)
     save_turn_state(combat, caster_id, state)
