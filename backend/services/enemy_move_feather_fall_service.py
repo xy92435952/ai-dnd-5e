@@ -37,15 +37,28 @@ def _drag_origin(combat, owner, event, motion):
             or not entry.get('applied') or entry.get('rescue') or entry.get('to') != event['position']
             or entry.get('from') == event['position'] or entry.get('steps') != 1):
         return None
-    return {**{key: deepcopy(motion[key]) for key in
+    origin = {**{key: deepcopy(motion[key]) for key in
         ('request', 'route_stamp', 'owner_from', 'owner_to', 'movement_cost', 'movement_used')}, 'entry': deepcopy(entry)}
+    if motion.get('ai_move'):
+        from services.combat_ai_move_continuation_service import is_pending_ai_move
+
+        if not is_pending_ai_move(combat, owner, request['request_id']):
+            return None
+        origin['ai_move'] = True
+    return origin
 
 
 def _matches_drag_frame(combat, owner, frame, event, origin):
     route = frame.get('route') or {}
     drag = frame.get('grapple_drag') or {}
     try:
-        return (frame.get('voluntary_drag_move') is True and frame.get('moved_distance') == 1
+        from services.combat_ai_move_continuation_service import is_pending_ai_move
+
+        ai_move = bool(origin.get('ai_move'))
+        source = 'ai_drag_move' if ai_move else 'voluntary_drag_move'
+        return (frame.get(source) is True
+            and (not ai_move or is_pending_ai_move(combat, owner, frame['request']['request_id']))
+            and frame.get('moved_distance') == 1
             and frame['request'] == origin['request'] and drag_route_stamp(route) == origin['route_stamp']
             and frame.get('movement_start') == origin['owner_from']
             and frame.get('origin') == origin['owner_to']
@@ -119,9 +132,10 @@ def require_enemy_fall_origin(session, combat, window):
     frame = movement_frame(combat, owner, 0)
     request = MoveRequest(**frame['request'])
     row = require_waiting_receipt(session, window, f'move:{request.request_id}', owner, move_command_payload(request))
-    if cast.get('drag_origin'):
+    drag = cast.get('drag_origin')
+    if drag:
         _require_drag_receipt(session, owner, window, frame, row)
-    elif not require_ai_move_fall_parent(session, combat, owner, frame):
+    if (not drag or drag.get('ai_move')) and not require_ai_move_fall_parent(session, combat, owner, frame):
         raise HTTPException(409, _STALE)
     require_enemy_fall_payment(session, combat, window)
     return row
@@ -162,7 +176,7 @@ def protected_enemy_fall(event, effect):
     return {'trigger': TRIGGER, 'target_id': event['target_id'], 'protected': True, 'feather_fall': effect}
 
 
-def _sync_drag_fall_children(session, combat, window, frame, moved):
+def _sync_drag_fall_children(session, combat, window, frame, moved, *, ai_resumable=None):
     owner = window.cast_state['movement_owner_id']
     choices = [{'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'], 'payload': choice['payload']}
         for choice in window.choices]
@@ -178,10 +192,13 @@ def _sync_drag_fall_children(session, combat, window, frame, moved):
             if (row.combat_id != window.combat_id or row.actor_character_id != child['actor_id']
                     or row.fingerprint != combat_command_fingerprint(child['payload'])):
                 raise HTTPException(409, _STALE)
-            fields = ('reaction_prompt', 'pending_movement', 'pending_damage', 'pending_defense', 'pending_save',
-                'pending_concentration', 'pending_counterspell', 'combat', 'combat_revision', 'combat_over', 'outcome',
-                'entity_positions')
-            answer = {**row.response, **{key: deepcopy(moved.get(key)) for key in fields}, 'movement_result': moved}
+            fields = ('reaction_prompt', 'combat', 'combat_revision', 'outcome', 'entity_positions')
+            flags = ('pending_movement', 'pending_damage', 'pending_defense', 'pending_save',
+                'pending_concentration', 'pending_counterspell', 'combat_over')
+            answer = {**row.response, **{key: deepcopy(moved.get(key)) for key in fields},
+                **{key: bool(moved.get(key)) for key in flags}, 'movement_result': moved}
+            if ai_resumable is not None:
+                answer['ai_turn_resumable'] = ai_resumable
             remember_combat_response(session, key=child['key'], combat_id=window.combat_id,
                 actor_id=child['actor_id'], payload=child['payload'], response=answer,
                 follow_spell_receipt=row.follow_spell_receipt)
@@ -189,7 +206,7 @@ def _sync_drag_fall_children(session, combat, window, frame, moved):
 
 async def continue_enemy_fall(db, session, combat, window):
     from api.combat.schemas import MoveRequest
-    from services.character_control_service import character_operator
+    from services.character_control_service import character_operator, is_ai_controlled
     from services.combat_ai_control_service import ai_combat_driver_user_id
     from services.combat_ai_move_continuation_service import record_ai_move_result, remember_ai_move_fall_progress
     from services.combat_evasive_service import move_command_payload
@@ -202,7 +219,9 @@ async def continue_enemy_fall(db, session, combat, window):
 
     cast, target_id = window.cast_state, window.caster_id
     owner = cast['movement_owner_id']
-    dragged = bool(cast.get('drag_origin'))
+    drag = cast.get('drag_origin') or {}
+    dragged = bool(drag)
+    ai_drag = bool(drag.get('ai_move'))
     event = cast['fall_snapshot']['event']
     frame = movement_frame(combat, owner, 0)
     if window.outcome == 'cancelled' or cast.get('closing_combat') or not matches(session, combat, window):
@@ -210,7 +229,7 @@ async def continue_enemy_fall(db, session, combat, window):
         return response, CombatUpdate(**response)
     request = MoveRequest(**frame['request'])
     key = f'move:{request.request_id}'
-    effect = None
+    effect, resumable = None, False
     if window.reactor_id:
         public = await counter_prompt(db, session, combat, window)
         await refresh_ordinary_move_counter_receipts(db, session, combat, window, public, owner)
@@ -264,16 +283,21 @@ async def continue_enemy_fall(db, session, combat, window):
             moved['combat']['combat_revision'] = moved['combat_revision']
         remember_combat_response(session, key=key, combat_id=window.combat_id, actor_id=owner,
             payload=move_command_payload(request), response=moved)
-        if dragged:
-            _sync_drag_fall_children(session, combat, window, frame, moved)
-        else:
+        if not dragged or ai_drag:
             if not moved.get('combat_over'):
-                record_ai_move_result(combat, owner, request, moved)
-            await remember_ai_move_fall_progress(db, session, combat, owner, request, moved)
+                carrier = await db.get(Character, owner) if ai_drag else None
+                record_ai_move_result(combat, owner, request, moved,
+                    continue_attack=not ai_drag or bool(carrier and is_ai_controlled(session, carrier)))
+            resumable = await remember_ai_move_fall_progress(db, session, combat, owner, request, moved)
+        if dragged:
+            _sync_drag_fall_children(session, combat, window, frame, moved,
+                ai_resumable=bool(resumable) if ai_drag else None)
 
     response = {'action': 'reaction', 'reaction_effect': effect, 'actor_id': target_id,
         'target_id': target_id, 'movement_result': moved, 'narration': moved.get('narration'),
         **{key: moved.get(key) for key in ('combat', 'combat_revision', 'entity_positions', 'reaction_prompt', 'outcome')},
         **{key: bool(moved.get(key)) for key in ('pending_movement', 'pending_defense', 'pending_counterspell',
             'pending_damage', 'pending_save', 'pending_concentration', 'combat_over')}}
+    if ai_drag:
+        response['ai_turn_resumable'] = bool(resumable)
     return response, CombatUpdate(**response)

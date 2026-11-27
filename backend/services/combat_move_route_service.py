@@ -311,6 +311,12 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
     if (isinstance(actor, Character) and not ai_controlled and not req.jump_mode
             and ((voluntary_command and opening_route) or (continuation or {}).get('voluntary_drag_move') is True)):
         voluntary_request = req.model_dump()
+    from services.combat_ai_move_continuation_service import is_pending_ai_move
+
+    ai_drag = (isinstance(actor, Character) and not req.jump_mode
+        and ((ai_controlled and opening_route) or (continuation or {}).get('ai_drag_move') is True)
+        and is_pending_ai_move(combat, req.entity_id, req.request_id))
+    drag_request = req.model_dump() if ai_drag else voluntary_request
     response = None
     while route['cursor'] < len(route['legs']):
         leg = route['legs'][route['cursor']]
@@ -324,14 +330,15 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         scope = (resuming_ready_movement(session, combat, req.entity_id, 0, ordinary=True)
             if opening_route or voluntary_request is not None else nullcontext())
         drag_route = None
-        if voluntary_request is not None:
+        if drag_request is not None:
             from services.enemy_move_feather_fall_service import drag_route_stamp
 
             drag_route = drag_route_stamp(route)
         with scope:
             response = await execute_segment(session_id, segment_req, db, user_id, continuation=saved,
                 route_context={**leg, 'evasive': route['evasive'], 'authorized_resume': authorized_resume,
-                    'voluntary_drag_request': voluntary_request, 'drag_fall_route': drag_route})
+                    'voluntary_drag_request': voluntary_request, 'drag_fall_request': drag_request,
+                    'drag_fall_route': drag_route, 'ai_drag_move': ai_drag})
         actor = await load_movement_actor(db, session, req.entity_id)
         response['conditions'] = list(movement_value(actor, 'conditions', []) or [])
         response['movement']['conditions'] = list(movement_value(actor, 'conditions', []) or [])
@@ -342,6 +349,8 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             state = get_turn_state(combat, req.entity_id)
             frame = movement_frame(combat, req.entity_id, 0)
             frame.update(segment_request=frame['request'], request=req.model_dump(), route=deepcopy(route))
+            if ai_drag:
+                frame['ai_drag_move'] = True
             save_movement_frame(combat, req.entity_id, frame)
             # A Ready pause has already paid and entered this square. An
             # opportunity pause has paid only the initial stand-up, if any.

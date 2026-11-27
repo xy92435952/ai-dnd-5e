@@ -457,12 +457,13 @@ async def _execute_combat_move_segment(
     from services.combat_reaction_command_service import strip_nested_ready_prompts
     from services.combat_ready_trigger_service import held_ordinary_ready_area, shield_ready_spell
     voluntary_request = (route_context or {}).get('voluntary_drag_request')
+    drag_request = (route_context or {}).get('drag_fall_request')
     drag = grapple_drag or {}
     enemy_ids = {str(entry.get('character_id')) for entry in combat.turn_order or [] if entry.get('is_enemy')}
     dragged_enemies = {row['target_id'] for row in drag.get('targets') or []
         if row.get('applied') and not row.get('rescue') and row['target_id'] in enemy_ids}
-    native_drag = bool(voluntary_request and drag.get('applied') and dragged_enemies
-        and drag.get('actor_id') == req.entity_id)
+    drag_fall = bool(drag_request and drag.get('applied') and dragged_enemies and drag.get('actor_id') == req.entity_id)
+    native_drag = bool(voluntary_request and drag_fall)
     for index in range(trigger_index, len(ready_triggers)):
         trigger = ready_triggers[index]
         # Nested movement may have displaced a participant; never restore its
@@ -547,8 +548,9 @@ async def _execute_combat_move_segment(
             if moved_distance != 1:
                 participants = {identity: participants[identity]} if identity in participants else {}
             drag_motion = None
-            if native_drag and moved_distance == 1 and positions.get(owner_id) == entered.get(owner_id):
-                drag_motion = {'request': voluntary_request, 'route_stamp': route_context['drag_fall_route'],
+            if drag_fall and moved_distance == 1 and positions.get(owner_id) == entered.get(owner_id):
+                drag_motion = {'request': drag_request, 'route_stamp': route_context['drag_fall_route'],
+                    'ai_move': route_context['ai_drag_move'],
                     'owner_from': cur, 'owner_to': positions[owner_id], 'movement_cost': movement_cost,
                     'movement_used': _get_ts(combat, owner_id)['movement_used'],
                     'targets': {row['target_id']: row for row in drag['targets']
@@ -573,8 +575,9 @@ async def _execute_combat_move_segment(
                 movement_stop=movement_stop, ready_action_results=ready_action_results,
                 ready_trigger_index=len(ready_triggers), ready_triggers=ready_triggers,
                 hazard_targets=hazard_targets, hazard_results=hazard_results, fall_group=fall_group)
-            if native_drag:
+            if drag_fall:
                 response['grapple_drag'] = deepcopy(grapple_drag)
+            if native_drag:
                 frame = movement_frame(combat, owner_id, 0)
                 frame['voluntary_drag_move'] = True
                 save_movement_frame(combat, owner_id, frame)

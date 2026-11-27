@@ -45,6 +45,12 @@ def ready_wave_fall_wait(combat, owner_id, prompt):
     return ready.get('_movement_owner_id') == owner_id and ready.get('_movement_depth') == 0
 
 
+def is_pending_ai_move(combat, owner_id, request_id):
+    state = get_turn_state(combat, owner_id)
+    movement = (state.get('ai_attack_continuation') or {}).get('movement') or {}
+    return bool(request_id and movement.get('request_id') == request_id and movement.get('completed') is False)
+
+
 def _fall_wait(combat, owner_id, req, prompt):
     """Identify an authored ordinary fall and its own landing concentration."""
     frame = movement_frame(combat, owner_id, 0) or {}
@@ -179,6 +185,14 @@ def _settled_ready_wave_fall(moved):
         for hazard in (target.get('forced_movement') or {}).get('hazards') or [])
 
 
+def _settled_dragged_fall(moved, owner_id):
+    drag = moved.get('grapple_drag') or {}
+    targets = {row['target_id'] for row in drag.get('targets') or [] if row.get('applied') and not row.get('rescue')}
+    return drag.get('actor_id') == owner_id and any(
+        row.get('trigger') == 'fall_damage' and row.get('target_id') in targets
+        for row in moved.get('hazard_results') or [moved.get('hazard_result') or {}])
+
+
 async def remember_ai_move_fall_progress(db, session, combat, owner_id, req, moved):
     """Follow the same paid AI movement through reaction and concentration waits."""
     owner_id = str(owner_id)
@@ -189,7 +203,8 @@ async def remember_ai_move_fall_progress(db, session, combat, owner_id, req, mov
         return
     record = combat_receipt(session, ai_move_fall_receipt_key(str(combat.id), req.expected_turn_token))
     if not (movement.get(_FALL_BINDING) or _fall_wait(combat, owner_id, req, moved.get('reaction_prompt'))
-            or _settled_enemy_linked_fall(moved, owner_id) or _settled_ready_wave_fall(moved)):
+            or _settled_enemy_linked_fall(moved, owner_id) or _settled_ready_wave_fall(moved)
+            or _settled_dragged_fall(moved, owner_id)):
         return
     move_record = _move_receipt(session, combat, owner_id, req)
     move = move_record.response
