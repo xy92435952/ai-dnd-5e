@@ -114,6 +114,9 @@ def _parent(combat, window):
 
 
 def parent_matches(combat, window):
+    if window.cast_state.get('automatic_enemy'):
+        from services.enemy_move_feather_fall_service import enemy_parent_matches
+        return enemy_parent_matches(combat, window)
     return _parent(combat, window) is not None
 
 
@@ -135,6 +138,10 @@ def require_waiting_receipt(session, window, key, actor_id, payload, *, waiting=
 
 
 def require_origin_receipt(session, window, *, combat):
+    if window.cast_state.get('automatic_enemy'):
+        from services.enemy_move_feather_fall_service import require_enemy_fall_origin
+        return require_enemy_fall_origin(session, combat, window)
+
     from api.combat.schemas import MoveRequest
     from services.combat_ai_move_continuation_service import require_ai_move_fall_parent
     from services.combat_evasive_service import move_command_payload
@@ -227,7 +234,7 @@ async def _cancel(db, session, combat, window):
                     record_ai_move_result(combat, owner, request, moved)
                 await remember_ai_move_fall_progress(db, session, combat, owner, request, moved)
     response = {'action': 'reaction', 'reaction_type': 'feather_fall', 'reaction_resolved': True,
-        'pending_reaction_id': window.pending_snapshot['pending_reaction_id'], 'actor_id': window.caster_id,
+        'pending_reaction_id': window.pending_snapshot.get('pending_reaction_id'), 'actor_id': window.caster_id,
         'target_id': snapshot['event']['target_id'],
         'reaction_prompt': None, 'pending_counterspell': False, 'pending_movement': False,
         'pending_damage': False, 'pending_defense': False,
@@ -249,7 +256,7 @@ async def _cancel(db, session, combat, window):
 def _close_child_receipts(session, window, frame, moved):
     flags = {key: moved[key] for key in ('reaction_prompt', 'pending_movement', 'pending_counterspell',
         'pending_defense', 'pending_damage', 'pending_save', 'pending_concentration', 'combat_over', 'combat')}
-    paid_key = window.cast_state['origin']['receipt_key']
+    paid_key = (window.cast_state.get('origin') or {}).get('receipt_key')
     for child in frame.get('child_receipts') or []:
         if child['key'] == paid_key:
             continue
@@ -266,6 +273,10 @@ def _close_child_receipts(session, window, frame, moved):
 
 
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('automatic_enemy'):
+        from services.enemy_move_feather_fall_service import continue_enemy_fall
+        return await continue_enemy_fall(db, session, combat, window)
+
     from api.combat.schemas import ReactionRequest
     from services.character_control_service import character_operator
     from services.combat_fall_move_service import complete_paid_fall

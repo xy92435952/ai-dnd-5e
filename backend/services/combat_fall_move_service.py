@@ -283,6 +283,14 @@ async def start_move_participant_fall(db, session, combat, *, owner_id, target_i
                 return True, None, prompt, fall_group
             hazard, prompt = await land_fall(db, session, combat, target, event, continuation=origin)
             return True, hazard, prompt, fall_group
+    if owner_id == target_id and isinstance(target, dict):
+        from services.enemy_move_feather_fall_service import stage_enemy_fall, protected_enemy_fall
+
+        effect, prompt = await stage_enemy_fall(db, session, combat, target, event, request_id)
+        if prompt:
+            return True, None, prompt, fall_group
+        if effect and not effect.get('counterspelled'):
+            return True, protected_enemy_fall(event, effect), None, fall_group
     if prompt := await offer_fall_reaction(db, session, combat, event, target, parent={'movement_owner_id': owner_id}):
         return True, None, prompt, fall_group
     hazard, prompt = await land_fall(db, session, combat, target, event, continuation=origin)

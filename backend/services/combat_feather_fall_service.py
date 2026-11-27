@@ -10,6 +10,7 @@ from services.banishment_world_service import present_in_scene
 from services.combat_command_service import combat_command_fingerprint
 from services.combat_core_spell_service import field
 from services.combat_movement_cost_service import build_movement_path_cells
+from services.combat_reaction_spell_timing_service import reaction_spell_error, record_reaction_spell
 from services.combat_tactical_service import terrain_kind
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.feather_fall_service import (
@@ -100,7 +101,10 @@ def prepare_combat_feather_fall_group(session, combat, events, targets, *, group
 
 
 def _casting_context(session, combat, caster, snapshot, entities):
-    if (snapshot.get('version') not in {1, 2} or snapshot.get('stamp') != _stamp(snapshot)
+    if isinstance(caster, dict):
+        from services.enemy_shield_service import _saved_enemy
+        caster = _saved_enemy(session, combat, str(caster.get('id') or ''))
+    if (caster is None or snapshot.get('version') not in {1, 2} or snapshot.get('stamp') != _stamp(snapshot)
             or snapshot.get('session_id') != str(session.id) or snapshot.get('scope') != motion._scope(session)
             or not present_in_scene(caster, session)):
         raise FeatherFallError('原羽落事件快照已改变。')
@@ -146,6 +150,60 @@ def _validate(session, combat, caster, snapshot, selected_ids, target_entities):
     return targets, binding
 
 
+def _enemy_feather_fall_cost(session, combat, caster, reaction, component_others):
+    from services.combat_action_rules_service import can_take_reaction
+    from services.combat_reaction_service import SLOT_LEVELS
+    from services.dnd_rules import SPELL_PREPARATION_TYPE, _normalize_class
+    from services.enemy_shield_service import _saved_enemy
+    from services.feather_fall_service import _material_plan, character_knows_feather_fall
+
+    identity = str(caster.get('id') or '')
+    enemy = _saved_enemy(session, combat, identity)
+    if (enemy is None or not can_take_reaction(enemy) or reaction.get('reaction_used')
+            or reaction_spell_error(combat, identity, reaction)):
+        return None
+    preparation = SPELL_PREPARATION_TYPE.get(_normalize_class(enemy.get('char_class') or ''))
+    spell_source = ({**enemy, 'known_spells': [], 'spellbook': [], 'spells': []}
+        if preparation in {'prepared', 'spellbook'} else enemy)
+    if not character_knows_feather_fall(spell_source):
+        return None
+    slots = enemy.get('spell_slots')
+    if not isinstance(slots, dict):
+        return None
+    choice = next(((key, level) for key, level in SLOT_LEVELS.items()
+        if type(slots.get(key)) is int and slots[key] > 0), None)
+    if choice is None:
+        return None
+    try:
+        return enemy, choice, _material_plan(enemy, component_others)
+    except FeatherFallError:
+        return None
+
+
+def _pay_enemy_feather_fall(session, combat, caster, targets, reaction, component_others):
+    from services.combat_ai_spell_service import consume_named_spell_slot
+    from services.enemy_shield_service import _persist_enemy_fields
+    from services.spell_material_service import pay_spell_material
+
+    cost = _enemy_feather_fall_cost(session, combat, caster, reaction, component_others)
+    if cost is None:
+        raise FeatherFallError('原施法者的羽落反应、材料或法术位已不可用。')
+    enemy, (slot, level), material = cost
+    paid = deepcopy(enemy)
+    pay_spell_material(paid, material, session=session)
+    consume_named_spell_slot(paid, slot)
+    updates = {'spell_slots': paid['spell_slots']}
+    if paid.get('equipment') != enemy.get('equipment'):
+        updates['equipment'] = paid['equipment']
+    _persist_enemy_fields(session, caster, updates)
+    caster_id = str(enemy['id'])
+    record_reaction_spell(combat, caster_id, reaction)
+    return {'type': 'feather_fall', 'trigger': 'fall_damage', 'spell_name': 'Feather Fall',
+        'caster_id': caster_id, 'caster_name': enemy.get('name'), 'slot_level': slot, 'slot_level_number': level,
+        'reaction_spent': True, 'target_ids': [str(field(target, 'id')) for target in targets],
+        'target_names': [field(target, 'name', '坠落者') for target in targets]}
+
+
 def combat_feather_fall_option(session, combat, caster, snapshot, *, target_entities, component_others=()):
     try:
         origin, binding, actors, events = _casting_context(session, combat, caster, snapshot, target_entities)
@@ -159,9 +217,18 @@ def combat_feather_fall_option(session, combat, caster, snapshot, *, target_enti
             continue
     if not targets:
         return None
+    reaction = get_turn_state(combat, str(field(caster, 'id')))
+    if isinstance(caster, dict):
+        cost = _enemy_feather_fall_cost(session, combat, caster, reaction, component_others)
+        if cost is None:
+            return None
+        _, (slot, level), _ = cost
+        return {'id': 'feather_fall', 'name': 'Feather Fall', 'type': 'feather_fall',
+            'trigger': 'fall_damage', 'cost': f'{slot} spell slot + reaction', 'slot_level': slot,
+            'slot_level_number': level, 'max_targets': 5,
+            'target_ids': [str(field(target, 'id')) for target in targets]}
     option = build_feather_fall_reaction_option(caster, {'is_fall': True}, targets=targets,
-        reaction_state=get_turn_state(combat, str(field(caster, 'id'))),
-        component_others=component_others, session=session)
+        reaction_state=reaction, component_others=component_others, session=session)
     return ({key: value for key, value in option.items()
              if key not in {'damage_before', 'damage_after', 'damage_prevented'}} if option else None)
 
@@ -211,8 +278,11 @@ def begin_combat_feather_fall(session, combat, caster, snapshot, selected_ids, *
 
     targets, _ = _validate(session, combat, caster, snapshot, selected_ids, target_entities)
     reaction = get_turn_state(combat, caster_id)
-    effect = resolve_feather_fall_reaction(caster=caster, fall_event={'is_fall': True}, targets=targets,
-        reaction_state=reaction, component_others=component_others, session=session)
+    if isinstance(caster, dict):
+        effect = _pay_enemy_feather_fall(session, combat, caster, targets, reaction, component_others)
+    else:
+        effect = resolve_feather_fall_reaction(caster=caster, fall_event={'is_fall': True}, targets=targets,
+            reaction_state=reaction, component_others=component_others, session=session)
     reaction.pop('feather_fall', None)
     save_turn_state(combat, caster_id, reaction)
     # No falling injury has been rolled by this adapter; avoid invented zero-damage facts.

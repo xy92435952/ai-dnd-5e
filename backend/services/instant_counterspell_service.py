@@ -456,7 +456,7 @@ def prompt(window, actor, *, visible_caster_name=None):
     named_absorb = (parent_kind in {ABSORB_KIND, AI_ABSORB_KIND, 'incoming_rebuke_absorb',
             'enemy_hazard_absorb', 'incoming_agathys_absorb'}
         or parent_kind == 'ready_enemy_spell_shield' and window.cast_state.get('defense') == 'absorb_elements')
-    named_defense = (named_shield or named_absorb
+    named_defense = (named_shield or named_absorb or window.cast_state.get('automatic_enemy')
         or movement_family in {'area', 'pushing', 'maneuver_drag', 'voluntary_drag', 'shove', 'linked_pushing'})
     caster_name = visible_caster_name or ((window.cast_state.get('actor_name') or '')
         if named_defense and frame.caster_id == window.caster_id else '')
@@ -1091,13 +1091,14 @@ async def remember_choices(db, session, combat, window, response):
             'caster_turn_state': response.get('turn_state'),
             'turn_state': public_move_state(get_turn_state(combat, choice['actor_id']))}
         key = f"reaction:{choice['event_id']}"
-        if parent_kind in {'enemy_hazard_absorb', 'incoming_agathys_absorb'}:
+        if window.cast_state.get('automatic_enemy') or parent_kind in {'enemy_hazard_absorb', 'incoming_agathys_absorb'}:
             follow = None  # Each stack choice is refreshed from the paid parent on every decision.
         else:
             follow = movement_receipt if ready_enemy else window.cast_state['origin']['receipt_key']
         remember_combat_response(session, key=key, combat_id=window.combat_id,
             actor_id=choice['actor_id'], payload=choice['payload'], response=answer, follow_spell_receipt=follow)
-        if movement_receipt or window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS | {ENEMY_SHIELD, 'incoming_rebuke_absorb'}:
+        if follow and (movement_receipt or parent_kind in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS
+                | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS | {ENEMY_SHIELD, 'incoming_rebuke_absorb'}):
             answer = await replay_following_spell(db, session, combat_receipt(session, key), answer)
         answers[choice['event_id']] = answer
     return answers

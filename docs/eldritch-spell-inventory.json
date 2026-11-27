@@ -4245,6 +4245,7 @@
         "backend/services/combat_fall_move_service.py",
         "backend/services/combat_feather_fall_service.py",
         "backend/services/move_feather_fall_counterspell_service.py",
+        "backend/services/enemy_move_feather_fall_service.py",
         "backend/services/combat_pushing_fall_service.py",
         "backend/services/pushing_feather_fall_counterspell_service.py",
         "backend/services/combat_shove_fall_service.py",
@@ -4293,6 +4294,8 @@
         "docs/eldritch-e02-feather-fall-grapple-clock-249.md",
         "backend/tests/integration/test_jump_authored_feather_fall_250.py",
         "docs/eldritch-e02-jump-authored-feather-fall-250.md",
+        "backend/tests/integration/test_enemy_move_feather_fall_251.py",
+        "docs/eldritch-e02-enemy-move-feather-fall-251.md",
         "backend/tests/integration/test_combat_feather_fall_expiration_181.py",
         "docs/eldritch-e02-combat-feather-fall-expiration-181.md",
         "backend/tests/integration/test_feather_fall_combat_exit_182.py",
@@ -4308,7 +4311,7 @@
         "ui": "探索、已接入的战斗推拉及同一步反应移动共同坠落提示支持多目标选择和原名单重试。"
       },
       "gaps": [
-        "每日备法按实际准备名单判断，作者战场法师明确空名单和其他准备的坠落已验。探索坠落入口允许合法已学的奥法骑士和诡术师。可信的同一次坠落支持60尺内选1至5名目标，各目标独立下降和落地。探索中的保护可随原位置与时钟进入同场战斗。探索中保护到期会接回原场景已保存的后果。含可信已保存原陷阱后果的探索羽落入战后也能在到期时落地，沿原回合、实际伤后专注、不屈和原回执结算。主动退战及共同终态的最后六秒到期后，在同场探索中接回原落地与操作者的专注选择。正式作者战场中的普通移动、主动及反应和托管的武器推离攻击、普通推撞、机动攻击、准备移动和雷鸣波范围推离可触发坠落与羽落术，沿2014反制链续行原保护或原坠落。托管雷鸣波的逐目标坠落等待、嵌套反制和终态沿原AI回执恢复。普通移动和反应移动按各参与者实际高度判断落差，同一步进入落差的拖带参与者可共同选择，整步只付一次移动费用。同战场放逐返场、奥能冲锋、有伤害或纯推拉的怪物充能及传奇与巢穴的豁免型推拉按已知地图高度进入实际落差时，可触发羽落术并恢复原命令。范围怪物充能及传奇与巢穴动作内，同一推拉步实际坠落的生物可同组选择，反制后仅选中者各自下降，后续步坠落另行结算。战斗整轮和离战前计入的最后六秒均先应用这一时段的受保护下降，再按实际高度清除超出触及范围的擒抱来源和救援拖带。跳远保留各段实际高度，正常落脚、途中中断及助跑接触作者落差时，均沿原移动进程处理羽落、反制和落地后的专注。其他战内来源和通用期满伤害仍待接入。"
+        "每日备法按实际准备名单判断，作者战场法师明确空名单和其他准备的坠落已验。探索坠落入口允许合法已学的奥法骑士和诡术师。可信的同一次坠落支持60尺内选1至5名目标，各目标独立下降和落地。探索中的保护可随原位置与时钟进入同场战斗。探索中保护到期会接回原场景已保存的后果。含可信已保存原陷阱后果的探索羽落入战后也能在到期时落地，沿原回合、实际伤后专注、不屈和原回执结算。主动退战及共同终态的最后六秒到期后，在同场探索中接回原落地与操作者的专注选择。正式作者战场中的普通移动、主动及反应和托管的武器推离攻击、普通推撞、机动攻击、准备移动和雷鸣波范围推离可触发坠落与羽落术，沿2014反制链续行原保护或原坠落。托管雷鸣波的逐目标坠落等待、嵌套反制和终态沿原AI回执恢复。普通移动和反应移动按各参与者实际高度判断落差，同一步进入落差的拖带参与者可共同选择，整步只付一次移动费用。同战场放逐返场、奥能冲锋、有伤害或纯推拉的怪物充能及传奇与巢穴的豁免型推拉按已知地图高度进入实际落差时，可触发羽落术并恢复原命令。范围怪物充能及传奇与巢穴动作内，同一推拉步实际坠落的生物可同组选择，反制后仅选中者各自下降，后续步坠落另行结算。战斗整轮和离战前计入的最后六秒均先应用这一时段的受保护下降，再按实际高度清除超出触及范围的擒抱来源和救援拖带。跳远保留各段实际高度，正常落脚、途中中断及助跑接触作者落差时，均沿原移动进程处理羽落、反制和落地后的专注。合资格的敌方NPC在自己托管移动入单个落差时可自动施放，先支付原费用，接受可见反制并续行原移动和AI回执。其余NPC触发来源和通用期满伤害仍待接入。"
       ],
       "estimate_days": [
         0.5,
@@ -18093,7 +18096,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "a4e4dffb4cf8530aa5beb2b43afa116472f9db765e5242cb7c765180af192388",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "968432254cafc348810186b536efe0026b6a092a3331b5a9515f6f097448fca5",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
