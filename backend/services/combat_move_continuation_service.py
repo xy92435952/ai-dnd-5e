@@ -214,8 +214,12 @@ def ready_enemy_spell_movement_child(combat, owner_id, frame, prompt):
             or spell.get('pending_reaction_id') != prompt['pending_reaction_id']
             or ready.get('_movement_owner_id') != owner_id or not (dragged or target_id == owner_id)):
         return None
-    if (pending.get('area_plan') and spell.get('target_id') == prompt.get('reactor_character_id')
-            and held_ordinary_ready_area(ready) and ordinary_ready_spell_parent(combat, ready, owner_id)):
+    reactor_id = prompt.get('reactor_character_id')
+    if not reactor_id and prompt.get('ready_spell_hit_owner_id') == caster_id:
+        reactor_id = prompt.get('target_id')
+    if (pending.get('area_plan') and spell.get('target_id') == reactor_id
+            and held_ordinary_ready_area(ready)
+            and (dragged or ordinary_ready_spell_parent(combat, ready, owner_id))):
         return spell
     rules = spell.get('spell') or {}
     ray = is_ray_spell(rules) and rules.get('rules_version', '5e_2014') == '5e_2014'
@@ -666,7 +670,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             payload=payload, response=response)
         if enemy_ready_wait:
             bind_enemy_ready_shield(session, combat, prompt)
-        if enemy_ready_spell_wait and not (saved_defense_owner is not None and prompt.get('voluntary_drag_pending')):
+        if enemy_ready_spell_wait and (saved_defense_owner is None or previous_spell_wait
+                or not prompt.get('voluntary_drag_pending')):
             bind_enemy_ready_spell_shield(session, combat, prompt)
         if moved.get('return_movement'):
             from services.combat_banishment_return_move_service import register_move_return_children

@@ -172,7 +172,7 @@ def maneuver_drag_ready_spell(combat, ready):
     owner = ready.get('_movement_owner_id')
     target = ready.get('target_id')
     if (not owner or not target or owner == target or ready.get('_movement_depth', 0)
-            or not shield_ready_spell(ready)):
+            or not (shield_ready_spell(ready) or held_ordinary_ready_area(ready))):
         return False
     frame = movement_frame(combat, owner, 0) or {}
     source = frame.get('source') or {}
@@ -205,7 +205,7 @@ def voluntary_drag_ready_spell(combat, ready):
     owner = ready.get('_movement_owner_id')
     target = ready.get('target_id')
     if (not owner or not target or owner == target or ready.get('_movement_depth', 0)
-            or not shield_ready_spell(ready)):
+            or not (shield_ready_spell(ready) or held_ordinary_ready_area(ready))):
         return False
     frame = movement_frame(combat, owner, 0) or {}
     request = frame.get('request') or {}

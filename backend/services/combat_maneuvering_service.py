@@ -235,9 +235,19 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         previous_shield = 'pending_counterspell' in previous
     shield_resolved = any((entry.get('reaction_effect') or {}).get('source') == 'enemy_ready_weapon'
         for entry in (movement or {}).get('ready_action_results', []))
+    area_defense = False
+    if waiting.get('ready_spell_hit_owner_id') and waiting.get('resolution_stage') == 'before_damage':
+        from services.combat_ready_spell_hit_service import FRAME as READY_SPELL_HIT
+        from services.combat_ready_trigger_service import held_ordinary_ready_area
+
+        spell = get_turn_state(combat, waiting['ready_spell_hit_owner_id']).get(READY_SPELL_HIT) or {}
+        area_defense = (spell.get('pending_reaction_id') == waiting.get('pending_reaction_id')
+            and held_ordinary_ready_area(spell.get('ready_action') or {}))
     if waiting.get('reaction_move_fall') or waiting.get('reaction_move_feather_fall_counterspell'):
         countering = bool(waiting.get('reaction_move_feather_fall_counterspell'))
         result.update(pending_damage=True, pending_defense=True, pending_counterspell=countering)
+    elif area_defense:
+        result.update(pending_damage=False, pending_defense=True, pending_counterspell=False, pending_save=True)
     elif shield_waiting or previous_shield or shield_resolved:
         result.update(pending_damage=False, pending_defense=shield_waiting, pending_counterspell=shield_waiting)
         if shield_waiting:

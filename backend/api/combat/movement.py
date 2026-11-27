@@ -449,7 +449,7 @@ async def _execute_combat_move_segment(
     from services.combat_move_continuation_service import pause_move, save_paused_move
     from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame
     from services.combat_reaction_command_service import strip_nested_ready_prompts
-    from services.combat_ready_trigger_service import shield_ready_spell
+    from services.combat_ready_trigger_service import held_ordinary_ready_area, shield_ready_spell
     voluntary_request = (route_context or {}).get('voluntary_drag_request')
     drag = grapple_drag or {}
     enemy_ids = {str(entry.get('character_id')) for entry in combat.turn_order or [] if entry.get('is_enemy')}
@@ -470,7 +470,8 @@ async def _execute_combat_move_segment(
         if native_drag and trigger['target_id'] in dragged_enemies and not displaced and not movement_frame(combat, req.entity_id, 0):
             matching = matching_ready_action_actor_ids_for_movement(combat, moving_id=trigger['target_id'],
                 old_pos=trigger['from'], new_pos=trigger['to'])
-            if any(shield_ready_spell(_get_ts(combat, actor_id).get('ready_action') or {}) for actor_id in matching):
+            held_actions = (_get_ts(combat, actor_id).get('ready_action') or {} for actor_id in matching)
+            if any(shield_ready_spell(held) or held_ordinary_ready_area(held) for held in held_actions):
                 full_request = MoveRequest.model_validate(voluntary_request)
                 save_paused_move(combat, full_request, turn_state=ts, ready_action_results=ready_action_results, **frame_args)
                 provisional = movement_frame(combat, req.entity_id, 0)

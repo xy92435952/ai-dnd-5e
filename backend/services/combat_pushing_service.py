@@ -324,7 +324,7 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             matching = matching_ready_action_actor_ids_for_movement(combat, moving_id=identity, old_pos=old, new_pos=point)
             states = combat.turn_states or {}
             held_actions = ((states.get(actor_id) or {}).get('ready_action') or {} for actor_id in matching)
-            if any(shield_ready_spell(held) or (direct and held_ordinary_ready_area(held)) for held in held_actions):
+            if any(shield_ready_spell(held) or held_ordinary_ready_area(held) for held in held_actions):
                 linked_ready = linked_parent
                 # A paid defense must bind the actual entered square even during an automatic release.
                 if linked_ready:

@@ -86,13 +86,17 @@ async def _continue_cast(db, session, combat, window):
         'combat_over': bool(context.get('closing_combat') or not session.combat_active), 'outcome': None}
     if valid:
         request = ReactionRequest(**context['request'])
+        if not waiting:
+            # The movement continuation must see the authenticated Ready child
+            # before it selects the enclosing movement scope.
+            state = get_turn_state(combat, window.caster_id)
+            state['pending_attack_reaction'] = deepcopy(window.pending_snapshot)
+            save_turn_state(combat, window.caster_id, state)
+
         async def resume_saved_defense(_session_id, _request, _db, _user_id):
             if waiting:
                 return deepcopy(response)
             from services.combat_ready_spell_hit_service import resolve_ready_spell_hit
-            state = get_turn_state(combat, window.caster_id)
-            state['pending_attack_reaction'] = deepcopy(window.pending_snapshot)
-            save_turn_state(combat, window.caster_id, state)
             return await resolve_ready_spell_hit(db, session=session, combat=combat, character=defender,
                 req=request, paid_defense={'effect': effect, 'payment': payment, 'resolved': window.outcome == 'resolved'})
         # Only the exact already-authorized saved move can be continued. The
@@ -103,7 +107,7 @@ async def _continue_cast(db, session, combat, window):
             user_id=session.host_user_id or session.user_id, resolve_reaction=resume_saved_defense,
             saved_defense_owner=context['movement_owner_id'])
         effect = response['reaction_effect']
-        response['pending_counterspell'] = waiting
+        response['pending_counterspell'] = waiting or bool(response.get('pending_counterspell'))
     elif same_parent:
         state = get_turn_state(combat, context['parent_id'])
         state.pop(FRAME, None)

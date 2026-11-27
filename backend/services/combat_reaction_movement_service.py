@@ -239,7 +239,7 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
     from services.combat_ready_action_service import (
         matching_ready_action_actor_ids_for_movement, resolve_ready_actions_for_movement,
     )
-    from services.combat_ready_trigger_service import shield_ready_spell
+    from services.combat_ready_trigger_service import held_ordinary_ready_area, shield_ready_spell
     from services.combat_reaction_command_service import strip_nested_ready_prompts
     from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame
     from services.combat_fear_service import can_see_fear_source
@@ -474,7 +474,8 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
                     if str(enemy.get('id')) == identity and owner_id in grapple_sources(enemy.get('condition_durations'))), None)
                 matches = matching_ready_action_actor_ids_for_movement(combat, moving_id=identity,
                     old_pos=before, new_pos=destination) if dragged_enemy else ()
-                if any(shield_ready_spell(get_turn_state(combat, actor_id).get('ready_action') or {}) for actor_id in matches):
+                held_spells = (get_turn_state(combat, actor_id).get('ready_action') or {} for actor_id in matches)
+                if any(shield_ready_spell(held) or held_ordinary_ready_area(held) for held in held_spells):
                     # Make this paid step available inside the original automatic release transaction.
                     provisional = _reaction_move_frame(combat, actor, source=source, plan=plan, result=result,
                         cursor=index, phase='ready', step=step, opportunity_index=0, trigger_index=participant,

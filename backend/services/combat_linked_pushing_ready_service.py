@@ -135,11 +135,11 @@ def _linked_frame(combat, frame):
 
 def linked_pushing_ready_spell(combat, ready):
     """Require the current physical step and the genuine normal AI movement parent."""
-    from services.combat_ready_trigger_service import shield_ready_spell
+    from services.combat_ready_trigger_service import held_ordinary_ready_area, shield_ready_spell
 
     owner = ready.get('_movement_owner_id')
     if (not owner or ready.get('target_id') != owner or ready.get('_movement_depth') != 1
-            or not shield_ready_spell(ready)):
+            or not (shield_ready_spell(ready) or held_ordinary_ready_area(ready))):
         return False
     frame = movement_frame(combat, owner, 1) or {}
     return bool(_linked_frame(combat, frame) and (combat.entity_positions or {}).get(owner) == frame['origin'])

@@ -29,6 +29,7 @@ from services.state_revision_service import mark_session_revision_changed
 KIND = 'ready_enemy_spell_shield'
 FLAG = 'ready_enemy_spell_shield_counterspell'
 DRAG_FAMILIES = {'maneuver_drag', 'voluntary_drag'}
+FORCED_AREA_FAMILIES = {'area', 'pushing', 'shove', 'linked_pushing', *DRAG_FAMILIES}
 
 
 class ReadySpellOriginConflict(HTTPException):
@@ -427,15 +428,17 @@ async def participants(db, session, window):
         present = (carrier is not None and str(carrier.session_id) == str(session.id)
             and present_in_scene(carrier, session) and dragged is not None
             and present_in_scene(dragged, session))
-    if present and context.get('damage_key') == 'area_damage' and context['movement_owner_id'] != window.caster_id:
-        mover = _enemy(session, context['movement_owner_id'])
+    ready_target_id = context.get('ready_target_id', context['movement_owner_id'])
+    if present and context.get('damage_key') == 'area_damage' and ready_target_id != window.caster_id:
+        mover = _enemy(session, ready_target_id)
         present = bool(mover and int(mover.get('hp_current') or 0) > 0 and present_in_scene(mover, session))
     return caster, enemy, present
 
 
 def _detached_area_defender(session, window, enemy):
     cast = window.cast_state
-    if cast.get('damage_key') != 'area_damage' or window.caster_id == cast['movement_owner_id']:
+    ready_target_id = cast.get('ready_target_id', cast['movement_owner_id'])
+    if cast.get('damage_key') != 'area_damage' or window.caster_id == ready_target_id:
         return False
     if enemy is not None:
         return not present_in_scene(enemy, session)
@@ -764,7 +767,7 @@ async def _stage_enemy_ready_spell_defense(db, *, session, combat, caster_id, ca
         return None
     if forced is None and not ordinary_ready_spell_parent(combat, ready_action, owner):
         return None
-    if area_absorb and forced is not None and family not in {'area', 'pushing', 'shove'}:
+    if area_absorb and forced is not None and family not in FORCED_AREA_FAMILIES:
         return None
     pending = context.get('pending') or context
     single_attack = fire_bolt
@@ -933,7 +936,9 @@ async def continue_cast(db, session, combat, window):
             lost_area_target = (_detached_area_defender(session, window, enemy)
                 and caster is not None and str(caster.session_id) == str(session.id)
                 and present_in_scene(caster, session) and mover is not None
-                and int(mover.get('hp_current') or 0) > 0 and present_in_scene(mover, session))
+                and int(mover.get('hp_current') or 0) > 0 and present_in_scene(mover, session)
+                and (family not in DRAG_FAMILIES
+                    or carrier is not None and present_in_scene(carrier, session)))
             if lost_area_target:
                 effect['cancelled_action'] = 'area_spell_target'
             else:
@@ -999,7 +1004,7 @@ async def continue_cast(db, session, combat, window):
                 response['reaction_prompt'] = pending
     response['reaction_effect'] = effect
     event = CombatUpdate(**response)
-    if cast.get('damage_key') == 'area_damage' and family in {'pushing', 'shove'}:
+    if cast.get('damage_key') == 'area_damage' and family in FORCED_AREA_FAMILIES - {'area'}:
         # The forced-move reply carries the reacting character's turn state.
         event.actor_id = request.character_id
     return response, event

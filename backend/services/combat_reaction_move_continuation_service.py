@@ -67,7 +67,7 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
     from services.combat_maneuvering_service import finish_maneuver_movement, maneuver_shield_binder
     from services.combat_reaction_movement_service import is_active_maneuver_move
     from services.combat_ready_spell_hit_service import FRAME as READY_SPELL_HIT
-    from services.combat_ready_trigger_service import maneuver_drag_ready_spell
+    from services.combat_ready_trigger_service import held_ordinary_ready_area, maneuver_drag_ready_spell
     from services.combat_linked_pushing_ready_service import linked_pushing_ready_spell
     from services.ready_enemy_spell_shield_counterspell_service import (
         FLAG as SPELL_SHIELD, bind_movement as bind_spell_shield, require_ready_spell_origin,
@@ -107,15 +107,22 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
     entries = frame.get('ready_actions') or []
     depth = frame.get('depth', 0)
     if (((active_maneuver and owner_id == root_owner and depth == 0) or linked_pushing)
-            and frame.get('phase') == 'ready' and entries and entries[-1].get('actor_id') == str(req.character_id)
-            and req.reaction_type == 'ray_target'):
-        state = get_turn_state(combat, req.character_id)
-        incoming = state.get('pending_attack_reaction') or {}
-        spell = state.get(READY_SPELL_HIT) or {}
-        if (incoming.get('trigger') == 'ray_target_choice' and incoming.get('movement_owner_id') == owner_id
-                and incoming.get('reactor_character_id') == str(req.character_id)
+            and frame.get('phase') == 'ready' and entries):
+        reactor_id, caster_id = str(req.character_id), entries[-1].get('actor_id')
+        incoming = get_turn_state(combat, reactor_id).get('pending_attack_reaction') or {}
+        spell = get_turn_state(combat, caster_id).get(READY_SPELL_HIT) or {}
+        held = spell.get('ready_action') or {}
+        if (incoming.get('movement_owner_id') == owner_id
                 and incoming.get('pending_reaction_id') == spell.get('pending_reaction_id') == req.pending_reaction_id):
-            ready = spell.get('ready_action') or {}
+            if (req.reaction_type == 'ray_target' and reactor_id == caster_id
+                    and incoming.get('trigger') == 'ray_target_choice'
+                    and incoming.get('reactor_character_id') == reactor_id):
+                ready = held
+            elif (incoming.get('trigger') == 'incoming_attack' and incoming.get('resolution_stage') == 'before_damage'
+                    and incoming.get('ready_spell_hit_owner_id') == caster_id
+                    and incoming.get('target_id') == spell.get('target_id') == reactor_id
+                    and held_ordinary_ready_area(held)):
+                ready = held
     origins = [origin for _, saved in chain for origin in saved.get('child_receipts', [])]
     origins += [origin for _, saved in chain for origin in saved.get('protection_receipts', [])]
     if linked_pushing:
@@ -308,7 +315,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             from services.combat_riposte_service import refresh_riposte_receipt
             await refresh_riposte_receipt(db, session, combat, riposte_origin,
                 reactor_id=req.character_id, concentration_check=response.get('concentration_check'))
-        if bind and not (saved_defense and (active.get('maneuver_drag_pending') or active.get('linked_pushing_ready_pending'))):
+        if bind and (not saved_defense or scoped
+                or not (active.get('maneuver_drag_pending') or active.get('linked_pushing_ready_pending'))):
             bind(session, combat, active)
     await commit_revisioned(db, session, session_changed=bool(response['combat_over']), combat_changed=True)
     if return_command and response['combat_over']:

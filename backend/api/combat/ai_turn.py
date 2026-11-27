@@ -64,7 +64,7 @@ def _enemy_ready_spell_turn_origin_key(combat_id, token):
 
 
 def _linked_ready_weapon_opening(combat, actor_id, frame, prompt):
-    from services.combat_ready_trigger_service import FRAME, shield_ready_spell
+    from services.combat_ready_trigger_service import FRAME, held_ordinary_ready_area, shield_ready_spell
 
     holder = prompt.get('reactor_character_id')
     if (frame.get('kind') is not None or frame.get('phase') != 'ready'
@@ -75,7 +75,8 @@ def _linked_ready_weapon_opening(combat, actor_id, frame, prompt):
     ready = (trigger.get('context') or {}).get('ready') or {}
     return (trigger.get('pending_reaction_id') == prompt.get('pending_reaction_id')
         and ready.get('action_type') == 'attack' and ready.get('target_id') == actor_id
-        and any(other_id != holder and note.get('target_id') == actor_id and shield_ready_spell(note)
+        and any(other_id != holder and note.get('target_id') == actor_id
+            and (shield_ready_spell(note) or held_ordinary_ready_area(note))
             for other_id, state in (combat.turn_states or {}).items()
             if (note := state.get('ready_action'))))
 
