@@ -590,7 +590,8 @@ async def _resolve_ready_attack(
     reaction_prompt = sweeping_prompt or reaction_prompt
     from services.combat_movement_pushing_service import start_movement_push
     pushing, pushing_prompt = await start_movement_push(db, session=session, combat=combat, actor=actor,
-        pending=maneuver_pending, waiting_primary=bool(reaction_prompt or (incoming_result or {}).get('awaiting_damage')))
+        pending=maneuver_pending, enemies=enemies,
+        waiting_primary=bool(reaction_prompt or (incoming_result or {}).get('awaiting_damage')))
     if pushing:
         maneuver_effect = pushing
         pushed_states = [entry for entry in pushing.get('target_results', []) if entry.get('target_id') == prepared.target_id]

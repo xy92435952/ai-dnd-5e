@@ -223,6 +223,8 @@ def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, 
         protected_target_id=protected_target_id, speed_fraction=speed_fraction)
     if fall_event:
         frame.update(fall_wait=prompt['pending_reaction_id'], fall_event=deepcopy(fall_event))
+    if prompt.get('enemy_hazard_absorb_counterspell'):
+        frame['enemy_hazard_wait'] = prompt['instant_spell_id']
     state = save_movement_frame(combat, movement_value(actor, 'id', None), frame)
     stop_evasive(movement_value(actor, 'id', None))
     return {**deepcopy(result), 'pending_movement': True, 'reaction_prompt': prompt,
@@ -440,7 +442,8 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
                     if fall is None:
                         hazard, prompt = await reaction_hazard_with_choice(db, session=session, combat=combat,
                             entity_id=identity, position=destination, owner_id=owner_id,
-                            depth=movement_depth, participant=participant)
+                            depth=movement_depth, participant=participant, cursor=index,
+                            enemy_hazard_parent=active_maneuver and identity != owner_id)
                     else:
                         hazard, prompt, fall_event = fall
                         step['fall_stops_route'] = True

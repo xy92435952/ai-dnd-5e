@@ -209,6 +209,8 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
         and pending.get('_pushing_maneuver_origin'))
     if linked:
         from services.combat_movement_pushing_service import sync_push_parent_positions
+        from services.combat_linked_pushing_hazard_service import supports_linked_enemy_hazard
+        enemy_hazard_parent = supports_linked_enemy_hazard(combat, pending)
     depth = origin['movement_depth'] + 1 if linked else 0
     if active_push_return_due(combat, pending):
         result['pending_movement'] = True
@@ -297,6 +299,8 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
                     enemy_hazard_prompt = prompt
                 if linked:
                     ready_prompt = prompt
+                    if enemy_hazard_prompt:
+                        progress['enemy_hazard_wait'] = enemy_hazard_prompt['instant_spell_id']
                 break
             if hazard:
                 result['hazards'].append(hazard)
@@ -379,7 +383,7 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             break
         progress.update(cursor=progress['cursor'] + 1, phase='enter', position=deepcopy(point))
     await _summarize_push(db, session, combat, enemies, identity, result, target_state)
-    if enemy_hazard_prompt:
+    if enemy_hazard_prompt and not linked:
         from services.combat_pushing_hazard_service import save_enemy_push_wait
         save_enemy_push_wait(combat, pending, progress, enemy_hazard_prompt)
     if ready_prompt:

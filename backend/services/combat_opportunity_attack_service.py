@@ -502,7 +502,8 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
     sweeping, sweeping_prompt = await start_movement_sweep(db, session=session, combat=combat, actor=actor,
         pending=hit_pending)
     from services.combat_movement_pushing_service import start_movement_push
-    pushing, pushing_prompt = await start_movement_push(db, session=session, combat=combat, actor=actor, pending=hit_pending)
+    pushing, pushing_prompt = await start_movement_push(db, session=session, combat=combat, actor=actor,
+        pending=hit_pending, enemies=enemies)
     if pushing:
         maneuver_effect = pushing
         narration += f" {pushing['narration']}"

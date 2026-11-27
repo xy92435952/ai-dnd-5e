@@ -591,6 +591,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             if next_spell_wait:
                 response.update(pending_defense=moved['pending_defense'], pending_concentration=moved['pending_concentration'],
                     pending_after_damage=moved['pending_after_damage'])
+        enemy_hazard_wait = bool(prompt.get('enemy_hazard_absorb_counterspell'))
+        if enemy_hazard_wait:
+            hazard_flags = {'pending_counterspell': True, 'pending_defense': True, 'pending_damage': True}
+            moved.update(hazard_flags)
+            response.update(hazard_flags)
         from services.combat_ai_move_continuation_service import record_ai_move_result
         from services.character_control_service import is_ai_controlled
         mover = await db.get(Character, owner_id)
@@ -675,6 +680,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 actor_id=owner_id, payload=move_command_payload(move_req), response=moved)
         remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=req.character_id,
             payload=payload, response=response)
+        if enemy_hazard_wait:
+            from services.combat_linked_pushing_hazard_service import bind_linked_enemy_hazard
+            bind_linked_enemy_hazard(session, combat, prompt)
         if enemy_ready_wait:
             bind_enemy_ready_shield(session, combat, prompt)
         if enemy_ready_spell_wait and (saved_defense_owner is None or previous_spell_wait
@@ -695,7 +703,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     shield_fields = ({key: response[key] for key in ('pending_counterspell', 'pending_defense',
         'pending_damage', 'pending_movement', 'pending_save', 'pending_concentration', 'pending_after_damage')
         if key in response} if (enemy_ready_spell_wait or enemy_ready_spell_result or previous_spell_wait or next_spell_wait
-            or enemy_opportunity_wait or enemy_opportunity_result) else {})
+            or enemy_opportunity_wait or enemy_opportunity_result or enemy_hazard_wait) else {})
     await _broadcast_combat(session, None if response['combat_over'] else combat,
         CombatUpdate(actor_id=req.character_id, action='reaction', narration=response.get('narration'),
             reaction_prompt=response.get('reaction_prompt'), reaction_type=req.reaction_type,

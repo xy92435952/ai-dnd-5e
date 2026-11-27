@@ -33,6 +33,28 @@ def _reached_route_point(actual, expected):
     return bool(actual and _same_cell(actual, expected) and actual.get('z', 0) == expected.get('z', 0))
 
 
+async def held_ready_weapon_opening(db, combat, actor_id, frame, prompt):
+    from services.battle_master_service import known_maneuvers
+    from services.combat_ready_trigger_service import FRAME, held_ordinary_ready_area, shield_ready_spell
+
+    holder = prompt.get('reactor_character_id')
+    if (frame.get('kind') is not None or frame.get('phase') != 'ready'
+            or prompt.get('trigger') != 'readied_attack' or prompt.get('target_id') != actor_id
+            or prompt.get('movement_owner_id') != actor_id or not holder):
+        return False
+    trigger = get_turn_state(combat, holder).get(FRAME) or {}
+    ready = (trigger.get('context') or {}).get('ready') or {}
+    if (not trigger.get('pending_reaction_id') or trigger['pending_reaction_id'] != prompt.get('pending_reaction_id')
+            or ready.get('action_type') != 'attack' or ready.get('target_id') != actor_id):
+        return False
+    if any(other_id != holder and note.get('target_id') == actor_id
+            and (shield_ready_spell(note) or held_ordinary_ready_area(note))
+            for other_id, state in (combat.turn_states or {}).items() if (note := state.get('ready_action'))):
+        return True
+    actor = await db.get(Character, holder)
+    return bool(actor and 'pushing' in known_maneuvers(actor))
+
+
 def held_ready_spell_trigger(combat, actor_id, prompt):
     if (prompt.get('trigger') != 'readied_spell' or prompt.get('target_id') != actor_id
             or prompt.get('movement_owner_id') != actor_id or not prompt.get('reactor_character_id')
@@ -356,7 +378,9 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
                 from services.combat_move_continuation_service import ready_enemy_spell_movement_child
                 spell_child = ai_controlled and isinstance(actor, dict) and ready_enemy_spell_movement_child(
                     combat, req.entity_id, frame, prompt)
-                if spell_shield_waiting or held_spell_trigger or spell_child:
+                held_weapon_trigger = ai_controlled and isinstance(actor, dict) and await held_ready_weapon_opening(
+                    db, combat, req.entity_id, frame, prompt)
+                if spell_shield_waiting or held_spell_trigger or spell_child or held_weapon_trigger:
                     from services.combat_command_service import remember_combat_response
                     from services.combat_evasive_service import move_command_payload
                     if not spell_shield_waiting and spell_child:

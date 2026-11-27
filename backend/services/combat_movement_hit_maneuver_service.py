@@ -143,11 +143,12 @@ async def resolve_movement_hit_maneuver(db, *, session, combat, character, req):
         else:
             if name == 'pushing':
                 pending['attack_origin']['_paid_pushing_reaction_id'] = req.pending_reaction_id
+                pending['attack_origin']['pushing_weapon_source'] = frame['source']
+                pending['attack_origin']['pushing_choice_origin'] = {
+                    'key': f'reaction:{req.pending_reaction_id}', 'actor_id': str(character.id),
+                    'payload': reaction_command_payload(req),
+                }
                 if frame['source'] == 'ready':
-                    pending['attack_origin']['pushing_choice_origin'] = {
-                        'key': f'reaction:{req.pending_reaction_id}', 'actor_id': str(character.id),
-                        'payload': reaction_command_payload(req),
-                    }
                     declaration = (frame.get('ready') or {}).get('ready_declaration_origin')
                     if declaration:
                         pending['attack_origin']['weapon_declaration_origin'] = {

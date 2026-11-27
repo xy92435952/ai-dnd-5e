@@ -164,6 +164,10 @@ def _enemy_push_frame(combat, window):
 
 
 def enemy_hazard_parent_matches(combat, window):
+    from services.combat_linked_pushing_hazard_service import linked_window, linked_parent_matches
+
+    if linked_window(window):
+        return linked_parent_matches(combat, window)
     return _enemy_push_frame(combat, window) is not None
 
 
@@ -228,6 +232,10 @@ def bind_enemy_push_origin(session, combat, prompt):
 
 
 async def require_enemy_hazard_origin(db, session, combat, window):
+    from services.combat_linked_pushing_hazard_service import linked_window, require_linked_hazard_origin
+
+    if linked_window(window):
+        return await require_linked_hazard_origin(db, session, combat, window)
     parent = _enemy_push_frame(combat, window)
     if parent is None:
         raise HTTPException(409, _PUSH_MISMATCH)
@@ -276,6 +284,11 @@ def _close_enemy_push(session, combat, window, result, response):
 
 
 async def resume_enemy_hazard(db, *, session, combat, window, result, prompt):
+    from services.combat_linked_pushing_hazard_service import linked_window, resume_linked_enemy_hazard
+
+    if linked_window(window):
+        return await resume_linked_enemy_hazard(db, session=session, combat=combat, window=window,
+            result=result, prompt=prompt)
     from api.combat.schemas import ReactionRequest
     from services.combat_pushing_service import _entity
     from services.combat_turn_start_hazard_service import enemy_hazard_choice_fields

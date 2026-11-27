@@ -169,8 +169,10 @@ async def publish_maneuver_movement(db, session, combat, character, result):
     await commit_revisioned(db, session, session_changed=bool(result['combat_over']), combat_changed=True)
     from api.combat._shared import _broadcast_combat
     from schemas.ws_events import CombatUpdate
+    waiting = result.get('reaction_prompt') or {}
     shield_fields = {key: result[key] for key in ('pending_movement', 'pending_counterspell',
-        'pending_defense', 'pending_damage', 'pending_save')} if maneuver_shield_binder(result.get('reaction_prompt')) else {}
+        'pending_defense', 'pending_damage', 'pending_save') if key in result
+        } if maneuver_shield_binder(waiting) or waiting.get('enemy_hazard_absorb_counterspell') else {}
     await _broadcast_combat(session, combat, CombatUpdate(action='reaction_movement', actor_id=str(character.id),
         actor_name=character.name, narration=result['narration'], dice_result=result['dice_result'],
         reaction_prompt=result.get('reaction_prompt'), combat_over=result['combat_over'], outcome=result['outcome'],
@@ -229,6 +231,8 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         'entity_positions': deepcopy(combat.entity_positions),
         'dice_result': {'type': 'maneuver_movement', 'declined': movement is None, 'movement': movement}}
     waiting = result['reaction_prompt'] or {}
+    enemy_hazard = bool(waiting.get('enemy_hazard_absorb_counterspell'))
+    previous_enemy_hazard = bool((previous.get('reaction_prompt') or {}).get('enemy_hazard_absorb_counterspell'))
     shield_waiting = bool(maneuver_shield_binder(waiting))
     previous_shield = bool(maneuver_shield_binder(previous.get('reaction_prompt')))
     if (previous.get('reaction_prompt') or {}).get('trigger') == 'ray_target_choice':
@@ -243,6 +247,8 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         spell = get_turn_state(combat, waiting['ready_spell_hit_owner_id']).get(READY_SPELL_HIT) or {}
         area_defense = (spell.get('pending_reaction_id') == waiting.get('pending_reaction_id')
             and held_ordinary_ready_area(spell.get('ready_action') or {}))
+    if enemy_hazard or previous_enemy_hazard:
+        result.update(pending_damage=enemy_hazard, pending_defense=enemy_hazard, pending_counterspell=enemy_hazard)
     if waiting.get('reaction_move_fall') or waiting.get('reaction_move_feather_fall_counterspell'):
         countering = bool(waiting.get('reaction_move_feather_fall_counterspell'))
         result.update(pending_damage=True, pending_defense=True, pending_counterspell=countering)
@@ -270,7 +276,7 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         if 'pending_counterspell' in result or (original.response.get('reaction_prompt') or {}).get('reaction_move_feather_fall_counterspell'):
             response.update(pending_counterspell=bool(result.get('pending_counterspell')),
                 pending_damage=bool(result.get('pending_damage')), pending_defense=bool(result.get('pending_defense')))
-        if movement and (shield_waiting or previous_shield or shield_resolved):
+        if movement and (shield_waiting or previous_shield or shield_resolved or enemy_hazard or previous_enemy_hazard):
             from services.combat_active_aftermath_service import live_target_state
             from services.combat_movement_actor_service import load_movement_actor
             positions = deepcopy(combat.entity_positions)
@@ -298,6 +304,9 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
                 response['banishment_return']['command_id'], response)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
+    if enemy_hazard:
+        from services.combat_reaction_hazard_service import bind_enemy_reaction_hazard
+        bind_enemy_reaction_hazard(session, combat, waiting)
     from services.combat_banishment_return_move_service import ordinary_return_due
     returning = not linked and ordinary_return_due(combat)
     if not pending and not returning:

@@ -467,7 +467,7 @@ def prompt(window, actor):
             continuation = window.cast_state['continuation']
             if continuation['source'] == 'area_push':
                 hazard_prompt['area_push_pending'] = True
-            elif continuation['source'] == 'pushing':
+            elif continuation['source'] == 'pushing' and continuation.get('movement_depth') is None:
                 hazard_prompt.update(pending_pushing=True, active_aftermath_owner_id=continuation['owner_id'],
                     pending_attack_id=continuation['pending_attack_id'])
         if owner := window.pending_snapshot.get('movement_owner_id'):

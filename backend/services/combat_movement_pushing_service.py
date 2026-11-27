@@ -59,7 +59,7 @@ def attach_push_result(combat, pending, effect):
     save_movement_frame(combat, origin['movement_owner_id'], parent)
 
 
-async def _start(db, session, combat, pending):
+async def _start(db, session, combat, pending, *, enemies=None):
     from services.combat_movement_followup_absence_service import followup_absent, cancelled_effect
     actor_id = pending['maneuver']['source_id']
     if await followup_absent(db, session, combat, pending, actor_id, actor_id, pending['target_id']):
@@ -68,20 +68,25 @@ async def _start(db, session, combat, pending):
             'save': deepcopy(pending['maneuver']['save_result']), 'target_results': [],
             'hazards': [], 'ready_action_results': []}, None
     from services.combat_pushing_service import apply_pushing
+    live_enemies = (session.game_state or {}).get('enemies', [])
+    if enemies is None:
+        enemies = list(live_enemies)
+    else:
+        enemies[:] = live_enemies
     effect = await apply_pushing(db, session=session, combat=combat, pending=pending,
-        enemies=list((session.game_state or {}).get('enemies', [])), target_state={'target_id': pending['target_id']})
+        enemies=enemies, target_state={'target_id': pending['target_id']})
     child = movement_frame(combat, pending['target_id'], pending['attack_origin']['movement_depth'] + 1)
     prompt = deepcopy(child['prompt']) if child else None
     return effect, prompt
 
 
-async def start_movement_push(db, *, session, combat, actor, pending, waiting_primary=False):
+async def start_movement_push(db, *, session, combat, actor, pending, waiting_primary=False, enemies=None):
     if ((pending or {}).get('maneuver') or {}).get('name') != 'pushing':
         return None, None
     if waiting_primary:
         _store(combat, actor.id, pending)
         return None, None
-    return await _start(db, session, combat, deepcopy(pending))
+    return await _start(db, session, combat, deepcopy(pending), enemies=enemies)
 
 
 async def resume_movement_pushes(db, *, session, combat, owner_id):

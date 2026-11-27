@@ -63,28 +63,10 @@ def _enemy_ready_spell_turn_origin_key(combat_id, token):
     return f'ai-enemy-ready-spell-origin:{combat_id}:{token}'
 
 
-def _linked_ready_weapon_opening(combat, actor_id, frame, prompt):
-    from services.combat_ready_trigger_service import FRAME, held_ordinary_ready_area, shield_ready_spell
-
-    holder = prompt.get('reactor_character_id')
-    if (frame.get('kind') is not None or frame.get('phase') != 'ready'
-            or prompt.get('trigger') != 'readied_attack' or prompt.get('target_id') != actor_id
-            or prompt.get('movement_owner_id') != actor_id or not holder):
-        return False
-    trigger = _get_ts(combat, holder).get(FRAME) or {}
-    ready = (trigger.get('context') or {}).get('ready') or {}
-    return (trigger.get('pending_reaction_id') == prompt.get('pending_reaction_id')
-        and ready.get('action_type') == 'attack' and ready.get('target_id') == actor_id
-        and any(other_id != holder and note.get('target_id') == actor_id
-            and (shield_ready_spell(note) or held_ordinary_ready_area(note))
-            for other_id, state in (combat.turn_states or {}).items()
-            if (note := state.get('ready_action'))))
-
-
-def _remember_enemy_ready_spell_turn_origin(session, combat, actor_id, token, result):
+async def _remember_enemy_ready_spell_turn_origin(db, session, combat, actor_id, token, result):
     from services.combat_command_service import remember_combat_response
     from services.combat_move_continuation_service import ready_enemy_spell_movement_child
-    from services.combat_move_route_service import held_ready_spell_trigger
+    from services.combat_move_route_service import held_ready_spell_trigger, held_ready_weapon_opening
     from services.combat_movement_frame_service import movement_frame
     from services.ready_enemy_spell_shield_counterspell_service import FLAG, bind_movement
 
@@ -97,7 +79,7 @@ def _remember_enemy_ready_spell_turn_origin(session, combat, actor_id, token, re
         return
     frame = movement_frame(combat, actor_id, 0) or {}
     spell_child = ready_enemy_spell_movement_child(combat, actor_id, frame, prompt)
-    linked_opening = _linked_ready_weapon_opening(combat, actor_id, frame, prompt)
+    linked_opening = await held_ready_weapon_opening(db, combat, actor_id, frame, prompt)
     if not (shield_wait or spell_child or held_ready_spell_trigger(combat, actor_id, prompt) or linked_opening):
         return
     combat_id = str(combat.id)
@@ -220,8 +202,19 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
     for window in windows(session).values():
         cast = window.cast_state
         parent_kind = cast.get('parent_kind')
-        if (parent_kind not in {KIND, SPELL_KIND} or window.combat_id != combat_id or window.turn_token != token
+        if (window.combat_id != combat_id or window.turn_token != token
                 or not window.reactor_id or not window.reaction_id or window.outcome):
+            continue
+        if parent_kind == 'enemy_hazard_absorb':
+            continuation = cast.get('continuation') or {}
+            if continuation.get('source') != 'pushing' or continuation.get('movement_owner_id') != actor_id:
+                continue
+            from services.enemy_hazard_absorb_service import counter_prompt, require_origin_receipt as require_hazard
+            await require_hazard(db, session, combat, window)
+            prompt = await counter_prompt(db, session, combat, window)
+            return {**paused_movement(prompt, counterspell=True), 'pending_save': False,
+                'pending_defense': True, 'pending_damage': True}
+        if parent_kind not in {KIND, SPELL_KIND}:
             continue
         if parent_kind == SPELL_KIND:
             parent_owner = cast.get('movement_owner_id')
@@ -317,11 +310,13 @@ def _remember_enemy_ready_shield_turn(session, combat, actor_id, token, result, 
             effect = action.get('reaction_effect') or {}
             source = effect.get('source')
             kind = effect.get('type')
-            if ((kind == 'shield' and source in {'enemy_ready_weapon', 'enemy_ready_spell', 'enemy_opportunity'})
+            absorbed_hazard = any(hazard.get('absorb_elements')
+                for hazard in (action.get('maneuver_effect') or {}).get('hazards', []))
+            if (absorbed_hazard or (kind == 'shield' and source in {'enemy_ready_weapon', 'enemy_ready_spell', 'enemy_opportunity'})
                     or (kind == 'absorb_elements' and source == 'enemy_ready_spell')):
-                if result.get('combat_over') and effect['source'] != 'enemy_opportunity':
+                if result.get('combat_over') and not absorbed_hazard and source != 'enemy_opportunity':
                     continue
-                if effect['source'] in {'enemy_ready_spell', 'enemy_opportunity'}:
+                if absorbed_hazard or source in {'enemy_ready_spell', 'enemy_opportunity'}:
                     for flag in ('pending_movement', 'pending_counterspell', 'pending_defense', 'pending_damage',
                             'pending_concentration', 'pending_after_damage'):
                         result.setdefault(flag, False)
@@ -574,7 +569,7 @@ async def ai_combat_turn(
                         bind_automatic_agathys_tail(combat, original_actor)
                     if defense_wait:
                         bind_ai_shield(session, combat, result['reaction_prompt'])
-                    _remember_enemy_ready_spell_turn_origin(session, combat, original_actor, original_token, result)
+                    await _remember_enemy_ready_spell_turn_origin(db, session, combat, original_actor, original_token, result)
                     _remember_enemy_opportunity_turn_origin(session, combat, original_actor, result)
                     _remember_enemy_ready_shield_turn(session, combat, original_actor, original_token, result, saved_ai)
                     remember_ai_exit(session, combat, original_actor, original_token, result)

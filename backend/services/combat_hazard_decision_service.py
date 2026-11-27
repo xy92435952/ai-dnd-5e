@@ -60,6 +60,8 @@ async def hazard_with_choice(db, *, session, combat, entity_id, position, contin
                 hazard['trigger'] = 'banishment_return' if continuation.get('return_event_id') else 'turn_start'
             elif continuation['source'] == 'pushing':
                 hazard['trigger'] = 'forced_movement'
+            elif continuation['source'] == 'reaction_move':
+                hazard['trigger'] = 'reaction_movement'
             return await begin_enemy_hazard(db, session=session, combat=combat, enemy=enemy,
                 hazard=hazard, continuation=continuation)
         if hazard_descriptor is not None:
