@@ -187,7 +187,8 @@ async def _stage_reaction(db, session, combat, caster, req, pending):
         snapshot = prepare_combat_feather_fall(session, combat, fall, [target])
         payment = begin_combat_feather_fall(session, combat, caster, snapshot, [fall['target_id']],
             cast_id=fall['id'], target_entities=[target],
-            component_others=await session_component_others(db, session), metamagic=getattr(req, 'metamagic', None))
+            component_others=await session_component_others(db, session), metamagic=getattr(req, 'metamagic', None),
+            feather_fall_source=getattr(req, 'feather_fall_source', None))
     except FeatherFallError as exc:
         raise HTTPException(409, str(exc)) from exc
     state = get_turn_state(combat, caster_id)

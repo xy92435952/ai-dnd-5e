@@ -48,6 +48,26 @@ it('sends release target ids only for the explicit prepared-spell selection', as
   expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('ready_spell_target_ids')
 })
 
+it('serializes explicit Magic Initiate Feather Fall source only on its original combat or exploration request', async () => {
+  const feat = { featherFallSource: 'magic_initiate', metamagic: 'subtle', spellSlotLevel: 1 }
+  await gameApi.useReaction('s', 'feather_fall', 'anchor', 'caster', {
+    pendingReactionId: 'fall', combatId: 'battle', featherFallTargetIds: ['ally'], ...feat,
+  })
+  expect(post).toHaveBeenLastCalledWith('/game/combat/s/reaction', {
+    reaction_type: 'feather_fall', target_id: 'anchor', character_id: 'caster', pending_reaction_id: 'fall',
+    combat_id: 'battle', feather_fall_target_ids: ['ally'], feather_fall_source: 'magic_initiate', metamagic: 'subtle',
+  })
+  await gameApi.useExplorationReaction('s', 'feather_fall', 'caster', 'fall', { targetIds: ['ally'], ...feat })
+  expect(post).toHaveBeenLastCalledWith('/game/sessions/s/exploration-reaction', {
+    reaction_type: 'feather_fall', character_id: 'caster', prompt_id: 'fall', target_ids: ['ally'],
+    feather_fall_source: 'magic_initiate', metamagic: 'subtle',
+  })
+  await gameApi.useReaction('s', 'decline', 'anchor', 'caster', { pendingReactionId: 'fall', combatId: 'battle', ...feat })
+  expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('feather_fall_source')
+  await gameApi.useExplorationReaction('s', 'decline', 'caster', 'fall', feat)
+  expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('feather_fall_source')
+})
+
 it('serializes only explicit reaction spell metamagic on the existing combat and exploration routes', async () => {
   const combat = (type, options = {}) => gameApi.useReaction('s', type, 'mage', 'sorcerer',
     { pendingReactionId: 'counter', combatId: 'battle', ...options })

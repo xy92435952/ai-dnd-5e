@@ -104,6 +104,9 @@ def _caster_options(session, combat, caster, pending, targets, others):
         return []
     for option in options:
         subtle = option.get('metamagic') == 'subtle'
+        if option.get('feather_fall_source'):
+            option['label'] = option['name']
+            continue
         option['label'] = '精妙羽落术' if subtle else '施放羽落术'
         option['cost'] = f'反应 + {option["slot_level_number"]} 环法术位'
         if subtle:

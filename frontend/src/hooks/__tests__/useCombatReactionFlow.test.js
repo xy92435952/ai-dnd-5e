@@ -315,10 +315,11 @@ it.each(['incoming', 'active', 'ray', 'replacement'])('recovers an obsolete conc
 })
 
 it.each([
-  ['readied_spell', undefined, 'ready_spell', 'ready_spell_target_ids', 'readySpellTargetIds'],
-  ['fall_damage', undefined, 'feather_fall', 'feather_fall_target_ids', 'featherFallTargetIds'],
-  ['fall_damage', 'subtle', 'feather_fall', 'feather_fall_target_ids', 'featherFallTargetIds'],
-])('keeps original %s targets and cast mode (%s) after a lost response and reload', async (trigger, metamagic, type, wireKey, optionKey) => {
+  ['readied_spell', undefined, undefined, 'ready_spell', 'ready_spell_target_ids', 'readySpellTargetIds'],
+  ['fall_damage', undefined, undefined, 'feather_fall', 'feather_fall_target_ids', 'featherFallTargetIds'],
+  ['fall_damage', 'subtle', undefined, 'feather_fall', 'feather_fall_target_ids', 'featherFallTargetIds'],
+  ['fall_damage', 'subtle', 'magic_initiate', 'feather_fall', 'feather_fall_target_ids', 'featherFallTargetIds'],
+])('keeps original %s targets, mode (%s), and source (%s) after a lost response', async (trigger, metamagic, source, type, wireKey, optionKey) => {
   sessionStorage.clear()
   useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({
     reaction_resolved: true, reaction_prompt: null })
@@ -328,11 +329,13 @@ it.each([
   const first = renderHook(() => useCombatReactionFlow(deps))
   await act(async () => first.result.current.handleReaction(type, 'mover', 'hero', {
     [wireKey]: selected, ...(metamagic ? { metamagic, spell_slot_level: 1 } : {}),
+    ...(source ? { feather_fall_source: source } : {}),
   }))
   selected.push('changed-after-click')
   const original = useReaction.mock.calls[0]
   expect(original.at(-1)[optionKey]).toEqual(['mover', 'other'])
   expect(original.at(-1).metamagic).toBe(metamagic)
+  expect(original.at(-1).featherFallSource).toBe(source)
   expect(original.at(-1)).not.toHaveProperty('spellSlotLevel')
   first.unmount()
   const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))

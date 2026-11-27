@@ -62,11 +62,17 @@ class ExplorationReactionRequest(BaseModel):
     indomitable_die: Optional[Literal['used', 'other']] = None
     spell_slot_level: int | None = Field(default=None, ge=1, le=9, strict=True)
     metamagic: Literal['subtle'] | None = Field(default=None, exclude_if=lambda value: value is None)
+    feather_fall_source: Literal['magic_initiate'] | None = Field(default=None,
+        exclude_if=lambda value: value is None, description='使用魔法学徒次数施放一环羽落术。')
     target_ids: list[str] | None = Field(default=None, min_length=1, max_length=5)
     target_id: str | None = Field(default=None, min_length=1, max_length=128, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def validate_save_choice(self):
+        if self.feather_fall_source is not None and (
+                self.reaction_type != 'feather_fall' or not self.prompt_id
+                or 'spell_slot_level' in self.model_fields_set):
+            raise ValueError('魔法学徒羽落必须绑定原探索坠落反应并省略法术位环级')
         if self.metamagic is not None:
             if self.reaction_type not in {'counterspell', 'absorb_elements', 'feather_fall'}:
                 raise ValueError('This reaction does not support Subtle Spell')

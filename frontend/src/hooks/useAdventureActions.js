@@ -271,6 +271,8 @@ export function useAdventureActions({
       ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),
       ...(reactionType !== 'feather_fall' && option.spell_slot_level != null ? { spellSlotLevel: option.spell_slot_level } : {}),
       ...spellReactionMetamagic(reactionType, option),
+      ...(reactionType === 'feather_fall' && option.feather_fall_source === 'magic_initiate'
+        ? { featherFallSource: option.feather_fall_source } : {}),
       ...(option.target_ids ? { targetIds: [...option.target_ids] } : {}),
       ...(isCounterspellCheck(prompt?.type) ? { targetId: prompt.target_id } : {}),
     }

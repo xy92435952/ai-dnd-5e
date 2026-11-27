@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatCounterspellCheckRoll, isCounterspellCheck, spellReactionOptionKey } from '../../utils/combatReactionPrompt'
+import { featherFallCastLabel, formatCounterspellCheckRoll, isCounterspellCheck, spellReactionOptionKey } from '../../utils/combatReactionPrompt'
 import { spellReactionMetamagic } from '../../utils/metamagic'
 
 function reactionOption(prompt) {
@@ -8,6 +8,13 @@ function reactionOption(prompt) {
 
 function featherFallOptions(prompt) {
   return prompt.options ?? prompt.available_reactions ?? [{}]
+}
+
+function featherFallChoice(option) {
+  return {
+    ...spellReactionMetamagic('feather_fall', option),
+    ...(option.feather_fall_source === 'magic_initiate' ? { feather_fall_source: option.feather_fall_source } : {}),
+  }
 }
 
 function FallingTargetsPrompt({ prompt, disabled, onResolve }) {
@@ -33,8 +40,8 @@ function FallingTargetsPrompt({ prompt, disabled, onResolve }) {
     <div className="exploration-reaction-prompt__actions">
       {featherFallOptions(prompt).map(option => <button key={spellReactionOptionKey(option, 'feather_fall')}
         type="button" className="choice action" disabled={disabled || selected.length === 0}
-        onClick={() => onResolve?.('feather_fall', prompt, { target_ids: selected, ...spellReactionMetamagic('feather_fall', option) })}>
-        <span className="body">{option.metamagic === 'subtle' ? '施放精妙羽落术' : '施放羽落术'}
+        onClick={() => onResolve?.('feather_fall', prompt, { target_ids: selected, ...featherFallChoice(option) })}>
+        <span className="body">{featherFallCastLabel(option)}
           {option.cost && <small>{option.cost}</small>}
           {option.metamagic === 'subtle' && <small>仍须提供材料</small>}
         </span>
@@ -159,13 +166,14 @@ export default function ExplorationReactionPrompt({
       </div>
       <div className="exploration-reaction-prompt__actions">
         {choices.map(choice => {
-          const subtle = choice.metamagic === 'subtle'
+          const cast = featherFallChoice(choice)
+          const hasCastOptions = cast.metamagic || cast.feather_fall_source
           return <button key={spellReactionOptionKey(choice, 'feather_fall')} type="button" className="choice action" disabled={disabled}
-            onClick={() => subtle ? onResolve?.('feather_fall', prompt, { metamagic: 'subtle' }) : onResolve?.('feather_fall', prompt)}>
+            onClick={() => hasCastOptions ? onResolve?.('feather_fall', prompt, cast) : onResolve?.('feather_fall', prompt)}>
             <span className="idx" aria-hidden="true">FF</span>
-            <span className="body">{subtle ? '施放精妙羽落术' : 'Cast Feather Fall'}
-              {subtle && choice.cost && <small>{choice.cost}</small>}
-              {subtle && <small>仍须提供材料</small>}
+            <span className="body">{hasCastOptions ? featherFallCastLabel(choice) : 'Cast Feather Fall'}
+              {hasCastOptions && choice.cost && <small>{choice.cost}</small>}
+              {cast.metamagic && <small>仍须提供材料</small>}
             </span>
           </button>
         })}

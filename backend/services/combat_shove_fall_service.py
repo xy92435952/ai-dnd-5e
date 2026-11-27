@@ -351,7 +351,8 @@ async def refresh_waiting_shove_fall(db, session, combat, caster, req, window, p
 
 
 async def complete_paid_shove_fall(db, session, combat, caster, req, window):
-    from services.combat_feather_fall_service import cancel_combat_feather_fall_payment, finish_combat_feather_fall
+    from services.combat_feather_fall_service import (cancel_combat_feather_fall_payment,
+        feather_fall_payment_summary, finish_combat_feather_fall)
     from services.feather_fall_service import FeatherFallError
     from services.move_feather_fall_counterspell_service import finish_window
 
@@ -366,7 +367,7 @@ async def complete_paid_shove_fall(db, session, combat, caster, req, window):
     try:
         if window.outcome == 'cancelled':
             cancel_combat_feather_fall_payment(session, combat, event['id'], str(caster.id), snapshot, target_ids, payment)
-            effect = {key: payment[key] for key in ('slot_level', 'slot_level_number', 'reaction_spent')}
+            effect = feather_fall_payment_summary(payment)
             effect.update(outcome='cancelled', feather_fall_descents=[])
         else:
             effect = finish_combat_feather_fall(session, combat, caster, snapshot, target_ids, cast_id=event['id'],
@@ -393,7 +394,8 @@ async def _cast(db, session, combat, caster, req, pending, event, target):
         snapshot = prepare_combat_feather_fall(session, combat, event, [target])
         payment = begin_combat_feather_fall(session, combat, caster, snapshot, [event['target_id']],
             cast_id=event['id'], target_entities=[target],
-            component_others=await session_component_others(db, session), metamagic=getattr(req, 'metamagic', None))
+            component_others=await session_component_others(db, session), metamagic=getattr(req, 'metamagic', None),
+            feather_fall_source=getattr(req, 'feather_fall_source', None))
     except FeatherFallError as exc:
         raise HTTPException(409, str(exc)) from exc
     state = get_turn_state(combat, caster_id)

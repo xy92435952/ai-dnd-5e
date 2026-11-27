@@ -62,6 +62,39 @@ it('shares one fall target group between the ordinary and Subtle casts and reset
   expect(screen.getByRole('button', { name: /施放精妙羽落术/ })).toBeDisabled()
 })
 
+it('keeps four grouped Magic Initiate Feather Fall resource and mode buttons independent', () => {
+  const onReact = vi.fn()
+  const slot = { type: 'feather_fall', label: '施放羽落术', cost: '反应 + 1环法术位' }
+  const feat = { type: 'feather_fall', label: '施放羽落术（魔法学徒）', cost: '反应 + 魔法学徒次数',
+    feather_fall_source: 'magic_initiate', resource_source: 'magic_initiate', uses_remaining: 1 }
+  const options = [slot, feat, { ...slot, label: '施放精妙羽落术', metamagic: 'subtle' },
+    { ...feat, label: '施放精妙羽落术（魔法学徒）', metamagic: 'subtle', cost: `${feat.cost} + 1术法点` }]
+  const saved = { trigger: 'fall_damage', reactor_character_id: 'caster', target_id: 'anchor', combat_id: 'battle',
+    pending_reaction_id: 'fall', falling_targets: [{ id: 'anchor', name: '同伴甲' }, { id: 'chosen', name: '同伴乙' }], options }
+  const { rerender } = render(<ReactionPrompt prompt={saved} currentCharacterId="caster" onReact={onReact} />)
+  const names = [/^施放羽落术（1 名）/, /^施放羽落术（魔法学徒）（1 名）/,
+    /^施放精妙羽落术（1 名）/, /^施放精妙羽落术（魔法学徒）（1 名）/]
+  expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+  fireEvent.click(screen.getByRole('checkbox', { name: '同伴乙' }))
+  const buttons = names.map(name => screen.getByRole('button', { name }))
+  expect(buttons[3]).toHaveTextContent('1术法点')
+  expect(buttons[3]).toHaveTextContent('仍须提供材料')
+  const available_reactions = [...options].reverse().map(({ label, ...option }) => ({ ...option, name: label }))
+  rerender(<ReactionPrompt prompt={{ ...saved, options: undefined, available_reactions }}
+    currentCharacterId="caster" onReact={onReact} />)
+  expect(onReact).not.toHaveBeenCalled()
+  options.forEach((choice, i) => {
+    const button = screen.getByRole('button', { name: names[i] })
+    expect(button).toBe(buttons[i])
+    fireEvent.click(button)
+    const [kind, target, caster, intent] = onReact.mock.calls[i]
+    expect([kind, target, caster]).toEqual(['feather_fall', 'anchor', 'caster'])
+    expect(intent).toMatchObject({ feather_fall_target_ids: ['chosen'], pending_reaction_id: 'fall', combat_id: 'battle' })
+    expect(intent.feather_fall_source).toBe(choice.feather_fall_source)
+    expect(intent.metamagic).toBe(choice.metamagic)
+  })
+})
+
 it('explains an armor-blocked reaction and leaves decline available', () => {
   const onCancel = vi.fn()
   render(<ReactionPrompt currentCharacterId="hero" onCancel={onCancel} prompt={{

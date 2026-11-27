@@ -9,7 +9,7 @@ from schemas.ws_events import CombatUpdate
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.combat_death_save_service import turn_token
 from services.combat_feather_fall_service import (
-    begin_combat_feather_fall, cancel_combat_feather_fall_payment, finish_combat_feather_fall,
+    begin_combat_feather_fall, cancel_combat_feather_fall_payment, feather_fall_payment_summary, finish_combat_feather_fall,
     prepare_combat_feather_fall, require_combat_feather_fall_payment,
 )
 from services.combat_reaction_command_service import reaction_command_payload
@@ -95,7 +95,7 @@ async def _finish_paid(db, session, combat, caster, window, parent):
             cancel_combat_feather_fall_payment(session, combat, fall['id'], window.caster_id,
                 snapshot, [fall['target_id']], payment)
             effect = {'outcome': 'cancelled', 'feather_fall_descents': [],
-                **{key: payment[key] for key in ('slot_level','slot_level_number','reaction_spent')}}
+                **feather_fall_payment_summary(payment)}
         else:
             effect = finish_combat_feather_fall(session, combat, caster, snapshot, [fall['target_id']],
                 cast_id=fall['id'], target_entities=[target], payment=payment, countered=window.outcome == 'countered')
@@ -128,7 +128,8 @@ async def _resolve(db, session, combat, caster, req, pending):
         snapshot = prepare_combat_feather_fall(session, combat, fall, [target])
         payment = begin_combat_feather_fall(session, combat, caster, snapshot, [fall['target_id']],
             cast_id=fall['id'], target_entities=[target],
-            component_others=await session_component_others(db, session), metamagic=getattr(req, 'metamagic', None))
+            component_others=await session_component_others(db, session), metamagic=getattr(req, 'metamagic', None),
+            feather_fall_source=getattr(req, 'feather_fall_source', None))
     except FeatherFallError as exc:
         raise HTTPException(409, str(exc)) from exc
     state = get_turn_state(combat, caster_id)

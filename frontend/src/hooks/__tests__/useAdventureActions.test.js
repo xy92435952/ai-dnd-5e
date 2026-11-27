@@ -116,20 +116,23 @@ describe('useAdventureActions', () => {
     expect(restored.result.current.explorationReactionRetry).toBeNull()
   })
 
-  it.each([undefined, 'subtle'])('keeps the original group and mode (%s) for Feather Fall after a lost response', async metamagic => {
+  it.each([
+    [undefined, undefined], ['subtle', undefined], ['subtle', 'magic_initiate'],
+  ])('keeps the original Feather Fall group, mode (%s), and source (%s) after a lost response', async (metamagic, source) => {
     gameApi.useExplorationReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce({ narrative: '羽落术已施放' })
     const deps = makeDeps()
     const saved = { id: 'fall-group', type: 'feather_fall', reactor_character_id: 'wizard' }
     const first = renderHook(() => useAdventureActions(deps))
     await act(async () => first.result.current.handleExplorationReaction('feather_fall', saved,
-      { target_ids: ['second', 'third'], ...(metamagic ? { metamagic, spell_slot_level: 1 } : {}) }))
+      { target_ids: ['second', 'third'], ...(metamagic ? { metamagic, spell_slot_level: 1 } : {}),
+        ...(source ? { feather_fall_source: source } : {}) }))
     first.unmount()
     const restored = renderHook(() => useAdventureActions(deps))
     await act(async () => restored.result.current.handleExplorationReaction('feather_fall', saved,
       { target_ids: ['first'] }))
     const command = ['sess-1', 'feather_fall', 'wizard', 'fall-group', { targetIds: ['second', 'third'],
-      ...(metamagic ? { metamagic } : {}) }]
+      ...(metamagic ? { metamagic } : {}), ...(source ? { featherFallSource: source } : {}) }]
     expect(gameApi.useExplorationReaction.mock.calls).toEqual([command, command])
     expect(restored.result.current.explorationReactionRetry).toBeNull()
   })

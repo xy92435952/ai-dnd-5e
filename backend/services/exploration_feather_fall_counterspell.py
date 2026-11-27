@@ -27,6 +27,10 @@ def root_pending(session, window):
     material = (payment or {}).get('material_cost') or {}
     if (not saved or not payment or not request or saved['id'] != request.get('prompt_id')
             or payment.get('caster_id') != window.caster_id or payment.get('metamagic') != request.get('metamagic')
+            or payment.get('feather_fall_source') != request.get('feather_fall_source')
+            or (payment.get('feather_fall_source') == 'magic_initiate'
+                and (payment.get('resource_source') != 'magic_initiate'
+                    or payment.get('slot_level') is not None or payment.get('slot_level_number') != 1))
             or not payment.get('reaction_spent') or material.get('spell_id') != '5e_2014:spell:feather-fall'
             or (payment.get('metamagic') == 'subtle' and payment.get('sorcery_points_paid') != 1)
             or window.pending_snapshot.get('paid_fingerprint') != combat_command_fingerprint([saved, payment, request])):

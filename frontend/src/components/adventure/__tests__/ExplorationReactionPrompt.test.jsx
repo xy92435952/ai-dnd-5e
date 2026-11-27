@@ -57,6 +57,33 @@ describe('ExplorationReactionPrompt', () => {
     expect(onResolve).toHaveBeenLastCalledWith('feather_fall', saved, { target_ids: ['ally-2'] })
   })
 
+  it('sends the projected Magic Initiate Feather Fall source and Subtle mode from the exploration group', () => {
+    const onResolve = vi.fn()
+    const feat = { type: 'feather_fall', label: '施放羽落术（魔法学徒）', feather_fall_source: 'magic_initiate',
+      resource_source: 'magic_initiate', uses_remaining: 1, cost: '反应 + 魔法学徒次数' }
+    const saved = { id: 'fall-group', type: 'feather_fall', falling_targets: [{ id: 'ally', name: '同伴' }],
+      options: [feat, { ...feat, label: '施放精妙羽落术（魔法学徒）', metamagic: 'subtle', cost: `${feat.cost} + 1术法点` }] }
+    const { rerender } = render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
+    const ordinary = screen.getByRole('button', { name: /^施放羽落术（魔法学徒）/ })
+    const subtle = screen.getByRole('button', { name: /^施放精妙羽落术（魔法学徒）/ })
+    expect(subtle).toBeDisabled()
+    fireEvent.click(screen.getByRole('checkbox', { name: '同伴' }))
+    expect(subtle).toHaveTextContent('1术法点')
+    expect(onResolve).not.toHaveBeenCalled()
+    fireEvent.click(subtle)
+    expect(onResolve).toHaveBeenLastCalledWith('feather_fall', saved,
+      { target_ids: ['ally'], feather_fall_source: 'magic_initiate', metamagic: 'subtle' })
+    fireEvent.click(ordinary)
+    expect(onResolve).toHaveBeenLastCalledWith('feather_fall', saved,
+      { target_ids: ['ally'], feather_fall_source: 'magic_initiate' })
+
+    const legacy = { ...saved, falling_targets: undefined, options: undefined, available_reactions: [feat] }
+    rerender(<ExplorationReactionPrompt prompt={legacy} onResolve={onResolve} />)
+    expect(onResolve).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByRole('button', { name: /^施放羽落术（魔法学徒）/ }))
+    expect(onResolve).toHaveBeenLastCalledWith('feather_fall', legacy, { feather_fall_source: 'magic_initiate' })
+  })
+
   it('shows a saved exploration Counterspell and submits its exact slot or decline', () => {
     const onResolve = vi.fn()
     const saved = { id: 'world-counter', type: 'counterspell', reactor_character_name: 'Lyra',

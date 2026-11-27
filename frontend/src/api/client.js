@@ -205,6 +205,8 @@ export const gameApi = {
       ...(options.indomitableDie ? { indomitable_die: options.indomitableDie } : {}),
       ...(reactionType !== 'feather_fall' && options.spellSlotLevel != null ? { spell_slot_level: options.spellSlotLevel } : {}),
       ...spellReactionMetamagic(reactionType, options),
+      ...(reactionType === 'feather_fall' && options.featherFallSource === 'magic_initiate'
+        ? { feather_fall_source: options.featherFallSource } : {}),
       ...(options.targetIds ? { target_ids: options.targetIds } : {}),
       ...(options.targetId ? { target_id: options.targetId } : {}),
     }),
@@ -397,6 +399,8 @@ export const gameApi = {
       ...spellReactionMetamagic(reactionType, options),
       ...(options.rebukeSource ? { rebuke_source: options.rebukeSource } : {}),
       ...(options.shieldSource ? { shield_source: options.shieldSource } : {}),
+      ...(reactionType === 'feather_fall' && options.featherFallSource === 'magic_initiate'
+        ? { feather_fall_source: options.featherFallSource } : {}),
       ...(options.readySpellTargetIds ? { ready_spell_target_ids: [...options.readySpellTargetIds] } : {}),
       ...(options.featherFallTargetIds ? { feather_fall_target_ids: [...options.featherFallTargetIds] } : {}),
       ...(options.attackManeuver != null ? { attack_maneuver: options.attackManeuver } : {}),

@@ -153,7 +153,7 @@ async def continue_cast(db, session, combat, window):
         return await continue_enemy_cast(db, session, combat, window)
     from api.combat.schemas import ReactionRequest
     from services.character_control_service import character_operator
-    from services.combat_feather_fall_service import cancel_combat_feather_fall_payment
+    from services.combat_feather_fall_service import cancel_combat_feather_fall_payment, feather_fall_payment_summary
     from services.combat_move_continuation_service import finish_movement_reaction
     from services.combat_reaction_move_fall_service import complete_paid_reaction_move_fall
     from services.hazard_absorb_counterspell_service import refresh_waiting_receipts
@@ -179,8 +179,7 @@ async def continue_cast(db, session, combat, window):
             'pending_damage': False, 'pending_movement': False, 'cancelled': True,
             'narration': '原反应移动的羽落术已失效，保留已支付的法术位和反应。'}
         if snapshot['version'] == 2:
-            response['reaction_effect'] = {key: deepcopy(payment[key])
-                for key in ('slot_level', 'slot_level_number', 'reaction_spent', 'target_ids', 'target_names')}
+            response['reaction_effect'] = feather_fall_payment_summary(payment, 'target_ids', 'target_names')
             response['reaction_effect'].update(outcome='cancelled', feather_fall_descents=[])
     elif window.reactor_id:
         refresh_waiting_receipts(session, window, await counter_prompt(db, session, combat, window))

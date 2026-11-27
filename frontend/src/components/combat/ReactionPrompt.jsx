@@ -4,6 +4,7 @@ import WeaponDicePrompt from './WeaponDicePrompt'
 import ReadySpellReleaseChoice from './ReadySpellReleaseChoice'
 import { damageOriginWarnings } from '../../utils/damageOrigin'
 import {
+  featherFallCastLabel,
   getReactionPromptContext,
   getReactionPromptMeta,
   isCounterspellCheck,
@@ -143,7 +144,7 @@ export default function ReactionPrompt({
                 { ...opt, pending_spell_id: prompt.pending_spell_id,
                   pending_reaction_id: prompt.pending_reaction_id, combat_id: prompt.combat_id })}
             >
-              <span>{opt.label}</span>
+              <span>{opt.type === 'feather_fall' && opt.feather_fall_source === 'magic_initiate' ? featherFallCastLabel(opt) : opt.label}</span>
               {opt.cost && <small>{opt.cost}</small>}
               {opt.type === 'feather_fall' && opt.metamagic === 'subtle' && <small>仍须提供材料</small>}
               {(opt.type === 'counterspell' || choosingSharedDamage) && opt.effect && <small>{opt.effect}</small>}
@@ -186,7 +187,7 @@ function FeatherFallChoice({ prompt, options, busy, onReact }) {
       onClick={() => onReact('feather_fall', option.target_id, option.character_id || prompt.reactor_character_id,
         { ...option, feather_fall_target_ids: selected,
           pending_reaction_id: prompt.pending_reaction_id, combat_id: prompt.combat_id })}>
-      <span>{option.metamagic === 'subtle' ? '施放精妙羽落术' : '施放羽落术'}（{selected.length} 名）</span>
+      <span>{featherFallCastLabel(option)}（{selected.length} 名）</span>
       {option.cost && <small>{option.cost}</small>}
       {option.metamagic === 'subtle' && <small>仍须提供材料</small>}
     </button>)}

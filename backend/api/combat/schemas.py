@@ -140,6 +140,8 @@ class ReactionRequest(BaseModel):
     shield_source: Optional[Literal['magic_initiate']] = Field(
         default=None, description='使用魔法学徒次数施放护盾术时指定，省略法术位环级。',
     )
+    feather_fall_source: Literal['magic_initiate'] | None = Field(default=None,
+        exclude_if=lambda value: value is None, description='使用魔法学徒次数施放一环羽落术。')
     rebuke_source: Optional[Literal['infernal_legacy']] = None
     metamagic: Literal['subtle'] | None = Field(default=None, exclude_if=lambda value: value is None)
     attack_maneuver: Optional[Literal['none', 'precision', 'lunging']] = None
@@ -168,6 +170,10 @@ class ReactionRequest(BaseModel):
         if self.rebuke_source is not None and (self.reaction_type != 'hellish_rebuke'
                 or self.spell_slot_level not in (None, 2)):
             raise ValueError('地狱传承仅可用于固定二环地狱斥责')
+        if self.feather_fall_source is not None and (
+                self.reaction_type != 'feather_fall' or not self.pending_reaction_id or not self.combat_id
+                or 'spell_slot_level' in self.model_fields_set):
+            raise ValueError('魔法学徒羽落必须绑定原战斗坠落反应并省略法术位环级')
         if self.ready_spell_target_ids is not None and self.reaction_type != 'ready_spell':
             raise ValueError('只有释放准备法术时可以指定额外目标')
         fall_targets = self.feather_fall_target_ids

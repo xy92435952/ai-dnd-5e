@@ -130,7 +130,7 @@ async def _offer(session, frame, characters, operators):
             'trigger_actor_user_id': frame['actor_user_id'], 'trap_id': frame['originals'][0]['trap_id'],
             'trap_name': frame['originals'][0]['name'], 'can_decline': True, 'max_targets': 5,
             'falling_targets': [{'id': row['target_id'], 'name': row['name']} for row in rows],
-            'context': '同一坠落事件：选择距离内的1至5名坠落生物。每次施法消耗一次反应和一个法术位。',
+            'context': '同一坠落事件：选择距离内的1至5名坠落生物，并选择可用的施法资源。',
             'options': feather_fall_choice_rows(options, group=True), 'available_reactions': options, PARENT: frame['id']}
         persist_pending_exploration_reaction(session, prompt)
         return _bind(session, frame, prompt)
@@ -252,7 +252,7 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
             try:
                 effect = resolve_feather_fall_reaction(caster=reactor, fall_event=frame['trap'], targets=selected,
                     reaction_state={}, component_others=await session_component_others(db, session), session=session,
-                    metamagic=getattr(req, 'metamagic', None))
+                    metamagic=getattr(req, 'metamagic', None), feather_fall_source=req.feather_fall_source)
             except FeatherFallError as exc:
                 raise HTTPException(409, str(exc)) from exc
             for row in rows:
@@ -336,7 +336,8 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
     state.adjudication.reactions[pending['id']] = {'character_id': str(reactor.id),
         'reaction_type': req.reaction_type, 'indomitable_die': req.indomitable_die,
         'spell_slot_level': req.spell_slot_level, 'target_ids': deepcopy(req.target_ids), 'response': deepcopy(response),
-        **({'choice_payload': req.model_dump()} if pending.get(COUNTER) or getattr(req, 'metamagic', None) else {})}
+        **({'choice_payload': req.model_dump()}
+            if pending.get(COUNTER) or getattr(req, 'metamagic', None) or req.feather_fall_source else {})}
     for identity in frame['reaction_ids']:
         receipt = state.adjudication.reactions.get(identity)
         if receipt:

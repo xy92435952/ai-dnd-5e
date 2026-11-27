@@ -4386,6 +4386,11 @@ export interface components {
         ExplorationReactionRequest: {
             /** Character Id */
             character_id?: string | null;
+            /**
+             * Feather Fall Source
+             * @description 使用魔法学徒次数施放一环羽落术。
+             */
+            feather_fall_source?: "magic_initiate" | null;
             /** Indomitable Die */
             indomitable_die?: ("used" | "other") | null;
             /** Metamagic */
@@ -5676,6 +5681,11 @@ export interface components {
             cutting_words_roll?: number | null;
             /** Evasive Footwork */
             evasive_footwork?: boolean | null;
+            /**
+             * Feather Fall Source
+             * @description 使用魔法学徒次数施放一环羽落术。
+             */
+            feather_fall_source?: "magic_initiate" | null;
             /**
              * Feather Fall Target Ids
              * @description 羽落术选中的正在坠落的生物。省略时沿用原单目标反应。

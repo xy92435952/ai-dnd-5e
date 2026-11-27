@@ -214,7 +214,7 @@ async def continue_cast(db, session, combat, window):
     from services.character_control_service import character_operator
     from services.combat_area_push_continuation_service import require_ai_area_fall_receipt
     from services.combat_area_push_fall_service import complete_paid_area_push_fall, set_area_push_fall_wait
-    from services.combat_feather_fall_service import cancel_combat_feather_fall_payment
+    from services.combat_feather_fall_service import cancel_combat_feather_fall_payment, feather_fall_payment_summary
     from services.combat_move_continuation_service import finish_movement_reaction
     from services.hazard_absorb_counterspell_service import refresh_waiting_receipts
 
@@ -246,7 +246,7 @@ async def continue_cast(db, session, combat, window):
             response = {**terminal, **{key: response[key] for key in ('reaction_type',
                 'reaction_resolved', 'pending_reaction_id', 'remaining_slots', 'narration')},
                 'reaction_effect': {'outcome': 'cancelled', 'feather_fall_descents': [],
-                    **{key: payment[key] for key in ('slot_level', 'slot_level_number', 'reaction_spent')}}}
+                    **feather_fall_payment_summary(payment)}}
     elif window.reactor_id:
         _, frame = parent
         ai_response = (require_ai_area_fall_receipt(session, combat, frame, frame['prompt'])

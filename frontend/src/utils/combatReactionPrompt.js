@@ -14,8 +14,13 @@ export function resolveReactionPromptTargetId(prompt = {}) {
 
 export function spellReactionOptionKey(option, type = option.type) {
   if (!supportsSubtleSpellReaction(type)) return null
-  const source = option.shield_source ?? option.rebuke_source ?? ''
+  const source = option.shield_source ?? option.rebuke_source ?? option.feather_fall_source ?? ''
   return `${type}:${option.spell_slot_level ?? ''}:${source}:${option.metamagic ?? ''}`
+}
+
+export function featherFallCastLabel(option) {
+  const label = option.metamagic === 'subtle' ? '施放精妙羽落术' : '施放羽落术'
+  return option.feather_fall_source === 'magic_initiate' ? `${label}（魔法学徒）` : label
 }
 
 export function normalizeReactionOptions(prompt = {}) {
@@ -37,16 +42,19 @@ export function normalizeReactionOptions(prompt = {}) {
     ...(reaction.spell_slot_level != null ? { spell_slot_level: reaction.spell_slot_level } : {}),
     ...(reaction.metamagic === 'subtle' ? { metamagic: reaction.metamagic } : {}),
     ...(reaction.rebuke_source ? { rebuke_source: reaction.rebuke_source } : {}),
+    ...(reaction.feather_fall_source ? { feather_fall_source: reaction.feather_fall_source,
+      resource_source: reaction.resource_source, uses_remaining: reaction.uses_remaining } : {}),
     ...(reaction.shield_source ? { id: reaction.id, shield_source: reaction.shield_source,
       resource_source: reaction.resource_source } : {}),
   }))
 
   return rawOptions.map(option => {
-    const reaction = (option.spell_slot_level != null || option.shield_source || option.rebuke_source
+    const reaction = (option.spell_slot_level != null || option.shield_source || option.rebuke_source || option.type === 'feather_fall'
       ? reactions.find(item => (item.type === option.type || item.id === option.type)
-        && item.spell_slot_level === option.spell_slot_level
+        && (item.spell_slot_level ?? null) === (option.spell_slot_level ?? null)
         && item.shield_source === option.shield_source
         && item.rebuke_source === option.rebuke_source
+        && (item.feather_fall_source ?? null) === (option.feather_fall_source ?? null)
         && (item.metamagic ?? null) === (option.metamagic ?? null))
       : reactionsByType.get(option.type)) || {}
     const enriched = {

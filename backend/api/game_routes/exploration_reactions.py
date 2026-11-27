@@ -56,7 +56,8 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         if (cached["reaction_type"] != req.reaction_type or cached.get('indomitable_die') != req.indomitable_die
                 or cached.get('spell_slot_level') != req.spell_slot_level
                 or cached.get('target_ids') != req.target_ids
-                or (req.target_id is not None or req.metamagic is not None) and 'choice_payload' not in cached
+                or ((req.target_id is not None or req.metamagic is not None or req.feather_fall_source is not None)
+                    and 'choice_payload' not in cached)
                 or (req.character_id and req.character_id != reactor.id)
                 or ('choice_payload' in cached and cached['choice_payload'] != req.model_dump())):
             raise HTTPException(409, "同一反应不能重复更改决定")
@@ -334,7 +335,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         "character_id": reactor_id, "reaction_type": req.reaction_type, "response": response,
         'indomitable_die': req.indomitable_die,
         **({'spell_slot_level': req.spell_slot_level, 'choice_payload': req.model_dump()}
-            if trap_absorb or fall_counter or req.metamagic else {}),
+            if trap_absorb or fall_counter or req.metamagic or req.feather_fall_source else {}),
         **({'feather_fall_root': single_fall_id} if single_fall_id else {}),
     }
     if fall_counter:
@@ -388,6 +389,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
 
 async def _resolve_single_feather_fall(db, session, reactor, target, pending, req, *, counter):
     from services.exploration_feather_fall_counterspell import begin_feather_counterspell, resolve_feather_counterspell
+    from services.exploration_reaction_service import has_saved_feather_fall_injury
     from services.exploration_rules_service import apply_trap_resolution_to_target
     from services.feather_fall_service import resolve_feather_fall_reaction
     from services.spell_component_service import session_component_others
@@ -400,16 +402,16 @@ async def _resolve_single_feather_fall(db, session, reactor, target, pending, re
     else:
         original = pending
         facts = original.get('trap_resolution')
+        if (req.metamagic or req.feather_fall_source) and not has_saved_feather_fall_injury(original):
+            raise HTTPException(409, '原坠落伤害记录缺失或改变，不能确认所选羽落术。')
         if not facts:
-            if req.metamagic:
-                raise HTTPException(409, '原坠落伤害记录已缺失，不能确认精妙羽落术。')
             result = resolve_pending_exploration_reaction(session=session, reactor=reactor, target=target, accept=True,
                 component_others=await session_component_others(db, session))
             return result, target, None
         event = {**(original.get('trap') or {}), **facts}
         payment = resolve_feather_fall_reaction(caster=reactor, fall_event=event, targets=[target],
             reaction_state={}, session=session, component_others=await session_component_others(db, session),
-            metamagic=req.metamagic)
+            metamagic=req.metamagic, feather_fall_source=req.feather_fall_source)
         outcome, prompt = await begin_feather_counterspell(db, session, reactor, pending, req, payment)
     resolution = original['trap_resolution']
     if prompt:

@@ -235,12 +235,30 @@ async def refresh_exploration_spell_prompt(db, session, projected):
 
 def feather_fall_choice_rows(options, *, group=False):
     ordinary_label = '施放羽落术' if group else 'Cast Feather Fall'
-    return [{'type': 'feather_fall',
-        'label': '施放精妙羽落术' if row.get('metamagic') else ordinary_label,
-        'cost': row['cost'], 'slot_level': row['slot_level'],
-        **({'damage_prevented': row['damage_prevented']} if not group else {}),
-        **({'metamagic': row['metamagic'], 'effect': row['effect']} if row.get('metamagic') else {})}
-        for row in options]
+    choices = []
+    for row in options:
+        label = '施放精妙羽落术' if row.get('metamagic') else ordinary_label
+        choice = {'type': 'feather_fall', 'label': label, 'cost': row['cost'], 'slot_level': row['slot_level']}
+        if not group:
+            choice['damage_prevented'] = row['damage_prevented']
+        if row.get('metamagic'):
+            choice.update(metamagic=row['metamagic'], effect=row['effect'])
+        if row.get('feather_fall_source'):
+            choice.update(label=f'{label} · 魔法学徒', feather_fall_source=row['feather_fall_source'],
+                resource_source=row['resource_source'], uses_remaining=row['uses_remaining'],
+                slot_level_number=row['slot_level_number'])
+        choices.append(choice)
+    return choices
+
+
+def has_saved_feather_fall_injury(pending):
+    """An explicit cast choice requires the original, unapplied trap resolution."""
+    facts = pending.get('trap_resolution')
+    return (isinstance(facts, dict) and facts.get('trap_id') == pending.get('trap_id')
+        and str(facts.get('target_id') or '') == str(pending.get('target_character_id') or '')
+        and facts.get('mutates_hp') is False and isinstance(facts.get('save'), dict)
+        and isinstance(facts.get('damage_roll'), dict) and type(facts.get('final_damage')) is int
+        and facts['final_damage'] > 0)
 
 
 async def _refresh_feather_fall_choices(db, session, actor, pending, projected):
@@ -260,6 +278,8 @@ async def _refresh_feather_fall_choices(db, session, actor, pending, projected):
         targets = [{'id': pending['target_character_id']}]
     options = build_feather_fall_reaction_options(actor, event, targets=targets,
         component_others=await session_component_others(db, session), session=session)
+    if not group and not has_saved_feather_fall_injury(pending):
+        options = [row for row in options if not row.get('feather_fall_source') and not row.get('metamagic')]
     return {**projected, 'options': feather_fall_choice_rows(options, group=group), 'available_reactions': options}
 
 

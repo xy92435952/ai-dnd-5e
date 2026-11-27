@@ -40,6 +40,8 @@ def begin_paid_window(session, combat, caster, req, pending, payment, snapshot, 
         raise HTTPException(409, '原羽落术施法者或反应已改变，请刷新。')
     if payment.get('metamagic') != getattr(req, 'metamagic', None):
         raise HTTPException(409, '原羽落术付款的超魔选择已改变，请刷新。')
+    if payment.get('feather_fall_source') != getattr(req, 'feather_fall_source', None):
+        raise HTTPException(409, '原羽落术付款的施法来源已改变，请刷新。')
     cast_id, selected = nested_feather_payment_identity(snapshot, payment)
     try:
         require_combat_feather_fall_payment(session, combat, cast_id, caster_id, snapshot,
@@ -198,7 +200,7 @@ async def _cancel(db, session, combat, window):
         record_ai_move_result, remember_ai_move_fall_progress, require_ai_move_fall_parent,
     )
     from services.combat_evasive_service import move_command_payload
-    from services.combat_feather_fall_service import cancel_combat_feather_fall_payment
+    from services.combat_feather_fall_service import cancel_combat_feather_fall_payment, feather_fall_payment_summary
     from services.feather_fall_service import FeatherFallError
 
     cast = window.cast_state
@@ -242,10 +244,8 @@ async def _cancel(db, session, combat, window):
         'pending_damage': False, 'pending_defense': False,
         'cancelled': True, 'narration': '原羽落术已失效，保留已支付的法术位和反应。'}
     if snapshot['version'] == 2 or ai_parent or cast.get('drag_origin'):
-        fields = ['slot_level', 'slot_level_number', 'reaction_spent']
-        if snapshot['version'] == 2:
-            fields.extend(('target_ids', 'target_names'))
-        response['reaction_effect'] = {**{key: deepcopy(payment[key]) for key in fields},
+        fields = ('target_ids', 'target_names') if snapshot['version'] == 2 else ()
+        response['reaction_effect'] = {**feather_fall_payment_summary(payment, *fields),
             'outcome': 'cancelled', 'feather_fall_descents': []}
         if cast.get('automatic_enemy') and response['target_id'] != window.caster_id:
             response['reaction_effect'].update(caster_id=window.caster_id, target_ids=[response['target_id']])
@@ -350,7 +350,8 @@ async def begin_nested_fall_spell(db, session, combat, caster, req, pending, fal
             selected, cast_id = [fall['target_id']], fall['id']
         payment = begin_combat_feather_fall(session, combat, caster, snapshot, selected,
             cast_id=cast_id, target_entities=targets,
-            component_others=await session_component_others(db, session), metamagic=getattr(req, 'metamagic', None))
+            component_others=await session_component_others(db, session), metamagic=getattr(req, 'metamagic', None),
+            feather_fall_source=getattr(req, 'feather_fall_source', None))
     except FeatherFallError as exc:
         raise HTTPException(409, str(exc)) from exc
     state = get_turn_state(combat, caster_id)
@@ -361,7 +362,8 @@ async def begin_nested_fall_spell(db, session, combat, caster, req, pending, fal
 
 def finish_nested_fall_spell(db, session, combat, caster, window, fall, target, *, targets=None):
     """Settle the already paid spell after the parent has validated the drop."""
-    from services.combat_feather_fall_service import cancel_combat_feather_fall_payment, finish_combat_feather_fall
+    from services.combat_feather_fall_service import (cancel_combat_feather_fall_payment,
+        feather_fall_payment_summary, finish_combat_feather_fall)
     from services.feather_fall_service import FeatherFallError
 
     snapshot, payment = window.cast_state['fall_snapshot'], window.cast_state['payment']
@@ -373,7 +375,7 @@ def finish_nested_fall_spell(db, session, combat, caster, window, fall, target, 
             cancel_combat_feather_fall_payment(session, combat, cast_id, window.caster_id,
                 snapshot, selected, payment)
             effect = {'outcome': 'cancelled', 'feather_fall_descents': [],
-                **{key: payment[key] for key in ('slot_level', 'slot_level_number', 'reaction_spent')}}
+                **feather_fall_payment_summary(payment)}
         else:
             effect = finish_combat_feather_fall(session, combat, caster, snapshot, selected,
                 cast_id=cast_id, target_entities=targets if targets is not None else [target],

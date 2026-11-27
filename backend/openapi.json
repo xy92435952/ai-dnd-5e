@@ -4707,6 +4707,19 @@
             ],
             "title": "Character Id"
           },
+          "feather_fall_source": {
+            "anyOf": [
+              {
+                "const": "magic_initiate",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "使用魔法学徒次数施放一环羽落术。",
+            "title": "Feather Fall Source"
+          },
           "indomitable_die": {
             "anyOf": [
               {
@@ -8444,6 +8457,19 @@
               }
             ],
             "title": "Evasive Footwork"
+          },
+          "feather_fall_source": {
+            "anyOf": [
+              {
+                "const": "magic_initiate",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "使用魔法学徒次数施放一环羽落术。",
+            "title": "Feather Fall Source"
           },
           "feather_fall_target_ids": {
             "anyOf": [

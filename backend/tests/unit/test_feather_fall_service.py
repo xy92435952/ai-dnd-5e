@@ -6,6 +6,7 @@ from services.feather_fall_service import (
     FeatherFallError,
     apply_feather_fall_damage_prevention,
     build_feather_fall_reaction_option,
+    build_feather_fall_reaction_options,
     character_can_cast_feather_fall,
     character_knows_feather_fall,
     is_fall_damage_event,
@@ -122,6 +123,42 @@ def test_resolve_feather_fall_caps_targets_at_five_creatures():
             fall_event={"label": "Falling shaft", "damage_type": "fall", "damage": 8},
             targets=targets,
         )
+
+
+@pytest.mark.parametrize(('base_class', 'feat_class', 'prepared', 'may_use_slot'), [
+    ('Fighter', 'Wizard', [], False),
+    ('Bard', 'Bard', [], True),
+    ('Sorcerer', 'Bard', [], False),
+    ('Wizard', 'Wizard', ['Shield'], False),
+    ('Wizard', 'Wizard', ['Feather Fall'], True),
+])
+def test_feat_use_stays_separate_from_class_casting(base_class, feat_class, prepared, may_use_slot):
+    caster = _caster(char_class=base_class, known_spells=[], prepared_spells=prepared,
+        level=5,
+        feats=[{'name': 'Magic Initiate', 'spellcasting_class': feat_class, 'spell': 'Feather Fall'}],
+        class_resources={'magic_initiate_spell_uses_remaining': 1})
+    event = {'is_fall': True, 'damage': 10}
+    options = build_feather_fall_reaction_options(caster, event)
+    assert [option.get('feather_fall_source') for option in options] == (
+        [None, 'magic_initiate'] if may_use_slot else ['magic_initiate'])
+    effect = resolve_feather_fall_reaction(caster=caster, fall_event=event,
+        feather_fall_source='magic_initiate')
+    assert effect['slot_level_number'] == 1
+    assert effect['slot_level'] is None and effect['damage_prevented'] == 10
+    assert effect['uses_remaining'] == 0 and caster.spell_slots == {'1st': 1, '2nd': 1}
+    assert [option.get('feather_fall_source') for option in
+        build_feather_fall_reaction_options(caster, event)] == ([None] if may_use_slot else [])
+
+
+def test_feat_spell_uses_the_chosen_class_for_its_focus():
+    caster = _caster(char_class='Wizard', prepared_spells=['Feather Fall'],
+        equipment={'gear': [{'name': 'Arcane Focus', 'held': True}]},
+        feats=[{'name': 'Magic Initiate', 'spellcasting_class': 'Bard', 'spell': 'Feather Fall'}],
+        class_resources={'magic_initiate_spell_uses_remaining': 1})
+    event = {'is_fall': True}
+    assert build_feather_fall_reaction_option(caster, event)
+    assert not build_feather_fall_reaction_option(caster, event, feather_fall_source='magic_initiate')
+    assert caster.class_resources['magic_initiate_spell_uses_remaining'] == 1
 
 
 def test_apply_feather_fall_damage_prevention_keeps_original_event_metadata():
