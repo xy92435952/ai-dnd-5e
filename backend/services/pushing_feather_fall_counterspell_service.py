@@ -7,7 +7,7 @@ from models import Character
 from schemas.ws_events import CombatUpdate
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.enemy_feather_fall_counterspell_service import (
-    begin_enemy_fall_window, enemy_fall_window_matches, finish_enemy_fall_spell,
+    begin_enemy_fall_window, enemy_fall_caster, enemy_fall_window_matches, finish_enemy_fall_spell,
     open_enemy_fall_counter, require_enemy_fall_payment,
 )
 from services.instant_counterspell_service import advance, matches, windows
@@ -55,7 +55,7 @@ async def stage_enemy_pushing_fall(db, session, combat, pending, progress, targe
     window = await begin_enemy_fall_window(db, session, combat, target, event,
         pending={'active_aftermath_owner_id': owner, 'pending_attack_id': attack_id,
             'target_id': target_id, 'pending_pushing': True},
-        parent=parent)
+        parent=parent, allow_ally=True)
     if window is None:
         return None, None
     return await open_enemy_fall_counter(db, session, combat, target, window)
@@ -70,8 +70,8 @@ def _enemy_parent(combat, window):
     owner, attack_id = cast.get('owner_id'), cast.get('attack_id')
     if (cast.get('parent_kind') != KIND or not owner or not attack_id
             or window.pending_snapshot != {'active_aftermath_owner_id': owner, 'pending_attack_id': attack_id,
-                'target_id': window.caster_id, 'pending_pushing': True}
-            or not enemy_fall_window_matches(combat, window, event)):
+                'target_id': event.get('target_id'), 'pending_pushing': True}
+            or not enemy_fall_window_matches(combat, window, event, allow_ally=True)):
         return None
     if cast.get('opening') is True:
         return event, None
@@ -120,7 +120,7 @@ def parent_matches(combat, window):
             from services.combat_fall_move_service import _matches_drop
 
             event = parent[0]
-            return ((combat.entity_positions or {}).get(window.caster_id) == event['position']
+            return ((combat.entity_positions or {}).get(event['target_id']) == event['position']
                     and _matches_drop(combat, event))
         return parent is not None
     return _parent(combat, window) is not None
@@ -131,11 +131,12 @@ def _enemy_damage_record(session, combat, window, frame):
 
     cast = window.cast_state
     owner, attack_id = cast['owner_id'], cast['attack_id']
+    target_id = cast['fall_snapshot']['event']['target_id']
     record = require_waiting_receipt(session, window, f'damage:{attack_id}', owner,
         {'pending_attack_id': attack_id}, waiting='pending_pushing')
     response, progress = record.response, frame['pushing']['result']
     effect = response.get('maneuver_effect') or {}
-    if (str(response.get('actor_id')) != owner or str(response.get('target_id')) != window.caster_id
+    if (str(response.get('actor_id')) != owner or str(response.get('target_id')) != target_id
             or effect.get('name') != 'pushing' or any(effect.get(key) != progress.get(key) for key in
                 ('path', 'save', 'distance_ft', 'requested_distance_ft', 'hazards', 'from', 'to'))):
         raise HTTPException(409, _STALE)
@@ -143,11 +144,11 @@ def _enemy_damage_record(session, combat, window, frame):
         from services.combat_ai_maneuver_turn_service import require_paid_push_result
         from services.combat_ai_pushing_service import require_paid_push
 
-        if cast['ai_push_stamp'] != require_paid_push(combat, frame['pending'], owner, attack_id, window.caster_id):
+        if cast['ai_push_stamp'] != require_paid_push(combat, frame['pending'], owner, attack_id, target_id):
             raise HTTPException(409, _STALE)
         require_paid_push_result(session, combat, owner, attack_id)
     else:
-        require_paid_pushing_maneuver(session, frame['pending'], window.combat_id, owner, attack_id, window.caster_id)
+        require_paid_pushing_maneuver(session, frame['pending'], window.combat_id, owner, attack_id, target_id)
     return record, pushing_weapon_damage_stamp(response)
 
 
@@ -277,11 +278,13 @@ async def _continue_enemy(db, session, combat, window):
         return _cancel(db, session, combat, window)
     event, frame = _enemy_parent(combat, window)
     target = await load_movement_actor(db, session, event['target_id'])
-    if not isinstance(target, dict):
+    caster = enemy_fall_caster(session, window)
+    if not isinstance(target, dict) or caster is None:
         return _cancel(db, session, combat, window)
     prompt = await counter_prompt(db, session, combat, window) if window.reactor_id else None
     effect = None if prompt else finish_enemy_fall_spell(db, session, combat, window, target)
-    return await finish_enemy_pushing_fall(db, session, combat, window, event, frame, effect=effect, prompt=prompt)
+    return await finish_enemy_pushing_fall(db, session, combat, window, event, frame,
+        caster=caster, effect=effect, prompt=prompt)
 
 
 async def continue_cast(db, session, combat, window):

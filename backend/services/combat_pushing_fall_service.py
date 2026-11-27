@@ -235,14 +235,14 @@ async def _finish(db, session, combat, caster, req, pending, event, frame, sourc
     return root, response
 
 
-async def finish_enemy_pushing_fall(db, session, combat, window, event, frame, *, effect, prompt=None):
+async def finish_enemy_pushing_fall(db, session, combat, window, event, frame, *, caster, effect, prompt=None):
     from services.combat_hazard_service import hazard_result_to_log_text
 
     pending, progress = frame['pending'], frame['pushing']
     source, target = await _participants(db, session, combat, _prompt_parent(pending), event)
     if not isinstance(target, dict):
         raise HTTPException(409, '原推离施法目标已改变，请刷新。')
-    name = movement_value(target, 'name', '坠落者')
+    name = movement_value(caster, 'name', '施法者')
     root = deepcopy(pushing_fall_receipt(session, combat, str(source.id), pending['pending_attack_id']).response)
     hazard = None
     if effect is None:
@@ -252,7 +252,8 @@ async def finish_enemy_pushing_fall(db, session, combat, window, event, frame, *
         if effect.get('outcome') == 'resolved':
             effect = {**effect, 'protected': True}
             hazard = _protected_enemy_fall(event, effect)
-            narration = f'{name}施放羽落术，开始缓慢下降。'
+            target_name = movement_value(target, 'name', '坠落者')
+            narration = f'{name}施放羽落术，{target_name}开始缓慢下降。'
         else:
             hazard, prompt = await _fall_fallback(db, session, combat, pending, progress, target, event)
             if hazard:
@@ -266,7 +267,7 @@ async def finish_enemy_pushing_fall(db, session, combat, window, event, frame, *
             progress['phase'] = 'ready'
 
     _save_frame(combat, str(source.id), frame)
-    response = {'action': 'reaction', 'actor_id': event['target_id'], 'actor_name': name,
+    response = {'action': 'reaction', 'actor_id': window.caster_id, 'actor_name': name,
         'combat_id': str(combat.id), 'target_id': event['target_id'], 'target_state': live_target_state(target),
         'reaction_effect': {**effect, 'hazard': hazard} if effect else None, 'narration': narration,
         'reaction_prompt': prompt, 'attack_roll_resumed': True}
@@ -274,7 +275,7 @@ async def finish_enemy_pushing_fall(db, session, combat, window, event, frame, *
         response['dice_result'] = {'hazard': hazard}
     receipts = [{'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'],
         'payload': choice['payload']} for choice in window.choices] if effect else ()
-    return await refresh_aftermath(db, session=session, combat=combat, character=target, req=None,
+    return await refresh_aftermath(db, session=session, combat=combat, character=caster, req=None,
         source=source, target=target, frame=frame, root=root, response=response, continuation_receipts=receipts)
 
 
