@@ -21,6 +21,14 @@ PARENT = 'pending_recharge_damage'
 SAVED_ABSORB_KINDS = {FRAME, BOSS_ABSORB}
 
 
+def is_enemy_boss_window(window):
+    cast = window.cast_state
+    original = window.pending_snapshot.get(BOSS_ABSORB) or {}
+    return cast.get('parent_kind') == BOSS_ABSORB and (
+        bool(cast.get('automatic_enemy')) or 'boss_receipt_key' in cast
+        or (original.get('target') or {}).get('target_type') == 'enemy')
+
+
 def _target_facts(event):
     return {key: deepcopy(event.get(key)) for key in (
         'target_id', 'target_type', 'damage_type', 'damage', 'save_result', 'target_snapshot')}
@@ -118,7 +126,13 @@ async def _counter_prompt(db, session, combat, window):
 
 
 async def offer_recharge_absorb(db, session, combat, frame, target_event):
-    if target_event.get('defense_resolved') or target_event.get('target_type') != 'character':
+    if target_event.get('defense_resolved'):
+        return None
+    if target_event.get('target_type') == 'enemy' and frame.get('kind') in {'legendary', 'lair'}:
+        from services.combat_enemy_boss_absorb_service import offer_enemy_boss_absorb
+
+        return await offer_enemy_boss_absorb(db, session, combat, frame, target_event)
+    if target_event.get('target_type') != 'character':
         return None
     actor = await db.get(Character, target_event['target_id'])
     if actor is None or str(actor.session_id) != str(session.id):
@@ -166,6 +180,10 @@ def parent_matches(combat, window):
     parent = window.cast_state.get('parent_kind')
     if parent not in SAVED_ABSORB_KINDS or parent not in window.pending_snapshot:
         return False
+    if is_enemy_boss_window(window):
+        from services.combat_enemy_boss_absorb_service import parent_matches as enemy_boss_matches
+
+        return parent == BOSS_ABSORB and enemy_boss_matches(combat, window)
     try:
         frame, event = _original(combat, window.pending_snapshot)
     except (HTTPException, TypeError, KeyError):
@@ -177,6 +195,10 @@ def parent_matches(combat, window):
 
 
 def require_origin_receipt(session, window, *, combat=None):
+    if is_enemy_boss_window(window):
+        from services.combat_enemy_boss_absorb_service import require_origin_receipt as require_enemy_boss_receipt
+
+        return require_enemy_boss_receipt(session, window, combat=combat)
     origin = window.cast_state['origin']
     record = combat_receipt(session, origin['receipt_key'])
     if (record is None or not record.response or record.combat_id != window.combat_id
@@ -286,6 +308,10 @@ async def resolve(db, session, combat, caster, req, incoming):
 
 
 async def continue_cast(db, session, combat, window):
+    if is_enemy_boss_window(window):
+        from services.combat_enemy_boss_absorb_service import continue_cast as continue_enemy_boss
+
+        return await continue_enemy_boss(db, session, combat, window)
     frame, _ = _original(combat, window.pending_snapshot)
     actor = await db.get(Character, window.caster_id)
     if actor is None or str(actor.session_id) != str(session.id) or not parent_matches(combat, window):
