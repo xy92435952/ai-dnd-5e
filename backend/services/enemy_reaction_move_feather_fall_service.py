@@ -55,9 +55,11 @@ async def stage_enemy_fall(db, session, combat, enemy, event, *, owner, particip
         if not original or not original.response:
             raise HTTPException(409, STALE)
         if source.get('ai_maneuver_origin'):
-            from services.combat_ai_maneuver_turn_service import require_paid_ai_attack
+            from services.combat_ai_maneuver_turn_service import bind_automatic_maneuver_turn, require_paid_ai_attack
 
-            require_paid_ai_attack(session, combat, source)
+            paid = require_paid_ai_attack(session, combat, source)
+            if source.get('automatic_ai_maneuver'):
+                bind_automatic_maneuver_turn(session, combat, source, paid)
             parent['ai_maneuver'] = True
         parent.update(attack_id=attack, movement_request_id=source['request']['pending_reaction_id'],
             attack_stamp=_attack_stamp(original.response))

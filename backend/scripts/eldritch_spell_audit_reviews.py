@@ -397,6 +397,8 @@ REVIEWS = {
                   'docs/eldritch-e02-enemy-ready-dragged-feather-fall-264.md',
                   'backend/tests/integration/test_enemy_ai_maneuver_dragged_feather_fall_265.py',
                   'docs/eldritch-e02-enemy-ai-maneuver-dragged-feather-fall-265.md',
+                  'backend/tests/integration/test_enemy_ai_auto_maneuver_dragged_feather_fall_266.py',
+                  'docs/eldritch-e02-enemy-ai-auto-maneuver-dragged-feather-fall-266.md',
                   'backend/tests/integration/test_enemy_shove_feather_fall_252.py',
                   'docs/eldritch-e02-enemy-shove-feather-fall-252.md',
                   'backend/tests/integration/test_enemy_pushing_feather_fall_253.py',

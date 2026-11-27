@@ -63,6 +63,33 @@ def _matches_paid_root(combat, actor, root, paid):
         and bool(maneuvers) and root.get('maneuver_results', [])[-len(maneuvers):] == maneuvers)
 
 
+def automatic_maneuver_origin(combat, prompt):
+    return _origin(combat.id, prompt['turn_token'], prompt['source_id'])
+
+
+def bind_automatic_maneuver_turn(session, combat, source, paid):
+    """Save the AI root only once its automatic route enters a hostile fall."""
+    prompt = source['prompt']
+    origin = automatic_maneuver_origin(combat, prompt)
+    if source['ai_maneuver_origin'] != origin:
+        raise HTTPException(409, _STALE)
+    row = combat_receipt(session, origin['key'])
+    if row is not None:
+        if row.actor_character_id != origin['actor_id'] or row.combat_id != origin['combat_id']:
+            raise HTTPException(409, _STALE)
+        root = replay_combat_response(row, origin['payload'])
+        if root.get('pending_attack_id') == prompt['pending_attack_id'] and root.get(_PHASE) == 'waiting':
+            return
+        if root.get(_PHASE) != 'resume':
+            raise HTTPException(409, _STALE)
+    from services.combat_ai_budget_service import merge_action_results
+
+    prefix = get_turn_state(combat, origin['actor_id'])['ai_attack_continuation'].get('return_prefix', [])
+    response = merge_action_results([*prefix, paid])
+    response[_PHASE] = 'waiting'
+    remember_combat_response(session, **origin, response=response)
+
+
 def capture_ai_maneuver_origin(session, combat, prompt):
     if not prompt.get('ai_attack_followup'):
         return None

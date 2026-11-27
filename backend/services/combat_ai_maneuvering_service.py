@@ -96,6 +96,7 @@ async def pause_ai_maneuvering(db, *, session, combat, actor, pending, effect, s
     from api.combat.schemas import ReactionRequest
     from services.character_control_service import is_ai_controlled
     from services.combat_ai_aftermath_service import save_ai_followup
+    from services.combat_ai_maneuver_turn_service import automatic_maneuver_origin
     from services.combat_maneuvering_service import finish_maneuver_movement
     from services.combat_reaction_movement_service import execute_reaction_movement
     prompt = pending['maneuver_move_prompt']
@@ -110,7 +111,8 @@ async def pause_ai_maneuvering(db, *, session, combat, actor, pending, effect, s
         **({'maneuver_move_path': plan['path'], 'maneuver_stand_up': plan['stand_up']} if plan else {}))
     movement = None if not plan else await execute_reaction_movement(db, session=session, combat=combat, actor=ally,
         path=plan['path'], stand_up=plan['stand_up'], protected_target_id=pending['target_id'],
-        source={'kind': 'maneuver', 'request': request.model_dump(), 'prompt': deepcopy(prompt)})
+        source={'kind': 'maneuver', 'request': request.model_dump(), 'prompt': deepcopy(prompt),
+            'ai_maneuver_origin': automatic_maneuver_origin(combat, prompt), 'automatic_ai_maneuver': True})
     result = await finish_maneuver_movement(db, session=session, combat=combat, character=ally,
         req=request, prompt=prompt, movement=movement)
     from services.combat_command_service import combat_receipt
