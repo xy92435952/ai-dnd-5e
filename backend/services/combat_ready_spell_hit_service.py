@@ -116,13 +116,18 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
         return
     target = await db.get(Character, caster_id if choosing_target else target_id)
     from services.combat_ray_spell_service import is_focused_ray_target, is_ray_spell, is_selected_ready_ray
+    from services.combat_ready_trigger_service import is_ordinary_ready_single_attack
     missile_shield = missile and missile_shield_offered(original, target_id)
     fire_bolt_hit = (spell.get('name_en') == 'Fire Bolt' and original.get('single_attack')
         and original.get('target_ids') == [target_id])
+    ordinary_single_hit = (ready_action.get('_movement_depth', 0) == 0
+        and ready_action.get('_movement_owner_id') == target_id
+        and original.get('target_ids') == [target_id] and original.get('attack_roll') == attack_roll
+        and (attack_roll or {}).get('hit') and is_ordinary_ready_single_attack(spell_name, spell))
     ray_hit = is_ray_spell(spell) and (
         is_focused_ray_target(original, target_id) or is_selected_ready_ray(original, target_id))
     if (target is None and engine == 'character' and not after_prompt and damage_checkpoint is None
-            and (missile_shield or fire_bolt_hit or ray_hit)):
+            and (missile_shield or fire_bolt_hit or ray_hit or ordinary_single_hit)):
         from services.ready_enemy_spell_shield_counterspell_service import stage_enemy_ready_spell_shield
         effect = await stage_enemy_ready_spell_shield(db, session=session, combat=combat,
             caster_id=caster_id, caster_name=caster_name, ready_action=ready_action,

@@ -43,8 +43,9 @@ def held_ready_spell_trigger(combat, actor_id, prompt):
         return True
     if not held.get('ready_declaration_origin'):
         return False
+    from services.combat_ready_trigger_service import held_ordinary_ready_single_attack
     from services.combat_ready_spell_targets_service import is_magic_missile_ready
-    if is_magic_missile_ready(held):
+    if held_ordinary_ready_single_attack(held) or is_magic_missile_ready(held):
         return True
     from services.combat_ray_spell_service import is_ray_spell
     from services.combat_spell_reference_service import saved_spell_name

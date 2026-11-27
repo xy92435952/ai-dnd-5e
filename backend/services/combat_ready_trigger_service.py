@@ -37,6 +37,51 @@ def shield_ready_spell(ready):
         'version': 1, 'spell_id': '5e_2014:spell:magic-missile'})
 
 
+def is_ordinary_ready_single_attack(spell_name, spell):
+    """Use the combat roll rules for a reviewed single spell attack."""
+    from services.combat_ray_spell_service import is_ray_spell
+    from services.combat_spell_roll_service import spell_requires_attack_roll
+    from services.spell_identity_service import identity_for_catalog_spell
+
+    return bool(spell.get('casting_time') == 'action' and not spell.get('aoe')
+        and spell.get('cantrip_scaling') != 'beams' and not is_ray_spell(spell)
+        and spell_requires_attack_roll(spell_name, spell) and identity_for_catalog_spell(spell_name, spell))
+
+
+def held_ordinary_ready_single_attack(ready):
+    from services.combat_spell_reference_service import saved_spell_name
+    from services.spell_service import spell_service
+
+    if (ready.get('action_type') != 'spell' or ready.get('spell_target_id')
+            or not ready.get('spell_identity') or not ready.get('ready_declaration_origin')):
+        return False
+    name = saved_spell_name(ready)
+    return is_ordinary_ready_single_attack(name, spell_service.get(name) or {})
+
+
+def ordinary_ready_spell_parent(combat, ready, owner_id):
+    from services.combat_movement_frame_service import movement_frame
+    from services.ready_enemy_weapon_shield_service import matches_ready_movement
+
+    if not ready.get('ready_declaration_origin') or ready.get('_movement_depth', 0):
+        return False
+    owner = ready.get('_movement_owner_id')
+    order, index = combat.turn_order or [], combat.current_turn_index or 0
+    if (owner != str(owner_id) or str(ready.get('target_id')) != owner or not 0 <= index < len(order)
+            or str(order[index].get('character_id')) != owner or not order[index].get('is_enemy')):
+        return False
+    movement = (get_turn_state(combat, owner).get('ai_attack_continuation') or {}).get('movement') or {}
+    request_id = movement.get('request_id')
+    if not request_id or movement.get('completed'):
+        return False
+    frame = movement_frame(combat, owner, 0)
+    if frame:
+        return (frame.get('kind') is None and frame.get('phase') == 'ready'
+                and frame.get('turn_token') == turn_token(combat)
+                and frame.get('request', {}).get('request_id') == request_id)
+    return matches_ready_movement(combat, owner, 0, ordinary=True)
+
+
 def area_ready_spell(combat, ready):
     """Identify a supported Ready spell on a receipt-backed Thunderwave push."""
     from services.combat_area_push_continuation_service import is_area_weapon_parent
@@ -80,7 +125,9 @@ def movement_ready_spell(combat, ready):
 
     return (area_ready_spell(combat, ready) or pushing_ready_spell(combat, ready)
         or maneuver_drag_ready_spell(combat, ready) or voluntary_drag_ready_spell(combat, ready)
-        or shove_ready_spell(combat, ready) or linked_pushing_ready_spell(combat, ready))
+        or shove_ready_spell(combat, ready) or linked_pushing_ready_spell(combat, ready)
+        or (ordinary_ready_spell_parent(combat, ready, ready.get('target_id'))
+            and held_ordinary_ready_single_attack(ready)))
 
 
 def shove_ready_spell(combat, ready):

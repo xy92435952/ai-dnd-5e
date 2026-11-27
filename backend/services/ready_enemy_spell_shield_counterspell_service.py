@@ -14,6 +14,7 @@ from services.combat_command_service import combat_receipt
 from services.combat_death_save_service import turn_token
 from services.combat_movement_frame_service import movement_frame
 from services.combat_ready_spell_hit_service import FRAME
+from services.combat_ready_trigger_service import held_ordinary_ready_single_attack, ordinary_ready_spell_parent
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.enemy_shield_counterspell_service import _clear_defense, _effect, _enemy
 from services.instant_counterspell_service import advance, matches, prompt, record_resolution, save, windows
@@ -31,27 +32,6 @@ DRAG_FAMILIES = {'maneuver_drag', 'voluntary_drag'}
 class ReadySpellOriginConflict(HTTPException):
     def __init__(self):
         super().__init__(409, '准备法术的原声明、移动或敌方回执已改变，请刷新。')
-
-
-def _ordinary_ready_spell(combat, ready, owner_id):
-    if not ready.get('ready_declaration_origin') or ready.get('_movement_depth', 0):
-        return False
-    owner = ready.get('_movement_owner_id')
-    order = combat.turn_order or []
-    index = combat.current_turn_index or 0
-    if (owner != str(owner_id) or str(ready.get('target_id')) != owner or not 0 <= index < len(order)
-            or str(order[index].get('character_id')) != owner or not order[index].get('is_enemy')):
-        return False
-    ai_movement = (get_turn_state(combat, owner).get('ai_attack_continuation') or {}).get('movement') or {}
-    request_id = ai_movement.get('request_id')
-    if not request_id or ai_movement.get('completed'):
-        return False
-    frame = movement_frame(combat, owner, 0)
-    if frame:
-        return (frame.get('kind') is None and frame.get('phase') == 'ready'
-                and frame.get('turn_token') == turn_token(combat)
-                and frame.get('request', {}).get('request_id') == request_id)
-    return matches_ready_movement(combat, owner, 0, ordinary=True)
 
 
 def _declaration(session, combat, ready):
@@ -381,7 +361,7 @@ def require_ready_spell_origin(session, combat, ready_action, target_id, *, requ
     owner = ready_action.get('_movement_owner_id')
     family, forced = _forced_ready_parent(combat, ready_action, owner)
     if (str(ready_action.get('target_id')) != str(target_id)
-            or forced is None and not _ordinary_ready_spell(combat, ready_action, target_id)):
+            or forced is None and not ordinary_ready_spell_parent(combat, ready_action, target_id)):
         if required:
             raise ReadySpellOriginConflict()
         return
@@ -403,7 +383,15 @@ def require_ready_spell_origin(session, combat, ready_action, target_id, *, requ
         declaration = _declaration(session, combat, ready_action)
         frame = movement_frame(combat, owner, 0)
         origins = [declaration, *(_move_origins(combat, frame, owner) if frame else [])]
+        release = None
+        if ((ready_action.get('spell_identity') or {}).get('spell_id') != '5e_2014:spell:fire-bolt'
+                and held_ordinary_ready_single_attack(ready_action)):
+            release = _ready_release_origin(combat, ready_action)
+            if release is not None:
+                origins.append(release)
         _require_movement_receipts(session, str(combat.id), origins)
+        if release is not None:
+            _require_ready_release_response(session, ready_action, release)
     except ReadySpellOriginConflict:
         raise
     except HTTPException as exc:
@@ -541,10 +529,11 @@ def bind_movement(session, combat, reaction_prompt):
         children = [{field: origin[field] for field in ('key', 'actor_id', 'payload')} for origin in children]
     if context.get('ray_selection') and context['ray_selection'] not in [*children, *bound]:
         raise ReadySpellOriginConflict()
-    if family:
+    if family or context.get('ordinary_single_attack'):
         release = _ready_release_origin(combat, context['parent_frame']['ready_action'])
         if release is not None and release not in children:
             raise ReadySpellOriginConflict()
+    if family:
         if family == 'area':
             from services.ready_weapon_shield_counterspell_service import (
                 _area_weapon_parent_receipts, require_area_weapon_parent_receipts,
@@ -650,19 +639,32 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
     from services.combat_ready_spell_hit_service import (
         ReadySpellHitPending, save_ready_spell_hit_frame, wait_enemy_ready_spell_hit,
     )
+    from services.combat_ready_trigger_service import is_ordinary_ready_single_attack
+    from services.combat_spell_reference_service import execution_identity_fields
     from services.enemy_shield_service import enemy_shield_payment_choice, pay_enemy_shield
     from services.spell_component_service import session_component_others
 
     owner = ready_action.get('_movement_owner_id')
     fire_bolt = spell.get('name_en') == 'Fire Bolt'
     ray_spell = is_ray_spell(spell)
-    if not (fire_bolt or magic_missile or ray_spell):
-        return None
     family, forced = _forced_ready_parent(combat, ready_action, owner)
     if (spell.get('rules_version', '5e_2014') != '5e_2014'
-            or forced is None and not _ordinary_ready_spell(combat, ready_action, owner)):
+            or forced is None and not ordinary_ready_spell_parent(combat, ready_action, owner)):
         return None
     pending = context.get('pending') or context
+    single_attack = fire_bolt
+    if not (fire_bolt or magic_missile or ray_spell):
+        if (forced is not None or not held_ordinary_ready_single_attack(ready_action)
+                or not is_ordinary_ready_single_attack(spell_name, spell)):
+            return None
+        identity = execution_identity_fields(spell_name, spell)['spell_identity']
+        single_attack = (ready_action.get('spell_identity') == identity
+            and pending.get('target_ids') == [enemy_id] and pending.get('attack_roll') == attack_roll
+            and not any(pending.get(key) for key in (
+                'area_plan', 'ray_sequence', 'magic_missile_plan', 'missile_sequence',
+                'acid_sequence', 'fire_bolt_object_plan')))
+        if not single_attack:
+            return None
     ready_target_id = str(ready_action['target_id']) if family in DRAG_FAMILIES else owner
     ray_selection = None
     if magic_missile:
@@ -685,7 +687,7 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
                 ray_selection = _ray_selection_origin(pending, combat, caster_id, enemy_id)
             elif ready_target_id != enemy_id:
                 return None
-        elif ready_target_id != enemy_id or not (fire_bolt or ray_spell and is_focused_ray_target(pending, enemy_id)):
+        elif ready_target_id != enemy_id or not (single_attack or ray_spell and is_focused_ray_target(pending, enemy_id)):
             return None
     linked_move_receipt = require_ready_spell_origin(session, combat, ready_action, ready_target_id)
     enemy = _enemy(session, enemy_id)
@@ -719,6 +721,7 @@ async def stage_enemy_ready_spell_shield(db, *, session, combat, caster_id, cast
             'movement_owner_id': owner, 'movement_depth': ready_action.get('_movement_depth', 0),
             'actor_name': enemy['name'], 'payment': payment,
             **({'movement_family': family} if family else {}),
+            **({'ordinary_single_attack': True} if single_attack and not fire_bolt else {}),
             **({'area_spell_receipt': forced['cast_state']['origin']['receipt_key']}
                 if family == 'area' and (magic_missile or ray_spell) else {}),
             **({'pushing_damage_receipt': f"damage:{forced['source']['pending_attack_id']}"}

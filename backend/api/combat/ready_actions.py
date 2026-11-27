@@ -335,8 +335,12 @@ async def ready_action(
     turn_state["action_used"] = True
     if req.action_type == 'spell' and effective_spell_level > 0:
         turn_state['leveled_action_spell_cast'] = True
-    if req.action_type == 'spell' and receipt_key and spell.get('name_en') in {'Fire Bolt', 'Magic Missile', 'Scorching Ray'}:
-        ready_payload['ready_declaration_origin'] = {'key': receipt_key, 'payload': payload}
+    if req.action_type == 'spell' and receipt_key:
+        from services.combat_ready_trigger_service import is_ordinary_ready_single_attack
+
+        if (spell.get('name_en') in {'Fire Bolt', 'Magic Missile', 'Scorching Ray'}
+                or not req.spell_target_id and is_ordinary_ready_single_attack(spell_name, spell)):
+            ready_payload['ready_declaration_origin'] = {'key': receipt_key, 'payload': payload}
     if req.action_type == 'attack' and receipt_key:
         from services.battle_master_service import known_maneuvers
 

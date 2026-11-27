@@ -368,7 +368,8 @@
         "backend/tests/unit/test_combat_spell_application_service.py",
         "backend/tests/integration/test_p2_chill_touch.py",
         "backend/tests/integration/test_p2_healing_paths.py",
-        "docs/eldritch-e01-p2-143.md"
+        "docs/eldritch-e01-p2-143.md",
+        "backend/tests/integration/test_ready_single_attack_enemy_shield_211.py"
       ],
       "behavior_review": {
         "target_cost": "120尺生物远程法术攻击；V/S/动作，无位，1/2/3/4d8坏死和暴击，双向视线；保留既存中文名冰刃及稳定身份。",
@@ -2210,7 +2211,9 @@
         "backend/tests/unit/test_combat_spell_application_service.py",
         "backend/tests/unit/test_p1_frost.py",
         "backend/tests/integration/test_p1_frost.py",
-        "docs/eldritch-e01-p1-142.md"
+        "docs/eldritch-e01-p1-142.md",
+        "backend/tests/integration/test_readied_ray_of_frost_shield_asgi_211.py",
+        "docs/eldritch-e02-ordinary-ready-single-attack-shield-211.md"
       ],
       "behavior_review": {
         "target_cost": "60尺生物远程法术攻击；已知位置未见目标可攻击，双方视线优劣势/掩护生效；V/S/动作，0位，1/2/3/4d8及暴击。",
@@ -3478,7 +3481,8 @@
         "backend/tests/integration/test_p3_ai_single_spells.py",
         "backend/tests/unit/test_p3_audit_sources.py",
         "frontend/src/components/combat/__tests__/ChromaticOrb.transport.test.jsx",
-        "docs/eldritch-e01-p3-144.md"
+        "docs/eldritch-e01-p3-144.md",
+        "backend/tests/integration/test_ready_single_attack_enemy_shield_211.py"
       ],
       "behavior_review": {
         "target_cost": "用户授权PHB2014社区中译物理175/印174页，非官方英文原页。90尺可见生物，六元素选一，远程攻击3d8、每升环+1d8及重击；V/S/一颗至少50gp钻石不消耗，不能拼价或法器替代，动作/位一次。",
@@ -5633,7 +5637,10 @@
         "backend/tests/integration/test_linked_ready_push_ray_two_shields_asgi_209.py",
         "docs/eldritch-e02-linked-ready-push-spell-shield-209.md",
         "backend/tests/integration/test_shield_lifecycle_closure_210.py",
-        "docs/eldritch-e02-reaction-spell-checks-210.md"
+        "docs/eldritch-e02-reaction-spell-checks-210.md",
+        "backend/tests/integration/test_ready_single_attack_enemy_shield_211.py",
+        "backend/tests/integration/test_readied_ray_of_frost_auto_release_shield_211.py",
+        "docs/eldritch-e02-ordinary-ready-single-attack-shield-211.md"
       ],
       "behavior_review": {
         "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
@@ -5643,7 +5650,7 @@
         "ui": "反应面板与原动作等待；普通法术书标明reaction，完整触发/可选法术位待逐项核对。"
       },
       "gaps": [
-        "已有持久反应和1–9环选环。法师按明确准备名单校验，涵盖主动确认的空名单，来源不明的旧空表沿用兼容。魔法学徒按专长次数施放1环，独立于合法法术位选项。主动及准备武器的提前命中确认沿共享反制链。敌方已能按合法成分、准备名单和实际法术位阻挡主动武器及精准攻击，接共享反制栈。直接单次法术攻击与魔法飞弹分配已接敌方护盾及反制；玩家在普通及AI移动时释放的准备武器攻击已接敌方护盾与反制，涵盖骰后精准。首次普通移动中的托管释放也沿原移动及反制回执，包含攻击后游击移动。主动武器推离触发的玩家和托管准备攻击均接护盾与反制，沿已结算主攻击及其原回执继续推离。机动攻击拖带敌人触发准备武器、火焰箭、魔法飞弹及灼热射线时，可沿原攻击及受益者移动回执恢复路线。分投飞弹和逐束选择分别保存实际施盾者。普通主动移动拖带敌人时，这三种准备法术沿载体的原多格移动及各施盾者回执继续。普通推撞确实入格时也按原推撞和各次准备、护盾与反制回执续行。雷鸣波推离后触发准备武器时，直接及分步施法随原共享骰、各原豁免和实际准备、确认回执继续护盾与反制。普通敌方移动触发的准备火焰箭在原命中后接护盾和反制，保留原声明及移动回执并只在命中成立后掷伤害。其余准备法术、多段法术和嵌套移动继续待验。"
+        "已有持久反应和1–9环选环。法师按明确准备名单校验，涵盖主动确认的空名单，来源不明的旧空表沿用兼容。魔法学徒按专长次数施放1环，独立于合法法术位选项。主动及准备武器的提前命中确认沿共享反制链。敌方已能按合法成分、准备名单和实际法术位阻挡主动武器及精准攻击，接共享反制栈。直接单次法术攻击与魔法飞弹分配已接敌方护盾及反制；玩家在普通及AI移动时释放的准备武器攻击已接敌方护盾与反制，涵盖骰后精准。首次普通移动中的托管释放也沿原移动及反制回执，包含攻击后游击移动。主动武器推离触发的玩家和托管准备攻击均接护盾与反制，沿已结算主攻击及其原回执继续推离。机动攻击拖带敌人触发准备武器、火焰箭、魔法飞弹及灼热射线时，可沿原攻击及受益者移动回执恢复路线。分投飞弹和逐束选择分别保存实际施盾者。普通主动移动拖带敌人时，这三种准备法术沿载体的原多格移动及各施盾者回执继续。普通推撞确实入格时也按原推撞和各次准备、护盾与反制回执续行。雷鸣波推离后触发准备武器时，直接及分步施法随原共享骰、各原豁免和实际准备、确认回执继续护盾与反制。普通敌方移动触发的单次准备法术攻击按正式身份与原命中接护盾和反制，真实霜能射线、冻寒之触和繁彩球各保留原效果与回执。其他多段法术或由未接入来源触发的准备仍待验。"
       ],
       "estimate_days": [
         0.25,
@@ -17971,7 +17978,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "6e6af37a850cd5c3a6f02e9fdf6934fda63691b02239938452c1a5fd694672a5",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "895de6cf7d763904b2c34c8d9bf0779fc3774c56955364191541232b1aead473",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
