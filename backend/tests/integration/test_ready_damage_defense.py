@@ -34,7 +34,8 @@ async def test_ready_absorb_reuses_original_hit_and_damage_without_recasting(cli
     assert ward.hp_current == 100
     context = combat.turn_states[source]['pending_ready_spell_hit']['context']
     pending = context.get('pending') or context
-    rolled = deepcopy(pending['ready_damage'])
+    checkpoint = 'single_damage' if kind == 'character' else 'ready_damage'
+    rolled = deepcopy(pending[checkpoint])
     assert rolled['raw_damage'] == 6
     slots = deepcopy(caster.spell_slots if kind == 'character' else session.game_state['enemies'][0]['spell_slots'])
     monkeypatch.setattr('services.dnd_dice.random.randint', forbid_roll)
@@ -177,7 +178,9 @@ async def test_absent_ready_damage_preserves_roll_but_cancels_cost_and_hp(client
         combat_server_dice, kind=kind)
     await db_session.refresh(combat)
     context = combat.turn_states[source]['pending_ready_spell_hit']['context']
-    rolled = deepcopy((context.get('pending') or context)['ready_damage']['dice_detail'])
+    pending = context.get('pending') or context
+    checkpoint = 'single_damage' if kind == 'character' else 'ready_damage'
+    rolled = deepcopy(pending[checkpoint]['dice_detail'])
     await mark_absent(db_session, session, combat, ward if absent == 'target' else caster if kind == 'character' else 'enemy', status)
     monkeypatch.setattr('services.dnd_dice.random.randint', forbid_roll)
     snapshot = (await client.get(url, headers=headers)).json()

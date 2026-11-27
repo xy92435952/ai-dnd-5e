@@ -1066,7 +1066,9 @@ async def replay_following_spell(db, session, record, previous):
         effect = saved.get('reaction_effect') or {}
         if (saved.get('reaction_type') in {'shield', 'absorb_elements', 'feather_fall'}
                 or parent.follow_spell_receipt and effect.get('type') == 'shield'
-                and (effect.get('ray_index') or effect.get('source') in AI_SHIELDS | {'enemy_ready_spell'})):
+                and (effect.get('ray_index') or effect.get('source') in AI_SHIELDS | {'enemy_ready_spell'})
+                or parent.follow_spell_receipt and effect.get('type') == 'absorb_elements'
+                and effect.get('source') == 'enemy_spell' and effect.get('acid_target_id')):
             defense = deepcopy(effect) if effect else None
         if not parent.follow_spell_receipt:
             break

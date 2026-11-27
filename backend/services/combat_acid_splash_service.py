@@ -37,6 +37,29 @@ def acid_target(pending):
     return ids[index] if 0 <= index < len(ids) else None
 
 
+def active_acid_damage_checkpoint(pending, checkpoint, target_id):
+    """Match one unresolved target against the paid Acid Splash pool and save."""
+    sequence = pending.get('acid_sequence') or {}
+    phase = (pending.get('save_resolution') or {}).get('phase') or {}
+    targets, index = sequence.get('targets') or [], sequence.get('index')
+    if (sequence.get('phase') != 'defenses' or not isinstance(targets, list)
+            or len(targets) not in (1, 2) or any(not isinstance(key, str) or not key for key in targets)
+            or len(set(targets)) != len(targets) or targets != pending.get('target_ids')
+            or type(index) is not int or not 0 <= index < len(targets) or targets[index] != target_id
+            or sequence.get('results')):
+        return False
+    shared = sequence.get('shared_damage') or {}
+    save = checkpoint.get('save_result') or {}
+    return ((sequence.get('checkpoints') or {}).get(target_id) == checkpoint
+        and not checkpoint.get('defense_offered') and not checkpoint.get('enemy_absorb_target_absent')
+        and type(shared.get('raw')) is int and shared['raw'] > 0
+        and checkpoint.get('raw_damage') == shared['raw'] and checkpoint.get('dice_detail') == shared.get('dice')
+        and checkpoint.get('save_ability') == (phase.get('signature') or {}).get('save_ability') == 'dex'
+        and checkpoint.get('half_on_save') is False and not phase.get('remaining') and not phase.get('pending_target')
+        and save.get('success') is False and save == (phase.get('results') or {}).get(target_id)
+        and isinstance(checkpoint.get('save_damage'), dict) and bool(checkpoint.get('components')))
+
+
 def acid_results(pending):
     sequence = pending.get('acid_sequence') or {}
     by_id = {row['target_id']: deepcopy(row) for row in sequence.get('results') or []}
@@ -93,9 +116,11 @@ async def apply_acid_targets(db, *, pending, cast_state, caster,
     if sequence.get('phase') == 'injuries':
         # These are simultaneous injuries. No concentration, retaliation, or
         # arrival may change another target's defenses or HP pools beforehand.
-        kwargs['enemies'] = list((session.game_state or {}).get('enemies', kwargs['enemies']))
         for target_id in sequence['targets']:
             checkpoint = sequence['checkpoints'][target_id]
+            if checkpoint.get('enemy_absorb_target_absent'):
+                continue
+            kwargs['enemies'] = list((session.game_state or {}).get('enemies', kwargs['enemies']))
             application = await apply_confirmed_spell_effects(db, **{**kwargs,
                 'target_ids': [target_id], 'damage_checkpoint': checkpoint,
                 'resolve_damage': lambda *_: (sequence['shared_damage']['raw'], deepcopy(sequence['shared_damage']['dice'])),
@@ -108,6 +133,9 @@ async def apply_acid_targets(db, *, pending, cast_state, caster,
     while sequence['index'] < len(sequence['targets']):
         target_id = acid_target(pending)
         checkpoint = sequence['checkpoints'][target_id]
+        if checkpoint.get('enemy_absorb_target_absent'):
+            sequence['index'] += 1
+            continue
         pending['acid_damage'] = checkpoint
         application = SpellApplicationResult(**deepcopy(checkpoint['application']))
         if after_damage_hook:
@@ -131,8 +159,9 @@ async def apply_acid_targets(db, *, pending, cast_state, caster,
     rows = deepcopy(sequence['results'])
     caller_enemies[:] = list((session.game_state or {}).get('enemies', kwargs['enemies']))
     damage = sum(row.get('damage', 0) for row in rows)
-    return SpellApplicationResult(result_damage=damage, target_state=rows[0],
-        target_new_hp=rows[0].get('new_hp'), aoe_results=rows,
+    first_target = rows[0] if rows else None
+    return SpellApplicationResult(result_damage=damage, target_state=first_target,
+        target_new_hp=first_target.get('new_hp') if first_target else None, aoe_results=rows,
         dice_detail={**deepcopy(sequence['shared_damage']['dice']), 'target_results': rows,
             **({'shared_damage_reduction': sequence['shared_damage']['reduction']}
                 if sequence['shared_damage'].get('reduction') else {}),
@@ -144,6 +173,9 @@ async def refresh_acid_checkpoint(db, sequence, checkpoint, target_id, arguments
     from services.combat_core_spell_service import resolve_target
     from services.combat_evasion_service import resolve_save_damage
     from services.combat_spell_damage_component_service import resolve_spell_damage_components, apply_save_to_damage_components
+    if checkpoint.get('enemy_absorb_target_absent'):
+        checkpoint['defense_offered'] = True
+        return
     if checkpoint.get('reaction_type') == 'cutting_words_damage':
         checkpoint['defense_offered'] = True
         checkpoint['shared_cutting_words'] = int(checkpoint['reaction_effect'].get('cutting_words', {}).get('roll', 0))

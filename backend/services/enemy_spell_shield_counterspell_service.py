@@ -24,7 +24,6 @@ ABSORB_KIND = 'enemy_spell_absorb'
 ABSORB_EFFECTS = 'enemy_spell_absorb_effects'
 ABSORB_WAITING = 'pending_enemy_spell_absorb'
 ENEMY_SPELL_DEFENSE_KINDS = {KIND, ABSORB_KIND}
-AREA_ABSORB_ORIGINS = 'area_absorb_origins'
 
 
 def parent_matches(combat, window):
@@ -91,42 +90,55 @@ def _area_roll_origin(pending):
     return origin
 
 
-def require_area_absorb_roll_receipt(session, combat_id, caster_id, pending):
-    origin = _area_roll_origin(pending)
+def _require_saved_roll_receipt(session, combat_id, caster_id, pending, origin, label):
     payload = origin.get('payload') if isinstance(origin, dict) else None
     key = origin.get('key') if isinstance(origin, dict) else None
     if (not isinstance(payload, dict) or not payload.get('request_id')
             or key != f"spell-roll:{payload['request_id']}" or payload.get('caster_id') != caster_id
             or payload.get('combat_id') != combat_id or pending.get('combat_id') != combat_id
             or not pending.get('turn_token') or payload.get('expected_turn_token') != pending['turn_token']):
-        raise HTTPException(409, '原范围法术的施法提议已改变，请刷新。')
+        raise HTTPException(409, f'原{label}的施法提议已改变，请刷新。')
     row = combat_receipt(session, key)
     if (row is None or row.combat_id != combat_id or row.actor_character_id != caster_id
             or row.fingerprint != combat_command_fingerprint(payload)
             or (row.response or {}).get('action') != 'spell_roll'
             or row.response.get('pending_spell_id') != pending.get('pending_spell_id')):
-        raise HTTPException(409, '原范围法术的施法提议回执已改变，请刷新。')
+        raise HTTPException(409, f'原{label}的施法提议回执已改变，请刷新。')
 
 
-def _require_area_absorb_ancestors(session, window):
+def require_area_absorb_roll_receipt(session, combat_id, caster_id, pending):
+    _require_saved_roll_receipt(session, combat_id, caster_id, pending, _area_roll_origin(pending), '范围法术')
+
+
+def require_acid_absorb_roll_receipt(session, combat_id, caster_id, pending):
+    _require_saved_roll_receipt(session, combat_id, caster_id, pending, pending.get('acid_absorb_roll_origin'), '酸液飞溅')
+
+
+def _require_save_damage_absorb_ancestors(session, window, family):
+    from services.combat_acid_splash_service import active_acid_damage_checkpoint
+
     cast, pending = window.cast_state, window.pending_snapshot
-    require_area_absorb_roll_receipt(session, window.combat_id, cast['original_caster_id'], pending)
-    checkpoint = pending.get('area_damage')
-    if (pending.get('turn_token') != window.turn_token or not _area_confirmation_matches(pending, cast['origin'])
-            or cast['area_target_id'] != window.caster_id or not isinstance(checkpoint, dict)
-            or not active_area_damage_checkpoint(pending, checkpoint, window.caster_id)):
-        raise HTTPException(409, '原范围法术的施法确认已改变，请刷新。')
-    sequence = pending['area_sequence']
-    for choice in [*sequence.get('reactions', []), *pending.get(AREA_ABSORB_ORIGINS, [])]:
+    area = family == 'area'
+    verify_roll = require_area_absorb_roll_receipt if area else require_acid_absorb_roll_receipt
+    active_damage = active_area_damage_checkpoint if area else active_acid_damage_checkpoint
+    label = '范围法术' if area else '酸液飞溅'
+    verify_roll(session, window.combat_id, cast['original_caster_id'], pending)
+    checkpoint = pending.get(f'{family}_damage')
+    if (pending.get('turn_token') != window.turn_token or not _save_damage_confirmation_matches(pending, cast['origin'])
+            or cast[f'{family}_target_id'] != window.caster_id or not isinstance(checkpoint, dict)
+            or not active_damage(pending, checkpoint, window.caster_id)):
+        raise HTTPException(409, f'原{label}的施法确认已改变，请刷新。')
+    sequence = pending[f'{family}_sequence']
+    for choice in [*sequence.get('reactions', []), *pending.get(f'{family}_absorb_origins', [])]:
         key, actor_id, payload = choice.get('key'), str(choice.get('actor_id') or ''), choice.get('payload')
         row = combat_receipt(session, key) if isinstance(key, str) else None
         if (not isinstance(payload, dict) or not row or row.response is None
                 or row.combat_id != window.combat_id or row.actor_character_id != actor_id
                 or row.fingerprint != combat_command_fingerprint(payload)):
-            raise HTTPException(409, '原范围法术的先前反应回执已改变，请刷新。')
+            raise HTTPException(409, f'原{label}的先前反应回执已改变，请刷新。')
 
 
-def _area_confirmation_matches(pending, origin):
+def _save_damage_confirmation_matches(pending, origin):
     pending_id = pending.get('pending_spell_id')
     payload = origin.get('payload')
     return (bool(pending_id) and origin.get('source') == 'spell_confirm'
@@ -147,7 +159,9 @@ def require_origin_receipt(session, window):
         require_active_ray_parent_receipts(session, window.combat_id, window.cast_state['original_caster_id'],
             window.pending_snapshot, window.cast_state['origin'])
     if window.cast_state.get('area_target_id'):
-        _require_area_absorb_ancestors(session, window)
+        _require_save_damage_absorb_ancestors(session, window, 'area')
+    if window.cast_state.get('acid_target_id'):
+        _require_save_damage_absorb_ancestors(session, window, 'acid')
 
 
 def _settle(db, session, combat, window, pending, enemy, outcome):
@@ -192,6 +206,8 @@ def _settle_absorb(session, combat, window, pending, enemy, outcome):
         effect['ray_index'] = cast['ray_index']
     if cast.get('area_target_id'):
         effect['area_target_id'] = cast['area_target_id']
+    if cast.get('acid_target_id'):
+        effect['acid_target_id'] = cast['acid_target_id']
     if outcome == 'resolved':
         effect.update(apply_enemy_absorb(session, combat, enemy, payment))
     if 'original_damage' in payment:
@@ -281,13 +297,15 @@ def active_area_damage_checkpoint(pending, checkpoint, target_id):
 
 
 async def stage_enemy_spell_absorb(db, *, session, combat, caster, enemy_id, pending, spell, cast_state,
-        damage_checkpoint, ray_index=None, area_target_id=None):
-    """Stage a paid enemy defense after an authentic attack or area save."""
+        damage_checkpoint, ray_index=None, area_target_id=None, acid_target_id=None):
+    """Stage a paid enemy defense after an authentic attack or damage save."""
     from services.enemy_absorb_elements_service import enemy_absorb_payment_choice, pay_enemy_absorb
     from services.spell_component_service import session_component_others
 
     area = area_target_id is not None
-    damage_key = 'area_damage' if area else 'ray_damage' if ray_index is not None else 'single_damage'
+    acid = acid_target_id is not None
+    damage_key = ('area_damage' if area else 'acid_damage' if acid
+        else 'ray_damage' if ray_index is not None else 'single_damage')
     if (cast_state['origin'].get('source') != 'spell_confirm'
             or not pending.get('cast_costs_paid') or not pending.get('slot_already_consumed')
             or damage_checkpoint is not pending.get(damage_key) or not damage_checkpoint.get('rolled')
@@ -300,8 +318,18 @@ async def stage_enemy_spell_absorb(db, *, session, combat, caster, enemy_id, pen
                 or not active_area_damage_checkpoint(pending, damage_checkpoint, area_target_id)):
             return
         require_area_absorb_roll_receipt(session, str(combat.id), str(caster.id), pending)
-        if pending.get('turn_token') != turn_token(combat) or not _area_confirmation_matches(pending, cast_state['origin']):
+        if pending.get('turn_token') != turn_token(combat) or not _save_damage_confirmation_matches(pending, cast_state['origin']):
             raise HTTPException(409, '原范围法术的施法确认已改变，请刷新。')
+    elif acid:
+        from services.combat_acid_splash_service import active_acid_damage_checkpoint, is_acid_splash
+
+        if (ray_index is not None or acid_target_id != enemy_id or not is_acid_splash(spell)
+                or 'acid_absorb_roll_origin' not in pending
+                or not active_acid_damage_checkpoint(pending, damage_checkpoint, acid_target_id)):
+            return
+        require_acid_absorb_roll_receipt(session, str(combat.id), str(caster.id), pending)
+        if pending.get('turn_token') != turn_token(combat) or not _save_damage_confirmation_matches(pending, cast_state['origin']):
+            raise HTTPException(409, '原酸液飞溅的施法确认已改变，请刷新。')
     elif pending.get('target_ids') != [enemy_id] or (pending.get('attack_roll') or {}).get('hit') is not True:
         return
     if ray_index is not None:
@@ -323,7 +351,8 @@ async def stage_enemy_spell_absorb(db, *, session, combat, caster, enemy_id, pen
         spell=spell, cast_state=cast_state, kind=ABSORB_KIND, payment=payment,
         details={'damage_key': damage_key,
             **({'ray_index': ray_index} if ray_index is not None else {}),
-            **({'area_target_id': area_target_id} if area else {})})
+            **({'area_target_id': area_target_id} if area else {}),
+            **({'acid_target_id': acid_target_id} if acid else {})})
 
 
 def attach_settled_shields(confirmed, pending):
@@ -408,6 +437,7 @@ async def continue_cast(db, session, combat, window):
         caster = SimpleNamespace(id=cast['original_caster_id'], name='原施法者',
             is_player=True, class_resources={}, spell_slots={}, concentration=None)
     pending = deepcopy(window.pending_snapshot)
+    saved_targets = 'area' if cast.get('area_target_id') else 'acid' if cast.get('acid_target_id') else None
     receipt = _receipt(session, window)
     if window.reactor_id:
         actor = await db.get(Character, window.reactor_id)
@@ -427,14 +457,14 @@ async def continue_cast(db, session, combat, window):
             resume_after_target_loss = surviving_parent and is_banished(enemy)
             if resume_after_target_loss:
                 effect['cancelled_action'] = 'ray_spell'
-        elif cast.get('area_target_id'):
-            pending.setdefault(AREA_ABSORB_ORIGINS, []).extend(
+        elif saved_targets:
+            pending.setdefault(f'{saved_targets}_absorb_origins', []).extend(
                 {'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'], 'payload': deepcopy(choice['payload'])}
                 for choice in window.choices)
             resume_after_target_loss = surviving_parent and (enemy is None or not present_in_scene(enemy, session)
                 or int(enemy.get('hp_current') or 0) <= 0)
             if resume_after_target_loss:
-                pending['area_damage']['enemy_absorb_target_absent'] = True
+                pending[f'{saved_targets}_damage']['enemy_absorb_target_absent'] = True
         response, event = await _continue_parent(db, session, combat, window, caster, pending, outcome, intact,
             resume_after_target_loss=resume_after_target_loss)
         response['reaction_effect'] = effect
@@ -450,10 +480,10 @@ async def continue_cast(db, session, combat, window):
             from services.combat_ray_spell_service import sync_ray_choice_receipts
             await sync_ray_choice_receipts(db, session=session, combat=combat, caster=caster,
                 sequence=pending['ray_sequence'], response=response, prompt=event.reaction_prompt)
-        if cast.get('area_target_id') and pending['area_sequence'].get('reactions'):
+        if saved_targets and pending[f'{saved_targets}_sequence'].get('reactions'):
             from services.combat_ray_spell_service import sync_ray_choice_receipts
 
             await sync_ray_choice_receipts(db, session=session, combat=combat, caster=caster,
-                sequence=pending['area_sequence'], response=response, prompt=event.reaction_prompt,
+                sequence=pending[f'{saved_targets}_sequence'], response=response, prompt=event.reaction_prompt,
                 retain_viewer_prompt=True)
     return response, event

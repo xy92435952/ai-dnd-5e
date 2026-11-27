@@ -141,7 +141,7 @@ def public_move_state(state):
         pending.pop('enemy_spell_shield_effects', None)
         for key in ('acid_sequence', 'acid_damage', 'acid_cast_state', 'acid_save_choices',
                     'area_sequence', 'area_damage', 'area_cast_state', 'area_save_choices', 'area_roll_origin',
-                    'area_absorb_roll_origin', 'area_absorb_origins'):
+                    'area_absorb_roll_origin', 'area_absorb_origins', 'acid_absorb_roll_origin', 'acid_absorb_origins'):
             pending.pop(key, None)
         state = {**state, 'pending_spell': pending}
     if (state.get('pending_spell') or {}).get('ray_sequence'):

@@ -167,7 +167,7 @@ async def apply_ai_damage_spell(
         total_damage, dice_detail, damage_components = add_spell_hit_riders(
             caster=caster, combat=combat, spell_name=resolution.spell_name, spell=resolution.spell_data,
             attack_roll=resolution.attack_roll, damage=total_damage, dice_detail=dice_detail,
-            components=damage_components, roll_dice_func=roll_dice_func)
+            components=damage_components, roll_dice_func=roll_dice_func, session=session)
         resolution.dice_detail = dice_detail
     if target_enemy:
         save_damage = resolve_ai_save_damage(

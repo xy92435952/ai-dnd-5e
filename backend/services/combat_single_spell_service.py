@@ -51,7 +51,7 @@ def _ai_frost_dice(character_level):
 
 
 def bind_ai_frost_damage(spell, character_level):
-    """Freeze a newly selected AI Frost cast; this does not enable other entries."""
+    """Freeze a newly selected Ray of Frost cast's damage and total level."""
     if (spell.get('name_en') != 'Ray of Frost' or type(spell.get('level')) is not int
             or spell['level'] != 0 or spell.get('type') != 'damage'
             or spell.get('rules_version', '5e_2014') != '5e_2014'

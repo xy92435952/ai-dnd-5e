@@ -53,20 +53,25 @@ def require_single_cast_snapshot(snapshot):
     import re
     value = snapshot if isinstance(snapshot, dict) else {}
     spell, derived, context = (value.get(key) for key in ('spell', 'derived', 'spell_context'))
-    valid = (isinstance(spell, dict) and is_single_spell(spell) and spell.get('type') == 'damage'
-        and type(spell.get('level')) is int and spell['level'] == (0 if spell.get('name_en') == 'Fire Bolt' else 1)
+    name = spell.get('name_en') if isinstance(spell, dict) else None
+    cantrip = name in {'Fire Bolt', 'Ray of Frost'}
+    valid = (isinstance(spell, dict) and (is_single_spell(spell) or name == 'Ray of Frost') and spell.get('type') == 'damage'
+        and type(spell.get('level')) is int and spell['level'] == (0 if cantrip else 1)
         and type(spell.get('range')) is int and spell['range'] > 0
         and all(isinstance(spell.get(key), str) and re.fullmatch(r'[1-9]\d*d[1-9]\d*(?:[+-]\d+)?', spell[key])
-            for key in (('damage_dice',) if spell.get('name_en') == 'Fire Bolt' else ('damage_dice', 'upcast_dice')))
+            for key in (('damage_dice',) if cantrip else ('damage_dice', 'upcast_dice')))
         and isinstance(spell.get('damage_type'), str) and bool(spell['damage_type'])
         and isinstance(derived, dict) and type(derived.get('spell_attack_bonus')) is int
         and type(derived.get('spell_save_dc')) is int and derived['spell_save_dc'] > 0
         and isinstance(context, dict) and type(context.get('spell_mod')) is int
         and type(context.get('spell_save_dc')) is int and context['spell_save_dc'] == derived['spell_save_dc'])
     if valid:
-        if spell.get('name_en') == 'Fire Bolt':
+        if name == 'Fire Bolt':
             from services.combat_single_spell_service import require_fire_bolt_damage
             require_fire_bolt_damage(spell)
+        elif name == 'Ray of Frost':
+            from services.combat_single_spell_service import require_ai_frost_damage
+            require_ai_frost_damage(spell)
         expected = build_spell_resolution_context(derived)
         valid = all(key in context and context[key] == val for key, val in expected.items())
     if not valid:
@@ -157,12 +162,18 @@ async def prepare_spell_roll(
         raise CombatSpellRollError(exc.status_code, exc.detail) from exc
 
     from services.metamagic_service import tune_spell
+    direct_frost = (not release_readied_spell and spell.get('name_en') == 'Ray of Frost'
+        and spell.get('rules_version', '5e_2014') == '5e_2014')
     if not release_readied_spell:
         spell = tune_spell(caster, spell, metamagic)
         if spell.get('name_en') == 'Fire Bolt':
             from services.combat_single_spell_service import bind_fire_bolt_damage
             from services.cantrip_scaling_service import spell_damage_level
             spell = bind_fire_bolt_damage(spell, spell_damage_level(caster))
+        elif direct_frost:
+            from services.combat_single_spell_service import bind_ai_frost_damage
+            from services.cantrip_scaling_service import spell_damage_level
+            spell = bind_ai_frost_damage(spell, spell_damage_level(caster))
     is_cantrip = spell["level"] == 0
     from services.combat_chromatic_orb_service import prepare_chromatic_orb_plan, bind_chromatic_orb_plan
     orb_plan = chromatic_orb_plan if release_readied_spell else prepare_chromatic_orb_plan(spell, spell_level, spell_damage_type)
@@ -380,14 +391,15 @@ async def prepare_spell_roll(
         pending_spell.update(toll_spell_policy=1,
             toll_cast_snapshot=saved_toll or capture_toll_cast(caster, spell, spell_level),
             single_attack=new_single_attack(raw_ids[0]))
-    if is_single_spell(spell) and not object_plan and (not release_readied_spell or single_spell_policy == 1):
+    if direct_frost or (is_single_spell(spell) and not object_plan
+            and (not release_readied_spell or single_spell_policy == 1)):
         from services.combat_single_spell_service import new_single_attack
         pending_spell['single_attack'] = new_single_attack(raw_ids[0])
     if orb_plan:
         pending_spell['chromatic_orb_plan'] = orb_plan
     if saved_single:
         pending_spell['single_cast_snapshot'] = deepcopy(saved_single)
-    elif spell.get('name_en') == 'Fire Bolt' and not release_readied_spell:
+    elif (spell.get('name_en') == 'Fire Bolt' and not release_readied_spell) or direct_frost:
         from services.combat_spell_resolution_service import build_spell_resolution_context
         original_derived = spell_derived(caster, spell)
         pending_spell['single_cast_snapshot'] = {'spell': deepcopy(spell),

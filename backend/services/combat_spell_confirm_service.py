@@ -155,7 +155,8 @@ async def confirm_pending_spell(
         if pending.get('spell_level') != area_snapshot['spell_level']:
             raise HTTPException(409, '原碎裂术环位已改变。')
         spell = deepcopy(area_snapshot['spell'])
-    if spell.get('name_en') == 'Fire Bolt' and (pending.get('single_attack') or pending.get('fire_bolt_object_plan')):
+    if spell.get('name_en') in {'Fire Bolt', 'Ray of Frost'} and (
+            pending.get('single_attack') or pending.get('fire_bolt_object_plan')):
         from services.combat_spell_prepare_service import require_single_cast_snapshot
         require_single_cast_snapshot(pending.get('single_cast_snapshot'))
     from services.cantrip_scaling_service import spell_damage_level
