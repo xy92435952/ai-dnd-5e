@@ -2,6 +2,7 @@
 from copy import deepcopy
 
 from fastapi import HTTPException
+from models import CombatState
 
 from schemas.ws_events import CombatUpdate
 from services.combat_banishment_return_command_service import (
@@ -16,7 +17,7 @@ from services.combat_banishment_return_hazard_service import (
 )
 from services.combat_banishment_return_ready_service import finish_return_root
 from services.enemy_feather_fall_counterspell_service import (
-    begin_enemy_fall_window, enemy_fall_window_matches, finish_enemy_fall_spell,
+    begin_enemy_fall_window, enemy_fall_caster, enemy_fall_window_matches, finish_enemy_fall_spell,
     open_enemy_fall_counter, require_enemy_fall_payment,
 )
 from services.hazard_absorb_counterspell_service import refresh_waiting_receipts
@@ -39,7 +40,7 @@ async def stage_enemy_return_fall(db, session, combat, enemy, fall, event):
     window = await begin_enemy_fall_window(db, session, combat, enemy, fall,
         pending={'return_fall_event_id': event['id'], 'target_id': event['target_id']},
         parent={'parent_kind': KIND, 'return_event_id': event['id'],
-            'return_after': deepcopy(event['fall_after']), 'return_origin': deepcopy(origin), 'opening': True})
+            'return_after': deepcopy(event['fall_after']), 'return_origin': deepcopy(origin), 'opening': True}, allow_ally=True)
     if window is None:
         return None, None
     save_return_fall_wait(combat, event['id'], window.pending_spell_id)
@@ -53,13 +54,14 @@ def enemy_return_parent(combat, window):
     if not event or not event.get('fall') or event.get('fall_result') is not None:
         return None
     fall, after = event['fall'], event.get('fall_after')
+    target_id = event.get('target_id')
     try:
         if (cast.get('parent_kind') != KIND or not after or after != cast.get('return_after')
                 or _origin(combat, after) != cast.get('return_origin')
-                or window.pending_snapshot != {'return_fall_event_id': identity, 'target_id': window.caster_id}
-                or event['target_id'] != window.caster_id or event['position'] != fall['position']
+                or window.pending_snapshot != {'return_fall_event_id': identity, 'target_id': target_id}
+                or target_id != fall['target_id'] or event['position'] != fall['position']
                 or event_turn(event) != _current_turn(combat) or event.get('fall_wait') != window.pending_spell_id
-                or not _actual_fall(combat, fall) or not enemy_fall_window_matches(combat, window, fall)):
+                or not _actual_fall(combat, fall) or not enemy_fall_window_matches(combat, window, fall, allow_ally=True)):
             return None
     except (HTTPException, KeyError, TypeError, ValueError):
         return None
@@ -76,21 +78,45 @@ def require_enemy_return_origin(session, combat, window):
         waiting='pending_counterspell')
     response = row.response
     prompt = response.get('reaction_prompt') or {}
+    target_id = event['target_id']
     if after.get('kind') == 'banishment_command':
         aggregate = response.get('banishment_return') or {}
         matches = aggregate.get('command_id') == after['command_id']
     else:
         aggregate = response.get('turn_start_hazard') or {}
-        matches = aggregate.get('trigger') == 'banishment_returns' and aggregate.get('target_id') == window.caster_id
+        matches = aggregate.get('trigger') == 'banishment_returns' and aggregate.get('target_id') == target_id
     positions = response.get('entity_positions')
     if (not matches or aggregate.get('pending_reaction_id') != window.pending_spell_id
-            or prompt.get('hazard_target_id') != window.caster_id
+            or prompt.get('hazard_target_id') != target_id
             or prompt.get('pending_reaction_id') != window.reaction_id
             or prompt.get('reactor_character_id') != window.reactor_id
+            or (window.caster_id != target_id and not window.bardic_check and not window.cutting_words_check
+                and prompt.get('caster_id') != window.stack[-1].caster_id)
             or (after.get('kind') == 'banishment_command' or positions is not None)
-                and (positions or {}).get(window.caster_id) != event['position']):
+                and (positions or {}).get(target_id) != event['position']):
         raise HTTPException(409, STALE)
     require_enemy_fall_payment(session, combat, window)
+
+
+async def require_waiting_ally_return(db, session, key, response):
+    """Keep original return replays bound to the actual paid ally and fall."""
+    from services.instant_counterspell_service import windows
+
+    prompt = response.get('reaction_prompt') or {}
+    wait_id = prompt.get('instant_spell_id')
+    active = windows(session)
+    window = next((item for item in active.values() if item.cast_state.get('parent_kind') == KIND
+        and item.cast_state.get('automatic_enemy')
+        and (item.cast_state.get('ally_caster_position') or item.caster_id != item.pending_snapshot.get('target_id'))
+        and (item.cast_state.get('return_origin') or {}).get('key') == key), None)
+    if window is not None:
+        if not prompt.get('return_feather_fall_counterspell') or wait_id != window.pending_spell_id:
+            raise HTTPException(409, STALE)
+        combat = await db.get(CombatState, window.combat_id)
+        require_enemy_return_origin(session, combat, window)
+    elif (prompt.get('return_feather_fall_counterspell') and prompt.get('hazard_target_id')
+            and wait_id not in active):
+        raise HTTPException(409, STALE)
 
 
 async def _close_return_fall(db, session, combat, window):
@@ -112,7 +138,7 @@ async def _close_return_fall(db, session, combat, window):
             'entity_positions': deepcopy(combat.entity_positions),
             'combat_revision': combat_revision_after_commit(db, session)}
         _refresh_origin_receipts(session, window.pending_spell_id, root, combat_id=window.combat_id)
-    return {**root, 'action': 'reaction', 'target_id': window.caster_id,
+    return {**root, 'action': 'reaction', 'target_id': cast['fall_snapshot']['event']['target_id'],
         'reaction_effect': {**effect, **({'hazard': public_return_hazard(result)} if result else {})},
         'pending_counterspell': False, 'cancelled': True}
 
@@ -134,16 +160,16 @@ async def continue_enemy_return_fall(db, session, combat, window):
         prompt = await counter_prompt(db, session, combat, window)
         refresh_waiting_receipts(session, window, prompt)
     else:
-        target = await return_fall_target(db, session, window.caster_id)
+        target = await return_fall_target(db, session, event['target_id'])
         effect = finish_enemy_fall_spell(db, session, combat, window, target)
         result, prompt, narration = await settle_return_fall(db, session=session, combat=combat,
-            caster=target, pending=None, fall=event['fall'], event=event, effect=effect)
+            caster=enemy_fall_caster(session, window), pending=None, fall=event['fall'], event=event, effect=effect)
     root = await finish_return_root(db, session=session, combat=combat,
         frame={'after': after, 'turn_start_owner_id': event_turn(event)['actor_id']},
         movement={'reaction_prompt': prompt})
     active = root.get('reaction_prompt')
     response = {**root, 'action': 'reaction', 'actor_id': window.caster_id,
-        'actor_name': window.cast_state['actor_name'], 'target_id': window.caster_id,
+        'actor_name': window.cast_state['actor_name'], 'target_id': event['target_id'],
         'narration': narration, 'pending_counterspell': False, **turn_start_wait_fields(active)}
     if effect is not None:
         response['reaction_effect'] = {**effect, **({'hazard': public_return_hazard(result)} if result else {})}

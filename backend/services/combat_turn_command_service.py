@@ -39,7 +39,12 @@ async def prepare_turn_command(db, session, req, *, user_id, kind, allow_ai=Fals
                 raise HTTPException(403, "原行动角色已不存在，无法重取回合结果")
             await assert_can_act(session, user_id, record.actor_character_id, db,
                                  require_current_turn=False, allow_incapacitated=True)
-        return None, replay_combat_response(record, turn_command_payload(req, kind))
+        from services.enemy_return_feather_fall_service import require_waiting_ally_return
+
+        key = turn_command_key(req)
+        response = replay_combat_response(record, turn_command_payload(req, kind))
+        await require_waiting_ally_return(db, session, key, response)
+        return None, response
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session.id)
                              .order_by(CombatState.created_at.desc()))
     if not session.combat_active or combat is None or str(combat.id) != req.combat_id:

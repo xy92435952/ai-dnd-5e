@@ -191,13 +191,15 @@ async def begin_return_fall(db, *, session, combat, owner_id, after, event=None)
         return None
     save_return_ready(combat, event['id'], fall_after=after, fall=fall)
     event = event_for(combat, event['id'])
-    effect = None
+    effect, caster = None, None
     if isinstance(target, dict) and not is_falling_under_protection(session, combat, event['target_id']):
         from services.enemy_return_feather_fall_service import stage_enemy_return_fall
 
         effect, prompt = await stage_enemy_return_fall(db, session, combat, target, fall, event)
         if prompt:
             return prompt
+        if effect:
+            caster = await load_movement_actor(db, session, effect.get('caster_id', event['target_id']))
     _, prompt, _ = await settle_return_fall(db, session=session, combat=combat,
-        caster=target if effect else None, pending=None, fall=fall, event=event, effect=effect)
+        caster=caster, pending=None, fall=fall, event=event, effect=effect)
     return prompt

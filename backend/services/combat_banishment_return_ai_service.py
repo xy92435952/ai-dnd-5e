@@ -97,7 +97,8 @@ async def replay_ai_return(db, session, combat, req):
     combat_id = req.combat_id or (str(combat.id) if combat else None)
     valid_turn = combat and 0 <= (combat.current_turn_index or 0) < len(combat.turn_order or [])
     token = req.expected_turn_token or (turn_token(combat) if valid_turn else None)
-    record = combat_receipt(session, identity(combat_id, token)) if combat_id and token else None
+    key = identity(combat_id, token) if combat_id and token else None
+    record = combat_receipt(session, key) if key else None
     result = deepcopy(record.response) if record and record.response else None
     prompt_id = ((result or {}).get('reaction_prompt') or {}).get('pending_reaction_id')
     prompt_still_pending = bool(prompt_id and combat and any(
@@ -105,6 +106,9 @@ async def replay_ai_return(db, session, combat, req):
         for state in (combat.turn_states or {}).values() if isinstance(state, dict) for key, value in state.items()))
     if result and (result.get('ai_return_complete') or prompt_still_pending or
             (result.get('banishment_return') or {}).get('pending_reaction_id')):
+        from services.enemy_return_feather_fall_service import require_waiting_ally_return
+
+        await require_waiting_ally_return(db, session, key, result)
         return result
     if req.combat_id and (not combat or req.combat_id != str(combat.id)):
         raise HTTPException(409, 'AI原战斗已改变，请刷新。')
