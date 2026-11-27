@@ -22,41 +22,79 @@ def _marker(window):
         'damage_fingerprint': combat_command_fingerprint(window.pending_snapshot)}
 
 
+def supports(rebuke):
+    parent_kind = rebuke.get('parent_kind')
+    if parent_kind == 'ray_rebuke':
+        from services.ray_rebuke_counterspell_service import supports_enemy_absorb
+
+        return supports_enemy_absorb(rebuke)
+    return parent_kind in {'incoming_rebuke', 'legendary_rebuke', 'ai_return_rebuke'}
+
+
 def parent_matches(combat, window):
     party = window.cast_state['rebuke_caster_id']
     if (window.pending_snapshot.get('target_id') != window.caster_id
             or get_turn_state(combat, party).get(_MARKER) != _marker(window)):
         return False
     rebuke = window.cast_state['rebuke']
-    if rebuke.get('parent_kind') == 'legendary_rebuke':
+    parent_kind = rebuke.get('parent_kind')
+    if parent_kind == 'legendary_rebuke':
         from services.legendary_defense_counterspell_service import parent_context_matches
-
-        return parent_context_matches(combat, rebuke)
-    return True
+    elif parent_kind == 'ai_return_rebuke':
+        from services.ai_return_rebuke_counterspell_service import parent_context_matches
+    elif parent_kind == 'ray_rebuke':
+        from services.ray_rebuke_counterspell_service import parent_context_matches
+    else:
+        return True
+    return parent_context_matches(combat, rebuke)
 
 
 def receipt_matches(session, window):
     rebuke = window.cast_state['rebuke']
-    if rebuke.get('parent_kind') == 'legendary_rebuke':
+    parent_kind = rebuke.get('parent_kind')
+    if parent_kind == 'legendary_rebuke':
         from services.legendary_rebuke_counterspell_service import receipt_context_matches
-
-        return receipt_context_matches(session, rebuke)
-    return True
+    elif parent_kind == 'ai_return_rebuke':
+        from services.ai_return_rebuke_counterspell_service import receipt_context_matches
+    elif parent_kind == 'ray_rebuke':
+        from services.ray_rebuke_counterspell_service import receipt_context_matches
+    else:
+        return True
+    return receipt_context_matches(session, rebuke)
 
 
 async def resume_cast(db, session, combat, window):
     from services.instant_counterspell_service import matches
 
-    rebuke = window.cast_state['rebuke']
-    if (rebuke.get('parent_kind') == 'legendary_rebuke'
-            and not window.cast_state.get('closing_combat') and matches(session, combat, window)):
-        from services.legendary_defense_counterspell_service import resume_saved_boss
+    cast = window.cast_state
+    rebuke = cast['rebuke']
+    parent_kind = rebuke.get('parent_kind')
+    closing = bool(cast.get('closing_combat'))
+    bound = matches(session, combat, window)
 
-        async def resolve():
-            return await continue_cast(db, session, combat, window)
+    async def resolve():
+        return await continue_cast(db, session, combat, window)
 
-        return await resume_saved_boss(db, session, rebuke, resolve)
-    return await continue_cast(db, session, combat, window)
+    if parent_kind == 'ai_return_rebuke':
+        from services.ai_return_rebuke_counterspell_service import resume_saved_ai
+
+        return await resume_saved_ai(db, session, combat, rebuke, cast['rebuke_caster_id'], resolve,
+            bound=bound, closing=closing)
+    if bound and closing and parent_kind == 'ray_rebuke':
+        from services.ray_rebuke_counterspell_service import close_saved_ai_ray
+
+        return await close_saved_ai_ray(db, session, combat, rebuke, resolve)
+    if bound and not closing:
+        if parent_kind == 'legendary_rebuke':
+            from services.legendary_defense_counterspell_service import resume_saved_boss
+
+            return await resume_saved_boss(db, session, rebuke, resolve)
+        if parent_kind == 'ray_rebuke':
+            from services.ray_rebuke_counterspell_service import resume_saved_ray
+
+            return await resume_saved_ray(db, session, combat, rebuke, cast['ray_incoming'], resolve,
+                waiting=bool(window.reactor_id))
+    return await resolve()
 
 
 def require_origin_receipt(session, combat, window):
@@ -118,6 +156,8 @@ async def stage(db, session, combat, caster, enemy, rebuke, checkpoint, response
             'base_response': deepcopy(response), 'actor_name': enemy['name'], 'payment': payment},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=enemy_id, side='enemy',
             spell_name='吸收元素', spell_level=payment['slot_level'])])
+    if rebuke.cast_state.get('parent_kind') == 'ray_rebuke':
+        window.cast_state['ray_incoming'] = deepcopy(rebuke.pending_snapshot)
     for identity, key, value in ((enemy_id, 'pending_defense_cast', {'counterspell_id': counter_id}),
                                 (caster_id, _MARKER, _marker(window))):
         state = get_turn_state(combat, identity)
@@ -171,7 +211,9 @@ async def continue_cast(db, session, combat, window):
             response['reaction_effect'].update(rolled_damage=checkpoint['damage_roll']['total'],
                 damage_roll=deepcopy(checkpoint['damage_roll']), save=deepcopy(checkpoint['save']),
                 save_success=checkpoint['save']['success'], cancelled=True)
-            response.update(narration='地狱斥责原目标已离场，保留原骰和已付费用。',
+            narration = ('战斗已结束，保留地狱斥责原骰和已付费用。' if cast.get('closing_combat')
+                else '地狱斥责原目标已离场，保留原骰和已付费用。')
+            response.update(narration=narration,
                 target_state=enemy_target_state(enemy) if enemy else None)
             db.add(GameLog(session_id=session.id, role='system', log_type='combat',
                 content=response['narration'], dice_result=deepcopy(response['reaction_effect'])))

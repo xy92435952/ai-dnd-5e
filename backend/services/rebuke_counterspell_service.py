@@ -251,6 +251,7 @@ async def resolve_cast(db, session, combat, window, *, initial=False):
     from services.combat_reaction_spell_save_service import resolve_paid_character_rebuke
     from services.combat_banishment_service import is_banished
     from services.combat_incoming_attack_service import incoming_damage_source
+    from services.incoming_rebuke_absorb_service import supports as supports_absorb
     context, incoming = window.cast_state, window.pending_snapshot
     caster = await db.get(Character, window.caster_id)
     target = await incoming_damage_source(db, session, context['target_id'])
@@ -288,7 +289,7 @@ async def resolve_cast(db, session, combat, window, *, initial=False):
                 state.pop('pending_defense_cast', None)
                 save_turn_state(combat, window.caster_id, state)
             if valid and window.outcome == 'resolved':
-                if enemy and context.get('parent_kind') in {'incoming_rebuke', 'legendary_rebuke'}:
+                if enemy and supports_absorb(context):
                     from services.hellish_rebuke_service import roll_paid_enemy_rebuke
                     from services.incoming_rebuke_absorb_service import stage as stage_absorb
 

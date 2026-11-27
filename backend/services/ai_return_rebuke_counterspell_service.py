@@ -26,8 +26,12 @@ def parent_snapshot(combat, incoming):
             or any(key.endswith('_owner_id') or key.startswith(('movement_', 'ready_', 'ray_', 'active_'))
                 or key in {'riposte_origin', 'commanders_origin'} for key in incoming)):
         return None
+    return _attack_snapshot(actor_id, token, state)
+
+
+def _attack_snapshot(actor_id, token, state):
     return {'actor_id': actor_id, 'token': token, 'attacks_made': state.get('attacks_made'),
-        'continuation': deepcopy(frame)}
+        'continuation': deepcopy(state.get('ai_attack_continuation') or {})}
 
 
 def supports(incoming, combat):
@@ -66,21 +70,30 @@ def parent_matches(combat, window):
     return parent_snapshot(combat, window.pending_snapshot) == window.cast_state['ai_parent']
 
 
+def parent_context_matches(combat, context):
+    original = context['ai_parent']
+    actor_id = original['actor_id']
+    token = turn_token(combat)
+    state = get_turn_state(combat, actor_id)
+    return state.get('ai_start_token') == token and _attack_snapshot(actor_id, token, state) == original
+
+
 def receipt_matches(session, window):
-    original = window.cast_state['ai_receipt']
+    return receipt_context_matches(session, window.cast_state)
+
+
+def receipt_context_matches(session, context):
+    original = context['ai_receipt']
     return receipt_identity(combat_receipt(session, original['key'])) == original['identity']
 
 
-async def continue_cast(db, session, combat, window):
-    from services.instant_counterspell_service import matches
-    from services.rebuke_counterspell_service import resolve_cast
+async def resume_saved_ai(db, session, combat, context, caster_id, resolve, *, bound, closing=False):
+    """Publish the latest reaction prompt or resume the same paid AI turn."""
     from services.combat_banishment_return_ai_service import check_ai_outcome
     from services.combat_turn_start_hazard_service import turn_start_wait_fields
-    context = window.cast_state
-    bound = matches(session, combat, window)
-    closing = bool(context.get('closing_combat'))
+
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
-        response, _ = await resolve_cast(db, session, combat, window)
+        response, _ = await resolve()
         if bound:
             waiting = bool(response.get('reaction_prompt'))
             over, outcome = (False, None) if waiting or closing else await check_ai_outcome(db, session, combat)
@@ -90,13 +103,25 @@ async def continue_cast(db, session, combat, window):
                 save_turn_state(combat, context['ai_parent']['actor_id'], state)
             parent = deepcopy(combat_receipt(session, context['ai_receipt']['key']).response)
             parent.update(turn_start_wait_fields(response.get('reaction_prompt')))
-            parent.update(pending_counterspell=waiting, pending_after_damage=waiting, pending_save=waiting,
-                combat_over=over, outcome=outcome)
+            parent.update(pending_counterspell=bool(response.get('pending_counterspell')),
+                pending_after_damage=waiting, pending_save=waiting,
+                pending_defense=bool(response.get('pending_defense')), combat_over=over, outcome=outcome)
             parent = await update_ai_return_receipt(db, session=session, combat=combat,
                 actor_id=context['ai_parent']['actor_id'], token=context['ai_parent']['token'], result=parent, cancelled=closing)
             response.update(ai_return_fields(parent), combat_over=over, outcome=outcome,
                 banishment_return=deepcopy(parent['banishment_return']))
         origin = context['origin']
-        remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
-            actor_id=window.caster_id, payload=origin['payload'], response=response)
+        remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
+            actor_id=caster_id, payload=origin['payload'], response=response)
     return response, CombatUpdate(**response)
+
+
+async def continue_cast(db, session, combat, window):
+    from services.instant_counterspell_service import matches
+    from services.rebuke_counterspell_service import resolve_cast
+
+    async def resolve():
+        return await resolve_cast(db, session, combat, window)
+
+    return await resume_saved_ai(db, session, combat, window.cast_state, window.caster_id, resolve,
+        bound=matches(session, combat, window), closing=bool(window.cast_state.get('closing_combat')))

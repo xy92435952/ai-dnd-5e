@@ -178,6 +178,10 @@ def matches(session, combat, window):
         from services.maneuver_rebuke_counterspell_service import receipt_matches
         if not receipt_matches(session, window):
             return False
+    if window.cast_state.get('parent_kind') == 'ray_rebuke':
+        from services.ray_rebuke_counterspell_service import receipt_context_matches
+        if not receipt_context_matches(session, window.cast_state):
+            return False
     if window.cast_state.get('parent_kind') == 'legendary_rebuke':
         from services.legendary_rebuke_counterspell_service import receipt_matches
         if not receipt_matches(session, window):

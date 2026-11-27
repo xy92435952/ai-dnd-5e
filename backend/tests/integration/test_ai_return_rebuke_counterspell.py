@@ -103,7 +103,7 @@ async def test_ai_return_counter_faults_keep_paid_hit_and_retry_once(client, db_
         request, module, method = rebuke, adapter, 'continue_cast'
     else:
         url, body, peer, hazard, rebuke, injury, request = await begin(client,db_session,incoming_battle,combat_server_dice)
-        module, method = rules, 'resolve_paid_enemy_rebuke'
+        module, method = rules, 'apply_enemy_checkpoint'
     real_effect, real_commit = getattr(module,method), AsyncSession.commit
     async def fail_effect(*args,**kwargs):
         await real_effect(*args,**kwargs)

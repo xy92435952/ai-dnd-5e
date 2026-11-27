@@ -366,10 +366,15 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
         if previous.get('action') in {'condition_add', 'condition_remove'}:
             from services.combat_condition_command_service import refresh_condition_return_state
             await refresh_condition_return_state(db, session, previous)
-        wait = turn_start_wait_fields(previous.get('reaction_prompt'))
-        counter = bool(wait.get('pending_counterspell'))
-        if old_wait['pending_damage'] or wait['pending_damage'] or was_counter:
-            previous.update(pending_damage=wait['pending_damage'], pending_defense=wait['pending_defense'])
+        prompt = previous.get('reaction_prompt') or {}
+        wait = turn_start_wait_fields(prompt)
+        ai_counter = bool(previous.get('ai_return') and response.get('ai_return')
+            and response.get('pending_after_damage') and response.get('pending_counterspell')
+            and prompt.get('instant_spell_id'))
+        counter = bool(wait.get('pending_counterspell') or ai_counter)
+        if old_wait['pending_damage'] or wait['pending_damage'] or was_counter or ai_counter:
+            previous.update(pending_damage=wait['pending_damage'],
+                pending_defense=wait['pending_defense'] or (ai_counter and bool(response.get('pending_defense'))))
         if was_counter or counter:
             previous['pending_counterspell'] = counter
         await refresh_linked_effects(db, session, combat, previous)

@@ -1,13 +1,15 @@
 """Freeze a paid player/AI ray injury while its new Rebuke is countered."""
 from contextlib import nullcontext
 from copy import deepcopy
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 from schemas.ws_events import CombatUpdate
-from services.combat_command_service import combat_receipt, remember_combat_response
+from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.combat_death_save_service import turn_token
 from services.combat_ray_aftermath_service import ORIGIN
-from services.combat_ray_concentration_service import load_ray_frame
+from services.combat_ray_concentration_service import load_ray_frame, visible_ray_results
+from services.combat_ray_spell_service import is_ray_spell, ray_target_results
 from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KEY
 
 
@@ -72,16 +74,103 @@ async def capture_parent(db, session, combat, incoming, payload):
         from services.ai_counterspell_service import identity
         receipt = {'key': identity(str(combat.id), turn_token(combat)),
             'payload': {'combat_id': str(combat.id), 'expected_turn_token': turn_token(combat)}}
-    return {'parent_kind': 'ray_rebuke', 'ray_origin': origin, 'ray_parent': saved,
-        'parent_receipt': receipt, 'request': deepcopy(payload)}
+    context = {'parent_kind': 'ray_rebuke', 'ray_origin': origin, 'ray_parent': saved,
+        'parent_receipt': receipt, 'request': deepcopy(payload),
+        'target_is_enemy': any(str(row.get('id')) == origin['caster_id']
+            for row in (session.game_state or {}).get('enemies', []))}
+    if supports_enemy_absorb(context):
+        _bind_ai_ray_receipt(session, combat, context, incoming)
+    return context
 
 
-def parent_matches(combat, window):
-    context = window.cast_state
+def supports_enemy_absorb(context):
+    origin = context.get('ray_origin') or {}
+    pending = (context.get('ray_parent') or {}).get('pending') or {}
+    return (origin.get('family') == 'ai' and context.get('target_is_enemy') is True
+        and context.get('target_id', origin.get('caster_id')) == origin.get('caster_id')
+        and is_ray_spell(pending.get('spell_data') or {}))
+
+
+def parent_context_matches(combat, context):
     try:
         return snapshot(combat, context['ray_origin']) == context['ray_parent']
     except HTTPException:
         return False
+
+
+def parent_matches(combat, window):
+    return parent_context_matches(combat, window.cast_state)
+
+
+def _receipt_identity(record):
+    if not record or record.response is None:
+        return None
+    response = record.response
+    return {'combat_id': record.combat_id, 'actor_id': record.actor_character_id,
+        'fingerprint': record.fingerprint, 'damage': response.get('damage'),
+        'dice_result': deepcopy(response.get('dice_result')),
+        'target_results': deepcopy(response.get('target_results')),
+        'ray_progress': deepcopy(response.get('ray_progress'))}
+
+
+def receipt_context_matches(session, context):
+    saved = context.get('ray_receipt_identity')
+    if saved is None:
+        return True
+    record = combat_receipt(session, context['parent_receipt']['key'])
+    return _receipt_identity(record) == saved
+
+
+def _bind_ai_ray_receipt(session, combat, context, incoming):
+    actor_id = context['ray_origin']['caster_id']
+    receipt = context['parent_receipt']
+    pending = context['ray_parent']['pending']
+    sequence = pending['ray_sequence']
+    visible = visible_ray_results(sequence, pending['ray_damage'], pending.get('attack_roll'))
+    record = combat_receipt(session, receipt['key'])
+    if record is not None:
+        if (record.response is None or record.combat_id != str(combat.id)
+                or record.actor_character_id != actor_id
+                or record.fingerprint != combat_command_fingerprint(receipt['payload'])):
+            raise HTTPException(409, '原AI射线回执已变化，请刷新。')
+        response = deepcopy(record.response)
+        saved_rays = ((response.get('dice_result') or {}).get('dice') or {}).get('rays')
+        if saved_rays is not None and saved_rays != visible:
+            raise HTTPException(409, '原AI射线已结算的伤害回执已变化，请刷新。')
+    else:
+        response = {'action': 'reaction_prompt', 'actor_id': actor_id,
+            'actor_name': incoming['attacker_name'], 'player_targeted': True,
+            'entity_positions': deepcopy(combat.entity_positions or {}),
+            'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number}
+    response.setdefault('damage', sum(row['damage'] for row in visible))
+    response.setdefault('target_results', ray_target_results(visible))
+    response.update(ray_progress={'current': sequence['index'] + 1, 'total': len(sequence['targets'])},
+        dice_result={'type': 'ai_spell', 'dice': {'rays': visible,
+            'total': sum(row['raw_damage'] for row in visible)}})
+    remember_combat_response(session, key=receipt['key'], combat_id=str(combat.id), actor_id=actor_id,
+        payload=receipt['payload'], response=response)
+    context['ray_receipt_identity'] = _receipt_identity(combat_receipt(session, receipt['key']))
+
+
+def _remember_ray_wait(session, combat, context, response):
+    receipt = context['parent_receipt']
+    record = combat_receipt(session, receipt['key'])
+    parent = deepcopy(record.response) if record and record.response else {}
+    parent.update(pending_counterspell=True, pending_after_damage=True, pending_save=True,
+        pending_defense=bool(response.get('pending_defense')),
+        reaction_prompt=deepcopy(response['reaction_prompt']),
+        narration=response['narration'], player_can_react=True)
+    remember_combat_response(session, key=receipt['key'], combat_id=str(combat.id),
+        actor_id=context['ray_origin']['caster_id'], payload=receipt['payload'], response=parent)
+    # Retain the root's visible dice while the Rebuke's effect and choice
+    # identity remain owned by the reaction receipt.
+    return {**parent, **response, 'pending_after_damage': True}
+
+
+def _remember_ray_rebuke(session, combat, context, response):
+    origin = context['origin']
+    remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
+        actor_id=context['request']['character_id'], payload=origin['payload'], response=response)
 
 
 async def continue_cast(db, session, combat, window):
@@ -91,39 +180,72 @@ async def continue_cast(db, session, combat, window):
     from services.instant_counterspell_service import matches
     from services.rebuke_counterspell_service import resolve_cast
     context = window.cast_state
-    valid = matches(session, combat, window) and not context.get('closing_combat')
+
+    async def resolve():
+        return await resolve_cast(db, session, combat, window)
+
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
-        if valid and not window.reactor_id:
-            response = await resume_ray(db, session, combat, window)
+        if matches(session, combat, window) and not context.get('closing_combat'):
+            if supports_enemy_absorb(context) and 'ray_receipt_identity' not in context:
+                _bind_ai_ray_receipt(session, combat, context, window.pending_snapshot)
+            return await resume_saved_ray(db, session, combat, context, window.pending_snapshot,
+                resolve, waiting=bool(window.reactor_id))
+        response, event = await resolve()
+        _remember_ray_rebuke(session, combat, context, response)
+        return response, event
+
+
+async def resume_saved_ray(db, session, combat, context, incoming, resolve, *, waiting):
+    with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
+        if waiting:
+            response, _ = await resolve()
         else:
-            response, _ = await resolve_cast(db, session, combat, window)
-            if valid:
-                receipt = context['parent_receipt']
-                record = combat_receipt(session, receipt['key'])
-                parent = deepcopy(record.response) if record and record.response else {}
-                parent.update(pending_counterspell=True, pending_after_damage=True, pending_save=True,
-                    pending_defense=False, reaction_prompt=deepcopy(response['reaction_prompt']),
-                    narration=response['narration'], player_can_react=True)
-                remember_combat_response(session, key=receipt['key'], combat_id=window.combat_id,
-                    actor_id=context['ray_origin']['caster_id'], payload=receipt['payload'], response=parent)
-                response = {**parent, **response, 'pending_after_damage': True}
-        origin = context['origin']
-        remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
-            actor_id=window.caster_id, payload=origin['payload'], response=response)
+            response = await _finish_saved_ray(db, session, context, incoming, resolve)
+        if response.get('pending_counterspell'):
+            response = _remember_ray_wait(session, combat, context, response)
+        _remember_ray_rebuke(session, combat, context, response)
     return response, CombatUpdate(**response)
 
 
-async def resume_ray(db, session, combat, window):
+async def close_saved_ai_ray(db, session, combat, context, resolve):
+    from services.ai_counterspell_service import remember_result
+    from services.combat_turn_state_service import get_turn_state, save_turn_state
+
+    with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
+        response, event = await resolve()
+        receipt = context['parent_receipt']
+        actor_id = context['ray_origin']['caster_id']
+        root = deepcopy(combat_receipt(session, receipt['key']).response)
+        root.update(pending_counterspell=False, pending_after_damage=False, pending_defense=False,
+            pending_save=False, reaction_prompt=None, player_can_react=False, ai_turn_continues=False,
+            narration=response['narration'])
+        state = get_turn_state(combat, actor_id)
+        state.pop('ai_spell_continuation', None)
+        save_turn_state(combat, actor_id, state)
+        remember_result(session, combat, actor_id, receipt['payload']['expected_turn_token'], root, complete=True)
+    return response, event
+
+
+async def _finish_saved_ray(db, session, context, incoming, resolve):
     from api.combat.schemas import ReactionRequest
     from services.combat_ray_aftermath_service import finish_ray_aftermath
-    from services.rebuke_counterspell_service import resolve_cast
-    async def resume_saved_ray(_session_id, _request, _db, _user_id, **_flags):
-        response, _ = await resolve_cast(db, session, combat, window)
+
+    async def resume_saved(_session_id, _request, _db, _user_id, **_flags):
+        response, _ = await resolve()
         return response
-    await finish_ray_aftermath(db, session_id=str(session.id), req=ReactionRequest(**window.cast_state['request']),
-        user_id=session.host_user_id or session.user_id, resolve_reaction=resume_saved_ray,
-        resolve_other=resume_saved_ray, saved_rebuke=window)
-    # Use the canonical receipt; the outer route projects for the actual owner.
-    response = deepcopy(combat_receipt(session, window.cast_state['origin']['receipt_key']).response)
-    response['pending_counterspell'] = False
+
+    await finish_ray_aftermath(db, session_id=str(session.id), req=ReactionRequest(**context['request']),
+        user_id=session.host_user_id or session.user_id, resolve_reaction=resume_saved,
+        resolve_other=resume_saved, saved_rebuke=SimpleNamespace(pending_snapshot=incoming))
+    response = deepcopy(combat_receipt(session, context['origin']['receipt_key']).response)
+    response.setdefault('pending_counterspell', False)
     return response
+
+
+async def resume_ray(db, session, combat, window):
+    from services.rebuke_counterspell_service import resolve_cast
+
+    async def resolve():
+        return await resolve_cast(db, session, combat, window)
+
+    return await _finish_saved_ray(db, session, window.cast_state, window.pending_snapshot, resolve)

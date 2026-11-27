@@ -180,6 +180,10 @@ async def finish_ray_aftermath(db, *, session_id, req, user_id, resolve_reaction
         receipts.append({'key': key, 'actor_id': req.character_id, 'payload': payload})
     with (nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db)):
         child = await resolve_reaction(session_id, req.model_copy(deep=True), db, user_id, ray_after_damage=True)
+        if saved_rebuke is not None and child.get('pending_counterspell'):
+            # A second, independently paid spell still owns this injury.
+            # Keep the ray cursor and all later attacks in the saved frame.
+            return child
         event = selected.get('ray_rebuke_event')
         settled = (child.get('reaction_effect') or {}).get('incoming_attack')
         if event and settled:
