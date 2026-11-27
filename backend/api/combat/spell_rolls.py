@@ -435,7 +435,7 @@ async def spell_confirm(
             actor_id=caster_entity_id, payload=payload, response=response)
         if bind := area_ready_shield_binder(waiting.prompt):
             bind(session, combat_obj, waiting.prompt)
-        await commit_revisioned(db, session, session_changed=bool(pending.get('pending_enemy_spell_shield')),
+        await commit_revisioned(db, session, session_changed=bool(pending.get('pending_enemy_spell_shield') or pending.get('pending_enemy_spell_absorb')),
             combat_changed=True)
         await _broadcast_combat(session, combat_obj, event, db=db)
         from api.combat._shared import _project_combat_event_for_user
@@ -445,8 +445,9 @@ async def spell_confirm(
     except BardicInspirationError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
 
-    from services.enemy_spell_shield_counterspell_service import attach_settled_shields
+    from services.enemy_spell_shield_counterspell_service import attach_settled_shields, attach_settled_absorptions
     attach_settled_shields(confirmed, pending)
+    attach_settled_absorptions(confirmed, pending)
     # LLM vivid narration for spells
     vivid = None if confirmed.cancelled or confirmed.dice_detail.get('spell_blocked') or confirmed.dice_detail.get('rays') else await narrate_action(
         actor_name=caster.name,
@@ -473,7 +474,7 @@ async def spell_confirm(
     await commit_revisioned(
         db,
         session,
-        session_changed=bool(response_payload.get('combat_over') or pending.get('enemy_spell_shield_effects')),
+        session_changed=bool(response_payload.get('combat_over') or pending.get('enemy_spell_shield_effects') or pending.get('enemy_spell_absorb_effects')),
         combat_changed=True,
     )
     await _broadcast_combat(session, combat_obj, event, db=db)

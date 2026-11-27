@@ -64,7 +64,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         from services.combat_magic_missile_service import missile_results
         target_results = missile_results(pending)
     if sequence:
-        from services.combat_ray_spell_service import has_paid_ray_shield, ray_target_results
+        from services.combat_ray_spell_service import has_paid_ray_defense, ray_target_results
         from services.combat_ray_concentration_service import visible_ray_results
         narration = f"第{sequence['index'] + 1}/{len(sequence['targets'])}束射线：" + narration
         target_results = ray_target_results(visible_ray_results(sequence, pending.get('ray_damage'), pending.get('attack_roll')))
@@ -103,13 +103,15 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         # The ready caster can differ from the Thunderwave caster. Keep the
         # live prompt for the viewer-specific replay projection.
         response['reaction_prompt'] = prompt
-    if counter_check or pending.get('pending_enemy_spell_shield'):
+    enemy_defense = pending.get('pending_enemy_spell_shield') or pending.get('pending_enemy_spell_absorb')
+    if counter_check or enemy_defense:
         # The receipt owns the complete prompt. The public projector admits its
         # current reaction owner, even when the spell caster is someone else.
         response.update(pending_counterspell=True, reaction_prompt=prompt)
+        event.pending_counterspell = True
     ray_origin = (pending.get('ray_cast_state') or {}).get('origin') or {}
-    if sequence and (pending.get('pending_enemy_spell_shield')
-            or ray_origin.get('source') == 'spell_confirm' and has_paid_ray_shield(pending)):
+    if sequence and (enemy_defense
+            or ray_origin.get('source') == 'spell_confirm' and has_paid_ray_defense(pending)):
         # Preserve the live successor for the viewer-specific HTTP/WS projector.
         response['reaction_prompt'] = prompt
         event.pending_counterspell = bool(response.get('pending_counterspell'))
@@ -134,6 +136,14 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
 
 def build_confirmed_spell_response(db, *, session, combat, caster, confirmed, narration_override=None):
     narration = narration_override or confirmed.narration
+    for effect in (confirmed.log_dice_result or {}).get('enemy_absorptions') or []:
+        spell = f"{effect['reactor_name']}施放{effect['spell_slot_level']}环吸收元素"
+        if effect.get('counterspelled'):
+            narration += f' {spell}，但被反制。'
+        elif effect.get('cancelled'):
+            narration += f' {spell}，原结算已取消。'
+        else:
+            narration += f" {spell}，本次伤害由{effect['original_damage']}降为{effect['reduced_damage']}点。"
     response_narration = narration
     if confirmed.wild_magic_narration_append:
         response_narration += f"\n\n{confirmed.wild_magic_narration_append}"

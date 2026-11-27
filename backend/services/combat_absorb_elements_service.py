@@ -7,6 +7,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from services.combat_concentration_effect_service import (
     clear_concentration_sources_from_target, track_concentration_condition,
 )
+from services.combat_core_spell_service import field, put
 from services.combat_damage_service import normalize_damage_type
 
 KEY = 'absorb_elements'
@@ -21,7 +22,7 @@ def _token(combat):
 
 
 def _instances(character):
-    stored = (getattr(character, 'class_resources', None) or {}).get(KEY)
+    stored = (field(character, 'class_resources') or {}).get(KEY)
     if not isinstance(stored, dict):
         return []
     prior = stored.get('prior_casts')
@@ -30,17 +31,19 @@ def _instances(character):
 
 
 def _save(character, instances):
-    resources = dict(getattr(character, 'class_resources', None) or {})
+    resources = dict(field(character, 'class_resources') or {})
     if instances:
         resources[KEY] = deepcopy(instances[-1])
         if len(instances) > 1:
             resources[KEY]['prior_casts'] = deepcopy(instances[:-1])
     else:
         resources.pop(KEY, None)
-    character.class_resources = resources
-    for field in ('class_resources', 'conditions', 'condition_durations'):
+    put(character, 'class_resources', resources)
+    if isinstance(character, dict):
+        return
+    for key in ('class_resources', 'conditions', 'condition_durations'):
         try:
-            flag_modified(character, field)
+            flag_modified(character, key)
         except (AttributeError, KeyError):
             pass
 
@@ -48,7 +51,7 @@ def _save(character, instances):
 def _clear_resistance(character, instance):
     if not instance.get('cast_id'):
         return  # Untimed legacy records cannot establish ownership of a condition.
-    clear_concentration_sources_from_target(character, caster_id=str(character.id),
+    clear_concentration_sources_from_target(character, caster_id=str(field(character, 'id')),
         spell_name=instance['cast_id'], source_type=SOURCE)
 
 
@@ -70,13 +73,13 @@ def apply_absorb_elements_state(character, damage_type, slot_level, *, combat):
         'slot_level': level, 'combat_id': str(combat.id), 'cast_id': str(uuid4()),
         'cast_turn_token': token, 'eligible_turn_token': None}
     condition = f'{normalized_type}_resistance'
-    conditions = list(getattr(character, 'conditions', None) or [])
-    track_concentration_condition(character, condition, caster_id=str(character.id),
+    conditions = list(field(character, 'conditions') or [])
+    track_concentration_condition(character, condition, caster_id=str(field(character, 'id')),
         spell_name=instance['cast_id'], source_type=SOURCE,
         condition_preexisting=condition in conditions)
     if condition not in conditions:
         conditions.append(condition)
-    character.conditions = conditions
+    put(character, 'conditions', conditions)
     _save(character, [*instances, instance])
     return {'damage_type': normalized_type, 'damage_dice': f'{level}d6',
         'slot_level': level, 'resistance_condition': condition}
@@ -108,7 +111,7 @@ def advance_absorb_elements(character, combat=None, *, phase):
 
 def eligible_absorb_rider(character, combat):
     token = _token(combat)
-    if token is None or str(combat.turn_order[combat.current_turn_index or 0]['character_id']) != str(getattr(character, 'id', None)):
+    if token is None or str(combat.turn_order[combat.current_turn_index or 0]['character_id']) != str(field(character, 'id')):
         return None
     eligible = [value for value in _instances(character)
         if value.get('cast_id') and value.get('combat_id') == str(combat.id)
@@ -133,10 +136,44 @@ def consume_absorb_rider(character, expected):
         or value.get('combat_id') != expected.get('combat_id')])
 
 
+def advance_enemy_absorb_elements(session, combat, enemy_id, *, phase):
+    """Advance the saved enemy's real turn, sharing the rider and source clocks."""
+    from services.combat_reaction_spell_timing_service import is_own_turn
+    from services.enemy_shield_service import _saved_enemy
+
+    if not is_own_turn(combat, enemy_id):
+        return
+    enemy = _saved_enemy(session, combat, str(enemy_id))
+    if enemy is not None and _instances(enemy):
+        before = deepcopy(enemy)
+        advance_absorb_elements(enemy, combat, phase=phase)
+        if enemy != before:
+            _mark_enemy_absorb_changed(session)
+
+
+def consume_enemy_absorb_rider(session, combat, enemy, expected):
+    """Commit the exact rolled enemy rider only while its own turn is live."""
+    if expected and eligible_absorb_rider(enemy, combat) == expected:
+        consume_absorb_rider(enemy, expected)
+        _mark_enemy_absorb_changed(session)
+
+
+def _mark_enemy_absorb_changed(session):
+    from services.state_revision_service import mark_session_revision_changed
+
+    flag_modified(session, 'game_state')
+    mark_session_revision_changed(session)
+
+
 async def clear_combat_absorb_elements(db, session):
     from services.character_roster import CharacterRoster
     for character in await CharacterRoster(db, session).party():
         advance_absorb_elements(character, phase='clear')
+    restored = [enemy for enemy in (session.game_state or {}).get('enemies') or [] if _instances(enemy)]
+    for enemy in restored:
+        advance_absorb_elements(enemy, phase='clear')
+    if restored:
+        _mark_enemy_absorb_changed(session)
 
 # World casts retain an absolute deadline until a real own turn takes ownership.
 WORLD_ORIGIN = '_world_absorb_origin'

@@ -137,7 +137,7 @@ def public_game_state(
         enemy.pop('condition_sources', None)
         from services.concentration_identity_service import public_class_resources
         resources = public_class_resources(enemy)
-        for name in ('native_plane', 'current_plane', 'current_location_id'):
+        for name in ('native_plane', 'current_plane', 'current_location_id', 'absorb_elements'):
             resources.pop(name, None)
         if 'class_resources' in enemy:
             enemy['class_resources'] = resources

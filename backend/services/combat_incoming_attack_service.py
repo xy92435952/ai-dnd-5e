@@ -114,8 +114,8 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
     retaliation_amount = (get_armor_of_agathys_retaliation_damage(character)
                           if not hit_blocked and pending.get('is_attack', True) and not pending.get("is_ranged") else 0)
     source_character = None if attacker else await db.get(Character, pending['attacker_id'])
+    effects = pending.get('deferred_hit_effects') or {}
     if source_character and not hit_blocked:
-        effects = pending.get('deferred_hit_effects') or {}
         if effects.get('sneak_attack'):
             from services.combat_sneak_attack_service import record_sneak_attack
             record_sneak_attack(source_character, effects['sneak_attack'])
@@ -125,6 +125,9 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         if effects.get('absorb_elements'):
             from services.combat_absorb_elements_service import consume_absorb_rider
             consume_absorb_rider(source_character, effects['absorb_elements'])
+    elif attacker and not hit_blocked and effects.get('absorb_elements'):
+        from services.combat_absorb_elements_service import consume_enemy_absorb_rider
+        consume_enemy_absorb_rider(session, combat, attacker, effects['absorb_elements'])
     damage_result = apply_character_damage(character, damage, is_critical=bool(event.get("is_crit")))
     maneuver_effect = None
     maneuver = (pending.get('deferred_hit_effects') or {}).get('movement_hit_maneuver')

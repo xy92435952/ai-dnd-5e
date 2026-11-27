@@ -153,6 +153,8 @@ async def advance_ai_turn(
             'payload': {'combat_id': combat_id, 'expected_turn_token': original_token}}
     from services.combat_ice_storm_terrain_service import advance_ice_storm_terrain_turn
     if turn_order:
+        from services.combat_absorb_elements_service import advance_enemy_absorb_elements
+        advance_enemy_absorb_elements(session, combat, turn_order[current_index]['character_id'], phase='end')
         from services.long_casting_action_service import finish_long_casting_turn
         await finish_long_casting_turn(db, session, combat, turn_order[current_index]['character_id'])
         from services.combat_source_maneuver_service import expire_source_maneuvers

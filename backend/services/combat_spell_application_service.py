@@ -459,6 +459,9 @@ async def apply_confirmed_spell_effects(
         if damage_checkpoint is not None:
             if before_damage and not damage_checkpoint.get('resolved') and save_damage['damage'] > 0:
                 await before_damage(damage_checkpoint)
+            if damage_checkpoint.get('enemy_absorb_effect'):
+                # The enemy's paid defense updates the authoritative roster.
+                enemies[:] = (session.game_state or {}).get('enemies', enemies)
             if damage_checkpoint.get('resolved'):
                 from services.combat_spell_damage_choice_service import resolve_selected_spell_damage
                 target = await db.get(Character, target_id)

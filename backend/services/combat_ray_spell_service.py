@@ -44,9 +44,22 @@ def active_ray_shield_index(pending, target_id):
     return None
 
 
-def has_paid_ray_shield(pending):
-    from services.enemy_spell_shield_counterspell_service import EFFECTS
-    return any(type(effect.get('ray_index')) is int for effect in pending.get(EFFECTS, []))
+def active_ray_absorb_index(pending, target_id, checkpoint):
+    """Identify the current real ray whose damage has been rolled but not applied."""
+    sequence = _current_ray_sequence(pending, target_id)
+    if (not sequence or sequence.get('stopped') or len(sequence.get('results') or []) != sequence['index']
+            or not pending.get('cast_costs_paid') or not pending.get('slot_already_consumed')
+            or not checkpoint.get('rolled') or checkpoint.get('application')):
+        return None
+    if sequence.get('targeting') in {None, 'planned'} or is_selected_ready_ray(pending, target_id):
+        return sequence['index'] + 1
+    return None
+
+
+def has_paid_ray_defense(pending):
+    from services.enemy_spell_shield_counterspell_service import EFFECTS, ABSORB_EFFECTS
+    return any(type(effect.get('ray_index')) is int
+        for key in (EFFECTS, ABSORB_EFFECTS) for effect in pending.get(key, []))
 
 
 def remember_ray_choice(sequence, receipt):

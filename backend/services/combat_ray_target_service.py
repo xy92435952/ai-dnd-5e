@@ -63,7 +63,7 @@ async def resolve_ray_target_choice(db, *, session, combat, character, req, user
     from services.combat_command_service import combat_receipt, remember_combat_response
     from services.combat_reaction_command_service import reaction_command_payload
     from services.combat_ray_concentration_service import load_ray_frame, continue_ray_frame
-    from services.combat_ray_spell_service import has_paid_ray_shield, validate_ray_targets
+    from services.combat_ray_spell_service import has_paid_ray_defense, validate_ray_targets
     state = get_turn_state(combat, character.id)
     prompt = state.get('pending_attack_reaction') or {}
     family = 'ready' if state.get('pending_ready_spell_hit') else 'character'
@@ -107,14 +107,14 @@ async def resolve_ray_target_choice(db, *, session, combat, character, req, user
             actor_id=str(character.id), payload=reaction_command_payload(req), response=answer)
         event_prompt = answer.get('reaction_prompt')
         shield_wait = active_ray and bool(answer.get('pending_counterspell'))
-        shield_progress = shield_wait or (active_ray and has_paid_ray_shield(pending))
+        shield_progress = shield_wait or (active_ray and has_paid_ray_defense(pending))
         if shield_wait or (shield_progress and answer.get('pending_save')):
             # A later choice may belong to someone other than the selector.
             # The saved confirmation supplies the raw prompt for WS projection.
             root = combat_receipt(session, cast_origin['receipt_key'])
             saved_prompt = (root.response or {}).get('reaction_prompt') if root else None
             if shield_wait and not saved_prompt:
-                raise HTTPException(409, '原灼热射线的敌方护盾术等待已改变，请刷新。')
+                raise HTTPException(409, '原灼热射线的敌方防御等待已改变，请刷新。')
             event_prompt = saved_prompt or event_prompt
     shield_fields = {flag: bool(answer.get(flag)) for flag in ('pending_counterspell', 'pending_defense',
         'pending_concentration', 'pending_after_damage')} if shield_progress else {}

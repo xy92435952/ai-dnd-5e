@@ -65,8 +65,27 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
             or ((acid or area) and damage_checkpoint is None and after_prompt is None)):
         return
     target = caster if choosing_target else await db.get(Character, current_target)
-    if (target is None and cast_state['origin'].get('source') == 'spell_confirm'
-            and not after_prompt and damage_checkpoint is None):
+    if target is None and cast_state['origin'].get('source') == 'spell_confirm' and not after_prompt:
+        enemy = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
+                      if str(enemy.get('id')) == str(current_target)), None)
+        if not enemy:
+            return
+        if damage_checkpoint is not None:
+            if damage_checkpoint.get('enemy_absorb_effect') or not (pending.get('attack_roll') or {}).get('hit'):
+                return
+            ray_index = None
+            if pending.get('ray_sequence'):
+                from services.combat_ray_spell_service import active_ray_absorb_index
+                ray_index = active_ray_absorb_index(pending, current_target, damage_checkpoint)
+                if ray_index is None:
+                    return
+            elif not pending.get('single_attack'):
+                return
+            from services.enemy_spell_shield_counterspell_service import stage_enemy_spell_absorb
+            await stage_enemy_spell_absorb(db, session=session, combat=combat, caster=caster,
+                enemy_id=str(current_target), pending=pending, spell=spell, cast_state=cast_state,
+                damage_checkpoint=damage_checkpoint, ray_index=ray_index)
+            return
         ray_index = None
         if pending.get('ray_sequence'):
             from services.combat_ray_spell_service import active_ray_shield_index, is_ray_spell
@@ -77,9 +96,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
                 return
         if missile and not missile_shield_offered(pending, current_target):
             return
-        enemy = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
-                      if str(enemy.get('id')) == str(current_target)), None)
-        if enemy is not None and not shield_blocks_magic_missile(pending['spell_name'], spell, enemy):
+        if not shield_blocks_magic_missile(pending['spell_name'], spell, enemy):
             from services.enemy_spell_shield_counterspell_service import stage_enemy_spell_shield
             await stage_enemy_spell_shield(db, session=session, combat=combat, caster=caster,
                 enemy_id=str(current_target), pending=pending, spell=spell, cast_state=cast_state,

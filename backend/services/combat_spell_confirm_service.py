@@ -767,6 +767,9 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
             for effect in pending.get('enemy_spell_shield_effects', [])):
         from services.enemy_spell_shield_counterspell_service import attach_settled_shields
         attach_settled_shields(confirmed, pending)
+    if pending.get('enemy_spell_absorb_effects'):
+        from services.enemy_spell_shield_counterspell_service import attach_settled_absorptions
+        attach_settled_absorptions(confirmed, pending)
     return confirmed
 
 

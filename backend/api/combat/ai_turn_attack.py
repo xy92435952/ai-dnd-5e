@@ -819,11 +819,26 @@ async def handle_ai_attack_action(
                 else:
                     tchar = await db.get(Character, target_id)
                     if tchar:
+                        components = sustained.damage_components
+                        deferred_effects = {'sneak_attack': sneak_context} if sneak_result else {}
+                        if is_enemy and not ai_is_ranged:
+                            from services.combat_absorb_elements_service import eligible_absorb_rider
+                            from services.combat_damage_bonus_service import apply_absorb_elements_damage_rider
+
+                            if cast := eligible_absorb_rider(e, combat):
+                                rider = apply_absorb_elements_damage_rider(attacker=e, combat=combat,
+                                    damage=atk_damage, extra_damage_notes=extra_damage_notes,
+                                    is_ranged=False, target_id=target_id, target_is_enemy=False, enemies=enemies,
+                                    apply_damage_with_resistance=lambda amount, *_args: amount,
+                                    roll_dice_func=roll_dice, is_crit=bool(result_obj.attack_roll.get('is_crit')),
+                                    consume=False)
+                                components = (*components, *rider.damage_components)
+                                atk_damage, extra_damage_notes = rider.damage, rider.extra_damage_notes
+                                deferred_effects['absorb_elements'] = cast
                         pending_hit = capture_incoming_hit(tchar, attacker_id=actor_id,
                             attacker_name=actor_name, attack_roll=result_obj.attack_roll,
                             damage=atk_damage, damage_type=weapon_damage_type, is_ranged=ai_is_ranged,
-                            damage_components=sustained.damage_components,
-                            deferred_hit_effects={'sneak_attack': sneak_context} if sneak_result else None)
+                            damage_components=components, deferred_hit_effects=deferred_effects)
                         if pending_hit and is_enemy:
                             from services.combat_death_save_service import turn_token
                             pending_hit['ai_weapon_origin'] = {'turn_token': turn_token(combat)}
