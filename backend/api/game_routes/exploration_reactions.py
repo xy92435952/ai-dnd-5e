@@ -14,6 +14,8 @@ from schemas.game_requests import ExplorationReactionRequest
 from schemas.game_responses import PlayerActionResponse
 from services.exploration_reaction_service import (
     pending_exploration_reaction,
+    clear_pending_exploration_reaction,
+    persist_pending_exploration_reaction,
     resolve_pending_exploration_reaction,
     user_can_answer_exploration_reaction,
 )
@@ -54,7 +56,8 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         if (cached["reaction_type"] != req.reaction_type or cached.get('indomitable_die') != req.indomitable_die
                 or cached.get('spell_slot_level') != req.spell_slot_level
                 or cached.get('target_ids') != req.target_ids
-                or (req.character_id and req.character_id != reactor.id)):
+                or (req.character_id and req.character_id != reactor.id)
+                or ('choice_payload' in cached and cached['choice_payload'] != req.model_dump())):
             raise HTTPException(409, "同一反应不能重复更改决定")
         response = _project_response(cached['response'], user_id, session)
         if prompt := response.get('exploration_reaction_prompt'):
@@ -122,6 +125,10 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             raise HTTPException(409, str(exc)) from exc
     accept = req.reaction_type == kind
     is_concentration = pending.get('save_kind') == 'concentration'
+    trap_counter = bool(pending.get('_exploration_trap_absorb_counterspell'))
+    trap_absorb = trap_counter or bool(pending.get('_exploration_trap_absorb'))
+    from services.exploration_consequence_service import trap_absorb_action_receipt
+    trap_action_receipt = trap_absorb_action_receipt(session, start=trap_absorb, pending_id=pending['id'])
     landing_concentration = is_concentration and pending.get('_feather_fall_expiration')
     has_parent = landing_concentration and read_gameplay_state(session).adjudication.exploration_consequences is not None
     exit_origin = None
@@ -144,6 +151,9 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             from services.exploration_concentration_service import resolve_exploration_concentration
             concentration_log = await resolve_exploration_concentration(db, session, target, pending, req)
             result = {'save': concentration_log.dice_result, 'target_state': {}}
+        elif trap_absorb:
+            result = await _resolve_trap_absorb(db, session, reactor, target, pending, req,
+                user_id=user_id, counter=trap_counter)
         elif kind == 'indomitable':
             from services.exploration_indomitable_service import resolve_exploration_indomitable
             result = await resolve_exploration_indomitable(db, session=session, target=target, pending=pending, req=req)
@@ -183,11 +193,29 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             applicator._record_trap_trigger_state(session, result)
         else:
             dice_display = dice_display[:1]  # The saved damage has not been applied yet.
-        narrative = _reaction_narrative(result, reactor_name=reactor.name, target_name=target.name, accepted=accept)
-        if kind == 'indomitable':
+        if trap_absorb:
+            if next_prompt:
+                dice_display = []
+                narrative = f'{result["name"]}的伤害已保存，等待吸收元素的反制结算。'
+            else:
+                effect = result['trap_absorb_effect']
+                if effect.get('declined'):
+                    choice = f'{target.name}放弃吸收元素'
+                elif effect.get('outcome') == 'resolved':
+                    choice = f'{target.name}施放{effect["slot_level"]}环吸收元素'
+                else:
+                    choice = f'{target.name}的吸收元素未生效'
+                narrative = f'{choice}。{result["name"]}造成{result["final_damage"]}点伤害。'
+        elif kind == 'indomitable':
             save = result['save']
             narrative = f'{target.name}{"使用不屈" if accept else "保留原豁免"}：{result["name"]}豁免总值{save["total"]}，{"成功" if save["success"] else "失败"}。'
-            narrative += '坠落伤害尚未结算，等待羽落术选择。' if next_prompt else f'结算{result["final_damage"]}点伤害。'
+            if next_prompt:
+                narrative += ('陷阱伤害尚未结算，等待吸收元素选择。' if next_prompt.get('type') == 'absorb_elements'
+                    else '坠落伤害尚未结算，等待羽落术选择。')
+            else:
+                narrative += f'结算{result["final_damage"]}点伤害。'
+        else:
+            narrative = _reaction_narrative(result, reactor_name=reactor.name, target_name=target.name, accepted=accept)
     db.add(GameLog(
         session_id=session.id,
         role="system",
@@ -240,6 +268,10 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
 
     reaction_effect = (result.get('save', {}).get('indomitable') if kind == 'indomitable'
         else result.get("feather_fall") or result.get("reaction_declined"))
+    if trap_absorb:
+        reaction_effect = result['trap_absorb_effect']
+        if trap_counter:
+            reaction_effect = {key: reaction_effect[key] for key in ('outcome', 'counterspelled', 'cancelled')}
     response = {
         "type": "exploration_reaction",
         "action": "reaction" if accept else "reaction_declined",
@@ -264,10 +296,15 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     }
     if narrative_receipt:
         _refresh_narrative_landing_receipt(session, narrative_exit['receipt'], narrative_receipt, response)
+    if trap_action_receipt:
+        from services.exploration_consequence_service import refresh_trap_absorb_action_receipt
+        refresh_trap_absorb_action_receipt(session, trap_action_receipt, dice=dice_display,
+            continued=continued, next_prompt=next_prompt)
     state = read_gameplay_state(session)
     state.adjudication.reactions[pending["id"]] = {
         "character_id": reactor_id, "reaction_type": req.reaction_type, "response": response,
         'indomitable_die': req.indomitable_die,
+        **({'spell_slot_level': req.spell_slot_level, 'choice_payload': req.model_dump()} if trap_absorb else {}),
     }
     for takeover in state.adjudication.takeovers.values():
         if takeover.get("pending_reaction_id") == pending["id"]:
@@ -299,9 +336,48 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         )
         if next_prompt:
             from services.game_exploration_service import _send_exploration_reaction_prompt
-            await _send_exploration_reaction_prompt(session=session, prompt=next_prompt)
+            from services.exploration_reaction_service import project_exploration_reaction_prompt
+            public_prompt = project_exploration_reaction_prompt(next_prompt,
+                viewer_user_id=next_prompt.get('reactor_user_id')) if trap_absorb else next_prompt
+            if public_prompt:
+                await _send_exploration_reaction_prompt(session=session, prompt=public_prompt)
 
     return _project_response(response, user_id, session)
+
+
+async def _resolve_trap_absorb(db, session, reactor, target, pending, req, *, user_id, counter):
+    from services.character_control_service import character_operator
+    from services.exploration_consequence_service import require_trap_absorb_consequences
+    from services.exploration_rules_service import apply_trap_resolution_to_target
+    from services.exploration_trap_absorb_service import (
+        require_trap_absorb_origin, resolve_trap_absorb, settle_trap_absorb,
+    )
+    from services.exploration_trap_absorb_counterspell import (
+        advance_trap_absorb_counterspell, stage_trap_absorb_counterspell,
+    )
+    from services.spell_component_service import session_component_others
+
+    if counter:
+        original, outcome, next_prompt = await advance_trap_absorb_counterspell(db, session, reactor, target, pending, req)
+        effect = {'outcome': 'pending', 'counterspelled': False, 'cancelled': False}
+    else:
+        original = pending
+        marker = require_trap_absorb_origin(session, target, original)
+        require_trap_absorb_consequences(session, action_id=marker['source_action_id'], pending=original)
+        effect = resolve_trap_absorb(session, target, original, req, user_id=user_id,
+            operator_user_id=await character_operator(db, session, target),
+            component_others=await session_component_others(db, session))
+        outcome, next_prompt = (None, None) if effect.get('declined') else await stage_trap_absorb_counterspell(
+            db, session, target, original)
+    origin = require_trap_absorb_origin(session, target, original, require_live=outcome != 'cancelled')
+    if next_prompt:
+        persist_pending_exploration_reaction(session, next_prompt)
+        return {**origin['resolution'], 'next_prompt': next_prompt, 'trap_absorb_effect': effect}
+    if outcome is not None:
+        effect = settle_trap_absorb(session, target, original, outcome=outcome)
+    clear_pending_exploration_reaction(session)
+    result = apply_trap_resolution_to_target(origin['resolution'], target, trap=origin['trap'])
+    return {**result, 'trap_absorb_effect': effect}
 
 
 def _require_exit_landing_receipt(session, origin, prompt_id):

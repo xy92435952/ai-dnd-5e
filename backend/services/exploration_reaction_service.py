@@ -172,9 +172,11 @@ def project_exploration_reaction_prompt(
         viewer_user_id=viewer_user_id,
     ):
         return None
-    private = {'_concentration_check', '_world_banishment_return', '_world_absorb_counterspell',
-               '_feather_fall_group', '_feather_fall_expiration'}
-    if prompt.get('_world_absorb_counterspell'):
+    private = {'_concentration_check', '_world_banishment_return', '_world_absorb_counterspell', '_exploration_trap_absorb',
+               '_feather_fall_group', '_feather_fall_expiration', '_exploration_trap_absorb_counterspell'}
+    if prompt.get('_exploration_trap_absorb'):
+        private.add('trap')
+    if prompt.get('_world_absorb_counterspell') or prompt.get('_exploration_trap_absorb_counterspell'):
         private.add('instant_spell_id')
     return deepcopy({key: value for key, value in prompt.items() if key not in private})
 
@@ -202,11 +204,15 @@ async def refresh_world_counterspell_prompt(db, session, projected):
     if not projected or projected.get('type') != 'counterspell':
         return projected
     pending = pending_exploration_reaction(session) or {}
-    if (not pending.get('_world_absorb_counterspell') or pending.get('id') != projected.get('id')):
+    if (not (pending.get('_world_absorb_counterspell') or pending.get('_exploration_trap_absorb_counterspell'))
+            or pending.get('id') != projected.get('id')):
         return projected
     actor = await db.get(Character, pending['reactor_character_id'])
     refreshed = {}
-    if actor is not None:
+    if actor is not None and pending.get('_exploration_trap_absorb_counterspell'):
+        from services.exploration_trap_absorb_counterspell import project_trap_absorb_counterspell
+        refreshed = await project_trap_absorb_counterspell(db, session, actor, pending)
+    elif actor is not None:
         from services.world_banishment_absorb_counterspell import project_world_absorb_counterspell
         refreshed = await project_world_absorb_counterspell(db, session, actor, pending)
     options = refreshed.get('options', [])

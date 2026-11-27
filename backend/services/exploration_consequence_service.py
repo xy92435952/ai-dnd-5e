@@ -36,9 +36,14 @@ def _steps(data):
     return steps
 
 
-async def apply_exploration_consequences(applicator, session, data, characters, ar, *, actor_user_id, source_action_id):
+async def apply_exploration_consequences(applicator, session, data, characters, ar, *, actor_user_id,
+                                         source_action_id, narrative_origin=None):
     row = ExplorationConsequences(id=source_action_id, steps=_steps(data), cursor=0,
         character_ids=[str(c.id) for c in characters], actor_user_id=actor_user_id, waiting_prompt_id='')
+    origin = narrative_origin or {}
+    if (origin.get('kind') == 'action' and origin.get('key') and origin.get('fingerprint')
+            and origin.get('user_id') == actor_user_id):
+        row.action_receipt = {key: origin[key] for key in ('key', 'fingerprint', 'user_id')}
     from services.exploration_reaction_service import feather_fall_expiration_pending, project_exploration_reaction_prompt
     if pending := feather_fall_expiration_pending(session):
         row.waiting_prompt_id = pending['id']
@@ -72,6 +77,68 @@ def require_narrative_exit_consequences(session, *, action_id, prompt_id):
             or step.get('kind') != 'narrative_exit' or not isinstance(payload, dict)
             or not isinstance(payload.get('player_choices'), list)):
         raise HTTPException(409, '原叙事停战的后续选择已改变，请刷新后恢复原选择。')
+
+
+def require_trap_absorb_consequences(session, *, action_id, pending, waiting_prompt_id=None):
+    """Check the done-but-waiting step of the original exploration command."""
+    row = read_gameplay_state(session).adjudication.exploration_consequences
+    if (row is None or row.id != action_id or row.waiting_prompt_id != (waiting_prompt_id or pending.get('id'))
+            or row.actor_user_id != pending.get('trigger_actor_user_id')
+            or not 0 < row.cursor <= len(row.steps)):
+        raise HTTPException(409, '原陷阱动作与当前反应不一致，请刷新。')
+    step = row.steps[row.cursor - 1]
+    payload = step.get('payload') or {}
+    trap = payload.get('trap') if isinstance(payload.get('trap'), dict) else payload
+    target_id = (payload.get('target_character_id') or payload.get('character_id')
+        or payload.get('target_id') or payload.get('id'))
+    if (step.get('kind') != 'trap_trigger' or 'target_character_ids' in payload
+            or trap != pending.get('trap') or str(target_id) != pending.get('target_character_id')):
+        raise HTTPException(409, '原陷阱触发者或受伤角色已改变，请刷新。')
+    if row.action_receipt:
+        _require_action_receipt(session, row)
+
+
+def _require_action_receipt(session, row):
+    from services.game_action_idempotency_service import _get_record
+
+    origin = row.action_receipt
+    if not origin:
+        return None
+    record = _get_record(session, origin.get('key')) or {}
+    if (not origin.get('key') or not origin.get('fingerprint') or origin.get('user_id') != row.actor_user_id
+            or record.get('status') != 'completed' or record.get('user_id') != origin.get('user_id')
+            or record.get('fingerprint') != origin['fingerprint'] or not isinstance(record.get('response'), dict)):
+        raise HTTPException(409, '原陷阱的行动回执已改变，请刷新后恢复原选择。')
+    return record['response']
+
+
+def trap_absorb_action_receipt(session, *, start, pending_id):
+    row = read_gameplay_state(session).adjudication.exploration_consequences
+    if row is None or not row.action_receipt or not (start or row.action_receipt.get('trap_absorb')):
+        return None
+    if row.waiting_prompt_id != pending_id:
+        raise HTTPException(409, '当前反应与原陷阱行动不一致，请刷新。')
+    response = _require_action_receipt(session, row)
+    return row.action_receipt.copy(), response
+
+
+def refresh_trap_absorb_action_receipt(session, receipt, *, dice, continued, next_prompt):
+    from services.exploration_reaction_service import project_exploration_reaction_prompt
+    from services.game_action_idempotency_service import mark_action_completed
+
+    origin, original = receipt
+    if next_prompt:
+        row = read_gameplay_state(session).adjudication.exploration_consequences
+        if row is None or row.waiting_prompt_id != next_prompt['id'] or not row.action_receipt:
+            raise HTTPException(409, '后续反应与原陷阱行动不一致，请刷新。')
+        row.action_receipt['trap_absorb'] = True
+        _save(session, row)
+    response = {**original, 'dice_display': [*(original.get('dice_display') or []), *dice],
+        'exploration_reaction_prompt': project_exploration_reaction_prompt(next_prompt, viewer_user_id=origin['user_id'])}
+    if continued:
+        response.update(player_choices=continued.player_choices, needs_check=continued.needs_check,
+            combat_triggered=continued.combat_triggered)
+    mark_action_completed(session, key=origin['key'], fingerprint=origin['fingerprint'], response=response)
 
 
 async def continue_exploration_consequences(applicator, session, *, prompt_id, next_prompt):
@@ -148,7 +215,8 @@ async def _run(applicator, session, row, characters, ar, *, completed_ai_turns=N
                 await begin_feather_fall_group(applicator, session, payload, characters, ar,
                     actor_user_id=row.actor_user_id)
             else:
-                damage_result = applicator._apply_trap_trigger_delta(payload, char_map, ar, session, actor_user_id=row.actor_user_id)
+                damage_result = applicator._apply_trap_trigger_delta(payload, char_map, ar, session,
+                    actor_user_id=row.actor_user_id, source_action_id=row.id)
         elif kind == 'trap_attack':
             damage_result = applicator._apply_trap_attack_delta(payload, char_map, ar, session)
         elif kind == 'trap_disarm':

@@ -225,6 +225,7 @@ class ExplorationConsequences(DomainModel):
     character_ids: list[str]
     actor_user_id: str | None = None
     waiting_prompt_id: str
+    action_receipt: dict | None = None
 
 
 class AdjudicationState(DomainModel):

@@ -67,6 +67,20 @@ describe('ExplorationReactionPrompt', () => {
     expect(onResolve).toHaveBeenLastCalledWith('decline', saved)
   })
 
+  it('shows the trap outcome and the chosen slot’s melee damage', () => {
+    const onResolve = vi.fn()
+    const saved = { id: 'trap-absorb', type: 'absorb_elements', trigger: 'trap_damage',
+      trap_name: '火炉阀门', damage_before: 3, damage_after: 3, options: [
+        { spell_slot_level: 3, label: '三环吸收元素', extra_damage_dice: '3d6' },
+      ] }
+    render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
+    const dialog = screen.getByRole('dialog', { name: '探索陷阱：吸收元素' })
+    expect(dialog).toHaveTextContent('火炉阀门预计造成 3 点伤害，吸收后为 3 点')
+    const slot = screen.getByRole('button', { name: /三环吸收元素.*3d6/ })
+    fireEvent.click(slot)
+    expect(onResolve).toHaveBeenCalledWith('absorb_elements', saved, saved.options[0])
+  })
+
   it('explains that a concentration choice cannot charge the injury again', () => {
     const onResolve = vi.fn()
     const saved = { type: 'indomitable', save_kind: 'concentration', damage_applied: 25,

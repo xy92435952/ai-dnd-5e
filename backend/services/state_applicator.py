@@ -158,7 +158,7 @@ class StateApplicator:
         if not session.combat_active and combat_state is None:
             from services.exploration_consequence_service import apply_exploration_consequences
             completed_ai_turns = await apply_exploration_consequences(self, session, data, present_characters, ar,
-                actor_user_id=actor_user_id, source_action_id=source_action_id)
+                actor_user_id=actor_user_id, source_action_id=source_action_id, narrative_origin=narrative_origin)
             self._append_session_history(session, ar)
             # Each AI segment is logged only when its own effects have finished.
             await self._write_logs(session, ar, {**data, 'ai_turns': completed_ai_turns})
@@ -609,6 +609,7 @@ class StateApplicator:
         session: Session,
         *,
         actor_user_id: str | None = None,
+        source_action_id: str | None = None,
     ) -> dict | None:
         if not isinstance(delta, dict):
             return
@@ -683,6 +684,21 @@ class StateApplicator:
                     target_id[:8],
                     prompt.get("reactor_character_id"),
                 )
+                return
+
+        if source_action_id and not session.combat_active:
+            from services.exploration_reaction_service import project_exploration_reaction_prompt
+            from services.exploration_trap_absorb_service import offer_trap_absorb
+
+            operator_id = (getattr(self, '_reaction_operators', None) or {}).get(target_id)
+            prompt = offer_trap_absorb(session, target, trap, resolution,
+                source_action_id=source_action_id, operator_user_id=operator_id, actor_user_id=actor_user_id,
+                component_others=[*char_map.values(), *((session.game_state or {}).get('enemies') or [])])
+            if prompt:
+                ar.exploration_reaction_prompt = project_exploration_reaction_prompt(prompt,
+                    viewer_user_id=operator_id, viewer_character_id=target_id)
+                ar.player_choices = []
+                ar.needs_check = {'required': False}
                 return
 
         trigger_kwargs = {}

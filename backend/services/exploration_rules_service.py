@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 from services.armor_proficiency_service import armor_roll_context
+from services.combat_damage_origin_service import magical_origin
+from services.combat_damage_service import normalize_damage_type
+from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
 from services.dnd_rules import apply_character_damage, roll_attack, roll_dice, roll_saving_throw
 from services.feather_fall_service import (
     apply_feather_fall_damage_prevention,
@@ -472,6 +476,28 @@ def resolve_trap_trigger(
     }
 
 
+def preview_trap_damage(
+    target: dict[str, Any] | object,
+    resolution: dict[str, Any],
+    *,
+    assume_resistance: bool = False,
+) -> dict[str, Any]:
+    """Resolve the type of a saved injury without mutating the target or rolling."""
+    kind = normalize_damage_type(resolution.get("damage_type"))
+    if assume_resistance and kind:
+        conditions = [*_read_list(target, "conditions"), f"{kind}_resistance"]
+        if isinstance(target, dict):
+            target = {**target, "conditions": conditions}
+        else:
+            target = SimpleNamespace(
+                **{key: _read_attr(target, key) for key in ("char_class", "race", "derived", "class_resources")},
+                conditions=conditions,
+            )
+    component = {"damage": max(0, _as_int(resolution["final_damage"], 0)),
+        "damage_type": kind, "magical": magical_origin(resolution)}
+    return resolve_typed_damage_resistance(target, [component])
+
+
 def apply_trap_trigger_to_target(
     trap: dict[str, Any],
     target: dict[str, Any] | object,
@@ -510,6 +536,7 @@ def apply_trap_resolution_to_target(
 ) -> dict[str, Any]:
     """Apply an already-rolled trap resolution to a mutable target."""
     resolved = dict(resolution or {})
+    damage_after_save = resolved["final_damage"]
     trap_data = trap if isinstance(trap, dict) else {}
     feather_fall = None
     if feather_fall_caster is not None:
@@ -528,7 +555,11 @@ def apply_trap_resolution_to_target(
         )
         resolved = apply_feather_fall_damage_prevention(resolved, feather_fall)
     before_hp = _as_int(_read_attr(target, "hp_current", 0), 0)
-    damage_result = _apply_damage_to_target(target, resolved["final_damage"])
+    defended = preview_trap_damage(target, resolved)
+    final_damage = defended["damage"]
+    damage_result = _apply_damage_to_target(target, final_damage)
+    if "damage" in resolved:
+        resolved["damage"] = final_damage
     added_conditions = []
     for condition in resolved.get("conditions_applied", []):
         if _add_condition(target, str(condition)):
@@ -536,6 +567,11 @@ def apply_trap_resolution_to_target(
 
     return {
         **resolved,
+        **unknown_origin_fields(defended),
+        "damage_after_save": damage_after_save,
+        "damage_before_resistance": defended["raw_damage"],
+        "resistance_applied": defended["resistance_applied"],
+        "final_damage": final_damage,
         "mutates_hp": True,
         "hp_before": before_hp,
         "hp_after": _as_int(_read_attr(target, "hp_current", 0), 0),

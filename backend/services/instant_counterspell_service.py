@@ -42,6 +42,9 @@ def save(session, window, *, remove=False):
 
 
 def root_pending(combat, window):
+    if window.engine == 'exploration_trap_absorb':
+        from services.exploration_trap_absorb_counterspell import root_pending as trap_root
+        return trap_root(combat.session, window)
     if window.engine == 'world_absorb':
         from services.world_banishment_absorb_counterspell import root_pending as world_root
         return world_root(combat.session, window)
@@ -154,7 +157,7 @@ def root_pending(combat, window):
 
 
 def matches(session, combat, window):
-    if window.engine == 'world_absorb':
+    if window.engine in {'world_absorb', 'exploration_trap_absorb'}:
         from services.exploration_counter_context import context_matches
         return context_matches(session, combat, window) and root_pending(combat, window) is not None
     if window.cast_state.get('parent_kind') == 'ai_return_rebuke':
@@ -296,7 +299,7 @@ def clear_prompt(combat, window):
 def record_resolution(db, session, window):
     if not window.events:
         return
-    if window.engine == 'world_absorb':
+    if window.engine in {'world_absorb', 'exploration_trap_absorb'}:
         db.add(GameLog(session_id=session.id, role='system', log_type='system',
             content='探索吸收元素的反制结算完成。' + ('原法术生效。' if window.outcome == 'resolved' else '原法术未生效。'),
             dice_result={'type': 'instant_counterspell', 'outcome': window.outcome,

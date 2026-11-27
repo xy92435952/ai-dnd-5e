@@ -66,18 +66,22 @@ export default function ExplorationReactionPrompt({
 
   if (['absorb_elements', 'counterspell'].includes(prompt.type)) {
     const countering = prompt.type === 'counterspell'
-    const title = countering ? '反制法术' : '返场危险：吸收元素'
+    const fromTrap = prompt.trigger === 'trap_damage'
+    const hazard = fromTrap ? '探索陷阱' : '返场危险'
+    const title = countering ? '反制法术' : `${hazard}：吸收元素`
     return <div className="exploration-reaction-prompt"
       role="dialog" aria-label={title} aria-modal="true" aria-live="polite">
       <h3>{title}</h3>
       <p>{prompt.reactor_character_name} · {prompt.context}</p>
       {Number.isFinite(prompt.damage_before) && Number.isFinite(prompt.damage_after)
-        && <p>{prompt.trap_name || '返场危险'}预计造成 {prompt.damage_before} 点伤害，吸收后为 {prompt.damage_after} 点。</p>}
+        && <p>{prompt.trap_name || hazard}预计造成 {prompt.damage_before} 点伤害，吸收后为 {prompt.damage_after} 点。</p>}
       <div className="exploration-reaction-prompt__actions">
         {(prompt.options || []).map(option => <button key={option.spell_slot_level} type="button"
           className="choice action" disabled={disabled} onClick={() => onResolve?.(prompt.type, prompt, option)}>
           <span className="body">{option.label}<small>{option.cost}</small>
-            {countering && option.effect && <small>{option.effect}</small>}</span>
+            {countering && option.effect && <small>{option.effect}</small>}
+            {fromTrap && option.extra_damage_dice
+              && <small>下回合首次近战命中额外 {option.extra_damage_dice} 伤害</small>}</span>
         </button>)}
         <button type="button" className="choice" disabled={disabled || prompt.can_decline === false}
           onClick={() => onResolve?.('decline', prompt)}>{countering ? '放弃反制' : '放弃吸收'}</button>
