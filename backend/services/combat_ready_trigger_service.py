@@ -107,7 +107,8 @@ def area_ready_spell(combat, ready):
     from services.combat_movement_frame_service import movement_frame
 
     owner = ready.get('_movement_owner_id')
-    if not owner or str(ready.get('target_id')) != str(owner) or not shield_ready_spell(ready):
+    if (not owner or str(ready.get('target_id')) != str(owner)
+            or not (shield_ready_spell(ready) or held_ordinary_ready_area(ready))):
         return False
     parent = movement_frame(combat, owner, ready.get('_movement_depth', 0)) or {}
     return parent.get('phase') == 'ready' and is_area_weapon_parent(parent)

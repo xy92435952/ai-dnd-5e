@@ -760,8 +760,11 @@ async def _stage_enemy_ready_spell_defense(db, *, session, combat, caster_id, ca
     ray_spell = is_ray_spell(spell)
     family, forced = _forced_ready_parent(combat, ready_action, owner)
     area_absorb = absorb_damage_key == 'area_damage'
-    if (spell.get('rules_version', '5e_2014') != '5e_2014' or area_absorb and forced is not None
-            or forced is None and not ordinary_ready_spell_parent(combat, ready_action, owner)):
+    if spell.get('rules_version', '5e_2014') != '5e_2014':
+        return None
+    if forced is None and not ordinary_ready_spell_parent(combat, ready_action, owner):
+        return None
+    if area_absorb and forced is not None and family != 'area':
         return None
     pending = context.get('pending') or context
     single_attack = fire_bolt
