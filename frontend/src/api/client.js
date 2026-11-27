@@ -199,7 +199,10 @@ export const gameApi = {
     }),
   useExplorationReaction: (sessionId, reactionType, characterId = null, promptId = null, options = {}) => {
     const shieldSource = reactionType === 'shield' && options.shieldSource === 'magic_initiate' ? options.shieldSource : null
-    const hasSlot = !shieldSource && reactionType !== 'feather_fall' && reactionType !== 'decline' && options.spellSlotLevel != null
+    const absorbElementsSource = reactionType === 'absorb_elements' && options.absorbElementsSource === 'magic_initiate'
+      ? options.absorbElementsSource : null
+    const hasSlot = !shieldSource && !absorbElementsSource && reactionType !== 'feather_fall' && reactionType !== 'decline'
+      && options.spellSlotLevel != null
     return api.post(`/game/sessions/${sessionId}/exploration-reaction`, {
       reaction_type: reactionType,
       ...(characterId ? { character_id: characterId } : {}),
@@ -207,6 +210,7 @@ export const gameApi = {
       ...(options.indomitableDie ? { indomitable_die: options.indomitableDie } : {}),
       ...(hasSlot ? { spell_slot_level: options.spellSlotLevel } : {}),
       ...(shieldSource ? { shield_source: shieldSource } : {}),
+      ...(absorbElementsSource ? { absorb_elements_source: absorbElementsSource } : {}),
       ...spellReactionMetamagic(reactionType, options),
       ...(reactionType === 'feather_fall' && options.featherFallSource === 'magic_initiate'
         ? { feather_fall_source: options.featherFallSource } : {}),
@@ -391,15 +395,19 @@ export const gameApi = {
     }),
 
   // 反应 (Reaction)
-  useReaction: (sessionId, reactionType, targetId = null, characterId = null, options = {}) =>
-    api.post(`/game/combat/${sessionId}/reaction`, {
+  useReaction: (sessionId, reactionType, targetId = null, characterId = null, options = {}) => {
+    const absorbElementsSource = reactionType === 'absorb_elements' && options.absorbElementsSource === 'magic_initiate'
+      ? options.absorbElementsSource : null
+    const hasSlot = !absorbElementsSource && reactionType !== 'feather_fall' && options.spellSlotLevel != null
+    return api.post(`/game/combat/${sessionId}/reaction`, {
       reaction_type: reactionType,
       ...(options.automaticReaction === true ? { automatic_reaction: true } : {}),
       ...(targetId ? { target_id: targetId } : {}),
       ...(characterId ? { character_id: characterId } : {}),
       ...(options.pendingReactionId ? { pending_reaction_id: options.pendingReactionId, combat_id: options.combatId } : {}),
       ...(options.pendingSpellId ? { pending_spell_id: options.pendingSpellId } : {}),
-      ...(reactionType !== 'feather_fall' && options.spellSlotLevel != null ? { spell_slot_level: options.spellSlotLevel } : {}),
+      ...(hasSlot ? { spell_slot_level: options.spellSlotLevel } : {}),
+      ...(absorbElementsSource ? { absorb_elements_source: absorbElementsSource } : {}),
       ...spellReactionMetamagic(reactionType, options),
       ...(options.rebukeSource ? { rebuke_source: options.rebukeSource } : {}),
       ...(options.shieldSource ? { shield_source: options.shieldSource } : {}),
@@ -415,7 +423,8 @@ export const gameApi = {
       ...(options.maneuverMovePath != null ? { maneuver_move_path: options.maneuverMovePath } : {}),
       ...(options.maneuverStandUp != null ? { maneuver_stand_up: options.maneuverStandUp } : {}),
       ...(options.evasiveFootwork != null ? { evasive_footwork: options.evasiveFootwork } : {}),
-    }),
+    })
+  },
 
   previewReactionMove: (sessionId, body) => api.post(`/game/combat/${sessionId}/reaction-move-preview`, body),
 

@@ -34,11 +34,15 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
         await loadCombatSnapshot?.({ throwOnError: false, scheduleAi: false })
         return
       }
+      const absorbElementsSource = type === 'absorb_elements' && option.absorb_elements_source === 'magic_initiate'
+        ? option.absorb_elements_source : null
+      const hasSlot = !absorbElementsSource && type !== 'feather_fall' && option.spell_slot_level != null
       current = { type, targetId: targetId || resolveReactionPromptTargetId(prompt),
         characterId: characterId || prompt.reactor_character_id || playerId, prompt,
         options: pendingSpellId ? { pendingSpellId } : {
           pendingReactionId, combatId: option.combat_id || prompt.combat_id || combat?.combat_id,
-          ...(type !== 'feather_fall' && option.spell_slot_level != null ? { spellSlotLevel: option.spell_slot_level } : {}),
+          ...(hasSlot ? { spellSlotLevel: option.spell_slot_level } : {}),
+          ...(absorbElementsSource ? { absorbElementsSource } : {}),
           ...spellReactionMetamagic(type, option),
           ...(option.rebuke_source ? { rebukeSource: option.rebuke_source } : {}),
           ...(option.shield_source ? { shieldSource: option.shield_source } : {}),

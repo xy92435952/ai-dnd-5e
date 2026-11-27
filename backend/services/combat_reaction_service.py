@@ -382,6 +382,62 @@ def character_knows_absorb_elements(character: Any) -> bool:
     return any(_normalized_spell_key(name) in available for name in ABSORB_ELEMENTS_NAMES)
 
 
+def _absorb_elements_initiate_class(character):
+    from services.character_feat_service import magic_initiate_learning
+    from services.spell_reference_service import character_spell_index
+
+    entries = magic_initiate_learning(getattr(character, 'feats', None))
+    if not entries:
+        return None
+    index = character_spell_index(character)
+    spell_id = index.identity_id('Absorb Elements')
+    return next((entry['spellcasting_class'] for entry in entries
+        if spell_id and entry['spellcasting_class'] in {'Druid', 'Sorcerer', 'Wizard'}
+        and index.identity_id(entry['spell']) == spell_id), None)
+
+
+def available_absorb_elements_feat(character):
+    from services.magic_initiate_spell_service import magic_initiate_spell_resource
+
+    if (getattr(character, 'class_resources', None) or {}).get('wild_shape_active'):
+        return None
+    if not _absorb_elements_initiate_class(character):
+        return None
+    resource = magic_initiate_spell_resource(character, spell_name='Absorb Elements',
+        spell={'name_en': 'Absorb Elements', 'level': 1}, spell_level=1)
+    return resource if resource and resource['uses_remaining'] > 0 else None
+
+
+def absorb_elements_resources(character):
+    """Describe the distinct class slots and feat use for a new reaction."""
+    from services.dnd_rules import _normalize_class
+
+    slots = getattr(character, 'spell_slots', None) or {}
+    result = []
+    if character_knows_absorb_elements(character) or (
+            _normalize_class(getattr(character, 'char_class', '')) == 'Sorcerer'
+            and _absorb_elements_initiate_class(character) == 'Sorcerer'):
+        result.extend({'spell_slot_level': level, 'slot_level': key, 'slots_remaining': int(slots[key])}
+            for key, level in SLOT_LEVELS.items() if choose_absorb_elements_slot(slots, level))
+    if resource := available_absorb_elements_feat(character):
+        result.append({'spell_slot_level': 1, 'slot_level': None,
+            'absorb_elements_source': resource['resource_source'], **resource})
+    return result
+
+
+def choose_absorb_elements_resource(character, *, slot_level=None, absorb_elements_source=None):
+    eligible = [row for row in absorb_elements_resources(character)
+        if row.get('absorb_elements_source') == absorb_elements_source
+        and (slot_level is None or row['spell_slot_level'] == slot_level)]
+    return min(eligible, key=lambda row: row['spell_slot_level'], default=None)
+
+
+def matches_absorb_elements_option(options, resource, metamagic):
+    return resource is not None and any(option.get('spell_slot_level') == resource['spell_slot_level']
+        and option.get('absorb_elements_source') == resource.get('absorb_elements_source')
+        and option.get('metamagic') == metamagic for option in options)
+
+
 def character_knows_shield(character: Any) -> bool:
     return bool(_reaction_spell_keys(character) & {'shield', '护盾', '护盾术'})
 

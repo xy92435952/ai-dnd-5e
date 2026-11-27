@@ -56,7 +56,8 @@ async def stage_parent(db, session, combat, character, req, incoming, *, parent_
     from services.metamagic_service import tune_spell
     tune_spell(character, {})
     payment = await pay_defense_spell(db, session, character, req, incoming)
-    saved_request = req.model_dump(exclude={'spell_slot_level'} if req.shield_source else None)
+    feat_resource = req.shield_source or getattr(req, 'absorb_elements_source', None)
+    saved_request = req.model_dump(exclude={'spell_slot_level'} if feat_resource else None)
     identity = str(uuid4())
     window = InstantCounterWindow(engine='spell_defense', combat_id=str(combat.id),
         turn_token=turn_token(combat), caster_id=str(character.id), pending_spell_id=identity,

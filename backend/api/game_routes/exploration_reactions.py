@@ -61,7 +61,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
                 or cached.get('spell_slot_level') != req.spell_slot_level
                 or cached.get('target_ids') != req.target_ids
                 or ((req.target_id is not None or req.metamagic is not None or req.feather_fall_source is not None
-                     or req.shield_source is not None)
+                     or req.shield_source is not None or req.absorb_elements_source is not None)
                     and 'choice_payload' not in cached)
                 or (req.character_id and req.character_id != reactor.id)
                 or ('choice_payload' in cached and cached['choice_payload'] != req.model_dump())):

@@ -56,3 +56,25 @@ def test_shield_direct_cost_adapter_rejects_before_slot_or_effect():
         apply_shield_spell(actor, SimpleNamespace())
     assert exc.value.status_code == 409 and '言语' in exc.value.detail
     assert vars(actor) == before
+
+
+@pytest.mark.parametrize('caster_class,feat_class,prepared,slots', [
+    ('Sorcerer', 'Sorcerer', [], [1, 2]),
+    ('Sorcerer', 'Wizard', [], []),
+    ('Wizard', 'Wizard', [], []),
+    ('Wizard', 'Wizard', ['Absorb Elements'], [1, 2]),
+])
+def test_absorb_spell_slots_and_magic_initiate_are_independent(caster_class, feat_class, prepared, slots):
+    from services.combat_reaction_component_service import pay_absorb_elements
+    from services.combat_reaction_service import absorb_elements_resources
+
+    actor = SimpleNamespace(char_class=caster_class, known_spells=[], prepared_spells=prepared,
+        feats=[{'name': 'Magic Initiate', 'spellcasting_class': feat_class, 'spell': 'Absorb Elements'}],
+        class_resources={'magic_initiate_spell_uses_remaining': 1}, spell_slots={'1st': 1, '2nd': 1},
+        equipment={}, conditions=[])
+    eligible = absorb_elements_resources(actor)
+    assert [option['spell_slot_level'] for option in eligible if option['slot_level']] == slots
+    payment = pay_absorb_elements(actor, absorb_elements_source='magic_initiate')
+    assert payment['slot_level'] == 1 and payment['slot_used'] is None
+    assert actor.spell_slots == {'1st': 1, '2nd': 1}
+    assert [option['spell_slot_level'] for option in absorb_elements_resources(actor)] == slots

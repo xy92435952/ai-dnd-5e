@@ -46,13 +46,14 @@ def validate_spell_damage_reaction(*, character, combat, state, incoming, req, s
         raise HTTPException(409, '本次法术已确认命中，请选择伤害减免或放弃。')
     if req.reaction_type != 'decline' and (not can_take_reaction(character) or not prompt or
             not any(option['type'] == req.reaction_type and option.get('metamagic') == getattr(req, 'metamagic', None)
+                and option.get('absorb_elements_source') == getattr(req, 'absorb_elements_source', None)
                 for option in prompt['options'])):
         raise HTTPException(409, '当前无法使用所选伤害减免，可放弃本次选择。')
 
 
 def choose_spell_damage_reaction(*, character, combat, state, incoming, req, checkpoint, session=None):
     from services.combat_reaction_service import (apply_absorb_elements_state,
-        choose_absorb_elements_slot, calculate_absorb_elements_prevention,
+        calculate_absorb_elements_prevention,
         calculate_uncanny_dodge_prevention, spend_cutting_words_resource,
         calculate_cutting_words_damage_prevention)
     from services.combat_reaction_spell_timing_service import record_reaction_spell
@@ -60,17 +61,13 @@ def choose_spell_damage_reaction(*, character, combat, state, incoming, req, che
         session=session)
     effect = {'hit_blocked': False}
     if req.reaction_type == 'absorb_elements':
-        from services.metamagic_service import tune_spell
-        from services.combat_reaction_component_service import spend_absorb_elements_slot
-        choice = choose_absorb_elements_slot(character.spell_slots, slot_level=req.spell_slot_level)
-        if choice is None:
-            raise HTTPException(409, '所选吸收元素法术位已不可用。')
-        tune_spell(character, {})
-        slot, level = choice
+        from services.combat_reaction_component_service import pay_absorb_elements
         absorbed = calculate_absorb_elements_prevention(incoming, character)
-        effect.update(spend_absorb_elements_slot(character, slot, getattr(req, 'metamagic', None)))
-        effect.update(absorbed, **apply_absorb_elements_state(character, absorbed['damage_type'], level,
-            combat=combat), slot_used=slot)
+        payment = pay_absorb_elements(character, slot_level=req.spell_slot_level,
+            absorb_elements_source=getattr(req, 'absorb_elements_source', None),
+            metamagic=getattr(req, 'metamagic', None), session=session)
+        effect.update({**absorbed, **payment, **apply_absorb_elements_state(character,
+            absorbed['damage_type'], payment['slot_level'], combat=combat)})
         record_reaction_spell(combat, character.id, state)
     elif req.reaction_type == 'uncanny_dodge':
         effect.update(damage_halved=True, **calculate_uncanny_dodge_prevention(incoming))

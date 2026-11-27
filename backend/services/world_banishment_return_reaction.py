@@ -210,7 +210,8 @@ async def resolve_world_return_reaction(db, session, target, pending, req, user_
     state.adjudication.reactions[pending['id']] = {'character_id': str(target.id),
         'reaction_type': req.reaction_type, 'indomitable_die': req.indomitable_die,
         'spell_slot_level': getattr(req, 'spell_slot_level', None), 'response': deepcopy(response),
-        **({'choice_payload': req.model_dump()} if getattr(req, 'metamagic', None) else {})}
+        **({'choice_payload': req.model_dump()} if getattr(req, 'metamagic', None)
+            or getattr(req, 'absorb_elements_source', None) else {})}
     write_gameplay_state(session, state)
     _sync_receipts(session, event, response)
     if before_commit:

@@ -94,7 +94,7 @@ async def resolve_active_damage(db, *, session, combat, character, req):
     from services.combat_action_rules_service import can_take_reaction
     from services.combat_parry_service import resolve_parry
     from services.combat_reaction_service import (
-        apply_absorb_elements_state, choose_absorb_elements_slot, calculate_absorb_elements_prevention,
+        apply_absorb_elements_state, calculate_absorb_elements_prevention,
         calculate_uncanny_dodge_prevention, spend_cutting_words_resource, calculate_cutting_words_damage_prevention,
     )
     from api.combat._shared import _broadcast_combat
@@ -122,6 +122,7 @@ async def resolve_active_damage(db, *, session, combat, character, req):
         combat=combat, session=session)
     if req.reaction_type != 'decline' and (not can_take_reaction(character) or not prompt or not any(
             option['type'] == req.reaction_type and option.get('metamagic') == getattr(req, 'metamagic', None)
+            and option.get('absorb_elements_source') == getattr(req, 'absorb_elements_source', None)
             for option in prompt['options'])):
         raise HTTPException(409, '当前不能使用所选伤害减免，可放弃本次选择。')
     if req.reaction_type not in {'decline', 'parry', 'uncanny_dodge', 'absorb_elements', 'cutting_words_damage'}:
@@ -137,17 +138,15 @@ async def resolve_active_damage(db, *, session, combat, character, req):
         elif req.reaction_type == 'uncanny_dodge':
             effect = {'damage_halved': True, **calculate_uncanny_dodge_prevention(incoming)}
         elif req.reaction_type == 'absorb_elements':
-            from services.metamagic_service import tune_spell
-            from services.combat_reaction_component_service import spend_absorb_elements_slot
-            choice = choose_absorb_elements_slot(character.spell_slots, slot_level=req.spell_slot_level)
-            if choice is None:
-                raise HTTPException(409, '所选吸收元素法术位已不可用。')
-            tune_spell(character, {})
-            slot, level = choice
+            from services.combat_reaction_component_service import pay_absorb_elements
+            from services.spell_component_service import session_component_others
             absorbed = calculate_absorb_elements_prevention(incoming, character)
-            payment = spend_absorb_elements_slot(character, slot, getattr(req, 'metamagic', None))
-            effect = {**absorbed, **apply_absorb_elements_state(character, absorbed['damage_type'], level, combat=combat),
-                'slot_used': slot, **payment}
+            payment = pay_absorb_elements(character, slot_level=req.spell_slot_level,
+                absorb_elements_source=getattr(req, 'absorb_elements_source', None),
+                metamagic=getattr(req, 'metamagic', None), session=session,
+                component_others=await session_component_others(db, session))
+            effect = {**absorbed, **payment, **apply_absorb_elements_state(character,
+                absorbed['damage_type'], payment['slot_level'], combat=combat)}
         elif req.reaction_type == 'cutting_words_damage':
             words = spend_cutting_words_resource(character, cutting_words_roll=None)
             effect = {'cutting_words': words,

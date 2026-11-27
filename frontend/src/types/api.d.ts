@@ -4384,6 +4384,11 @@ export interface components {
         };
         /** ExplorationReactionRequest */
         ExplorationReactionRequest: {
+            /**
+             * Absorb Elements Source
+             * @description 使用魔法学徒次数施放探索反应吸收元素。
+             */
+            absorb_elements_source?: "magic_initiate" | null;
             /** Character Id */
             character_id?: string | null;
             /**
@@ -5672,6 +5677,11 @@ export interface components {
         };
         /** ReactionRequest */
         ReactionRequest: {
+            /**
+             * Absorb Elements Source
+             * @description 使用魔法学徒次数施放一环吸收元素。
+             */
+            absorb_elements_source?: "magic_initiate" | null;
             /** Attack Maneuver */
             attack_maneuver?: ("none" | "precision" | "lunging") | null;
             /** Automatic Reaction */

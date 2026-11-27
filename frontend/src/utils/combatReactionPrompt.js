@@ -14,8 +14,9 @@ export function resolveReactionPromptTargetId(prompt = {}) {
 
 export function spellReactionOptionKey(option, type = option.type) {
   if (!supportsSubtleSpellReaction(type)) return null
-  const source = option.shield_source ?? option.rebuke_source ?? option.feather_fall_source ?? ''
-  return `${type}:${option.spell_slot_level ?? ''}:${source}:${option.metamagic ?? ''}`
+  const source = option.shield_source ?? option.rebuke_source ?? option.feather_fall_source ?? option.absorb_elements_source ?? ''
+  const slot = option.absorb_elements_source ? '' : option.spell_slot_level ?? ''
+  return `${type}:${slot}:${source}:${option.metamagic ?? ''}`
 }
 
 export function featherFallCastLabel(option) {
@@ -42,6 +43,7 @@ export function normalizeReactionOptions(prompt = {}) {
     ...(reaction.spell_slot_level != null ? { spell_slot_level: reaction.spell_slot_level } : {}),
     ...(reaction.metamagic === 'subtle' ? { metamagic: reaction.metamagic } : {}),
     ...(reaction.rebuke_source ? { rebuke_source: reaction.rebuke_source } : {}),
+    ...(reaction.absorb_elements_source ? { absorb_elements_source: reaction.absorb_elements_source } : {}),
     ...(reaction.feather_fall_source ? { feather_fall_source: reaction.feather_fall_source,
       resource_source: reaction.resource_source, uses_remaining: reaction.uses_remaining } : {}),
     ...(reaction.shield_source ? { id: reaction.id, shield_source: reaction.shield_source,
@@ -49,17 +51,21 @@ export function normalizeReactionOptions(prompt = {}) {
   }))
 
   return rawOptions.map(option => {
-    const reaction = (option.spell_slot_level != null || option.shield_source || option.rebuke_source || option.type === 'feather_fall'
+    const absorbSource = option.absorb_elements_source ?? null
+    const reaction = (option.spell_slot_level != null || option.shield_source || option.rebuke_source || absorbSource || option.type === 'feather_fall'
       ? reactions.find(item => (item.type === option.type || item.id === option.type)
-        && (item.spell_slot_level ?? null) === (option.spell_slot_level ?? null)
+        && (absorbSource || (item.spell_slot_level ?? null) === (option.spell_slot_level ?? null))
         && item.shield_source === option.shield_source
         && item.rebuke_source === option.rebuke_source
+        && (item.absorb_elements_source ?? null) === absorbSource
         && (item.feather_fall_source ?? null) === (option.feather_fall_source ?? null)
         && (item.metamagic ?? null) === (option.metamagic ?? null))
       : reactionsByType.get(option.type)) || {}
     const enriched = {
       ...option,
       cost: option.cost ?? reaction.cost,
+      ...(absorbSource ? { resource_source: option.resource_source ?? reaction.resource_source,
+        uses_remaining: option.uses_remaining ?? reaction.uses_remaining } : {}),
       damage_prevented: option.damage_prevented ?? reaction.damage_prevented,
       damage_after_reaction: option.damage_after_reaction ?? reaction.damage_after_reaction,
       die: option.die ?? reaction.die,

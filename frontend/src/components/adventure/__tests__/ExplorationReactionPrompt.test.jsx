@@ -198,6 +198,32 @@ describe('ExplorationReactionPrompt', () => {
     expect(onResolve).toHaveBeenLastCalledWith('absorb_elements', reordered, ordinary)
   })
 
+  it('keeps Magic Initiate Absorb Elements and the same-tier exploration slots as four independent choices', () => {
+    const onResolve = vi.fn()
+    const slot = { type: 'absorb_elements', spell_slot_level: 1, label: '吸收元素 · 1环', cost: '反应 + 1环法术位' }
+    const feat = { ...slot, label: '吸收元素 · 魔法学徒', cost: '反应 + 魔法学徒次数',
+      absorb_elements_source: 'magic_initiate', resource_source: 'magic_initiate' }
+    const subtle = option => ({ ...option, label: `精妙${option.label}`, cost: `${option.cost} + 1术法点`, metamagic: 'subtle' })
+    const options = [slot, feat, subtle(slot), subtle(feat)]
+    const saved = { id: 'trap-absorb', type: 'absorb_elements', trigger: 'trap_damage', options }
+    const { rerender } = render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
+    const dialog = screen.getByRole('dialog', { name: '探索陷阱：吸收元素' })
+    const buttonFor = option => within(dialog).getByRole('button', { name: name => name.startsWith(option.label) })
+    const original = options.map(buttonFor)
+    const updated = { ...saved, options: [...options].reverse() }
+    rerender(<ExplorationReactionPrompt prompt={updated} onResolve={onResolve} />)
+    expect(onResolve).not.toHaveBeenCalled()
+    options.forEach((option, index) => {
+      const button = buttonFor(option)
+      expect(button).toBe(original[index])
+      expect(button).toHaveTextContent(option.cost)
+      fireEvent.click(button)
+      expect(onResolve).toHaveBeenLastCalledWith('absorb_elements', updated, option)
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: '放弃吸收' }))
+    expect(onResolve).toHaveBeenLastCalledWith('decline', updated)
+  })
+
   it('shows the trap outcome and the chosen slot’s melee damage', () => {
     const onResolve = vi.fn()
     const saved = { id: 'trap-absorb', type: 'absorb_elements', trigger: 'trap_damage',

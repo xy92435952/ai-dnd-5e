@@ -1328,6 +1328,47 @@ it('keeps plain, Precision and Lunging choices distinct for the same attack', ()
   expect(onReact).toHaveBeenLastCalledWith('ready_attack', 'enemy', 'hero', expect.objectContaining({ attack_maneuver: 'lunging' }))
 })
 
+it.each(['live', 'available-only'])('keeps Magic Initiate Absorb Elements separate from a same-tier combat slot (%s)', format => {
+  const onReact = vi.fn()
+  const slot = { id: 'absorb_elements', type: 'absorb_elements', name: '吸收元素 · 1环',
+    cost: '反应 + 1环法术位', spell_slot_level: 1 }
+  const feat = { ...slot, id: 'absorb_elements_magic_initiate', name: '吸收元素 · 魔法学徒',
+    cost: '反应 + 魔法学徒次数', absorb_elements_source: 'magic_initiate', resource_source: 'magic_initiate', uses_remaining: 1 }
+  const subtle = option => ({ ...option, name: `精妙${option.name}`, cost: `${option.cost} + 1术法点`, metamagic: 'subtle' })
+  const rows = [slot, feat, subtle(slot), subtle(feat)]
+  const makePrompt = (available_reactions, omitFeatTier = false) => ({
+    trigger: 'hazard_absorb', reactor_character_id: 'hero', target_id: 'hazard', pending_reaction_id: 'damage-absorb', combat_id: 'battle',
+    available_reactions,
+    ...(format === 'live' ? { options: available_reactions.map(option => ({
+      type: option.type, label: option.name,
+      spell_slot_level: omitFeatTier && option.absorb_elements_source ? undefined : option.spell_slot_level,
+      absorb_elements_source: option.absorb_elements_source, metamagic: option.metamagic,
+    })) } : {}),
+  })
+  const { rerender } = render(<ReactionPrompt prompt={makePrompt(rows)} currentCharacterId="hero" onReact={onReact} />)
+  const buttonFor = option => screen.getByRole('button', { name: name => name.startsWith(option.name) })
+  const buttons = rows.map(option => {
+    const button = buttonFor(option)
+    expect(button).toHaveTextContent(option.cost)
+    return button
+  })
+  rerender(<ReactionPrompt prompt={makePrompt([...rows].reverse(), true)} currentCharacterId="hero" onReact={onReact} />)
+  expect(onReact).not.toHaveBeenCalled()
+  rows.forEach((option, index) => {
+    const button = buttonFor(option)
+    expect(button).toBe(buttons[index])
+    expect(button).toHaveTextContent(option.cost)
+    fireEvent.click(button)
+    const [type, target, character, intent] = onReact.mock.calls[index]
+    expect([type, target, character]).toEqual(['absorb_elements', 'hazard', 'hero'])
+    expect(intent).toMatchObject({ pending_reaction_id: 'damage-absorb', combat_id: 'battle' })
+    expect(intent.absorb_elements_source).toBe(option.absorb_elements_source)
+    expect(intent.resource_source).toBe(option.resource_source)
+    expect(intent.uses_remaining).toBe(option.uses_remaining)
+    expect(intent.metamagic).toBe(option.metamagic)
+  })
+})
+
 it.each(['live', 'available-only'])('preserves ordinary, Subtle, and Magic Initiate Shield choices after option reordering (%s)', promptFormat => {
   const onReact = vi.fn()
   const available_reactions = [

@@ -86,6 +86,30 @@ it('keeps exploration Shield feat and slot payments exclusive on the original pr
   expect(post).toHaveBeenLastCalledWith(endpoint, { ...identity, reaction_type: 'decline' })
 })
 
+it('serializes Magic Initiate Absorb Elements without a display tier on either original request', async () => {
+  const combat = (type, options) => gameApi.useReaction('s', type, 'fire', 'hero',
+    { pendingReactionId: 'trap', combatId: 'battle', ...options })
+  const exploration = (type, options) => gameApi.useExplorationReaction('s', type, 'hero', 'trap', options)
+  const feat = { absorbElementsSource: 'magic_initiate', spellSlotLevel: 1 }
+  for (const [send, endpoint, identity] of [
+    [combat, '/game/combat/s/reaction', { target_id: 'fire', combat_id: 'battle', pending_reaction_id: 'trap' }],
+    [exploration, '/game/sessions/s/exploration-reaction', { prompt_id: 'trap' }],
+  ]) {
+    const body = { ...identity, reaction_type: 'absorb_elements', character_id: 'hero' }
+    for (const [options, payment] of [
+      [feat, { absorb_elements_source: 'magic_initiate' }],
+      [{ ...feat, metamagic: 'subtle' }, { absorb_elements_source: 'magic_initiate', metamagic: 'subtle' }],
+      [{ spellSlotLevel: 1 }, { spell_slot_level: 1 }],
+      [{ spellSlotLevel: 1, metamagic: 'subtle' }, { spell_slot_level: 1, metamagic: 'subtle' }],
+    ]) {
+      await send('absorb_elements', options)
+      expect(post).toHaveBeenLastCalledWith(endpoint, { ...body, ...payment })
+    }
+    await send('decline', { absorbElementsSource: 'magic_initiate', metamagic: 'subtle' })
+    expect(post).toHaveBeenLastCalledWith(endpoint, { ...body, reaction_type: 'decline' })
+  }
+})
+
 it('serializes only explicit reaction spell metamagic on the existing combat and exploration routes', async () => {
   const combat = (type, options = {}) => gameApi.useReaction('s', type, 'mage', 'sorcerer',
     { pendingReactionId: 'counter', combatId: 'battle', ...options })

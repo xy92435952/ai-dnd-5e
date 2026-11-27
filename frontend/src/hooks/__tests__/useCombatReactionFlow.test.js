@@ -1026,3 +1026,23 @@ it('retries the original Magic Initiate Shield after remounting with a live slot
   expect(useReaction.mock.calls[1]).toEqual(useReaction.mock.calls[0])
   expect(restored.result.current.reactionRetryPending).toBe(false)
 })
+
+it('retries the original combat Magic Initiate Absorb Elements source and mode after remounting', async () => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({ reaction_resolved: true })
+  const prompt = { trigger: 'hazard_absorb', reactor_character_id: 'hero', target_id: 'fire',
+    pending_reaction_id: 'paid-absorb', combat_id: 'battle' }
+  const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+  await act(async () => first.result.current.handleReaction('absorb_elements', 'fire', 'hero', {
+    absorb_elements_source: 'magic_initiate', spell_slot_level: 1, metamagic: 'subtle',
+  }))
+  first.unmount()
+  const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+  expect(restored.result.current.reactionRetryPending).toBe(true)
+  await act(async () => restored.result.current.handleReaction('absorb_elements', 'another-source', 'another-hero', { spell_slot_level: 1 }))
+  const original = ['session', 'absorb_elements', 'fire', 'hero', {
+    pendingReactionId: 'paid-absorb', combatId: 'battle', absorbElementsSource: 'magic_initiate', metamagic: 'subtle',
+  }]
+  expect(useReaction.mock.calls).toEqual([original, original])
+  expect(restored.result.current.reactionRetryPending).toBe(false)
+})

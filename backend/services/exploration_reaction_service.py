@@ -304,14 +304,14 @@ async def _exploration_absorb_options(db, session, actor, pending):
             origin = require_trap_absorb_origin(session, actor, pending)
         except HTTPException:
             return []
-        return [option for option in _options(session, actor, origin['resolution'],
-            await session_component_others(db, session)) if option['spell_slot_level'] in origin['initial_slot_levels']]
+        return _options(session, actor, origin['resolution'],
+            await session_component_others(db, session), origin=origin)
     if identity := pending.get('_world_banishment_return'):
         from services.world_banishment_return_absorb import _options
         from services.world_banishment_return_service import journal
         event = journal(session)['events'].get(identity)
         if event and event.get('target_id') == str(actor.id) and event.get('waiting_prompt_id') == pending['id']:
-            options, _ = await _options(db, session, event, actor)
+            options, _ = await _options(db, session, event, actor, offer=event.get('absorb_offer') or {})
             return options
         return []
     return pending.get('options') or []

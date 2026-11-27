@@ -8,16 +8,17 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import HTTPException
-from services.combat_reaction_component_service import absorb_elements_component_options, spend_absorb_elements_slot
+from services.combat_reaction_component_service import absorb_elements_component_options, pay_absorb_elements
 
 from services.combat_command_service import combat_command_fingerprint
 from services.combat_damage_service import normalize_damage_type
 from services.combat_hazard_service import preview_hazard_damage
 from services.combat_reaction_service import (
-    ABSORB_ELEMENTS_DAMAGE_TYPES, SLOT_LEVELS, character_knows_absorb_elements,
-    choose_absorb_elements_slot,
+    ABSORB_ELEMENTS_DAMAGE_TYPES, absorb_elements_resources, choose_absorb_elements_resource,
+    matches_absorb_elements_option,
 )
 from services.exploration_counter_context import budget, save_budget
+from services.exploration_trap_absorb_service import RESOURCE_FIELDS
 from services.long_casting_clock_service import world_tick
 
 PARENT = '_world_banishment_return'
@@ -33,11 +34,24 @@ def _paid_parent(event):
         ('id', 'key', 'target_id', 'actor_id', 'trigger_user_id', 'position', 'hazard', 'save')}
 
 
+def _offer_fingerprint(event, offer):
+    version = offer.get('version')
+    if version == 3:
+        selection = {key: offer.get(key) for key in ('version', 'world_tick', 'prompt_id', 'initial_magic_initiate')}
+        return combat_command_fingerprint({'parent': _paid_parent(event), 'selection': selection})
+    return combat_command_fingerprint(_paid_parent(event)) if version == 2 else _fingerprint(event)
+
+
+def _offered_feat(event, offer):
+    return (offer.get('version') == 3 and offer.get('initial_magic_initiate') is True
+        and offer.get('fingerprint') == _offer_fingerprint(event, offer))
+
+
 def _payment_stamp(payment):
     return combat_command_fingerprint({key: payment.get(key) for key in
         ('version', 'parent', 'prompt', 'request', 'world_tick', 'target_id',
          'slot_used', 'slot_level', 'damage_type', 'remaining_slots',
-         *(key for key in ('metamagic', 'sorcery_points_paid') if key in payment))})
+         *(key for key in RESOURCE_FIELDS if key in payment))})
 
 
 def require_world_return_absorb_payment(session, event, target):
@@ -48,6 +62,12 @@ def require_world_return_absorb_payment(session, event, target):
             or payment.get('parent') != _paid_parent(event)
             or payment.get('stamp') != _payment_stamp(payment)):
         raise HTTPException(409, '已付吸收元素的原返场、伤害或费用记录已改变。')
+    source = payment.get('absorb_elements_source')
+    if ((payment.get('request') or {}).get('absorb_elements_source') != source
+            or source == 'magic_initiate' and (not _offered_feat(event, event.get('absorb_offer') or {})
+                or payment.get('resource_source') != source
+                or payment.get('slot_used') is not None or payment.get('slot_level') != 1)):
+        raise HTTPException(409, '已付吸收元素的原施法来源已改变。')
     return payment
 
 
@@ -62,11 +82,7 @@ def settle_world_return_absorb(session, event, target, *, outcome):
         return deepcopy(payment['settled_effect'])
     if outcome == 'resolved' and payment['world_tick'] != world_tick(session):
         raise HTTPException(409, '原吸收元素的探索时段已改变。')
-    effect = {'slot_used': payment['slot_used'], 'slot_level': payment['slot_level'],
-        'damage_type': payment['damage_type'], 'damage_dice': f'{payment["slot_level"]}d6',
-        'reaction_used': True, 'reaction_spent': True, 'outcome': outcome,
-        'counterspelled': outcome == 'countered', 'cancelled': outcome == 'cancelled',
-        'remaining_slots': deepcopy(payment['remaining_slots'])}
+    effect = _effect(payment, outcome)
     if outcome == 'resolved':
         from services.combat_absorb_elements_service import apply_world_absorb_elements_state
         effect.update(apply_world_absorb_elements_state(target, payment['damage_type'],
@@ -75,14 +91,23 @@ def settle_world_return_absorb(session, event, target, *, outcome):
     return effect
 
 
-async def _options(db, session, event, target):
+def _effect(payment, outcome):
+    return {'slot_used': payment['slot_used'], 'slot_level': payment['slot_level'],
+        'damage_type': payment['damage_type'], 'damage_dice': f'{payment["slot_level"]}d6',
+        'reaction_used': True, 'reaction_spent': True, 'outcome': outcome,
+        'counterspelled': outcome == 'countered', 'cancelled': outcome == 'cancelled',
+        'remaining_slots': deepcopy(payment['remaining_slots']),
+        **{key: payment[key] for key in RESOURCE_FIELDS if key in payment}}
+
+
+async def _options(db, session, event, target, *, offer=None, component_others=None):
     from services.combat_action_rules_service import can_take_reaction
     from services.combat_banishment_service import is_banished
     from services.spell_component_service import session_component_others
     kind = normalize_damage_type((event.get('hazard') or {}).get('damage_type'))
     if (session.combat_active or kind not in ABSORB_ELEMENTS_DAMAGE_TYPES
             or str(target.id) in budget(session).used or is_banished(target)
-            or not can_take_reaction(target) or not character_knows_absorb_elements(target)):
+            or not can_take_reaction(target)):
         return [], None
     before = preview_hazard_damage(target, event['hazard'], event.get('save'))['resolution']['damage']
     if before <= 0:
@@ -91,17 +116,19 @@ async def _options(db, session, event, target):
         ('char_class','subclass','level','derived','class_resources','conditions','race','ability_scores')})
     shadow.conditions = [*(shadow.conditions or []), f'{kind}_resistance']
     after = preview_hazard_damage(shadow,event['hazard'],event.get('save'))['resolution']['damage']
-    options=[]
-    for key, level in SLOT_LEVELS.items():
-        if choose_absorb_elements_slot(target.spell_slots,level) is None:
+    options = []
+    for resource in absorb_elements_resources(target):
+        level = resource['spell_slot_level']
+        feat = resource.get('absorb_elements_source') == 'magic_initiate'
+        if feat and offer is not None and not _offered_feat(event, offer):
             continue
-        options.append({'type':'absorb_elements','label':f'吸收元素 · {level}环',
-            'spell_slot_level':level,'slot_level':key,'extra_damage_dice':f'{level}d6',
-            'damage_before':before,'damage_after':after,
-            'cost':f'反应 + {level}环法术位',
-            'effect':f'本次{kind}伤害 {before} → {after}；抗性保留到下一六秒时段，未推进时保留。'})
-    return absorb_elements_component_options(session, target, options,
-        others=await session_component_others(db, session)), kind
+        label = '吸收元素 · 魔法学徒' if feat else f'吸收元素 · {level}环'
+        cost = f"反应 + 魔法学徒次数（剩余{resource['uses_remaining']}）" if feat else f'反应 + {level}环法术位'
+        options.append({**resource, 'type': 'absorb_elements', 'label': label, 'cost': cost,
+            'damage_before': before, 'damage_after': after, 'extra_damage_dice': f'{level}d6',
+            'effect': f'本次{kind}伤害 {before} → {after}；抗性保留到下一六秒时段，未推进时保留。'})
+    others = await session_component_others(db, session) if component_others is None else component_others
+    return absorb_elements_component_options(session, target, options, others=others), kind
 
 
 async def offer_world_return_absorb(db, session, event, target):
@@ -121,8 +148,11 @@ async def offer_world_return_absorb(db, session, event, target):
     if existing and existing.get('type')=='absorb_elements' and existing.get(PARENT)==event['id']:
         return deepcopy(existing)
     prompt_id=f'explore:world-absorb:{uuid4()}'
-    event['absorb_offer']={'version':2,'fingerprint':combat_command_fingerprint(_paid_parent(event)),
-        'world_tick':world_tick(session),'prompt_id':prompt_id}
+    feat = any(option.get('absorb_elements_source') == 'magic_initiate' for option in options)
+    offer = {'version': 3 if feat else 2, 'world_tick': world_tick(session), 'prompt_id': prompt_id}
+    if feat:
+        offer['initial_magic_initiate'] = True
+    event['absorb_offer'] = {**offer, 'fingerprint': _offer_fingerprint(event, offer)}
     return {'id':prompt_id,'type':'absorb_elements','trigger':'world_return_damage',
         'reactor_character_id':str(target.id),'reactor_character_name':target.name,
         'reactor_user_id':operator,'target_character_id':str(target.id),
@@ -130,16 +160,18 @@ async def offer_world_return_absorb(db, session, event, target):
         'trap_name':event['hazard'].get('label') or '返场危险','damage_type':kind,
         'damage_before':options[0]['damage_before'],'damage_after':options[0]['damage_after'],
         'options':options,'available_reactions':deepcopy(options),'can_decline':True,
-        'context':'原危险与豁免已保存，尚未扣除生命值。选择吸收元素的环位，或放弃反应。',
+        'context': '原危险与豁免已保存，尚未扣除生命值。' + ('选择吸收元素的施法资源，或放弃反应。'
+            if feat else '选择吸收元素的环位，或放弃反应。'),
         PARENT:event['id']}
 
 
 async def resolve_world_return_absorb(db, session, event, target, pending, req):
+    from services.spell_component_service import session_component_others
+
     marker=event.get('absorb_offer') or {}
-    expected = (combat_command_fingerprint(_paid_parent(event)) if marker.get('version') == 2
-                else _fingerprint(event))
+    expected = _offer_fingerprint(event, marker)
     if (session.combat_active or event.get('absorb_resolved') or event.get('absorb_payment') or event.get('result')
-            or marker.get('version') not in {1, 2} or marker.get('fingerprint') != expected
+            or marker.get('version') not in {1, 2, 3} or marker.get('fingerprint') != expected
             or marker.get('prompt_id')!=pending.get('id') or req.prompt_id!=pending.get('id')
             or pending.get(PARENT)!=event.get('id') or event.get('target_id')!=str(target.id)
             or pending.get('reactor_character_id')!=str(target.id)
@@ -147,15 +179,16 @@ async def resolve_world_return_absorb(db, session, event, target, pending, req):
         raise HTTPException(409,'原返场伤害或吸收选择已改变，请恢复原选择。')
     if req.reaction_type=='decline':
         return {'declined':True,'reaction_used':False,'reaction_spent':False}
-    selected=choose_absorb_elements_slot(target.spell_slots,getattr(req,'spell_slot_level',None))
-    if selected is None:
-        raise HTTPException(409,'所选吸收元素法术位已不可用。')
-    options,kind=await _options(db,session,event,target)
+    source = getattr(req, 'absorb_elements_source', None)
+    level = getattr(req, 'spell_slot_level', None)
     mode = getattr(req, 'metamagic', None)
-    if (marker.get('world_tick')!=world_tick(session) or not any(
-            row['spell_slot_level']==selected[1] and row.get('metamagic') == mode for row in options)):
-        raise HTTPException(409,'当前不能施放吸收元素；本次未消费反应或法术位，可放弃原选择。')
-    metamagic_payment = spend_absorb_elements_slot(target, selected[0], mode)
+    others = await session_component_others(db, session)
+    options, kind = await _options(db, session, event, target, offer=marker, component_others=others)
+    selected = choose_absorb_elements_resource(target, slot_level=level, absorb_elements_source=source)
+    if marker.get('world_tick') != world_tick(session) or not matches_absorb_elements_option(options, selected, mode):
+        raise HTTPException(409, '当前不能使用所选吸收元素资源，可放弃原选择。')
+    resource = pay_absorb_elements(target, slot_level=level, absorb_elements_source=source, metamagic=mode,
+        session=session, component_others=others)
     slots = dict(target.spell_slots or {})
     clock=budget(session)
     clock.used.append(str(target.id))
@@ -163,12 +196,9 @@ async def resolve_world_return_absorb(db, session, event, target, pending, req):
     payment = {'version': 1, 'parent': _paid_parent(event), 'prompt': deepcopy(pending),
         'request': {key: getattr(req, key, None) for key in
             ('prompt_id', 'character_id', 'reaction_type', 'spell_slot_level', 'indomitable_die',
-                *(('metamagic',) if mode else ()))},
+                *(('metamagic',) if mode else ()), *(('absorb_elements_source',) if source else ()))},
         'world_tick': world_tick(session), 'target_id': str(target.id),
-        'slot_used': selected[0], 'slot_level': selected[1], 'damage_type': kind,
-        'remaining_slots': deepcopy(slots), **metamagic_payment}
+        'damage_type': kind, 'remaining_slots': deepcopy(slots), **resource}
     payment['stamp'] = _payment_stamp(payment)
     event['absorb_payment'] = payment
-    return {'slot_used': selected[0], 'slot_level': selected[1], 'damage_type': kind,
-        'damage_dice': f'{selected[1]}d6', 'reaction_used': True, 'reaction_spent': True,
-        'outcome': 'pending', 'remaining_slots': deepcopy(slots)}
+    return _effect(payment, 'pending')

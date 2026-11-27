@@ -188,8 +188,10 @@ def parent_matches(combat, window):
         frame, event = _original(combat, window.pending_snapshot)
     except (HTTPException, TypeError, KeyError):
         return False
+    from services.hazard_absorb_counterspell_service import absorb_elements_payment_matches
+
     return (window.combat_id == str(combat.id) and window.turn_token == frame['turn_token']
-        and window.caster_id == str(event['target_id'])
+        and window.caster_id == str(event['target_id']) and absorb_elements_payment_matches(window)
         and (get_turn_state(combat, window.caster_id).get('pending_defense_cast') or {}).get(
             'counterspell_id') == window.pending_spell_id)
 
@@ -265,21 +267,17 @@ async def resolve(db, session, combat, caster, req, incoming):
         _save_frame(combat, frame)
         result = await _resume_parent(db, session, combat, frame)
         return {**result, 'reaction_type': 'decline', 'reaction_effect': {'declined': True}}
-    from services.combat_reaction_service import choose_absorb_elements_slot
-    from services.combat_reaction_component_service import require_reaction_components
+    from services.combat_reaction_service import choose_absorb_elements_resource, matches_absorb_elements_option
     from services.combat_reaction_spell_timing_service import require_reaction_spell_timing, record_reaction_spell
     from services.combat_reaction_command_service import reaction_command_payload
-    from services.spell_component_service import session_component_others
     public = await project_recharge_absorb(db, session, combat, caster, pending)
-    selected = choose_absorb_elements_slot(caster.spell_slots, slot_level=req.spell_slot_level)
+    source = getattr(req, 'absorb_elements_source', None)
+    selected = choose_absorb_elements_resource(caster, slot_level=req.spell_slot_level, absorb_elements_source=source)
     mode = getattr(req, 'metamagic', None)
-    if not selected or not any(row.get('spell_slot_level') == selected[1]
-            and row.get('metamagic') == mode for row in public['options']):
-        raise HTTPException(409, '所选吸收元素法术位已不可用，或当前不能施放；可放弃本次选择。')
+    if not matches_absorb_elements_option(public['options'], selected, mode):
+        raise HTTPException(409, '当前不能使用所选吸收元素资源，可放弃本次选择。')
     if state.get('pending_defense_cast'):
         raise HTTPException(409, '已有施放中的防御法术，请先完成原反制链。')
-    require_reaction_components(caster, 'absorb_elements', metamagic=mode, session=session,
-        others=await session_component_others(db, session))
     require_reaction_spell_timing(combat, caster.id, state)
     from services.defense_counterspell_service import pay_defense_spell
     from services.metamagic_service import tune_spell

@@ -18,8 +18,7 @@ from services.combat_incoming_attack_service import settle_incoming_hit
 from services.combat_move_continuation_service import public_move_state
 from services.combat_reaction_service import (
     apply_paid_shield, apply_absorb_elements_state, calculate_shield_prevention,
-    calculate_absorb_elements_prevention, character_knows_absorb_elements,
-    choose_absorb_elements_slot, pay_shield_spell,
+    calculate_absorb_elements_prevention, pay_shield_spell,
 )
 from services.combat_reaction_spell_timing_service import record_reaction_spell
 from services.combat_temporary_hp_service import build_character_target_state
@@ -61,21 +60,16 @@ async def pay_defense_spell(db, session, caster, req, incoming):
             component_others=await session_component_others(db, session),
             metamagic=getattr(req, 'metamagic', None), session=session)
     else:
-        if not character_knows_absorb_elements(caster):
-            raise HTTPException(400, '尚未学会吸收元素。')
-        choice = choose_absorb_elements_slot(caster.spell_slots or {}, slot_level=req.spell_slot_level)
-        if choice is None and req.spell_slot_level is not None:
-            raise HTTPException(409, '所选吸收元素法术位已不可用。')
         absorbed = calculate_absorb_elements_prevention(incoming, caster)
-        if not choice or not absorbed['damage_type']:
-            raise HTTPException(400, '当前没有可用法术位或可吸收的元素伤害。')
-        from services.combat_reaction_component_service import require_reaction_components, spend_absorb_elements_slot
+        if not absorbed['damage_type']:
+            raise HTTPException(400, '当前没有可吸收的元素伤害。')
+        from services.combat_reaction_component_service import pay_absorb_elements
         from services.spell_component_service import session_component_others
-        mode = getattr(req, 'metamagic', None)
-        require_reaction_components(caster, kind, metamagic=mode, session=session,
-            others=await session_component_others(db, session))
-        payment = {'slot_used': choice[0], 'slot_level': choice[1], 'absorption': absorbed,
-            **spend_absorb_elements_slot(caster, choice[0], mode)}
+        others = await session_component_others(db, session)
+        payment = {**pay_absorb_elements(caster, slot_level=req.spell_slot_level,
+            absorb_elements_source=getattr(req, 'absorb_elements_source', None),
+            metamagic=getattr(req, 'metamagic', None), session=session,
+            component_others=others), 'absorption': absorbed}
     return payment
 
 

@@ -196,8 +196,8 @@ async def resolve_hazard_absorption(db, *, session, combat, character, req):
 
 async def settle_hazard_absorption_choice(db, *, session, combat, character, continuation, save, req):
     """Called by the injury routine only after the canonical parent accepted it."""
-    from services.combat_reaction_service import choose_absorb_elements_slot
-    from services.combat_reaction_component_service import require_reaction_components, spend_absorb_elements_slot
+    from services.combat_reaction_service import choose_absorb_elements_resource, matches_absorb_elements_option
+    from services.combat_reaction_component_service import pay_absorb_elements
     from services.combat_reaction_spell_timing_service import require_reaction_spell_timing, record_reaction_spell
     from services.spell_component_service import session_component_others
     state, pending, frame, original = _choice(character, combat, req)
@@ -214,29 +214,31 @@ async def settle_hazard_absorption_choice(db, *, session, combat, character, con
     elif req.reaction_type == 'absorb_elements':
         others = await session_component_others(db, session) if db is not None else ()
         mode = getattr(req, 'metamagic', None)
+        source = getattr(req, 'absorb_elements_source', None)
         prompt = project_hazard_absorption(character, combat, pending, session=session, component_others=others)
-        choice = choose_absorb_elements_slot(character.spell_slots, slot_level=req.spell_slot_level)
-        if not choice or not any(item['spell_slot_level'] == choice[1]
-                and item.get('metamagic') == mode for item in prompt['options']):
-            raise HTTPException(409, '当前不能使用所选吸收元素环位，可放弃本次选择。')
-        require_reaction_components(character, 'absorb_elements', metamagic=mode, session=session, others=others)
+        choice = choose_absorb_elements_resource(character, slot_level=req.spell_slot_level,
+            absorb_elements_source=source)
+        if not matches_absorb_elements_option(prompt['options'], choice, mode):
+            raise HTTPException(409, '当前不能使用所选吸收元素资源，可放弃本次选择。')
         require_reaction_spell_timing(combat, character.id, state)
         from services.metamagic_service import tune_spell
         tune_spell(character, {})
-        slot, level = choice
-        metamagic_payment = spend_absorb_elements_slot(character, slot, mode)
+        payment = pay_absorb_elements(character, slot_level=req.spell_slot_level, absorb_elements_source=source,
+            metamagic=mode, session=session, component_others=others)
+        slot, level = payment['slot_used'], payment['slot_level']
+        extras = {key: value for key, value in payment.items() if key not in {'slot_used', 'slot_level'}}
         record_reaction_spell(combat, character.id, state)
         state.pop('pending_attack_reaction', None)
         save_turn_state(combat, character.id, state)
         continuation.pop('hazard_absorption_choice')
         from services.hazard_absorb_counterspell_service import stage, counter_prompt, finish_payment
+        source_fields = {'resource_payment' if source else 'metamagic_payment': extras} if extras else {}
         window = await stage(db, session=session, combat=combat, character=character,
-            req=req, pending=pending, slot=slot, level=level,
-            **({'metamagic_payment': metamagic_payment} if metamagic_payment else {}))
+            req=req, pending=pending, slot=slot, level=level, **source_fields)
         if window.reactor_id:
             result = _waiting_hazard_result(character, continuation, save, pending['incoming_damage'])
             result.update(pending_counterspell=True, absorb_elements={
-                'slot_used': slot, 'slot_level': level, 'reaction_spent': True, 'outcome': 'pending'})
+                **payment, 'reaction_spent': True, 'outcome': 'pending'})
             return result, await counter_prompt(db, session, combat, window)
         continuation.update(hazard_absorption_effect=finish_payment(db, session, combat, character, window),
             hazard_absorption_resolved=True)

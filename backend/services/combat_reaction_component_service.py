@@ -100,3 +100,42 @@ def spend_absorb_elements_slot(character, slot, metamagic=None):
         raise HTTPException(409, '所选吸收元素法术位已不可用。')
     spend_metamagic(character, metamagic)
     return {'metamagic': 'subtle', 'sorcery_points_paid': 1} if metamagic == 'subtle' else {}
+
+
+def pay_absorb_elements(character, *, slot_level=None, absorb_elements_source=None, metamagic=None,
+                        session=None, component_others=()):
+    """Pay the chosen source of a new cast. Use its real spell level for continuations."""
+    from services.combat_reaction_service import choose_absorb_elements_resource
+    from services.magic_initiate_spell_service import (
+        MAGIC_INITIATE_RESOURCE_SOURCE, MagicInitiateSpellError,
+        build_magic_initiate_resource_result, consume_magic_initiate_spell_use,
+    )
+    from services.metamagic_service import spend_metamagic
+
+    if absorb_elements_source is not None and (
+            absorb_elements_source != MAGIC_INITIATE_RESOURCE_SOURCE or slot_level is not None):
+        raise HTTPException(409, '魔法学徒吸收元素固定一环，不能指定法术位。')
+    if metamagic not in {None, 'subtle'} or (
+            metamagic == 'subtle' and slot_level is None and absorb_elements_source is None):
+        raise HTTPException(409, '精妙吸收元素必须选择可用的施法资源。')
+    resource = choose_absorb_elements_resource(character, slot_level=slot_level,
+        absorb_elements_source=absorb_elements_source)
+    if not resource:
+        status = 409 if slot_level is not None or absorb_elements_source is not None else 400
+        raise HTTPException(status, '当前不能使用所选吸收元素资源。')
+    require_reaction_components(character, 'absorb_elements', others=component_others,
+        metamagic=metamagic, session=session)
+    level, slot = resource['spell_slot_level'], resource['slot_level']
+    payment = {'slot_used': slot, 'slot_level': level}
+    if absorb_elements_source is None:
+        payment.update(spend_absorb_elements_slot(character, slot, metamagic))
+        return payment
+    try:
+        consume_magic_initiate_spell_use(character)
+    except MagicInitiateSpellError as exc:
+        raise HTTPException(exc.status_code, exc.detail) from exc
+    payment.update(build_magic_initiate_resource_result(character), absorb_elements_source=absorb_elements_source)
+    if metamagic == 'subtle':
+        spend_metamagic(character, metamagic)
+        payment.update(metamagic=metamagic, sorcery_points_paid=1)
+    return payment

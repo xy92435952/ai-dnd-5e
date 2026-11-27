@@ -31,9 +31,7 @@ from services.combat_reaction_service import (
     calculate_cutting_words_prevention,
     calculate_shield_prevention,
     calculate_uncanny_dodge_prevention,
-    character_knows_absorb_elements,
     character_knows_counterspell,
-    choose_absorb_elements_slot,
     choose_counterspell_slot,
     CuttingWordsError,
     resolve_counterspell_eligibility,
@@ -978,25 +976,18 @@ async def _use_reaction(
         reaction_effect = {"damage_halved": True, **dodge_result, **hp_result}
 
     elif req.reaction_type == "absorb_elements":
-        if not character_knows_absorb_elements(player):
-            raise HTTPException(400, "You have not learned Absorb Elements")
-
-        slot_choice = choose_absorb_elements_slot(player.spell_slots, req.spell_slot_level)
-        if not slot_choice:
-            if req.spell_slot_level is not None:
-                raise HTTPException(409, "所选吸收元素法术位已不可用。")
-            raise HTTPException(400, "No available 1st-level or higher spell slot")
-
         absorb_result = calculate_absorb_elements_prevention(pending_reaction, player)
-        if absorb_result["damage_prevented"] <= 0 or not absorb_result["damage_type"]:
+        if not absorb_result["original_damage"] or not absorb_result["damage_type"]:
             raise HTTPException(
                 400,
                 "Absorb Elements requires incoming acid, cold, fire, lightning, or thunder damage",
             )
 
-        slot_key, slot_level = slot_choice
-        from services.combat_reaction_component_service import spend_absorb_elements_slot
-        spend_absorb_elements_slot(player, slot_key, req.metamagic)
+        from services.combat_reaction_component_service import pay_absorb_elements
+        from services.spell_component_service import session_component_others
+        payment = pay_absorb_elements(player, slot_level=req.spell_slot_level,
+            absorb_elements_source=req.absorb_elements_source, metamagic=req.metamagic, session=session,
+            component_others=await session_component_others(db, session))
         hp_result = restore_prevented_damage(
             player,
             pending_reaction,
@@ -1005,7 +996,7 @@ async def _use_reaction(
         absorb_state = apply_absorb_elements_state(
             player,
             absorb_result["damage_type"],
-            slot_level, combat=combat,
+            payment['slot_level'], combat=combat,
         )
 
         record_reaction_spell(combat, player_id, ts)
@@ -1020,7 +1011,7 @@ async def _use_reaction(
         if hp_result["hp_restored"] > 0:
             narration += f" Restored {hp_result['hp_restored']} already-applied damage."
         reaction_effect = {
-            "slot_used": slot_key,
+            **payment,
             **absorb_result,
             **absorb_state,
             **hp_result,

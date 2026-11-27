@@ -16,12 +16,14 @@ from services.instant_counterspell_service import advance, matches, project, pro
 from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KEY
 
 
-async def stage(db, *, session, combat, character, req, pending, slot, level, metamagic_payment=None):
+async def stage(db, *, session, combat, character, req, pending, slot, level,
+                metamagic_payment=None, resource_payment=None):
     state = get_turn_state(combat, character.id)
     if state.get('pending_defense_cast'):
         raise HTTPException(409, '已有施放中的防御法术，请先完成原反制链。')
     identity = str(uuid4())
-    payment = {'slot_used': slot, 'slot_level': level, 'reaction_spent': True, **(metamagic_payment or {})}
+    payment = {'slot_used': slot, 'slot_level': level, 'reaction_spent': True,
+        **(metamagic_payment or {}), **(resource_payment or {})}
     window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=turn_token(combat),
         caster_id=str(character.id), pending_spell_id=identity, pending_snapshot=deepcopy(pending),
         cast_state={'parent_kind': 'hazard_absorb', 'actor_name': character.name,
@@ -62,6 +64,21 @@ def require_origin_receipt(session, window):
     return record
 
 
+def absorb_elements_payment_matches(window):
+    cast = window.cast_state
+    source = (cast.get('origin', {}).get('payload') or {}).get('absorb_elements_source')
+    payment = cast.get('payment') or {}
+    if source is None and payment.get('absorb_elements_source') is None:
+        return payment.get('resource_source') is None
+    if not window.stack or source != 'magic_initiate':
+        return False
+    root = window.stack[0]
+    return (payment.get('absorb_elements_source') == payment.get('resource_source') == source
+        and payment.get('slot_used') is None and payment.get('slot_level') == 1
+        and root.caster_id == window.caster_id and root.side == 'party' and root.spell_name == '吸收元素'
+        and root.spell_level == 1 and root.metamagic == payment.get('metamagic'))
+
+
 def parent_matches(combat, window):
     from services.combat_hazard_absorb_service import FRAME, _fingerprint
     from services.combat_movement_frame_service import movement_frame
@@ -73,6 +90,7 @@ def parent_matches(combat, window):
     position = (combat.entity_positions or {}).get(window.caster_id)
     if (raw.get('combat_id') != str(combat.id) or raw.get('target_id') != window.caster_id
             or raw.get('turn_token') != window.turn_token or raw.get('fingerprint') != _fingerprint(raw)
+            or not absorb_elements_payment_matches(window)
             or position is not None and position != continuation.get('position')):
         return False
     if event_id := continuation.get('return_event_id'):

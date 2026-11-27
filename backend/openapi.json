@@ -4696,6 +4696,19 @@
       },
       "ExplorationReactionRequest": {
         "properties": {
+          "absorb_elements_source": {
+            "anyOf": [
+              {
+                "const": "magic_initiate",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "使用魔法学徒次数施放探索反应吸收元素。",
+            "title": "Absorb Elements Source"
+          },
           "character_id": {
             "anyOf": [
               {
@@ -8396,6 +8409,19 @@
       },
       "ReactionRequest": {
         "properties": {
+          "absorb_elements_source": {
+            "anyOf": [
+              {
+                "const": "magic_initiate",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "使用魔法学徒次数施放一环吸收元素。",
+            "title": "Absorb Elements Source"
+          },
           "attack_maneuver": {
             "anyOf": [
               {

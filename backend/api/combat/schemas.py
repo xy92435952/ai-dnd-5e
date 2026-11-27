@@ -140,6 +140,8 @@ class ReactionRequest(BaseModel):
     shield_source: Optional[Literal['magic_initiate']] = Field(
         default=None, description='使用魔法学徒次数施放护盾术时指定，省略法术位环级。',
     )
+    absorb_elements_source: Literal['magic_initiate'] | None = Field(default=None,
+        exclude_if=lambda value: value is None, description='使用魔法学徒次数施放一环吸收元素。')
     feather_fall_source: Literal['magic_initiate'] | None = Field(default=None,
         exclude_if=lambda value: value is None, description='使用魔法学徒次数施放一环羽落术。')
     rebuke_source: Optional[Literal['infernal_legacy']] = None
@@ -159,7 +161,8 @@ class ReactionRequest(BaseModel):
             if self.reaction_type == 'feather_fall' and not (self.pending_reaction_id and self.combat_id):
                 raise ValueError('精妙羽落术必须绑定原坠落反应与战斗')
             if self.reaction_type in {'shield', 'absorb_elements'} and not (
-                    self.pending_reaction_id and self.combat_id and (self.spell_slot_level or self.shield_source)):
+                    self.pending_reaction_id and self.combat_id
+                    and (self.spell_slot_level or self.shield_source or self.absorb_elements_source)):
                 raise ValueError('精妙防御必须绑定原战斗反应与所选施法资源')
             if self.reaction_type == 'hellish_rebuke' and not (
                     self.pending_reaction_id and self.combat_id and (self.spell_slot_level or self.rebuke_source)):
@@ -167,6 +170,10 @@ class ReactionRequest(BaseModel):
         if self.shield_source is not None and (self.reaction_type != 'shield'
                 or 'spell_slot_level' in self.model_fields_set):
             raise ValueError('魔法学徒只可用于护盾术反应，必须省略法术位环级')
+        if self.absorb_elements_source is not None and (
+                self.reaction_type != 'absorb_elements' or not self.combat_id or not self.pending_reaction_id
+                or 'spell_slot_level' in self.model_fields_set):
+            raise ValueError('魔法学徒吸收元素必须绑定原伤害反应并省略法术位环级')
         if self.rebuke_source is not None and (self.reaction_type != 'hellish_rebuke'
                 or self.spell_slot_level not in (None, 2)):
             raise ValueError('地狱传承仅可用于固定二环地狱斥责')

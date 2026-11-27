@@ -116,6 +116,26 @@ describe('useAdventureActions', () => {
     expect(restored.result.current.explorationReactionRetry).toBeNull()
   })
 
+  it('retries the original exploration Magic Initiate Absorb Elements source without its display tier', async () => {
+    const next = { id: 'later-counter', type: 'counterspell', reactor_character_id: 'other' }
+    gameApi.useExplorationReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ exploration_reaction_prompt: next })
+    const deps = makeDeps()
+    const prompt = { id: 'paid-absorb', type: 'absorb_elements', reactor_character_id: 'wizard' }
+    const first = renderHook(() => useAdventureActions(deps))
+    await act(async () => first.result.current.handleExplorationReaction('absorb_elements', prompt,
+      { absorb_elements_source: 'magic_initiate', spell_slot_level: 1 }))
+    first.unmount()
+    const restored = renderHook(() => useAdventureActions(deps))
+    expect(restored.result.current.explorationReactionRetry.id).toBe('paid-absorb')
+    await act(async () => restored.result.current.handleExplorationReaction('absorb_elements',
+      { ...prompt, id: 'different-prompt', reactor_character_id: 'different-wizard' }, { spell_slot_level: 1, metamagic: 'subtle' }))
+    const original = ['sess-1', 'absorb_elements', 'wizard', 'paid-absorb', { absorbElementsSource: 'magic_initiate' }]
+    expect(gameApi.useExplorationReaction.mock.calls).toEqual([original, original])
+    expect(restored.result.current.explorationReactionRetry).toBeNull()
+    expect(deps.setPendingExplorationReaction).toHaveBeenLastCalledWith(next)
+  })
+
   it.each(['counterspell', 'absorb_elements'])(
     'replays the same Subtle exploration Shield feat choice and preserves the %s follow-on',
     async type => {

@@ -27,7 +27,7 @@ def _conflict():
 
 def root_pending(session, window):
     """Authenticate the paid spell against the actual event still waiting in the queue."""
-    if window.engine != ENGINE or window.mode != 'exploration':
+    if window.engine != ENGINE or window.mode != 'exploration' or not window.stack:
         return None
     original = window.cast_state.get('original_absorb_pending') or {}
     target = SimpleNamespace(id=window.caster_id)
@@ -41,8 +41,11 @@ def root_pending(session, window):
             pending=original, waiting_prompt_id=expected)
     except HTTPException:
         return None
+    root = window.stack[0]
     if (payment.get('settled_effect') or payment['fingerprint'] != window.pending_snapshot.get('payment_fingerprint')
-            or original[PARENT]['anchor'] != window.exploration_anchor):
+            or original[PARENT]['anchor'] != window.exploration_anchor or root.caster_id != window.caster_id
+            or root.side != 'party' or root.spell_name != '吸收元素' or root.spell_level != payment['slot_level']
+            or root.metamagic != payment.get('metamagic')):
         return None
     if expected == original['id']:
         if current.get(PARENT) != original[PARENT]:

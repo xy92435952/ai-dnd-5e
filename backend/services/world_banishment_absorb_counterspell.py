@@ -28,6 +28,8 @@ PARENT = '_world_banishment_return'
 
 def root_pending(session, window):
     """An altered paid parent is a conflict, never a new source to reconstruct."""
+    if window.engine != 'world_absorb' or window.mode != 'exploration' or not window.stack:
+        return None
     event = journal(session)['events'].get(window.cast_state.get('return_event_id'))
     if (not event or event.get('result') or event.get('absorb_resolved')
             or event.get('target_id') != window.caster_id):
@@ -37,8 +39,11 @@ def root_pending(session, window):
         payment = require_world_return_absorb_payment(session, event, SimpleNamespace(id=window.caster_id))
     except HTTPException:
         return None
+    root = window.stack[0]
     if (payment.get('instant_spell_id') != window.pending_spell_id
-            or payment.get('stamp') != window.pending_snapshot.get('payment_stamp')):
+            or payment.get('stamp') != window.pending_snapshot.get('payment_stamp')
+            or root.caster_id != window.caster_id or root.side != 'party' or root.spell_name != '吸收元素'
+            or root.spell_level != payment['slot_level'] or root.metamagic != payment.get('metamagic')):
         return None
     return event
 
