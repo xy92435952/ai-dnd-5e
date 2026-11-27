@@ -54,6 +54,11 @@ async def stage_enemy_fall(db, session, combat, enemy, event, *, owner, particip
         original = combat_receipt(session, f'damage:{attack}')
         if not original or not original.response:
             raise HTTPException(409, STALE)
+        if source.get('ai_maneuver_origin'):
+            from services.combat_ai_maneuver_turn_service import require_paid_ai_attack
+
+            require_paid_ai_attack(session, combat, source)
+            parent['ai_maneuver'] = True
         parent.update(attack_id=attack, movement_request_id=source['request']['pending_reaction_id'],
             attack_stamp=_attack_stamp(original.response))
     window = await begin_enemy_fall_window(db, session, combat, enemy, event, pending=pending, parent=parent)
@@ -78,7 +83,11 @@ def _matches_source(combat, cast, frame):
             and ready_parent_frame(combat, frame) is not None)
     from services.combat_reaction_movement_service import is_active_maneuver_move
 
-    return (is_active_maneuver_move(source) and source['prompt']['pending_attack_id'] == cast['attack_id']
+    ai = cast.get('ai_maneuver')
+    prompt = source.get('prompt') or {}
+    active = (source.get('kind') == 'maneuver' and not frame['depth'] and prompt.get('ai_attack_followup')
+        and bool(source.get('ai_maneuver_origin'))) if ai else is_active_maneuver_move(source)
+    return (active and prompt['pending_attack_id'] == cast['attack_id']
         and source['request']['pending_reaction_id'] == cast['movement_request_id'])
 
 
@@ -153,7 +162,12 @@ async def require_origin_receipt(db, session, combat, window):
 
 
 def _require_maneuver_origins(session, combat, window, owner, frame):
-    origins = _maneuver_parent_receipts(combat, owner, frame)
+    ai = bool(window.cast_state.get('ai_maneuver'))
+    if ai:
+        from services.combat_ai_maneuver_turn_service import require_ai_maneuver_window
+
+        require_ai_maneuver_window(session, combat, window, frame)
+    origins = _maneuver_parent_receipts(combat, owner, frame, ai=ai)
     attack, move = [require_waiting_receipt(session, window, origin['key'], origin['actor_id'], origin['payload']).response
         for origin in origins]
     for receipt in (attack, move):
@@ -178,7 +192,8 @@ def _closed_receipts(session, combat, window, response):
         return response
     if window.cast_state.get('ready_move'):
         return _closed_ready_receipts(session, combat, window, owner, current, response)
-    origins = _maneuver_parent_receipts(combat, owner, current)
+    ai = bool(window.cast_state.get('ai_maneuver'))
+    origins = _maneuver_parent_receipts(combat, owner, current, ai=ai)
     movement = {**current['result'], 'pending_movement': False, 'reaction_prompt': None, 'stop_reason': 'combat_ended'}
     end = {'reaction_prompt': None, 'pending_movement': False, 'pending_counterspell': False,
         'pending_defense': False, 'pending_damage': False, 'pending_save': False, 'combat': None,
@@ -196,6 +211,10 @@ def _closed_receipts(session, combat, window, response):
         remember_combat_response(session, key=origin['key'], combat_id=window.combat_id,
             actor_id=origin['actor_id'], payload=origin['payload'], response=updated,
             follow_spell_receipt=row.follow_spell_receipt)
+    if ai:
+        from services.combat_ai_maneuver_turn_service import sync_maneuver_turn
+
+        sync_maneuver_turn(session, combat, current['source']['prompt'], {**end, 'ai_turn_resumable': False}, closed=True)
     return {**response, **end}
 
 

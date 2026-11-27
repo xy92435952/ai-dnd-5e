@@ -98,7 +98,8 @@ async def test_human_move_preserves_paid_hit_and_original_ai_turn(client, db_ses
     assert waiting['pending_movement'] and waiting['damage'] == count * 9 + 3
     assert waiting['maneuver_results'][0]['die'] == die
     assert waiting['maneuver_results'][0]['attack_index'] == count - 1
-    assert (await client.post(url + '/ai-turn', headers=headers, json=body)).status_code == 409
+    waiting_replay = await client.post(url + '/ai-turn', headers=headers, json=body)
+    assert waiting_replay.status_code == 200 and waiting_replay.json() == waiting
     snapshot = await client.get(url, headers=headers)
     assert snapshot.status_code == 200 and 'ai_attack_continuation' not in snapshot.text
     prompt = snapshot.json()['turn_states'][hero.id]['pending_maneuver_move']
@@ -117,6 +118,8 @@ async def test_human_move_preserves_paid_hit_and_original_ai_turn(client, db_ses
     result = final.json()
     assert result['damage'] == count * 9 + 3 and not result.get('pending_movement')
     assert result['maneuver_effect']['declined'] is decline
+    terminal_replay = await client.post(url + '/ai-turn', headers=headers, json=body)
+    assert terminal_replay.status_code == 200 and terminal_replay.json() == result
     if not decline:
         assert result['maneuver_effect']['movement']['distance_ft'] == 10
         assert any(row.get('target_id') == hero.id and row.get('position') == {'x': 5, 'y': 3}
@@ -145,7 +148,10 @@ async def test_nested_hazard_replays_movement_and_resumes_ai_once(client, db_ses
     assert not moved.json()['ai_turn_resumable']
     prompt = moved.json()['reaction_prompt']
     assert prompt['trigger'] == 'failed_saving_throw'
-    assert (await client.post(url + '/ai-turn', headers=headers, json=body)).status_code == 409
+    ai_wait = await client.post(url + '/ai-turn', headers=headers, json=body)
+    assert ai_wait.status_code == 200 and ai_wait.json()['pending_movement']
+    assert ai_wait.json()['reaction_prompt']['pending_reaction_id'] == prompt['pending_reaction_id']
+    assert (await client.post(url + '/ai-turn', headers=headers, json=body)).json() == ai_wait.json()
     combat_server_dice(d20=[20], damage=[3])
     child = {'character_id': hero.id, 'combat_id': combat.id, 'target_id': hero.id,
         'reaction_type': 'indomitable', 'pending_reaction_id': prompt['pending_reaction_id']}
@@ -187,7 +193,9 @@ async def test_commit_failure_and_lost_response_keep_paid_hit_once(client, db_se
         await db_session.refresh(actor)
         assert actor.class_resources['superiority_dice_remaining'] == (2 if after_commit else 3)
     waiting = await client.post(url + '/ai-turn', headers=headers, json=body)
-    assert waiting.status_code == (409 if stage == 'ai' and after_commit else 200), waiting.text
+    assert waiting.status_code == 200 and waiting.json()['pending_movement'], waiting.text
+    assert waiting.json()['damage'] == 21
+    assert (await client.post(url + '/ai-turn', headers=headers, json=body)).json() == waiting.json()
     prompt = (await client.get(url, headers=headers)).json()['turn_states'][hero.id]['pending_maneuver_move']
     answer = move_choice(combat, hero, prompt)
     if stage == 'move':

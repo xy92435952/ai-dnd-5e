@@ -122,7 +122,7 @@ def _require_movement_receipts(session, combat_id, origins):
             raise HTTPException(409, '原准备攻击或移动回执已改变，请刷新。')
 
 
-def _maneuver_parent_receipts(combat, owner, frame):
+def _maneuver_parent_receipts(combat, owner, frame, *, ai=False):
     from pydantic import ValidationError
     from api.combat.schemas import ReactionRequest
     from services.combat_death_save_service import turn_token
@@ -136,7 +136,7 @@ def _maneuver_parent_receipts(combat, owner, frame):
         raise HTTPException(409, '机动攻击的原移动请求已改变，请刷新。') from exc
     attack_id = prompt.get('pending_attack_id')
     choice_id = f'maneuver_move_{attack_id}'
-    if (not attack_id or not prompt.get('source_id') or prompt.get('ai_attack_followup')
+    if (not attack_id or not prompt.get('source_id') or bool(prompt.get('ai_attack_followup')) != ai
             or prompt.get('movement_owner_id') is not None or frame.get('protected_target_id') != prompt.get('target_id')
             or str(owner) != request.character_id or str(owner) != prompt.get('reactor_character_id')
             or prompt.get('combat_id') != str(combat.id) or request.combat_id != str(combat.id)

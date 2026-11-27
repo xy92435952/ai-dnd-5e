@@ -289,7 +289,8 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
     owner_id = str(movement_value(actor, 'id', None))
     movement_depth = (source or {}).get('depth', 0)
     active_maneuver = is_active_maneuver_move(source)
-    paid_drag = active_maneuver or bool((source or {}).get('ready_move_origin'))
+    paid_drag = active_maneuver or bool((source or {}).get('ready_move_origin')
+        or (source or {}).get('ai_maneuver_origin'))
     def pause_return(index, phase, step, opportunity_index=0, trigger_index=0):
         paused = _pause_reaction_move(combat, actor, source=source, plan=plan, result=result,
             cursor=index, phase=phase, step=step, opportunity_index=opportunity_index, trigger_index=trigger_index,

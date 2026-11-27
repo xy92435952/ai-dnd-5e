@@ -366,7 +366,8 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
         if any(prompt.get(flag) for flag in AI_SHIELD_FLAGS | {
             SPELL_FLAG, WEAPON_FLAG, 'enemy_hazard_absorb_counterspell', 'enemy_agathys_absorb_counterspell'})
         or (result.get('pending_movement') and (prompt.get('trigger') == 'fall_damage'
-            or prompt.get('move_feather_fall_counterspell'))) or is_ai_area_fall_prompt(prompt)
+            or prompt.get('move_feather_fall_counterspell')
+            or prompt.get('reaction_move_feather_fall_counterspell'))) or is_ai_area_fall_prompt(prompt)
         or opportunity_shield or result.get('pending_concentration')
         or result.get('pending_after_damage') else {})
     await _broadcast_combat(
@@ -449,6 +450,11 @@ async def ai_combat_turn(
             finish_ai_move_fall_turn, replay_ai_move_fall_turn, waiting_ai_move_fall,
         )
         combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+        from services.combat_ai_maneuver_turn_service import remember_maneuver_turn, replay_maneuver_turn
+
+        replay = await replay_maneuver_turn(db, session, combat, req)
+        if replay is not None:
+            return await _project_combat_event_for_user(db, session, user_id, replay)
         replay = await replay_ai_move_fall_turn(db, session, combat, req, user_id)
         if replay is not None:
             return await _project_combat_event_for_user(db, session, user_id, replay)
@@ -612,6 +618,7 @@ async def ai_combat_turn(
                     result = finish_ai_move_fall_turn(session, combat, original_actor, original_token, result,
                         waiting_move=move_fall_wait)
                     remember_ai_exit(session, combat, original_actor, original_token, result)
+                    remember_maneuver_turn(session, combat, original_actor, original_token, result)
             await commit_revisioned(db, session, session_changed=over, combat_changed=True)
         except BaseException:
             await db.rollback()
@@ -638,6 +645,8 @@ async def _ai_combat_turn_locked(
     combat = combat_result.scalars().first()
     if not combat:
         raise HTTPException(404, "战斗状态不存在")
+    if req.combat_id and req.combat_id != str(combat.id):
+        raise HTTPException(409, '原AI回合所属战斗已改变，请刷新。')
 
     turn_order = combat.turn_order or []
     if not turn_order:

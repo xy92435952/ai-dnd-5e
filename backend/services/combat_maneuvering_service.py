@@ -141,6 +141,12 @@ async def resolve_maneuver_movement(db, *, session, combat, character, req):
         from services.combat_movement_followup_absence_service import cancelled_effect
         prompt.update(cancelled_effect('maneuvering'))
     source = {'kind': 'maneuver', 'request': req.model_dump(), 'prompt': deepcopy(prompt)}
+    if not linked and prompt.get('ai_attack_followup'):
+        from services.combat_ai_maneuver_turn_service import capture_ai_maneuver_origin
+
+        origin = capture_ai_maneuver_origin(session, combat, prompt)
+        if origin:
+            source['ai_maneuver_origin'] = origin
     if linked:
         from services.combat_movement_frame_service import movement_frame
         if not movement_frame(combat, prompt['movement_owner_id'], prompt['movement_depth']):
@@ -293,8 +299,11 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
                 response.update(target_state=target_state, target_new_hp=target_state['hp_current'])
         if prompt.get('ai_attack_followup'):
             from services.combat_ai_maneuvering_service import update_ai_maneuver_receipt
+            from services.combat_ai_maneuver_turn_service import sync_maneuver_turn
+
             await update_ai_maneuver_receipt(db, session=session, combat=combat,
                 prompt=prompt, result=result, response=response)
+            sync_maneuver_turn(session, combat, prompt, response)
         if response.get('return_attack'):
             from api.combat._shared import _build_combat_snapshot
             from services.combat_banishment_return_attack_service import refresh_attack_return_state
