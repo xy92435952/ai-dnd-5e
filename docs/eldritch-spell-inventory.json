@@ -10755,7 +10755,9 @@
         "backend/tests/integration/test_long_counterspell_bardic_check_214.py",
         "docs/eldritch-e02-counterspell-inspiration-214.md",
         "backend/tests/integration/test_counterspell_joint_blind_modifiers_native_215.py",
-        "docs/eldritch-e02-counterspell-cutting-words-215.md"
+        "docs/eldritch-e02-counterspell-cutting-words-215.md",
+        "backend/tests/integration/test_authored_counterspell_ability_216.py",
+        "docs/eldritch-e02-authored-counterspell-ability-216.md"
       ],
       "behavior_review": {
         "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
@@ -10765,7 +10767,7 @@
         "ui": "214与215真实桌面和窄屏确认低环待决、刷新恢复、接受或放弃、原命令重取和冷启动。探索选择有组件与原生接口验收。"
       },
       "gaps": [
-        "普通瞬时及持续施法共用反制栈和检定。同环或更高环自动成功，低环使用施法属性；十级防护法师熟练、吟游诗人万事通和受中毒影响的劣势有真实原生验收。低环检定保留原骰。诗人激励和切割之语各自基于原检定选择，全部选择后统一计算，多个切割之语取最大减值。瞬时战斗、长施法和已接探索反制均已验收。"
+        "普通瞬时及持续施法共用反制栈和检定。同环或更高环自动成功，低环使用施法属性；十级防护法师熟练、吟游诗人万事通和受中毒影响的劣势有真实原生验收。低环检定保留原骰。诗人激励和切割之语各自基于原检定选择，全部选择后统一计算，多个切割之语取最大减值。瞬时战斗、长施法和已接探索反制均已验收。正式模组怪物的低环检定采用显式施法属性或职业属性，可信旧遭遇按原来源恢复。"
       ],
       "estimate_days": [
         0.5,
@@ -17994,7 +17996,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "98d45a72bbfbc30f286f0f589f69a36cc5c7ce531be2415d84b42ca07344b228",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "d08b1bf8a05a10a3911fb69ee12c149b0369e9a86a5ab12bc68a0ed22468a218",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

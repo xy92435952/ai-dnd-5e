@@ -641,15 +641,49 @@ def calculate_counterspell_result(
     return result
 
 
+async def _older_authored_counterspell_stats(db, session, caster):
+    """Recover the class ability for an older trusted stat block without editing it."""
+    if not isinstance(caster, dict) or (caster.get('derived') or {}).get('spell_ability') is not None:
+        return None
+    if caster.get('spell_ability') is not None or not caster.get('source_monster_id'):
+        return None
+    module_id = getattr(session, 'module_id', None)
+    if not module_id:
+        return None
+
+    from models import Module
+    from services.dnd_character_rules import get_effective_derived
+    from services.game_combat_setup_service import authored_monster_spell_ability
+    from services.module_content import get_module_content
+    from services.physical_space_service import is_authored_module
+
+    char_class = caster.get('char_class')
+    ability = authored_monster_spell_ability({'char_class': char_class})
+    if ability is None:
+        return None
+    module = await db.get(Module, module_id)
+    if not is_authored_module(module):
+        return None
+    sources = [monster for monster in get_module_content(module).get('monsters') or []
+        if isinstance(monster, dict) and monster.get('id') == caster['source_monster_id']]
+    if len(sources) != 1:
+        return None
+    original_class = sources[0].get('char_class')
+    if not isinstance(original_class, str) or _normalize_class(original_class.strip()) != _normalize_class(char_class.strip()):
+        return None
+    return {**get_effective_derived(caster), 'spell_ability': ability}
+
+
 async def resolve_counterspell_result(db, session, combat, *, caster, countered_spell_level,
                                       counterspell_slot_level, roll_dice_func):
-    """Read the actual caster's fear visibility only if a check is required."""
+    """Read the caster's fear visibility and casting ability for a real check."""
     from services.combat_fear_service import fear_in_sight
 
     check_required = int(countered_spell_level or 0) > int(counterspell_slot_level or 3)
+    derived = await _older_authored_counterspell_stats(db, session, caster) if check_required else None
     fear_visible = await fear_in_sight(db, caster, combat=combat, session=session) if check_required else None
     return calculate_counterspell_result(countered_spell_level=countered_spell_level,
-        counterspell_slot_level=counterspell_slot_level, caster=caster,
+        counterspell_slot_level=counterspell_slot_level, caster=caster, caster_derived=derived,
         roll_dice_func=roll_dice_func, fear_visible=fear_visible)
 
 

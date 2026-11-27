@@ -7,6 +7,8 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from models import CombatState, GameLog, Module, Session
 from services.armor_proficiency_service import armor_roll_context
+from services.dnd_character_rules import _normalize_class
+from services.dnd_data import SPELLCASTING_ABILITY
 from services.dnd_rules import roll_initiative, get_effective_derived
 from services.combat_legendary_action_service import initialize_legendary_actions
 from services.combat_legendary_resistance_service import initialize_legendary_resistances
@@ -51,6 +53,17 @@ def _list_field(value) -> list:
     return [value]
 
 
+def authored_monster_spell_ability(monster: dict):
+    """Read an authored ability or derive it from a recognized 2014 class."""
+    explicit = monster.get('spell_ability')
+    if explicit is not None:
+        return explicit
+    char_class = monster.get('char_class')
+    if not isinstance(char_class, str):
+        return None
+    return SPELLCASTING_ABILITY.get(_normalize_class(char_class.strip()))
+
+
 def build_enemy_from_module(monster: dict, *, authored_physical=False) -> dict:
     """Convert a parsed module monster stat block into combat enemy state."""
     scores = monster.get("ability_scores", {})
@@ -71,6 +84,7 @@ def build_enemy_from_module(monster: dict, *, authored_physical=False) -> dict:
     saving_throws = dict(monster.get("saving_throws") or {})
     skill_modifiers = dict(monster.get("skills") or {})
     ability_modifiers = _ability_modifiers(scores)
+    spell_ability = authored_monster_spell_ability(monster) if authored_physical else monster.get("spell_ability")
 
     enemy = {
         "id": f"enemy_{uuid.uuid4().hex[:8]}",
@@ -118,7 +132,7 @@ def build_enemy_from_module(monster: dict, *, authored_physical=False) -> dict:
         "prepared_spells": list(monster.get("prepared_spells") or []),
         "cantrips": list(monster.get("cantrips") or []),
         "spell_slots": dict(monster.get("spell_slots") or {}),
-        "spell_ability": monster.get("spell_ability"),
+        "spell_ability": spell_ability,
         "spell_save_dc": monster.get("spell_save_dc"),
         "concentration": monster.get("concentration"),
         "tactics": monster.get("tactics", "直接攻击最近的目标"),
@@ -129,7 +143,7 @@ def build_enemy_from_module(monster: dict, *, authored_physical=False) -> dict:
             "ac": monster.get("ac", 13),
             "initiative": ability_modifiers["dex"],
             "attack_bonus": attack_bonus,
-            "spell_ability": monster.get("spell_ability"),
+            "spell_ability": spell_ability,
             "spell_save_dc": monster.get("spell_save_dc"),
             "ability_modifiers": ability_modifiers,
             "saving_throws": saving_throws,
