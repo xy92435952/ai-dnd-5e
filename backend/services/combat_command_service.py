@@ -79,6 +79,10 @@ async def replay_for_current_operator(db, session, user_id, key, payload):
                          require_current_turn=False, allow_incapacitated=True)
     from api.combat._shared import _project_combat_event_for_user
     response = replay_combat_response(record, payload)
+    if key.startswith('move:') or (key.startswith('reaction:') and payload.get('reaction_type') == 'ready_spell'):
+        from services.enemy_ready_area_feather_fall_service import require_waiting_ready_ally_origin
+
+        await require_waiting_ready_ally_origin(db, session, key, response)
     if record.follow_spell_receipt:
         from services.instant_counterspell_service import replay_following_spell
         response = await replay_following_spell(db, session, record, response)

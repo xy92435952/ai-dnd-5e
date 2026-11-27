@@ -110,7 +110,7 @@ async def require_ready_area_defense_origin(db, session, combat, window, frame, 
     return response
 
 
-def close_ready_area_wait(db, session, combat, window, frame, result, *, targets=None):
+def close_ready_area_wait(db, session, combat, window, frame, result, *, displaced_id, targets=None):
     from services.combat_ai_move_continuation_service import ai_move_fall_receipt_key
     from services.combat_ready_spell_hit_service import FRAME
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
@@ -118,7 +118,7 @@ def close_ready_area_wait(db, session, combat, window, frame, result, *, targets
 
     caster_id = frame['source']['caster_id']
     ready = frame['cast_state']['origin']['ready_action']
-    take_movement_frame(combat, window.caster_id, frame['depth'])
+    take_movement_frame(combat, displaced_id, frame['depth'])
     take_movement_frame(combat, ready['_movement_owner_id'], ready.get('_movement_depth', 0))
     caster_state = get_turn_state(combat, caster_id)
     caster_state.pop(FRAME, None)
@@ -165,7 +165,7 @@ async def resume_ready_area_hazard(db, *, session, combat, window, frame, result
     enemy_ready = frame['source']['family'] == 'area_ready_ai'
     hazard = enemy_hazard_choice_fields(window, result, prompt)
     if window.cast_state.get('closing_combat'):
-        return close_ready_area_wait(db, session, combat, window, frame, hazard)
+        return close_ready_area_wait(db, session, combat, window, frame, hazard, displaced_id=window.caster_id)
     if not parent or parent.get('ready_action') != ready:
         raise HTTPException(409, _MISMATCH)
     if prompt:

@@ -464,6 +464,13 @@ async def _remember_ready_fall_wait(db, session, combat, owner, outer, req, resp
         'pending_defense': feather_counter or bool(response.get('pending_defense')),
         'combat_revision': moved['combat_revision'],
         'entity_positions': moved['entity_positions']}
+    if feather_counter:
+        from services.instant_counterspell_service import windows
+
+        window = windows(session).get(prompt.get('instant_spell_id'))
+        if (window and window.cast_state.get('automatic_enemy')
+                and window.caster_id != window.cast_state.get('movement_owner_id')):
+            fields['movement_result'] = moved
     response = {**response, **fields, 'actor_id': child['actor_id']}
     for receipt in receipts.values():
         previous = combat_receipt(session, receipt['key'])

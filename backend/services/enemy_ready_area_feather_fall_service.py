@@ -2,19 +2,61 @@
 from copy import deepcopy
 
 from fastapi import HTTPException
-from models import Character
+from models import Character, CombatState
 from schemas.ws_events import CombatUpdate
+from services.area_push_feather_fall_counterspell_service import FLAG, KIND
 from services.combat_area_enemy_hazard_ready_service import (
     close_ready_area_wait, human_ready_wave_movement, require_ready_area_defense_origin,
 )
 from services.combat_area_spell_service import area_results
-from services.combat_command_service import combat_receipt
+from services.combat_command_service import combat_command_fingerprint, combat_receipt
 from services.combat_movement_frame_service import movement_frame, take_movement_frame
 from services.combat_turn_state_service import get_turn_state
 from services.enemy_feather_fall_counterspell_service import finish_enemy_fall_spell
 
 
 STALE = '原准备雷鸣波、移动或坠落回执已改变，请刷新。'
+
+
+def ready_fall_origin(combat, ready):
+    from services.combat_linked_pushing_ready_service import _borrowed_root
+
+    mover = ready['_movement_owner_id']
+    outer = movement_frame(combat, mover, 0) or _borrowed_root(combat, mover) or {}
+    request = (outer.get('request') or {}).get('request_id')
+    if not request:
+        return {}
+    release = (ready.get('_ready_release_origin') or {}).get('key')
+    keys = [f'move:{request}']
+    if release:
+        keys.append(release)
+    stamp = combat_command_fingerprint({key: outer.get(key) for key in (
+        'request', 'segment_request', 'route', 'turn_token', 'movement_start', 'movement_cost', 'moved_distance')})
+    return {'ready_fall_receipt_keys': keys, 'ready_fall_move_stamp': stamp}
+
+
+async def require_waiting_ready_ally_origin(db, session, key, response):
+    from services.enemy_area_push_feather_fall_service import require_enemy_area_origin
+    from services.instant_counterspell_service import windows
+
+    prompt = response.get('reaction_prompt') or {}
+    waiting_id = prompt.get('instant_spell_id')
+    active = windows(session)
+    window = next((window for window in active.values()
+        if window.cast_state.get('parent_kind') == KIND and window.cast_state.get('automatic_enemy')
+        and (window.cast_state.get('area_family') == 'area_ready' or 'ready_fall_receipt_keys' in window.cast_state)
+        and ('ally_caster_position' in window.cast_state
+            or window.caster_id != window.cast_state.get('movement_owner_id'))
+        and (key in (window.cast_state.get('ready_fall_receipt_keys') or [])
+            or window.pending_spell_id == waiting_id)), None)
+    if window:
+        if (window.cast_state.get('area_family') != 'area_ready'
+                or key not in (window.cast_state.get('ready_fall_receipt_keys') or [])):
+            raise HTTPException(409, STALE)
+        combat = await db.get(CombatState, window.combat_id)
+        await require_enemy_area_origin(db, session, combat, window)
+    elif prompt.get(FLAG) and waiting_id not in active:
+        raise HTTPException(409, STALE)
 
 
 async def require_ready_fall_origin(db, session, combat, window, frame, parent):
@@ -32,6 +74,13 @@ async def require_ready_fall_origin(db, session, combat, window, frame, parent):
             outer = movement_frame(combat, mover_id, 0)
             if not require_ai_move_fall_parent(session, combat, mover_id, outer):
                 raise HTTPException(409, STALE)
+    if not _matches_ready_move(combat, window, frame, mover_id, response):
+        raise HTTPException(409, STALE)
+    if window.caster_id != window.cast_state['movement_owner_id']:
+        _require_allied_wait(combat, session, window, frame, ready, response)
+
+
+def _matches_ready_move(combat, window, frame, mover_id, response):
     ready_results = response.get('ready_action_results') or []
     result = ready_results[-1] if ready_results else {}
     pending = frame['pending']
@@ -41,12 +90,37 @@ async def require_ready_fall_origin(db, session, combat, window, frame, parent):
     positions = response.get('entity_positions') or {}
     live = combat.entity_positions or {}
     mover = get_turn_state(combat, mover_id)
-    if (result.get('actor_id') != frame['source']['caster_id'] or not result.get('awaiting_damage')
-            or result.get('target_results') != targets or dice.get('target_results') != targets
-            or any(dice.get(key) != value for key, value in shared.items())
-            or response.get('movement_used') != mover.get('movement_used')
-            or positions.get(mover_id) != live.get(mover_id)
-            or positions.get(window.caster_id) != frame['origin']):
+    return (result.get('actor_id') == frame['source']['caster_id'] and bool(result.get('awaiting_damage'))
+        and result.get('target_results') == targets and dice.get('target_results') == targets
+        and all(dice.get(key) == value for key, value in shared.items())
+        and response.get('movement_used') == mover.get('movement_used')
+        and positions.get(mover_id) == live.get(mover_id)
+        and positions.get(window.cast_state['movement_owner_id']) == frame['origin'])
+
+
+def _require_allied_wait(combat, session, window, frame, ready, response):
+    origin = ready_fall_origin(combat, ready)
+    if not origin or any(window.cast_state.get(key) != value for key, value in origin.items()):
+        raise HTTPException(409, STALE)
+    expected = {FLAG: True, 'instant_spell_id': window.pending_spell_id,
+        'movement_owner_id': window.cast_state['movement_owner_id']}
+    if not window.cast_state.get('closing_combat'):
+        expected.update(pending_reaction_id=window.reaction_id, reactor_character_id=window.reactor_id)
+        if not window.bardic_check and not window.cutting_words_check:
+            expected['caster_id'] = window.stack[-1].caster_id
+    keys = origin['ready_fall_receipt_keys']
+    releases = [combat_receipt(session, key) for key in keys[1:]]
+    releases = [row.response or {} for row in releases if row]
+    movements = [view.get('movement_result') or {} for view in releases]
+    views = [response, *releases]
+    if (len(views) != len(keys)
+            or any(not view.get('pending_movement') or not view.get('pending_counterspell')
+                for view in [*views, *movements])
+            or any(not _matches_ready_move(combat, window, frame, ready['_movement_owner_id'], move)
+                for move in movements)
+            or any((prompt or {}).get(key) != value
+                for prompt in (frame.get('prompt'), *(view.get('reaction_prompt') for view in [*views, *movements]))
+                for key, value in expected.items())):
         raise HTTPException(409, STALE)
 
 
@@ -95,7 +169,7 @@ async def continue_ready_enemy_fall(db, session, combat, window, event, frame):
 
     pending, cast = frame['pending'], frame['cast_state']
     ready = cast['origin']['ready_action']
-    caster_id, owner = frame['source']['caster_id'], window.caster_id
+    caster_id, owner = frame['source']['caster_id'], event['target_id']
     parent = deepcopy(get_turn_state(combat, caster_id).get(FRAME) or {})
     closing = bool(window.cast_state.get('closing_combat'))
     if not parent or parent.get('ready_action') != ready:
@@ -113,7 +187,7 @@ async def continue_ready_enemy_fall(db, session, combat, window, event, frame):
         applied = sequence['checkpoints'][owner]['application']['target_state']
         applied['forced_movement'] = {**progress['result'], 'pending_movement': False}
         response = close_ready_area_wait(db, session, combat, window, frame,
-            {'action': 'reaction', 'reaction_effect': effect}, targets=area_results(pending))
+            {'action': 'reaction', 'reaction_effect': effect}, displaced_id=owner, targets=area_results(pending))
         return response, CombatUpdate(**response)
 
     if not window.choices:

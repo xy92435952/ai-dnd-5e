@@ -413,6 +413,8 @@ REVIEWS = {
                   'docs/eldritch-e02-enemy-ally-thunderwave-feather-fall-272.md',
                   'backend/tests/integration/test_enemy_ally_ai_thunderwave_feather_fall_273.py',
                   'docs/eldritch-e02-enemy-ally-ai-thunderwave-feather-fall-273.md',
+                  'backend/tests/integration/test_enemy_ally_ready_thunderwave_feather_fall_274.py',
+                  'docs/eldritch-e02-enemy-ally-ready-thunderwave-feather-fall-274.md',
                   'backend/tests/integration/test_enemy_shove_feather_fall_252.py',
                   'docs/eldritch-e02-enemy-shove-feather-fall-252.md',
                   'backend/tests/integration/test_enemy_pushing_feather_fall_253.py',

@@ -24,7 +24,8 @@ def _marker(window):
             'caster_id': window.caster_id, 'request_id': (
                 cast.get('movement_request_id') or cast.get('shove_request_id') or cast.get('return_event_id') or cast['attack_id']),
             'pending': window.pending_snapshot, 'snapshot': cast['fall_snapshot'], 'payment': cast['payment'],
-            **{key: cast[key] for key in ('ally_caster_position', 'ally_slot_remaining') if key in cast},
+            **{key: cast[key] for key in ('ally_caster_position', 'ally_slot_remaining',
+                'ready_fall_receipt_keys', 'ready_fall_move_stamp') if key in cast},
         })}
 
 
