@@ -70,6 +70,9 @@ def _parent(combat, window):
 
 
 def parent_matches(combat, window):
+    if window.cast_state.get('automatic_enemy'):
+        from services.enemy_area_push_feather_fall_service import enemy_area_parent
+        return enemy_area_parent(combat, window) is not None
     return _parent(combat, window) is not None
 
 
@@ -131,6 +134,10 @@ def remember_waiting_cast(session, combat, req, child):
 
 
 async def require_origin_receipt(db, session, window, *, combat):
+    if window.cast_state.get('automatic_enemy'):
+        from services.enemy_area_push_feather_fall_service import require_enemy_area_origin
+        return await require_enemy_area_origin(db, session, combat, window)
+
     from services.combat_area_push_continuation_service import require_ai_area_fall_receipt, require_area_push_parent
     from services.combat_feather_fall_service import require_combat_feather_fall_payment
     from services.feather_fall_service import FeatherFallError
@@ -198,6 +205,10 @@ async def _close_owned_ai_fall(db, session, combat, window, frame, previous):
 
 
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('automatic_enemy'):
+        from services.enemy_area_push_feather_fall_service import continue_enemy_area_fall
+        return await continue_enemy_area_fall(db, session, combat, window)
+
     from api.combat.schemas import ReactionRequest
     from services.character_control_service import character_operator
     from services.combat_area_push_continuation_service import require_ai_area_fall_receipt

@@ -77,20 +77,60 @@ async def _land(db, session, combat, target, event, continuation, progress):
     return hazard, prompt
 
 
-async def start_area_push_fall(db, *, session, combat, target, position, continuation, progress):
+async def start_area_push_fall(db, *, session, combat, target, position, continuation, progress, pending, cast_state):
     """Return whether this actual entry was a new fall and its waiting prompt."""
     owner = continuation['movement_owner_id']
     event = capture_fall(combat, target_id=owner, position=position)
     if not event or is_falling_under_protection(session, combat, owner):
         return False, None
+    effect = None
+    if isinstance(target, dict):
+        from services.enemy_area_push_feather_fall_service import stage_enemy_area_fall
+        effect, prompt = await stage_enemy_area_fall(db, session, combat, target, event,
+            continuation, progress, pending, cast_state)
+        if prompt:
+            return True, prompt
+        if effect and effect['outcome'] == 'resolved':
+            _save_outcome(combat, progress, event, _protected_enemy_fall(event, effect), None)
+            return True, None
+        if effect:
+            from services.combat_movement_actor_service import refresh_movement_actor
+            target = refresh_movement_actor(session, target)
     prompt = await offer_fall_reaction(db, session, combat, event, target, parent=_prompt_parent(continuation))
     hazard = None
     if not prompt:
         hazard, prompt = await _land(db, session, combat, target, event, continuation, progress)
+        if effect:
+            hazard['feather_fall'] = effect
     _save_outcome(combat, progress, event, hazard, prompt)
     if hazard and not prompt:
         _log_fall(db, session, hazard)
     return True, prompt
+
+
+def _protected_enemy_fall(event, effect):
+    return {'trigger': TRIGGER, 'target_id': event['target_id'], 'protected': True,
+        'final_damage': 0, 'feather_fall': effect}
+
+
+async def finish_enemy_area_fall(db, session, combat, event, frame, target, effect):
+    from services.combat_area_push_continuation_service import area_push_origin
+
+    owner = event['target_id']
+    progress = frame['pending']['area_sequence']['push_state']['progress'][owner]
+    hazard = prompt = None
+    if effect['outcome'] == 'resolved':
+        hazard = _protected_enemy_fall(event, effect)
+    elif effect['outcome'] == 'countered':
+        continuation = area_push_origin(combat, frame['pending'], frame['cast_state'], owner)
+        prompt = await offer_fall_reaction(db, session, combat, event, target, parent=_prompt_parent(continuation))
+        if not prompt:
+            hazard, prompt = await _land(db, session, combat, target, event, continuation, progress)
+            hazard['feather_fall'] = effect
+            if not prompt:
+                _log_fall(db, session, hazard)
+    _save_frame_outcome(combat, frame, event, hazard, prompt)
+    return hazard, prompt
 
 
 def _log_fall(db, session, hazard):

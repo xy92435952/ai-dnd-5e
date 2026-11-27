@@ -160,7 +160,7 @@ async def advance_area_pushes(db, *, session, combat, caster, pending, cast_stat
                 continuation = area_push_origin(combat, pending, cast_state, ident)
                 from services.combat_area_push_fall_service import start_area_push_fall
                 falling, prompt = await start_area_push_fall(db, session=session, combat=combat, target=target,
-                    position=point, continuation=continuation, progress=progress)
+                    position=point, continuation=continuation, progress=progress, pending=pending, cast_state=cast_state)
                 if not falling:
                     if supports_area_enemy_hazard(session, combat, pending, cast_state, continuation):
                         continuation['enemy_hazard_parent'] = True
