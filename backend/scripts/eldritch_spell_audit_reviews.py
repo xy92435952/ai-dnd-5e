@@ -405,6 +405,8 @@ REVIEWS = {
                   'docs/eldritch-e02-enemy-ai-pushing-feather-fall-268.md',
                   'backend/tests/integration/test_enemy_ally_pushing_feather_fall_269.py',
                   'docs/eldritch-e02-enemy-ally-pushing-feather-fall-269.md',
+                  'backend/tests/integration/test_enemy_ally_shove_feather_fall_270.py',
+                  'docs/eldritch-e02-enemy-ally-shove-feather-fall-270.md',
                   'backend/tests/integration/test_enemy_shove_feather_fall_252.py',
                   'docs/eldritch-e02-enemy-shove-feather-fall-252.md',
                   'backend/tests/integration/test_enemy_pushing_feather_fall_253.py',

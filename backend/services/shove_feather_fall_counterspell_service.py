@@ -7,7 +7,7 @@ from models import Character
 from schemas.ws_events import CombatUpdate
 from services.combat_command_service import combat_receipt, remember_combat_response
 from services.enemy_feather_fall_counterspell_service import (
-    begin_enemy_fall_window, enemy_fall_window_matches, finish_enemy_fall_spell,
+    begin_enemy_fall_window, enemy_fall_caster, enemy_fall_window_matches, finish_enemy_fall_spell,
     open_enemy_fall_counter, require_enemy_fall_payment,
 )
 from services.instant_counterspell_service import advance, matches
@@ -37,7 +37,8 @@ async def stage_enemy_shove_fall(db, session, combat, target, frame):
     owner, target_id = frame['owner_id'], frame['target_id']
     window = await begin_enemy_fall_window(db, session, combat, target, frame['event'],
         pending={OWNER: owner, 'target_id': target_id},
-        parent={'parent_kind': KIND, 'owner_id': owner, 'shove_request_id': frame['request']['request_id']})
+        parent={'parent_kind': KIND, 'owner_id': owner, 'shove_request_id': frame['request']['request_id']},
+        allow_ally=True)
     if window is None:
         return None, None
     set_shove_fall_wait(combat, owner, frame, window.pending_spell_id)
@@ -57,7 +58,7 @@ def _parent(combat, window):
             event = frame['event']
             if (cast.get('parent_kind') == KIND and frame['request']['request_id'] == cast.get('shove_request_id')
                     and pending == {OWNER: frame['owner_id'], 'target_id': frame['target_id']}
-                    and enemy_fall_window_matches(combat, window, event)):
+                    and enemy_fall_window_matches(combat, window, event, allow_ally=True)):
                 return event, frame
         except (HTTPException, KeyError, TypeError, ValueError):
             pass
@@ -97,9 +98,18 @@ def require_origin_receipt(session, window, *, combat):
     event, frame = parent
     cast = window.cast_state
     request = GrappleShoveRequest(**frame['request'])
-    require_waiting_receipt(session, window, turn_command_key(request), frame['owner_id'],
+    receipt = require_waiting_receipt(session, window, turn_command_key(request), frame['owner_id'],
         turn_command_payload(request, 'grapple_shove'), waiting='pending_damage')
     if cast.get('automatic_enemy'):
+        if window.caster_id != event['target_id']:
+            from services.combat_shove_fall_service import shove_contest_stamp
+
+            prompt = receipt.response.get('reaction_prompt') or {}
+            if (frame.get('contest_stamp') != shove_contest_stamp(receipt.response)
+                    or not prompt.get('shove_feather_fall_counterspell')
+                    or prompt.get('pending_reaction_id') != window.reaction_id
+                    or prompt.get('reactor_character_id') != window.reactor_id):
+                raise HTTPException(409, '原推撞检定或反制回执已改变，请刷新。')
         require_enemy_fall_payment(session, combat, window)
         return
     origin = cast['origin']
@@ -114,6 +124,25 @@ def require_origin_receipt(session, window, *, combat):
         raise HTTPException(409, str(exc)) from exc
     if saved['outcome'] is not None:
         raise HTTPException(409, '原羽落术费用已结算，请刷新。')
+
+
+async def require_waiting_shove_replay(db, session, req, replay):
+    from models import CombatState
+    from services.instant_counterspell_service import windows
+
+    if req.action_type != 'shove' or req.shove_type != 'push':
+        return
+    prompt = replay.get('reaction_prompt') or {}
+    pending = [window for window in windows(session).values()
+        if window.cast_state.get('parent_kind') == KIND and window.combat_id == req.combat_id
+        and window.cast_state.get('shove_request_id') == req.request_id]
+    if not pending and not prompt.get('shove_feather_fall_counterspell'):
+        return
+    combat = await db.get(CombatState, req.combat_id)
+    if (not combat or len(pending) != 1 or not prompt.get('shove_feather_fall_counterspell')
+            or pending[0].pending_spell_id != prompt.get('instant_spell_id')):
+        raise HTTPException(409, '原推撞羽落反制已改变，请刷新。')
+    require_origin_receipt(session, pending[0], combat=combat)
 
 
 def _cancel(db, session, combat, window):
@@ -170,13 +199,14 @@ async def _continue_enemy(db, session, combat, window):
         return _cancel(db, session, combat, window)
     event, frame = _parent(combat, window)
     target = await _target(db, session, event)
-    if not isinstance(target, dict):
+    caster = enemy_fall_caster(session, window)
+    if not isinstance(target, dict) or caster is None:
         return _cancel(db, session, combat, window)
     root = deepcopy(shove_fall_receipt(session, combat, frame).response)
     prompt = await counter_prompt(db, session, combat, window) if window.reactor_id else None
     effect = None if prompt else finish_enemy_fall_spell(db, session, combat, window, target)
-    return await finish_enemy_shove_fall(db, session, combat, frame, root, target=target, effect=effect,
-        prompt=prompt, choices=window.choices)
+    return await finish_enemy_shove_fall(db, session, combat, frame, root, target=target, caster=caster,
+        effect=effect, prompt=prompt, choices=window.choices)
 
 
 async def continue_cast(db, session, combat, window):

@@ -8,7 +8,9 @@ from models import GameLog
 from schemas.ws_events import CombatUpdate
 from services.combat_active_aftermath_service import live_target_state, public_state
 from services.combat_banishment_service import is_banished
-from services.combat_command_service import combat_receipt, remember_combat_response, replay_combat_response
+from services.combat_command_service import (
+    combat_command_fingerprint, combat_receipt, remember_combat_response, replay_combat_response,
+)
 from services.combat_death_save_service import turn_token
 from services.combat_fall_move_service import (
     PRIVATE, TRIGGER, authored_drop_at, capture_fall, is_falling_under_protection, land_fall, offer_fall_reaction,
@@ -187,6 +189,11 @@ def _protected(effect):
     return bool(effect and not effect.get('counterspelled') and effect.get('outcome') != 'cancelled')
 
 
+def shove_contest_stamp(response):
+    return combat_command_fingerprint({key: response.get(key)
+        for key in ('action', 'actor_id', 'target_id', 'success', 'dice_result', 'special_action')})
+
+
 async def start_shove_fall(db, session, combat, *, actor_id, req, result, origin, destination):
     """Begin only after the usual contest actually moves its target and spends the attack."""
     target_id, owner_id = str(req.target_id), str(actor_id)
@@ -201,7 +208,7 @@ async def start_shove_fall(db, session, combat, *, actor_id, req, result, origin
         return
     frame = {'combat_id': str(combat.id), 'turn_token': turn_token(combat), 'owner_id': owner_id,
         'target_id': target_id, 'request': req.model_dump(), 'event': event, 'origin': deepcopy(origin),
-        'phase': 'fall_choice', 'wait_id': None, 'receipts': []}
+        'phase': 'fall_choice', 'wait_id': None, 'receipts': [], 'contest_stamp': shove_contest_stamp(result)}
     effect = prompt = hazard = None
     if isinstance(target, dict):
         from services.shove_feather_fall_counterspell_service import stage_enemy_shove_fall
@@ -280,18 +287,20 @@ async def _remember_results(db, session, combat, frame, root, *, target, charact
     return root, response
 
 
-async def finish_enemy_shove_fall(db, session, combat, frame, root, *, target, effect, prompt=None, choices=()):
+async def finish_enemy_shove_fall(db, session, combat, frame, root, *, target, caster, effect, prompt=None, choices=()):
     """Resume the paid shove without inventing a player reaction for its NPC target."""
     target = refresh_movement_actor(session, target)
     target_id = frame['target_id']
-    name = movement_value(target, 'name', '坠落者')
+    caster_id = str(caster['id'])
+    name = movement_value(caster, 'name', '施法者')
     hazard = None
     previous = list(frame['receipts'])
     if prompt:
         narration = f'{name}已支付羽落术费用，等待反制。坠落伤害尚未结算。'
     elif _protected(effect):
         effect = {**effect, 'protected': True}
-        narration = f'{name}施放羽落术，开始缓慢下降。'
+        subject = movement_value(target, 'name', '坠落者') if caster_id != target_id else ''
+        narration = f'{name}施放羽落术，{subject}开始缓慢下降。'
     else:
         hazard, prompt, narration = await _fall_fallback(db, session, combat, target, frame)
         narration = f'{name}的羽落术被反制。{narration}'
@@ -303,7 +312,7 @@ async def finish_enemy_shove_fall(db, session, combat, frame, root, *, target, e
     reaction_effect = {**effect, 'hazard': hazard} if effect else None
     shared = await _refresh_shove_receipts(db, session, combat, frame, root, target=target,
         effect=reaction_effect, prompt=prompt, previous=previous)
-    return {'action': 'reaction', 'actor_id': target_id, 'actor_name': name,
+    return {'action': 'reaction', 'actor_id': caster_id, 'actor_name': name,
         'reaction_effect': reaction_effect, 'narration': narration, **shared,
         **({'dice_result': {'hazard': deepcopy(hazard)}} if hazard else {})}
 

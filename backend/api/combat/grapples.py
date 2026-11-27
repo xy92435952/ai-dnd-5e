@@ -50,6 +50,9 @@ async def grapple_shove(
     session = await get_session_or_404(session_id, db)
     combat, replay = await prepare_turn_command(db, session, req, user_id=user_id, kind="grapple_shove")
     if replay is not None:
+        from services.shove_feather_fall_counterspell_service import require_waiting_shove_replay
+
+        await require_waiting_shove_replay(db, session, req, replay)
         return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
     actor_id = _current_grapple_actor(session, combat)
     await assert_can_act(session, user_id, actor_id, db)
