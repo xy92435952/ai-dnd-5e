@@ -207,7 +207,8 @@ def movement_waiting_prompt(states, owner_id, *, combat=None):
                     if source.get('kind') in {'ready', 'movement_hit'}:
                         next_owner, next_depth = source['parent_owner_id'], source['parent_depth']
                     elif (source.get('kind') == 'area_push' and source.get('family') in {'area_ready', 'area_ready_ai'}
-                            and pending.get('enemy_hazard_absorb_counterspell') and child.get('phase') == 'hazard'
+                            and (pending.get('enemy_hazard_absorb_counterspell')
+                                or pending.get('area_push_feather_fall_counterspell')) and child.get('phase') == 'hazard'
                             and pending.get('instant_spell_id') == (child.get('prompt') or {}).get('instant_spell_id')):
                         ready = child['cast_state']['origin']['ready_action']
                         next_owner, next_depth = ready.get('_movement_owner_id'), ready.get('_movement_depth', 0)
@@ -602,7 +603,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 'entity_id': owner_id, **(combat.entity_positions or {}).get(owner_id, {})}
             moved.update(pending_movement=True, pending_save=waiting.get('trigger') in {'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw', 'weapon_damage_dice'},
                 reaction_prompt=waiting, turn_state=public_move_state(state))
-            counter = bool(waiting.get('hazard_absorb_counterspell') or waiting.get('move_feather_fall_counterspell'))
+            counter = bool(waiting.get('hazard_absorb_counterspell') or waiting.get('move_feather_fall_counterspell')
+                or waiting.get('area_push_feather_fall_counterspell'))
             fall_waiting = waiting.get('trigger') == 'fall_damage'
             if waiting.get(READY_WEAPON_SHIELD) or waiting.get(ENEMY_READY_SHIELD) or waiting.get(ENEMY_READY_SPELL_SHIELD):
                 moved.update(pending_counterspell=True, pending_damage=False, pending_defense=True)
@@ -610,7 +612,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 defending = counter or waiting.get('trigger') == 'hazard_absorb'
                 moved.update(pending_counterspell=counter,
                     pending_damage=defending or fall_waiting, pending_defense=defending)
-            if fall_waiting or frame.get('fall_wait') or waiting.get('move_feather_fall_counterspell'):
+            if (fall_waiting or frame.get('fall_wait') or waiting.get('move_feather_fall_counterspell')
+                    or waiting.get('area_push_feather_fall_counterspell')):
                 # An impact can already have changed positions while its
                 # concentration choice keeps the original movement paused.
                 positions = deepcopy(combat.entity_positions or {})
@@ -665,12 +668,13 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                     pending_after_damage=moved['pending_after_damage'])
         enemy_hazard_wait = bool(prompt.get('enemy_hazard_absorb_counterspell'))
         linked_fall_wait = bool(prompt.get('linked_pushing_feather_fall_counterspell'))
-        if enemy_hazard_wait or linked_fall_wait:
+        fall_counter_wait = linked_fall_wait or bool(prompt.get('area_push_feather_fall_counterspell'))
+        if enemy_hazard_wait or fall_counter_wait:
             hazard_flags = {'pending_counterspell': True, 'pending_defense': True, 'pending_damage': True}
             moved.update(hazard_flags)
             response.update(hazard_flags)
         fall_progress = bool(frame.get('fall_wait') or prompt.get('trigger') == 'fall_damage'
-            or prompt.get('move_feather_fall_counterspell') or linked_fall_wait)
+            or prompt.get('move_feather_fall_counterspell') or fall_counter_wait)
         if fall_progress:
             response.update({flag: bool(moved.get(flag)) for flag in ('pending_counterspell', 'pending_damage', 'pending_defense')})
         from services.combat_ai_move_continuation_service import record_ai_move_result
@@ -784,7 +788,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     shield_fields = ({key: response[key] for key in ('pending_counterspell', 'pending_defense',
         'pending_damage', 'pending_movement', 'pending_save', 'pending_concentration', 'pending_after_damage')
         if key in response} if (enemy_ready_spell_wait or enemy_ready_spell_result or previous_spell_wait or next_spell_wait
-            or enemy_opportunity_wait or enemy_opportunity_result or enemy_hazard_wait or linked_fall_wait) else {})
+            or enemy_opportunity_wait or enemy_opportunity_result or enemy_hazard_wait or fall_counter_wait) else {})
     await _broadcast_combat(session, None if response['combat_over'] else combat,
         CombatUpdate(actor_id=req.character_id, action='reaction', narration=response.get('narration'),
             reaction_prompt=response.get('reaction_prompt'), reaction_type=req.reaction_type,

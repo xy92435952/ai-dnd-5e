@@ -51,7 +51,8 @@ def strip_nested_ready_prompts(entry):
 
     def is_owned_prompt(prompt):
         prompt = prompt or {}
-        return prompt.get(SPELL) or prompt.get(WEAPON) or prompt.get('trigger') == 'ray_target_choice'
+        return (prompt.get(SPELL) or prompt.get(WEAPON) or prompt.get('area_push_feather_fall_counterspell')
+            or prompt.get('trigger') == 'ray_target_choice')
 
     if is_owned_prompt(entry.get('reaction_prompt')):
         entry.pop('reaction_prompt')

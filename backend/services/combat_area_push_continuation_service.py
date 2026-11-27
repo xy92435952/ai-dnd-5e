@@ -262,8 +262,8 @@ async def require_enemy_hazard_origin(db, session, combat, window):
         await require_ai_area_hazard_origin(db, session, combat, window, frame, parent)
         return
     if family == 'area_ready':
-        from services.combat_area_enemy_hazard_ready_service import require_ready_area_hazard_origin
-        await require_ready_area_hazard_origin(db, session, combat, window, frame, parent)
+        from services.combat_area_enemy_hazard_ready_service import require_ready_area_defense_origin
+        await require_ready_area_defense_origin(db, session, combat, window, frame, parent)
         return
     if family == 'area_ready_ai':
         from services.combat_area_enemy_hazard_npc_ready_service import require_npc_ready_area_hazard_origin
@@ -441,7 +441,7 @@ async def resume_area_push_hazard(db, *, session, combat, character, req, contin
 
 async def _remember_ready_fall_wait(db, session, combat, owner, outer, req, response):
     from services.combat_command_service import combat_receipt, remember_combat_response
-    from services.combat_reaction_command_service import reaction_command_payload
+    from services.combat_reaction_command_service import reaction_command_payload, strip_nested_ready_prompts
     from services.combat_ready_move_continuation_service import paused_normal_move, finish_normal_root
 
     prompt = response['reaction_prompt']
@@ -452,9 +452,16 @@ async def _remember_ready_fall_wait(db, session, combat, owner, outer, req, resp
     outer['child_receipts'] = list(receipts.values())
     save_movement_frame(combat, owner, outer)
     paused = paused_normal_move(session, combat, owner, outer, prompt)
+    feather_counter = bool(prompt.get('area_push_feather_fall_counterspell'))
+    if feather_counter:
+        paused.update(pending_counterspell=True, pending_defense=True, pending_damage=True)
+        for entry in paused.get('ready_action_results', []):
+            strip_nested_ready_prompts(entry)
     moved = await finish_normal_root(db, session=session, combat=combat, owner_id=owner, frame=outer, movement=paused)
     fields = {'pending_movement': True, 'pending_save': moved['pending_save'], 'reaction_prompt': prompt,
-        'pending_damage': bool(response.get('pending_damage') or prompt.get('trigger') == 'fall_damage'),
+        'pending_damage': bool(feather_counter or response.get('pending_damage') or prompt.get('trigger') == 'fall_damage'),
+        'pending_counterspell': feather_counter or bool(response.get('pending_counterspell')),
+        'pending_defense': feather_counter or bool(response.get('pending_defense')),
         'combat_revision': moved['combat_revision'],
         'entity_positions': moved['entity_positions']}
     response = {**response, **fields, 'actor_id': child['actor_id']}

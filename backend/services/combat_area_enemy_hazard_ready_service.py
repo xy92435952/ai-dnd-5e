@@ -77,7 +77,7 @@ def supports_ready_area_hazard(session, combat, pending, cast_state, continuatio
     return True
 
 
-async def require_ready_area_hazard_origin(db, session, combat, window, frame, parent):
+async def require_ready_area_defense_origin(db, session, combat, window, frame, parent):
     """Validate the original movement and paid human release before an observer pays."""
     from services.ready_weapon_shield_counterspell_service import _require_movement_receipts
 
@@ -107,9 +107,10 @@ async def require_ready_area_hazard_origin(db, session, combat, window, frame, p
     caster = await db.get(Character, frame['source']['caster_id'])
     if caster is None or str(caster.session_id) != str(session.id):
         raise HTTPException(409, _MISMATCH)
+    return response
 
 
-def _close_ready_wait(db, session, combat, window, frame, hazard):
+def close_ready_area_wait(db, session, combat, window, frame, result, *, targets=None):
     from services.combat_ready_spell_hit_service import FRAME
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
     from services.state_revision_service import combat_revision_after_commit
@@ -130,8 +131,14 @@ def _close_ready_wait(db, session, combat, window, frame, hazard):
         for view in (row.response, row.response.get('movement_result') or {}):
             if (view.get('reaction_prompt') or {}).get('instant_spell_id') == window.pending_spell_id:
                 view.update(ended)
+                if targets is not None:
+                    for entry in view.get('ready_action_results') or []:
+                        if entry.get('actor_id') == caster_id and entry.get('awaiting_damage'):
+                            entry.update(ended, awaiting_damage=False, target_results=deepcopy(targets))
+                            if isinstance(entry.get('dice_detail'), dict):
+                                entry['dice_detail']['target_results'] = deepcopy(targets)
     write_gameplay_state(session, state)
-    return {**hazard, **ended, 'cancelled': True,
+    return {**result, **ended, 'cancelled': True,
         'combat_revision': combat_revision_after_commit(db, session)}
 
 
@@ -153,7 +160,7 @@ async def resume_ready_area_hazard(db, *, session, combat, window, frame, result
     enemy_ready = frame['source']['family'] == 'area_ready_ai'
     hazard = enemy_hazard_choice_fields(window, result, prompt)
     if window.cast_state.get('closing_combat'):
-        return _close_ready_wait(db, session, combat, window, frame, hazard)
+        return close_ready_area_wait(db, session, combat, window, frame, hazard)
     if not parent or parent.get('ready_action') != ready:
         raise HTTPException(409, _MISMATCH)
     if prompt:

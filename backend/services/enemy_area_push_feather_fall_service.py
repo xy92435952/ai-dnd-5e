@@ -1,4 +1,4 @@
-"""A hostile creature's paid Feather Fall during an ordinary Thunderwave push."""
+"""A hostile creature's paid Feather Fall during a Thunderwave push."""
 from copy import deepcopy
 
 from fastapi import HTTPException
@@ -19,15 +19,20 @@ STALE = '雷鸣波原施法、推离或羽落回执已改变，请刷新。'
 
 async def stage_enemy_area_fall(db, session, combat, enemy, event, continuation, progress, pending, cast_state):
     from services.combat_area_push_continuation_service import save_area_push_frame, supports_area_enemy_hazard
+    from services.combat_area_enemy_hazard_ready_service import human_ready_wave_movement
 
-    if (continuation['family'] != 'area'
+    family = continuation['family']
+    if family == 'area_ready' and human_ready_wave_movement(combat, cast_state['origin'].get('ready_action') or {}) is None:
+        return None, None
+    if (family not in {'area', 'area_ready'}
             or not supports_area_enemy_hazard(session, combat, pending, cast_state, continuation)):
         return None, None
     owner = event['target_id']
     window = await begin_enemy_fall_window(db, session, combat, enemy, event,
         pending={'movement_owner_id': owner, 'target_id': owner}, parent={
             'parent_kind': KIND, 'movement_family': 'area', 'movement_owner_id': owner,
-            'attack_id': pending['pending_spell_id'], 'opening': True,
+            'attack_id': pending['pending_spell_id'], 'opening': True, 'area_family': family,
+            'movement_depth': continuation['movement_depth'],
         })
     if window is None:
         return None, None
@@ -51,8 +56,10 @@ def enemy_area_parent(combat, window):
             or not enemy_fall_window_matches(combat, window, event)):
         return None
     try:
-        saved, frame, _ = _require_frame(combat, owner, 0, wait_id=window.pending_spell_id, allow_absent=True)
-        if (saved != event or frame['source']['family'] != 'area' or frame['origin'] != event['position']
+        depth = cast.get('movement_depth', 0)
+        saved, frame, _ = _require_frame(combat, owner, depth, wait_id=window.pending_spell_id, allow_absent=True)
+        if (saved != event or frame['source']['family'] != cast.get('area_family', 'area')
+                or frame['origin'] != event['position']
                 or not _matches_drop(combat, event) or frame['pending']['pending_spell_id'] != cast['attack_id']
                 or _push_stamp(frame, owner) != cast.get('push_stamp')
                 or not cast.get('opening') and (frame.get('prompt') or {}).get('instant_spell_id') != window.pending_spell_id):
@@ -72,7 +79,12 @@ async def require_enemy_area_origin(db, session, combat, window):
         raise HTTPException(409, STALE)
     _, frame = parent
     owner = window.caster_id
-    await require_area_push_parent(db, session, combat, owner, frame)
+    _, _, _, original = await require_area_push_parent(db, session, combat, owner, frame)
+    if frame['source']['family'] == 'area_ready':
+        from services.enemy_ready_area_feather_fall_service import require_ready_fall_origin
+        await require_ready_fall_origin(db, session, combat, window, frame, original)
+        require_enemy_fall_payment(session, combat, window)
+        return
     require_area_weapon_parent_receipts(session, combat, owner, frame)
     origin, pending = frame['cast_state']['origin'], frame['pending']
     row = require_waiting_receipt(session, window, origin['receipt_key'], frame['source']['caster_id'], origin['payload'])
@@ -118,6 +130,9 @@ async def continue_enemy_area_fall(db, session, combat, window):
     if parent is None:
         raise HTTPException(409, STALE)
     event, frame = parent
+    if frame['source']['family'] == 'area_ready':
+        from services.enemy_ready_area_feather_fall_service import continue_ready_enemy_fall
+        return await continue_ready_enemy_fall(db, session, combat, window, event, frame)
     pending, cast = frame['pending'], frame['cast_state']
     owner, caster_id = window.caster_id, frame['source']['caster_id']
     caster = await db.get(Character, caster_id)
