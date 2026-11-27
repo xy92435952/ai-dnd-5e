@@ -248,22 +248,58 @@ async def _offer_move_group(db, session, combat, owner, group):
     return None
 
 
+async def _offer_dragged_enemy_falls(db, session, combat, owner, group, drag_motion):
+    from services.enemy_move_feather_fall_service import record_dragged_fall_effect, stage_enemy_fall
+
+    for event in group['events']:
+        identity = event['target_id']
+        if identity == owner or identity in group['enemy_effects']:
+            continue
+        target = await _falling_target(db, session, identity)
+        effect, prompt = (None, None)
+        if isinstance(target, dict):
+            effect, prompt = await stage_enemy_fall(db, session, combat, target, event,
+                drag_motion['request']['request_id'], owner_id=owner, drag_motion=drag_motion)
+        if prompt:
+            return prompt
+        record_dragged_fall_effect(group, identity, effect)
+    group['phase'] = 'offering'
+    return await _offer_move_group(db, session, combat, owner, group)
+
+
+async def _land_move_group_member(db, session, combat, event, position, group, origin):
+    from services.enemy_move_feather_fall_service import protected_enemy_fall
+
+    identity = event['target_id']
+    if group['phase'] != 'landing' or event['position'] != position or not _matches_drop(combat, event):
+        raise HTTPException(409, STALE)
+    effect = (group.get('enemy_effects') or {}).get(identity)
+    if identity in group['protected']:
+        result = protected_enemy_fall(event, effect) if effect else {
+            'trigger': TRIGGER, 'target_id': identity, 'protected': True}
+        return True, result, None, group
+    target = await _falling_target(db, session, identity)
+    hazard, prompt = await land_fall(db, session, combat, target, event, continuation=origin)
+    if effect:
+        hazard['feather_fall'] = effect
+    return True, hazard, prompt, group
+
+
 async def start_move_participant_fall(db, session, combat, *, owner_id, target_id, position,
-        participants, fall_group=None, request_id=None):
+        participants, fall_group=None, request_id=None, drag_motion=None):
     """Use only actual entries from the current paid ordinary movement step."""
     origin = _ordinary_fall_origin(owner_id, request_id)
     if fall_group is not None:
         event = next((entry for entry in fall_group['events'] if entry['target_id'] == target_id), None)
         if event:
-            if fall_group['phase'] != 'landing':
-                raise HTTPException(409, STALE)
-            if target_id in fall_group['protected']:
-                return True, {'trigger': TRIGGER, 'target_id': target_id, 'protected': True}, None, fall_group
-            if event['position'] != position or not _matches_drop(combat, event):
-                raise HTTPException(409, STALE)
-            target = await _falling_target(db, session, target_id)
-            hazard, prompt = await land_fall(db, session, combat, target, event, continuation=origin)
-            return True, hazard, prompt, fall_group
+            if fall_group['phase'] == 'enemy':
+                if drag_motion is None:
+                    raise HTTPException(409, STALE)
+                prompt = await _offer_dragged_enemy_falls(db, session, combat, owner_id, fall_group, drag_motion)
+                if prompt:
+                    return True, None, prompt, fall_group
+            return await _land_move_group_member(db, session, combat, event,
+                position, fall_group, origin)
     if participants.get(target_id) != position:
         return False, None, None, fall_group
     event, target = await _capture_move_fall(db, session, combat, target_id, position)
@@ -278,22 +314,32 @@ async def start_move_participant_fall(db, session, combat, *, owner_id, target_i
                     events.append(candidate)
         if len(events) > 1:
             fall_group = {'id': str(uuid4()), 'events': events, 'protected': [], 'declined': [], 'phase': 'offering'}
-            prompt = await _offer_move_group(db, session, combat, owner_id, fall_group)
+            if drag_motion:
+                fall_group.update(phase='enemy', enemy_effects={})
+                prompt = await _offer_dragged_enemy_falls(db, session, combat, owner_id, fall_group, drag_motion)
+            else:
+                prompt = await _offer_move_group(db, session, combat, owner_id, fall_group)
             if prompt:
                 return True, None, prompt, fall_group
-            hazard, prompt = await land_fall(db, session, combat, target, event, continuation=origin)
-            return True, hazard, prompt, fall_group
-    if owner_id == target_id and isinstance(target, dict):
+            return await _land_move_group_member(db, session, combat, event,
+                position, fall_group, origin)
+    effect = None
+    if isinstance(target, dict) and (owner_id == target_id or drag_motion is not None):
         from services.enemy_move_feather_fall_service import stage_enemy_fall, protected_enemy_fall
 
-        effect, prompt = await stage_enemy_fall(db, session, combat, target, event, request_id)
+        effect, prompt = await stage_enemy_fall(db, session, combat, target, event, request_id,
+            owner_id=owner_id, drag_motion=drag_motion)
         if prompt:
             return True, None, prompt, fall_group
         if effect and effect.get('outcome') == 'resolved':
             return True, protected_enemy_fall(event, effect), None, fall_group
     if prompt := await offer_fall_reaction(db, session, combat, event, target, parent={'movement_owner_id': owner_id}):
         return True, None, prompt, fall_group
+    if effect:
+        target = await _falling_target(db, session, target_id)
     hazard, prompt = await land_fall(db, session, combat, target, event, continuation=origin)
+    if effect:
+        hazard['feather_fall'] = effect
     return True, hazard, prompt, fall_group
 
 

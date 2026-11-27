@@ -224,7 +224,7 @@ async def _cancel(db, session, combat, window):
                 and row.fingerprint == combat_command_fingerprint(payload)):
             moved = {**row.response, 'reaction_prompt': None, 'pending_movement': False,
                 'pending_counterspell': False, 'pending_defense': False, 'pending_damage': False, 'combat': None}
-            if ai_parent:
+            if ai_parent or cast.get('drag_origin'):
                 moved.update(cancelled=True, pending_save=False, pending_concentration=False,
                     combat_over=closed)
             remember_combat_response(session, key=key, combat_id=window.combat_id, actor_id=owner,
@@ -239,13 +239,13 @@ async def _cancel(db, session, combat, window):
         'reaction_prompt': None, 'pending_counterspell': False, 'pending_movement': False,
         'pending_damage': False, 'pending_defense': False,
         'cancelled': True, 'narration': '原羽落术已失效，保留已支付的法术位和反应。'}
-    if snapshot['version'] == 2 or ai_parent:
+    if snapshot['version'] == 2 or ai_parent or cast.get('drag_origin'):
         fields = ['slot_level', 'slot_level_number', 'reaction_spent']
         if snapshot['version'] == 2:
             fields.extend(('target_ids', 'target_names'))
         response['reaction_effect'] = {**{key: deepcopy(payment[key]) for key in fields},
             'outcome': 'cancelled', 'feather_fall_descents': []}
-    if ai_parent and moved is not None:
+    if (ai_parent or cast.get('drag_origin')) and moved is not None:
         response.update(combat_over=closed, pending_save=False, pending_concentration=False, combat=None,
             movement_result=moved)
         if closed:
@@ -275,7 +275,8 @@ def _close_child_receipts(session, window, frame, moved):
 async def continue_cast(db, session, combat, window):
     if window.cast_state.get('automatic_enemy'):
         from services.enemy_move_feather_fall_service import continue_enemy_fall
-        return await continue_enemy_fall(db, session, combat, window)
+        with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
+            return await continue_enemy_fall(db, session, combat, window)
 
     from api.combat.schemas import ReactionRequest
     from services.character_control_service import character_operator

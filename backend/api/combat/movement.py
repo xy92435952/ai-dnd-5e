@@ -546,9 +546,16 @@ async def _execute_combat_move_segment(
                 if target not in hazard_results and target in entered and positions.get(target) == entered[target]}
             if moved_distance != 1:
                 participants = {identity: participants[identity]} if identity in participants else {}
+            drag_motion = None
+            if native_drag and moved_distance == 1 and positions.get(owner_id) == entered.get(owner_id):
+                drag_motion = {'request': voluntary_request, 'route_stamp': route_context['drag_fall_route'],
+                    'owner_from': cur, 'owner_to': positions[owner_id], 'movement_cost': movement_cost,
+                    'movement_used': _get_ts(combat, owner_id)['movement_used'],
+                    'targets': {row['target_id']: row for row in drag['targets']
+                        if row['target_id'] in dragged_enemies}}
             handled, hazard, prompt, fall_group = await start_move_participant_fall(db, session, combat,
                 owner_id=owner_id, target_id=identity, position=positions[identity], participants=participants,
-                fall_group=fall_group, request_id=req.request_id)
+                fall_group=fall_group, request_id=req.request_id, drag_motion=drag_motion)
             if handled and jump_contact:
                 movement_cost_breakdown['jump'].update(
                     landing_model='authored_drop', fall_entry=deepcopy(entered[identity]))
@@ -558,7 +565,7 @@ async def _execute_combat_move_segment(
                 request_id=req.request_id)
         positions = dict(combat.entity_positions or {})
         if prompt:
-            return await pause_move(db, session, combat, req, entity_name=entity_name,
+            response = await pause_move(db, session, combat, req, entity_name=entity_name,
                 pending_prompt=prompt, enemy_inventory_before=enemy_inventory_before,
                 turn_state=_get_ts(combat, req.entity_id), stand_result=stand_result, evasive=evasive,
                 opp_results=opp_results, movement_cost=movement_cost, movement_cost_breakdown=movement_cost_breakdown,
@@ -566,6 +573,12 @@ async def _execute_combat_move_segment(
                 movement_stop=movement_stop, ready_action_results=ready_action_results,
                 ready_trigger_index=len(ready_triggers), ready_triggers=ready_triggers,
                 hazard_targets=hazard_targets, hazard_results=hazard_results, fall_group=fall_group)
+            if native_drag:
+                response['grapple_drag'] = deepcopy(grapple_drag)
+                frame = movement_frame(combat, owner_id, 0)
+                frame['voluntary_drag_move'] = True
+                save_movement_frame(combat, owner_id, frame)
+            return response
         hazard_results[identity] = hazard
         if hazard and not hazard.get('protected'):
             db.add(GameLog(session_id=session_id, role='system', content=hazard_result_to_log_text(hazard),

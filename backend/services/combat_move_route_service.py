@@ -323,10 +323,15 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             continuation = None
         scope = (resuming_ready_movement(session, combat, req.entity_id, 0, ordinary=True)
             if opening_route or voluntary_request is not None else nullcontext())
+        drag_route = None
+        if voluntary_request is not None:
+            from services.enemy_move_feather_fall_service import drag_route_stamp
+
+            drag_route = drag_route_stamp(route)
         with scope:
             response = await execute_segment(session_id, segment_req, db, user_id, continuation=saved,
                 route_context={**leg, 'evasive': route['evasive'], 'authorized_resume': authorized_resume,
-                    'voluntary_drag_request': voluntary_request})
+                    'voluntary_drag_request': voluntary_request, 'drag_fall_route': drag_route})
         actor = await load_movement_actor(db, session, req.entity_id)
         response['conditions'] = list(movement_value(actor, 'conditions', []) or [])
         response['movement']['conditions'] = list(movement_value(actor, 'conditions', []) or [])

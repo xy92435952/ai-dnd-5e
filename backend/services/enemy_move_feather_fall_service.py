@@ -1,10 +1,10 @@
-"""Cast a hostile mover's Feather Fall on its original paid movement."""
+"""Resolve a hostile creature's Feather Fall on its original paid movement."""
 from copy import deepcopy
 
 from fastapi import HTTPException
-from models import GameLog
+from models import Character, GameLog
 from schemas.ws_events import CombatUpdate
-from services.combat_command_service import combat_receipt, remember_combat_response
+from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.enemy_feather_fall_counterspell_service import (
     begin_enemy_fall_window, enemy_fall_window_matches, finish_enemy_fall_spell,
     open_enemy_fall_counter, require_enemy_fall_payment,
@@ -14,26 +14,97 @@ from services.combat_turn_state_service import get_turn_state
 from services.move_feather_fall_counterspell_service import KIND, counter_prompt, require_waiting_receipt
 
 
-_STALE = '原敌方羽落术、落差或AI移动回执已改变，请刷新。'
+_STALE = '原敌方羽落术、落差或移动回执已改变，请刷新。'
+
+
+def drag_route_stamp(route):
+    return combat_command_fingerprint({key: route[key] for key in ('start', 'legs', 'cursor', 'completed')})
+
+
+def _drag_origin(combat, owner, event, motion):
+    from services.combat_death_save_service import turn_token
+
+    motion = motion or {}
+    entry = (motion.get('targets') or {}).get(event['target_id'])
+    if not entry:
+        return None
+    request = motion['request']
+    point = (combat.entity_positions or {}).get(owner)
+    if (not motion.get('route_stamp') or request.get('entity_id') != owner
+            or request.get('combat_id') != str(combat.id) or request.get('expected_turn_token') != turn_token(combat)
+            or not request.get('request_id') or request.get('jump_mode')
+            or point != motion['owner_to'] or motion['owner_from'] == point
+            or not entry.get('applied') or entry.get('rescue') or entry.get('to') != event['position']
+            or entry.get('from') == event['position'] or entry.get('steps') != 1):
+        return None
+    return {**{key: deepcopy(motion[key]) for key in
+        ('request', 'route_stamp', 'owner_from', 'owner_to', 'movement_cost', 'movement_used')}, 'entry': deepcopy(entry)}
+
+
+def _matches_drag_frame(combat, owner, frame, event, origin):
+    route = frame.get('route') or {}
+    drag = frame.get('grapple_drag') or {}
+    try:
+        return (frame.get('voluntary_drag_move') is True and frame.get('moved_distance') == 1
+            and frame['request'] == origin['request'] and drag_route_stamp(route) == origin['route_stamp']
+            and frame.get('movement_start') == origin['owner_from']
+            and frame.get('origin') == origin['owner_to']
+            and frame.get('movement_cost') == origin['movement_cost']
+            and get_turn_state(combat, owner).get('movement_used') == origin['movement_used']
+            and drag.get('applied') and drag.get('actor_id') == owner
+            and origin['entry'] in (drag.get('targets') or [])
+            and any(row.get('target_id') == event['target_id'] and row.get('from') == origin['entry']['from']
+                and row.get('to') == event['position'] for row in (frame.get('ready_triggers') or [])))
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 def enemy_parent_matches(combat, window):
     from services.combat_fall_move_service import _matches_drop, _matches_move_participant
 
     cast, caster_id = window.cast_state, window.caster_id
+    owner = cast.get('movement_owner_id')
+    origin = cast.get('drag_origin')
     event = (cast.get('fall_snapshot') or {}).get('event') or {}
-    if (window.pending_snapshot != {'movement_owner_id': caster_id, 'target_id': caster_id}
+    if (not owner or bool(origin) != (owner != caster_id)
+            or window.pending_snapshot != {'movement_owner_id': owner, 'target_id': caster_id}
             or not enemy_fall_window_matches(combat, window, event)):
         return False
+    positions = combat.entity_positions or {}
     if cast.get('opening') is True:
-        return (combat.entity_positions or {}).get(caster_id) == event['position'] and _matches_drop(combat, event)
-    frame = movement_frame(combat, caster_id, 0)
+        return (positions.get(caster_id) == event['position'] and _matches_drop(combat, event)
+            and (not origin or positions.get(owner) == origin['owner_to']))
+    frame = movement_frame(combat, owner, 0)
     request = (frame or {}).get('request') or {}
     return bool(frame and frame.get('kind') is None and frame.get('phase') == 'hazard'
-        and frame.get('fall_wait') == window.pending_spell_id and frame.get('origin') == event['position']
-        and frame.get('turn_token') == window.turn_token and request.get('entity_id') == caster_id
+        and frame.get('fall_wait') == window.pending_spell_id and frame.get('origin') == positions.get(owner)
+        and frame.get('turn_token') == window.turn_token and request.get('entity_id') == owner
         and request.get('request_id') == cast['movement_request_id']
-        and _matches_move_participant(combat, caster_id, frame, event))
+        and _matches_move_participant(combat, owner, frame, event)
+        and (not origin or _matches_drag_frame(combat, owner, frame, event, origin)))
+
+
+def _require_drag_receipt(session, owner, window, frame, row):
+    from services.combat_grapple_rules_service import grapple_sources
+
+    saved, response = window.cast_state['drag_origin'], row.response
+    positions = response.get('entity_positions') or {}
+    prompt = response.get('reaction_prompt') or {}
+    drag = response.get('grapple_drag') or (response.get('movement') or {}).get('grapple_drag') or {}
+    expected_cost = saved['movement_cost'] + sum(piece['movement']['movement_cost']
+        for piece in frame['route']['completed'])
+    target = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
+        if str(enemy.get('id')) == window.caster_id), None)
+    if (target is None or owner not in grapple_sources(target.get('condition_durations'))
+            or response.get('entity_id') != owner or response.get('movement_used') != saved['movement_used']
+            or response.get('movement_cost') != expected_cost or positions.get(owner) != saved['owner_to']
+            or positions.get(window.caster_id) != saved['entry']['to']
+            or drag.get('actor_id') != owner or not drag.get('applied')
+            or not any(entry.get('target_id') == window.caster_id and entry.get('applied')
+                and entry.get('to') == saved['entry']['to'] for entry in drag.get('targets', []))
+            or prompt.get('movement_owner_id') != owner or prompt.get('pending_reaction_id') != window.reaction_id
+            or prompt.get('reactor_character_id') != window.reactor_id):
+        raise HTTPException(409, _STALE)
 
 
 def require_enemy_fall_origin(session, combat, window):
@@ -44,28 +115,45 @@ def require_enemy_fall_origin(session, combat, window):
     cast = window.cast_state
     if cast.get('opening') or not enemy_parent_matches(combat, window):
         raise HTTPException(409, _STALE)
-    owner = window.caster_id
+    owner = cast['movement_owner_id']
     frame = movement_frame(combat, owner, 0)
-    if not require_ai_move_fall_parent(session, combat, owner, frame):
-        raise HTTPException(409, _STALE)
     request = MoveRequest(**frame['request'])
     row = require_waiting_receipt(session, window, f'move:{request.request_id}', owner, move_command_payload(request))
+    if cast.get('drag_origin'):
+        _require_drag_receipt(session, owner, window, frame, row)
+    elif not require_ai_move_fall_parent(session, combat, owner, frame):
+        raise HTTPException(409, _STALE)
     require_enemy_fall_payment(session, combat, window)
     return row
 
 
-async def stage_enemy_fall(db, session, combat, enemy, event, request_id):
+async def stage_enemy_fall(db, session, combat, enemy, event, request_id, *, owner_id, drag_motion=None):
     caster_id = event['target_id']
-    state = get_turn_state(combat, caster_id)
-    ai_move = (state.get('ai_attack_continuation') or {}).get('movement') or {}
-    if not request_id or request_id != ai_move.get('request_id') or ai_move.get('completed'):
+    parent = {'parent_kind': KIND, 'opening': True, 'movement_owner_id': owner_id,
+        'movement_request_id': request_id}
+    if not request_id:
         return None, None
+    if owner_id != caster_id:
+        origin = _drag_origin(combat, owner_id, event, drag_motion)
+        if not origin:
+            return None, None
+        parent['drag_origin'] = origin
+    else:
+        state = get_turn_state(combat, caster_id)
+        ai_move = (state.get('ai_attack_continuation') or {}).get('movement') or {}
+        if request_id != ai_move.get('request_id') or ai_move.get('completed'):
+            return None, None
     window = await begin_enemy_fall_window(db, session, combat, enemy, event,
-        pending={'movement_owner_id': caster_id, 'target_id': caster_id},
-        parent={'parent_kind': KIND, 'opening': True, 'movement_owner_id': caster_id, 'movement_request_id': request_id})
+        pending={'movement_owner_id': owner_id, 'target_id': caster_id}, parent=parent)
     if window is None:
         return None, None
     return await open_enemy_fall_counter(db, session, combat, enemy, window)
+
+
+def record_dragged_fall_effect(group, target_id, effect):
+    group['enemy_effects'][target_id] = effect
+    if effect and effect.get('outcome') == 'resolved':
+        group['protected'].append(target_id)
 
 
 def protected_enemy_fall(event, effect):
@@ -74,19 +162,47 @@ def protected_enemy_fall(event, effect):
     return {'trigger': TRIGGER, 'target_id': event['target_id'], 'protected': True, 'feather_fall': effect}
 
 
+def _sync_drag_fall_children(session, combat, window, frame, moved):
+    owner = window.cast_state['movement_owner_id']
+    choices = [{'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'], 'payload': choice['payload']}
+        for choice in window.choices]
+    previous = frame.get('child_receipts') or []
+    if moved.get('pending_movement'):
+        saved = movement_frame(combat, owner, 0)
+        if saved:
+            saved['child_receipts'] = list({entry['key']: entry for entry in [*previous, *choices]}.values())
+            save_movement_frame(combat, owner, saved)
+    for child in previous:
+        row = combat_receipt(session, child['key'])
+        if row and row.response:
+            if (row.combat_id != window.combat_id or row.actor_character_id != child['actor_id']
+                    or row.fingerprint != combat_command_fingerprint(child['payload'])):
+                raise HTTPException(409, _STALE)
+            fields = ('reaction_prompt', 'pending_movement', 'pending_damage', 'pending_defense', 'pending_save',
+                'pending_concentration', 'pending_counterspell', 'combat', 'combat_revision', 'combat_over', 'outcome',
+                'entity_positions')
+            answer = {**row.response, **{key: deepcopy(moved.get(key)) for key in fields}, 'movement_result': moved}
+            remember_combat_response(session, key=child['key'], combat_id=window.combat_id,
+                actor_id=child['actor_id'], payload=child['payload'], response=answer,
+                follow_spell_receipt=row.follow_spell_receipt)
+
+
 async def continue_enemy_fall(db, session, combat, window):
     from api.combat.schemas import MoveRequest
+    from services.character_control_service import character_operator
     from services.combat_ai_control_service import ai_combat_driver_user_id
     from services.combat_ai_move_continuation_service import record_ai_move_result, remember_ai_move_fall_progress
     from services.combat_evasive_service import move_command_payload
-    from services.combat_fall_move_service import _falling_target, _ordinary_fall_origin, land_fall, offer_fall_reaction
+    from services.combat_fall_move_service import GROUP, _falling_target, _ordinary_fall_origin, land_fall, offer_fall_reaction
     from services.combat_move_continuation_service import refresh_ordinary_move_counter_receipts
     from services.combat_hazard_service import hazard_result_to_log_text
     from services.instant_counterspell_service import matches
     from services.move_feather_fall_counterspell_service import _cancel
     from services.state_revision_service import combat_revision_after_commit
 
-    owner, cast = window.caster_id, window.cast_state
+    cast, target_id = window.cast_state, window.caster_id
+    owner = cast['movement_owner_id']
+    dragged = bool(cast.get('drag_origin'))
     event = cast['fall_snapshot']['event']
     frame = movement_frame(combat, owner, 0)
     if window.outcome == 'cancelled' or cast.get('closing_combat') or not matches(session, combat, window):
@@ -100,36 +216,47 @@ async def continue_enemy_fall(db, session, combat, window):
         await refresh_ordinary_move_counter_receipts(db, session, combat, window, public, owner)
         moved = deepcopy(combat_receipt(session, key).response)
     else:
-        enemy = await _falling_target(db, session, owner)
+        enemy = await _falling_target(db, session, target_id)
         effect = finish_enemy_fall_spell(db, session, combat, window, enemy)
+        group = frame.get(GROUP) if dragged else None
         prompt = None
-        if effect.get('counterspelled'):
+        if group:
+            record_dragged_fall_effect(group, target_id, effect)
+        elif effect.get('counterspelled'):
             prompt = await offer_fall_reaction(db, session, combat, event, enemy, parent={'movement_owner_id': owner})
         if prompt:
             frame['fall_wait'] = prompt['pending_reaction_id']
-            frame['child_receipts'] = [*frame.get('child_receipts', []), *[
-                {'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'], 'payload': choice['payload']}
-                for choice in window.choices]]
+            if not dragged:
+                frame['child_receipts'] = [*frame.get('child_receipts', []), *[
+                    {'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'], 'payload': choice['payload']}
+                    for choice in window.choices]]
             save_movement_frame(combat, owner, frame)
             moved = deepcopy(combat_receipt(session, key).response)
             moved.update(reaction_prompt=prompt, pending_counterspell=False, pending_defense=False, pending_damage=True)
         else:
             take_movement_frame(combat, owner, 0)
-            if effect.get('counterspelled'):
+            if not group and effect.get('counterspelled'):
                 hazard, _ = await land_fall(db, session, combat, enemy, event,
                     continuation=_ordinary_fall_origin(owner, request.request_id))
                 hazard['feather_fall'] = effect
                 db.add(GameLog(session_id=session.id, role='system', log_type='combat',
                     content=hazard_result_to_log_text(hazard), dice_result={'hazard': hazard}))
-            else:
+            elif not group:
                 hazard = protected_enemy_fall(event, effect)
             frame.pop('fall_wait')
-            frame['hazard_results'][owner] = hazard
+            if not group:
+                frame['hazard_results'][target_id] = hazard
             # Taking fall damage may itself remove the actor from the battlefield.
             if position := (combat.entity_positions or {}).get(owner):
                 frame['origin'] = deepcopy(position)
             from api.combat.movement import _execute_combat_move
-            operator = await ai_combat_driver_user_id(db, session)
+            if dragged:
+                carrier = await db.get(Character, owner)
+                operator = await character_operator(db, session, carrier) if carrier else None
+                if operator is None:
+                    raise HTTPException(409, _STALE)
+            else:
+                operator = await ai_combat_driver_user_id(db, session)
             moved = await _execute_combat_move(str(session.id), request, db, operator, continuation=frame)
 
         moved['combat_revision'] = combat_revision_after_commit(db, session)
@@ -137,12 +264,15 @@ async def continue_enemy_fall(db, session, combat, window):
             moved['combat']['combat_revision'] = moved['combat_revision']
         remember_combat_response(session, key=key, combat_id=window.combat_id, actor_id=owner,
             payload=move_command_payload(request), response=moved)
-        if not moved.get('combat_over'):
-            record_ai_move_result(combat, owner, request, moved)
-        await remember_ai_move_fall_progress(db, session, combat, owner, request, moved)
+        if dragged:
+            _sync_drag_fall_children(session, combat, window, frame, moved)
+        else:
+            if not moved.get('combat_over'):
+                record_ai_move_result(combat, owner, request, moved)
+            await remember_ai_move_fall_progress(db, session, combat, owner, request, moved)
 
-    response = {'action': 'reaction', 'reaction_effect': effect, 'actor_id': owner,
-        'target_id': owner, 'movement_result': moved, 'narration': moved.get('narration'),
+    response = {'action': 'reaction', 'reaction_effect': effect, 'actor_id': target_id,
+        'target_id': target_id, 'movement_result': moved, 'narration': moved.get('narration'),
         **{key: moved.get(key) for key in ('combat', 'combat_revision', 'entity_positions', 'reaction_prompt', 'outcome')},
         **{key: bool(moved.get(key)) for key in ('pending_movement', 'pending_defense', 'pending_counterspell',
             'pending_damage', 'pending_save', 'pending_concentration', 'combat_over')}}
