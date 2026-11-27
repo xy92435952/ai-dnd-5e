@@ -222,7 +222,7 @@ def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, 
         step=step, opportunity_index=opportunity_index, trigger_index=trigger_index, evasive=evasive,
         protected_target_id=protected_target_id, speed_fraction=speed_fraction)
     if fall_event:
-        frame.update(fall_wait=prompt['pending_reaction_id'], fall_event=deepcopy(fall_event))
+        frame.update(fall_wait=prompt.get('instant_spell_id', prompt['pending_reaction_id']), fall_event=deepcopy(fall_event))
     if prompt.get('enemy_hazard_absorb_counterspell'):
         frame['enemy_hazard_wait'] = prompt['instant_spell_id']
     state = save_movement_frame(combat, movement_value(actor, 'id', None), frame)
@@ -422,6 +422,9 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             result['path'].append(dict(point))
             reached = deepcopy(after[owner_id])
             result.update(to=reached, distance_ft=len(result['path']) * 5, cost_ft=result['cost_ft'] + cost)
+            if active_maneuver:
+                step['grapple_targets'] = [row['target_id'] for row in (drag or {}).get('targets', [])
+                    if row.get('applied') and not row.get('rescue')]
             step['triggers'] = [{'target_id': owner_id, 'from': old, 'to': reached},
                 *[{'target_id': t['target_id'], 'from': t['from'], 'to': t['to']}
                     for t in (drag or {}).get('targets', []) if t.get('applied')]]
@@ -431,9 +434,11 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             identity, before, destination = trigger['target_id'], trigger['from'], trigger['to']
             displaced = (combat.entity_positions or {}).get(identity) != destination
             fresh_hazard = not displaced and not (resume_entered and participant == trigger_index)
+            paid_step = {'source': source, 'plan': plan, 'cursor': index, 'step': step, 'result': result,
+                'ready_trigger_index': participant} if active_maneuver and step.get('grapple_targets') else None
             fall = await reaction_move_group_fall(db, session=session, combat=combat, step=step,
                 participant=participant, owner_id=owner_id, depth=movement_depth,
-                allow_new=fresh_hazard and bool(authored_drop_at(combat, destination))) if source else None
+                allow_new=fresh_hazard and bool(authored_drop_at(combat, destination)), movement=paid_step) if source else None
             if fresh_hazard or fall is not None:
                 fall_event = None
                 if source:
@@ -441,7 +446,7 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
                     if fall is None and authored_drop_at(combat, destination):
                         fall = await start_reaction_move_fall(db, session=session, combat=combat,
                             entity_id=identity, position=destination, owner_id=owner_id,
-                            depth=movement_depth, participant=participant)
+                            depth=movement_depth, participant=participant, movement=paid_step)
                     if fall is None:
                         hazard, prompt = await reaction_hazard_with_choice(db, session=session, combat=combat,
                             entity_id=identity, position=destination, owner_id=owner_id,

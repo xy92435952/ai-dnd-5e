@@ -85,6 +85,10 @@ def _parent(combat, window):
 
 
 def parent_matches(combat, window):
+    if window.cast_state.get('automatic_enemy'):
+        from services.enemy_reaction_move_feather_fall_service import parent_matches as enemy_parent_matches
+
+        return enemy_parent_matches(combat, window)
     return _parent(combat, window) is not None
 
 
@@ -97,6 +101,10 @@ def owns_counter_request(session, state, req):
 
 
 async def require_origin_receipt(db, session, window, *, combat):
+    if window.cast_state.get('automatic_enemy'):
+        from services.enemy_reaction_move_feather_fall_service import require_origin_receipt as require_enemy_origin
+
+        return await require_enemy_origin(db, session, combat, window)
     from api.combat.schemas import MoveRequest, ReactionRequest
     from services.combat_evasive_service import move_command_payload
     from services.combat_feather_fall_service import require_combat_feather_fall_payment
@@ -139,6 +147,10 @@ async def require_origin_receipt(db, session, window, *, combat):
 
 
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('automatic_enemy'):
+        from services.enemy_reaction_move_feather_fall_service import continue_enemy_cast
+
+        return await continue_enemy_cast(db, session, combat, window)
     from api.combat.schemas import ReactionRequest
     from services.character_control_service import character_operator
     from services.combat_feather_fall_service import cancel_combat_feather_fall_payment

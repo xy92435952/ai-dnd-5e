@@ -172,7 +172,8 @@ async def publish_maneuver_movement(db, session, combat, character, result):
     waiting = result.get('reaction_prompt') or {}
     shield_fields = {key: result[key] for key in ('pending_movement', 'pending_counterspell',
         'pending_defense', 'pending_damage', 'pending_save') if key in result
-        } if maneuver_shield_binder(waiting) or waiting.get('enemy_hazard_absorb_counterspell') else {}
+        } if (maneuver_shield_binder(waiting) or waiting.get('enemy_hazard_absorb_counterspell')
+            or waiting.get('reaction_move_feather_fall_counterspell')) else {}
     await _broadcast_combat(session, combat, CombatUpdate(action='reaction_movement', actor_id=str(character.id),
         actor_name=character.name, narration=result['narration'], dice_result=result['dice_result'],
         reaction_prompt=result.get('reaction_prompt'), combat_over=result['combat_over'], outcome=result['outcome'],
@@ -276,7 +277,11 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         if 'pending_counterspell' in result or (original.response.get('reaction_prompt') or {}).get('reaction_move_feather_fall_counterspell'):
             response.update(pending_counterspell=bool(result.get('pending_counterspell')),
                 pending_damage=bool(result.get('pending_damage')), pending_defense=bool(result.get('pending_defense')))
-        if movement and (shield_waiting or previous_shield or shield_resolved or enemy_hazard or previous_enemy_hazard):
+        enemy_fall = (waiting.get('reaction_move_feather_fall_counterspell')
+            or (previous.get('reaction_prompt') or {}).get('reaction_move_feather_fall_counterspell')
+            or any(hazard.get('feather_fall') for hazard in (movement or {}).get('hazards', [])))
+        if movement and (shield_waiting or previous_shield or shield_resolved or enemy_hazard or previous_enemy_hazard
+                or enemy_fall):
             from services.combat_active_aftermath_service import live_target_state
             from services.combat_movement_actor_service import load_movement_actor
             positions = deepcopy(combat.entity_positions)

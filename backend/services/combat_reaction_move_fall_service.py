@@ -46,7 +46,7 @@ async def _land(db, session, combat, target, event, *, owner_id, depth, particip
     return hazard, prompt
 
 
-async def start_reaction_move_fall(db, *, session, combat, entity_id, position, owner_id, depth, participant):
+async def start_reaction_move_fall(db, *, session, combat, entity_id, position, owner_id, depth, participant, movement=None):
     """Capture only the creature that actually entered this authored drop."""
     event = capture_fall(combat, target_id=entity_id, position=position)
     if not event or is_falling_under_protection(session, combat, entity_id):
@@ -54,6 +54,16 @@ async def start_reaction_move_fall(db, *, session, combat, entity_id, position, 
     target = await _target(db, session, entity_id)
     if target is None:
         return None
+    if movement and isinstance(target, dict):
+        from services.enemy_move_feather_fall_service import protected_enemy_fall
+        from services.enemy_reaction_move_feather_fall_service import stage_enemy_fall
+
+        effect, prompt = await stage_enemy_fall(db, session, combat, target, event,
+            owner=owner_id, participant=participant, movement=movement)
+        if prompt:
+            return None, prompt, event
+        if effect:
+            return protected_enemy_fall(event, effect), None, event
     prompt = await offer_fall_reaction(db, session, combat, event, target, parent=_prompt_parent(owner_id, depth))
     if prompt:
         return None, prompt, event
@@ -105,9 +115,37 @@ async def _capture_group(db, session, combat, step, first):
     return {'id': str(uuid4()), 'phase': 'offering', 'members': members, 'declined': []}
 
 
-async def reaction_move_group_fall(db, *, session, combat, step, participant, owner_id, depth, allow_new):
+def record_enemy_group_fall(group, participant, effect):
+    member = next(row for row in group['members'] if row['participant'] == participant)
+    member['enemy_fall_effect'] = deepcopy(effect)
+    if effect and effect.get('outcome') == 'resolved':
+        member['stage'] = 'protected'
+
+
+async def _offer_enemy_group(db, session, combat, group, *, owner_id, movement):
+    from services.enemy_reaction_move_feather_fall_service import stage_enemy_fall
+
+    if movement is None:
+        raise HTTPException(409, STALE_FALL)
+    for member in group['members']:
+        event, participant = member['event'], member['participant']
+        if event['target_id'] == owner_id or 'enemy_fall_effect' in member:
+            continue
+        target = await _target(db, session, event['target_id'])
+        if isinstance(target, dict):
+            effect, prompt = await stage_enemy_fall(db, session, combat, target, event,
+                owner=owner_id, participant=participant, movement=movement)
+            if prompt:
+                return prompt, event
+            record_enemy_group_fall(group, participant, effect)
+    group['phase'] = 'offering'
+    return None, None
+
+
+async def reaction_move_group_fall(db, *, session, combat, step, participant, owner_id, depth, allow_new, movement=None):
     """Offer one choice for the actual step, then settle landings in trigger order."""
     group = step.get(GROUP)
+    offer = group is None or group['phase'] == 'enemy'
     if group is None:
         if not allow_new or len(step['triggers']) - participant < 2:
             return None
@@ -116,6 +154,13 @@ async def reaction_move_group_fall(db, *, session, combat, step, participant, ow
             return None
         step[GROUP] = group
         step['fall_stops_route'] = True
+        if movement:
+            group['phase'] = 'enemy'
+    if group['phase'] == 'enemy':
+        prompt, event = await _offer_enemy_group(db, session, combat, group, owner_id=owner_id, movement=movement)
+        if prompt:
+            return None, prompt, event
+    if offer:
         prompt = await _offer_group(db, session, combat, group, owner_id=owner_id, depth=depth)
         if prompt:
             return None, prompt, group['members'][0]['event']
@@ -125,6 +170,11 @@ async def reaction_move_group_fall(db, *, session, combat, step, participant, ow
     event = member['event']
     if group['phase'] != 'landing':
         raise HTTPException(409, STALE_FALL)
+    enemy_fall = member.get('enemy_fall_effect')
+    if member['stage'] == 'protected' and enemy_fall:
+        from services.enemy_move_feather_fall_service import protected_enemy_fall
+
+        return protected_enemy_fall(event, enemy_fall), None, event
     if member['stage'] in {'protected', 'landed'}:
         return None, None, event
     if member['stage'] != 'falling':
@@ -137,6 +187,8 @@ async def reaction_move_group_fall(db, *, session, combat, step, participant, ow
         raise HTTPException(409, STALE_FALL)
     hazard, prompt = await _land(db, session, combat, target, event,
         owner_id=owner_id, depth=depth, participant=participant)
+    if enemy_fall:
+        hazard['feather_fall'] = deepcopy(enemy_fall)
     member['stage'] = 'concentration' if prompt else 'landed'
     return hazard, prompt, event
 
@@ -250,6 +302,9 @@ def _save_outcome(combat, frame, *, owner_id, target_id, hazard, prompt):
         frame.pop('fall_wait', None)
         frame.pop('fall_event', None)
         if hazard:
+            enemy_fall = frame['step'].pop('enemy_fall_effect', None)
+            if enemy_fall:
+                hazard['feather_fall'] = enemy_fall
             frame['result']['hazards'].append(deepcopy(hazard))
     save_movement_frame(combat, owner_id, frame)
 
@@ -272,6 +327,8 @@ async def _finish_choice(db, session, combat, caster, req, pending, event, frame
     protected = effect is not None and not effect.get('counterspelled') and effect.get('outcome') != 'cancelled'
     if protected:
         effect['protected'] = True
+        if frame['step'].get('enemy_fall_effect'):
+            hazard = {'trigger': TRIGGER, 'target_id': target_id, 'protected': True}
         narration = f'{caster.name}施放羽落术，{movement_value(target, "name", "坠落者")}开始缓慢下降。'
         db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=narration))
     else:
@@ -296,7 +353,7 @@ async def _finish_choice(db, session, combat, caster, req, pending, event, frame
         'pending_defense': False, 'pending_damage': awaiting_feather_fall, 'pending_save': bool(prompt) and not awaiting_feather_fall,
         'remaining_slots': dict(caster.spell_slots or {}), 'reaction_prompt': prompt, 'narration': narration,
         'reaction_effect': effect if protected else {**(effect or {}), 'hazard': hazard},
-        **({'dice_result': {'hazard': hazard}} if hazard else {})}
+        **({'dice_result': {'hazard': hazard}} if hazard and not protected else {})}
 
 
 async def _finish_group_choice(db, session, combat, caster, req, pending, frame, *, effect):
