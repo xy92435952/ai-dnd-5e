@@ -13,7 +13,7 @@ from services.combat_death_save_service import turn_token
 from services.combat_fall_move_service import (
     PRIVATE, TRIGGER, authored_drop_at, capture_fall, is_falling_under_protection, land_fall, offer_fall_reaction,
 )
-from services.combat_movement_actor_service import load_movement_actor, movement_value
+from services.combat_movement_actor_service import load_movement_actor, movement_value, refresh_movement_actor
 from services.combat_reaction_command_service import reaction_command_payload
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch, combat_revision_after_commit, commit_revisioned
@@ -84,15 +84,27 @@ def _require_frame(combat, owner_id, *, phase, wait_id):
     return frame
 
 
-def require_shove_fall(combat, caster_id, req, pending, *, wait_id=None):
-    frame = _require_frame(combat, pending.get(OWNER), phase='fall_choice',
-        wait_id=wait_id or req.pending_reaction_id)
+def _require_live_fall(combat, frame):
     event = frame['event']
     point = event['position']
     cell = authored_drop_at(combat, point)
     if (not cell or cell['landing_z_ft'] != event['landing_z_ft'] or cell['label'] != event['label']
-            or (combat.entity_positions or {}).get(frame['target_id']) != point
-            or (pending.get(PRIVATE) or {}).get('event') != event
+            or (combat.entity_positions or {}).get(frame['target_id']) != point):
+        raise HTTPException(409, '原推撞坠落的位置或落差已改变，请刷新。')
+    return event
+
+
+def require_enemy_shove_fall_frame(combat, owner_id, wait_id):
+    frame = _require_frame(combat, owner_id, phase='enemy_counter', wait_id=wait_id)
+    _require_live_fall(combat, frame)
+    return frame
+
+
+def require_shove_fall(combat, caster_id, req, pending, *, wait_id=None):
+    frame = _require_frame(combat, pending.get(OWNER), phase='fall_choice',
+        wait_id=wait_id or req.pending_reaction_id)
+    event = _require_live_fall(combat, frame)
+    if ((pending.get(PRIVATE) or {}).get('event') != event
             or pending.get('trigger') != TRIGGER or pending.get('combat_id') != str(combat.id)
             or pending.get('target_id') != frame['target_id'] or pending.get('reactor_character_id') != str(caster_id)
             or req.character_id != str(caster_id) or req.combat_id != str(combat.id)
@@ -154,6 +166,27 @@ async def _finish_hazard_outcome(db, session, combat, result, *, hazard, prompt)
     result.update(combat_over=over, outcome=outcome)
 
 
+async def _fall_fallback(db, session, combat, target, frame, *, declined=()):
+    from services.combat_hazard_service import hazard_result_to_log_text
+
+    prompt = await offer_fall_reaction(db, session, combat, frame['event'], target,
+        parent={OWNER: frame['owner_id']}, declined=declined)
+    if prompt:
+        frame['phase'] = 'fall_choice'
+        return None, prompt, '等待下一位可施放羽落术的角色决定。'
+    hazard, prompt = await _land(db, session, combat, target, frame)
+    narration = hazard_result_to_log_text(hazard)
+    if prompt:
+        frame['phase'] = 'concentration'
+    else:
+        _log_hazard(db, session, hazard, narration)
+    return hazard, prompt, narration
+
+
+def _protected(effect):
+    return bool(effect and not effect.get('counterspelled') and effect.get('outcome') != 'cancelled')
+
+
 async def start_shove_fall(db, session, combat, *, actor_id, req, result, origin, destination):
     """Begin only after the usual contest actually moves its target and spends the attack."""
     target_id, owner_id = str(req.target_id), str(actor_id)
@@ -169,21 +202,23 @@ async def start_shove_fall(db, session, combat, *, actor_id, req, result, origin
     frame = {'combat_id': str(combat.id), 'turn_token': turn_token(combat), 'owner_id': owner_id,
         'target_id': target_id, 'request': req.model_dump(), 'event': event, 'origin': deepcopy(origin),
         'phase': 'fall_choice', 'wait_id': None, 'receipts': []}
-    prompt = await offer_fall_reaction(db, session, combat, event, target, parent={OWNER: owner_id})
-    hazard = None
-    if not prompt:
-        hazard, prompt = await _land(db, session, combat, target, frame)
-        if prompt:
-            frame['phase'] = 'concentration'
-        else:
-            from services.combat_hazard_service import hazard_result_to_log_text
-            _log_hazard(db, session, hazard, hazard_result_to_log_text(hazard))
+    effect = prompt = hazard = None
+    if isinstance(target, dict):
+        from services.shove_feather_fall_counterspell_service import stage_enemy_shove_fall
+
+        frame['phase'] = 'enemy_counter'
+        effect, prompt = await stage_enemy_shove_fall(db, session, combat, target, frame)
+        target = refresh_movement_actor(session, target)
+    if not prompt and not _protected(effect):
+        hazard, prompt, _ = await _fall_fallback(db, session, combat, target, frame)
     if prompt:
-        set_shove_fall_wait(combat, owner_id, frame, prompt['pending_reaction_id'])
+        set_shove_fall_wait(combat, owner_id, frame, prompt.get('instant_spell_id') or prompt['pending_reaction_id'])
+    elif effect:
+        _save_frame(combat, frame, complete=True)
     result.update(**_target_fields(combat, target, target_id),
         **_wait_fields(prompt, concentration=frame['phase'] == 'concentration'))
-    if hazard:
-        result['reaction_effect'] = {'hazard': hazard}
+    if effect or hazard:
+        result['reaction_effect'] = {**(effect or {}), **({'protected': True} if _protected(effect) else {}), 'hazard': hazard}
     await _finish_hazard_outcome(db, session, combat, result, hazard=hazard, prompt=prompt)
 
 
@@ -196,18 +231,13 @@ def _reaction_response(caster, req, effect, narration):
     return response
 
 
-async def _remember_results(db, session, combat, frame, root, *, target, character, req, response, prompt):
+async def _refresh_shove_receipts(db, session, combat, frame, root, *, target, effect, prompt, previous):
     from services.combat_turn_command_service import turn_command_key, turn_command_payload
 
     owner_id, target_id = frame['owner_id'], frame['target_id']
-    actor_id = str(character.id)
-    hazard = (response.get('reaction_effect') or {}).get('hazard')
+    hazard = (effect or {}).get('hazard')
     if prompt:
         frame['wait_id'] = prompt.get('instant_spell_id') or prompt['pending_reaction_id']
-    child_key = f'reaction:{req.pending_reaction_id}'
-    child_payload = reaction_command_payload(req)
-    previous = [entry for entry in frame['receipts'] if entry['key'] != child_key]
-    frame['receipts'] = [*previous, {'key': child_key, 'actor_id': actor_id, 'payload': child_payload}]
     _save_frame(combat, frame, complete=not prompt)
     await _finish_hazard_outcome(db, session, combat, root, hazard=hazard, prompt=prompt)
 
@@ -216,8 +246,8 @@ async def _remember_results(db, session, combat, frame, root, *, target, charact
         'target_id': target_id, 'combat_id': str(combat.id), 'combat_revision': combat_revision_after_commit(db, session),
         'combat_over': bool(root.get('combat_over')), 'outcome': root.get('outcome')}
     root.update(**shared, turn_state=public_state(combat, owner_id))
-    if response.get('reaction_effect'):
-        root['reaction_effect'] = deepcopy(response['reaction_effect'])
+    if effect:
+        root['reaction_effect'] = deepcopy(effect)
     original = _turn_request(frame)
     remember_combat_response(session, key=turn_command_key(original), combat_id=str(combat.id), actor_id=owner_id,
         payload=turn_command_payload(original, TURN_COMMAND), response=root)
@@ -233,10 +263,49 @@ async def _remember_results(db, session, combat, frame, root, *, target, charact
             replay['dice_result'] = {**(replay.get('dice_result') or {}), 'hazard': deepcopy(hazard)}
         remember_combat_response(session, key=entry['key'], combat_id=str(combat.id), actor_id=entry['actor_id'],
             payload=entry['payload'], response=replay, follow_spell_receipt=record.follow_spell_receipt)
+    return shared
+
+
+async def _remember_results(db, session, combat, frame, root, *, target, character, req, response, prompt):
+    actor_id = str(character.id)
+    child_key = f'reaction:{req.pending_reaction_id}'
+    child_payload = reaction_command_payload(req)
+    previous = [entry for entry in frame['receipts'] if entry['key'] != child_key]
+    frame['receipts'] = [*previous, {'key': child_key, 'actor_id': actor_id, 'payload': child_payload}]
+    shared = await _refresh_shove_receipts(db, session, combat, frame, root, target=target,
+        effect=response.get('reaction_effect'), prompt=prompt, previous=previous)
     response.update(**shared, turn_state=public_state(combat, actor_id))
     remember_combat_response(session, key=child_key, combat_id=str(combat.id), actor_id=actor_id,
         payload=child_payload, response=response)
     return root, response
+
+
+async def finish_enemy_shove_fall(db, session, combat, frame, root, *, target, effect, prompt=None, choices=()):
+    """Resume the paid shove without inventing a player reaction for its NPC target."""
+    target = refresh_movement_actor(session, target)
+    target_id = frame['target_id']
+    name = movement_value(target, 'name', '坠落者')
+    hazard = None
+    previous = list(frame['receipts'])
+    if prompt:
+        narration = f'{name}已支付羽落术费用，等待反制。坠落伤害尚未结算。'
+    elif _protected(effect):
+        effect = {**effect, 'protected': True}
+        narration = f'{name}施放羽落术，开始缓慢下降。'
+    else:
+        hazard, prompt, narration = await _fall_fallback(db, session, combat, target, frame)
+        narration = f'{name}的羽落术被反制。{narration}'
+        if prompt:
+            # The instant-counterspell coordinator saves these actual requests.
+            # Keep their identities for a later party Feather Fall or landing.
+            frame['receipts'].extend({'key': f"reaction:{choice['event_id']}",
+                'actor_id': choice['actor_id'], 'payload': choice['payload']} for choice in choices)
+    reaction_effect = {**effect, 'hazard': hazard} if effect else None
+    shared = await _refresh_shove_receipts(db, session, combat, frame, root, target=target,
+        effect=reaction_effect, prompt=prompt, previous=previous)
+    return {'action': 'reaction', 'actor_id': target_id, 'actor_name': name,
+        'reaction_effect': reaction_effect, 'narration': narration, **shared,
+        **({'dice_result': {'hazard': deepcopy(hazard)}} if hazard else {})}
 
 
 async def _target(db, session, event):
@@ -247,27 +316,14 @@ async def _target(db, session, event):
 
 
 async def _finish_choice(db, session, combat, caster, req, pending, frame, target, root, *, effect=None):
-    from services.combat_hazard_service import hazard_result_to_log_text
-
-    event = frame['event']
     prompt = hazard = None
-    if effect is not None and not effect.get('counterspelled') and effect.get('outcome') != 'cancelled':
+    if _protected(effect):
         effect['protected'] = True
         narration = f'{caster.name}施放羽落术，{movement_value(target, "name", "坠落者")}开始缓慢下降。'
         db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=narration))
     else:
         declined = [*pending[PRIVATE]['declined'], str(caster.id)]
-        prompt = await offer_fall_reaction(db, session, combat, event, target,
-            parent={OWNER: frame['owner_id']}, declined=declined)
-        if prompt:
-            narration = '等待下一位可施放羽落术的角色决定。'
-        else:
-            hazard, prompt = await _land(db, session, combat, target, frame)
-            narration = hazard_result_to_log_text(hazard)
-            if prompt:
-                frame['phase'] = 'concentration'
-            else:
-                _log_hazard(db, session, hazard, narration)
+        hazard, prompt, narration = await _fall_fallback(db, session, combat, target, frame, declined=declined)
         if effect is not None:
             reason = '已失效' if effect.get('outcome') == 'cancelled' else '被反制'
             narration = f'{caster.name}的羽落术{reason}。{narration}'

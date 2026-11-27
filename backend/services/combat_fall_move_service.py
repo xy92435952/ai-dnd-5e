@@ -289,7 +289,7 @@ async def start_move_participant_fall(db, session, combat, *, owner_id, target_i
         effect, prompt = await stage_enemy_fall(db, session, combat, target, event, request_id)
         if prompt:
             return True, None, prompt, fall_group
-        if effect and not effect.get('counterspelled'):
+        if effect and effect.get('outcome') == 'resolved':
             return True, protected_enemy_fall(event, effect), None, fall_group
     if prompt := await offer_fall_reaction(db, session, combat, event, target, parent={'movement_owner_id': owner_id}):
         return True, None, prompt, fall_group

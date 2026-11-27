@@ -134,7 +134,8 @@ export default function Combat() {
     smiteRetryPending,
   } = runtime
   const displayedReaction = reactionPrompt || reactionRecoveryPrompt
-  const waitingForFallMoveReceipt = runtime.checkNeedsRecovery && displayedReaction?.trigger === 'fall_damage'
+  const waitingForFallReceipt = runtime.checkNeedsRecovery
+    && (displayedReaction?.trigger === 'fall_damage' || displayedReaction?.shove_feather_fall_counterspell)
   useGameMusic(combatOver ? 'explore' : combat ? 'combat' : null)
   const {
     entityPositions,
@@ -694,7 +695,7 @@ export default function Combat() {
         classResources={classResources}
         onUseManeuver={handleManeuver}
         onCloseManeuver={() => setManeuverModalOpen(false)}
-        reactionPrompt={runtime.aiNeedsRecovery || waitingForFallMoveReceipt ? null : displayedReaction}
+        reactionPrompt={runtime.aiNeedsRecovery || waitingForFallReceipt ? null : displayedReaction}
         reactionRetryPending={reactionRetryPending}
         cuttingWordsConfirm={cuttingWordsConfirm}
         lairActionPrompt={runtime.turnNeedsRecovery ? null : lairActionPrompt}
