@@ -488,17 +488,23 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
         caster = next((enemy for enemy in enemies if str(enemy.get('id')) == caster_id), None)
         if not caster:
             raise HTTPException(409, '原准备法术的施法者已离场，请刷新。')
+        area_push = effect.get('area_push_child')
+        target_character = character
+        if area_push:
+            target_character = await db.get(Character, ready['target_id'])
+            if target_character is None or str(target_character.session_id) != str(session.id):
+                raise HTTPException(409, '原准备法术的触发移动者已离场，请刷新。')
         result = await resolve_ai_spell_action(db, session=session, actor_name=caster['name'], is_enemy=True,
-            caster=caster, actor_derived={}, decided_target_id=str(character.id), decided_reason='', decision={},
+            caster=caster, actor_derived={}, decided_target_id=str(target_character.id), decided_reason='', decision={},
             state=session.game_state or {}, enemies=enemies, enemies_alive=[],
             all_characters=[_character_ai_spell_snapshot(c) for c in await CharacterRoster(db, session).party()],
             combat=combat, ready_cast=ready,
             **({'resume_save': context} if frame.get('initial_save') else {'resume_hit': context}))
-        if req is not None and not effect.get('area_shared_damage'):
+        if req is not None and not area_push and not effect.get('area_shared_damage'):
             refresh_defender(result, character, req, effect)
         ready_result = finish_enemy_ready_spell(db=db, session=session, combat=combat, actor_id=caster_id,
-            moving_id=str(character.id), ready_action=ready, spell=spell, enemy_actor=caster,
-            target_character=character, resolution=result, turn_state=get_turn_state(combat, caster_id))
+            moving_id=str(target_character.id), ready_action=ready, spell=spell, enemy_actor=caster,
+            target_character=target_character, resolution=result, turn_state=get_turn_state(combat, caster_id))
         from sqlalchemy.orm.attributes import flag_modified
         session.game_state = {**(session.game_state or {}), 'enemies': enemies}
         flag_modified(session, 'game_state')

@@ -150,13 +150,20 @@ async def resume_ready_area_hazard(db, *, session, combat, window, frame, result
     pending, cast = frame['pending'], frame['cast_state']
     ready = cast['origin']['ready_action']
     parent = deepcopy(get_turn_state(combat, caster_id).get(FRAME) or {})
+    enemy_ready = frame['source']['family'] == 'area_ready_ai'
     hazard = enemy_hazard_choice_fields(window, result, prompt)
     if window.cast_state.get('closing_combat'):
         return _close_ready_wait(db, session, combat, window, frame, hazard)
     if not parent or parent.get('ready_action') != ready:
         raise HTTPException(409, _MISMATCH)
     if prompt:
-        caster = await db.get(Character, caster_id)
+        if enemy_ready:
+            from services.enemy_shield_counterspell_service import _enemy
+            caster = _enemy(session, caster_id)
+        else:
+            caster = await db.get(Character, caster_id)
+        if caster is None:
+            raise HTTPException(409, _MISMATCH)
         try:
             await pause_area_push(db, session=session, combat=combat, caster=caster, pending=pending,
                 cast_state=cast, prompt=prompt)
@@ -175,7 +182,7 @@ async def resume_ready_area_hazard(db, *, session, combat, window, frame, result
         raise HTTPException(409, _MISMATCH)
     operator = await character_operator(db, session, observer) or str(session.host_user_id or session.user_id)
     settle_enemy_area_hazard(combat, window, frame, result, hazard)
-    context = {**parent['context'], 'pending': pending, 'cast_state': cast}
+    context = pending if enemy_ready else {**parent['context'], 'pending': pending, 'cast_state': cast}
     resumed = await continue_ray_frame(db, session=session, combat=combat, character=observer, req=req,
         effect={**hazard['reaction_effect'], 'area_push_child': True}, frame=parent, context=context,
         pending=pending, origin=frame['source'], user_id=operator)

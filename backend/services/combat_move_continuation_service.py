@@ -178,7 +178,7 @@ def movement_waiting_prompt(states, owner_id, *, combat=None):
                     source = child.get('source') or {}
                     if source.get('kind') in {'ready', 'movement_hit'}:
                         next_owner, next_depth = source['parent_owner_id'], source['parent_depth']
-                    elif (source.get('kind') == 'area_push' and source.get('family') == 'area_ready'
+                    elif (source.get('kind') == 'area_push' and source.get('family') in {'area_ready', 'area_ready_ai'}
                             and pending.get('enemy_hazard_absorb_counterspell') and child.get('phase') == 'hazard'
                             and pending.get('instant_spell_id') == (child.get('prompt') or {}).get('instant_spell_id')):
                         ready = child['cast_state']['origin']['ready_action']

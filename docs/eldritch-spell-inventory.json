@@ -2982,7 +2982,10 @@
         "backend/tests/integration/test_ai_thunderwave_enemy_tile_241.py",
         "backend/tests/integration/test_ready_thunderwave_enemy_tile_241.py",
         "backend/tests/integration/test_enemy_area_displacement_hazard_receipts_241.py",
-        "docs/eldritch-e02-enemy-thunderwave-tile-241.md"
+        "docs/eldritch-e02-enemy-thunderwave-tile-241.md",
+        "backend/tests/integration/test_npc_ready_thunderwave_terrain_242.py",
+        "backend/tests/integration/test_ready_thunderwave_terrain_relay_242.py",
+        "docs/eldritch-e02-saved-npc-thunderwave-242.md"
       ],
       "behavior_review": {
         "target_cost": "显式选实际可用环位。法师已确认或明示准备名单时从名单准入，已知施法来源及无确认标记的旧空列表沿兼容。按实际伤害类型与原反应检查费用。",
@@ -6194,12 +6197,13 @@
         "docs/eldritch-e02-thunderwave-ready-fire-bolt-shield-202.md",
         "docs/eldritch-e02-thunderwave-ready-magic-missile-shield-203.md",
         "docs/eldritch-e02-thunderwave-ready-scorching-ray-shield-204.md",
-        "docs/eldritch-e02-enemy-thunderwave-tile-241.md"
+        "docs/eldritch-e02-enemy-thunderwave-tile-241.md",
+        "docs/eldritch-e02-saved-npc-thunderwave-242.md"
       ],
       "behavior_review": {
         "target_cost": "第14裁定：八向15尺立方、边界及任意面偏移、原点可选，墙自原点阻断。所有范围生物CON，V/S、一个动作/原环位，2d8共享雷鸣伤害、升环+1d8。",
         "duration_end": "第15裁定：全体伤害后按原先攻逐格推失败者，冲突先停，自纳入无推离方向。完整未固定物体移位无HP伤，响声300尺，空范围合法。",
-        "persistence_replay": "普通/AI/Ready保存原施法、范围、共享骰和各原豁免。推离与环境/返场/准备反应续行绑定原位置、步骤、父身份及回执，原成本及位移只结算一次。普通玩家的雷鸣波推离触发准备火焰箭时，手动及托管释放都可接敌方护盾，原豁免、主伤害、首格位移及连锁反制回执保持。AI施法及玩家准备释放推入元素危险格时，按原雷鸣波之后的入格伤害检查敌方独立反应，并沿原AI命令或准备释放及触发移动继续。",
+        "persistence_replay": "普通/AI/Ready保存原施法、范围、共享骰和各原豁免。推离与环境/返场/准备反应续行绑定原位置、步骤、父身份及回执，原成本及位移只结算一次。普通玩家的雷鸣波推离触发准备火焰箭时，手动及托管释放都可接敌方护盾，原豁免、主伤害、首格位移及连锁反制回执保持。AI施法及玩家准备释放推入元素危险格时，按原雷鸣波之后的入格伤害检查敌方独立反应，并沿原AI命令或准备释放及触发移动继续。既有NPC准备使用原已经支付的施法快照和实际触发移动，地格伤害的吸收仍由被推的NPC支付。玩家准备路径已验证多成员反制接力和致死后自动战斗结束。",
         "multiplayer": "真人选择、原AI意图、控制权交接、玩家及敌既存Ready释放，公开状态隐藏执行帧、作者物体账本及听众名单。",
         "ui": "148两场真实普通/Ready现场验收，独立桌面与390战报、施法原回执与修后只读刷新。纯物体预览由原公开载荷复验。"
       },
@@ -18070,7 +18074,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "ac1124c60cc73ca163464ad058170e8d715c61021f6407de06eae390850cb074",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "f76a5713ba094b90a20668042b4984097670ab895f777f0c7876e9c3368c00cb",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
