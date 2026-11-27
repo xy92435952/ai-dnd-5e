@@ -861,10 +861,19 @@ async def _use_reaction(
         if cancel_rebuke:
             response.update(actor_state=build_character_target_state(player), remaining_slots=dict(player.spell_slots or {}),
                 dice_result=reaction_effect)
+        from services.ai_agathys_absorb_parent_service import (
+            agathys_wait_fields, bind_paid_agathys_parent, refresh_paid_agathys_after_hit,
+        )
         from services.combat_banishment_return_ai_service import tag_ai_return_reaction
+        response.update(agathys_wait_fields(next_prompt))
         await tag_ai_return_reaction(db, session, combat, pending_reaction, response)
         remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=player_id,
                                  payload=reaction_payload, response=response)
+        if settled_incoming:
+            bind_paid_agathys_parent(session, combat, next_prompt, settled=settled_incoming,
+                continuation_origin={'key': receipt_key, 'payload': reaction_payload})
+        elif pending_reaction.get('resolution_stage') == 'after_damage':
+            refresh_paid_agathys_after_hit(session, combat, pending_reaction, player_id, response)
         await commit_revisioned(db, session, session_changed=bool(combat_over), combat_changed=True)
         await _broadcast_combat(
             session,
@@ -883,6 +892,7 @@ async def _use_reaction(
                 outcome=outcome,
                 lair_action_prompt=lair_action_prompt,
                 legendary_action_prompt=legendary_action_prompt,
+                **agathys_wait_fields(next_prompt),
             ),
             db=db,
         )
@@ -1345,10 +1355,19 @@ async def _use_reaction(
         "lair_action_prompt": lair_action_prompt,
         "legendary_action_prompt": legendary_action_prompt,
     }
+    from services.ai_agathys_absorb_parent_service import (
+        agathys_wait_fields, bind_paid_agathys_parent, refresh_paid_agathys_after_hit,
+    )
     from services.combat_banishment_return_ai_service import tag_ai_return_reaction
+    response.update(agathys_wait_fields(next_prompt))
     await tag_ai_return_reaction(db, session, combat, pending_reaction, response)
     remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=player_id,
                              payload=reaction_payload, response=response)
+    if settled_incoming:
+        bind_paid_agathys_parent(session, combat, next_prompt, settled=settled_incoming,
+            continuation_origin={'key': receipt_key, 'payload': reaction_payload})
+    elif pending_reaction.get('resolution_stage') == 'after_damage':
+        refresh_paid_agathys_after_hit(session, combat, pending_reaction, player_id, response)
     await commit_revisioned(db, session, session_changed=bool(combat_over), combat_changed=True)
     await _broadcast_combat(
         session,
@@ -1371,6 +1390,7 @@ async def _use_reaction(
             special_action=reaction_result,
             lair_action_prompt=lair_action_prompt,
             legendary_action_prompt=legendary_action_prompt,
+            **agathys_wait_fields(next_prompt),
         ),
         db=db,
     )

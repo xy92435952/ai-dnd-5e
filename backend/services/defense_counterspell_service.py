@@ -142,6 +142,9 @@ async def continue_cast(db, session, combat, window):
     if window.cast_state.get('parent_kind') == 'enemy_hazard_absorb':
         from services.enemy_hazard_absorb_service import continue_cast as continue_enemy_hazard
         return await continue_enemy_hazard(db, session, combat, window)
+    if window.cast_state.get('parent_kind') == 'incoming_agathys_absorb':
+        from services.incoming_agathys_absorb_service import continue_cast as continue_agathys
+        return await continue_agathys(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'boss_feather_fall':
         from services.combat_boss_feather_fall_counterspell_service import continue_cast as continue_boss_fall
         return await continue_boss_fall(db, session, combat, window)
@@ -265,6 +268,14 @@ async def resolve_cast(db, session, combat, window):
         'remaining_slots': dict(caster.spell_slots or {}) if owned else {},
         'combat_id': str(combat.id), 'combat_over': bool(not session.combat_active or context.get('closing_combat')), 'outcome': outcome,
         'lair_action_prompt': lair, 'legendary_action_prompt': None, 'dice_result': dice, 'special_action': dice}
+    agathys_wait = bool((reaction or {}).get('enemy_agathys_absorb_counterspell'))
+    if agathys_wait:
+        from services.ai_agathys_absorb_parent_service import agathys_wait_fields
+        response.update(pending_save=True, **agathys_wait_fields(reaction))
     remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
         actor_id=window.caster_id, payload=origin['payload'], response=response)
+    if settled and (agathys_wait or (settled['target_state'].get('retaliation') or {}).get('enemy_absorption')):
+        from services.ai_agathys_absorb_parent_service import bind_paid_agathys_parent
+        bind_paid_agathys_parent(session, combat, reaction, settled=settled,
+            continuation_origin={'key': origin['receipt_key'], 'payload': origin['payload']})
     return response, CombatUpdate(**response)

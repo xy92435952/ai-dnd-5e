@@ -135,17 +135,40 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         from services.combat_maneuver_save_service import apply_maneuver_condition
         maneuver_effect = await apply_maneuver_condition(db, session=session, combat=combat,
             pending=maneuver, enemies=enemies, target_state=None)
+    settled = {"damage": damage, "damage_before_reaction": int(event["damage"]),
+        **({'damage_resolution_components': damage_details['components']}
+            if any(part.get('unverified_origin_damage') for part in damage_details['components']) else {}),
+        **({'automatic_reaction': {'reaction_type': 'parry', **automatic}} if automatic else {}),
+        **{key: pending[key] for key in ('movement_sweep_id', 'movement_sweep_actor_id',
+            'active_sweep_id', 'active_sweep_retaliation') if key in pending},
+        **({'maneuver_effect': maneuver_effect} if maneuver_effect else {}),
+        "damage_basis": pending.get("damage_basis", "defended_legacy"),
+        "hit_blocked": bool(hit_blocked), "damage_application": damage_result}
+
     retaliation = None
     retaliation_prompt = None
     if retaliation_amount and attacker:
-        retaliation = apply_armor_of_agathys_retaliation_to_enemy(defender=character,
-            attacker_enemy=attacker, enemies=enemies, melee_hit=True,
-            retaliation_damage=retaliation_amount)
-        from services.combat_enemy_damage_service import finish_enemy_injury_result
-        await finish_enemy_injury_result(db, session, enemies, retaliation)
-        if retaliation:
-            session.game_state = {**(session.game_state or {}), "enemies": enemies}
-            flag_modified(session, "game_state")
+        from services.incoming_agathys_absorb_service import begin_absorption, supports
+
+        if supports(combat, pending):
+            absorption = await begin_absorption(db, session, combat, character, attacker,
+                pending=pending, settled=settled, amount=retaliation_amount, origin=continuation_origin)
+            if absorption is not None:
+                retaliation, retaliation_prompt = absorption
+                if retaliation_prompt:
+                    target = build_character_target_state(character)
+                    target.update(target_name=character.name, retaliation=retaliation)
+                    return {**settled, 'target_state': target, 'reaction_prompt': retaliation_prompt,
+                        'concentration_check': None}
+        if retaliation is None:
+            retaliation = apply_armor_of_agathys_retaliation_to_enemy(defender=character,
+                attacker_enemy=attacker, enemies=enemies, melee_hit=True,
+                retaliation_damage=retaliation_amount)
+            from services.combat_enemy_damage_service import finish_enemy_injury_result
+            await finish_enemy_injury_result(db, session, enemies, retaliation)
+            if retaliation:
+                session.game_state = {**(session.game_state or {}), "enemies": enemies}
+                flag_modified(session, "game_state")
     elif retaliation_amount and source_character:
         # The readied attacker already spent its reaction. This fixed cold
         # damage is not an attack and cannot recursively trigger another armor.
@@ -174,6 +197,14 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
             **({'pending_damage': reflected['damage'] is None} if pending.get('active_sweep_id') else {}),
             'target_state': reflected['target_state'], 'concentration_check': reflected['concentration_check']}
 
+    return await finish_incoming_hit(db, session, combat, character, pending, settled,
+        retaliation=retaliation, retaliation_prompt=retaliation_prompt, continuation_origin=continuation_origin)
+
+
+async def finish_incoming_hit(db, session, combat, character, pending, settled, *, retaliation=None,
+                              retaliation_prompt=None, continuation_origin=None):
+    """Finish the already-paid hit after any fixed retaliation has resolved."""
+    damage = settled['damage']
     concentration_log = await do_concentration_check(character, damage, session.id, session=session,
         combat=combat, continuation={'source': 'incoming_hit', 'pending_hit': deepcopy(pending),
             'damage': damage, 'receipt': deepcopy(continuation_origin)})
@@ -214,16 +245,7 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         if not deferred:
             prompt = await offer_after_incoming_damage(db, session, combat, character, pending, damage)
     prompt = prompt or retaliation_prompt
-    return {"damage": damage, "damage_before_reaction": int(event["damage"]),
-        **({'damage_resolution_components': damage_details['components']}
-            if any(part.get('unverified_origin_damage') for part in damage_details['components']) else {}),
-        **({'automatic_reaction': {'reaction_type': 'parry', **automatic}} if automatic else {}),
-        **{key: pending[key] for key in ('movement_sweep_id', 'movement_sweep_actor_id',
-            'active_sweep_id', 'active_sweep_retaliation') if key in pending},
-        **({'maneuver_effect': maneuver_effect} if maneuver_effect else {}),
-        "damage_basis": pending.get("damage_basis", "defended_legacy"),
-        "hit_blocked": bool(hit_blocked), "damage_application": damage_result,
-        "target_state": target, "reaction_prompt": prompt,
+    return {**settled, "target_state": target, "reaction_prompt": prompt,
         "concentration_check": concentration_log.dice_result if concentration_log else None}
 
 

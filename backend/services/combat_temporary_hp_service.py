@@ -7,7 +7,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character
 from services.concentration_identity_service import public_class_resources
-from services.combat_service import CombatService
+from services.combat_resistance_service import resolve_typed_damage_resistance
 from services.dnd_rules import (
     apply_character_damage,
     get_life_state,
@@ -15,8 +15,6 @@ from services.dnd_rules import (
     get_wild_shape_hp,
     grant_temporary_hp,
 )
-
-svc = CombatService()
 
 ARMOR_OF_AGATHYS_NAMES = {"armor of agathys", "寒甲"}
 
@@ -174,13 +172,9 @@ def apply_armor_of_agathys_retaliation_to_enemy(
 
     target_id = attacker_enemy.get("id")
     enemy = next((item for item in enemies if item.get("id") == target_id), attacker_enemy)
-    final_damage = svc.apply_damage_with_resistance(
-        locked_damage,
-        "cold",
-        enemy.get("resistances", []),
-        enemy.get("immunities", []),
-        enemy.get("vulnerabilities", []),
-    )
+    final_damage = resolve_typed_damage_resistance(enemy, [
+        {'damage_type': 'cold', 'damage': locked_damage, 'magical': True},
+    ])['damage']
     from services.combat_enemy_damage_service import apply_enemy_hit_points
     injury = apply_enemy_hit_points(enemy, final_damage)
 

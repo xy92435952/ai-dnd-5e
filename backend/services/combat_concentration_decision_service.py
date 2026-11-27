@@ -101,6 +101,9 @@ async def resume_concentration_decision(db, *, session, combat, character, req, 
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req),
         response=response)
+    from services.ai_agathys_absorb_parent_service import refresh_paid_agathys_after_hit
+
+    refresh_paid_agathys_after_hit(session, combat, pending_hit, character.id, response)
     await commit_revisioned(db, session, session_changed=over, combat_changed=True)
     from api.combat._shared import _broadcast_combat, _project_ai_control_prompts_for_user
     from schemas.ws_events import CombatUpdate
