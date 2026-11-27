@@ -131,6 +131,8 @@ class ReactionRequest(BaseModel):
     bardic_inspiration_roll: Optional[int] = None
     indomitable_die: Optional[Literal['used', 'other']] = None
     ready_spell_target_ids: Optional[list[str]] = Field(default=None, min_length=1, max_length=11)
+    feather_fall_target_ids: Optional[list[str]] = Field(default=None, min_length=1, max_length=5,
+        description='羽落术选中的正在坠落的生物。省略时沿用原单目标反应。')
     gwf_dice: Optional[list[StrictInt]] = Field(default=None, min_length=1, max_length=40)
     spell_slot_level: Optional[StrictInt] = Field(
         default=None, ge=1, le=9, description='选择护盾术、反制法术、地狱斥责或吸收元素的可用法术位环级。',
@@ -156,6 +158,12 @@ class ReactionRequest(BaseModel):
             raise ValueError('地狱传承仅可用于固定二环地狱斥责')
         if self.ready_spell_target_ids is not None and self.reaction_type != 'ready_spell':
             raise ValueError('只有释放准备法术时可以指定额外目标')
+        fall_targets = self.feather_fall_target_ids
+        if fall_targets is not None:
+            if self.reaction_type != 'feather_fall' or not self.pending_reaction_id or not self.combat_id:
+                raise ValueError('羽落术目标必须绑定本次坠落反应与战斗')
+            if not all(target.strip() for target in fall_targets) or len(set(fall_targets)) != len(fall_targets):
+                raise ValueError('羽落术目标必须为互不重复的生物')
         if (self.reaction_type == 'gwf_reroll') != (self.gwf_dice is not None):
             raise ValueError('巨武器重掷必须指定武器骰编号；其他选择不可指定骰子')
         if self.automatic_reaction is not None and (self.automatic_reaction is not True

@@ -8388,6 +8388,23 @@
             ],
             "title": "Evasive Footwork"
           },
+          "feather_fall_target_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "羽落术选中的正在坠落的生物。省略时沿用原单目标反应。",
+            "title": "Feather Fall Target Ids"
+          },
           "gwf_dice": {
             "anyOf": [
               {

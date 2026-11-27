@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import ManeuverMovementPrompt from './ManeuverMovementPrompt'
 import WeaponDicePrompt from './WeaponDicePrompt'
 import ReadySpellReleaseChoice from './ReadySpellReleaseChoice'
@@ -126,8 +126,10 @@ export default function ReactionPrompt({
         </div>}
         <div className="reaction-prompt-actions" role="group" aria-label={choosingTemporaryHp ? '临时生命选择' : choosingManeuver ? '可用战技' : '可用反应'}>
           {!retryPending && (options.length > 0 ? options.map((opt, i) => (
-            opt.type === 'ready_spell' && prompt.release_targets
-              ? <ReadySpellReleaseChoice key={prompt.pending_reaction_id} prompt={prompt} option={opt} busy={busy} onReact={onReact} /> :
+            opt.type === 'feather_fall' && Array.isArray(prompt.falling_targets)
+              ? <FeatherFallChoice key={prompt.pending_reaction_id} prompt={prompt} option={opt} busy={busy} onReact={onReact} />
+              : opt.type === 'ready_spell' && prompt.release_targets
+                ? <ReadySpellReleaseChoice key={prompt.pending_reaction_id} prompt={prompt} option={opt} busy={busy} onReact={onReact} /> :
             <button
               key={opt.shield_source ? opt.id || opt.shield_source : `${opt.type}-${i}`}
               className="btn-gold reaction-prompt-action"
@@ -156,6 +158,32 @@ export default function ReactionPrompt({
       </section>
     </div>
   )
+}
+
+function FeatherFallChoice({ prompt, option, busy, onReact }) {
+  const [checkedIds, setCheckedIds] = useState([])
+  const limit = Math.min(prompt.max_targets ?? 5, 5)
+  const selected = prompt.falling_targets.filter(target => checkedIds.includes(target.id)).map(target => target.id)
+  return <>
+    <fieldset className="reaction-prompt-targets" disabled={busy}>
+      <legend>保护目标（最多 {limit} 名）</legend>
+      {prompt.falling_targets.map(target => {
+        const checked = selected.includes(target.id)
+        return <label key={target.id}>
+          <input type="checkbox" checked={checked} disabled={!checked && selected.length >= limit}
+            onChange={() => setCheckedIds(checked ? selected.filter(id => id !== target.id) : [...selected, target.id])} />
+          <span>{target.name}</span>
+        </label>
+      })}
+    </fieldset>
+    <button type="button" className="btn-gold reaction-prompt-action" disabled={busy || !selected.length}
+      onClick={() => onReact('feather_fall', option.target_id, option.character_id || prompt.reactor_character_id,
+        { ...option, feather_fall_target_ids: selected,
+          pending_reaction_id: prompt.pending_reaction_id, combat_id: prompt.combat_id })}>
+      <span>施放羽落术（{selected.length} 名）</span>
+      {option.cost && <small>{option.cost}</small>}
+    </button>
+  </>
 }
 
 function ReactionOutcome({ outcome }) {

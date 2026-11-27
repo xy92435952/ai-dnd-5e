@@ -1,4 +1,4 @@
-"""Feather Fall for one server-captured, already-entered battle drop.
+"""Feather Fall for server-captured, already-entered battle drops.
 
 The caller owns the drop event, authorization, transaction and original command
 receipt. This adapter never moves a falling target or applies its injury.
@@ -73,56 +73,109 @@ def prepare_combat_feather_fall(session, combat, event, targets):
     return snapshot
 
 
-def _validate(session, combat, caster, snapshot, selected_ids, target_entities):
-    if (snapshot.get('version') != 1 or snapshot.get('stamp') != _stamp(snapshot)
-            or snapshot.get('session_id') != str(session.id) or snapshot.get('scope') != motion._scope(session)):
+def prepare_combat_feather_fall_group(session, combat, events, targets, *, group_id, cast_id):
+    """Capture the members of one already-entered step supplied by its paid parent."""
+    if (not isinstance(group_id, str) or not group_id or not isinstance(cast_id, str)
+            or not cast_id.startswith(f'{group_id}:') or not events):
+        raise FeatherFallError('缺少原同一步坠落组或施法身份。')
+    actors = {str(field(actor, 'id')): actor for actor in targets}
+    seen_events, seen_targets = set(), set()
+    rows = []
+    for event in events:
+        point = _event(session, combat, event)
+        identity = event['target_id']
+        actor = actors.get(identity)
+        if event['id'] in seen_events or identity in seen_targets or actor is None:
+            raise FeatherFallError('同一步坠落组缺少独立的原事件或目标。')
+        seen_events.add(event['id'])
+        seen_targets.add(identity)
+        rows.append({'target_id': identity, 'event_id': event['id'],
+            'name': field(actor, 'name', '坠落者'), 'origin': point,
+            'landing_z_ft': event['landing_z_ft']})
+    snapshot = {'version': 2, 'session_id': str(session.id), 'scope': motion._scope(session),
+        'event': deepcopy(events[0]), 'events': deepcopy(events), 'fall_id': group_id,
+        'cast_id': cast_id, 'targets': rows}
+    snapshot['stamp'] = _stamp(snapshot)
+    return snapshot
+
+
+def _casting_context(session, combat, caster, snapshot, entities):
+    if (snapshot.get('version') not in {1, 2} or snapshot.get('stamp') != _stamp(snapshot)
+            or snapshot.get('session_id') != str(session.id) or snapshot.get('scope') != motion._scope(session)
+            or not present_in_scene(caster, session)):
         raise FeatherFallError('原羽落事件快照已改变。')
-    point = _event(session, combat, snapshot['event'])
     identity = str(field(caster, 'id') or '')
-    actor_id = snapshot['event']['target_id']
-    actors = {str(field(actor, 'id')): actor for actor in target_entities}
-    target = actors.get(actor_id)
-    if (list(selected_ids or []) != [actor_id] or target is None
-            or not present_in_scene(target, session) or not present_in_scene(caster, session)):
-        raise FeatherFallError('请选择仍在原坠落位置的目标。')
     origin = _point((combat.entity_positions or {}).get(identity))
     binding = prepare_battle_feather_binding(session, combat)
-    if (not _valid_cell(origin, combat.grid_data or {}, binding['width'], binding['height'])
-            or not _valid_cell(point, combat.grid_data or {}, binding['width'], binding['height'])
-            or any(str(other_id) != actor_id
+    actors = {str(field(actor, 'id')): actor for actor in entities}
+    events = snapshot['events'] if snapshot['version'] == 2 else [snapshot['event']]
+    return origin, binding, actors, {event['target_id']: event for event in events}
+
+
+def _available_target(session, combat, identity, snapshot, origin, binding, actors, events):
+    event, target = events.get(identity), actors.get(identity)
+    if event is None or target is None or not present_in_scene(target, session):
+        raise FeatherFallError('请选择仍在原坠落位置的目标。')
+    point = _event(session, combat, event)
+    grid = combat.grid_data or {}
+    if (not _valid_cell(origin, grid, binding['width'], binding['height'])
+            or not _valid_cell(point, grid, binding['width'], binding['height'])
+            or any(str(other_id) != identity
                    and (other.get('x'), other.get('y')) == (point['x'], point['y'])
                    for other_id, other in (combat.entity_positions or {}).items())
             or max(abs(origin['x'] - point['x']) * 5, abs(origin['y'] - point['y']) * 5,
                    abs(origin['z'] - point['z'])) > 60
-            or any(terrain_kind((combat.grid_data or {}).get(cell['cell'])) in motion.SOLID
+            or any(terrain_kind(grid.get(cell['cell'])) in motion.SOLID
                    for cell in build_movement_path_cells(origin, point))):
         raise FeatherFallError('原坠落目标超出羽落术60尺范围或被实体障碍阻挡。')
-    if any(cast['scope'] == snapshot['scope'] and row['target_id'] == actor_id
+    if any(cast['scope'] == snapshot['scope'] and row['target_id'] == identity
            and row['protected'] and row['status'] == 'descending'
            for cast in motion._ledger(session)['casts'].values() for row in cast['targets']):
         raise FeatherFallError('目标已有正在下降的羽落保护，不能重启期限。')
-    return target, binding
+    return target
+
+
+def _validate(session, combat, caster, snapshot, selected_ids, target_entities):
+    selected = list(selected_ids or [])
+    if (not 1 <= len(selected) <= 5 or len(set(selected)) != len(selected)
+            or snapshot.get('version') == 1 and selected != [snapshot['event']['target_id']]):
+        raise FeatherFallError('请选择一至五名不同的原坠落目标。')
+    origin, binding, actors, events = _casting_context(session, combat, caster, snapshot, target_entities)
+    targets = [_available_target(session, combat, identity, snapshot, origin, binding, actors, events)
+        for identity in selected]
+    return targets, binding
 
 
 def combat_feather_fall_option(session, combat, caster, snapshot, *, target_entities, component_others=()):
     try:
-        target, _ = _validate(session, combat, caster, snapshot,
-            [snapshot['event']['target_id']], target_entities)
-        option = build_feather_fall_reaction_option(caster, {'is_fall': True}, targets=[target],
-            reaction_state=get_turn_state(combat, str(field(caster, 'id'))),
-            component_others=component_others, session=session)
-        return ({key: value for key, value in option.items()
-                 if key not in {'damage_before', 'damage_after', 'damage_prevented'}} if option else None)
+        origin, binding, actors, events = _casting_context(session, combat, caster, snapshot, target_entities)
     except FeatherFallError:
         return None
+    targets = []
+    for identity in events:
+        try:
+            targets.append(_available_target(session, combat, identity, snapshot, origin, binding, actors, events))
+        except FeatherFallError:
+            continue
+    if not targets:
+        return None
+    option = build_feather_fall_reaction_option(caster, {'is_fall': True}, targets=targets,
+        reaction_state=get_turn_state(combat, str(field(caster, 'id'))),
+        component_others=component_others, session=session)
+    return ({key: value for key, value in option.items()
+             if key not in {'damage_before', 'damage_after', 'damage_prevented'}} if option else None)
 
 
 def _cast_stamp(session, combat, cast_id, caster_id, snapshot, selected_ids):
     event = snapshot.get('event') if isinstance(snapshot, dict) else None
-    if (not isinstance(event, dict) or not isinstance(cast_id, str) or not cast_id
-            or cast_id != event.get('id') or cast_id != snapshot.get('fall_id') or not caster_id
+    if (not isinstance(event, dict) or not isinstance(cast_id, str) or not cast_id or not caster_id
             or combat is None or event.get('combat_id') != str(combat.id)
             or str(combat.session_id) != str(session.id) or snapshot.get('session_id') != str(session.id)):
+        raise FeatherFallError('施法身份与原坠落事件不符。')
+    if snapshot.get('version') == 2:
+        if snapshot.get('cast_id') != cast_id or not cast_id.startswith(f"{snapshot.get('fall_id')}:"):
+            raise FeatherFallError('施法身份与原坠落组或反应不符。')
+    elif cast_id != event.get('id') or cast_id != snapshot.get('fall_id'):
         raise FeatherFallError('施法身份与原坠落事件不符。')
     return combat_command_fingerprint({'caster_id': caster_id, 'snapshot': snapshot,
                                        'target_ids': list(selected_ids or [])})
@@ -156,9 +209,9 @@ def begin_combat_feather_fall(session, combat, caster, snapshot, selected_ids, *
     if cast_id in ledger['casts'] or any(item['outcome'] != 'countered' for item in payments.values()):
         raise FeatherFallError('原坠落已有施法等待结算或已经结束。')
 
-    target, _ = _validate(session, combat, caster, snapshot, selected_ids, target_entities)
+    targets, _ = _validate(session, combat, caster, snapshot, selected_ids, target_entities)
     reaction = get_turn_state(combat, caster_id)
-    effect = resolve_feather_fall_reaction(caster=caster, fall_event={'is_fall': True}, targets=[target],
+    effect = resolve_feather_fall_reaction(caster=caster, fall_event={'is_fall': True}, targets=targets,
         reaction_state=reaction, component_others=component_others, session=session)
     reaction.pop('feather_fall', None)
     save_turn_state(combat, caster_id, reaction)
@@ -197,7 +250,7 @@ def finish_combat_feather_fall(session, combat, caster, snapshot, selected_ids, 
         if cast_id in motion._ledger(session)['casts']:
             raise FeatherFallError('同一坠落已有羽落保护。')
         effect['feather_fall_descents'] = register_battle_feather_motion(
-            session, combat, cast_id, caster_id, snapshot, binding)
+            session, combat, cast_id, caster_id, snapshot, binding, selected_ids=selected_ids)
         reaction = get_turn_state(combat, caster_id)
         reaction['feather_fall'] = {key: value for key, value in effect.items()
             if key not in {'spell_slots', 'material_cost', 'feather_fall_descents'}}

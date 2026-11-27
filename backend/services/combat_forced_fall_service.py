@@ -86,8 +86,17 @@ def plan_forced_displacement(combat, *, actor_id, target_id, target_name, direct
         'from': dict(origin), 'to': current}
 
 
-def _marker(frame, fall):
-    return {'id': frame['id'], 'index': frame['target_index'], 'fall_id': fall['id']}
+def move_forced_target(session, combat, target_id, movement):
+    positions = {**combat.entity_positions, target_id: deepcopy(movement['to'])}
+    forget_displaced_contacts(session, combat.entity_positions, positions)
+    combat.entity_positions = positions
+    if hasattr(combat, '_sa_instance_state'):
+        flag_modified(combat, 'entity_positions')
+
+
+def _marker(frame, fall, member_index=None):
+    return {'id': frame['id'], 'index': frame['target_index'] if member_index is None else member_index,
+        'fall_id': fall['id']}
 
 
 def _landing(fall):
@@ -133,11 +142,11 @@ class ForcedFallContinuation:
     block_corners: bool = True
     cell_kind: Callable = terrain_kind
 
-    async def _land(self, db, session, combat, frame, target, progress):
+    async def _land(self, db, session, combat, frame, target, progress, *, member_index=None):
         fall = progress['fall_event']
         identity = fall['target_id']
         hazard, prompt = await land_fall(db, session, combat, target, fall,
-            continuation={'source': self.source, self.marker: _marker(frame, fall)})
+            continuation={'source': self.source, self.marker: _marker(frame, fall, member_index)})
         hazard['position'] = _landing(fall)
         movement = progress['movement']
         movement['to'] = deepcopy(combat.entity_positions[identity])
@@ -203,11 +212,7 @@ class ForcedFallContinuation:
             obstacle_reason=self.obstacle_reason, block_corners=self.block_corners, cell_kind=self.cell_kind)
         if not movement or not movement['applied']:
             return movement, None
-        positions = {**combat.entity_positions, target_id: deepcopy(movement['to'])}
-        forget_displaced_contacts(session, combat.entity_positions, positions)
-        combat.entity_positions = positions
-        if hasattr(combat, '_sa_instance_state'):
-            flag_modified(combat, 'entity_positions')
+        move_forced_target(session, combat, target_id, movement)
         if movement.get('blocked_reason') != 'fall':
             return movement, None
 
@@ -223,15 +228,15 @@ class ForcedFallContinuation:
         self._store(combat, frame, event, progress, prompt=prompt, hazard=hazard)
         return deepcopy(movement), prompt
 
-    def _require_fall(self, combat, marker, wait_id, *, stage, allow_absent=False):
+    def _require_fall(self, combat, marker, wait_id, *, stage, allow_absent=False, member_index=None):
         frame = self.require_frame(combat)
-        index = frame['target_index']
+        index = frame['target_index'] if member_index is None else member_index
         if frame['phase'] != 'aftermath' or index >= len(frame['targets']) or not wait_id:
             raise HTTPException(409, self.stale)
         event = frame['targets'][index]
         progress = event.get(self.progress) or {}
         fall = progress.get('fall_event') or {}
-        if (not fall or marker != _marker(frame, fall) or event.get('consequences_done')
+        if (not fall or marker != _marker(frame, fall, member_index) or event.get('consequences_done')
                 or progress.get('stage') != stage or progress.get('wait_id') != wait_id
                 or fall.get('combat_id') != str(combat.id) or fall.get('turn_token') != frame['turn_token']
                 or fall.get('target_id') != event['target_id']):
@@ -296,12 +301,12 @@ class ForcedFallContinuation:
         self._store(combat, frame, event, progress, prompt=prompt, hazard=hazard)
         return {**(effect or {}), **({'hazard': deepcopy(hazard)} if hazard else {})}
 
-    def require_concentration(self, combat, character, req, continuation):
+    def require_concentration(self, combat, character, req, continuation, *, member_index=None):
         from services.combat_banishment_service import is_banished
         from services.combat_hazard_absence_service import hazard_position_matches
 
         fall, frame, event = self._require_fall(combat, continuation.get(self.marker), req.pending_reaction_id,
-            stage='concentration', allow_absent=is_banished(character))
+            stage='concentration', allow_absent=is_banished(character), member_index=member_index)
         if (not continuation.get('hazard_concentration') or continuation.get('source') != self.source
                 or not continuation.get('completed_hazard') or str(character.id) != fall['target_id']
                 or req.pending_spell_id or req.target_id not in {None, fall['target_id']}
@@ -310,8 +315,8 @@ class ForcedFallContinuation:
             raise HTTPException(409, self.stale)
         return fall, frame, event
 
-    def finish_concentration(self, db, session, combat, character, req, continuation):
-        _, frame, event = self.require_concentration(combat, character, req, continuation)
+    def finish_concentration(self, db, session, combat, character, req, continuation, *, member_index=None):
+        _, frame, event = self.require_concentration(combat, character, req, continuation, member_index=member_index)
         hazard = deepcopy(continuation['completed_hazard'])
         self._store(combat, frame, event, event[self.progress], hazard=hazard)
         _log_fall(db, session, hazard)

@@ -21,6 +21,14 @@ KIND = 'move_feather_fall'
 FLAG = 'move_feather_fall_counterspell'
 
 
+def nested_feather_payment_identity(snapshot, payment):
+    """Recover the exact paid target set, including older singleton saves."""
+    if snapshot.get('version') == 2:
+        return snapshot['cast_id'], payment['target_ids']
+    event = snapshot['event']
+    return event['id'], [event['target_id']]
+
+
 def begin_paid_window(session, combat, caster, req, pending, payment, snapshot, *, parent):
     from services.combat_feather_fall_service import require_combat_feather_fall_payment
     from services.feather_fall_service import FeatherFallError
@@ -30,10 +38,10 @@ def begin_paid_window(session, combat, caster, req, pending, payment, snapshot, 
     if (pending.get('reactor_character_id') != caster_id or req.character_id != caster_id
             or state.get('pending_attack_reaction') != pending or state.get('pending_defense_cast')):
         raise HTTPException(409, '原羽落术施法者或反应已改变，请刷新。')
-    event = snapshot['event']
+    cast_id, selected = nested_feather_payment_identity(snapshot, payment)
     try:
-        require_combat_feather_fall_payment(session, combat, event['id'], caster_id, snapshot,
-            [event['target_id']], payment)
+        require_combat_feather_fall_payment(session, combat, cast_id, caster_id, snapshot,
+            selected, payment)
     except FeatherFallError as exc:
         raise HTTPException(409, str(exc)) from exc
     identity = str(uuid4())
@@ -221,8 +229,20 @@ async def continue_cast(db, session, combat, window):
     return response, CombatUpdate(**response)
 
 
+def group_feather_selection(req, pending):
+    """Older client requests use the first eligible member of the offered group."""
+    from services.feather_fall_service import FeatherFallError
+
+    offered = [row['id'] for row in pending.get('falling_targets', [])]
+    selected = req.feather_fall_target_ids if req.feather_fall_target_ids is not None else offered[:1]
+    if not selected or not set(selected).issubset(offered):
+        raise FeatherFallError('请选择原羽落反应中可选的坠落者。')
+    return selected
+
+
 async def begin_nested_fall_spell(db, session, combat, caster, req, pending, fall, target, *, parent):
     """Pay the new reaction before the caller binds and advances its parent."""
+    from services.combat_fall_move_service import group_fall_snapshot, group_fall_targets
     from services.combat_feather_fall_service import begin_combat_feather_fall, prepare_combat_feather_fall
     from services.combat_reaction_spell_timing_service import record_reaction_spell, require_reaction_spell_timing
     from services.feather_fall_service import FeatherFallError
@@ -231,9 +251,17 @@ async def begin_nested_fall_spell(db, session, combat, caster, req, pending, fal
     caster_id = str(caster.id)
     require_reaction_spell_timing(combat, caster_id, get_turn_state(combat, caster_id))
     try:
-        snapshot = prepare_combat_feather_fall(session, combat, fall, [target])
-        payment = begin_combat_feather_fall(session, combat, caster, snapshot, [fall['target_id']],
-            cast_id=fall['id'], target_entities=[target], component_others=await session_component_others(db, session))
+        if pending.get('boss_fall_group'):
+            targets = await group_fall_targets(db, session, pending)
+            snapshot = group_fall_snapshot(session, combat, pending, targets)
+            selected = group_feather_selection(req, pending)
+            cast_id = snapshot['cast_id']
+        else:
+            targets = [target]
+            snapshot = prepare_combat_feather_fall(session, combat, fall, targets)
+            selected, cast_id = [fall['target_id']], fall['id']
+        payment = begin_combat_feather_fall(session, combat, caster, snapshot, selected,
+            cast_id=cast_id, target_entities=targets, component_others=await session_component_others(db, session))
     except FeatherFallError as exc:
         raise HTTPException(409, str(exc)) from exc
     state = get_turn_state(combat, caster_id)
@@ -242,21 +270,25 @@ async def begin_nested_fall_spell(db, session, combat, caster, req, pending, fal
     return begin_paid_window(session, combat, caster, req, pending, payment, snapshot, parent=parent)
 
 
-def finish_nested_fall_spell(db, session, combat, caster, window, fall, target):
+def finish_nested_fall_spell(db, session, combat, caster, window, fall, target, *, targets=None):
     """Settle the already paid spell after the parent has validated the drop."""
     from services.combat_feather_fall_service import cancel_combat_feather_fall_payment, finish_combat_feather_fall
     from services.feather_fall_service import FeatherFallError
 
     snapshot, payment = window.cast_state['fall_snapshot'], window.cast_state['payment']
+    cast_id, selected = nested_feather_payment_identity(snapshot, payment)
     try:
+        if snapshot.get('event') != fall:
+            raise FeatherFallError('原羽落事件已改变，请刷新。')
         if window.outcome == 'cancelled':
-            cancel_combat_feather_fall_payment(session, combat, fall['id'], window.caster_id,
-                snapshot, [fall['target_id']], payment)
+            cancel_combat_feather_fall_payment(session, combat, cast_id, window.caster_id,
+                snapshot, selected, payment)
             effect = {'outcome': 'cancelled', 'feather_fall_descents': [],
                 **{key: payment[key] for key in ('slot_level', 'slot_level_number', 'reaction_spent')}}
         else:
-            effect = finish_combat_feather_fall(session, combat, caster, snapshot, [fall['target_id']],
-                cast_id=fall['id'], target_entities=[target], payment=payment, countered=window.outcome == 'countered')
+            effect = finish_combat_feather_fall(session, combat, caster, snapshot, selected,
+                cast_id=cast_id, target_entities=targets if targets is not None else [target],
+                payment=payment, countered=window.outcome == 'countered')
     except FeatherFallError as exc:
         raise HTTPException(409, str(exc)) from exc
     finish_window(db, session, combat, window)

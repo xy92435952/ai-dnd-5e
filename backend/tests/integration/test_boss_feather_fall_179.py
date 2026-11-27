@@ -342,7 +342,12 @@ async def test_native_boss_authored_displacement_and_feather_fall(client, db_ses
         assert not (observer['turn_states'].get(b.rescuer.id) or {}).get('pending_attack_reaction')
         assert first.get('pending_damage') and first.get('pending_defense') and first.get('reaction_prompt') is None
         assert b.ward.hp_current == 100 - injury and b.peer.hp_current == 100 - peer_injury
-        assert b.combat.entity_positions[b.ward.id] == b.drop and b.combat.entity_positions[b.peer.id] == PEER
+        peer_before_choice = {**PEER, 'x': 16} if b.mode == 'two-falls' else PEER
+        assert b.combat.entity_positions[b.ward.id] == b.drop
+        assert b.combat.entity_positions[b.peer.id] == peer_before_choice
+        if b.mode == 'two-falls':
+            feather, = [option for option in prompt['options'] if option['type'] == 'feather_fall']
+            assert set(feather['target_ids']) == {b.ward.id, b.peer.id}
         assert b.rolls == start_dice + action_dice and turn_token(b.combat) == turn
         before = await state(db_session, b)
         assert await replay(client, b, 'original-exact-waiting', endpoint, b.host, root) == first

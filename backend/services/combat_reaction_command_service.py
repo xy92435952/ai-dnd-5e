@@ -17,6 +17,8 @@ def reaction_command_payload(req, *, spell_save=False):
     excluded = {'cutting_words_roll', 'bardic_inspiration_roll'}
     if getattr(req, 'ready_spell_target_ids', None) is None:
         excluded.add('ready_spell_target_ids')
+    if getattr(req, 'feather_fall_target_ids', None) is None:
+        excluded.add('feather_fall_target_ids')  # Old saved receipts omit the optional selection.
     if getattr(req, 'gwf_dice', None) is None:
         excluded.add('gwf_dice')
     for key in ('maneuver_move_path', 'maneuver_stand_up', 'evasive_footwork', 'spell_slot_level',

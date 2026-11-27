@@ -394,6 +394,7 @@ export const gameApi = {
       ...(options.rebukeSource ? { rebuke_source: options.rebukeSource } : {}),
       ...(options.shieldSource ? { shield_source: options.shieldSource } : {}),
       ...(options.readySpellTargetIds ? { ready_spell_target_ids: [...options.readySpellTargetIds] } : {}),
+      ...(options.featherFallTargetIds ? { feather_fall_target_ids: [...options.featherFallTargetIds] } : {}),
       ...(options.attackManeuver != null ? { attack_maneuver: options.attackManeuver } : {}),
       ...(options.indomitableDie ? { indomitable_die: options.indomitableDie } : {}),
       ...(options.gwfDice ? { gwf_dice: options.gwfDice } : {}),

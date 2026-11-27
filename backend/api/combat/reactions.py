@@ -523,6 +523,12 @@ async def _use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if req.feather_fall_target_ids is not None:
+        fall_prompt = ts.get('pending_attack_reaction') or {}
+        if (fall_prompt.get('trigger') != 'fall_damage' or not fall_prompt.get('_combat_fall_event')
+                or (not fall_prompt.get('boss_fall_group')
+                    and req.feather_fall_target_ids != [fall_prompt.get('target_id')])):
+            raise HTTPException(409, '所选目标不属于当前坠落事件，请刷新。')
     if (ts.get('pending_spell_reaction') or {}).get('instant_spell_id'):
         from services.instant_counterspell_service import resolve
         return await resolve(db, session, combat, player, req, user_id=user_id)

@@ -5666,6 +5666,11 @@ export interface components {
             cutting_words_roll?: number | null;
             /** Evasive Footwork */
             evasive_footwork?: boolean | null;
+            /**
+             * Feather Fall Target Ids
+             * @description 羽落术选中的正在坠落的生物。省略时沿用原单目标反应。
+             */
+            feather_fall_target_ids?: string[] | null;
             /** Gwf Dice */
             gwf_dice?: number[] | null;
             /** Indomitable Die */

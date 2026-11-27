@@ -43,6 +43,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
           ...(option.attack_maneuver != null ? { attackManeuver: option.attack_maneuver } : {}),
           ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),
           ...(option.ready_spell_target_ids ? { readySpellTargetIds: [...option.ready_spell_target_ids] } : {}),
+          ...(option.feather_fall_target_ids ? { featherFallTargetIds: [...option.feather_fall_target_ids] } : {}),
           ...(option.gwf_dice ? { gwfDice: option.gwf_dice } : {}),
           ...(option.maneuver_distance_ft != null ? { maneuverDistanceFt: option.maneuver_distance_ft } : {}),
           ...(option.maneuver_item_key ? { maneuverItemKey: option.maneuver_item_key } : {}),

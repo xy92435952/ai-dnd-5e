@@ -629,13 +629,50 @@ def _boss_save_effect(frame, prompt=None):
         'dice_result': {**fields, 'aoe': rows, 'targets': rows}}
 
 
-async def settle_boss_save_damage(db, *, session, combat, frame):
-    """Settle the original saves and injuries before continuing each target's displacement."""
-    from services.combat_boss_fall_service import advance_boss_displacement
+async def _prepare_boss_target_aftermath(db, session, combat, frame):
     from services.combat_boss_save_damage_service import save_boss_frame
     from services.combat_core_spell_service import resolve_target
     from services.combat_enemy_damage_service import apply_enemy_injury
     from services.combat_recharge_sequence_service import advance_recharge_concentration
+
+    event = frame['targets'][frame['target_index']]
+    enemies = list((session.game_state or {}).get('enemies') or [])
+    target = await resolve_target(db, enemies, event['target_id'])
+    if target is None:
+        raise HTTPException(409, '原传奇／巢穴伤害受术者缺失，请恢复原存档。')
+    if isinstance(target, dict) and not event.get('concentration_done'):
+        injury = await apply_enemy_injury(db, session=session, combat=combat, enemy=target,
+            enemies=enemies, damage=event['result']['damage'], injury=event['enemy_injury'])
+        event['result'].update({**injury['target_state'],
+            'target_state': deepcopy(injury['target_state']),
+            'concentration_check': deepcopy(injury['concentration_check'])})
+        event['concentration_done'] = True
+    prompt = await advance_recharge_concentration(db, session, combat, frame, event,
+        source='boss_save_damage')
+    if prompt or event.get('consequences_done') or event.get('initial_consequences_done'):
+        return target, prompt
+    result = event['result']
+    condition = await _apply_legendary_condition_to_target(db, session=session,
+        session_id=str(session.id), target=target, action=frame['ability'], save_detail=event['save_result'])
+    if condition:
+        log = condition.pop('_concentration_log', None)
+        if log:
+            db.add(log)
+        if condition.get('concentration_check'):
+            result.update(concentration_check=deepcopy(condition['concentration_check']),
+                concentration_effect_updates=deepcopy(condition.get('concentration_effect_updates') or []))
+    result['condition_result'] = condition
+    event['initial_consequences_done'] = True
+    save_boss_frame(combat, frame)
+    return target, None
+
+
+async def settle_boss_save_damage(db, *, session, combat, frame):
+    """Settle the original saves and injuries before continuing each target's displacement."""
+    from services.combat_boss_fall_service import advance_boss_displacement, prepare_boss_group_displacement
+    from services.combat_boss_save_damage_service import save_boss_frame
+    from services.combat_core_spell_service import resolve_target
+    from services.combat_enemy_damage_service import apply_enemy_injury
     action = frame['ability']
     if frame['phase'] == 'injuries':
         for event in frame['targets']:
@@ -674,37 +711,16 @@ async def settle_boss_save_damage(db, *, session, combat, frame):
     if frame['phase'] == 'aftermath':
         direction, steps = _legendary_movement(action)
         while frame['target_index'] < len(frame['targets']):
+            prompt = await prepare_boss_group_displacement(db, session, combat, frame,
+                direction=direction, steps=steps, prepare_target=_prepare_boss_target_aftermath)
+            if prompt:
+                return _boss_save_effect(frame, prompt)
             event = frame['targets'][frame['target_index']]
-            enemies = list((session.game_state or {}).get('enemies') or [])
-            target = await resolve_target(db, enemies, event['target_id'])
-            if target is None:
-                raise HTTPException(409, '原传奇／巢穴伤害受术者缺失，请恢复原存档。')
-            if isinstance(target, dict) and not event.get('concentration_done'):
-                injury = await apply_enemy_injury(db, session=session, combat=combat, enemy=target,
-                    enemies=enemies, damage=event['result']['damage'], injury=event['enemy_injury'])
-                event['result'].update({**injury['target_state'],
-                    'target_state': deepcopy(injury['target_state']),
-                    'concentration_check': deepcopy(injury['concentration_check'])})
-                event['concentration_done'] = True
-            prompt = await advance_recharge_concentration(db, session, combat, frame, event,
-                source='boss_save_damage')
+            target, prompt = await _prepare_boss_target_aftermath(db, session, combat, frame)
             if prompt:
                 return _boss_save_effect(frame, prompt)
             if not event.get('consequences_done'):
                 result = event['result']
-                if not event.get('initial_consequences_done'):
-                    condition = await _apply_legendary_condition_to_target(db, session=session,
-                        session_id=str(session.id), target=target, action=action, save_detail=event['save_result'])
-                    if condition:
-                        log = condition.pop('_concentration_log', None)
-                        if log:
-                            db.add(log)
-                        if condition.get('concentration_check'):
-                            result.update(concentration_check=deepcopy(condition['concentration_check']),
-                                concentration_effect_updates=deepcopy(condition.get('concentration_effect_updates') or []))
-                    result['condition_result'] = condition
-                    event['initial_consequences_done'] = True
-                    save_boss_frame(combat, frame)
                 movement, prompt = await advance_boss_displacement(
                     db, session, combat, frame, event, target, direction=direction, steps=steps)
                 current = _enemy_target_state(target) if isinstance(target, dict) else build_character_target_state(target)

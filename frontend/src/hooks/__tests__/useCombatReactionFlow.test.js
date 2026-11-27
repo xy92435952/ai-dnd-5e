@@ -314,18 +314,21 @@ it.each(['incoming', 'active', 'ray', 'replacement'])('recovers an obsolete conc
   expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: !active })
 })
 
-it('keeps the original release targets after a lost response and reload', async () => {
+it.each([
+  ['readied_spell', 'ready_spell', 'ready_spell_target_ids', 'readySpellTargetIds'],
+  ['fall_damage', 'feather_fall', 'feather_fall_target_ids', 'featherFallTargetIds'],
+])('keeps original %s targets after a lost response and reload', async (trigger, type, wireKey, optionKey) => {
   sessionStorage.clear()
   useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({
     reaction_resolved: true, reaction_prompt: null })
-  const deps = props({ reactionPrompt: { trigger: 'readied_spell', pending_reaction_id: 'release',
+  const deps = props({ reactionPrompt: { trigger, pending_reaction_id: 'release',
     reactor_character_id: 'hero', target_id: 'mover', combat_id: 'battle' } })
   const selected = ['mover', 'other']
   const first = renderHook(() => useCombatReactionFlow(deps))
-  await act(async () => first.result.current.handleReaction('ready_spell', 'mover', 'hero', { ready_spell_target_ids: selected }))
+  await act(async () => first.result.current.handleReaction(type, 'mover', 'hero', { [wireKey]: selected }))
   selected.push('changed-after-click')
   const original = useReaction.mock.calls[0]
-  expect(original.at(-1).readySpellTargetIds).toEqual(['mover', 'other'])
+  expect(original.at(-1)[optionKey]).toEqual(['mover', 'other'])
   first.unmount()
   const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
   await act(async () => restored.result.current.handleReaction('decline'))

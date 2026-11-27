@@ -19,6 +19,19 @@ it('preserves an optional condition command identity on add and remove', async (
   expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('request_id')
 })
 
+it('binds explicit Feather Fall targets to the original combat reaction', async () => {
+  const intent = { pendingReactionId: 'fall', combatId: 'battle' }
+  await gameApi.useReaction('s', 'feather_fall', 'anchor', 'caster', {
+    ...intent, featherFallTargetIds: ['second'],
+  })
+  expect(post).toHaveBeenLastCalledWith('/game/combat/s/reaction', {
+    reaction_type: 'feather_fall', target_id: 'anchor', character_id: 'caster',
+    pending_reaction_id: 'fall', combat_id: 'battle', feather_fall_target_ids: ['second'],
+  })
+  await gameApi.useReaction('s', 'feather_fall', 'anchor', 'caster', intent)
+  expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('feather_fall_target_ids')
+})
+
 it('sends release target ids only for the explicit prepared-spell selection', async () => {
   await gameApi.useReaction('s', 'ready_spell', 'mover', 'caster', {
     pendingReactionId: 'release', combatId: 'battle', readySpellTargetIds: ['mover', 'other'] })

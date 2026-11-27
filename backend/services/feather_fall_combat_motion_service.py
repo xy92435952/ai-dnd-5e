@@ -155,12 +155,19 @@ def prepare_battle_feather_binding(session, combat):
         'actor_ids': sorted(points), 'cast_ids': []}
 
 
-def register_battle_feather_motion(session, combat, cast_id, caster_id, snapshot, binding):
+def register_battle_feather_motion(session, combat, cast_id, caster_id, snapshot, binding, *, selected_ids=None):
     """Register protection at current height; only the shared clock descends."""
     motion = _motion()
     ledger = motion._ledger(session)
     now = world_tick(session)
     rows = deepcopy(snapshot['targets'])
+    if selected_ids is not None:
+        available = {row['target_id']: row for row in rows}
+        selection = list(selected_ids)
+        if (not 1 <= len(selection) <= 5 or len(set(selection)) != len(selection)
+                or not set(selection).issubset(available)):
+            raise FeatherFallError('原羽落保护目标已改变。')
+        rows = [available[identity] for identity in selection]
     ledger['casts'][cast_id] = {'cast_id': cast_id, 'caster_id': caster_id,
         'fall_id': snapshot['fall_id'], 'scope': deepcopy(snapshot['scope']),
         'stamp': combat_command_fingerprint({'caster_id': caster_id, 'snapshot': snapshot, 'targets': rows}),

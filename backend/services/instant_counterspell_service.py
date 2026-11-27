@@ -443,7 +443,7 @@ async def resolve_instant_cutting_words_check(db, session, combat, window, actor
         _install_cutting_words_prompt(session, combat, window, actors, check)
 
 
-def prompt(window, actor):
+def prompt(window, actor, *, visible_caster_name=None):
     from services.ai_spell_enemy_shield_service import ABSORB_FLAG as AI_ABSORB_FLAG, ABSORB_KIND as AI_ABSORB_KIND
     from services.ai_spell_enemy_shield_service import FLAG as AI_RAY_FLAG, KIND as AI_RAY_KIND, SPELL_FLAG as AI_SPELL_FLAG, SPELL_KIND as AI_SPELL_KIND
     from services.enemy_spell_shield_counterspell_service import ABSORB_KIND
@@ -458,7 +458,8 @@ def prompt(window, actor):
         or parent_kind == 'ready_enemy_spell_shield' and window.cast_state.get('defense') == 'absorb_elements')
     named_defense = (named_shield or named_absorb
         or movement_family in {'area', 'pushing', 'maneuver_drag', 'voluntary_drag', 'shove', 'linked_pushing'})
-    caster_name = (window.cast_state.get('actor_name') or '') if named_defense and frame.caster_id == window.caster_id else ''
+    caster_name = visible_caster_name or ((window.cast_state.get('actor_name') or '')
+        if named_defense and frame.caster_id == window.caster_id else '')
     hazard_prompt = {}
     if parent_kind in {'hazard_absorb', 'enemy_hazard_absorb'}:
         hazard_prompt['hazard_absorb_counterspell'] = True
@@ -601,7 +602,10 @@ async def project(db, session, combat, actor, pending):
             reaction_id=window.reaction_id)
         return {**pending, **live}
     reason = _reason(session,combat,actor,window.stack[-1],actors) if str(actor.id) in actors else '反制者已离开队伍。'
-    result = prompt(window,actor)
+    frame = window.stack[-1]
+    visible_caster_name = (field(actors[frame.caster_id], 'name')
+        if not reason and frame.caster_id != window.caster_id else None)
+    result = prompt(window, actor, visible_caster_name=visible_caster_name)
     return {**result,'options':[],'context':reason+' 可放弃本次反制。'} if reason else result
 
 

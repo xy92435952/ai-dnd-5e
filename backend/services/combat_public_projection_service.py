@@ -25,7 +25,8 @@ def public_combat_payload(prompt):
         '_linked_pushing_fall_concentration', 'return_fall_event_id', 'return_feather_fall_counterspell',
         '_arcane_charge_fall', 'arcane_charge_fall_owner_id', 'arcane_charge_feather_fall_counterspell',
         'recharge_fall', 'recharge_displacement', 'recharge_feather_fall_counterspell',
-        'boss_fall', 'boss_displacement', 'boss_feather_fall_counterspell', 'ready_weapon_shield_counterspell',
+        'boss_fall', 'boss_fall_group', 'boss_displacement', 'boss_feather_fall_counterspell',
+        'ready_weapon_shield_counterspell',
         'ready_enemy_weapon_shield_counterspell', 'ready_enemy_spell_shield_counterspell'}
     fall_parent = any(prompt.get(key) for key in fall_parent_fields)
     private_fields = fall_parent_fields | {PREPARED_SPELLS_CONFIRMED, 'ai_ray_enemy_shield_counterspell', 'ai_enemy_spell_shield_counterspell',
