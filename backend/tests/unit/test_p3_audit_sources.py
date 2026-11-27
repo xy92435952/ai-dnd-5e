@@ -20,6 +20,14 @@ def test_authorized_translation_rows_do_not_claim_srd_or_promote_other_sources(m
     pages = {'Chromatic Orb': (175, 174), 'Ray of Sickness': (218, 217)}
     for row in report['rows']:
         name = row['name_en']
+        if name == 'Absorb Elements':
+            assert row['rule_text_review'] == 'official_legacy_body_and_original_book_verified'
+            evidence = row['rule_text_evidence']
+            assert evidence['official_body_verified'] is True
+            assert evidence['eepc_printed_page'] == 15 and evidence['xge_printed_page'] == 150
+            assert evidence['xge_hosted_by_publisher'] is False
+            assert evidence['verification_report'].endswith('ai-dnd-e02-154/c-rules-audit.json')
+            continue
         if name == 'Toll the Dead':
             assert row['rule_text_review'] == 'third_party_hosted_original_2014_book_verified'
             assert row['rule_text_evidence']['provenance'] == 'third_party_hosted_original_book'

@@ -58,6 +58,15 @@ def bind_chromatic_orb_plan(spell, plan):
     return bound
 
 
+def require_bound_chromatic_orb(spell, plan, spell_level):
+    """Check the original typed cast before opening or resuming a defense."""
+    plan = _saved_plan(plan)
+    if (not is_chromatic_orb(spell=spell) or plan['spell_level'] != spell_level
+            or spell.get('damage_type') != plan['damage_type']):
+        raise HTTPException(409, '原繁彩球的环位或元素已改变，请刷新。')
+    return plan
+
+
 def resolve_chromatic_orb_damage(plan, *, roll_dice_func=None):
     """Roll once at the existing raw-damage checkpoint, never during recovery.
 

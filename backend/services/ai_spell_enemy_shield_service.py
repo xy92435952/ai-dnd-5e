@@ -78,8 +78,11 @@ def require_ai_shield_origin(session, combat, window):
     if (not response.get('pending_counterspell') or current.get('instant_spell_id') != window.pending_spell_id
             or current.get('pending_reaction_id') != window.reaction_id):
         raise HTTPException(409, _MISMATCH)
+    context = window.pending_snapshot
+    original_hit = saved.get('hit_resolution') or {}
+    if (original_hit.get('spell_data') or {}).get('name_en') == 'Chromatic Orb' and context != original_hit:
+        raise HTTPException(409, _MISMATCH)
     if cast['parent_kind'] == ABSORB_KIND:
-        context = window.pending_snapshot
         key = cast['damage_key']
         if _absorb_damage_key(context, context.get(key), window.caster_id) != key:
             raise HTTPException(409, _MISMATCH)
@@ -201,6 +204,10 @@ async def stage_ai_enemy_shield(db, *, session, combat, caster, target_id, conte
         component_others=others, magic_missile=spell_family == 'missile')
     if choice is None:
         return None
+    if context['spell_data'].get('name_en') == 'Chromatic Orb':
+        from services.combat_chromatic_orb_service import require_bound_chromatic_orb
+
+        require_bound_chromatic_orb(context['spell_data'], context.get('chromatic_orb_plan'), context['spell_level'])
     payment = pay_enemy_shield(session, combat, enemy, choice, component_others=others)
     return await _stage_paid_defense(db, session=session, combat=combat, caster=caster, enemy=enemy,
         target_id=target_id, context=context, payment=payment, spell_title='护盾术',
@@ -239,6 +246,14 @@ def _absorb_damage_key(context, checkpoint, target_id):
         if spell.get('name_en') == 'Ray of Frost':
             require_ai_frost_damage(spell)
             return 'single_damage'
+        if spell.get('name_en') == 'Chromatic Orb':
+            from services.combat_chromatic_orb_service import require_bound_chromatic_orb
+
+            plan = require_bound_chromatic_orb(spell, context.get('chromatic_orb_plan'), context['spell_level'])
+            dice = checkpoint.get('dice_detail') or {}
+            if (dice.get('damage_type') == plan['damage_type']
+                    and (dice.get('base_roll') or {}).get('notation') == plan['damage_dice']):
+                return 'single_damage'
     return None
 
 
