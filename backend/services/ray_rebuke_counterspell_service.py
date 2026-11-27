@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException
 from schemas.ws_events import CombatUpdate
+from services.ai_rebuke_paid_spell_service import paid_spell_fields, paid_spell_identity
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.combat_death_save_service import turn_token
 from services.combat_ray_aftermath_service import ORIGIN
@@ -79,16 +80,20 @@ async def capture_parent(db, session, combat, incoming, payload):
         'target_is_enemy': any(str(row.get('id')) == origin['caster_id']
             for row in (session.game_state or {}).get('enemies', []))}
     if supports_enemy_absorb(context):
-        _bind_ai_ray_receipt(session, combat, context, incoming)
+        _bind_ai_spell_receipt(session, combat, context, incoming)
     return context
+
+
+_AI_PAID_SPELL_FAMILIES = {'single_ai', 'acid_ai', 'missile_ai', 'area_ai'}
 
 
 def supports_enemy_absorb(context):
     origin = context.get('ray_origin') or {}
     pending = (context.get('ray_parent') or {}).get('pending') or {}
-    return (origin.get('family') == 'ai' and context.get('target_is_enemy') is True
+    family = origin.get('family')
+    return (context.get('target_is_enemy') is True
         and context.get('target_id', origin.get('caster_id')) == origin.get('caster_id')
-        and is_ray_spell(pending.get('spell_data') or {}))
+        and (family in _AI_PAID_SPELL_FAMILIES or family == 'ai' and is_ray_spell(pending.get('spell_data') or {})))
 
 
 def parent_context_matches(combat, context):
@@ -118,35 +123,42 @@ def receipt_context_matches(session, context):
     if saved is None:
         return True
     record = combat_receipt(session, context['parent_receipt']['key'])
-    return _receipt_identity(record) == saved
+    if _receipt_identity(record) != saved:
+        return False
+    paid = context.get('paid_ai_spell_identity')
+    return paid is None or paid_spell_identity(record.response) == paid
 
 
-def _bind_ai_ray_receipt(session, combat, context, incoming):
+def _bind_ai_spell_receipt(session, combat, context, incoming):
     actor_id = context['ray_origin']['caster_id']
     receipt = context['parent_receipt']
-    pending = context['ray_parent']['pending']
-    sequence = pending['ray_sequence']
-    visible = visible_ray_results(sequence, pending['ray_damage'], pending.get('attack_roll'))
     record = combat_receipt(session, receipt['key'])
-    if record is not None:
-        if (record.response is None or record.combat_id != str(combat.id)
-                or record.actor_character_id != actor_id
-                or record.fingerprint != combat_command_fingerprint(receipt['payload'])):
-            raise HTTPException(409, '原AI射线回执已变化，请刷新。')
-        response = deepcopy(record.response)
-        saved_rays = ((response.get('dice_result') or {}).get('dice') or {}).get('rays')
-        if saved_rays is not None and saved_rays != visible:
-            raise HTTPException(409, '原AI射线已结算的伤害回执已变化，请刷新。')
-    else:
+    if record is not None and (record.response is None or record.combat_id != str(combat.id)
+            or record.actor_character_id != actor_id
+            or record.fingerprint != combat_command_fingerprint(receipt['payload'])):
+        raise HTTPException(409, '原AI法术回执已变化，请刷新。')
+    if record is None:
         response = {'action': 'reaction_prompt', 'actor_id': actor_id,
             'actor_name': incoming['attacker_name'], 'player_targeted': True,
             'entity_positions': deepcopy(combat.entity_positions or {}),
             'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number}
-    response.setdefault('damage', sum(row['damage'] for row in visible))
-    response.setdefault('target_results', ray_target_results(visible))
-    response.update(ray_progress={'current': sequence['index'] + 1, 'total': len(sequence['targets'])},
-        dice_result={'type': 'ai_spell', 'dice': {'rays': visible,
-            'total': sum(row['raw_damage'] for row in visible)}})
+    else:
+        response = deepcopy(record.response)
+    if context['ray_origin']['family'] in _AI_PAID_SPELL_FAMILIES:
+        response.update(paid_spell_fields(context, record.response if record else {}))
+        context['paid_ai_spell_identity'] = paid_spell_identity(response)
+    else:
+        pending = context['ray_parent']['pending']
+        sequence = pending['ray_sequence']
+        visible = visible_ray_results(sequence, pending['ray_damage'], pending.get('attack_roll'))
+        saved_rays = ((response.get('dice_result') or {}).get('dice') or {}).get('rays')
+        if saved_rays is not None and saved_rays != visible:
+            raise HTTPException(409, '原AI射线已结算的伤害回执已变化，请刷新。')
+        response.setdefault('damage', sum(row['damage'] for row in visible))
+        response.setdefault('target_results', ray_target_results(visible))
+        response.update(ray_progress={'current': sequence['index'] + 1, 'total': len(sequence['targets'])},
+            dice_result={'type': 'ai_spell', 'dice': {'rays': visible,
+                'total': sum(row['raw_damage'] for row in visible)}})
     remember_combat_response(session, key=receipt['key'], combat_id=str(combat.id), actor_id=actor_id,
         payload=receipt['payload'], response=response)
     context['ray_receipt_identity'] = _receipt_identity(combat_receipt(session, receipt['key']))
@@ -187,7 +199,7 @@ async def continue_cast(db, session, combat, window):
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         if matches(session, combat, window) and not context.get('closing_combat'):
             if supports_enemy_absorb(context) and 'ray_receipt_identity' not in context:
-                _bind_ai_ray_receipt(session, combat, context, window.pending_snapshot)
+                _bind_ai_spell_receipt(session, combat, context, window.pending_snapshot)
             return await resume_saved_ray(db, session, combat, context, window.pending_snapshot,
                 resolve, waiting=bool(window.reactor_id))
         response, event = await resolve()
@@ -207,7 +219,7 @@ async def resume_saved_ray(db, session, combat, context, incoming, resolve, *, w
     return response, CombatUpdate(**response)
 
 
-async def close_saved_ai_ray(db, session, combat, context, resolve):
+async def close_saved_ai_spell(db, session, combat, context, resolve):
     from services.ai_counterspell_service import remember_result
     from services.combat_turn_state_service import get_turn_state, save_turn_state
 

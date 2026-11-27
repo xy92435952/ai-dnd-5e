@@ -81,9 +81,9 @@ async def resume_cast(db, session, combat, window):
         return await resume_saved_ai(db, session, combat, rebuke, cast['rebuke_caster_id'], resolve,
             bound=bound, closing=closing)
     if bound and closing and parent_kind == 'ray_rebuke':
-        from services.ray_rebuke_counterspell_service import close_saved_ai_ray
+        from services.ray_rebuke_counterspell_service import close_saved_ai_spell
 
-        return await close_saved_ai_ray(db, session, combat, rebuke, resolve)
+        return await close_saved_ai_spell(db, session, combat, rebuke, resolve)
     if bound and not closing:
         if parent_kind == 'legendary_rebuke':
             from services.legendary_defense_counterspell_service import resume_saved_boss
