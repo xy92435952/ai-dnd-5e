@@ -187,10 +187,15 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             if exit_origin:
                 _refresh_exit_landing_receipt(session, exit_origin, pending['id'], advanced)
     else:
-        dice_display = applicator._trap_dice_display(result)
+        attack_trap = trap_absorb and 'attack' in result
+        dice_display = (applicator._trap_attack_dice_display(result) if attack_trap
+            else applicator._trap_dice_display(result))
         next_prompt = result.get('next_prompt')
         if not next_prompt:
-            applicator._record_trap_trigger_state(session, result)
+            if attack_trap:
+                applicator._record_trap_attack_state(session, result)
+            else:
+                applicator._record_trap_trigger_state(session, result)
         else:
             dice_display = dice_display[:1]  # The saved damage has not been applied yet.
         if trap_absorb:

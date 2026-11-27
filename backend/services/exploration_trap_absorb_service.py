@@ -71,9 +71,13 @@ def _options(session, target, resolution, component_others):
 
 
 def offer_trap_absorb(session, target, trap, resolution, *, source_action_id, operator_user_id,
-                      actor_user_id=None, component_others=()):
+                      actor_user_id=None, component_others=(), source_kind='trap_trigger'):
     """Save only the eligible target's authorized choice before the original damage."""
-    if (not source_action_id or not isinstance(resolution.get('save'), dict)
+    if source_kind == 'trap_attack':
+        has_roll = isinstance(resolution.get('attack'), dict) and resolution.get('hit') is True
+    else:
+        has_roll = source_kind in {'trap_trigger', 'trap_disarm'} and isinstance(resolution.get('save'), dict)
+    if (not source_action_id or not has_roll
             or resolution.get('target_id') != str(target.id) or not resolution.get('trap_id')
             or resolution.get('mutates_hp') is not False or pending_exploration_reaction(session)):
         return None
@@ -87,6 +91,7 @@ def offer_trap_absorb(session, target, trap, resolution, *, source_action_id, op
     origin = {
         'version': 1, 'session_id': str(session.id), 'source_action_id': str(source_action_id),
         'prompt_id': prompt_id, 'target_id': str(target.id), 'world_tick': world_tick(session),
+        'source_kind': source_kind,
         'anchor': _anchor(session), 'trap': deepcopy(trap), 'resolution': deepcopy(resolution),
         'initial_slot_levels': [option['spell_slot_level'] for option in options],
     }
@@ -99,7 +104,8 @@ def offer_trap_absorb(session, target, trap, resolution, *, source_action_id, op
         'damage_type': normalize_damage_type(resolution['damage_type']),
         'damage_before': options[0]['damage_before'], 'damage_after': options[0]['damage_after'],
         'options': options, 'available_reactions': deepcopy(options), 'can_decline': True,
-        'context': '原陷阱的豁免和伤害骰已保存。选择吸收元素的环位，或放弃反应。',
+        'context': ('原陷阱的攻击和伤害骰已保存。' if source_kind == 'trap_attack'
+            else '原陷阱的豁免和伤害骰已保存。') + '选择吸收元素的环位，或放弃反应。',
         PARENT: {**origin, 'fingerprint': combat_command_fingerprint(origin)},
     }
     persist_pending_exploration_reaction(session, prompt)

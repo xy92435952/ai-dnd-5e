@@ -79,7 +79,30 @@ def require_narrative_exit_consequences(session, *, action_id, prompt_id):
         raise HTTPException(409, '原叙事停战的后续选择已改变，请刷新后恢复原选择。')
 
 
-def require_trap_absorb_consequences(session, *, action_id, pending, waiting_prompt_id=None):
+def trap_absorb_source(session, payload, *, kind):
+    if not isinstance(payload, dict) or 'target_character_ids' in payload:
+        return None, ''
+    trap = payload.get('trap') if isinstance(payload.get('trap'), dict) else payload
+    if kind == 'trap_disarm':
+        from services.exploration_rules_service import _trap_id
+
+        actor_id = (payload.get('actor_character_id') or payload.get('character_id')
+            or payload.get('actor_id') or payload.get('id'))
+        recorded = ((session.game_state or {}).get('trap_states') or {}).get(_trap_id(trap)) or {}
+        check = recorded.get('last_check') or {}
+        if (not actor_id or recorded.get('last_actor_id') != str(actor_id) or recorded.get('disarmed') is not False
+                or recorded.get('triggered') is not True or check.get('success') is not False):
+            return None, ''
+        target_id = payload.get('target_character_id') or payload.get('target_id') or actor_id
+    elif kind in {'trap_trigger', 'trap_attack'}:
+        target_id = (payload.get('target_character_id') or payload.get('character_id')
+            or payload.get('target_id') or payload.get('id'))
+    else:
+        return None, ''
+    return trap, str(target_id or '')
+
+
+def require_trap_absorb_consequences(session, *, action_id, pending, waiting_prompt_id=None, source_kind=None):
     """Check the done-but-waiting step of the original exploration command."""
     row = read_gameplay_state(session).adjudication.exploration_consequences
     if (row is None or row.id != action_id or row.waiting_prompt_id != (waiting_prompt_id or pending.get('id'))
@@ -87,12 +110,12 @@ def require_trap_absorb_consequences(session, *, action_id, pending, waiting_pro
             or not 0 < row.cursor <= len(row.steps)):
         raise HTTPException(409, '原陷阱动作与当前反应不一致，请刷新。')
     step = row.steps[row.cursor - 1]
-    payload = step.get('payload') or {}
-    trap = payload.get('trap') if isinstance(payload.get('trap'), dict) else payload
-    target_id = (payload.get('target_character_id') or payload.get('character_id')
-        or payload.get('target_id') or payload.get('id'))
-    if (step.get('kind') != 'trap_trigger' or 'target_character_ids' in payload
-            or trap != pending.get('trap') or str(target_id) != pending.get('target_character_id')):
+    from services.exploration_trap_absorb_service import PARENT
+
+    kind = source_kind or pending.get(PARENT, {}).get('source_kind', 'trap_trigger')
+    trap, target_id = trap_absorb_source(session, step.get('payload'), kind=kind)
+    if (step.get('kind') != kind or trap is None
+            or trap != pending.get('trap') or target_id != pending.get('target_character_id')):
         raise HTTPException(409, '原陷阱触发者或受伤角色已改变，请刷新。')
     if row.action_receipt:
         _require_action_receipt(session, row)
@@ -218,9 +241,11 @@ async def _run(applicator, session, row, characters, ar, *, completed_ai_turns=N
                 damage_result = applicator._apply_trap_trigger_delta(payload, char_map, ar, session,
                     actor_user_id=row.actor_user_id, source_action_id=row.id)
         elif kind == 'trap_attack':
-            damage_result = applicator._apply_trap_attack_delta(payload, char_map, ar, session)
+            damage_result = applicator._apply_trap_attack_delta(payload, char_map, ar, session,
+                actor_user_id=row.actor_user_id, source_action_id=row.id)
         elif kind == 'trap_disarm':
-            damage_result = applicator._apply_trap_disarm_delta(payload, char_map, ar, session, actor_user_id=row.actor_user_id)
+            damage_result = applicator._apply_trap_disarm_delta(payload, char_map, ar, session,
+                actor_user_id=row.actor_user_id, source_action_id=row.id)
         elif kind == 'gold':
             await applicator._apply_gold_change(payload, char_map)
         elif kind == 'loot':

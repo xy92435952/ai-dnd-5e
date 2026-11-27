@@ -44,7 +44,7 @@ def maybe_create_indomitable_prompt(*, session, target, trap, resolution, operat
     return project_exploration_reaction_prompt(prompt, viewer_character_id=str(target.id), viewer_user_id=operator)
 
 
-def _trap_absorb_action_id(session, pending):
+def _trap_absorb_origin(session, pending):
     from fastapi import HTTPException
     from services.exploration_consequence_service import require_trap_absorb_consequences
     from services.gameplay_domain import read_gameplay_state
@@ -53,21 +53,22 @@ def _trap_absorb_action_id(session, pending):
     if not row or row.waiting_prompt_id != pending['id'] or not 0 < row.cursor <= len(row.steps):
         return None
     step = row.steps[row.cursor - 1]
-    if step.get('kind') != 'trap_trigger' or 'target_character_ids' in (step.get('payload') or {}):
+    source_kind = step.get('kind')
+    if source_kind not in {'trap_trigger', 'trap_disarm'} or 'target_character_ids' in (step.get('payload') or {}):
         return None
-    require_trap_absorb_consequences(session, action_id=row.id, pending=pending)
+    require_trap_absorb_consequences(session, action_id=row.id, pending=pending, source_kind=source_kind)
     resolution, trap = pending['trap_resolution'], pending['trap']
     if (resolution.get('target_id') != pending.get('target_character_id')
             or resolution.get('trap_id') != pending.get('trap_id')
             or resolution.get('damage_type') != str(trap.get('damage_type') or '')):
         raise HTTPException(409, '原陷阱的伤害类型或目标已改变，请刷新。')
-    return row.id
+    return row.id, source_kind
 
 
 async def resolve_exploration_indomitable(db, *, session, target, pending, req):
     if req.reaction_type not in {'indomitable', 'decline'} or req.prompt_id != pending['id']:
         raise ValueError('请按当前探索豁免提示选择不屈或保留原结果。')
-    source_action_id = _trap_absorb_action_id(session, pending)
+    trap_origin = _trap_absorb_origin(session, pending)
     resolution = deepcopy(pending['trap_resolution'])
     if req.reaction_type == 'indomitable':
         resolution = with_trap_save(resolution,
@@ -79,12 +80,13 @@ async def resolve_exploration_indomitable(db, *, session, target, pending, req):
     next_prompt = maybe_create_feather_fall_prompt(session=session, trap=pending['trap'], target=target,
         characters=party, trigger_actor_user_id=pending.get('trigger_actor_user_id'),
         operator_user_ids=operators, resolution=resolution)
-    if not next_prompt and source_action_id:
+    if not next_prompt and trap_origin:
         from services.exploration_trap_absorb_service import offer_trap_absorb
 
+        source_action_id, source_kind = trap_origin
         operator = operators.get(str(target.id))
         absorb = offer_trap_absorb(session, target, pending['trap'], resolution,
-            source_action_id=source_action_id, operator_user_id=operator,
+            source_action_id=source_action_id, source_kind=source_kind, operator_user_id=operator,
             actor_user_id=pending.get('trigger_actor_user_id'),
             component_others=[*party, *((session.game_state or {}).get('enemies') or [])])
         if absorb:

@@ -31,7 +31,7 @@ from services.campaign_delta import apply_campaign_delta, normalize_campaign_del
 from services.dnd_rules import apply_character_damage, apply_character_healing, stabilize_character
 from services.exploration_concentration_service import end_incapacitated_concentration
 from services.exploration_rules_service import (
-    apply_trap_attack_to_target,
+    resolve_trap_attack,
     apply_trap_resolution_to_target,
     resolve_trap_trigger,
     resolve_trap_disarm,
@@ -610,6 +610,7 @@ class StateApplicator:
         *,
         actor_user_id: str | None = None,
         source_action_id: str | None = None,
+        source_kind: str = 'trap_trigger',
     ) -> dict | None:
         if not isinstance(delta, dict):
             return
@@ -686,20 +687,9 @@ class StateApplicator:
                 )
                 return
 
-        if source_action_id and not session.combat_active:
-            from services.exploration_reaction_service import project_exploration_reaction_prompt
-            from services.exploration_trap_absorb_service import offer_trap_absorb
-
-            operator_id = (getattr(self, '_reaction_operators', None) or {}).get(target_id)
-            prompt = offer_trap_absorb(session, target, trap, resolution,
-                source_action_id=source_action_id, operator_user_id=operator_id, actor_user_id=actor_user_id,
-                component_others=[*char_map.values(), *((session.game_state or {}).get('enemies') or [])])
-            if prompt:
-                ar.exploration_reaction_prompt = project_exploration_reaction_prompt(prompt,
-                    viewer_user_id=operator_id, viewer_character_id=target_id)
-                ar.player_choices = []
-                ar.needs_check = {'required': False}
-                return
+        if self._offer_saved_trap_absorb(session, target, trap, resolution, char_map, ar,
+                source_action_id=source_action_id, actor_user_id=actor_user_id, source_kind=source_kind):
+            return
 
         trigger_kwargs = {}
         if feather_fall_caster is not None:
@@ -820,12 +810,36 @@ class StateApplicator:
         session.game_state = game_state
         flag_modified(session, "game_state")
 
+    def _offer_saved_trap_absorb(self, session, target, trap, resolution, char_map, ar, *,
+                                  source_action_id, actor_user_id, source_kind):
+        if not source_action_id or session.combat_active:
+            return False
+        from services.exploration_reaction_service import project_exploration_reaction_prompt
+        from services.exploration_trap_absorb_service import offer_trap_absorb
+
+        target_id = str(target.id)
+        operator_id = (getattr(self, '_reaction_operators', None) or {}).get(target_id)
+        prompt = offer_trap_absorb(session, target, trap, resolution,
+            source_action_id=source_action_id, operator_user_id=operator_id, actor_user_id=actor_user_id,
+            source_kind=source_kind,
+            component_others=[*char_map.values(), *((session.game_state or {}).get('enemies') or [])])
+        if prompt is None:
+            return False
+        ar.exploration_reaction_prompt = project_exploration_reaction_prompt(prompt,
+            viewer_user_id=operator_id, viewer_character_id=target_id)
+        ar.player_choices = []
+        ar.needs_check = {'required': False}
+        return True
+
     def _apply_trap_attack_delta(
         self,
         delta: dict,
         char_map: dict[str, Character],
         ar: ApplyResult,
         session: Session,
+        *,
+        actor_user_id: str | None = None,
+        source_action_id: str | None = None,
     ) -> dict | None:
         if not isinstance(delta, dict):
             return
@@ -848,7 +862,12 @@ class StateApplicator:
             logger.info("ignored disarmed trap attack: session=%s trap=%s", session.id, trap_id)
             return
 
-        result = apply_trap_attack_to_target(trap, target)
+        resolution = resolve_trap_attack(trap, target)
+        if 'target_character_ids' not in delta and self._offer_saved_trap_absorb(
+                session, target, trap, resolution, char_map, ar, source_action_id=source_action_id,
+                actor_user_id=actor_user_id, source_kind='trap_attack'):
+            return
+        result = apply_trap_resolution_to_target(resolution, target, trap=trap)
         ar.dice_display.extend(self._trap_attack_dice_display(result))
         self._record_trap_attack_state(session, result)
         logger.info(
@@ -928,6 +947,7 @@ class StateApplicator:
         session: Session,
         *,
         actor_user_id: str | None = None,
+        source_action_id: str | None = None,
     ) -> dict | None:
         if not isinstance(delta, dict):
             return
@@ -961,6 +981,8 @@ class StateApplicator:
                 ar,
                 session,
                 actor_user_id=actor_user_id,
+                source_action_id=source_action_id if 'target_character_ids' not in delta else None,
+                source_kind='trap_disarm',
             )
 
     def _trap_disarm_dice_display(self, result: dict) -> dict:

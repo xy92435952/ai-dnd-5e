@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from services.armor_proficiency_service import armor_roll_context
-from services.combat_damage_origin_service import magical_origin
+from services.combat_damage_origin_service import damage_origin_fields, magical_origin
 from services.combat_damage_service import normalize_damage_type
 from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
 from services.dnd_rules import apply_character_damage, roll_attack, roll_dice, roll_saving_throw
@@ -565,10 +565,13 @@ def apply_trap_resolution_to_target(
         if _add_condition(target, str(condition)):
             added_conditions.append(str(condition))
 
+    save_fields = {} if "attack" in resolved else {
+        "damage_after_save": damage_after_save, "feather_fall": feather_fall,
+    }
     return {
         **resolved,
         **unknown_origin_fields(defended),
-        "damage_after_save": damage_after_save,
+        **save_fields,
         "damage_before_resistance": defended["raw_damage"],
         "resistance_applied": defended["resistance_applied"],
         "final_damage": final_damage,
@@ -583,7 +586,6 @@ def apply_trap_resolution_to_target(
             "condition_durations": _read_mapping(target, "condition_durations"),
             "death_saves": _read_attr(target, "death_saves", None),
         },
-        "feather_fall": feather_fall,
     }
 
 
@@ -651,6 +653,7 @@ def resolve_trap_attack(
         "rolled_damage": rolled_damage,
         "final_damage": rolled_damage if hit else 0,
         "conditions_applied": conditions_on_hit if hit else [],
+        **damage_origin_fields(trap_data),
         "mutates_hp": False,
     }
 
@@ -669,27 +672,7 @@ def apply_trap_attack_to_target(
         d20_roller=d20_roller,
         damage_roller=damage_roller,
     )
-    before_hp = _as_int(_read_attr(target, "hp_current", 0), 0)
-    damage_result = _apply_damage_to_target(target, resolution["final_damage"])
-    added_conditions = []
-    for condition in resolution["conditions_applied"]:
-        if _add_condition(target, str(condition)):
-            added_conditions.append(str(condition))
-
-    return {
-        **resolution,
-        "mutates_hp": True,
-        "hp_before": before_hp,
-        "hp_after": _as_int(_read_attr(target, "hp_current", 0), 0),
-        "damage_application": damage_result,
-        "conditions_added": added_conditions,
-        "target_state": {
-            "hp_current": _as_int(_read_attr(target, "hp_current", 0), 0),
-            "conditions": _read_list(target, "conditions"),
-            "condition_durations": _read_mapping(target, "condition_durations"),
-            "death_saves": _read_attr(target, "death_saves", None),
-        },
-    }
+    return apply_trap_resolution_to_target(resolution, target, trap=trap)
 
 
 def resolve_trap_disarm(

@@ -583,41 +583,14 @@ async def test_state_applicator_applies_trap_attack_delta(monkeypatch):
         conditions=[],
     )
 
-    def fake_apply_trap_attack_to_target(trap, target):
-        target.hp_current = 5
-        target.conditions = ["poisoned"]
-        return {
-            "trap_id": trap["id"],
-            "name": trap["name"],
-            "target_id": target.id,
-            "target_name": target.name,
-            "attack_bonus": 5,
-            "attack": {
-                "d20": 13,
-                "attack_bonus": 5,
-                "attack_total": 18,
-                "target_ac": 15,
-                "hit": True,
-                "is_crit": False,
-                "is_fumble": False,
-            },
-            "hit": True,
-            "damage_dice": "1d8",
-            "damage_type": "poison",
-            "damage_roll": {"rolls": [4], "total": 4},
-            "rolled_damage": 4,
-            "final_damage": 4,
-            "conditions_applied": ["poisoned"],
-            "conditions_added": ["poisoned"],
-            "mutates_hp": True,
-            "hp_before": 9,
-            "hp_after": 5,
-        }
+    from services.exploration_rules_service import resolve_trap_attack
 
-    monkeypatch.setattr(
-        "services.state_applicator.apply_trap_attack_to_target",
-        fake_apply_trap_attack_to_target,
-    )
+    def frozen_attack(trap, target):
+        return resolve_trap_attack(trap, target,
+            d20_roller=lambda _: {"rolls": [13], "total": 13},
+            damage_roller=lambda _: {"rolls": [4], "total": 4})
+
+    monkeypatch.setattr("services.state_applicator.resolve_trap_attack", frozen_attack)
     applicator = StateApplicator(FakeDb())
     result = {
         "action_type": "investigation",
@@ -632,6 +605,7 @@ async def test_state_applicator_applies_trap_attack_delta(monkeypatch):
                         "attack_bonus": 5,
                         "damage_dice": "1d8",
                         "damage_type": "poison",
+                        "conditions_on_hit": ["poisoned"],
                     },
                 }
             ]
@@ -677,7 +651,7 @@ async def test_state_applicator_skips_disarmed_trap_attack(monkeypatch):
     )
 
     monkeypatch.setattr(
-        "services.state_applicator.apply_trap_attack_to_target",
+        "services.state_applicator.resolve_trap_attack",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("should not attack")),
     )
     applicator = StateApplicator(FakeDb())
