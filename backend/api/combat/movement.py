@@ -225,7 +225,7 @@ async def _execute_combat_move_segment(
         from services.combat_evasive_service import restore_evasive
         evasive = route_context['evasive']
         restore_evasive(req.entity_id, evasive)
-    if not continuation and req.evasive_footwork and (not cur or cur == {'x': req.to_x, 'y': req.to_y}):
+    if not continuation and req.evasive_footwork and (not cur or (cur['x'], cur['y']) == (req.to_x, req.to_y)):
         raise HTTPException(400, '闪避步法需要实际离开当前格，不能仅原地起身。')
     opp_results = []
     movement_stop = None

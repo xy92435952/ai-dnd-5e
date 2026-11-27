@@ -28,6 +28,11 @@ def _same_cell(first, second):
     return (first.get('x'), first.get('y')) == (second.get('x'), second.get('y'))
 
 
+def _reached_route_point(actual, expected):
+    # Older ground positions omit z. A real change in elevation still interrupts the route.
+    return bool(actual and _same_cell(actual, expected) and actual.get('z', 0) == expected.get('z', 0))
+
+
 def held_ready_spell_trigger(combat, actor_id, prompt):
     if (prompt.get('trigger') != 'readied_spell' or prompt.get('target_id') != actor_id
             or prompt.get('movement_owner_id') != actor_id or not prompt.get('reactor_character_id')
@@ -145,8 +150,10 @@ def _merge(response, route, req):
     cost = sum(move.get('movement_cost', 0) for move in movements)
     stand_cost = sum(move.get('stand_up_cost', 0) for move in movements)
     difficult = [cell for move in movements for cell in move.get('difficult_terrain_cells', [])]
-    movement = {**(response.get('movement') or {}), 'type': 'movement',
-        'from': route['start'], 'to': {'x': response['x'], 'y': response['y']},
+    last_movement = movements[-1]
+    destination = _point({'x': response['x'], 'y': response['y']}, last_movement.get('position'))
+    movement = {**last_movement, 'type': 'movement',
+        'from': route['start'], 'to': destination,
         'attempted_to': {'x': req.to_x, 'y': req.to_y}, 'movement_path': path,
         'steps': len(path), 'distance_ft': len(path) * 5, 'movement_steps': len(path), 'movement_cost': cost,
         'stood_up': bool(stand_cost), 'stand_up_cost': stand_cost,
@@ -244,7 +251,7 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
     # Legacy paused frames retain their original coarse movement interpretation.
     # No-id callers have no durable root receipt and use the existing endpoint.
     if (not req.request_id or not actor or (not start and not absent_resume) or (continuation and not continuation.get('route'))
-            or (start == {'x': req.to_x, 'y': req.to_y} and not continuation)):
+            or (not continuation and _same_cell(start, {'x': req.to_x, 'y': req.to_y}))):
         return await execute_segment(session_id, req, db, user_id, continuation=continuation)
     if continuation:
         route = deepcopy(continuation['route'])
@@ -372,7 +379,7 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             response['movement'].update(to=deepcopy(at), position=deepcopy(at))
         from services.combat_banishment_service import is_banished
         stop = ('fall' if (response.get('hazard_result') or {}).get('trigger') == 'fall_damage' else
-            'banished' if is_banished(actor) else 'displaced' if at != leg['to'] else
+            'banished' if is_banished(actor) else 'displaced' if not _reached_route_point(at, leg['to']) else
             'incapacitated' if incapacitating_reasons(actor) or int(movement_value(actor, 'hp_current', 0) or 0) <= 0 else
             'prone' if 'prone' in normalize_conditions(movement_value(actor, 'conditions', []) or []) else None)
         if stop and (at is None or route['cursor'] < len(route['legs']) - 1):
