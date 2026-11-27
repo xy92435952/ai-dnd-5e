@@ -155,6 +155,114 @@ def prepare_battle_feather_binding(session, combat):
         'actor_ids': sorted(points), 'cast_ids': []}
 
 
+def _mapped_entry(combat, row):
+    from services.combat_fall_move_service import authored_drop_at
+
+    origin = _point(row['origin'])
+    cell = authored_drop_at(combat, origin)
+    landing = row['landing_z_ft']
+    if (cell and cell.get('terrain') == 'drop' and type(cell.get('label')) is str and cell['label']
+            and _motion()._number(landing) and 0 <= landing < origin['z']
+            and _motion()._number(cell.get('fall_from_z_ft'))
+            and _motion()._number(cell.get('landing_z_ft')) and cell['landing_z_ft'] == landing):
+        return {'position': origin, 'landing_z_ft': landing, 'label': cell['label']}
+    return None
+
+
+def _mapped_snapshot_event(combat, snapshot, row):
+    events = snapshot['events'] if snapshot['version'] == 2 else [snapshot['event']]
+    entries = [event for event in events if event['target_id'] == row['target_id']]
+    if len(entries) != 1:
+        return None
+    event, = entries
+    entry = _mapped_entry(combat, row)
+    identity = row['event_id'] if snapshot['version'] == 2 else snapshot['fall_id']
+    if (not entry or _point(event['position']) != entry['position']
+            or not _motion()._number(event['landing_z_ft'])
+            or event['landing_z_ft'] != entry['landing_z_ft'] or event.get('label') != entry['label']
+            or event['id'] != identity or not isinstance(event['combat_id'], str) or not event['combat_id']
+            or not isinstance(event['turn_token'], str) or not event['turn_token']):
+        return None
+    return {**event, **entry}
+
+
+def _initial_descent_matches(view, row):
+    original = {**row, 'current_z': row['origin']['z'], 'last_tick': 0, 'deadline_tick': 10,
+        'status': 'descending', 'protected': True, 'landed': False}
+    return view == _motion()._view(original)
+
+
+def mapped_fall_origin(session, combat, ledger, cast_id, cast, row):
+    """Return original authored geometry for a paid descent, independent of its current height."""
+    try:
+        binding = _binding(session, combat, ledger)
+        if (not binding or cast_id not in binding['cast_ids'] or cast != ledger['casts'].get(cast_id)
+                or row not in cast['targets'] or row['target_id'] not in binding['actor_ids']
+                or cast['cast_id'] != cast_id or cast['scope'] != binding['scope']
+                or any('original_trap_resolution' in target for target in cast['targets'])):
+            return None
+        caster_id = cast['caster_id']
+        targets = [target['target_id'] for target in cast['targets']]
+        paid = ledger['combat_payments'][cast_id][caster_id]
+        payment = paid['payment']
+        settled = cast['combat_spell_result']
+        views = settled['feather_fall_descents']
+        stamped = paid['stamp']
+        if (paid['outcome'] != 'resolved' or not isinstance(stamped, str)
+                or not re.fullmatch(r'[a-f0-9]{64}', stamped) or cast['combat_spell_stamp'] != stamped
+                or not re.fullmatch(r'[a-f0-9]{64}', cast['stamp'])
+                or not isinstance(payment['payment_id'], str) or not payment['payment_id']
+                or payment['caster_id'] != caster_id or payment['reaction_spent'] is not True
+                or payment['type'] != 'feather_fall' or payment['target_ids'] != targets
+                or not 1 <= len(targets) <= 5 or len(set(targets)) != len(targets)
+                or {key: value for key, value in payment.items() if key != 'payment_id'} != {
+                    key: value for key, value in settled.items() if key != 'feather_fall_descents'}
+                or len(views) != len(targets)
+                or not all(_initial_descent_matches(view, target) for view, target in zip(views, cast['targets']))):
+            return None
+
+        fall_id = cast['fall_id']
+        if not isinstance(fall_id, str) or not fall_id:
+            return None
+        grouped = cast_id != fall_id
+        event_ids = [target.get('event_id') for target in cast['targets']]
+        if grouped:
+            if (not cast_id.startswith(f'{fall_id}:') or cast_id == f'{fall_id}:'
+                    or not all(isinstance(identity, str) and identity for identity in event_ids)
+                    or len(set(event_ids)) != len(event_ids)):
+                return None
+        elif len(targets) != 1 or 'event_id' in row:
+            return None
+
+        # Older paid combat saves retain the initial descent view but no event
+        # label or turn token. Recover only the original authored entry geometry.
+        if 'combat_fall_snapshot' not in cast:
+            entry = _mapped_entry(combat, row)
+            if not entry:
+                return None
+            return {'id': row['event_id'] if grouped else fall_id, 'target_id': row['target_id'], **entry}
+
+        snapshot = cast['combat_fall_snapshot']
+        if (snapshot['version'] != (2 if grouped else 1)
+                or snapshot['session_id'] != binding['session_id'] or snapshot['scope'] != cast['scope']
+                or snapshot['fall_id'] != fall_id or (grouped and snapshot['cast_id'] != cast_id)
+                or snapshot['stamp'] != combat_command_fingerprint(
+                    {key: value for key, value in snapshot.items() if key != 'stamp'})
+                or stamped != combat_command_fingerprint(
+                    {'caster_id': caster_id, 'snapshot': snapshot, 'target_ids': targets})):
+            return None
+        source_rows = {target['target_id']: target for target in snapshot['targets']}
+        originals = [source_rows[identity] for identity in targets]
+        saved_rows = [{key: target[key] for key in ('target_id', 'event_id', 'name', 'origin', 'landing_z_ft')
+            if key in target} for target in cast['targets']]
+        if (saved_rows != originals or cast['stamp'] != combat_command_fingerprint(
+                {'caster_id': caster_id, 'snapshot': snapshot, 'targets': originals})):
+            return None
+        return _mapped_snapshot_event(combat, snapshot, row)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+
+
 def register_battle_feather_motion(session, combat, cast_id, caster_id, snapshot, binding, *, selected_ids=None):
     """Register protection at current height; only the shared clock descends."""
     motion = _motion()
@@ -170,6 +278,8 @@ def register_battle_feather_motion(session, combat, cast_id, caster_id, snapshot
         rows = [available[identity] for identity in selection]
     ledger['casts'][cast_id] = {'cast_id': cast_id, 'caster_id': caster_id,
         'fall_id': snapshot['fall_id'], 'scope': deepcopy(snapshot['scope']),
+        'combat_fall_snapshot': (deepcopy(snapshot)
+            if all(_mapped_snapshot_event(combat, snapshot, row) for row in rows) else None),
         'stamp': combat_command_fingerprint({'caster_id': caster_id, 'snapshot': snapshot, 'targets': rows}),
         'targets': [{**row, 'current_z': row['origin']['z'], 'current_position': deepcopy(row['origin']),
             'cast_tick': now, 'last_tick': now, 'deadline_tick': now + 10,

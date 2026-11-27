@@ -174,7 +174,7 @@ async def project_fall_prompt(db, session, combat, caster, pending):
     return _with_fall_option(public, option, targets)
 
 
-async def land_fall(db, session, combat, target, event, *, continuation):
+async def land_fall(db, session, combat, target, event, *, continuation, damage_distance_ft=None):
     """Apply the recorded fall and bind concentration to the actual landing."""
     from services.combat_hazard_service import resolve_described_hazard, apply_hazard_damage_to_enemy
     from services.combat_hazard_concentration_service import apply_hazard_with_concentration
@@ -187,9 +187,12 @@ async def land_fall(db, session, combat, target, event, *, continuation):
     combat.entity_positions = positions
     flag_modified(combat, 'entity_positions')
     feet = event['position']['z'] - event['landing_z_ft']
-    dice = min(20, int(feet // 10))
+    distance = feet if damage_distance_ft is None else damage_distance_ft
+    dice = min(20, int(distance // 10))
     hazard = {'trigger': TRIGGER, 'label': event['label'], 'fall_distance_ft': feet,
         'damage_type': 'bludgeoning', 'magical': False}
+    if damage_distance_ft is not None:
+        hazard['fall_damage_distance_ft'] = damage_distance_ft
     if dice:
         hazard = resolve_described_hazard({**hazard, 'damage_dice': f'{dice}d6'})
     else:
