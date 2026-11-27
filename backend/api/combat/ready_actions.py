@@ -192,16 +192,22 @@ async def ready_action(
             raise HTTPException(exc.status_code, exc.detail) from exc
         from services.spell_material_service import plan_session_spell_material, pay_spell_material, material_receipt
         from services.cantrip_source_service import bind_spell, CAST_KEY
+        from services.cantrip_scaling_service import spell_damage_level
         spell = bind_spell(actor, spell, spell_name=spell_name)
+        character_level = spell_damage_level(actor)
+        native_frost = (receipt_key and spell.get('name_en') == 'Ray of Frost'
+            and spell.get('rules_version', '5e_2014') == '5e_2014')
         if spell.get('name_en') == 'Fire Bolt':
             from services.combat_single_spell_service import bind_fire_bolt_damage
-            from services.cantrip_scaling_service import spell_damage_level
-            spell = bind_fire_bolt_damage(spell, spell_damage_level(actor))
+            spell = bind_fire_bolt_damage(spell, character_level)
+        elif native_frost:
+            from services.combat_single_spell_service import bind_ai_frost_damage
+            spell = bind_ai_frost_damage(spell, character_level)
         single_snapshot = None
         area_snapshot = capture_area_cast(actor, spell, effective_spell_level) if is_supported_area_spell(spell) else None
         blight_snapshot = capture_blight_cast(actor, spell, effective_spell_level) if is_blight(spell) else None
         toll_snapshot = capture_toll_cast(actor, spell, effective_spell_level) if is_toll(spell) else None
-        if spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt'}:
+        if native_frost or spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt'}:
             from services.cantrip_source_service import spell_derived
             from services.combat_spell_resolution_service import build_spell_resolution_context
             original_derived = spell_derived(actor, spell)
@@ -266,11 +272,10 @@ async def ready_action(
                 else object_target_info['name'])
         if orb_plan:
             ready_payload['chromatic_orb_plan'] = orb_plan
-        if spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt'}:
+        if single_snapshot:
             ready_payload['single_spell_policy'] = 1
             ready_payload['single_cast_snapshot'] = single_snapshot
-        from services.cantrip_scaling_service import spell_damage_level
-        ready_payload['character_level'] = spell_damage_level(actor)
+        ready_payload['character_level'] = character_level
         if CAST_KEY in spell:
             ready_payload[CAST_KEY] = spell[CAST_KEY]
         if req.ray_targeting:
@@ -337,9 +342,11 @@ async def ready_action(
         turn_state['leveled_action_spell_cast'] = True
     if req.action_type == 'spell' and receipt_key:
         from services.combat_ready_trigger_service import is_ordinary_ready_single_attack
+        from services.combat_acid_splash_service import is_acid_splash
 
         if (spell.get('name_en') in {'Fire Bolt', 'Magic Missile', 'Scorching Ray'}
                 or area_snapshot and spell.get('rules_version', '5e_2014') == '5e_2014'
+                or is_acid_splash(spell) and spell.get('rules_version', '5e_2014') == '5e_2014'
                 or not req.spell_target_id and is_ordinary_ready_single_attack(spell_name, spell)):
             ready_payload['ready_declaration_origin'] = {'key': receipt_key, 'payload': payload}
     if req.action_type == 'attack' and receipt_key:

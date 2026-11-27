@@ -425,13 +425,18 @@ async def resolve_instant_cutting_words_check(db, session, combat, window, actor
 
 def prompt(window, actor):
     from services.ai_spell_enemy_shield_service import FLAG as AI_RAY_FLAG, KIND as AI_RAY_KIND, SPELL_FLAG as AI_SPELL_FLAG, SPELL_KIND as AI_SPELL_KIND
+    from services.enemy_spell_shield_counterspell_service import ABSORB_KIND
     frame = window.stack[-1]
     name = '反制法术' if frame.spell_name == 'Counterspell' else frame.spell_name
     parent_kind = window.cast_state.get('parent_kind')
     named_shield = parent_kind == AI_SPELL_KIND or (parent_kind == 'ready_enemy_weapon_shield'
         and (window.cast_state.get('parent_frame') or {}).get('source') == 'opportunity')
     movement_family = window.cast_state.get('movement_family') if parent_kind == 'ready_enemy_spell_shield' else None
-    shield_caster = window.cast_state['actor_name'] if (named_shield or movement_family in {'area', 'pushing', 'maneuver_drag', 'voluntary_drag', 'shove', 'linked_pushing'}) and frame.caster_id == window.caster_id else ''
+    named_absorb = (parent_kind == ABSORB_KIND or parent_kind == 'ready_enemy_spell_shield'
+        and window.cast_state.get('defense') == 'absorb_elements')
+    named_defense = (named_shield or named_absorb
+        or movement_family in {'area', 'pushing', 'maneuver_drag', 'voluntary_drag', 'shove', 'linked_pushing'})
+    caster_name = (window.cast_state.get('actor_name') or '') if named_defense and frame.caster_id == window.caster_id else ''
     hazard_prompt = {}
     if window.cast_state.get('parent_kind') == 'hazard_absorb':
         hazard_prompt['hazard_absorb_counterspell'] = True
@@ -489,7 +494,7 @@ def prompt(window, actor):
         'pending_reaction_id':window.reaction_id, 'combat_id':window.combat_id,
         'caster_id':frame.caster_id, 'reactor_character_id':str(actor.id), 'reactor_name':actor.name,
         'spell_name':name, 'spell_level':frame.spell_level, 'can_react':True,
-        'context':f'{shield_caster}正在施放{name}（{frame.spell_level}环）。反制也能被反制；已经支付的施法资源与反应保留。'
+        'context':f'{caster_name}正在施放{name}（{frame.spell_level}环）。反制也能被反制；已经支付的施法资源与反应保留。'
             + (' 你若使用反制，反应恢复前将无法释放准备法术。' if window.engine == 'ready' and str(actor.id) == window.caster_id else ''),
         'options':[{'type':'counterspell','label':f'反制法术（{level}环）','spell_slot_level':level,
             'target_id':frame.caster_id,'character_id':str(actor.id),'cost':f'反应 + {level}环法术位',
@@ -1068,7 +1073,7 @@ async def replay_following_spell(db, session, record, previous):
                 or parent.follow_spell_receipt and effect.get('type') == 'shield'
                 and (effect.get('ray_index') or effect.get('source') in AI_SHIELDS | {'enemy_ready_spell'})
                 or parent.follow_spell_receipt and effect.get('type') == 'absorb_elements'
-                and effect.get('source') == 'enemy_spell' and effect.get('acid_target_id')):
+                and effect.get('source') in {'enemy_spell', 'enemy_ready_spell'} and effect.get('acid_target_id')):
             defense = deepcopy(effect) if effect else None
         if not parent.follow_spell_receipt:
             break

@@ -141,6 +141,7 @@ async def prepare_spell_roll(
             raise HTTPException(409, '原准备范围法术环位已改变。')
     saved_single = (require_single_cast_snapshot(single_cast_snapshot)
         if release_readied_spell and single_spell_policy == 1 else None)
+    ready_frost = bool(saved_single and saved_single['spell'].get('name_en') == 'Ray of Frost')
     if saved_single:
         spell = deepcopy(saved_single['spell'])
     if release_readied_spell and is_supported_area_spell(spell) and not saved_area:
@@ -335,7 +336,8 @@ async def prepare_spell_roll(
             raise CombatSpellRollError(400, "Target does not exist")
 
     from services.cantrip_scaling_service import spell_damage_level
-    character_level = (spell.get('fire_bolt_damage_snapshot') or {}).get('character_level') or spell_damage_level(caster)
+    cantrip_damage = spell.get('fire_bolt_damage_snapshot') or spell.get('ray_of_frost_damage_snapshot') or {}
+    character_level = cantrip_damage.get('character_level') or spell_damage_level(caster)
     preview = build_spell_roll_preview(
         spell_name=spell_name,
         spell_level=spell_level,
@@ -391,7 +393,7 @@ async def prepare_spell_roll(
         pending_spell.update(toll_spell_policy=1,
             toll_cast_snapshot=saved_toll or capture_toll_cast(caster, spell, spell_level),
             single_attack=new_single_attack(raw_ids[0]))
-    if direct_frost or (is_single_spell(spell) and not object_plan
+    if direct_frost or ready_frost or (is_single_spell(spell) and not object_plan
             and (not release_readied_spell or single_spell_policy == 1)):
         from services.combat_single_spell_service import new_single_attack
         pending_spell['single_attack'] = new_single_attack(raw_ids[0])

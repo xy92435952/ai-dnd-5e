@@ -190,6 +190,7 @@ def movement_waiting_prompt(states, owner_id, *, combat=None):
 
 def ready_enemy_spell_movement_child(combat, owner_id, frame, prompt):
     """Find the active Ready spell on an enemy move or a voluntary drag."""
+    from services.combat_acid_splash_service import held_ready_acid_splash
     from services.combat_death_save_service import turn_token
     from services.combat_ray_spell_service import is_focused_ray_target, is_ray_spell, is_selected_ready_ray
     from services.combat_ready_spell_hit_service import ENEMY_SHIELD_SOURCE, FRAME
@@ -220,6 +221,9 @@ def ready_enemy_spell_movement_child(combat, owner_id, frame, prompt):
     if (pending.get('area_plan') and spell.get('target_id') == reactor_id
             and held_ordinary_ready_area(ready)
             and (dragged or ordinary_ready_spell_parent(combat, ready, owner_id))):
+        return spell
+    if (pending.get('acid_sequence') and spell.get('target_id') == reactor_id and held_ready_acid_splash(ready)
+            and ordinary_ready_spell_parent(combat, ready, owner_id)):
         return spell
     rules = spell.get('spell') or {}
     ray = is_ray_spell(rules) and rules.get('rules_version', '5e_2014') == '5e_2014'

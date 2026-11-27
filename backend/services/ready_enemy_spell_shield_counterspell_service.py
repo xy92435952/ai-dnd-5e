@@ -30,6 +30,7 @@ KIND = 'ready_enemy_spell_shield'
 FLAG = 'ready_enemy_spell_shield_counterspell'
 DRAG_FAMILIES = {'maneuver_drag', 'voluntary_drag'}
 FORCED_AREA_FAMILIES = {'area', 'pushing', 'shove', 'linked_pushing', *DRAG_FAMILIES}
+MULTI_TARGET_ABSORB_KEYS = {'acid_damage', 'area_damage'}
 
 
 class ReadySpellOriginConflict(HTTPException):
@@ -168,12 +169,24 @@ def _movement_missile_darts(ready, allocation):
         raise ReadySpellOriginConflict() from exc
 
 
+def _acid_release_targets(ready, allocation):
+    first = str(ready['target_id'])
+    targets = [first] if allocation is None else allocation
+    if (not isinstance(targets, list) or not 1 <= len(targets) <= 2 or targets[0] != first
+            or any(not isinstance(target, str) or not target for target in targets)
+            or len(set(targets)) != len(targets)):
+        raise ReadySpellOriginConflict()
+    return targets
+
+
 def _ready_release_origin(combat, ready):
+    from services.combat_acid_splash_service import held_ready_acid_splash
     from services.combat_ready_spell_targets_service import is_magic_missile_ready
 
     origin = ready.get('_ready_release_origin')
+    acid = held_ready_acid_splash(ready)
     if ready.get('_ready_automatic_release') is True and not origin:
-        if is_magic_missile_ready(ready) and ready.get('_release_target_ids') is not None:
+        if (acid or is_magic_missile_ready(ready)) and ready.get('_release_target_ids') is not None:
             raise ReadySpellOriginConflict()
         return None
     payload = (origin or {}).get('payload') or {}
@@ -186,6 +199,8 @@ def _ready_release_origin(combat, ready):
         raise ReadySpellOriginConflict()
     if (is_magic_missile_ready(ready)
             and ready.get('_release_target_ids') != _movement_missile_darts(ready, payload.get('ready_spell_target_ids'))):
+        raise ReadySpellOriginConflict()
+    if acid and ready.get('_release_target_ids') != _acid_release_targets(ready, payload.get('ready_spell_target_ids')):
         raise ReadySpellOriginConflict()
     return deepcopy(origin)
 
@@ -361,6 +376,7 @@ def _require_linked_pushing_before_roll(session, combat, ready, frame):
 
 
 def require_ready_spell_origin(session, combat, ready_action, target_id, *, required=False):
+    from services.combat_acid_splash_service import held_ready_acid_splash
     owner = ready_action.get('_movement_owner_id')
     family, forced = _forced_ready_parent(combat, ready_action, owner)
     if (str(ready_action.get('target_id')) != str(target_id)
@@ -387,7 +403,7 @@ def require_ready_spell_origin(session, combat, ready_action, target_id, *, requ
         frame = movement_frame(combat, owner, 0)
         origins = [declaration, *(_move_origins(combat, frame, owner) if frame else [])]
         release = None
-        if (held_ordinary_ready_area(ready_action)
+        if (held_ordinary_ready_area(ready_action) or held_ready_acid_splash(ready_action)
                 or ((ready_action.get('spell_identity') or {}).get('spell_id') != '5e_2014:spell:fire-bolt'
                     and held_ordinary_ready_single_attack(ready_action))):
             release = _ready_release_origin(combat, ready_action)
@@ -429,16 +445,16 @@ async def participants(db, session, window):
             and present_in_scene(carrier, session) and dragged is not None
             and present_in_scene(dragged, session))
     ready_target_id = context.get('ready_target_id', context['movement_owner_id'])
-    if present and context.get('damage_key') == 'area_damage' and ready_target_id != window.caster_id:
+    if present and context.get('damage_key') in MULTI_TARGET_ABSORB_KEYS and ready_target_id != window.caster_id:
         mover = _enemy(session, ready_target_id)
         present = bool(mover and int(mover.get('hp_current') or 0) > 0 and present_in_scene(mover, session))
     return caster, enemy, present
 
 
-def _detached_area_defender(session, window, enemy):
+def _detached_damage_defender(session, window, enemy):
     cast = window.cast_state
     ready_target_id = cast.get('ready_target_id', cast['movement_owner_id'])
-    if cast.get('damage_key') != 'area_damage' or window.caster_id == ready_target_id:
+    if cast.get('damage_key') not in MULTI_TARGET_ABSORB_KEYS or window.caster_id == ready_target_id:
         return False
     if enemy is not None:
         return not present_in_scene(enemy, session)
@@ -547,7 +563,7 @@ def bind_movement(session, combat, reaction_prompt):
         children = [{field: origin[field] for field in ('key', 'actor_id', 'payload')} for origin in children]
     if context.get('ray_selection') and context['ray_selection'] not in [*children, *bound]:
         raise ReadySpellOriginConflict()
-    if family or context.get('ordinary_single_attack') or context.get('damage_key') == 'area_damage':
+    if family or context.get('ordinary_single_attack') or context.get('damage_key') in MULTI_TARGET_ABSORB_KEYS:
         release = _ready_release_origin(combat, context['parent_frame']['ready_action'])
         if release is not None and release not in children:
             raise ReadySpellOriginConflict()
@@ -608,7 +624,7 @@ async def require_origin_receipt(db, session, combat, window):
     elif owner != window.caster_id:
         participants_by_id[owner] = _enemy(session, owner)
     absent = {identity for identity, entity in participants_by_id.items() if is_banished(entity)}
-    if _detached_area_defender(session, window, enemy):
+    if _detached_damage_defender(session, window, enemy):
         absent.add(window.caster_id)
     if not context.get(f'{family or "ai"}_origin_bound') or not parent_matches(combat, window, absent=absent):
         raise ReadySpellOriginConflict()
@@ -675,6 +691,8 @@ def _ready_defense_effect(window, *, outcome):
         'counterspelled': outcome == 'countered', 'cancelled': outcome == 'cancelled'}
     if cast.get('ray_index'):
         effect['ray_index'] = cast['ray_index']
+    if cast.get('damage_key') == 'acid_damage':
+        effect['acid_target_id'] = window.caster_id
     if 'original_damage' in payment:
         effect['original_damage'] = payment['original_damage']
         if outcome in {'resolved', 'countered'}:
@@ -688,20 +706,23 @@ def _save_ready_absorb_effect(pending, damage_key, effect):
 
     checkpoint = pending[damage_key]
     checkpoint['enemy_absorb_effect'] = deepcopy(effect)
-    if damage_key == 'area_damage' and effect.get('cancelled_action') == 'area_spell_target':
+    if (damage_key, effect.get('cancelled_action')) in {
+            ('area_damage', 'area_spell_target'), ('acid_damage', 'acid_spell_target')}:
         checkpoint['enemy_absorb_target_absent'] = True
     pending.setdefault(ABSORB_EFFECTS, []).append(deepcopy(effect))
 
 
 def _ready_absorb_checkpoint(ready_action, spell, enemy_id, attack_roll, context, checkpoint):
+    from services.combat_acid_splash_service import active_acid_damage_checkpoint, held_ready_acid_splash, is_acid_splash
     from services.combat_ray_spell_service import active_ray_absorb_index, is_ray_spell
     from services.enemy_spell_shield_counterspell_service import active_area_damage_checkpoint
 
     pending = context.get('pending') or {}
     origin = (context.get('cast_state') or {}).get('origin') or {}
     area = bool(pending.get('area_sequence'))
+    acid = bool(pending.get('acid_sequence'))
     ray = bool(pending.get('ray_sequence'))
-    key = 'area_damage' if area else 'ray_damage' if ray else 'single_damage'
+    key = 'area_damage' if area else 'acid_damage' if acid else 'ray_damage' if ray else 'single_damage'
     if (not isinstance(checkpoint, dict) or checkpoint is not pending.get(key)
             or origin.get('source') != 'ready_spell' or origin.get('caster_id') != str(ready_action.get('actor_id'))
             or origin.get('ready_action') != ready_action or not pending.get('slot_already_consumed')
@@ -718,11 +739,20 @@ def _ready_absorb_checkpoint(ready_action, spell, enemy_id, attack_roll, context
             and (saved.get('spell') or {}).get('name_en') == spell.get('name_en')
             and not checkpoint.get('enemy_absorb_target_absent')
             and active_area_damage_checkpoint(pending, checkpoint, enemy_id)) else None
+    if acid:
+        return key if (held_ready_acid_splash(ready_action) and is_acid_splash(spell)
+            and pending.get('cast_costs_paid') and pending.get('spell_level') == 0
+            and pending.get('target_ids') == _acid_release_targets(ready_action, ready_action.get('_release_target_ids'))
+            and active_acid_damage_checkpoint(pending, checkpoint, enemy_id)) else None
     if (pending.get('target_ids') != [enemy_id] or pending.get('attack_roll') != attack_roll
             or (attack_roll or {}).get('hit') is not True):
         return None
     if ray:
         return key if is_ray_spell(spell) and active_ray_absorb_index(pending, enemy_id, checkpoint) is not None else None
+    if spell.get('name_en') == 'Ray of Frost':
+        saved = ready_action.get('single_cast_snapshot')
+        if not saved or pending.get('single_cast_snapshot') != saved or saved.get('spell') != spell:
+            return None
     single = pending.get('single_attack') or {}
     return key if single.get('target_id') == enemy_id and single.get('hit_id') else None
 
@@ -763,15 +793,19 @@ async def _stage_enemy_ready_spell_defense(db, *, session, combat, caster_id, ca
     ray_spell = is_ray_spell(spell)
     family, forced = _forced_ready_parent(combat, ready_action, owner)
     area_absorb = absorb_damage_key == 'area_damage'
+    acid_absorb = absorb_damage_key == 'acid_damage'
+    save_absorb = area_absorb or acid_absorb
     if spell.get('rules_version', '5e_2014') != '5e_2014':
         return None
     if forced is None and not ordinary_ready_spell_parent(combat, ready_action, owner):
         return None
     if area_absorb and forced is not None and family not in FORCED_AREA_FAMILIES:
         return None
+    if acid_absorb and forced is not None:
+        return None
     pending = context.get('pending') or context
     single_attack = fire_bolt
-    if not (fire_bolt or magic_missile or ray_spell or area_absorb):
+    if not (fire_bolt or magic_missile or ray_spell or save_absorb):
         if (forced is not None or not held_ordinary_ready_single_attack(ready_action)
                 or not is_ordinary_ready_single_attack(spell_name, spell)):
             return None
@@ -797,7 +831,7 @@ async def _stage_enemy_ready_spell_defense(db, *, session, combat, caster_id, ca
                     or sequence.get('darts') != darts or sequence.get('targets') != targets
                     or 'shared_damage' in sequence or missile_target(pending) != enemy_id):
                 raise ReadySpellOriginConflict()
-    elif not area_absorb:
+    elif not save_absorb:
         if not (attack_roll or {}).get('hit'):
             return None
         if ray_spell and is_selected_ready_ray(pending, enemy_id) and ready_action.get('ray_targeting') == 'sequential':
@@ -808,7 +842,7 @@ async def _stage_enemy_ready_spell_defense(db, *, session, combat, caster_id, ca
         elif ready_target_id != enemy_id or not (single_attack or ray_spell and is_focused_ray_target(pending, enemy_id)):
             return None
     linked_move_receipt = require_ready_spell_origin(session, combat, ready_action, ready_target_id,
-        required=area_absorb)
+        required=save_absorb)
     enemy = _enemy(session, enemy_id)
     ready_target = enemy if ready_target_id == enemy_id else _enemy(session, ready_target_id)
     caster = await db.get(Character, caster_id)
@@ -933,14 +967,14 @@ async def continue_cast(db, session, combat, window):
                 and present_in_scene(caster, session) and mover is not None and present_in_scene(mover, session)
                 and (family not in DRAG_FAMILIES
                     or carrier is not None and present_in_scene(carrier, session)))
-            lost_area_target = (_detached_area_defender(session, window, enemy)
+            lost_damage_target = (_detached_damage_defender(session, window, enemy)
                 and caster is not None and str(caster.session_id) == str(session.id)
                 and present_in_scene(caster, session) and mover is not None
                 and int(mover.get('hp_current') or 0) > 0 and present_in_scene(mover, session)
                 and (family not in DRAG_FAMILIES
                     or carrier is not None and present_in_scene(carrier, session)))
-            if lost_area_target:
-                effect['cancelled_action'] = 'area_spell_target'
+            if lost_damage_target:
+                effect['cancelled_action'] = ('acid_spell_target' if cast['damage_key'] == 'acid_damage' else 'area_spell_target')
             else:
                 effect['cancelled_action'] = 'ray_spell' if lost_ray_target else 'spell_hit'
     if waiting and family == 'area':

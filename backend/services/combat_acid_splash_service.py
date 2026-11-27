@@ -11,6 +11,15 @@ def is_acid_splash(spell):
     return (spell or {}).get('name_en') == 'Acid Splash'
 
 
+def held_ready_acid_splash(ready):
+    """Recognize a native, receipt-backed 2014 cantrip declaration."""
+    return bool(ready.get('action_type') == 'spell' and ready.get('trigger') == 'target_moves'
+        and not ready.get('spell_target_id') and ready.get('target_id')
+        and type(ready.get('spell_level')) is int and ready['spell_level'] == 0
+        and ready.get('spell_identity') == {'version': 1, 'spell_id': '5e_2014:spell:acid-splash'}
+        and ready.get('ready_declaration_origin'))
+
+
 async def validate_acid_splash_targets(db, *, session, caster, caster_id,
         target_ids, enemies, positions, grid, spell_range=12):
     ids = await validate_creature_spell_targets(db, session=session, caster=caster,

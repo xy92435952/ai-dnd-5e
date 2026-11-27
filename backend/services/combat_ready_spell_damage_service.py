@@ -17,7 +17,7 @@ def supports_ready_damage(combat, ready, spell):
         return False  # The single-target resolver owns the original effect and aftermath.
     if (ready or {}).get('single_spell_policy') == 1:
         from services.combat_single_spell_service import is_single_spell
-        if is_single_spell(spell):
+        if is_single_spell(spell) or (spell.get('name_en') == 'Ray of Frost' and spell.get('ray_of_frost_damage_snapshot')):
             return False  # Its saved hit already owns concentration and aftermath.
     return bool(combat and spell.get('type') == 'damage' and not spell.get('aoe') and not spell.get('ray_count')
         and ready_parent_durable(combat, ready))
