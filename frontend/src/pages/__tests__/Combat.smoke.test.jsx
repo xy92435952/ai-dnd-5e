@@ -760,14 +760,16 @@ describe('Combat render smoke', () => {
     expect(castButton).toBeDisabled()
     expect(castButton).toHaveAttribute('title', expect.stringContaining('言语成分'))
     fireEvent.change(within(picker).getByRole('combobox', { name: '超魔选择' }), { target: { value: 'subtle' } })
-    expect(within(picker).getByRole('button', { name: `准备【${spell.name}】` })).toBeDisabled()
+    const readyButton = within(picker).getByRole('button', { name: `准备【${spell.name}】` })
     if (material) {
+      expect(readyButton).toBeDisabled()
       expect(castButton).toBeDisabled()
       expect(castButton).toHaveAttribute('title', expect.stringContaining('单颗价值至少50金币的钻石'))
       expect(spellRollMock).not.toHaveBeenCalled()
       expect(spellConfirmMock).not.toHaveBeenCalled()
       return
     }
+    expect(readyButton).toBeEnabled()
     expect(castButton).toBeEnabled()
     fireEvent.click(castButton)
     await waitFor(() => expect(spellRollMock).toHaveBeenCalledExactlyOnceWith('sess-1', expect.objectContaining({
@@ -775,6 +777,73 @@ describe('Combat render smoke', () => {
     })))
     expect(spellConfirmMock).toHaveBeenCalledExactlyOnceWith('sess-1', 'subtle-action', {})
     expect(readyActionMock).not.toHaveBeenCalled()
+  })
+
+  it('recovers the exact Subtle Ready spell from the page before offering its saved release choice', async () => {
+    const id = '5e_2014:spell:magic-missile'
+    const spell = { name: '魔法飞弹', name_en: 'Magic Missile', level: 1, type: 'damage', casting_time: 'action',
+      component_definition: { spell_id: id, components: ['V', 'S'] } }
+    const caster = { char_class: 'Sorcerer', level: 3, conditions: ['silenced'],
+      class_resources: { sorcery_points: 1, metamagic_known: ['subtle', 'extended'] },
+      spell_material_status: { [id]: '此法术需要言语成分' }, spell_subtle_material_status: { [id]: null } }
+    const battle = { ...combatFixture, entities: { ...combatFixture.entities,
+      'char-1': { ...combatFixture.entities['char-1'], ...caster } } }
+    getSpellsMock.mockResolvedValue([spell])
+    getSessionMock.mockResolvedValue({ ...sessionFixture, player: { ...sessionFixture.player, ...caster } })
+    getCombatMock.mockResolvedValue(battle)
+    getSkillBarMock.mockResolvedValue({ bar: [{ k: 'spell', label: '法术书', kind: 'spell',
+      cost: '选择法术', available: true, requires_target: false }] })
+    const readyAction = { action_type: 'spell', spell_name: spell.name, spell_level: 1,
+      target_id: 'enemy-1', trigger: 'target_moves', metamagic: 'subtle' }
+    readyActionMock.mockRejectedValueOnce(new Error('网络连接已断开')).mockResolvedValueOnce({ ready_action: readyAction })
+    const page = <MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>
+    const first = render(page)
+    await screen.findByText(/结束回合/)
+    fireEvent.click(first.container.querySelector('.unit-chip.enemy'))
+    fireEvent.click(await screen.findByRole('button', { name: /^法术书：/ }))
+    fireEvent.click(screen.getByRole('button', { name: '继续：法术书' }))
+    const picker = await screen.findByRole('dialog', { name: '选择法术' })
+    fireEvent.click(within(picker).getByRole('tab', { name: '1 环法术，可用 2' }))
+    fireEvent.click(within(picker).getByRole('option', { name: '选择 魔法飞弹' }))
+    const readyButton = within(picker).getByRole('button', { name: '准备【魔法飞弹】' })
+    expect(readyButton).toBeDisabled()
+    fireEvent.change(within(picker).getByRole('combobox', { name: '超魔选择' }), { target: { value: 'subtle' } })
+    fireEvent.click(readyButton)
+    await screen.findByRole('button', { name: '取回行动结果' })
+    const original = readyActionMock.mock.calls[0]
+    expect(original).toEqual(['sess-1', 'char-1', 'enemy-1', expect.objectContaining({ actionType: 'spell',
+      spellName: spell.name, spellLevel: 1, metamagic: 'subtle', requestId: expect.any(String),
+      combatId: 'battle-1', expectedTurnToken: '2:0:char-1' })])
+    first.unmount()
+
+    const trigger = { pending_reaction_id: 'ready-missiles', combat_id: 'battle-1', trigger: 'readied_spell',
+      context: '训练假人的移动满足准备条件。', reactor_character_id: 'char-1', target_id: 'enemy-1',
+      options: [{ type: 'ready_spell', label: '发动准备法术', character_id: 'char-1', target_id: 'enemy-1' }],
+      release_targets: { required_target_id: 'enemy-1', max_targets: 3, dart_count: 3,
+        candidates: [{ id: 'enemy-1', name: '训练假人' }] } }
+    getCombatMock.mockResolvedValue({ ...battle, reaction_pending: true,
+      entities: { ...battle.entities, 'char-1': { ...battle.entities['char-1'],
+        spell_slots: { '1st': 1 }, class_resources: { ...caster.class_resources, sorcery_points: 0 } } },
+      turn_states: { 'char-1': { ...battle.turn_states['char-1'], action_used: true,
+        ready_action: readyAction, pending_ready_trigger: trigger } } })
+    render(page)
+    await screen.findByRole('region', { name: '当前回合状态' })
+    const recovery = screen.getByRole('button', { name: '取回行动结果' })
+    expect(screen.queryByRole('button', { name: '发动准备法术（3 枚飞弹）' })).not.toBeInTheDocument()
+    expect(recovery).toBeEnabled()
+    fireEvent.click(recovery)
+    expect(readyActionMock.mock.calls).toEqual([original, original])
+    await waitFor(() => expect(sessionStorage.getItem('combat-check-command:sess-1')).toBeNull())
+    const release = await screen.findByRole('button', { name: '发动准备法术（3 枚飞弹）' })
+    expect(screen.getByLabelText('释放第 1 枚飞弹目标')).toBeDisabled()
+    fireEvent.click(release)
+    await waitFor(() => expect(useReactionMock).toHaveBeenCalledExactlyOnceWith('sess-1', 'ready_spell', 'enemy-1', 'char-1',
+      expect.objectContaining({ pendingReactionId: 'ready-missiles', readySpellTargetIds: ['enemy-1', 'enemy-1', 'enemy-1'] })))
+    expect(useReactionMock.mock.calls[0][4]).not.toHaveProperty('metamagic')
+    expect(spellRollMock).not.toHaveBeenCalled()
+    expect(spellConfirmMock).not.toHaveBeenCalled()
   })
 
   it('can prepare for a banished target to return without selecting it for an immediate attack', async () => {

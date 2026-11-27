@@ -68,13 +68,15 @@ describe('reaction API payload', () => {
     })
   })
 
-  it('sends the bound Orb element for Ready while preserving old omitted fields', async () => {
+  it('sends the bound Orb element and Subtle choice for Ready while preserving old omitted fields', async () => {
     await gameApi.readyAction('s', 'caster', 'foe', { actionType: 'spell', spellName: '繁彩球',
-      spellLevel: 1, spellDamageType: 'lightning', requestId: 'orb-ready', combatId: 'battle' })
+      spellLevel: 1, spellDamageType: 'lightning', metamagic: 'subtle', requestId: 'orb-ready',
+      combatId: 'battle', expectedTurnToken: '1:0:caster' })
     expect(post.mock.calls.at(-1)[1]).toMatchObject({ spell_name: '繁彩球', spell_damage_type: 'lightning',
-      request_id: 'orb-ready', combat_id: 'battle' })
+      metamagic: 'subtle', request_id: 'orb-ready', combat_id: 'battle', expected_turn_token: '1:0:caster' })
     await gameApi.readyAction('s', 'caster', 'foe', { actionType: 'spell', spellName: '火焰射线', spellLevel: 0 })
     expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('spell_damage_type')
+    expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('metamagic')
   })
   it('marks only the explicit automatic command while preserving its event identity', async () => {
     await gameApi.useReaction('s', 'riposte', 'enemy', 'ally', {

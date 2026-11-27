@@ -60,6 +60,7 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
             action_type: 'spell', spell_name: intent.spellName, spell_level: intent.spellLevel })
           if (intent.rayTargeting) body.ray_targeting = intent.rayTargeting
           if (intent.spellDamageType) body.spell_damage_type = intent.spellDamageType
+          if (intent.metamagic) body.metamagic = intent.metamagic
           if (intent.spellTargetId) body.spell_target_id = intent.spellTargetId
           if (intent.aoeCenter) body.aoe_center = intent.aoeCenter
           if (intent.aoeDirection) body.aoe_direction = intent.aoeDirection
@@ -110,6 +111,7 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
             ...(typeof command.body.area_face_offset_ft === 'number' ? { areaFaceOffsetFt: command.body.area_face_offset_ft } : {}),
             ...(command.body.spell_target_id ? { spellTargetId: command.body.spell_target_id } : {}),
             ...(command.body.spell_damage_type ? { spellDamageType: command.body.spell_damage_type } : {}),
+            ...(command.body.metamagic ? { metamagic: command.body.metamagic } : {}),
             ...(command.body.ray_targeting ? { rayTargeting: command.body.ray_targeting } : {}) } : {}),
           ...(command.kind === 'ready_move' ? { actionType: 'move', trigger: command.body.trigger,
             moveToX: command.body.move_to_x, moveToY: command.body.move_to_y,

@@ -5,12 +5,18 @@ import ReadySpellControl from '../ReadySpellControl'
 const ray = { name: '灼热射线', name_en: 'Scorching Ray', level: 2, type: 'damage', casting_time: 'action' }
 const base = { spell: ray, level: 2, targetId: 'foe', playerId: 'hero', slots: { '2nd': 1 },
   combat: { entities: { hero: { name: '法师', concentration: 'Web' }, foe: { name: '守卫', hp_current: 30 } } } }
+const rayId = '5e_2014:spell:scorching-ray'
+const auditedRay = { ...ray, component_definition: { spell_id: rayId, components: ['V', 'S'] } }
+const subtleCaster = { name: '术士', char_class: 'Sorcerer', level: 3, conditions: ['silenced'],
+  class_resources: { sorcery_points: 1, metamagic_known: ['subtle', 'extended'] },
+  spell_material_status: { [rayId]: '此法术需要言语成分' }, spell_subtle_material_status: { [rayId]: null } }
 
 describe('Ready spell declaration', () => {
   it.each([
     [{ targetId: null }, '触发目标'],
     [{ slots: {} }, '法术位'],
-    [{ metamagic: 'quickened' }, '超魔组合'],
+    [{ metamagic: 'quickened' }, '仅支持精妙超魔'],
+    [{ metamagic: 'extended' }, '仅支持精妙超魔'],
     [{ spell: { ...ray, casting_time: 'bonus_action' } }, '一个动作'],
     [{ spell: { ...ray, aoe: true } }, '单个触发目标'],
     [{ spell: { ...ray, aoe: true }, targetId: null }, '单个触发目标'],
@@ -21,6 +27,29 @@ describe('Ready spell declaration', () => {
     render(<ReadySpellControl {...base} {...change} onReady={vi.fn()} />)
     expect(screen.getByRole('button', { name: '准备【灼热射线】' })).toBeDisabled()
     expect(screen.getByRole('button')).toHaveAttribute('title', expect.stringContaining(explanation))
+  })
+
+  it.each([
+    [{ class_resources: { sorcery_points: 0, metamagic_known: ['subtle', 'extended'] } }, '术法点不足'],
+    [{ class_resources: { sorcery_points: 2, metamagic_known: ['quickened', 'extended'] } }, '尚未学会精妙法术'],
+    [{ spell_subtle_material_status: undefined }, '此法术需要言语成分'],
+    [{ spell_casting_block_reason: '没有重甲熟练，不能施法' }, '没有重甲熟练'],
+    [{ class_resources: { wild_shape_active: true, sorcery_points: 2, metamagic_known: ['subtle', 'extended'] } }, '野性变身'],
+  ])('keeps Subtle eligibility grounded in the caster and current snapshot (%#)', (change, explanation) => {
+    render(<ReadySpellControl {...base} spell={auditedRay} metamagic="subtle" onReady={vi.fn()}
+      combat={{ entities: { ...base.combat.entities, hero: { ...subtleCaster, ...change } } }} />)
+    const button = screen.getByRole('button', { name: '准备【灼热射线】' })
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('title', expect.stringContaining(explanation))
+  })
+
+  it('preserves the trigger and ray mode of a paid Subtle declaration', () => {
+    const ready = vi.fn()
+    render(<ReadySpellControl {...base} spell={auditedRay} metamagic="subtle" rayTargeting="sequential" onReady={ready}
+      combat={{ entities: { ...base.combat.entities, hero: subtleCaster } }} />)
+    expect(screen.getByText(/另消耗 1 点术法点/)).toHaveTextContent('无法被察觉或反制')
+    fireEvent.click(screen.getByRole('button', { name: '准备【灼热射线】' }))
+    expect(ready).toHaveBeenCalledExactlyOnceWith(auditedRay, 2, 'foe', { metamagic: 'subtle', ray_targeting: 'sequential' })
   })
 
   it('explains the held slot and replacement of existing concentration', () => {

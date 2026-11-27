@@ -2,11 +2,13 @@
 from copy import deepcopy
 from uuid import uuid4
 
+from fastapi import HTTPException
+
 from models import Character, GameLog
 from schemas.instant_counterspell import InstantCounterWindow
 from schemas.long_casting_reaction import LongCounterFrame
 from schemas.ws_events import CombatUpdate
-from services.combat_command_service import remember_combat_response
+from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.combat_death_save_service import turn_token
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.concentration_identity_service import INSTANCE_KEY
@@ -19,7 +21,44 @@ def hold_matches(caster, window):
         and caster.concentration == window.pending_snapshot['concentration_spell_name'])
 
 
-async def stage(db, *, session, combat, caster, ready, receipt_key, payload, concentration_effect_updates):
+def require_subtle_ready_receipt(session, combat, caster_id, ready, *, window=None):
+    """Verify a paid Subtle declaration before a counter choice or release."""
+    origin = ready.get('ready_declaration_origin')
+    origin = origin if isinstance(origin, dict) else {}
+    payload = origin.get('payload')
+    payload = payload if isinstance(payload, dict) else {}
+    if (ready.get('metamagic') is None and 'sorcery_points_paid' not in ready
+            and payload.get('metamagic') is None
+            and (window is None or 'ready_subtle_fingerprint' not in window.cast_state)):
+        return
+    key = origin.get('key')
+    record = combat_receipt(session, key) if isinstance(key, str) and key else None
+    response = (record.response or {}) if record else {}
+    valid = (ready.get('metamagic') == payload.get('metamagic') == 'subtle'
+        and type(ready.get('sorcery_points_paid')) is int and ready['sorcery_points_paid'] == 1
+        and bool(payload.get('request_id')) and key == f"ready:{payload['request_id']}"
+        and ready.get('action_type') == payload.get('action_type') == 'spell'
+        and ready.get('actor_id') == payload.get('entity_id') == str(caster_id)
+        and ready.get('target_id') == payload.get('target_id')
+        and record is not None and record.actor_character_id == str(caster_id)
+        and record.combat_id == payload.get('combat_id') == str(combat.id)
+        and record.fingerprint == combat_command_fingerprint(payload))
+    if valid and window is not None:
+        prompt = response.get('reaction_prompt') or {}
+        valid = (window.cast_state.get('origin') == {'receipt_key': key, 'payload': payload}
+            and window.cast_state.get('ready_subtle_fingerprint') == combat_command_fingerprint(ready)
+            and matches(session, combat, window) and response.get('pending_counterspell') is True
+            and prompt.get('instant_spell_id') == window.pending_spell_id
+            and prompt.get('pending_reaction_id') == window.reaction_id
+            and prompt.get('reactor_character_id') == window.reactor_id)
+    elif valid:
+        declared = response.get('ready_action') or {}
+        valid = bool(declared and all(ready.get(field) == value for field, value in declared.items()))
+    if not valid:
+        raise HTTPException(409, '原精妙准备法术的声明或费用已改变，请刷新。')
+
+
+async def stage(db, *, session, combat, caster, ready, spell, receipt_key, payload, concentration_effect_updates):
     identity = str(uuid4())
     from services.combat_wild_magic_ready_service import capture_ready_wild_magic
     wild_snapshot = capture_ready_wild_magic(caster, ready)
@@ -28,6 +67,7 @@ async def stage(db, *, session, combat, caster, ready, receipt_key, payload, con
         concentration_id=(caster.class_resources or {}).get(INSTANCE_KEY, {}).get('id'),
         cast_state={'origin': {'receipt_key': receipt_key or f'ready-cast:{identity}', 'payload': payload},
             **({'wild_magic_declaration_snapshot': wild_snapshot} if wild_snapshot else {}),
+            **({'ready_subtle_fingerprint': combat_command_fingerprint(ready)} if ready.get('metamagic') == 'subtle' else {}),
             'actor_name': caster.name, 'concentration_effect_updates': deepcopy(concentration_effect_updates)},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
             spell_name=ready['spell_name'], spell_level=ready['spell_level'])])
@@ -35,7 +75,11 @@ async def stage(db, *, session, combat, caster, ready, receipt_key, payload, con
     state.pop('ready_action', None)
     state['pending_ready_cast'] = {'counterspell_id': identity}
     save_turn_state(combat, caster.id, state)
-    await advance(db, session, combat, window)
+    from services.spell_component_service import subtle_spell_components
+    if ready.get('metamagic') == 'subtle' and not subtle_spell_components(spell):
+        window.outcome = 'resolved'
+    else:
+        await advance(db, session, combat, window)
     return await continue_cast(db, session, combat, window)
 
 

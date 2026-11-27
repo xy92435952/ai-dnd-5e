@@ -368,6 +368,7 @@ export const gameApi = {
       ...(typeof options.areaFaceOffsetFt === 'number' ? { area_face_offset_ft: options.areaFaceOffsetFt } : {}),
       ...(options.rayTargeting ? { ray_targeting: options.rayTargeting } : {}),
       ...(options.spellDamageType ? { spell_damage_type: options.spellDamageType } : {}),
+      ...(options.metamagic ? { metamagic: options.metamagic } : {}),
       ...(options.isRanged != null ? { is_ranged: options.isRanged } : {}),
       ...(options.attackManeuver ? { attack_maneuver: options.attackManeuver } : {}),
       ...(options.requestId ? { request_id: options.requestId } : {}),

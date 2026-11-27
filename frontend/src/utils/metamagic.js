@@ -15,6 +15,11 @@ export function knownMetamagic(character) {
   return Array.isArray(value) ? value : []
 }
 
+export function subtleMetamagicReason(character) {
+  if (!knownMetamagic(character).includes('subtle')) return '尚未学会精妙法术'
+  return availableSorceryPoints(character) < metamagicCosts.subtle ? '术法点不足' : ''
+}
+
 export function metamagicPlan(classKey, level, selected, known = []) {
   const capacity = metamagicCapacity(classKey, level)
   const values = capacity ? (selected ?? (known.length ? known : legacyMetamagic)) : []

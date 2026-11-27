@@ -1619,6 +1619,9 @@ async def _resolve_ready_spell(
                 allow_incoming_reactions=allow_incoming_reactions,
             )
         return None
+    from services.ready_counterspell_service import require_subtle_ready_receipt
+
+    require_subtle_ready_receipt(session, combat, actor_id, ready_action)
     if int(actor.hp_current or 0) <= 0:
         return None
     if not can_take_reaction(actor):

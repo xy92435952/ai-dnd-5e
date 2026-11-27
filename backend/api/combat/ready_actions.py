@@ -174,13 +174,13 @@ async def ready_action(
             spell = bind_chromatic_orb_plan(spell, orb_plan)
         from services.third_caster_learning_service import third_caster_spell_access_error
         from services.rule_support_service import spell_admission_error
-        from services.metamagic_service import tune_spell
+        from services.metamagic_service import spend_metamagic, tune_spell
         from services.combat_spell_roll_service import validate_spell_turn_state, CombatSpellRollError
         error = spell_admission_error(spell_name, spell) or third_caster_spell_access_error(
             actor, spell_name, spell, effective_spell_level)
         if error:
             raise HTTPException(400, error)
-        tune_spell(actor, spell)
+        tune_spell(actor, spell, req.metamagic)
         from services.combat_core_spell_service import core_spell_kind
         if core_spell_kind(spell_name, spell) == 'stoneskin':
             from services.stoneskin_service import validate_stoneskin_willingness
@@ -213,7 +213,8 @@ async def ready_action(
             original_derived = spell_derived(actor, spell)
             single_snapshot = {'spell': deepcopy(spell), 'derived': deepcopy(original_derived),
                 'spell_context': build_spell_resolution_context(original_derived)}
-        material_plan = await plan_session_spell_material(db, session, actor, spell, target_ids=[req.target_id])
+        material_plan = await plan_session_spell_material(db, session, actor, spell, target_ids=[req.target_id],
+            omit_verbal_somatic=req.metamagic == 'subtle')
         slot_already_consumed = False
         slot_key = None
         slots_remaining = None
@@ -227,6 +228,7 @@ async def ready_action(
             slots_remaining = int(new_slots.get(slot_key, 0) or 0)
             slot_already_consumed = True
         pay_spell_material(actor, material_plan, session=session)
+        spend_metamagic(actor, req.metamagic)
         concentration_spell_name, concentration_effect_updates = await set_ready_spell_concentration_hold(
             db,
             session,
@@ -252,6 +254,8 @@ async def ready_action(
             concentration_spell_name=concentration_spell_name,
             trigger_match=req.trigger_match,
         )
+        if req.metamagic == 'subtle':
+            ready_payload.update(metamagic='subtle', sorcery_points_paid=1)
         if material_plan:
             ready_payload['material_cost'] = material_receipt(material_plan)
         if area_snapshot:
@@ -344,7 +348,7 @@ async def ready_action(
         from services.combat_ready_trigger_service import is_ordinary_ready_single_attack
         from services.combat_acid_splash_service import is_acid_splash
 
-        if (spell.get('name_en') in {'Fire Bolt', 'Magic Missile', 'Scorching Ray'}
+        if (req.metamagic == 'subtle' or spell.get('name_en') in {'Fire Bolt', 'Magic Missile', 'Scorching Ray'}
                 or area_snapshot and spell.get('rules_version', '5e_2014') == '5e_2014'
                 or is_acid_splash(spell) and spell.get('rules_version', '5e_2014') == '5e_2014'
                 or not req.spell_target_id and is_ordinary_ready_single_attack(spell_name, spell)):
@@ -363,7 +367,7 @@ async def ready_action(
         from services.ready_counterspell_service import stage
         from api.combat._shared import _project_combat_event_for_user
         response, event = await stage(db, session=session, combat=combat, caster=actor,
-            ready=ready_payload, receipt_key=receipt_key, payload=payload,
+            ready=ready_payload, spell=spell, receipt_key=receipt_key, payload=payload,
             concentration_effect_updates=concentration_effect_updates)
         await commit_revisioned(db, session, session_changed=True, combat_changed=True)
         await _broadcast_combat(session, combat, event, db=db)

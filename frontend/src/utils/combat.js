@@ -6,7 +6,7 @@ import { isArmorOfAgathys } from './armorOfAgathys'
 import { DEFAULT_SKILL_BAR } from '../data/combat'
 import { createSpellReferences } from './spellReferences'
 import { spellMaterialReason } from './spellMaterials'
-import { availableSorceryPoints, knownMetamagic, metamagicCosts } from './metamagic'
+import { subtleMetamagicReason } from './metamagic'
 import { requiresSpellConsent, spellConsentReason } from './spellConsent'
 import { getTerrainOverlayDetails } from './movementCost'
 import { hasIceStormCylinder, isWithinIceStormHeight, previewIceStormShape } from './iceStorm'
@@ -314,12 +314,8 @@ export function getSpellCastDisabledReason({
     return spell.support.summary || '此法术尚无可执行的战斗效果'
   }
 
-  if (metamagic === 'subtle') {
-    if (!knownMetamagic(caster).includes(metamagic)) return '尚未学会精妙法术'
-    if (availableSorceryPoints(caster) < metamagicCosts[metamagic]) return '术法点不足'
-  }
   const isCantrip = spell.level === 0 || (cantrips || []).some(name => spellNameMatches(spell, name))
-  const materialReason = spellMaterialReason(spell, caster, metamagic)
+  const materialReason = (metamagic === 'subtle' ? subtleMetamagicReason(caster) : '') || spellMaterialReason(spell, caster, metamagic)
   if (materialReason) return materialReason
   if (!isCantrip && typeof available === 'function' && available(level) <= 0) return `没有可用的 ${level} 环法术位`
   const turn = combat?.turn_states?.[playerId] || {}

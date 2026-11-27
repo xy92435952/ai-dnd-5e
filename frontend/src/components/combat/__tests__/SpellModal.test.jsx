@@ -36,7 +36,7 @@ describe('SpellModal', () => {
     expect(screen.getByRole('button',{name:/施放/})).toBeDisabled()
     expect(props.onCast).not.toHaveBeenCalled()
   })
-  it('uses the server Subtle preview after a somatic block without enabling Ready', async () => {
+  it('uses the server Subtle preview after a somatic block for casting and Ready', async () => {
     const id = '5e_2014:spell:magic-missile'
     const spell = { name: '魔法飞弹', name_en: 'Magic Missile', level: 1, type: 'damage', casting_time: 'action',
       component_definition: { spell_id: id, components: ['V', 'S'] } }
@@ -50,15 +50,20 @@ describe('SpellModal', () => {
     const { rerender } = render(<SpellModal {...props} />)
     const choice = await screen.findByRole('combobox', { name: '超魔选择' })
     const castButton = screen.getByRole('button', { name: '施放【魔法飞弹】' })
+    const readyButton = screen.getByRole('button', { name: '准备【魔法飞弹】' })
     expect(castButton).toBeDisabled()
+    expect(readyButton).toBeDisabled()
     fireEvent.change(choice, { target: { value: 'subtle' } })
     expect(castButton).toBeEnabled()
-    expect(screen.getByRole('button', { name: '准备【魔法飞弹】' })).toBeDisabled()
+    expect(readyButton).toBeEnabled()
     expect(screen.getByText('确认施法时消耗 1 点，剩余 0 点。')).toBeInTheDocument()
     fireEvent.click(castButton)
     expect(cast).toHaveBeenCalledExactlyOnceWith(spell, 1, { metamagic: 'subtle', target_ids: ['e', 'e', 'e'] })
+    fireEvent.click(readyButton)
+    expect(props.onReady).toHaveBeenCalledExactlyOnceWith(spell, 1, 'e', { metamagic: 'subtle' })
     fireEvent.change(choice, { target: { value: '' } })
     expect(castButton).toBeDisabled()
+    expect(readyButton).toBeDisabled()
     rerender(<SpellModal {...props} combat={{ entities: { ...props.combat.entities,
       p: { ...caster, class_resources: { ...caster.class_resources, sorcery_points: 0 } } } }} />)
     expect(within(choice).getByRole('option', { name: /精妙 · 1 点/ })).toBeDisabled()

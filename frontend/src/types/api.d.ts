@@ -5742,6 +5742,8 @@ export interface components {
              * @default false
              */
             is_ranged: boolean;
+            /** Metamagic */
+            metamagic?: "subtle" | null;
             /** Move To X */
             move_to_x?: number | null;
             /** Move To Y */

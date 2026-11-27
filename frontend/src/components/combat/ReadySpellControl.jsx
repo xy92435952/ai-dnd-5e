@@ -9,6 +9,7 @@ import { isFireBolt, fireBoltObject, fireBoltObjectError } from '../../utils/fir
 import { isBlight, blightPlant, blightPlantError } from '../../utils/blightPlants'
 import { burningHandsDirection, fireballSpreadRule, spellNameMatches, thunderwaveAimIssue, thunderwaveDirection } from '../../utils/combat'
 import { hasIceStormCylinder, parseIceStormCenter } from '../../utils/iceStorm'
+import { subtleMetamagicReason } from '../../utils/metamagic'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
   metamagic, disabled, onReady, rayTargeting, spellDamageType, spellTargetId, aoeCenter, areaIncludeOrigin = false, areaFaceOffsetFt = 0 }) {
@@ -38,6 +39,9 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const object = fireBoltObject(combat, objectId)
   const plantId = isBlight(spell) ? spellTargetId : null
   const plant = blightPlant(combat, plantId)
+  const subtle = metamagic === 'subtle'
+  const components = spell.component_definition?.components
+  const unobservable = subtle && Array.isArray(components) && !components.includes('M') && !spell.material_component
   const slot = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][level - 1]
   const reason = disabled ? '请先完成当前操作'
     : isBanished(actor) || isBanished(target) ? '离场生物不能准备或成为触发目标'
@@ -51,24 +55,31 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : iceStorm && !iceStormCenter ? '先选择冰风暴的固定圆心'
     : (burningHands || lightningBolt) && !direction ? '先选择不同于施法者所在格的方向点'
     : thunderwave && thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt) ? thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt)
-    : metamagic ? '准备法术暂不支持超魔组合，请选择普通施法'
+    : metamagic && !subtle ? '准备法术仅支持精妙超魔，请选择普通施法或精妙法术'
     : turn.action_used ? '本回合动作已使用'
     : spell.level > 0 && turn.bonus_spell_cast ? '本回合施放附赠动作法术后只能再施放动作戏法'
-    : actor?.conditions?.includes('silenced') ? '沉默中无法准备需要言语成分的法术'
+    : !subtle && actor?.conditions?.includes('silenced') ? '沉默中无法准备需要言语成分的法术'
     : actor?.class_resources?.wild_shape_active && (actor.level || 1) < 18 ? '野性变身中不能准备法术'
     : spell.level > 0 && !(slots?.[slot] > 0) ? '没有所选环级的法术位'
     : (plantId ? blightPlantError({ combat, id: plantId, playerId, checkRange: false })
       : objectId ? fireBoltObjectError({ combat, id: objectId, playerId, checkRange: false }) : '')
-      || chromaticOrbChoiceError(spell, spellDamageType) || spellMaterialReason(spell, actor) || spellConsentReason(spell, combat, playerId, targetId)
+      || chromaticOrbChoiceError(spell, spellDamageType) || (subtle ? subtleMetamagicReason(actor) : '')
+      || spellMaterialReason(spell, actor, metamagic) || spellConsentReason(spell, combat, playerId, targetId)
+  const declare = () => {
+    const castLevel = spell.level === 0 ? 0 : level
+    const placement = plantId || objectId ? { spell_target_id: plantId || objectId }
+      : shatter || fireball || iceStorm ? { aoe_center: aoeCenter }
+      : burningHands || thunderwave || lightningBolt ? { aoe_direction: direction, area_include_origin: areaIncludeOrigin,
+        ...(thunderwave ? { area_face_offset_ft: areaFaceOffsetFt } : {}) }
+      : spellDamageType ? { spell_damage_type: spellDamageType }
+      : rays && rayTargeting ? { ray_targeting: rayTargeting } : null
+    if (subtle) return onReady(spell, castLevel, targetId, { ...placement, metamagic })
+    if (placement) return onReady(spell, castLevel, targetId, placement)
+    return onReady(spell, castLevel, targetId)
+  }
   return <div className="spell-modal-actions" aria-label="准备所选法术">
     <button type="button" className="btn-fantasy" disabled={Boolean(reason)} title={reason || '消耗动作准备，目标移动时再选择是否释放'}
-      onClick={() => plantId ? onReady(spell, level, targetId, { spell_target_id: plantId })
-        : objectId ? onReady(spell, 0, targetId, { spell_target_id: objectId })
-        : shatter || fireball || iceStorm ? onReady(spell, level, targetId, { aoe_center: aoeCenter })
-        : burningHands || lightningBolt ? onReady(spell, level, targetId, { aoe_direction: direction, area_include_origin: areaIncludeOrigin })
-        : thunderwave ? onReady(spell, level, targetId, { aoe_direction: direction, area_include_origin: areaIncludeOrigin, area_face_offset_ft: areaFaceOffsetFt })
-        : spellDamageType ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { spell_damage_type: spellDamageType })
-        : rays && rayTargeting ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { ray_targeting: rayTargeting }) : onReady(spell, spell.level === 0 ? 0 : level, targetId)}>准备【{spell.name}】</button>
+      onClick={declare}>准备【{spell.name}】</button>
     <div className="spell-modal-action-status">
       {reason || `等待${target.name || '目标'}移动时选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
       {isArmorOfAgathys(spell) && ' 释放时只为你自己提供临时生命，移动生物只是触发目标。'}
@@ -81,9 +92,9 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       {thunderwave && direction && ` 保存方向 (${direction.replace('_', ', ')}) 和范围侧向偏移 ${areaFaceOffsetFt} 尺；释放时以你当时的位置为原点，结算立方内全部生物和完全在范围内的未固定物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；你不被自己推离，移动生物只是触发者。`}
       {objectId && ` 释放时攻击物体【${object?.name || '原物体'}】；${target?.name || '当前生物'}仅作为移动触发者。`}
       {plantId && ` 释放时作用于植物【${plant?.name || '原植物'}】，届时检查视线与射程；${target?.name || '当前生物'}仅作为移动触发者。`}
-      {' '}现在消耗动作{spell.level > 0 ? '和一个所选环级法术位' : ''}，并开始专注；触发时消耗反应。
-      射程在释放时检查；未释放或失去专注不会退还法术位。
-      准备时可能被反制；后续释放不会再次触发施法反制。
+      {' '}现在消耗动作{spell.level > 0 ? '和一个所选环级法术位' : ''}{subtle ? '，另消耗 1 点术法点' : ''}，并开始专注；触发时消耗反应。
+      射程在释放时检查；未释放或失去专注不会退还{subtle ? '已支付的施法资源' : '法术位'}。
+      {unobservable ? '准备时的施法成分已免除，无法被察觉或反制。' : '准备时可能被反制；后续释放不会再次触发施法反制。'}
       {isBanishment(spell) && ' 当前准备放逐只作用于移动触发目标，升环不会自动追加目标。'}
       {actor?.concentration && ' 这会结束当前专注。'}
     </div>

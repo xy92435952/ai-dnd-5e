@@ -8738,6 +8738,18 @@
             "title": "Is Ranged",
             "type": "boolean"
           },
+          "metamagic": {
+            "anyOf": [
+              {
+                "const": "subtle",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic"
+          },
           "move_to_x": {
             "anyOf": [
               {

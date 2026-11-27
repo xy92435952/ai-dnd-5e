@@ -28,13 +28,13 @@ beforeEach(() => {
 })
 afterEach(() => sessionStorage.clear())
 
-it('restores the original Orb Ready element after a network loss and control change', async () => {
+it('restores the original Subtle Orb Ready element after a network loss and control change', async () => {
   gameApi.readyAction.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ narration: '已准备法术' })
   const first = mount()
   await act(async () => first.result.current.handleCheckAction({ kind: 'ready_spell', targetId: 'foe',
-    spellName: '繁彩球', spellLevel: 2, spellDamageType: 'lightning' }))
+    spellName: '繁彩球', spellLevel: 2, spellDamageType: 'lightning', metamagic: 'subtle' }))
   const original = gameApi.readyAction.mock.calls[0]
-  expect(original[3].spellDamageType).toBe('lightning')
+  expect(original[3]).toMatchObject({ spellDamageType: 'lightning', metamagic: 'subtle' })
   first.unmount()
   const restored = mount({ canActThisTurn: false, actorId: 'other' })
   await act(async () => restored.result.current.handleRecoverCheck())

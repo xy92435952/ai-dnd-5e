@@ -963,6 +963,10 @@ async def stage_choice(db, session, combat, actor, req):
 
 async def _apply_saved_choice(db, session, combat, actor, req, incoming, window):
     from services.combat_reaction_command_service import reaction_command_payload
+    if window.engine == 'ready':
+        from services.ready_counterspell_service import require_subtle_ready_receipt
+
+        require_subtle_ready_receipt(session, combat, window.caster_id, window.pending_snapshot, window=window)
     if window.engine == 'player':
         pending = root_pending(combat, window) or {}
         if pending.get('area_roll_origin'):

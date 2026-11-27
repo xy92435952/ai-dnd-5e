@@ -78,7 +78,9 @@ it('preserves ordinary center submission, warns about allies, and keeps other ar
   fireEvent.click(screen.getByRole('button', { name: '施放【碎裂术】' }))
   expect(cast).toHaveBeenCalledWith(spell, 2, { aoe_center: '5_6' })
   view.unmount()
-  const other = { ...spell, name: '闪电箭', name_en: 'Lightning Bolt', level: 3 }
+  const other = { ...spell, name: '火墙术', name_en: 'Wall of Fire', level: 4 }
   render(<Dialog value={other} hover="7_5" />)
-  expect(await screen.findByRole('button', { name: '准备【闪电箭】' })).toBeDisabled()
+  const ready = await screen.findByRole('button', { name: '准备【火墙术】' })
+  expect(ready).toBeDisabled()
+  expect(ready).toHaveAttribute('title', '当前准备法术使用单个触发目标')
 })
