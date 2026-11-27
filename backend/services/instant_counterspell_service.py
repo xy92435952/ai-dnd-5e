@@ -485,11 +485,12 @@ def prompt(window, actor):
         **({'voluntary_drag_pending': True} if movement_family == 'voluntary_drag' else {}),
         **({'shove_ready_pending': True} if movement_family == 'shove' else {}),
         **({'linked_pushing_ready_pending': True} if movement_family == 'linked_pushing' else {}),
-        **({AI_RAY_FLAG: True,
-            'ray_progress': {'current': window.cast_state['ray_index'], 'total': len(window.pending_snapshot['ray_sequence']['targets'])}}
-            if window.cast_state.get('parent_kind') == AI_RAY_KIND else {}),
-        **({AI_SPELL_FLAG: True} if window.cast_state.get('parent_kind') == AI_SPELL_KIND else {}),
-        **({AI_ABSORB_FLAG: True} if window.cast_state.get('parent_kind') == AI_ABSORB_KIND else {}),
+        **({AI_RAY_FLAG: True} if parent_kind == AI_RAY_KIND else {}),
+        **({'ray_progress': {'current': window.cast_state['ray_index'],
+            'total': len(window.pending_snapshot['ray_sequence']['targets'])}}
+            if parent_kind in {AI_RAY_KIND, AI_ABSORB_KIND} and window.cast_state.get('ray_index') else {}),
+        **({AI_SPELL_FLAG: True} if parent_kind == AI_SPELL_KIND else {}),
+        **({AI_ABSORB_FLAG: True} if parent_kind == AI_ABSORB_KIND else {}),
         **({'movement_owner_id': window.cast_state['movement_owner_id']}
             if window.cast_state.get('parent_kind') in {'ready_hit', 'movement_hit', 'movement_rebuke'}
             or window.cast_state.get('parent_kind') == 'ray_rebuke' and window.cast_state.get('movement_owner_id') else {}),

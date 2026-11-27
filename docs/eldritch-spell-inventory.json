@@ -9350,12 +9350,15 @@
         "backend/tests/integration/test_ordinary_shove_ready_spell_receipts_208.py",
         "docs/eldritch-e02-ordinary-shove-ready-shield-208.md",
         "backend/tests/integration/test_linked_ready_push_ray_two_shields_asgi_209.py",
-        "docs/eldritch-e02-linked-ready-push-spell-shield-209.md"
+        "docs/eldritch-e02-linked-ready-push-spell-shield-209.md",
+        "backend/tests/integration/test_delegated_active_ray_enemy_absorb_229.py",
+        "backend/tests/integration/test_delegated_active_ray_absorb_departure_229.py",
+        "docs/eldritch-e02-delegated-ray-enemy-absorb-229.md"
       ],
       "behavior_review": {
         "target_cost": "120尺3束每升环+1，独立远程攻击/2d6火焰和目标，整体一次V/S/动作/法术位；143补双向视线。",
         "duration_end": "逐束即时结算，可逐束选择；按既定裁定反伤使caster失能后停止剩余射线，已付成本/已成伤害保持。",
-        "persistence_replay": "K28h逐束/减伤/CON/反伤/返场与原请求恢复证据按无影响范围复用；143共享受影响回归和真实暗处攻击红绿。196保存已结算射线、待反制的原攻击骰及普通敌方移动的声明与父子回执。198主动计划分投和逐束选择继续敌方护盾反制，保留原提议、确认、选择和原攻击。199托管队友在实际护盾目标处保留已成射线、当前攻击、原AI计划和回合回执，反制后续行。",
+        "persistence_replay": "K28h逐束/减伤/CON/反伤/返场与原请求恢复证据按无影响范围复用；143共享受影响回归和真实暗处攻击红绿。196保存已结算射线、待反制的原攻击骰及普通敌方移动的声明与父子回执。198主动计划分投和逐束选择继续敌方护盾反制，保留原提议、确认、选择和原攻击。199托管队友在实际护盾目标处保留已成射线、当前攻击、原AI计划和回合回执，反制后续行。229把吸收元素绑定到实际命中与已掷伤害的射线，护盾先判，反制后沿当前束及后续目标继续。",
         "multiplayer": "普通/AI/Ready及当前防御操作者沿原链；准备首束触发目标，AI默认集火。普通敌方移动触发时，集火及逐束选择按每束实际敌方目标的护盾准备、资源和可见反制者处理。反制后恢复原施法者的选目标窗口。",
         "ui": "保留已验SpellRayPicker预分配/逐束入口、待选与回执恢复；143专用准确说明及前端共享回归，不冒称重跑全部旧UI。"
       },
@@ -18032,7 +18035,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "6d95c8a12613352feb06d7630d496980ea5fcad01678175fa21fd9c926da59a3",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "7dcb12fb95c956e16968101292d490635fe41958719d00dd6675a827b823f824",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

@@ -235,13 +235,16 @@ async def test_next_target_returns_to_nested_movement(client, db_session, maneuv
     url, body, endpoint, ward, source, _, _, _ = await setup_chain(client, db_session, maneuver_battle,
         root_kind=root_kind, caster_kind='character', missile=True, reenter=reenter)
     ward.known_spells = []
-    ts = deepcopy(combat.turn_states)
-    ts[source]['ready_action'].update(spell_name='灼热射线', spell_level=2, slot_key='2nd', slots_remaining=1,
-        concentration_spell_name='准备法术: 灼热射线', ray_targeting='sequential')
-    from services.combat_spell_reference_service import execution_identity_fields
-    ts[source]['ready_action'].update(execution_identity_fields('灼热射线'))
-    combat.turn_states = ts
     caster = await db_session.get(Character, source)
+    from services.combat_ready_action_service import build_ready_spell_payload
+    ts = deepcopy(combat.turn_states)
+    ts[source]['ready_action'] = {
+        **build_ready_spell_payload(actor_id=source, actor_name=caster.name, target_id=ward.id,
+            target_name=ward.name, spell_name='灼热射线', spell_level=2,
+            slot_already_consumed=True, slot_key='2nd', slots_remaining=1),
+        'character_level': 5, 'ray_targeting': 'sequential',
+    }
+    combat.turn_states = ts
     caster.known_spells, caster.spell_slots, caster.concentration = ['Scorching Ray'], {'2nd': 1}, '准备法术: 灼热射线'
     from services.character_control_service import set_character_control
     set_character_control(session, caster, user_id=session.user_id)

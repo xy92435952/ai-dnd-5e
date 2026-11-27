@@ -7,19 +7,35 @@ from models import Character
 from services.combat_ray_spell_service import is_ray_spell, ray_targets, ray_target_results, validate_ray_targets, ray_interrupted
 
 
-def ai_ray_shield_index(context, target_id):
-    """Identify the saved attack of the current, unapplied active ray."""
+def _active_ray_index(context, target_id):
     spell = context.get('spell_data') or {}
     sequence = context.get('ray_sequence') or {}
     targets = sequence.get('targets') or []
     index = sequence.get('index')
-    damage = context.get('ray_damage') or {}
     if (not is_ray_spell(spell) or spell.get('rules_version', '5e_2014') != '5e_2014'
             or context.get('ready_cast') or type(index) is not int or not 0 <= index < len(targets)
             or len(sequence.get('results') or []) != index or context.get('spell_target') != target_id
-            or targets[index] != target_id or damage.get('rolled') or damage.get('application')):
+            or targets[index] != target_id):
         return None
     return index + 1
+
+
+def ai_ray_shield_index(context, target_id):
+    """Identify the saved attack before rolling this ray's damage."""
+    damage = context.get('ray_damage') or {}
+    if not damage.get('rolled') and not damage.get('application'):
+        return _active_ray_index(context, target_id)
+    return None
+
+
+def ai_ray_absorb_index(context, target_id, checkpoint):
+    """Bind the defense to the hit and saved damage of the current ray."""
+    attack = context.get('attack_roll') or {}
+    if (context.get('allow_hit_reactions', True) and context.get('ray_damage') is checkpoint
+            and checkpoint.get('rolled') and not checkpoint.get('application')
+            and attack.get('hit') is True and attack.get('spell_attack') is True):
+        return _active_ray_index(context, target_id)
+    return None
 
 
 def apply_ai_ray_shield(context, effect):
@@ -68,7 +84,7 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
     from services.combat_ai_spell_hit_service import stage_ai_spell_hit
     from services.combat_spell_application_service import SpellApplicationResult, apply_confirmed_spell_effects
     from services.combat_ai_spell_models import AiSpellResolution
-    from services.enemy_spell_shield_counterspell_service import EFFECTS
+    from services.enemy_spell_shield_counterspell_service import ABSORB_EFFECTS, EFFECTS
 
     seq, spell = context['ray_sequence'], context['spell_data']
     from services.combat_spell_reference_service import saved_spell_name
@@ -103,6 +119,11 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
                     and shield.get('caster_id') == target_id and shield.get('ray_index') == seq['index'] + 1):
                 from services.combat_spell_hit_absence_service import cancelled_spell_hit_dice
                 application = SpellApplicationResult(dice_detail=cancelled_spell_hit_dice(attack))
+            damage = context.get('ray_damage') or {}
+            if application is None and damage.get('enemy_absorb_target_absent'):
+                from services.combat_spell_hit_absence_service import cancelled_spell_hit_dice
+                application = SpellApplicationResult(dice_detail={
+                    **deepcopy(damage['dice_detail']), **cancelled_spell_hit_dice(attack)})
         elif application is not None:
             attack = {}
         else:
@@ -199,6 +220,7 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
     results = seq['results']
     targets = ray_target_results(results)
     effects = context.get(EFFECTS) or []
+    absorptions = context.get(ABSORB_EFFECTS) or []
     from services.combat_ray_absence_service import ray_summary
     summary = '；'.join(ray_summary(r) for r in results)
     if seq.get('interrupted'):
@@ -210,6 +232,7 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
         damage=sum(r['damage'] for r in results), damage_type='fire',
         dice_detail={'rays': deepcopy(results), 'total': sum(r['raw_damage'] for r in results),
             **({'enemy_shields': deepcopy(effects)} if effects else {}),
+            **({'enemy_absorptions': deepcopy(absorptions)} if absorptions else {}),
             'mechanical_summary': summary, **({'interrupted': seq['interrupted']} if seq.get('interrupted') else {})}, target_results=targets,
         target_state=deepcopy(next(t for t in targets if t['target_id'] == results[-1]['target_id'])),
         target_new_hp=results[-1]['target_state']['new_hp'],
