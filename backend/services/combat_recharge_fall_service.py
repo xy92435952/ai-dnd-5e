@@ -1,6 +1,9 @@
 """Connect charged push and pull actions to the shared mapped fall sequence."""
+from copy import deepcopy
+
 from fastapi import HTTPException
 
+from services import combat_forced_fall_group_service as groups
 from services.combat_forced_fall_service import (
     ForcedFallContinuation, add_fall_concentration_result, plan_forced_displacement,
 )
@@ -39,10 +42,30 @@ async def _project_paid_prompt(db, session, combat, window):
 
 _parent = ForcedFallContinuation(MARKER, SOURCE, PROGRESS, STALE, OBSTACLES, 'obstacle',
     require_recharge_frame, save_recharge_frame, _project_paid_prompt)
-validate_recharge_fall = _parent.validate_fall
-save_recharge_fall_wait = _parent.save_wait
-cancel_recharge_fall = _parent.cancel_wait
-require_recharge_fall_concentration = _parent.require_concentration
+
+
+def validate_recharge_fall(combat, req, pending, *, wait_id=None):
+    if pending.get(groups.GROUP):
+        return groups.validate_group(combat, req, pending, _parent, wait_id=wait_id)
+    return _parent.validate_fall(combat, req, pending, wait_id=wait_id)
+
+
+def save_recharge_fall_wait(combat, frame, event, wait_id):
+    if frame.get(groups.GROUP):
+        groups.save_group_wait(combat, frame, _parent, wait_id)
+    else:
+        _parent.save_wait(combat, frame, event, wait_id)
+
+
+def cancel_recharge_fall(combat, frame, event, *, wait_id):
+    if frame.get(groups.GROUP):
+        return groups.cancel_group(combat, frame, _parent, wait_id)
+    return _parent.cancel_wait(combat, frame, event, wait_id=wait_id)
+
+
+def require_recharge_fall_concentration(combat, character, req, continuation):
+    member_index = groups.concentration_member_index(combat, continuation, _parent)
+    return _parent.require_concentration(combat, character, req, continuation, member_index=member_index)
 
 
 def plan_recharge_displacement(combat, *, actor_id, target_id, target_name, ability, save_detail,
@@ -54,15 +77,35 @@ def plan_recharge_displacement(combat, *, actor_id, target_id, target_name, abil
 
 
 async def advance_recharge_displacement(db, session, combat, frame, event, target):
+    if frame.get(groups.GROUP):
+        prompt = await groups.advance_group(db, session, combat, frame, _parent)
+        return deepcopy(event[PROGRESS]['movement']), prompt
     direction, steps = _direction_and_steps(frame['ability'])
     return await _parent.advance_displacement(db, session, combat, frame, event, target,
         direction=direction, steps=steps)
 
 
+async def prepare_recharge_group_displacement(db, session, combat, frame, *, prepare_target):
+    direction, steps = _direction_and_steps(frame['ability'])
+    return await groups.prepare_group_displacement(db, session, combat, frame, _parent,
+        direction=direction, steps=steps, prepare_target=prepare_target)
+
+
+def recharge_group_landing_targets(frame):
+    group = frame.get(groups.GROUP) or {}
+    if group.get('stage') != 'landing':
+        return ()
+    return (frame['targets'][i] for i in group['indexes']
+        if frame['targets'][i][PROGRESS]['movement'].get('fall'))
+
+
 async def settle_recharge_fall(db, session, combat, caster, req, pending, fall, frame, event, *, effect=None):
     from api.combat.ai_turn_special import resume
 
-    reaction = await _parent.settle_fall(db, session, combat, caster, pending, fall, frame, event, effect=effect)
+    if pending.get(groups.GROUP):
+        reaction = await groups.settle_group(db, session, combat, frame, _parent, caster, effect=effect)
+    else:
+        reaction = await _parent.settle_fall(db, session, combat, caster, pending, fall, frame, event, effect=effect)
     result = await resume(db, session, combat)
     result['reaction_effect'] = reaction
     return result
@@ -71,6 +114,7 @@ async def settle_recharge_fall(db, session, combat, caster, req, pending, fall, 
 async def resume_recharge_fall_concentration(db, *, session, combat, character, req, continuation, save):
     from api.combat.ai_turn_special import resume
 
-    hazard = _parent.finish_concentration(db, session, combat, character, req, continuation)
+    member_index = groups.concentration_member_index(combat, continuation, _parent)
+    hazard = _parent.finish_concentration(db, session, combat, character, req, continuation, member_index=member_index)
     result = await resume(db, session, combat)
     return add_fall_concentration_result(result, hazard, save)

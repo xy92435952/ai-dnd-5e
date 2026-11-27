@@ -1,4 +1,4 @@
-"""Move and settle creatures entering separate authored drops on one boss step."""
+"""Resolve creatures entering separate authored drops in the same displacement step."""
 from copy import deepcopy
 from types import SimpleNamespace
 from uuid import uuid4
@@ -19,6 +19,7 @@ from services.combat_turn_state_service import get_turn_state
 from services.instant_counterspell_service import windows
 
 
+# Keep the original persisted key so in-progress legendary and lair groups still load.
 GROUP = 'boss_fall_group'
 
 
@@ -41,7 +42,7 @@ async def preview_group(db, session, combat, frame, parent, *, direction, steps,
     predicted, members = [], []
     for index in indexes:
         event = frame['targets'][index]
-        if event.get(parent.progress) or event.get('consequences_done') or event['save_result'].get('success'):
+        if event.get(parent.progress) or event.get('consequences_done') or (event['save_result'] or {}).get('success'):
             if index == start:
                 return []
             continue
@@ -83,11 +84,45 @@ async def preview_group(db, session, combat, frame, parent, *, direction, steps,
     return staged
 
 
+async def prepare_group_displacement(db, session, combat, frame, parent, *, direction, steps, prepare_target):
+    """Finish paid injuries before committing the confirmed common displacement step."""
+    group = frame.get(GROUP)
+    if group and group['stage'] != 'preparing':
+        return None
+    if group is None:
+        plans = await preview_group(db, session, combat, frame, parent, direction=direction, steps=steps)
+        if not plans:
+            return None
+        group = frame[GROUP] = {'stage': 'preparing',
+            'indexes': list(range(frame['target_index'], plans[-1][0] + 1)), 'cursor': 0}
+        parent.save_frame(combat, frame)
+
+    # Finish each candidate's original damage consequences before its drop is
+    # real. A concentration choice still points to that candidate's action index.
+    while group['cursor'] < len(group['indexes']):
+        frame['target_index'] = group['indexes'][group['cursor']]
+        _, prompt = await prepare_target(db, session, combat, frame)
+        if prompt:
+            return prompt
+        group['cursor'] += 1
+        parent.save_frame(combat, frame)
+
+    frame['target_index'] = group['indexes'][0]
+    frame.pop(GROUP)
+    parent.save_frame(combat, frame)
+    plans = await preview_group(db, session, combat, frame, parent, direction=direction, steps=steps,
+        indexes=group['indexes'])
+    if plans:
+        return await stage_group(db, session, combat, frame, parent, plans)
+    return None
+
+
 def _entries(frame, parent, group):
     return [(index, frame['targets'][index][parent.progress]) for index in group['indexes']]
 
 
 def _stamp(frame, rows):
+    # Retain the field name used in existing saved group fingerprints.
     return combat_command_fingerprint({'boss_id': frame['id'],
         'entries': [{'index': index, 'event': progress['fall_event'],
             'origin': progress['movement']['from'], 'distance_ft': progress['movement']['distance_ft']}

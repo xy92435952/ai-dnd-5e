@@ -143,6 +143,14 @@ async def handle_ai_special_action(
 
 async def _recharge_waiting(db, session, combat, frame, prompt, *, concentration=False, falling=False):
     """Publish present HP; frozen target facts remain in the private source frame."""
+    if falling:
+        from services.combat_movement_actor_service import load_movement_actor
+        from services.combat_recharge_fall_service import recharge_group_landing_targets
+
+        for event in recharge_group_landing_targets(frame):
+            target = await load_movement_actor(db, session, event['target_id'])
+            if target is not None:
+                _record_displaced_target(combat, event, target)
     rows = []
     for event in frame['targets']:
         if event.get('result'):
@@ -181,6 +189,50 @@ async def _recharge_waiting(db, session, combat, frame, prompt, *, concentration
         'entity_positions': deepcopy(combat.entity_positions or {})}
 
 
+async def _prepare_recharge_target_aftermath(db, session, combat, frame):
+    from services.combat_core_spell_service import resolve_target
+
+    event = frame['targets'][frame['target_index']]
+    result = event['result']
+    displacement_only = frame['damage_roll'] is None
+    target = None
+    if not event.get('consequences_done'):
+        enemies = list((session.game_state or {}).get('enemies') or [])
+        target = await resolve_target(db, enemies, event['target_id'])
+        if target is None:
+            raise HTTPException(409, '原充能伤害受术者缺失，请恢复原存档。')
+        if not event.get('initial_consequences_done'):
+            condition = await _apply_recharge_condition_to_target(db, session_id=str(session.id),
+                session=session, target=target, ability=frame['ability'], save_detail=event['save_result'])
+            result['condition_result'] = condition
+            if condition and condition.get('concentration_check'):
+                concentration_fields = {'concentration_check': condition['concentration_check'],
+                    'concentration_effect_updates': condition.get('concentration_effect_updates') or []}
+                result.update(concentration_fields)
+                result['target_state'].update(deepcopy(concentration_fields))
+            if isinstance(target, dict) and not displacement_only:
+                from services.combat_enemy_damage_service import apply_enemy_injury
+                injury = await apply_enemy_injury(db, session=session, enemy=target, enemies=enemies,
+                    damage=result['damage'], injury=event['enemy_injury'], combat=combat)
+                result.update(target_state=injury['target_state'], **injury['target_state'])
+            if displacement_only and condition and condition.get('applied'):
+                live = {**result['target_state'], **_recharge_target_state(target)}
+                result.update(live, target_state=live, target_new_hp=live['new_hp'])
+            event['initial_consequences_done'] = True
+            save_recharge_frame(combat, frame)
+    # The hit and the fall are separate injuries even when both cause concentration checks.
+    prompt = None if displacement_only else await advance_recharge_concentration(db, session, combat, frame, event)
+    return target, prompt
+
+
+def _record_displaced_target(combat, event, target):
+    result = event['result']
+    live = {**result['target_state'], 'temporary_hp': 0, 'wild_shape_hp': 0,
+        'condition_durations': {}, 'class_resources': {}, **_recharge_target_state(target),
+        'position': deepcopy((combat.entity_positions or {}).get(event['target_id']))}
+    result.update(live, target_state=live, target_new_hp=live['new_hp'])
+
+
 async def resume(db, session, combat):
     """Resume the original paid recharge in order; never choose targets or roll anew."""
     frame = require_recharge_frame(combat)
@@ -215,50 +267,27 @@ async def resume(db, session, combat):
         frame.update(phase='aftermath', target_index=0)
         save_recharge_frame(combat, frame)
     if frame['phase'] == 'aftermath':
-        from services.combat_core_spell_service import resolve_target
-        from services.combat_recharge_fall_service import advance_recharge_displacement
+        from services.combat_recharge_fall_service import (
+            advance_recharge_displacement, prepare_recharge_group_displacement,
+        )
 
         while frame['target_index'] < len(frame['targets']):
+            prompt = await prepare_recharge_group_displacement(db, session, combat, frame,
+                prepare_target=_prepare_recharge_target_aftermath)
+            if prompt:
+                concentration = prompt.get('trigger') == 'failed_saving_throw'
+                return await _recharge_waiting(db, session, combat, frame, prompt,
+                    concentration=concentration, falling=not concentration)
             event = frame['targets'][frame['target_index']]
-            result = event['result']
-            if not event.get('consequences_done'):
-                enemies = list((session.game_state or {}).get('enemies') or [])
-                target = await resolve_target(db, enemies, event['target_id'])
-                if target is None:
-                    raise HTTPException(409, '原充能伤害受术者缺失，请恢复原存档。')
-                if not event.get('initial_consequences_done'):
-                    condition = await _apply_recharge_condition_to_target(db, session_id=str(session.id),
-                        session=session, target=target, ability=frame['ability'], save_detail=event['save_result'])
-                    result['condition_result'] = condition
-                    if condition and condition.get('concentration_check'):
-                        concentration_fields = {'concentration_check': condition['concentration_check'],
-                            'concentration_effect_updates': condition.get('concentration_effect_updates') or []}
-                        result.update(concentration_fields)
-                        result['target_state'].update(deepcopy(concentration_fields))
-                    if isinstance(target, dict) and not displacement_only:
-                        from services.combat_enemy_damage_service import apply_enemy_injury
-                        injury = await apply_enemy_injury(db, session=session, enemy=target, enemies=enemies,
-                            damage=result['damage'], injury=event['enemy_injury'], combat=combat)
-                        result.update(target_state=injury['target_state'], **injury['target_state'])
-                    if displacement_only and condition and condition.get('applied'):
-                        live = {**result['target_state'], **_recharge_target_state(target)}
-                        result.update(live, target_state=live, target_new_hp=live['new_hp'])
-                    event['initial_consequences_done'] = True
-                    save_recharge_frame(combat, frame)
-            # An elemental or physical hit and the resulting fall are separate injuries.
-            if not displacement_only:
-                prompt = await advance_recharge_concentration(db, session, combat, frame, event)
-                if prompt:
-                    return await _recharge_waiting(db, session, combat, frame, prompt, concentration=True)
+            target, prompt = await _prepare_recharge_target_aftermath(db, session, combat, frame)
+            if prompt:
+                return await _recharge_waiting(db, session, combat, frame, prompt, concentration=True)
             # In older saved frames this flag already includes the displacement.
             if not event.get('consequences_done'):
                 movement, prompt = await advance_recharge_displacement(db, session, combat, frame, event, target)
-                result['forced_movement'] = movement
+                event['result']['forced_movement'] = movement
                 if movement and movement.get('applied'):
-                    live = {**result['target_state'], 'temporary_hp': 0, 'wild_shape_hp': 0,
-                        'condition_durations': {}, 'class_resources': {}, **_recharge_target_state(target),
-                        'position': deepcopy((combat.entity_positions or {}).get(event['target_id']))}
-                    result.update(live, target_state=live, target_new_hp=live['new_hp'])
+                    _record_displaced_target(combat, event, target)
                 if prompt:
                     return await _recharge_waiting(db, session, combat, frame, prompt,
                         concentration=prompt.get('trigger') == 'failed_saving_throw', falling=True)

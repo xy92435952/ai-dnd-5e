@@ -308,7 +308,8 @@ async def test_native_pure_recharge_displacement_and_feather_fall(client, db_ses
         assert not (observer['turn_states'].get(b.rescuer.id) or {}).get('pending_attack_reaction')
         assert first.get('pending_damage') and first.get('pending_defense') and first.get('reaction_prompt') is None
         assert b.ward.hp_current == b.peer.hp_current == 100
-        assert b.combat.entity_positions[b.ward.id] == b.drop and b.combat.entity_positions[b.peer.id] == b.peer_point
+        peer_waiting = {**PEER, 'x': 16} if b.mode == 'two-falls' else b.peer_point
+        assert b.combat.entity_positions[b.ward.id] == b.drop and b.combat.entity_positions[b.peer.id] == peer_waiting
         assert b.rolls == dice_after_entry + charge_dice
         assert turn_token(b.combat) == root['expected_turn_token']
         assert b.combat.turn_states[b.source_id]['action_used']

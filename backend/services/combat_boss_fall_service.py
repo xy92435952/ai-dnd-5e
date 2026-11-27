@@ -3,7 +3,7 @@ from copy import deepcopy
 
 from fastapi import HTTPException
 
-from services import combat_boss_fall_group_service as groups
+from services import combat_forced_fall_group_service as groups
 from services.combat_boss_save_damage_service import require_boss_frame, save_boss_frame
 from services.combat_forced_fall_service import (
     ForcedFallContinuation, add_fall_concentration_result,
@@ -62,36 +62,8 @@ def require_boss_fall_concentration(combat, character, req, continuation):
 
 
 async def prepare_boss_group_displacement(db, session, combat, frame, *, direction, steps, prepare_target):
-    group = frame.get(groups.GROUP)
-    if group and group['stage'] != 'preparing':
-        return None
-    if group is None:
-        plans = await groups.preview_group(db, session, combat, frame, _parent, direction=direction, steps=steps)
-        if not plans:
-            return None
-        group = frame[groups.GROUP] = {'stage': 'preparing',
-            'indexes': list(range(frame['target_index'], plans[-1][0] + 1)), 'cursor': 0}
-        save_boss_frame(combat, frame)
-
-    # Finish each candidate's original damage consequences before its drop is
-    # real. A concentration choice still points to that candidate's action index.
-    while group['cursor'] < len(group['indexes']):
-        frame['target_index'] = group['indexes'][group['cursor']]
-        _, prompt = await prepare_target(db, session, combat, frame)
-        if prompt:
-            return prompt
-        group['cursor'] += 1
-        save_boss_frame(combat, frame)
-
-    frame['target_index'] = group['indexes'][0]
-    frame.pop(groups.GROUP)
-    save_boss_frame(combat, frame)
-    plans = await groups.preview_group(db, session, combat, frame, _parent, direction=direction, steps=steps,
-        indexes=group['indexes'])
-    if plans:
-        return await groups.stage_group(db, session, combat, frame, _parent, plans)
-    return None
-
+    return await groups.prepare_group_displacement(db, session, combat, frame, _parent,
+        direction=direction, steps=steps, prepare_target=prepare_target)
 
 async def advance_boss_displacement(db, session, combat, frame, event, target, *, direction, steps):
     if frame.get(groups.GROUP):

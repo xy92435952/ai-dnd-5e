@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from services import combat_boss_fall_group_service as groups
+from services import combat_forced_fall_group_service as groups
 from services.combat_boss_fall_service import _parent
 
 
