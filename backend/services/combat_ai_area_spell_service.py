@@ -1,9 +1,20 @@
 """Complete area targets under the original paid AI/Ready parent."""
 from copy import deepcopy
 
-from services.combat_area_spell_service import area_target, apply_area_targets, after_area_damage
-from services.combat_area_cast_service import resolve_area_damage
+from services.combat_area_spell_service import area_target, apply_area_targets, after_area_damage, area_damage_checkpoint_matches
+from services.combat_area_cast_service import is_supported_area_spell, resolve_area_damage
 from services.combat_ai_spell_models import AiSpellResolution
+from services.enemy_spell_shield_counterspell_service import ABSORB_EFFECTS
+
+
+def ai_area_damage_checkpoint(context, checkpoint, target_id):
+    spell = context.get('spell_data') or {}
+    saves = context.get('resolved_saves')
+    targets = context.get('target_ids')
+    return (context.get('area_spell_policy') == 1 and is_supported_area_spell(spell)
+        and context.get('spell_target') == target_id and not context.get('attack_roll')
+        and isinstance(saves, dict) and isinstance(targets, list) and set(saves) == set(targets)
+        and area_damage_checkpoint_matches(context, checkpoint, target_id, save_ability=spell['save'], saves=saves))
 
 
 async def resolve_ai_area_spell(db, *, session, combat, caster, caster_id, actor_name,
@@ -70,6 +81,8 @@ async def resolve_ai_area_spell(db, *, session, combat, caster, caster_id, actor
         resolve_damage=lambda *_: resolve_area_damage(context['area_cast_snapshot']), resolve_heal=None)
     rows = deepcopy(application.aoe_results)
     first = rows[0] if rows else {}
+    if effects := context.get(ABSORB_EFFECTS):
+        application.dice_detail['enemy_absorptions'] = deepcopy(effects)
     return AiSpellResolution(spell_name=context['spell_name'], spell_level=context['spell_level'],
         spell_target=first.get('target_id'), spell_data=spell, is_cantrip=False,
         area_spell_complete=True,

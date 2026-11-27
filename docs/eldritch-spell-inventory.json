@@ -2954,7 +2954,12 @@
         "backend/tests/integration/test_allied_ai_fire_bolt_enemy_absorb_228.py",
         "backend/tests/integration/test_delegated_active_frost_enemy_absorb_228.py",
         "backend/tests/integration/test_delegated_acid_enemy_absorb_228.py",
-        "docs/eldritch-e02-delegated-cantrip-enemy-absorb-228.md"
+        "docs/eldritch-e02-delegated-cantrip-enemy-absorb-228.md",
+        "docs/eldritch-e02-delegated-ray-enemy-absorb-229.md",
+        "backend/tests/integration/test_delegated_fireball_enemy_absorb_230.py",
+        "backend/tests/integration/test_delegated_area_absorb_variants_230.py",
+        "backend/tests/integration/test_delegated_area_enemy_absorb_shapes_230.py",
+        "docs/eldritch-e02-delegated-area-absorb-230.md"
       ],
       "behavior_review": {
         "target_cost": "显式选实际可用环位。法师已确认或明示准备名单时从名单准入，已知施法来源及无确认标记的旧空列表沿兼容。按实际伤害类型与原反应检查费用。",
@@ -2964,7 +2969,7 @@
         "ui": "160真实浏览器验证普通移动环境伤害的选环、同伴反制与反反制、刷新恢复及移动结束。212真实浏览器验证两种尺寸上的探索陷阱选环、可见施法者反制和冷启动恢复。两批均按实际原请求重放。"
       },
       "gaps": [
-        "合资格敌方可在主动单击（含霜能射线）、酸液飞溅、灼热射线、主动区域豁免伤害及玩家准备攻击法术与酸液飞溅的原伤害检查点支付最低可用环位并进入反制。已验证托管盟友主动火焰箭、霜能射线与酸液飞溅。普通敌方移动、雷鸣波推离、直接推撞、直接及连锁推离攻击、战技反应拖带和自愿拖带触发的准备范围法术沿原移动、准备声明与释放回执处理。区域伤害共享原骰，各目标保留自己的豁免、反应与最终伤害。抗性按既有回合结束，下一回合首次实际近战命中附伤，涵盖敌方近战武器及已验近战法术。德鲁伊的反应按已确认的准备名单校验，原生火焰箭和火焰地格已验。支持显式选环、保存附伤、普通与强制移动格子危险、奥能冲锋落点及战斗内外的放逐返场危险。普通AI霜能射线命中、怪物充能元素伤害及传奇和巢穴动作的元素豁免伤害均已接入吸收选择。战外返场和已核实的单目标探索陷阱支持吸收元素及瞬时反制。豁免、攻击命中及拆除失败触发保留各自的原骰、适用的不屈和原动作回执。"
+        "合资格敌方可在主动单击（含霜能射线）、酸液飞溅、灼热射线、主动区域豁免伤害及玩家准备攻击法术与酸液飞溅的原伤害检查点支付最低可用环位并进入反制。已验证托管盟友主动火焰箭、霜能射线、酸液飞溅、逐束灼热射线及六种范围伤害。范围防御保存各目标原豁免及共享原骰，反制结束后统一结算。普通敌方移动、雷鸣波推离、直接推撞、直接及连锁推离攻击、战技反应拖带和自愿拖带触发的准备范围法术沿原移动、准备声明与释放回执处理。区域伤害共享原骰，各目标保留自己的豁免、反应与最终伤害。抗性按既有回合结束，下一回合首次实际近战命中附伤，涵盖敌方近战武器及已验近战法术。德鲁伊的反应按已确认的准备名单校验，原生火焰箭和火焰地格已验。支持显式选环、保存附伤、普通与强制移动格子危险、奥能冲锋落点及战斗内外的放逐返场危险。普通AI霜能射线命中、怪物充能元素伤害及传奇和巢穴动作的元素豁免伤害均已接入吸收选择。战外返场和已核实的单目标探索陷阱支持吸收元素及瞬时反制。豁免、攻击命中及拆除失败触发保留各自的原骰、适用的不屈和原动作回执。"
       ],
       "estimate_days": [
         0.5,
@@ -18035,7 +18040,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "7dcb12fb95c956e16968101292d490635fe41958719d00dd6675a827b823f824",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "a819526613b42146aaf09cef54115410880ff77639a5cd9cc51acf8d14eb732f",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

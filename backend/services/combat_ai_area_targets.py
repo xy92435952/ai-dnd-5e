@@ -1,7 +1,7 @@
 """AI spell templates use the same geometry as player spell targeting."""
 from fastapi import HTTPException
 
-from services.combat_area_cast_service import is_fireball
+from services.combat_area_cast_service import is_fireball, is_shatter
 from services.combat_spell_aoe_geometry_service import filter_spell_aoe_targets
 from services.combat_spell_cover_service import parse_grid_position
 from services.combat_tactical_service import get_cover_analysis
@@ -37,7 +37,19 @@ def planned_area_targets(spell, actor_id, target_id, hostiles, friends, position
             return _hostile_area_targets(affected, hostiles, friends)
 
     from services.combat_area_cast_service import is_supported_area_spell
-    if spell.get('name_en') == 'Ice Storm' and is_supported_area_spell(spell):
+    if is_shatter(spell):
+        from services.combat_area_target_service import area_point, shatter_affects, shatter_center
+
+        try:
+            center = shatter_center(origin, center, grid_data)
+            affected = set()
+            for entity in all_entities:
+                identity = str(entity['id'])
+                if identity in positions and shatter_affects(center, area_point(positions[identity]), grid_data):
+                    affected.add(identity)
+        except HTTPException:
+            return []
+    elif spell.get('name_en') == 'Ice Storm' and is_supported_area_spell(spell):
         from services.combat_ice_storm_target_service import (
             ice_storm_cylinder_contains, ice_storm_terrain_cells, resolve_ice_storm_center,
         )

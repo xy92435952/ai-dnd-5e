@@ -277,23 +277,12 @@ async def stage_enemy_spell_shield(db, *, session, combat, caster, enemy_id, pen
 
 
 def active_area_damage_checkpoint(pending, checkpoint, target_id):
-    plan, sequence = pending.get('area_plan') or {}, pending.get('area_sequence') or {}
+    from services.combat_area_spell_service import area_damage_checkpoint_matches
+
     phase = (pending.get('save_resolution') or {}).get('phase') or {}
-    targets, index = sequence.get('targets') or [], sequence.get('index')
-    shared = sequence.get('shared_damage') or {}
-    checkpoints = sequence.get('checkpoints') or {}
-    return (sequence.get('phase') == 'defenses' and type(index) is int and 0 <= index < len(targets)
-        and targets[index] == target_id and targets == plan.get('creature_ids') == pending.get('target_ids')
-        and checkpoints.get(target_id) == checkpoint and not checkpoint.get('defense_offered')
-        and not sequence.get('results') and checkpoint.get('shared_damage_roll') is True
-        and bool(sequence.get('event_id')) and type(shared.get('raw')) is int and shared['raw'] > 0
-        and checkpoint.get('raw_damage') == shared['raw'] and checkpoint.get('dice_detail') == shared.get('dice')
-        and checkpoint.get('save_ability') == (phase.get('signature') or {}).get('save_ability')
-        and not phase.get('remaining') and not phase.get('pending_target')
-        and isinstance(checkpoint.get('save_result'), dict)
-        and checkpoint['save_result'] == (phase.get('results') or {}).get(target_id)
-        and isinstance(checkpoint.get('save_damage'), dict)
-        and bool(checkpoint.get('components')))
+    return (not phase.get('remaining') and not phase.get('pending_target')
+        and area_damage_checkpoint_matches(pending, checkpoint, target_id,
+            save_ability=(phase.get('signature') or {}).get('save_ability'), saves=phase.get('results') or {}))
 
 
 async def stage_enemy_spell_absorb(db, *, session, combat, caster, enemy_id, pending, spell, cast_state,

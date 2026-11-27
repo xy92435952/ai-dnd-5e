@@ -88,6 +88,8 @@ def require_ai_shield_origin(session, combat, window):
 
             if ai_ray_absorb_index(context, window.caster_id, context[key]) != cast.get('ray_index'):
                 raise HTTPException(409, _MISMATCH)
+        if key == 'area_damage' and cast.get('area_target_id') != window.caster_id:
+            raise HTTPException(409, _MISMATCH)
     for choice in window.choices:
         _require_receipt(session, combat, choice['actor_id'],
             {'receipt_key': f"reaction:{choice['event_id']}", 'payload': choice['payload']})
@@ -138,6 +140,8 @@ def _defense_effect(window, outcome):
             'original_damage': original, 'counterspelled': outcome == 'countered', 'cancelled': outcome == 'cancelled'}
         if cast['damage_key'] == 'acid_damage':
             effect['acid_target_id'] = window.caster_id
+        if cast['damage_key'] == 'area_damage':
+            effect['area_target_id'] = window.caster_id
         if cast['damage_key'] == 'ray_damage':
             effect['ray_index'] = cast['ray_index']
         if outcome in {'resolved', 'countered'}:
@@ -216,6 +220,9 @@ def _absorb_damage_key(context, checkpoint, target_id):
     if spell.get('name_en') == 'Acid Splash' and context.get('acid_damage') is checkpoint:
         from services.combat_ai_acid_splash_service import ai_acid_damage_checkpoint
         return 'acid_damage' if ai_acid_damage_checkpoint(context, checkpoint, target_id) else None
+    if context.get('area_damage') is checkpoint:
+        from services.combat_ai_area_spell_service import ai_area_damage_checkpoint
+        return 'area_damage' if ai_area_damage_checkpoint(context, checkpoint, target_id) else None
     if context.get('ray_damage') is checkpoint:
         from services.combat_ai_ray_service import ai_ray_absorb_index
         return 'ray_damage' if ai_ray_absorb_index(context, target_id, checkpoint) else None
@@ -260,6 +267,8 @@ async def stage_ai_enemy_absorb(db, *, session, combat, caster, target_id, conte
     details = {'parent_kind': ABSORB_KIND, 'damage_key': key}
     if key == 'ray_damage':
         details['ray_index'] = context['ray_sequence']['index'] + 1
+    if key == 'area_damage':
+        details['area_target_id'] = target_id
     effect = await _stage_paid_defense(db, session=session, combat=combat, caster=caster, enemy=enemy,
         target_id=target_id, context=context, payment=payment, spell_title='吸收元素', details=details)
     _apply_saved_absorb(context, key, effect)
@@ -293,7 +302,9 @@ def _apply_saved_absorb(context, key, effect):
 
     checkpoint = context[key]
     if effect['cancelled']:
-        effect['cancelled_action'] = {'acid_damage': 'acid_spell_target', 'ray_damage': 'ray_spell'}.get(key, 'spell_hit')
+        effect['cancelled_action'] = {
+            'acid_damage': 'acid_spell_target', 'ray_damage': 'ray_spell', 'area_damage': 'area_spell_target',
+        }.get(key, 'spell_hit')
         checkpoint['enemy_absorb_target_absent'] = True
     checkpoint['enemy_absorb_effect'] = deepcopy(effect)
     context.setdefault(ABSORB_EFFECTS, []).append(deepcopy(effect))

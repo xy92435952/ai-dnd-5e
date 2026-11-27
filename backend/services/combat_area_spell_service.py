@@ -297,6 +297,23 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
     return result
 
 
+def area_damage_checkpoint_matches(pending, checkpoint, target_id, *, save_ability, saves):
+    """Identify the target's current defense against the saved area roll."""
+    plan, sequence = pending.get('area_plan') or {}, pending.get('area_sequence') or {}
+    targets, index = sequence.get('targets') or [], sequence.get('index')
+    shared = sequence.get('shared_damage') or {}
+    checkpoints = sequence.get('checkpoints') or {}
+    return (sequence.get('phase') == 'defenses' and type(index) is int and 0 <= index < len(targets)
+        and targets[index] == target_id and targets == plan.get('creature_ids') == pending.get('target_ids')
+        and checkpoints.get(target_id) == checkpoint and not checkpoint.get('defense_offered')
+        and not sequence.get('results') and checkpoint.get('shared_damage_roll') is True
+        and bool(sequence.get('event_id')) and type(shared.get('raw')) is int and shared['raw'] > 0
+        and checkpoint.get('raw_damage') == shared['raw'] and checkpoint.get('dice_detail') == shared.get('dice')
+        and checkpoint.get('save_ability') == save_ability
+        and isinstance(checkpoint.get('save_result'), dict) and checkpoint['save_result'] == saves.get(target_id)
+        and isinstance(checkpoint.get('save_damage'), dict) and bool(checkpoint.get('components')))
+
+
 async def refresh_area_checkpoint(db, sequence, checkpoint, target_id, arguments):
     from services.combat_core_spell_service import resolve_target
     from services.combat_evasion_service import resolve_save_damage
