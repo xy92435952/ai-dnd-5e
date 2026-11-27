@@ -44,7 +44,7 @@ def build_reaction_prompt(
     actor_id: str,
     total_damage: int,
     result_obj,
-    *, combat=None, component_others=(), include_empty=False,
+    *, combat=None, session=None, component_others=(), include_empty=False,
 ):
     """Build the reaction prompt shown when the player is targeted."""
     if not player_check:
@@ -224,9 +224,17 @@ def build_reaction_prompt(
     if reaction_spell_error(combat, player_check.id, player_ts):
         available_reactions = [item for item in available_reactions if item['type'] not in SPELL_REACTIONS]
 
-    from services.combat_reaction_component_service import reaction_component_error
-    available_reactions = [item for item in available_reactions
+    from services.combat_reaction_component_service import (
+        reaction_component_error, subtle_reaction_error, subtle_reaction_option,
+    )
+    reactions = available_reactions
+    available_reactions = [item for item in reactions
         if not reaction_component_error(player_check, item['type'], others=component_others)]
+    for kind in ('shield', 'absorb_elements'):
+        if not any(item['type'] == kind for item in reactions):
+            continue
+        if not subtle_reaction_error(session, player_check, kind):
+            available_reactions.extend(subtle_reaction_option(item) for item in reactions if item['type'] == kind)
 
     if not available_reactions and not include_empty:
         return True, False, None
@@ -289,6 +297,8 @@ def build_reaction_prompt(
                 **({key: reaction[key] for key in ('id', 'shield_source', 'resource_source')}
                     if reaction.get('shield_source') else {}),
                 **({'rebuke_source': reaction['rebuke_source']} if reaction.get('rebuke_source') else {}),
+                **({'metamagic': reaction['metamagic'], 'cost': reaction['cost']}
+                    if reaction.get('metamagic') else {}),
                 "target_id": actor_id,
                 "character_id": str(player_check.id),
                 "label": f"{reaction['name']} - {reaction.get('effect', '')}".strip(" -"),

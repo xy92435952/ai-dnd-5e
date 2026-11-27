@@ -17,6 +17,7 @@ import { useCallback, useRef, useState } from 'react'
 import { useRestCommands } from './useRestCommands'
 import { gameApi, charactersApi } from '../api/client'
 import { formatAdventureDiceLog } from '../utils/adventureDiceLog'
+import { spellReactionMetamagic } from '../utils/metamagic'
 
 function readReactionChoice(key) {
   try { return JSON.parse(sessionStorage.getItem(key)) } catch { return null }
@@ -269,7 +270,7 @@ export function useAdventureActions({
     const options = {
       ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),
       ...(option.spell_slot_level == null ? {} : { spellSlotLevel: option.spell_slot_level }),
-      ...(reactionType === 'counterspell' && option.metamagic === 'subtle' ? { metamagic: option.metamagic } : {}),
+      ...spellReactionMetamagic(reactionType, option),
       ...(option.target_ids ? { targetIds: [...option.target_ids] } : {}),
       ...(isCounterspellCheck(prompt?.type) ? { targetId: prompt.target_id } : {}),
     }

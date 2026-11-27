@@ -220,7 +220,8 @@ async def project_pending_reactions(db, combat, turn_states=None):
                 from services.combat_hazard_absorb_service import project_hazard_absorption
                 original = (combat.turn_states or {}).get(actor_id, {}).get(key) or {}
                 saved = original if original.get('pending_reaction_id') == pending.get('pending_reaction_id') else pending
-                state[key] = project_hazard_absorption(actor, combat, saved, component_others=component_others)
+                state[key] = project_hazard_absorption(actor, combat, saved, session=component_session,
+                    component_others=component_others)
                 continue
             if pending.get('trigger') == 'area_shared_damage':
                 from models import Session
@@ -284,7 +285,7 @@ async def project_pending_reactions(db, combat, turn_states=None):
                     _, _, prompt = build_reaction_prompt(actor, state, actor_id,
                         pending.get("attacker_name", "Enemy"), pending.get("attacker_id"),
                         pending.get("incoming_damage", 0), SimpleNamespace(attack_roll=event), combat=combat,
-                        component_others=component_others, include_empty=True)
+                        session=component_session, component_others=component_others, include_empty=True)
                 elif not reaction_spell_error(combat, actor_id, state) and can_take_reaction(actor) and character_knows_counterspell(actor) and choose_counterspell_slot(
                     actor.spell_slots, pending.get("spell_level", 0)
                 ):

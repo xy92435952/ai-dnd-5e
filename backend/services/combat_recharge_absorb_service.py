@@ -103,7 +103,7 @@ async def project_recharge_absorb(db, session, combat, actor, pending):
     others = await session_component_others(db, session)
     _, _, built = build_reaction_prompt(actor, state, actor.id,
         pending['attacker_name'], pending['attacker_id'], pending['incoming_damage'],
-        SimpleNamespace(attack_roll=pending['events'][0]), combat=combat,
+        SimpleNamespace(attack_roll=pending['events'][0]), combat=combat, session=session,
         component_others=others, include_empty=True)
     if built:
         public.update(deepcopy(built))
@@ -272,11 +272,14 @@ async def resolve(db, session, combat, caster, req, incoming):
     from services.spell_component_service import session_component_others
     public = await project_recharge_absorb(db, session, combat, caster, pending)
     selected = choose_absorb_elements_slot(caster.spell_slots, slot_level=req.spell_slot_level)
-    if not selected or not any(row.get('spell_slot_level') == selected[1] for row in public['options']):
+    mode = getattr(req, 'metamagic', None)
+    if not selected or not any(row.get('spell_slot_level') == selected[1]
+            and row.get('metamagic') == mode for row in public['options']):
         raise HTTPException(409, '所选吸收元素法术位已不可用，或当前不能施放；可放弃本次选择。')
     if state.get('pending_defense_cast'):
         raise HTTPException(409, '已有施放中的防御法术，请先完成原反制链。')
-    require_reaction_components(caster, 'absorb_elements', others=await session_component_others(db, session))
+    require_reaction_components(caster, 'absorb_elements', metamagic=mode, session=session,
+        others=await session_component_others(db, session))
     require_reaction_spell_timing(combat, caster.id, state)
     from services.defense_counterspell_service import pay_defense_spell
     from services.metamagic_service import tune_spell
@@ -291,7 +294,7 @@ async def resolve(db, session, combat, caster, req, incoming):
             'payment': payment, 'origin': {'receipt_key': f'reaction:{req.pending_reaction_id}',
                 'payload': reaction_command_payload(req)}},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
-            spell_name='吸收元素', spell_level=payment['slot_level'])])
+            spell_name='吸收元素', spell_level=payment['slot_level'], metamagic=payment.get('metamagic'))])
     record_reaction_spell(combat, caster.id, state)
     state.pop('pending_attack_reaction', None)
     state['pending_defense_cast'] = {'counterspell_id': identity}

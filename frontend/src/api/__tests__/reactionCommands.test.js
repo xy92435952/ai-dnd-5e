@@ -41,19 +41,22 @@ it('sends release target ids only for the explicit prepared-spell selection', as
   expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('ready_spell_target_ids')
 })
 
-it('serializes only the explicit Counterspell mode in combat and exploration', async () => {
+it('serializes only explicit reaction spell metamagic on the existing combat and exploration routes', async () => {
   const combat = (type, options = {}) => gameApi.useReaction('s', type, 'mage', 'sorcerer',
     { pendingReactionId: 'counter', combatId: 'battle', ...options })
   const exploration = (type, options = {}) => gameApi.useExplorationReaction('s', type, 'sorcerer', 'world-counter', options)
-  for (const [send, endpoint, identifiers] of [
-    [combat, '/game/combat/s/reaction', { pending_reaction_id: 'counter', combat_id: 'battle', target_id: 'mage' }],
-    [exploration, '/game/sessions/s/exploration-reaction', { prompt_id: 'world-counter' }],
+  for (const [send, endpoint, identifiers, spells] of [
+    [combat, '/game/combat/s/reaction', { pending_reaction_id: 'counter', combat_id: 'battle', target_id: 'mage' },
+      ['counterspell', 'shield', 'absorb_elements']],
+    [exploration, '/game/sessions/s/exploration-reaction', { prompt_id: 'world-counter' }, ['counterspell', 'absorb_elements']],
   ]) {
-    await send('counterspell', { spellSlotLevel: 3, metamagic: 'subtle' })
-    const body = { character_id: 'sorcerer', reaction_type: 'counterspell', spell_slot_level: 3, ...identifiers }
-    expect(post).toHaveBeenLastCalledWith(endpoint, { ...body, metamagic: 'subtle' })
-    await send('counterspell', { spellSlotLevel: 3 })
-    expect(post).toHaveBeenLastCalledWith(endpoint, body)
+    for (const reactionType of spells) {
+      await send(reactionType, { spellSlotLevel: 3, metamagic: 'subtle' })
+      const body = { character_id: 'sorcerer', reaction_type: reactionType, spell_slot_level: 3, ...identifiers }
+      expect(post).toHaveBeenLastCalledWith(endpoint, { ...body, metamagic: 'subtle' })
+      await send(reactionType, { spellSlotLevel: 3 })
+      expect(post).toHaveBeenLastCalledWith(endpoint, body)
+    }
     for (const reactionType of ['decline', 'bardic_counterspell_check', 'cutting_words_counterspell_check']) {
       await send(reactionType, { metamagic: 'subtle' })
       expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('metamagic')
@@ -192,12 +195,14 @@ it('sends explicit Infernal Legacy without changing legacy slot requests', async
   expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('rebuke_source')
 })
 
-it('uses a feat-only payload for Magic Initiate Shield and an independent slot payload', async () => {
+it('keeps Magic Initiate Shield feat-only with an optional Subtle choice and an independent slot payload', async () => {
   const trigger = { pendingReactionId: 'shield-window', combatId: 'battle' }
   await gameApi.useReaction('s', 'shield', 'enemy', 'hero', { ...trigger, shieldSource: 'magic_initiate' })
   const body = { reaction_type: 'shield', target_id: 'enemy', character_id: 'hero',
     pending_reaction_id: 'shield-window', combat_id: 'battle' }
   expect(post.mock.calls.at(-1)[1]).toEqual({ ...body, shield_source: 'magic_initiate' })
+  await gameApi.useReaction('s', 'shield', 'enemy', 'hero', { ...trigger, shieldSource: 'magic_initiate', metamagic: 'subtle' })
+  expect(post.mock.calls.at(-1)[1]).toEqual({ ...body, shield_source: 'magic_initiate', metamagic: 'subtle' })
   await gameApi.useReaction('s', 'shield', 'enemy', 'hero', { ...trigger, spellSlotLevel: 1 })
   expect(post.mock.calls.at(-1)[1]).toEqual({ ...body, spell_slot_level: 1 })
 })

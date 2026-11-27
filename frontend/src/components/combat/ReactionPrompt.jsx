@@ -4,12 +4,12 @@ import WeaponDicePrompt from './WeaponDicePrompt'
 import ReadySpellReleaseChoice from './ReadySpellReleaseChoice'
 import { damageOriginWarnings } from '../../utils/damageOrigin'
 import {
-  counterspellOptionKey,
   getReactionPromptContext,
   getReactionPromptMeta,
   isCounterspellCheck,
   isReactionPromptForCharacter,
   normalizeReactionOptions,
+  spellReactionOptionKey,
 } from '../../utils/combatReactionPrompt'
 
 export default function ReactionPrompt({
@@ -132,8 +132,7 @@ export default function ReactionPrompt({
               : opt.type === 'ready_spell' && prompt.release_targets
                 ? <ReadySpellReleaseChoice key={prompt.pending_reaction_id} prompt={prompt} option={opt} busy={busy} onReact={onReact} /> :
             <button
-              key={opt.type === 'counterspell' ? counterspellOptionKey(opt)
-                : opt.shield_source ? opt.id || opt.shield_source : `${opt.type}-${i}`}
+              key={spellReactionOptionKey(opt) ?? `${opt.type}-${i}`}
               className="btn-gold reaction-prompt-action"
               title={reactionActionTitle(opt)}
               disabled={busy}

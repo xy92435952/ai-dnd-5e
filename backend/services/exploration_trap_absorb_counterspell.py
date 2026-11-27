@@ -116,7 +116,7 @@ async def stage_trap_absorb_counterspell(db, session, target, pending):
         cast_state={'original_absorb_pending': deepcopy(pending), 'waiting_prompt_id': pending['id']},
         pending_snapshot={'payment_fingerprint': payment['fingerprint']},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(target.id), side='party',
-            spell_name='吸收元素', spell_level=payment['slot_level'])])
+            spell_name='吸收元素', spell_level=payment['slot_level'], metamagic=payment.get('metamagic'))])
     if root_pending(session, window) is None:
         raise _conflict()
     await advance(db, session, context, window)

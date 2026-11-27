@@ -630,7 +630,7 @@ async def _use_reaction(
         from services.combat_reaction_component_service import REACTION_COMPONENT_SPELLS, require_reaction_components
         if req.reaction_type in REACTION_COMPONENT_SPELLS:
             from services.spell_component_service import session_component_others
-            require_reaction_components(player, req.reaction_type,
+            require_reaction_components(player, req.reaction_type, metamagic=req.metamagic, session=session,
                 others=await session_component_others(db, session))
     if ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('source') in {'active_attack', 'pushing'}:
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
@@ -919,7 +919,7 @@ async def _use_reaction(
             raise HTTPException(400, "你没有学会「护盾术」")
         from services.combat_reaction_service import apply_shield_spell
         shield_slot = apply_shield_spell(player, combat, slot_level=req.spell_slot_level,
-            shield_source=req.shield_source)
+            shield_source=req.shield_source, metamagic=req.metamagic, session=session)
         record_reaction_spell(combat, player_id, ts)
 
         old_ac = derived.get("ac", 10)
@@ -995,7 +995,8 @@ async def _use_reaction(
             )
 
         slot_key, slot_level = slot_choice
-        consume_named_spell_slot(player, slot_key)
+        from services.combat_reaction_component_service import spend_absorb_elements_slot
+        spend_absorb_elements_slot(player, slot_key, req.metamagic)
         hp_result = restore_prevented_damage(
             player,
             pending_reaction,

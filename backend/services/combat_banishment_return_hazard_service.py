@@ -216,7 +216,7 @@ async def begin_return_hazards(db, *, session, combat, owner_id, after):
                 SimpleNamespace(pending_reaction_id=pending['pending_reaction_id']), continuation)
             from services.combat_hazard_absorb_service import project_hazard_absorption
             from services.spell_component_service import session_component_others
-            return project_hazard_absorption(actor, combat, pending,
+            return project_hazard_absorption(actor, combat, pending, session=session,
                 component_others=await session_component_others(db, session))
         position = arrival_position(event)
         if is_banished(actor) or (combat.entity_positions or {}).get(target_id) != position:

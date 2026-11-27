@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  counterspellOptionKey,
   getReactionOptionHpPreview,
   getReactionOptionOutcome,
   getReactionPromptContext,
@@ -8,6 +7,7 @@ import {
   isReactionPromptForCharacter,
   normalizeReactionOptions,
   resolveReactionPromptTargetId,
+  spellReactionOptionKey,
 } from '../combatReactionPrompt'
 
 it('does not invent resisted damage when an older empty prompt lacks the preview', () => {
@@ -163,7 +163,7 @@ describe('combatReactionPrompt', () => {
     const [normal, enhanced] = normalizeReactionOptions(base)
     expect(normal).not.toHaveProperty('metamagic')
     expect(enhanced.metamagic).toBe('subtle')
-    expect(counterspellOptionKey(normal)).not.toBe(counterspellOptionKey(enhanced))
+    expect(spellReactionOptionKey(normal)).not.toBe(spellReactionOptionKey(enhanced))
     const options = [{ type: 'counterspell', spell_slot_level: 3, metamagic: 'subtle' },
       { type: 'counterspell', spell_slot_level: 3, metamagic: null }]
     expect(normalizeReactionOptions({ ...base, options }).map(option => option.cost)).toEqual([subtle.cost, ordinary.cost])

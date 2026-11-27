@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { gameApi } from '../api/client'
-import { counterspellOptionKey, formatCounterspellCheckResult, formatCounterspellCheckRoll, isCounterspellCheck } from '../utils/combatReactionPrompt'
+import { formatCounterspellCheckResult, formatCounterspellCheckRoll, isCounterspellCheck, spellReactionOptionKey } from '../utils/combatReactionPrompt'
 import './LongCastingPanel.css'
 
 const subscribe = callback => {
@@ -141,7 +141,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
           : '选择反制方式和环位。反制不会额外推进时间。'}</p>
         <div className="long-casting-actions">
           {reaction.options.map(option => <button type="button" className="btn-gold"
-            key={counterCheck ? option.type : counterspellOptionKey(option)}
+            key={counterCheck ? option.type : spellReactionOptionKey(option, 'counterspell')}
             disabled={blocked} onClick={() => react(option.type || 'counterspell', option)}>
             {option.label}{option.cost && ` · ${option.cost}`}{option.effect && ` · ${option.effect}`}
           </button>)}

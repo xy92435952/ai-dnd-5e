@@ -97,7 +97,9 @@ describe('useAdventureActions', () => {
     expect(deps.setPendingExplorationReaction).toHaveBeenLastCalledWith({ id: 'fall-2', type: 'feather_fall' })
   })
 
-  it.each([['absorb_elements', undefined], ['counterspell', undefined], ['counterspell', 'subtle']])('replays the same %s slot and mode (%s) after a lost response', async (reactionType, metamagic) => {
+  it.each([
+    ['absorb_elements', undefined], ['absorb_elements', 'subtle'], ['counterspell', undefined], ['counterspell', 'subtle'],
+  ])('replays the same %s slot and mode (%s) after a lost response', async (reactionType, metamagic) => {
     gameApi.useExplorationReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce({ narrative: '返场危险已结算' })
     const deps = makeDeps()

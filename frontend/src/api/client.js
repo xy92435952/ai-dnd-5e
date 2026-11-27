@@ -5,6 +5,7 @@ import { createLongCastingCommands } from './longCastingCommands'
 import { createExplorationApproachCommands } from './explorationApproachCommands'
 import { createWorldBanishmentReturnCommands } from './worldBanishmentReturnCommands'
 import { createWorldBanishmentSiteCommands } from './worldBanishmentSiteCommands'
+import { spellReactionMetamagic } from '../utils/metamagic'
 
 const api = axios.create({
   baseURL: '/api',
@@ -203,7 +204,7 @@ export const gameApi = {
       ...(promptId ? { prompt_id: promptId } : {}),
       ...(options.indomitableDie ? { indomitable_die: options.indomitableDie } : {}),
       ...(options.spellSlotLevel == null ? {} : { spell_slot_level: options.spellSlotLevel }),
-      ...(reactionType === 'counterspell' && options.metamagic === 'subtle' ? { metamagic: options.metamagic } : {}),
+      ...spellReactionMetamagic(reactionType, options),
       ...(options.targetIds ? { target_ids: options.targetIds } : {}),
       ...(options.targetId ? { target_id: options.targetId } : {}),
     }),
@@ -393,7 +394,7 @@ export const gameApi = {
       ...(options.pendingReactionId ? { pending_reaction_id: options.pendingReactionId, combat_id: options.combatId } : {}),
       ...(options.pendingSpellId ? { pending_spell_id: options.pendingSpellId } : {}),
       ...(options.spellSlotLevel != null ? { spell_slot_level: options.spellSlotLevel } : {}),
-      ...(reactionType === 'counterspell' && options.metamagic === 'subtle' ? { metamagic: options.metamagic } : {}),
+      ...spellReactionMetamagic(reactionType, options),
       ...(options.rebukeSource ? { rebuke_source: options.rebukeSource } : {}),
       ...(options.shieldSource ? { shield_source: options.shieldSource } : {}),
       ...(options.readySpellTargetIds ? { ready_spell_target_ids: [...options.readySpellTargetIds] } : {}),

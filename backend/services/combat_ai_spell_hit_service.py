@@ -107,10 +107,11 @@ async def resolve_ai_spell_hit(db, *, session, combat, character, req, user_id, 
     if paid_defense is None and not absent and req.reaction_type in {'shield', 'absorb_elements'}:
         if damage_choice:
             from services.combat_spell_damage_choice_service import validate_spell_damage_reaction
-            validate_spell_damage_reaction(character=character, combat=combat, state=ts, incoming=incoming, req=req)
+            validate_spell_damage_reaction(character=character, combat=combat, state=ts, incoming=incoming, req=req,
+                session=session)
         else:
             from services.combat_spell_hit_reaction_service import validate_shield_choice
-            validate_shield_choice(character, combat, ts, incoming, caster_id)
+            validate_shield_choice(character, combat, ts, incoming, caster_id, req, session=session)
         from contextlib import nullcontext
         from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KEY, commit_revisioned
         from services.spell_defense_counterspell_service import stage_parent
@@ -129,7 +130,7 @@ async def resolve_ai_spell_hit(db, *, session, combat, character, req, user_id, 
     elif damage_choice and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=ts,
-            incoming=incoming, req=req, checkpoint=hit['area_damage' if hit.get('area_sequence') else 'single_damage' if hit.get('single_attack') else 'missile_damage' if hit.get('missile_sequence') else 'acid_damage' if hit.get('acid_sequence') else 'ray_damage'])
+            incoming=incoming, req=req, session=session, checkpoint=hit['area_damage' if hit.get('area_sequence') else 'single_damage' if hit.get('single_attack') else 'missile_damage' if hit.get('missile_sequence') else 'acid_damage' if hit.get('acid_sequence') else 'ray_damage'])
     ts.pop('pending_attack_reaction', None)
     save_turn_state(combat, character.id, ts)
     saved['hit_reaction'] = {'reactor_name': character.name, 'reaction_type': req.reaction_type,

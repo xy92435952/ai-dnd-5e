@@ -67,7 +67,7 @@ async def stage_parent(db, session, combat, character, req, incoming, *, parent_
                 'payload': reaction_command_payload(req)}},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(character.id), side='party',
             spell_name='护盾术' if req.reaction_type == 'shield' else '吸收元素',
-            spell_level=payment['slot_level'])])
+            spell_level=payment['slot_level'], metamagic=payment.get('metamagic'))])
     state = get_turn_state(combat, character.id)
     record_reaction_spell(combat, character.id, state)
     state.pop('pending_attack_reaction', None)

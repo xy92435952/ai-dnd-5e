@@ -16,7 +16,49 @@ REACTION_COMPONENT_SPELLS = {
 }
 
 
-def reaction_component_error(character, reaction_type, *, others=()):
+def subtle_reaction_error(session, character, reaction_type):
+    spell = REACTION_COMPONENT_SPELLS.get(reaction_type)
+    if reaction_type not in {'shield', 'absorb_elements', 'counterspell'}:
+        return '该反应尚不能使用精妙超魔。'
+    from services.character_control_service import is_ai_controlled
+    from services.metamagic_service import tune_spell
+    from services.spell_casting_state_service import validate_spell_casting_state
+    from services.spell_component_service import subtle_spell_components
+
+    if isinstance(character, dict):
+        return '精妙反应需要角色当前操作者选择。'
+    try:
+        tune_spell(character, spell, 'subtle')
+        player_controlled = (not is_ai_controlled(session, character) if session is not None
+            else getattr(character, 'is_player', False))
+        if not player_controlled:
+            return '精妙反应需要角色当前操作者选择。'
+        validate_spell_casting_state(character)
+        if subtle_spell_components(spell):
+            return '该反应法术仍有需要处理的材料成分。'
+    except HTTPException as exc:
+        return str(exc.detail)
+    return None
+
+
+def subtle_reaction_option(option):
+    title = 'name' if 'name' in option else 'label'
+    return {**option, title: '精妙' + option[title], 'metamagic': 'subtle',
+        'cost': option['cost'] + ' + 1术法点'}
+
+
+def absorb_elements_component_options(session, character, options, *, others=()):
+    if not options:
+        return []
+    ordinary = [] if reaction_component_error(character, 'absorb_elements', others=others) else options
+    if not subtle_reaction_error(session, character, 'absorb_elements'):
+        return [*ordinary, *(subtle_reaction_option(option) for option in options)]
+    return ordinary
+
+
+def reaction_component_error(character, reaction_type, *, others=(), metamagic=None, session=None):
+    if metamagic == 'subtle':
+        return subtle_reaction_error(session, character, reaction_type)
     spell = REACTION_COMPONENT_SPELLS.get(reaction_type)
     if spell is None:
         return None
@@ -38,6 +80,17 @@ def reaction_component_error(character, reaction_type, *, others=()):
     return None
 
 
-def require_reaction_components(character, reaction_type, *, others=()):
-    if error := reaction_component_error(character, reaction_type, others=others):
+def require_reaction_components(character, reaction_type, *, others=(), metamagic=None, session=None):
+    if error := reaction_component_error(character, reaction_type, others=others, metamagic=metamagic, session=session):
         raise HTTPException(409, f'{error} 本次未消耗反应或法术位，可放弃或选择其他可用反应。')
+
+
+def spend_absorb_elements_slot(character, slot, metamagic=None):
+    """Spend the slot and selected metamagic after the caller validates its injury and payment."""
+    from services.combat_ai_spell_service import consume_named_spell_slot
+    from services.metamagic_service import spend_metamagic
+
+    if not consume_named_spell_slot(character, slot):
+        raise HTTPException(409, '所选吸收元素法术位已不可用。')
+    spend_metamagic(character, metamagic)
+    return {'metamagic': 'subtle', 'sorcery_points_paid': 1} if metamagic == 'subtle' else {}

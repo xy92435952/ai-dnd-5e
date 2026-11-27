@@ -96,30 +96,38 @@ it('sends the selected Rebuke level and original damage trigger after refresh', 
   }))
 })
 
-it('shows each Absorb Elements slot and sends the chosen level from the saved window', () => {
+it('shows Absorb Elements slots and the same-slot Subtle choice from the saved window', () => {
   const onReact = vi.fn()
   const available = [1, 3].map(level => ({
     id: 'absorb_elements', type: 'absorb_elements', spell_slot_level: level,
     cost: `反应 + ${level}环法术位`, damage_prevented: 4,
   }))
+  available.push({ ...available[1], metamagic: 'subtle', cost: '反应 + 3环法术位 + 1术法点' })
   const pending = {
     trigger: 'incoming_attack', resolution_stage: 'before_damage',
     reactor_character_id: 'hero', attacker_id: 'enemy', can_react: true,
     pending_reaction_id: 'elemental-hit', combat_id: 'battle',
     incoming_damage: 8, target_hp_before_damage: 15, available_reactions: available,
-    options: available.map(({ type, spell_slot_level }) => ({
-      type, spell_slot_level,
-      label: `吸收元素 · ${spell_slot_level}环 - 本次伤害合计 8 → 4；寒冷抗性持续到你的下回合开始；下回合首次近战命中附加 ${spell_slot_level}d6 寒冷伤害`,
+    options: available.map(({ type, spell_slot_level, metamagic }) => ({
+      type, spell_slot_level, ...(metamagic ? { metamagic } : {}),
+      label: `${metamagic ? '精妙' : ''}吸收元素 · ${spell_slot_level}环 - 本次伤害合计 8 → 4；寒冷抗性持续到你的下回合开始；下回合首次近战命中附加 ${spell_slot_level}d6 寒冷伤害`,
     })),
   }
   const prompt = getPendingReactionPrompt({ pending_attack_reaction: pending }, 'hero')
   render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} />)
   expect(screen.getByRole('button', { name: /吸收元素 · 1环.*1d6/ })).toHaveTextContent('1环法术位')
-  const highSlot = screen.getByRole('button', { name: /吸收元素 · 3环.*3d6/ })
+  const highSlot = screen.getByRole('button', { name: /^吸收元素 · 3环.*3d6/ })
   expect(highSlot).toHaveTextContent('3环法术位')
   fireEvent.click(highSlot)
   expect(onReact).toHaveBeenCalledWith('absorb_elements', 'enemy', 'hero', expect.objectContaining({
     pending_reaction_id: 'elemental-hit', combat_id: 'battle', spell_slot_level: 3,
+  }))
+  expect(onReact.mock.calls[0][3]).not.toHaveProperty('metamagic')
+  const subtle = screen.getByRole('button', { name: /^精妙吸收元素 · 3环.*3d6/ })
+  expect(subtle).toHaveTextContent('1术法点')
+  fireEvent.click(subtle)
+  expect(onReact).toHaveBeenLastCalledWith('absorb_elements', 'enemy', 'hero', expect.objectContaining({
+    pending_reaction_id: 'elemental-hit', combat_id: 'battle', spell_slot_level: 3, metamagic: 'subtle',
   }))
 })
 
@@ -1240,31 +1248,60 @@ it('keeps plain, Precision and Lunging choices distinct for the same attack', ()
   expect(onReact).toHaveBeenLastCalledWith('ready_attack', 'enemy', 'hero', expect.objectContaining({ attack_maneuver: 'lunging' }))
 })
 
-it.each(['live', 'available-only'])('distinguishes the Magic Initiate Shield choice from a first-level slot (%s)', promptFormat => {
+it.each(['live', 'available-only'])('preserves ordinary, Subtle, and Magic Initiate Shield choices after option reordering (%s)', promptFormat => {
   const onReact = vi.fn()
   const available_reactions = [
     { id: 'shield', type: 'shield', name: '护盾术 · 1环', spell_slot_level: 1, cost: '反应 + 1环法术位' },
     { id: 'shield_magic_initiate', type: 'shield', name: '护盾术 · 魔法学徒',
       shield_source: 'magic_initiate', resource_source: 'magic_initiate', cost: '反应 + 魔法学徒次数（长休恢复）' },
+    { id: 'shield_subtle', type: 'shield', name: '精妙护盾术 · 1环', spell_slot_level: 1,
+      metamagic: 'subtle', cost: '反应 + 1环法术位 + 1术法点' },
+    { id: 'shield_magic_initiate', type: 'shield', name: '精妙护盾术 · 魔法学徒', shield_source: 'magic_initiate',
+      resource_source: 'magic_initiate', metamagic: 'subtle', cost: '反应 + 魔法学徒次数（长休恢复） + 1术法点' },
   ]
-  const options = available_reactions.map(({ id, type, name, spell_slot_level, shield_source }) => ({
+  const options = available_reactions.map(({ id, type, name, spell_slot_level, shield_source, metamagic }) => ({
     id, type, label: name, ...(spell_slot_level ? { spell_slot_level } : {}),
-    ...(shield_source ? { shield_source } : {}),
+    ...(shield_source ? { shield_source } : {}), ...(metamagic ? { metamagic } : {}),
   }))
-  render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{
+  const prompt = {
     reactor_character_id: 'hero', pending_reaction_id: 'shield-sources', combat_id: 'battle',
     attacker_id: 'enemy', available_reactions, ...(promptFormat === 'live' ? { options } : {}),
+  }
+  const { rerender } = render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={prompt} />)
+  const ordinary = screen.getByRole('button', { name: /^护盾术 · 1环/ })
+  const subtle = screen.getByRole('button', { name: /^精妙护盾术 · 1环/ })
+  const feat = screen.getByRole('button', { name: /^护盾术 · 魔法学徒/ })
+  const subtleFeat = screen.getByRole('button', { name: /^精妙护盾术 · 魔法学徒/ })
+  expect(ordinary).toHaveTextContent(available_reactions[0].cost)
+  expect(feat).toHaveTextContent(available_reactions[1].cost)
+  expect(subtle).toHaveTextContent(available_reactions[2].cost)
+  expect(subtleFeat).toHaveTextContent(available_reactions[3].cost)
+  rerender(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{ ...prompt,
+    available_reactions: [...available_reactions].reverse(), ...(promptFormat === 'live' ? { options: [...options].reverse() } : {}),
   }} />)
-  expect(screen.getByText('反应 + 1环法术位')).toBeInTheDocument()
-  expect(screen.getByText('反应 + 魔法学徒次数（长休恢复）')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: /护盾术 · 魔法学徒/ }))
+  expect(screen.getByRole('button', { name: /^护盾术 · 1环/ })).toBe(ordinary)
+  expect(screen.getByRole('button', { name: /^精妙护盾术 · 1环/ })).toBe(subtle)
+  expect(screen.getByRole('button', { name: /^护盾术 · 魔法学徒/ })).toBe(feat)
+  expect(screen.getByRole('button', { name: /^精妙护盾术 · 魔法学徒/ })).toBe(subtleFeat)
+  fireEvent.click(feat)
   expect(onReact).toHaveBeenCalledWith('shield', 'enemy', 'hero', expect.objectContaining({
     shield_source: 'magic_initiate', pending_reaction_id: 'shield-sources', combat_id: 'battle',
   }))
   expect(onReact.mock.calls[0][3]).not.toHaveProperty('spell_slot_level')
-  fireEvent.click(screen.getByRole('button', { name: /护盾术 · 1环/ }))
+  fireEvent.click(ordinary)
   expect(onReact.mock.calls[1][3]).toMatchObject({ spell_slot_level: 1 })
   expect(onReact.mock.calls[1][3]).not.toHaveProperty('shield_source')
+  expect(onReact.mock.calls[1][3]).not.toHaveProperty('metamagic')
+  fireEvent.click(subtle)
+  expect(onReact).toHaveBeenLastCalledWith('shield', 'enemy', 'hero', expect.objectContaining({
+    metamagic: 'subtle', spell_slot_level: 1, pending_reaction_id: 'shield-sources', combat_id: 'battle',
+  }))
+  expect(onReact.mock.calls[2][3]).not.toHaveProperty('shield_source')
+  fireEvent.click(subtleFeat)
+  expect(onReact).toHaveBeenLastCalledWith('shield', 'enemy', 'hero', expect.objectContaining({
+    metamagic: 'subtle', shield_source: 'magic_initiate', pending_reaction_id: 'shield-sources', combat_id: 'battle',
+  }))
+  expect(onReact.mock.calls[3][3]).not.toHaveProperty('spell_slot_level')
 })
 
 it('shows the saved lower-ring check and sends the original caster and paid check ID', () => {

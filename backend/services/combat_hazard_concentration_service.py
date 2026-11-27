@@ -53,7 +53,7 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
         if await character_operator(db, session, character):
             others = await session_component_others(db, session)
             waiting, prompt = stage_hazard_absorption(character=character, combat=combat,
-                continuation=continuation, save=save, req=req, component_others=others)
+                continuation=continuation, save=save, req=req, session=session, component_others=others)
             if prompt:
                 return waiting, prompt
     hazard = continuation['hazard']

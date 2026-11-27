@@ -7,6 +7,7 @@ from typing import Any
 from services.character_visibility import CharacterView, viewer_matches_character
 from uuid import uuid4
 
+from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
 
 from models.character import Character
@@ -199,14 +200,19 @@ def project_game_state_exploration_reaction(
         game_state.pop(PENDING_EXPLORATION_REACTION_KEY, None)
 
 
-async def refresh_world_counterspell_prompt(db, session, projected):
+async def refresh_exploration_spell_prompt(db, session, projected):
     """Refresh choices after the normal viewer filter, without changing the saved trigger."""
     from services.counterspell_cutting_words_service import CHECK_CHOICES
-    if not projected or projected.get('type') not in {'counterspell', *CHECK_CHOICES}:
+    if not projected or projected.get('type') not in {'absorb_elements', 'counterspell', *CHECK_CHOICES}:
         return projected
     pending = pending_exploration_reaction(session) or {}
-    if (not (pending.get('_world_absorb_counterspell') or pending.get('_exploration_trap_absorb_counterspell'))
-            or pending.get('id') != projected.get('id')):
+    if pending.get('id') != projected.get('id'):
+        return projected
+    if pending.get('type') == 'absorb_elements':
+        actor = await db.get(Character, pending['reactor_character_id'])
+        options = await _exploration_absorb_options(db, session, actor, pending) if actor is not None else []
+        return {**projected, 'options': options, 'available_reactions': deepcopy(options)}
+    if not (pending.get('_world_absorb_counterspell') or pending.get('_exploration_trap_absorb_counterspell')):
         return projected
     actor = await db.get(Character, pending['reactor_character_id'])
     refreshed = {}
@@ -220,6 +226,27 @@ async def refresh_world_counterspell_prompt(db, session, projected):
     return {**projected, 'options': options,
             **({'available_reactions': deepcopy(options)} if 'available_reactions' in projected else {}),
             'context': refreshed.get('context', projected.get('context'))}
+
+
+async def _exploration_absorb_options(db, session, actor, pending):
+    if pending.get('_exploration_trap_absorb'):
+        from services.exploration_trap_absorb_service import _options, require_trap_absorb_origin
+        from services.spell_component_service import session_component_others
+        try:
+            origin = require_trap_absorb_origin(session, actor, pending)
+        except HTTPException:
+            return []
+        return [option for option in _options(session, actor, origin['resolution'],
+            await session_component_others(db, session)) if option['spell_slot_level'] in origin['initial_slot_levels']]
+    if identity := pending.get('_world_banishment_return'):
+        from services.world_banishment_return_absorb import _options
+        from services.world_banishment_return_service import journal
+        event = journal(session)['events'].get(identity)
+        if event and event.get('target_id') == str(actor.id) and event.get('waiting_prompt_id') == pending['id']:
+            options, _ = await _options(db, session, event, actor)
+            return options
+        return []
+    return pending.get('options') or []
 
 
 def resolve_pending_exploration_reaction(

@@ -107,8 +107,8 @@ async def _player_action_locked(req, db, user_id):
                                          require_current_turn=False, allow_incapacitated=True)
                 from services.counterspell_cutting_words_service import CHECK_CHOICES
                 if (cached.get('exploration_reaction_prompt') or {}).get('type') in CHECK_CHOICES:
-                    from services.exploration_reaction_service import refresh_world_counterspell_prompt
-                    cached = {**cached, 'exploration_reaction_prompt': await refresh_world_counterspell_prompt(
+                    from services.exploration_reaction_service import refresh_exploration_spell_prompt
+                    cached = {**cached, 'exploration_reaction_prompt': await refresh_exploration_spell_prompt(
                         db, session, cached['exploration_reaction_prompt'])}
                 return cached
         if session.combat_active:
@@ -139,12 +139,12 @@ async def _player_action_locked(req, db, user_id):
                                  allow_incapacitated=record.phase == 'completed')
             if record.phase == "completed":
                 from services.exploration_reaction_service import (
-                    project_saved_exploration_response, refresh_world_counterspell_prompt,
+                    project_saved_exploration_response, refresh_exploration_spell_prompt,
                 )
                 response = project_saved_exploration_response(session, record.response, viewer_user_id=user_id)
                 from services.counterspell_cutting_words_service import CHECK_CHOICES
                 if (response.get('exploration_reaction_prompt') or {}).get('type') in CHECK_CHOICES:
-                    response['exploration_reaction_prompt'] = await refresh_world_counterspell_prompt(
+                    response['exploration_reaction_prompt'] = await refresh_exploration_spell_prompt(
                         db, session, response['exploration_reaction_prompt'])
                 return response
             if record.phase != "resolved":

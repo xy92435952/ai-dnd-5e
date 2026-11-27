@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy.orm.attributes import flag_modified
+from services.combat_reaction_component_service import absorb_elements_component_options, spend_absorb_elements_slot
 
 from services.combat_command_service import combat_command_fingerprint
 from services.combat_damage_service import normalize_damage_type
@@ -36,7 +36,8 @@ def _paid_parent(event):
 def _payment_stamp(payment):
     return combat_command_fingerprint({key: payment.get(key) for key in
         ('version', 'parent', 'prompt', 'request', 'world_tick', 'target_id',
-         'slot_used', 'slot_level', 'damage_type', 'remaining_slots')})
+         'slot_used', 'slot_level', 'damage_type', 'remaining_slots',
+         *(key for key in ('metamagic', 'sorcery_points_paid') if key in payment))})
 
 
 def require_world_return_absorb_payment(session, event, target):
@@ -77,15 +78,11 @@ def settle_world_return_absorb(session, event, target, *, outcome):
 async def _options(db, session, event, target):
     from services.combat_action_rules_service import can_take_reaction
     from services.combat_banishment_service import is_banished
-    from services.combat_reaction_component_service import reaction_component_error
     from services.spell_component_service import session_component_others
     kind = normalize_damage_type((event.get('hazard') or {}).get('damage_type'))
     if (session.combat_active or kind not in ABSORB_ELEMENTS_DAMAGE_TYPES
             or str(target.id) in budget(session).used or is_banished(target)
             or not can_take_reaction(target) or not character_knows_absorb_elements(target)):
-        return [], None
-    if reaction_component_error(target, 'absorb_elements',
-            others=await session_component_others(db, session)):
         return [], None
     before = preview_hazard_damage(target, event['hazard'], event.get('save'))['resolution']['damage']
     if before <= 0:
@@ -103,7 +100,8 @@ async def _options(db, session, event, target):
             'damage_before':before,'damage_after':after,
             'cost':f'反应 + {level}环法术位',
             'effect':f'本次{kind}伤害 {before} → {after}；抗性保留到下一六秒时段，未推进时保留。'})
-    return options, kind
+    return absorb_elements_component_options(session, target, options,
+        others=await session_component_others(db, session)), kind
 
 
 async def offer_world_return_absorb(db, session, event, target):
@@ -153,22 +151,22 @@ async def resolve_world_return_absorb(db, session, event, target, pending, req):
     if selected is None:
         raise HTTPException(409,'所选吸收元素法术位已不可用。')
     options,kind=await _options(db,session,event,target)
-    if (marker.get('world_tick')!=world_tick(session) or
-            not any(row['spell_slot_level']==selected[1] for row in options)):
+    mode = getattr(req, 'metamagic', None)
+    if (marker.get('world_tick')!=world_tick(session) or not any(
+            row['spell_slot_level']==selected[1] and row.get('metamagic') == mode for row in options)):
         raise HTTPException(409,'当前不能施放吸收元素；本次未消费反应或法术位，可放弃原选择。')
-    slots=dict(target.spell_slots or {})
-    slots[selected[0]]=int(slots[selected[0]])-1
-    target.spell_slots=slots
-    flag_modified(target,'spell_slots')
+    metamagic_payment = spend_absorb_elements_slot(target, selected[0], mode)
+    slots = dict(target.spell_slots or {})
     clock=budget(session)
     clock.used.append(str(target.id))
     save_budget(session,clock)
     payment = {'version': 1, 'parent': _paid_parent(event), 'prompt': deepcopy(pending),
         'request': {key: getattr(req, key, None) for key in
-            ('prompt_id', 'character_id', 'reaction_type', 'spell_slot_level', 'indomitable_die')},
+            ('prompt_id', 'character_id', 'reaction_type', 'spell_slot_level', 'indomitable_die',
+                *(('metamagic',) if mode else ()))},
         'world_tick': world_tick(session), 'target_id': str(target.id),
         'slot_used': selected[0], 'slot_level': selected[1], 'damage_type': kind,
-        'remaining_slots': deepcopy(slots)}
+        'remaining_slots': deepcopy(slots), **metamagic_payment}
     payment['stamp'] = _payment_stamp(payment)
     event['absorb_payment'] = payment
     return {'slot_used': selected[0], 'slot_level': selected[1], 'damage_type': kind,

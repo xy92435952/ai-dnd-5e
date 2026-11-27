@@ -40,9 +40,11 @@ async def resolve_active_retaliation(db, *, session, combat, character, req):
         raise HTTPException(409, '原伤害回执不存在，请刷新。')
     root = deepcopy(record.response)
     _, _, available = build_reaction_prompt(character, state, character.id, defender.name,
-        defender_id, incoming['incoming_damage'], SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)
+        defender_id, incoming['incoming_damage'], SimpleNamespace(attack_roll=incoming['events'][0]),
+        combat=combat, session=session)
     if req.reaction_type != 'decline' and (not can_take_reaction(character) or not available or not any(
-            option['type'] == req.reaction_type for option in available['options'])):
+            option['type'] == req.reaction_type and option.get('metamagic') == getattr(req, 'metamagic', None)
+            for option in available['options'])):
         raise HTTPException(409, '当前无法吸收本次反伤，可放弃后继续结算。')
     if req.reaction_type == 'absorb_elements':
         from services.defense_counterspell_service import stage

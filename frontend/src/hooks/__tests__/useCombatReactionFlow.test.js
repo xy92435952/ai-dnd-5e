@@ -711,6 +711,20 @@ describe('reaction command lifecycle', () => {
     expect(useReaction.mock.calls[1]).toEqual(original)
   })
 
+  it.each(['shield', 'absorb_elements'])('recovers the original Subtle %s when ordinary at the same tier is selected after remount', async reactionType => {
+    useReaction.mockRejectedValueOnce(new Error('network'))
+    const first = renderHook(() => useCombatReactionFlow(props()))
+    await act(async () => first.result.current.handleReaction(reactionType, 'enemy', 'hero',
+      { spell_slot_level: 4, metamagic: 'subtle' }))
+    const original = ['session', reactionType, 'enemy', 'hero', { spellSlotLevel: 4, metamagic: 'subtle',
+      pendingReactionId: 'event', combatId: 'battle' }]
+    expect(useReaction.mock.calls).toEqual([original])
+    first.unmount()
+    const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
+    await act(async () => restored.result.current.handleReaction(reactionType, 'enemy', 'hero', { spell_slot_level: 4 }))
+    expect(useReaction.mock.calls).toEqual([original, original])
+  })
+
   it('retries the exact racial source after remount even if the player clicks a spell slot', async () => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))

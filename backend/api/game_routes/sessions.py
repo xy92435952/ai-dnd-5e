@@ -186,8 +186,8 @@ async def get_session(
         viewer_user_id=user_id,
     )
     if prompt := public_state.get("pending_exploration_reaction"):
-        from services.exploration_reaction_service import refresh_world_counterspell_prompt
-        public_state["pending_exploration_reaction"] = await refresh_world_counterspell_prompt(db, session, prompt)
+        from services.exploration_reaction_service import refresh_exploration_spell_prompt
+        public_state["pending_exploration_reaction"] = await refresh_exploration_spell_prompt(db, session, prompt)
     if (session.game_state or {}).get('_feather_fall_motion'):
         from services.feather_fall_motion_service import public_feather_fall_descents
         public_state['feather_fall_descents'] = public_feather_fall_descents(session, set(controlled_ids))

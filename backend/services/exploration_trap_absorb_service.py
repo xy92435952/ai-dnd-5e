@@ -4,14 +4,13 @@ from copy import deepcopy
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy.orm.attributes import flag_modified
 
 from services.banishment_world_service import present_in_scene
 from services.combat_absorb_elements_service import apply_world_absorb_elements_state
 from services.combat_action_rules_service import can_take_reaction
 from services.combat_command_service import combat_command_fingerprint
 from services.combat_damage_service import normalize_damage_type
-from services.combat_reaction_component_service import reaction_component_error
+from services.combat_reaction_component_service import absorb_elements_component_options, spend_absorb_elements_slot
 from services.combat_reaction_service import (
     ABSORB_ELEMENTS_DAMAGE_TYPES, SLOT_LEVELS, character_knows_absorb_elements,
     choose_absorb_elements_slot,
@@ -53,14 +52,13 @@ def _options(session, target, resolution, component_others):
     kind = normalize_damage_type(resolution.get('damage_type'))
     if (session.combat_active or kind not in ABSORB_ELEMENTS_DAMAGE_TYPES
             or not present_in_scene(target, session) or not can_take_reaction(target)
-            or str(target.id) in budget(session).used or not character_knows_absorb_elements(target)
-            or reaction_component_error(target, 'absorb_elements', others=component_others)):
+            or str(target.id) in budget(session).used or not character_knows_absorb_elements(target)):
         return []
     before = preview_trap_damage(target, resolution)['damage']
     if before <= 0:
         return []
     after = preview_trap_damage(target, resolution, assume_resistance=True)['damage']
-    return [
+    options = [
         {'type': 'absorb_elements', 'label': f'吸收元素 · {level}环',
          'spell_slot_level': level, 'slot_level': key, 'slots_remaining': int(target.spell_slots[key]),
          'damage_before': before, 'damage_after': after, 'extra_damage_dice': f'{level}d6',
@@ -68,6 +66,7 @@ def _options(session, target, resolution, component_others):
          'effect': f'本次{kind}伤害 {before} → {after}；抗性保留到下一六秒时段。'}
         for key, level in SLOT_LEVELS.items() if choose_absorb_elements_slot(target.spell_slots, level)
     ]
+    return absorb_elements_component_options(session, target, options, others=component_others)
 
 
 def offer_trap_absorb(session, target, trap, resolution, *, source_action_id, operator_user_id,
@@ -93,7 +92,7 @@ def offer_trap_absorb(session, target, trap, resolution, *, source_action_id, op
         'prompt_id': prompt_id, 'target_id': str(target.id), 'world_tick': world_tick(session),
         'source_kind': source_kind,
         'anchor': _anchor(session), 'trap': deepcopy(trap), 'resolution': deepcopy(resolution),
-        'initial_slot_levels': [option['spell_slot_level'] for option in options],
+        'initial_slot_levels': sorted({option['spell_slot_level'] for option in options}),
     }
     prompt = {
         'id': prompt_id, 'type': 'absorb_elements', 'trigger': 'trap_damage',
@@ -155,20 +154,21 @@ def resolve_trap_absorb(session, target, pending, req, *, user_id, operator_user
         return {'declined': True, 'reaction_used': False, 'reaction_spent': False}
     selected = choose_absorb_elements_slot(target.spell_slots, req.spell_slot_level)
     options = _options(session, target, marker['resolution'], component_others)
+    mode = getattr(req, 'metamagic', None)
     if (selected is None or selected[1] not in marker['initial_slot_levels']
-            or not any(option['spell_slot_level'] == selected[1] for option in options)):
+            or not any(option['spell_slot_level'] == selected[1] and option.get('metamagic') == mode
+                for option in options)):
         raise HTTPException(409, '当前不能施放所选环位的吸收元素，可放弃原选择。')
     key, level = selected
-    slots = {**target.spell_slots, key: int(target.spell_slots[key]) - 1}
+    metamagic_payment = spend_absorb_elements_slot(target, key, mode)
     clock = budget(session)
     clock.used.append(str(target.id))
-    target.spell_slots = slots
-    flag_modified(target, 'spell_slots')
     save_budget(session, clock)
     payment = {
         'origin_fingerprint': marker['fingerprint'], 'request': req.model_dump(),
-        'slot_used': key, 'slot_level': level, 'remaining_slots': deepcopy(slots),
+        'slot_used': key, 'slot_level': level, 'remaining_slots': deepcopy(target.spell_slots),
         'damage_type': normalize_damage_type(marker['resolution']['damage_type']),
+        **metamagic_payment,
     }
     marker['payment'] = {**payment, 'fingerprint': combat_command_fingerprint(payment)}
     persist_pending_exploration_reaction(session, pending)

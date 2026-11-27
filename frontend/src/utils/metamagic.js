@@ -20,6 +20,15 @@ export function subtleMetamagicReason(character) {
   return availableSorceryPoints(character) < metamagicCosts.subtle ? '术法点不足' : ''
 }
 
+export function supportsSubtleSpellReaction(reactionType) {
+  return ['counterspell', 'shield', 'absorb_elements'].includes(reactionType)
+}
+
+export function spellReactionMetamagic(reactionType, choice) {
+  return supportsSubtleSpellReaction(reactionType) && choice.metamagic === 'subtle'
+    ? { metamagic: choice.metamagic } : {}
+}
+
 export function metamagicPlan(classKey, level, selected, known = []) {
   const capacity = metamagicCapacity(classKey, level)
   const values = capacity ? (selected ?? (known.length ? known : legacyMetamagic)) : []

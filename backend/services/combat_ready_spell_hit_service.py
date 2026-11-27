@@ -304,10 +304,11 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req, paid_d
     if paid_defense is None and not absent and req.reaction_type in {'shield', 'absorb_elements'}:
         if damage_choice:
             from services.combat_spell_damage_choice_service import validate_spell_damage_reaction
-            validate_spell_damage_reaction(character=character, combat=combat, state=ts, incoming=incoming, req=req)
+            validate_spell_damage_reaction(character=character, combat=combat, state=ts, incoming=incoming, req=req,
+                session=session)
         else:
             from services.combat_spell_hit_reaction_service import validate_shield_choice
-            validate_shield_choice(character, combat, ts, incoming, caster_id)
+            validate_shield_choice(character, combat, ts, incoming, caster_id, req, session=session)
         from contextlib import nullcontext
         from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KEY, commit_revisioned
         from services.spell_defense_counterspell_service import stage_parent
@@ -327,7 +328,7 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req, paid_d
     elif damage_choice and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=ts,
-            incoming=incoming, req=req, checkpoint=(context.get('pending') or context)[
+            incoming=incoming, req=req, session=session, checkpoint=(context.get('pending') or context)[
                 'area_damage' if 'area_sequence' in (context.get('pending') or context) else
                 'single_damage' if 'single_attack' in (context.get('pending') or context) else
                 'missile_damage' if 'missile_sequence' in (context.get('pending') or context) else

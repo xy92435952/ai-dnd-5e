@@ -62,8 +62,8 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             raise HTTPException(409, "同一反应不能重复更改决定")
         response = _project_response(cached['response'], user_id, session)
         if prompt := response.get('exploration_reaction_prompt'):
-            from services.exploration_reaction_service import refresh_world_counterspell_prompt
-            response['exploration_reaction_prompt'] = await refresh_world_counterspell_prompt(db, session, prompt)
+            from services.exploration_reaction_service import refresh_exploration_spell_prompt
+            response['exploration_reaction_prompt'] = await refresh_exploration_spell_prompt(db, session, prompt)
         return response
     pending = pending_exploration_reaction(session)
     if not pending:

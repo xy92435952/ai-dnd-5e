@@ -141,9 +141,11 @@ async def resolve_active_hit(db, *, session, combat, character, req):
         component_others = await session_component_others(db, session)
         _, _, available = build_reaction_prompt(character, target_state, character.id,
             incoming['attacker_name'], actor_id, 0, SimpleNamespace(attack_roll=incoming['events'][0]),
-            combat=combat, component_others=component_others)
+            combat=combat, session=session, component_others=component_others)
+        mode = getattr(req, 'metamagic', None)
         if not can_take_reaction(character) or not available or not any(
-                option['type'] == 'shield' for option in available['options']):
+                option['type'] == 'shield' and option.get('metamagic') == mode
+                for option in available['options']):
             raise HTTPException(409, '当前无法施放护盾术，可放弃本次选择。')
         require_active_weapon_shield_origin(session, combat, actor_id, frame)
         from services.weapon_shield_counterspell_service import stage_weapon_shield

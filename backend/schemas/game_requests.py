@@ -67,8 +67,9 @@ class ExplorationReactionRequest(BaseModel):
 
     @model_validator(mode='after')
     def validate_save_choice(self):
-        if self.metamagic is not None and self.reaction_type != 'counterspell':
-            raise ValueError('Only Counterspell can choose Subtle Spell')
+        if self.metamagic is not None and (self.reaction_type not in {'counterspell', 'absorb_elements'}
+                or self.reaction_type == 'absorb_elements' and self.spell_slot_level is None):
+            raise ValueError('Subtle Spell requires Counterspell or an explicitly chosen Absorb Elements slot')
         if self.indomitable_die and self.reaction_type != 'indomitable':
             raise ValueError('Only Indomitable chooses a saving throw die')
         if self.reaction_type == 'indomitable' and not self.prompt_id:

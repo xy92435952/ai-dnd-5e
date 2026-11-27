@@ -720,15 +720,17 @@ def available_shield_feat(character):
     return resource if resource and resource['uses_remaining'] > 0 else None
 
 
-def apply_shield_spell(character, combat, *, slot_level=None, shield_source=None, component_others=()):
+def apply_shield_spell(character, combat, *, slot_level=None, shield_source=None, component_others=(),
+                       metamagic=None, session=None):
     """Pay and apply Shield when its parent has no counterspell window."""
     payment = pay_shield_spell(character, slot_level=slot_level, shield_source=shield_source,
-        component_others=component_others)
+        component_others=component_others, metamagic=metamagic, session=session)
     apply_paid_shield(character, combat, payment['slot_level'])
     return payment
 
 
-def pay_shield_spell(character, *, slot_level=None, shield_source=None, component_others=()):
+def pay_shield_spell(character, *, slot_level=None, shield_source=None, component_others=(),
+                     metamagic=None, session=None):
     """Pay a new Shield cast without applying its interruptible effect."""
     from fastapi import HTTPException
     from services.combat_reaction_component_service import require_reaction_components
@@ -736,7 +738,15 @@ def pay_shield_spell(character, *, slot_level=None, shield_source=None, componen
         MAGIC_INITIATE_RESOURCE_SOURCE, MagicInitiateSpellError,
         build_magic_initiate_resource_result, consume_magic_initiate_spell_use,
     )
-    require_reaction_components(character, 'shield', others=component_others)
+    if metamagic is None:
+        require_reaction_components(character, 'shield', others=component_others)
+    else:
+        if metamagic != 'subtle' or (slot_level is None and shield_source is None):
+            raise HTTPException(409, '精妙护盾术须选择一个可用法术位或魔法学徒次数。')
+        from services.combat_reaction_component_service import subtle_reaction_error
+
+        if error := subtle_reaction_error(session, character, 'shield'):
+            raise HTTPException(409, error)
     if shield_source is not None:
         if shield_source != MAGIC_INITIATE_RESOURCE_SOURCE or slot_level is not None:
             raise HTTPException(409, '魔法学徒的护盾术使用一级施法，不可另选法术位。')
@@ -746,17 +756,23 @@ def pay_shield_spell(character, *, slot_level=None, shield_source=None, componen
             consume_magic_initiate_spell_use(character)
         except MagicInitiateSpellError as exc:
             raise HTTPException(exc.status_code, exc.detail) from exc
-        return {'slot_used': None, 'slot_level': 1, **build_magic_initiate_resource_result(character)}
+        payment = {'slot_used': None, 'slot_level': 1, **build_magic_initiate_resource_result(character)}
+    else:
+        available = available_shield_slots(character)
+        selected = next((entry for entry in available if slot_level is None or entry[1] == slot_level), None)
+        if selected is None:
+            raise HTTPException(409, '所选护盾术法术位已不可用；请刷新选择其他环级，或放弃本次反应。')
+        slot_key, level = selected
+        slots = dict(character.spell_slots or {})
+        slots[slot_key] -= 1
+        character.spell_slots = slots
+        payment = {'slot_used': slot_key, 'slot_level': level}
+    if metamagic == 'subtle':
+        from services.metamagic_service import spend_metamagic
 
-    available = available_shield_slots(character)
-    selected = next((entry for entry in available if slot_level is None or entry[1] == slot_level), None)
-    if selected is None:
-        raise HTTPException(409, '所选护盾术法术位已不可用；请刷新选择其他环级，或放弃本次反应。')
-    slot_key, level = selected
-    slots = dict(character.spell_slots or {})
-    slots[slot_key] -= 1
-    character.spell_slots = slots
-    return {'slot_used': slot_key, 'slot_level': level}
+        spend_metamagic(character, metamagic)
+        payment.update(metamagic=metamagic, sorcery_points_paid=1)
+    return payment
 
 
 def apply_paid_shield(character, combat, level):

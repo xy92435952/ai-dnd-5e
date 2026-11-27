@@ -25,7 +25,7 @@ from tests.integration.test_weapon_shield_counterspell_186 import recorded_dice 
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize('mode', ('ordinary', 'enemy-counter', 'counter-counter', 'decline-counter'))
+@pytest.mark.parametrize('mode', ('ordinary', 'enemy-counter', 'counter-counter', 'decline-counter', 'subtle'))
 async def test_authored_trap_absorb_is_private_to_actual_injured_guest(
         client, app, engine, db_session, sample_user, sample_session, sample_character,
         monkeypatch, recorded_dice, mode):
@@ -43,6 +43,12 @@ async def test_authored_trap_absorb_is_private_to_actual_injured_guest(
     ward.known_spells = ward.prepared_spells = ['Absorb Elements']
     ward.spell_slots = {'1st': 2, '3rd': 1}
     ward.class_resources, ward.equipment, ward.conditions = {}, {}, []
+    if mode == 'subtle':
+        ward.char_class, ward.subclass = 'Sorcerer', 'Draconic Bloodline'
+        ward.derived = {**calc_derived(ward.char_class, ward.level, ward.ability_scores, ward.subclass), 'hp_max': 30}
+        ward.prepared_spells = []
+        ward.class_resources = {'metamagic_known': ['subtle', 'quickened'], 'sorcery_points': 5}
+        ward.equipment = {'gear': [{'name': 'Chalk', 'held': True}, {'name': 'Torch', 'held': True}]}
     session.is_multiplayer, session.host_user_id = True, sample_user.id
     session.game_state = {**session.game_state, 'multiplayer': {
         'current_speaker_user_id': sample_user.id, 'speak_round': 1,
@@ -119,6 +125,7 @@ async def test_authored_trap_absorb_is_private_to_actual_injured_guest(
         assert not {'trap', 'trap_resolution', '_exploration_trap_absorb'}.intersection(prompt)
         assert (prompt['damage_before'], prompt['damage_after']) == (6, 3)
         assert [option['spell_slot_level'] for option in prompt['options']] == [1, 3]
+        assert {option.get('metamagic') for option in prompt['options']} == ({'subtle'} if mode == 'subtle' else {None})
         guest_board = await request(client, f'{mode}-trapped-guest-refresh', url, guest_headers)
         host_board = await request(client, f'{mode}-trapped-host-refresh', url, host_headers)
         assert guest_board['game_state']['pending_exploration_reaction']['id'] == prompt['id']
@@ -127,6 +134,8 @@ async def test_authored_trap_absorb_is_private_to_actual_injured_guest(
 
         selection = {'prompt_id': prompt['id'], 'character_id': ward.id,
             'reaction_type': 'absorb_elements', 'spell_slot_level': 3}
+        if mode == 'subtle':
+            selection['metamagic'] = 'subtle'
         child = url+'/exploration-reaction'
         await request(client, f'{mode}-trapped-host-forbidden', child, host_headers, selection, status=403)
         await db_session.refresh(ward)
@@ -163,6 +172,9 @@ async def test_authored_trap_absorb_is_private_to_actual_injured_guest(
             assert await request(client, f'{mode}-trap-host-counters-enemy-replay', child, host_headers, undo) == rescued
         await request(client, f'{mode}-trapped-altered-slot-replay', child, guest_headers,
             {**selection, 'spell_slot_level': 1}, status=409)
+        if mode == 'subtle':
+            await request(client, 'subtle-trap-changed-mode', child, guest_headers,
+                {**selection, 'metamagic': None}, status=409)
         root = await request(client, f'{mode}-trapped-native-final-replay', main, host_headers, action)
         assert not root['exploration_reaction_prompt']
         assert await request(client, f'{mode}-trapped-native-final-replay-again', main, host_headers, action) == root
@@ -173,12 +185,14 @@ async def test_authored_trap_absorb_is_private_to_actual_injured_guest(
     assert ward.spell_slots == {'1st': 2, '3rd': 0}
     assert ('fire_resistance' in ward.conditions) == (injury == 3)
     if mode != 'ordinary':
-        assert session.game_state['enemies'][0]['spell_slots'] == {'3rd': 0}
+        assert session.game_state['enemies'][0]['spell_slots'] == {'3rd': int(mode == 'subtle')}
+    if mode == 'subtle':
+        assert ward.class_resources['sorcery_points'] == 4
     if host_responds:
         await db_session.refresh(host)
         assert host.spell_slots == {'3rd': int(mode == 'decline-counter')}
     assert set(budget(session).used) == (
-        {ward.id} | ({observer_id} if mode != 'ordinary' else set()) |
+        {ward.id} | ({observer_id} if mode not in {'ordinary', 'subtle'} else set()) |
         ({host.id} if mode == 'counter-counter' else set()))
     assert pending_exploration_reaction(session) is None and not windows(session)
     assert dice == [(20, 1), (6, 6)]

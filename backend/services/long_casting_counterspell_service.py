@@ -20,7 +20,7 @@ from services.combat_action_rules_service import can_take_reaction
 from services.combat_core_spell_service import field, sight_blocked
 from services.exploration_counter_context import context_token as turn_token, context_matches
 from services.combat_fear_service import can_see_fear_source
-from services.combat_reaction_component_service import REACTION_COMPONENT_SPELLS, reaction_component_error
+from services.combat_reaction_component_service import reaction_component_error, subtle_reaction_error
 from services.combat_reaction_service import SLOT_LEVELS, character_knows_counterspell, choose_counterspell_slot, resolve_counterspell_result
 from services.combat_reaction_spell_timing_service import reaction_spell_error, record_reaction_spell
 from services.combat_turn_state_service import get_turn_state
@@ -60,26 +60,14 @@ def _prepared(actor):
 
 
 def _subtle_counterspell_error(session, actor, metamagic):
-    if metamagic != 'subtle' or isinstance(actor, dict) or is_ai_controlled(session, actor):
-        return '精妙反制需要角色当前操作者选择。'
-    from services.metamagic_service import tune_spell
-    from services.spell_casting_state_service import validate_spell_casting_state
-    from services.spell_component_service import subtle_spell_components
-
-    spell = REACTION_COMPONENT_SPELLS['counterspell']
-    try:
-        tune_spell(actor, spell, metamagic)
-        validate_spell_casting_state(actor)
-        if subtle_spell_components(spell):
-            return '反制法术的剩余成分尚未核实，不能施放精妙反制。'
-    except HTTPException as exc:
-        return str(exc.detail)
-    return None
+    if metamagic != 'subtle':
+        return '所选反制超魔不可用。'
+    return subtle_reaction_error(session, actor, 'counterspell')
 
 
 def _reason(session, combat, actor, frame, actors, *, slots=True, learning_source=None, metamagic=None):
     if frame.metamagic == 'subtle':
-        return '这次精妙反制没有可感知的施法成分，不能触发反制。'
+        return '这次精妙施法没有可感知的施法成分，不能触发反制。'
     caster = actors.get(frame.caster_id)
     if caster is None or not present_in_scene(caster, session) or not present_in_scene(actor, session):
         return '施法者或反制者已不在当前场景。'

@@ -111,7 +111,7 @@ async def stage_world_return_absorption(db, session, event, target, *, user_id):
         cast_state={'return_event_id': event['id'], 'trigger_user_id': user_id},
         pending_snapshot={'payment_stamp': payment['stamp']},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(target.id), side='party',
-            spell_name='吸收元素', spell_level=payment['slot_level'])])
+            spell_name='吸收元素', spell_level=payment['slot_level'], metamagic=payment.get('metamagic'))])
     await advance(db, session, context, window)
     if window.reactor_id:
         return await _prompt(db, session, window)

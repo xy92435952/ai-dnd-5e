@@ -58,7 +58,8 @@ async def pay_defense_spell(db, session, caster, req, incoming):
         from services.spell_component_service import session_component_others
         payment = pay_shield_spell(caster, slot_level=req.spell_slot_level,
             shield_source=getattr(req, 'shield_source', None),
-            component_others=await session_component_others(db, session))
+            component_others=await session_component_others(db, session),
+            metamagic=getattr(req, 'metamagic', None), session=session)
     else:
         if not character_knows_absorb_elements(caster):
             raise HTTPException(400, '尚未学会吸收元素。')
@@ -68,9 +69,13 @@ async def pay_defense_spell(db, session, caster, req, incoming):
         absorbed = calculate_absorb_elements_prevention(incoming, caster)
         if not choice or not absorbed['damage_type']:
             raise HTTPException(400, '当前没有可用法术位或可吸收的元素伤害。')
-        from services.combat_ai_spell_service import consume_named_spell_slot
-        consume_named_spell_slot(caster, choice[0])
-        payment = {'slot_used': choice[0], 'slot_level': choice[1], 'absorption': absorbed}
+        from services.combat_reaction_component_service import require_reaction_components, spend_absorb_elements_slot
+        from services.spell_component_service import session_component_others
+        mode = getattr(req, 'metamagic', None)
+        require_reaction_components(caster, kind, metamagic=mode, session=session,
+            others=await session_component_others(db, session))
+        payment = {'slot_used': choice[0], 'slot_level': choice[1], 'absorption': absorbed,
+            **spend_absorb_elements_slot(caster, choice[0], mode)}
     return payment
 
 
@@ -103,7 +108,8 @@ async def stage(db, session, combat, caster, req, incoming, payload):
         cast_state={'actor_name': caster.name, 'kind': kind, 'payment': payment, **parent,
             'origin': {'receipt_key': f'reaction:{req.pending_reaction_id}', 'payload': deepcopy(payload)}},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
-            spell_name='护盾术' if kind == 'shield' else '吸收元素', spell_level=payment['slot_level'])])
+            spell_name='护盾术' if kind == 'shield' else '吸收元素', spell_level=payment['slot_level'],
+            metamagic=payment.get('metamagic'))])
     state = get_turn_state(combat, caster.id)
     record_reaction_spell(combat, caster.id, state)
     state.pop('pending_attack_reaction', None)

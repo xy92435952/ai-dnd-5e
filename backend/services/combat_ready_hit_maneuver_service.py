@@ -118,8 +118,11 @@ async def resolve_ready_hit_confirmation(db, *, session, combat, character, req,
         component_others = await session_component_others(db, session)
         _, _, available = build_reaction_prompt(character, target_state, character.id,
             incoming['attacker_name'], actor_id, 0, SimpleNamespace(attack_roll=incoming['events'][0]),
-            combat=combat, component_others=component_others)
-        if not can_take_reaction(character) or not available or not any(opt['type'] == 'shield' for opt in available['options']):
+            combat=combat, session=session, component_others=component_others)
+        mode = getattr(req, 'metamagic', None)
+        if not can_take_reaction(character) or not available or not any(
+                option['type'] == 'shield' and option.get('metamagic') == mode
+                for option in available['options']):
             raise HTTPException(409, '当前无法施放护盾术，可放弃本次选择。')
         parent = capture_parent(session, combat, actor_id, frame, character.id)
         response, event = await stage_weapon_shield(db, session, combat, character, req, incoming,

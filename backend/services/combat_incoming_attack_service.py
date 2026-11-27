@@ -59,7 +59,7 @@ async def offer_incoming_reaction(db, session, combat, character, pending):
     component_others = await session_component_others(db, session)
     _, available, prompt = build_reaction_prompt(character, state, character.id,
         pending["attacker_name"], pending["attacker_id"], pending["incoming_damage"],
-        SimpleNamespace(attack_roll=pending["events"][0]), combat=combat, component_others=component_others)
+        SimpleNamespace(attack_roll=pending["events"][0]), combat=combat, session=session, component_others=component_others)
     if prompt and any(option.get('type') == 'parry' for option in prompt.get('options', [])):
         from services.character_control_service import is_ai_controlled
         if is_ai_controlled(session, character):

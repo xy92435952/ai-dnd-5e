@@ -173,9 +173,9 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
         if damage_choice:
             from services.combat_spell_damage_choice_service import validate_spell_damage_reaction
             validate_spell_damage_reaction(character=character, combat=combat, state=target_state,
-                incoming=incoming, req=req)
+                incoming=incoming, req=req, session=session)
         else:
-            validate_shield_choice(character, combat, target_state, incoming, caster_id)
+            validate_shield_choice(character, combat, target_state, incoming, caster_id, req, session=session)
         from contextlib import nullcontext
         from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KEY
         from services.spell_defense_counterspell_service import stage
@@ -192,7 +192,7 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
     elif damage_choice and not cancelled and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=target_state,
-            incoming=incoming, req=req, checkpoint=pending['area_damage' if pending.get('area_sequence') else 'single_damage' if pending.get('single_attack') else 'missile_damage' if pending.get('missile_sequence') else 'acid_damage' if pending.get('acid_sequence') else 'ray_damage'])
+            incoming=incoming, req=req, session=session, checkpoint=pending['area_damage' if pending.get('area_sequence') else 'single_damage' if pending.get('single_attack') else 'missile_damage' if pending.get('missile_sequence') else 'acid_damage' if pending.get('acid_sequence') else 'ray_damage'])
     target_state.pop('pending_attack_reaction', None)
     save_turn_state(combat, character.id, target_state)
     state = get_turn_state(combat, caster_id)
@@ -285,12 +285,14 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
     return response
 
 
-def validate_shield_choice(character, combat, state, incoming, caster_id):
+def validate_shield_choice(character, combat, state, incoming, caster_id, req, *, session=None):
     from services.combat_action_rules_service import can_take_reaction
     _, _, available = build_reaction_prompt(character, state, character.id,
-        incoming['attacker_name'], caster_id, 0, SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)
+        incoming['attacker_name'], caster_id, 0, SimpleNamespace(attack_roll=incoming['events'][0]),
+        combat=combat, session=session)
     if not can_take_reaction(character) or not available or not any(
-            option['type'] == 'shield' for option in available['options']):
+            option['type'] == 'shield' and option.get('metamagic') == getattr(req, 'metamagic', None)
+            for option in available['options']):
         raise HTTPException(409, '当前无法施放护盾术，可放弃本次选择。')
 
 

@@ -16,9 +16,11 @@ class LongCounterFrame(BaseModel):
     metamagic: Literal['subtle'] | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
-    def subtle_counterspell_only(self):
-        if self.metamagic and (self.spell_name != 'Counterspell' or self.side != 'party' or self.spell_level < 3):
-            raise ValueError('Subtle Spell must belong to a paid character Counterspell')
+    def subtle_reaction_only(self):
+        if self.metamagic:
+            floors = {'Counterspell': 3, '护盾术': 1, '吸收元素': 1}
+            if self.side != 'party' or self.spell_level < floors.get(self.spell_name, 10):
+                raise ValueError('Subtle Spell must belong to an eligible paid character reaction')
         return self
 
 

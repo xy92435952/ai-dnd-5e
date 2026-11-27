@@ -34,39 +34,41 @@ def damage_trigger(target, *, caster_id, caster_name, attack_roll, spell, checkp
     return incoming
 
 
-def validate_spell_damage_reaction(*, character, combat, state, incoming, req):
+def validate_spell_damage_reaction(*, character, combat, state, incoming, req, session=None):
     from services.combat_action_rules_service import can_take_reaction
     from services.combat_reaction_prompt_service import build_reaction_prompt
     if incoming.get('area_shared_cutting_words_complete') and req.reaction_type == 'cutting_words_damage':
         raise HTTPException(409, '本次区域伤害的共享切割之语窗口已结束。')
     _, _, prompt = build_reaction_prompt(character, state, character.id,
         incoming['attacker_name'], incoming['attacker_id'], incoming['incoming_damage'],
-        SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)
+        SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat, session=session)
     if req.reaction_type not in {'decline', 'absorb_elements', 'uncanny_dodge', 'cutting_words_damage', 'parry'}:
         raise HTTPException(409, '本次法术已确认命中，请选择伤害减免或放弃。')
     if req.reaction_type != 'decline' and (not can_take_reaction(character) or not prompt or
-            not any(option['type'] == req.reaction_type for option in prompt['options'])):
+            not any(option['type'] == req.reaction_type and option.get('metamagic') == getattr(req, 'metamagic', None)
+                for option in prompt['options'])):
         raise HTTPException(409, '当前无法使用所选伤害减免，可放弃本次选择。')
 
 
-def choose_spell_damage_reaction(*, character, combat, state, incoming, req, checkpoint):
+def choose_spell_damage_reaction(*, character, combat, state, incoming, req, checkpoint, session=None):
     from services.combat_reaction_service import (apply_absorb_elements_state,
         choose_absorb_elements_slot, calculate_absorb_elements_prevention,
         calculate_uncanny_dodge_prevention, spend_cutting_words_resource,
         calculate_cutting_words_damage_prevention)
     from services.combat_reaction_spell_timing_service import record_reaction_spell
-    validate_spell_damage_reaction(character=character, combat=combat, state=state, incoming=incoming, req=req)
+    validate_spell_damage_reaction(character=character, combat=combat, state=state, incoming=incoming, req=req,
+        session=session)
     effect = {'hit_blocked': False}
     if req.reaction_type == 'absorb_elements':
         from services.metamagic_service import tune_spell
-        from services.combat_ai_spell_service import consume_named_spell_slot
+        from services.combat_reaction_component_service import spend_absorb_elements_slot
         choice = choose_absorb_elements_slot(character.spell_slots, slot_level=req.spell_slot_level)
         if choice is None:
             raise HTTPException(409, '所选吸收元素法术位已不可用。')
         tune_spell(character, {})
         slot, level = choice
         absorbed = calculate_absorb_elements_prevention(incoming, character)
-        consume_named_spell_slot(character, slot)
+        effect.update(spend_absorb_elements_slot(character, slot, getattr(req, 'metamagic', None)))
         effect.update(absorbed, **apply_absorb_elements_state(character, absorbed['damage_type'], level,
             combat=combat), slot_used=slot)
         record_reaction_spell(combat, character.id, state)

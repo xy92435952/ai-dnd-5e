@@ -1,3 +1,5 @@
+import { supportsSubtleSpellReaction } from './metamagic'
+
 export function isReactionPromptForCharacter(prompt, characterId) {
   if (!prompt) return false
   const reactorId = prompt.reactor_character_id
@@ -10,8 +12,9 @@ export function resolveReactionPromptTargetId(prompt = {}) {
   return prompt.target_id || prompt.attacker_id || prompt.caster_id || prompt.spell_target_id || null
 }
 
-export function counterspellOptionKey(option) {
-  return `counterspell:${option.spell_slot_level ?? ''}:${option.metamagic ?? ''}`
+export function spellReactionOptionKey(option, type = option.type) {
+  if (!supportsSubtleSpellReaction(type)) return null
+  return `${type}:${option.spell_slot_level ?? ''}:${option.shield_source ?? ''}:${option.metamagic ?? ''}`
 }
 
 export function normalizeReactionOptions(prompt = {}) {
@@ -23,7 +26,7 @@ export function normalizeReactionOptions(prompt = {}) {
     if (reaction.type && !reactionsByType.has(reaction.type)) reactionsByType.set(reaction.type, reaction)
   })
   const rawOptions = prompt.options || reactions.map(reaction => ({
-    type: reaction.shield_source ? reaction.type : reaction.id || reaction.type,
+    type: reaction.shield_source || supportsSubtleSpellReaction(reaction.type) ? reaction.type : reaction.id || reaction.type,
     target_id: promptTargetId,
     character_id: prompt.reactor_character_id,
     label: `${reaction.name || reaction.id}${reaction.effect ? ` - ${reaction.effect}` : ''}`,

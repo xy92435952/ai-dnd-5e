@@ -39,8 +39,8 @@ async def resolve_return(session_id: str, request: WorldReturnCommand,
         result = await execute_return(db, session, request, user_id=user_id)
         from services.counterspell_cutting_words_service import CHECK_CHOICES
         if (result.get('exploration_reaction_prompt') or {}).get('type') in CHECK_CHOICES:
-            from services.exploration_reaction_service import refresh_world_counterspell_prompt
-            result = {**result, 'exploration_reaction_prompt': await refresh_world_counterspell_prompt(
+            from services.exploration_reaction_service import refresh_exploration_spell_prompt
+            result = {**result, 'exploration_reaction_prompt': await refresh_exploration_spell_prompt(
                 db, session, result['exploration_reaction_prompt'])}
         changed = before != session.game_state or bool(db.new) or any(db.is_modified(obj, include_collections=True) for obj in db.dirty)
         if changed:

@@ -77,7 +77,7 @@ def _require_parent(character, combat, continuation):
             raise HTTPException(409, '原回合开始的环境伤害阶段已改变，请刷新。')
 
 
-def project_hazard_absorption(character, combat, pending, *, component_others=()):
+def project_hazard_absorption(character, combat, pending, *, session=None, component_others=()):
     """Pure public projection; never publish the hazard save or parent frame."""
     frame, continuation = _original(character, combat, pending, require_current=False)
     current = _current_contact(character, combat, frame)
@@ -85,7 +85,7 @@ def project_hazard_absorption(character, combat, pending, *, component_others=()
     _, _, built = build_reaction_prompt(character, state, character.id,
         continuation['hazard'].get('label') or '环境危险', str(character.id),
         pending['incoming_damage'], SimpleNamespace(attack_roll={}),
-        combat=combat, component_others=component_others, include_empty=True)
+        combat=combat, session=session, component_others=component_others, include_empty=True)
     built = built or {}
     options = [item for item in built.get('options', []) if item['type'] == 'absorb_elements']
     reactions = [item for item in built.get('available_reactions', []) if item['type'] == 'absorb_elements']
@@ -114,7 +114,7 @@ def project_hazard_absorption(character, combat, pending, *, component_others=()
     return public
 
 
-def stage_hazard_absorption(*, character, combat, continuation, save, req=None, component_others=()):
+def stage_hazard_absorption(*, character, combat, continuation, save, req=None, session=None, component_others=()):
     if (not supports_hazard_absorption(continuation)
             or continuation.get('hazard_absorption_resolved') or continuation.get('completed_hazard')):
         return None, None
@@ -145,7 +145,7 @@ def stage_hazard_absorption(*, character, combat, continuation, save, req=None, 
     for key in ('movement_owner_id', 'movement_depth'):
         if key in continuation:
             pending[key] = continuation[key]
-    prompt = project_hazard_absorption(character, combat, pending, component_others=component_others)
+    prompt = project_hazard_absorption(character, combat, pending, session=session, component_others=component_others)
     if not prompt['options']:
         return None, None
     if state.get('pending_attack_reaction'):
@@ -197,9 +197,8 @@ async def resolve_hazard_absorption(db, *, session, combat, character, req):
 async def settle_hazard_absorption_choice(db, *, session, combat, character, continuation, save, req):
     """Called by the injury routine only after the canonical parent accepted it."""
     from services.combat_reaction_service import choose_absorb_elements_slot
-    from services.combat_reaction_component_service import require_reaction_components
+    from services.combat_reaction_component_service import require_reaction_components, spend_absorb_elements_slot
     from services.combat_reaction_spell_timing_service import require_reaction_spell_timing, record_reaction_spell
-    from services.combat_ai_spell_service import consume_named_spell_slot
     from services.spell_component_service import session_component_others
     state, pending, frame, original = _choice(character, combat, req)
     expected = {**deepcopy(original),
@@ -214,24 +213,26 @@ async def settle_hazard_absorption_choice(db, *, session, combat, character, con
             'saving_throw': deepcopy(frame['save']), 'target_state': build_character_target_state(character)}
     elif req.reaction_type == 'absorb_elements':
         others = await session_component_others(db, session) if db is not None else ()
-        prompt = project_hazard_absorption(character, combat, pending, component_others=others)
+        mode = getattr(req, 'metamagic', None)
+        prompt = project_hazard_absorption(character, combat, pending, session=session, component_others=others)
         choice = choose_absorb_elements_slot(character.spell_slots, slot_level=req.spell_slot_level)
-        if not choice or not any(item['spell_slot_level'] == choice[1] for item in prompt['options']):
+        if not choice or not any(item['spell_slot_level'] == choice[1]
+                and item.get('metamagic') == mode for item in prompt['options']):
             raise HTTPException(409, '当前不能使用所选吸收元素环位，可放弃本次选择。')
-        require_reaction_components(character, 'absorb_elements', others=others)
+        require_reaction_components(character, 'absorb_elements', metamagic=mode, session=session, others=others)
         require_reaction_spell_timing(combat, character.id, state)
         from services.metamagic_service import tune_spell
         tune_spell(character, {})
         slot, level = choice
-        if not consume_named_spell_slot(character, slot):
-            raise HTTPException(409, '所选吸收元素法术位已不可用。')
+        metamagic_payment = spend_absorb_elements_slot(character, slot, mode)
         record_reaction_spell(combat, character.id, state)
         state.pop('pending_attack_reaction', None)
         save_turn_state(combat, character.id, state)
         continuation.pop('hazard_absorption_choice')
         from services.hazard_absorb_counterspell_service import stage, counter_prompt, finish_payment
         window = await stage(db, session=session, combat=combat, character=character,
-            req=req, pending=pending, slot=slot, level=level)
+            req=req, pending=pending, slot=slot, level=level,
+            **({'metamagic_payment': metamagic_payment} if metamagic_payment else {}))
         if window.reactor_id:
             result = _waiting_hazard_result(character, continuation, save, pending['incoming_damage'])
             result.update(pending_counterspell=True, absorb_elements={

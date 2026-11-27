@@ -16,18 +16,19 @@ from services.instant_counterspell_service import advance, matches, project, pro
 from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KEY
 
 
-async def stage(db, *, session, combat, character, req, pending, slot, level):
+async def stage(db, *, session, combat, character, req, pending, slot, level, metamagic_payment=None):
     state = get_turn_state(combat, character.id)
     if state.get('pending_defense_cast'):
         raise HTTPException(409, '已有施放中的防御法术，请先完成原反制链。')
     identity = str(uuid4())
+    payment = {'slot_used': slot, 'slot_level': level, 'reaction_spent': True, **(metamagic_payment or {})}
     window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=turn_token(combat),
         caster_id=str(character.id), pending_spell_id=identity, pending_snapshot=deepcopy(pending),
         cast_state={'parent_kind': 'hazard_absorb', 'actor_name': character.name,
-            'payment': {'slot_used': slot, 'slot_level': level, 'reaction_spent': True},
+            'payment': payment,
             'origin': {'receipt_key': f'reaction:{req.pending_reaction_id}', 'payload': reaction_command_payload(req)}},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(character.id), side='party',
-            spell_name='吸收元素', spell_level=level)])
+            spell_name='吸收元素', spell_level=level, metamagic=payment.get('metamagic'))])
     state['pending_defense_cast'] = {'counterspell_id': identity}
     save_turn_state(combat, character.id, state)
     save(session, window)

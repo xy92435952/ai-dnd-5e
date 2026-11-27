@@ -88,6 +88,25 @@ describe('ExplorationReactionPrompt', () => {
     expect(onResolve).toHaveBeenLastCalledWith('decline', saved)
   })
 
+  it('preserves a projected Subtle Absorb Elements option and its ordinary counterpart at the same tier', () => {
+    const onResolve = vi.fn()
+    const ordinary = { type: 'absorb_elements', spell_slot_level: 3, label: '吸收元素 · 3环', cost: '反应 + 3环法术位' }
+    const subtle = { ...ordinary, metamagic: 'subtle', label: '精妙吸收元素 · 3环', cost: '反应 + 3环法术位 + 1术法点' }
+    const saved = { id: 'return-absorb', type: 'absorb_elements', reactor_character_name: '术士', options: [ordinary, subtle] }
+    const { rerender } = render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
+    const subtleButton = screen.getByRole('button', { name: /^精妙吸收元素 · 3环/ })
+    const ordinaryButton = screen.getByRole('button', { name: /^吸收元素 · 3环/ })
+    expect(subtleButton).toHaveTextContent(subtle.cost)
+    const reordered = { ...saved, options: [subtle, ordinary] }
+    rerender(<ExplorationReactionPrompt prompt={reordered} onResolve={onResolve} />)
+    expect(screen.getByRole('button', { name: /^精妙吸收元素 · 3环/ })).toBe(subtleButton)
+    expect(screen.getByRole('button', { name: /^吸收元素 · 3环/ })).toBe(ordinaryButton)
+    fireEvent.click(subtleButton)
+    expect(onResolve).toHaveBeenLastCalledWith('absorb_elements', reordered, subtle)
+    fireEvent.click(ordinaryButton)
+    expect(onResolve).toHaveBeenLastCalledWith('absorb_elements', reordered, ordinary)
+  })
+
   it('shows the trap outcome and the chosen slot’s melee damage', () => {
     const onResolve = vi.fn()
     const saved = { id: 'trap-absorb', type: 'absorb_elements', trigger: 'trap_damage',

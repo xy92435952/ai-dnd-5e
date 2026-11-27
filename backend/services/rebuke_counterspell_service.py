@@ -105,7 +105,7 @@ async def replay_unanswered_incoming_attack(db, session, combat, combat_id, toke
         return None
     _, available, prompt = build_reaction_prompt(caster, state, caster_id, incoming['attacker_name'],
         actor_id, incoming['incoming_damage'], SimpleNamespace(attack_roll=incoming['events'][0]),
-        combat=combat, component_others=await session_component_others(db, session))
+        combat=combat, session=session, component_others=await session_component_others(db, session))
     if not available or not any(row.get('type') == 'hellish_rebuke' for row in prompt.get('options', [])):
         return None
     return {**_public_attack(combat, origin['summary']), 'combat_over': False, 'outcome': None,
