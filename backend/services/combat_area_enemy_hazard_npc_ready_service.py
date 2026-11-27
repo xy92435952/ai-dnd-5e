@@ -73,31 +73,40 @@ def supports_npc_ready_area_hazard(session, combat, pending, cast_state, continu
     return bool(state.get('reaction_used') and not state.get('ready_action') and _move_origin(session, combat, ready))
 
 
-async def require_npc_ready_area_hazard_origin(db, session, combat, window, frame, parent):
+def require_npc_ready_area_origin(session, combat, window, frame, parent):
     """Reject altered movement receipts before the observer can spend a resource."""
+    from services.combat_area_push_continuation_service import area_push_origin
     from services.enemy_shield_counterspell_service import _enemy
     from services.ready_weapon_shield_counterspell_service import _require_movement_receipts
 
     ready = parent.get('ready_action') or {}
-    if (parent.get('engine') != 'enemy' or parent.get('combat_id') != str(combat.id)
+    pending, cast = frame['pending'], frame['cast_state']
+    continuation = area_push_origin(combat, pending, cast, window.caster_id)
+    state = get_turn_state(combat, frame['source']['caster_id'])
+    if (not state.get('reaction_used') or state.get('ready_action')
+            or parent.get('engine') != 'enemy' or parent.get('combat_id') != str(combat.id)
             or parent.get('turn_token') != window.turn_token
             or parent.get('pending_reaction_id') != window.reaction_id
-            or ready != frame['cast_state']['origin'].get('ready_action')
-            or not supports_npc_ready_area_hazard(session, combat, frame['pending'],
-                frame['cast_state'], window.cast_state['continuation'])):
+            or ready != cast['origin'].get('ready_action')
+            or not supports_npc_ready_area_hazard(session, combat, pending, cast, continuation)):
         raise HTTPException(409, _MISMATCH)
     move = _move_origin(session, combat, ready)
     if move is None:
         raise HTTPException(409, _MISMATCH)
     outer, response = move
     prompt = response.get('reaction_prompt') or {}
+    if window.cast_state.get('parent_kind') == 'area_push_feather_fall':
+        target_id = prompt.get('movement_owner_id') if prompt.get('area_push_feather_fall_counterspell') else None
+    else:
+        target_id = prompt.get('hazard_target_id')
     if (prompt.get('instant_spell_id') != window.pending_spell_id
             or prompt.get('pending_reaction_id') != window.reaction_id
             or prompt.get('reactor_character_id') != window.reactor_id
-            or prompt.get('hazard_target_id') != window.caster_id
+            or target_id != window.caster_id
             or _enemy(session, frame['source']['caster_id']) is None):
         raise HTTPException(409, _MISMATCH)
     _require_movement_receipts(session, str(combat.id), [
         *outer.get('child_receipts', []), *outer.get('protection_receipts', []),
         *outer.get('bound_parent_receipts', []),
     ])
+    return response

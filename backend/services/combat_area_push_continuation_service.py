@@ -266,8 +266,8 @@ async def require_enemy_hazard_origin(db, session, combat, window):
         await require_ready_area_defense_origin(db, session, combat, window, frame, parent)
         return
     if family == 'area_ready_ai':
-        from services.combat_area_enemy_hazard_npc_ready_service import require_npc_ready_area_hazard_origin
-        await require_npc_ready_area_hazard_origin(db, session, combat, window, frame, parent)
+        from services.combat_area_enemy_hazard_npc_ready_service import require_npc_ready_area_origin
+        require_npc_ready_area_origin(session, combat, window, frame, parent)
         return
     require_area_weapon_parent_receipts(session, combat, owner, frame)
     origin = frame['cast_state']['origin']

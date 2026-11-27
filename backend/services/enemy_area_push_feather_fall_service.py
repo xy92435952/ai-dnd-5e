@@ -24,7 +24,7 @@ async def stage_enemy_area_fall(db, session, combat, enemy, event, continuation,
     family = continuation['family']
     if family == 'area_ready' and human_ready_wave_movement(combat, cast_state['origin'].get('ready_action') or {}) is None:
         return None, None
-    if (family not in {'area', 'area_ready', 'area_ai'}
+    if (family not in {'area', 'area_ready', 'area_ai', 'area_ready_ai'}
             or not supports_area_enemy_hazard(session, combat, pending, cast_state, continuation)):
         return None, None
     owner = event['target_id']
@@ -84,7 +84,7 @@ async def require_enemy_area_origin(db, session, combat, window):
     _, frame = parent
     owner = window.caster_id
     _, _, _, original = await require_area_push_parent(db, session, combat, owner, frame)
-    if frame['source']['family'] == 'area_ready':
+    if frame['source']['family'] in {'area_ready', 'area_ready_ai'}:
         from services.enemy_ready_area_feather_fall_service import require_ready_fall_origin
         await require_ready_fall_origin(db, session, combat, window, frame, original)
         require_enemy_fall_payment(session, combat, window)
@@ -139,7 +139,7 @@ async def continue_enemy_area_fall(db, session, combat, window):
     if parent is None:
         raise HTTPException(409, STALE)
     event, frame = parent
-    if frame['source']['family'] == 'area_ready':
+    if frame['source']['family'] in {'area_ready', 'area_ready_ai'}:
         from services.enemy_ready_area_feather_fall_service import continue_ready_enemy_fall
         return await continue_ready_enemy_fall(db, session, combat, window, event, frame)
     if frame['source']['family'] == 'area_ai':

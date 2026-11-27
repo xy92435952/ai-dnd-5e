@@ -9,7 +9,7 @@ from services.combat_area_enemy_hazard_ready_service import (
 )
 from services.combat_area_spell_service import area_results
 from services.combat_command_service import combat_receipt
-from services.combat_movement_frame_service import take_movement_frame
+from services.combat_movement_frame_service import movement_frame, take_movement_frame
 from services.combat_turn_state_service import get_turn_state
 from services.enemy_feather_fall_counterspell_service import finish_enemy_fall_spell
 
@@ -19,10 +19,15 @@ STALE = '原准备雷鸣波、移动或坠落回执已改变，请刷新。'
 
 async def require_ready_fall_origin(db, session, combat, window, frame, parent):
     ready = frame['cast_state']['origin']['ready_action']
-    movement = human_ready_wave_movement(combat, ready)
-    if movement is None:
-        raise HTTPException(409, STALE)
-    response = await require_ready_area_defense_origin(db, session, combat, window, frame, parent)
+    mover_id = ready['_movement_owner_id']
+    if frame['source']['family'] == 'area_ready_ai':
+        from services.combat_area_enemy_hazard_npc_ready_service import require_npc_ready_area_origin
+
+        response = require_npc_ready_area_origin(session, combat, window, frame, parent)
+    else:
+        if human_ready_wave_movement(combat, ready) is None:
+            raise HTTPException(409, STALE)
+        response = await require_ready_area_defense_origin(db, session, combat, window, frame, parent)
     ready_results = response.get('ready_action_results') or []
     result = ready_results[-1] if ready_results else {}
     pending = frame['pending']
@@ -31,12 +36,12 @@ async def require_ready_fall_origin(db, session, combat, window, frame, parent):
     shared = pending['area_sequence']['shared_damage']['dice']
     positions = response.get('entity_positions') or {}
     live = combat.entity_positions or {}
-    mover = get_turn_state(combat, movement.entity_id)
+    mover = get_turn_state(combat, mover_id)
     if (result.get('actor_id') != frame['source']['caster_id'] or not result.get('awaiting_damage')
             or result.get('target_results') != targets or dice.get('target_results') != targets
             or any(dice.get(key) != value for key, value in shared.items())
             or response.get('movement_used') != mover.get('movement_used')
-            or positions.get(movement.entity_id) != live.get(movement.entity_id)
+            or positions.get(mover_id) != live.get(mover_id)
             or positions.get(window.caster_id) != frame['origin']):
         raise HTTPException(409, STALE)
 
@@ -47,9 +52,18 @@ async def _refresh_ready_wait(db, session, combat, window, frame, ready):
     from services.hazard_absorb_counterspell_service import refresh_waiting_receipts
     from services.move_feather_fall_counterspell_service import counter_prompt
 
-    movement = human_ready_wave_movement(combat, ready)
-    caster = await db.get(Character, frame['source']['caster_id'])
-    if movement is None or caster is None or str(caster.session_id) != str(session.id):
+    caster_id = frame['source']['caster_id']
+    if frame['source']['family'] == 'area_ready_ai':
+        from services.enemy_shield_counterspell_service import _enemy
+
+        caster = _enemy(session, caster_id)
+    else:
+        caster = await db.get(Character, caster_id)
+        if caster is not None and str(caster.session_id) != str(session.id):
+            raise HTTPException(409, STALE)
+    outer = movement_frame(combat, ready['_movement_owner_id'], 0) or {}
+    request_id = (outer.get('request') or {}).get('request_id')
+    if caster is None or not request_id:
         raise HTTPException(409, STALE)
     prompt = await counter_prompt(db, session, combat, window)
     try:
@@ -60,7 +74,7 @@ async def _refresh_ready_wait(db, session, combat, window, frame, ready):
     else:
         raise HTTPException(409, STALE)
     refresh_waiting_receipts(session, window, prompt)
-    row = combat_receipt(session, f'move:{movement.request_id}')
+    row = combat_receipt(session, f'move:{request_id}')
     if row is None or row.response is None:
         raise HTTPException(409, STALE)
     response = {**row.response, 'action': 'reaction', 'reaction_prompt': prompt}
@@ -109,7 +123,9 @@ async def continue_ready_enemy_fall(db, session, combat, window, event, frame):
     if hazard is not None:
         effect = {**effect, 'hazard': hazard}
     take_movement_frame(combat, owner, frame['depth'])
-    context = {**parent['context'], 'pending': pending, 'cast_state': cast}
+    context = pending if frame['source']['family'] == 'area_ready_ai' else {
+        **parent['context'], 'pending': pending, 'cast_state': cast,
+    }
     resumed = await continue_ray_frame(db, session=session, combat=combat, character=observer, req=request,
         effect={**effect, 'area_push_child': True}, frame=parent, context=context, pending=pending,
         origin=frame['source'], user_id=operator)

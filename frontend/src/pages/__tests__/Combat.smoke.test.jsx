@@ -581,6 +581,30 @@ describe('Combat render smoke', () => {
     expect(useReactionMock).not.toHaveBeenCalled()
   })
 
+  it('recovers the original move before opening the saved Feather Fall counter window', async () => {
+    const body = { entity_id: 'char-1', to_x: 6, to_y: 5, combat_id: 'battle-1',
+      request_id: 'lost-npc-ready-move', expected_turn_token: '2:0:char-1' }
+    sessionStorage.setItem('combat-check-command:sess-1', JSON.stringify({ kind: 'move', body }))
+    const prompt = { pending_reaction_id: 'saved-npc-fall', instant_spell_id: 'npc-fall-cast',
+      trigger: 'spell_cast', reactor_character_id: 'char-1', caster_id: 'enemy-1',
+      spell_name: '羽落术', options: [{ type: 'counterspell', label: '反制法术（3环）', spell_slot_level: 3 }] }
+    getCombatMock.mockResolvedValue({ ...combatFixture, reaction_pending: true,
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], pending_spell_reaction: prompt } },
+    })
+    moveMock.mockResolvedValue({ pending_movement: true, pending_counterspell: true, reaction_prompt: prompt })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    await screen.findByRole('region', { name: '当前回合状态' })
+    expect(screen.queryByRole('dialog', { name: '反应触发' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '取回行动结果' }))
+    await screen.findByRole('button', { name: '反制法术（3环）' })
+    expect(sessionStorage.getItem('combat-check-command:sess-1')).toBeNull()
+    expect(moveMock).toHaveBeenCalledExactlyOnceWith('sess-1', 'char-1', 6, 5, '2:0:char-1',
+      { request_id: 'lost-npc-ready-move', combat_id: 'battle-1' })
+    expect(useReactionMock).not.toHaveBeenCalled()
+  })
+
   it('offers control handoff during combat and refreshes the current controller', async () => {
     getSessionMock.mockResolvedValue({ ...sessionFixture,
       controlled_character_ids: ['char-1'],
