@@ -32,6 +32,12 @@ async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, con
     if not combat or spell.get('aoe') and not area_damage or (not area_damage and not acid_damage and not save_damage and not missile and not (roll or {}).get('hit')):
         return
     target = await db.get(Character, context['spell_target'])
+    if target is None and damage_checkpoint is not None and not after_prompt:
+        from services.ai_spell_enemy_shield_service import stage_ai_enemy_absorb
+
+        caster = shield_caster if isinstance(shield_caster, Character) else await db.get(Character, caster_id)
+        return await stage_ai_enemy_absorb(db, session=session, combat=combat, caster=caster,
+            target_id=context['spell_target'], context=context, checkpoint=damage_checkpoint)
     if target is None and isinstance(shield_caster, Character) and damage_checkpoint is None and not after_prompt:
         from services.combat_ai_ray_service import ai_ray_shield_index
         from services.combat_magic_missile_service import missile_shield_offered
@@ -43,7 +49,8 @@ async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, con
             family = 'ray'
         elif missile_defense and missile and missile_shield_offered(context, target_id):
             family = 'missile'
-        elif (spell.get('name_en') == 'Fire Bolt' and (context.get('single_attack') or {}).get('target_id') == target_id
+        elif (spell.get('name_en') in {'Fire Bolt', 'Ray of Frost'}
+                and (context.get('single_attack') or {}).get('target_id') == target_id
                 and not context.get('single_damage') and not context.get('ready_cast')):
             family = 'single'
         if family and is_ai_controlled(session, shield_caster):

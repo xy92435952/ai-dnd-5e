@@ -47,9 +47,10 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_service import CombatService
     from services.ai_spell_enemy_shield_service import KINDS, require_paid_ai_shield_receipts
-    from services.enemy_spell_shield_counterspell_service import EFFECTS
+    from services.enemy_spell_shield_counterspell_service import ABSORB_EFFECTS, EFFECTS
 
-    if any(row.get('source') in KINDS for row in (saved.get('hit_resolution') or {}).get(EFFECTS, [])):
+    hit = saved.get('hit_resolution') or {}
+    if any(row.get('source') in KINDS for key in (EFFECTS, ABSORB_EFFECTS) for row in hit.get(key, [])):
         require_paid_ai_shield_receipts(session, combat, caster_id, saved)
 
     current = combat.turn_order[combat.current_turn_index]

@@ -91,8 +91,8 @@ def find_resumable_spell_reaction(combat, actor_id: str):
 
 
 async def _refresh_hit_defender(db, resolution, session=None):
-    if getattr(resolution, 'area_spell_complete', False) and not resolution.spell_target:
-        return  # An object-only area has no injured creature to refresh.
+    if not resolution.spell_target:
+        return
     if getattr(resolution, 'target_results', None):
         from services.combat_ai_ray_service import target_snapshot
         for target in resolution.target_results:
@@ -105,6 +105,8 @@ async def _refresh_hit_defender(db, resolution, session=None):
     from services.combat_temporary_hp_service import build_character_target_state
     from services.dnd_rules import get_temporary_hp, get_wild_shape_hp
     defender = await db.get(Character, resolution.spell_target)
+    if defender is None:
+        return  # The damage resolver already projects NPCs.
     resolution.target_state = {**(resolution.target_state or {}),
         **build_character_target_state(defender), 'entity_id': str(defender.id),
         'target_name': defender.name, 'spell_slots': dict(defender.spell_slots or {}),
@@ -286,16 +288,16 @@ async def handle_ai_spell_action(
             actor_name=actor_name, saved={**cast_saved, 'hit_resolution': waiting.context})
     except (SpellSavePending, AiSpellHitPending) as waiting:
         from services.combat_death_save_service import turn_token
-        from services.ai_spell_enemy_shield_service import FLAGS as AI_SHIELD_FLAGS, bind_ai_shield
+        from services.ai_spell_enemy_shield_service import ABSORB_FLAG, FLAGS as AI_DEFENSE_FLAGS, bind_ai_shield
         defense = isinstance(waiting, AiSpellHitPending)
-        shield_wait = not AI_SHIELD_FLAGS.isdisjoint(waiting.prompt)
+        enemy_cast_wait = not AI_DEFENSE_FLAGS.isdisjoint(waiting.prompt)
         saved = {**cast_saved, 'decision': deepcopy(decision), 'decided_target_id': decided_target_id,
             'decided_reason': decided_reason, 'actor_derived': deepcopy(actor_derived),
             'turn_token': turn_token(combat),
             'hit_resolution' if defense else 'save_resolution': waiting.context}
         caster_turn = _get_ts(combat, actor_id)
         caster_turn['ai_spell_continuation'] = saved
-        if shield_wait:
+        if enemy_cast_wait:
             from services.combat_spell_roll_service import spell_action_cost
             spell = waiting.context['spell_data']
             if spell_action_cost(spell) == 'bonus':
@@ -346,8 +348,8 @@ async def handle_ai_spell_action(
         elif area_push:
             decision_label = ('环境豁免' if waiting.prompt.get('trigger') == 'failed_saving_throw'
                 else '受击防御' if defense else '推离途中的反应')
-        if shield_wait:
-            decision_label = '反制敌方护盾术'
+        if enemy_cast_wait:
+            decision_label = '反制敌方吸收元素' if waiting.prompt.get(ABSORB_FLAG) else '反制敌方护盾术'
         result = merge_spell_prefix(cast_saved, {'action': 'reaction_prompt',
             'pending_save': not area_push or waiting.prompt.get('trigger') == 'failed_saving_throw',
             **({'pending_movement': True} if area_push else {}),
@@ -366,7 +368,7 @@ async def handle_ai_spell_action(
             'player_targeted': True, 'player_can_react': True, 'reaction_prompt': waiting.prompt,
             'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
             'combat_over': False, 'entity_positions': dict(combat.entity_positions or {})})
-        if shield_wait:
+        if enemy_cast_wait:
             result.update(pending_counterspell=True, pending_defense=True, pending_damage=False,
                 ai_counter_complete=False, actor_is_enemy=False)
             if seq:

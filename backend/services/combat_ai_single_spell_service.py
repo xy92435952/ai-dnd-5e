@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 from services.combat_ai_spell_models import AiSpellResolution
-from services.enemy_spell_shield_counterspell_service import EFFECTS
+from services.enemy_spell_shield_counterspell_service import ABSORB_EFFECTS, EFFECTS
 
 
 def apply_ai_single_enemy_shield(context, effect):
@@ -23,9 +23,10 @@ async def resolve_ai_single_spell(db, *, session, combat, caster, caster_id,
     checkpoint = context.setdefault('single_damage', {})
     effects = context.get(EFFECTS) or []
     shield = effects[-1] if effects else {}
-    cancelled = shield.get('cancelled_action') == 'spell_hit' and not checkpoint.get('application')
+    defender_absent = checkpoint.get('enemy_absorb_target_absent') and checkpoint.get('enemy_absorb_effect')
+    cancelled = (shield.get('cancelled_action') == 'spell_hit' or defender_absent) and not checkpoint.get('application')
     blocked = bool(shield.get('hit_blocked'))
-    if effects:
+    if effects or defender_absent:
         enemies[:] = (session.game_state or {}).get('enemies', enemies)
     cast_state = {'origin': {'source':'ready_spell' if ready else 'ai_spell',
         'caster_id':str(caster_id), 'hit_id':context['single_attack']['hit_id'],
@@ -73,7 +74,10 @@ async def resolve_ai_single_spell(db, *, session, combat, caster, caster_id,
     toll_facts = context.get('toll_target_facts')
     if cancelled:
         from services.combat_spell_hit_absence_service import cancelled_spell_hit_dice
-        application = SpellApplicationResult(dice_detail=cancelled_spell_hit_dice(attack))
+        application = SpellApplicationResult(dice_detail={
+            **deepcopy(checkpoint.get('dice_detail') or {}),
+            **cancelled_spell_hit_dice(attack),
+        })
     elif blight_facts.get('branch') == 'unaffected':
         from services.combat_single_spell_service import apply_unaffected_blight
         application = await apply_unaffected_blight(db, pending=context, spell=spell, enemies=enemies)
@@ -102,6 +106,9 @@ async def resolve_ai_single_spell(db, *, session, combat, caster, caster_id,
     dice_detail = deepcopy(application.dice_detail)
     if effects:
         dice_detail['enemy_shields'] = deepcopy(effects)
+    absorptions = context.get(ABSORB_EFFECTS)
+    if absorptions:
+        dice_detail['enemy_absorptions'] = deepcopy(absorptions)
     if blocked:
         dice_detail['spell_blocked'] = True
     summary = '法术攻击未命中。' if not (attack or {}).get('hit') else f'法术攻击命中，造成{actual}点伤害。'
@@ -118,7 +125,7 @@ async def resolve_ai_single_spell(db, *, session, combat, caster, caster_id,
         attack_roll=deepcopy(attack), spell_attack_required=not bool(blight_facts or toll_facts), damage=actual,
         damage_type=spell.get('damage_type'), dice_detail=dice_detail,
         target_state=target_state or None, target_new_hp=application.target_new_hp,
-        target_results=[target_state] if effects and target_state else [],
+        target_results=[target_state] if (effects or absorptions) and target_state else [],
         single_attack_complete=True,
         target_name=target_state.get('target_name') or context.get('attack_target_name', ''),
         mechanical_narration=f"{actor_name}施放{context['spell_name']}。{summary}")

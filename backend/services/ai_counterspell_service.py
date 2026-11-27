@@ -63,18 +63,18 @@ async def replay_turn(db, session, combat, req, user_id):
     from services.ai_spell_enemy_shield_service import (
         FLAGS as AI_SHIELD_FLAGS, KINDS as AI_SHIELDS, require_ai_shield_origin, require_paid_ai_shield_receipts,
     )
-    from services.enemy_spell_shield_counterspell_service import EFFECTS
+    from services.enemy_spell_shield_counterspell_service import ABSORB_EFFECTS, EFFECTS
     current_prompt = response.get('reaction_prompt') or {}
     if not AI_SHIELD_FLAGS.isdisjoint(current_prompt):
         from services.instant_counterspell_service import windows
         window = windows(session).get(current_prompt.get('instant_spell_id'))
         if combat is None or window is None:
-            raise HTTPException(409, '原AI法术的护盾反制等待已改变，请刷新。')
+            raise HTTPException(409, '原AI法术的敌方防御反制等待已改变，请刷新。')
         require_ai_shield_origin(session, combat, window)
     elif combat and session.combat_active and not response.get('ai_counter_complete') and current_prompt:
         saved = get_turn_state(combat, record.actor_character_id).get('ai_spell_continuation') or {}
-        if any(effect.get('source') in AI_SHIELDS
-                for effect in (saved.get('hit_resolution') or {}).get(EFFECTS, [])):
+        hit = saved.get('hit_resolution') or {}
+        if any(effect.get('source') in AI_SHIELDS for key in (EFFECTS, ABSORB_EFFECTS) for effect in hit.get(key, [])):
             require_paid_ai_shield_receipts(session, combat, record.actor_character_id, saved)
     return response
 

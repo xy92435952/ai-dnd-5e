@@ -424,6 +424,7 @@ async def resolve_instant_cutting_words_check(db, session, combat, window, actor
 
 
 def prompt(window, actor):
+    from services.ai_spell_enemy_shield_service import ABSORB_FLAG as AI_ABSORB_FLAG, ABSORB_KIND as AI_ABSORB_KIND
     from services.ai_spell_enemy_shield_service import FLAG as AI_RAY_FLAG, KIND as AI_RAY_KIND, SPELL_FLAG as AI_SPELL_FLAG, SPELL_KIND as AI_SPELL_KIND
     from services.enemy_spell_shield_counterspell_service import ABSORB_KIND
     frame = window.stack[-1]
@@ -432,7 +433,7 @@ def prompt(window, actor):
     named_shield = parent_kind == AI_SPELL_KIND or (parent_kind == 'ready_enemy_weapon_shield'
         and (window.cast_state.get('parent_frame') or {}).get('source') == 'opportunity')
     movement_family = window.cast_state.get('movement_family') if parent_kind == 'ready_enemy_spell_shield' else None
-    named_absorb = (parent_kind == ABSORB_KIND or parent_kind == 'ready_enemy_spell_shield'
+    named_absorb = (parent_kind in {ABSORB_KIND, AI_ABSORB_KIND} or parent_kind == 'ready_enemy_spell_shield'
         and window.cast_state.get('defense') == 'absorb_elements')
     named_defense = (named_shield or named_absorb
         or movement_family in {'area', 'pushing', 'maneuver_drag', 'voluntary_drag', 'shove', 'linked_pushing'})
@@ -488,6 +489,7 @@ def prompt(window, actor):
             'ray_progress': {'current': window.cast_state['ray_index'], 'total': len(window.pending_snapshot['ray_sequence']['targets'])}}
             if window.cast_state.get('parent_kind') == AI_RAY_KIND else {}),
         **({AI_SPELL_FLAG: True} if window.cast_state.get('parent_kind') == AI_SPELL_KIND else {}),
+        **({AI_ABSORB_FLAG: True} if window.cast_state.get('parent_kind') == AI_ABSORB_KIND else {}),
         **({'movement_owner_id': window.cast_state['movement_owner_id']}
             if window.cast_state.get('parent_kind') in {'ready_hit', 'movement_hit', 'movement_rebuke'}
             or window.cast_state.get('parent_kind') == 'ray_rebuke' and window.cast_state.get('movement_owner_id') else {}),
@@ -1061,7 +1063,7 @@ async def replay_following_spell(db, session, record, previous):
     from services.combat_command_service import combat_receipt
     from services.combat_move_continuation_service import public_move_state
     from services.concentration_identity_service import public_class_resources
-    from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS, require_ai_shield_followup
+    from services.ai_spell_enemy_shield_service import ABSORB_KIND as AI_ABSORB_KIND, KINDS as AI_SHIELDS, require_ai_shield_followup
     parent, seen, defense, followed_state = record, set(), None, None
     parent_key = None
     # A counter of Shield follows the defense, which in turn follows its paid
@@ -1073,7 +1075,8 @@ async def replay_following_spell(db, session, record, previous):
                 or parent.follow_spell_receipt and effect.get('type') == 'shield'
                 and (effect.get('ray_index') or effect.get('source') in AI_SHIELDS | {'enemy_ready_spell'})
                 or parent.follow_spell_receipt and effect.get('type') == 'absorb_elements'
-                and effect.get('source') in {'enemy_spell', 'enemy_ready_spell'} and effect.get('acid_target_id')):
+                and (effect.get('source') == AI_ABSORB_KIND
+                    or effect.get('source') in {'enemy_spell', 'enemy_ready_spell'} and effect.get('acid_target_id'))):
             defense = deepcopy(effect) if effect else None
         if not parent.follow_spell_receipt:
             break

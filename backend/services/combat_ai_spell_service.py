@@ -801,9 +801,11 @@ async def resolve_ai_spell_action(
     settled_single_shield = bool(resume_hit and single_attack and any(
         effect.get('source') == SPELL_KIND and effect.get('spell_family') == 'single'
         for effect in resume_hit.get(EFFECTS, [])))
+    single_damage = (resume_hit or {}).get('single_damage') or {}
+    settled_single_absorb = bool(single_attack and single_damage.get('enemy_absorb_effect'))
     if (resume_hit and not area_plan and not resume_hit.get('ray_sequence') and not is_acid_splash(spell_data)
             and not formed_blight_damage(resume_hit) and not toll_facts
-            and not (resume_hit.get('single_damage') or {}).get('application') and not settled_single_shield):
+            and not single_damage.get('application') and not settled_single_shield and not settled_single_absorb):
         from services.combat_spell_hit_absence_service import cancelled_ai_spell_hit
         cancelled_hit = await cancelled_ai_spell_hit(db, session=session, caster=caster,
             saved=resume_hit, enemies=enemies)
@@ -959,7 +961,7 @@ async def resolve_ai_spell_action(
                 from services.combat_ai_spell_hit_service import stage_ai_spell_hit
                 shield = await stage_ai_spell_hit(db, session=session, combat=combat,
                     caster_id=caster_id, caster_name=actor_name, context=context,
-                    shield_caster=caster if not is_enemy and spell_data.get('name_en') == 'Fire Bolt' else None)
+                    shield_caster=caster if not is_enemy and single_attack else None)
                 if shield:
                     from services.combat_ai_single_spell_service import apply_ai_single_enemy_shield
                     apply_ai_single_enemy_shield(context, shield)
