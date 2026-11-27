@@ -4312,6 +4312,8 @@
         "docs/eldritch-e02-enemy-ai-auto-maneuver-dragged-feather-fall-266.md",
         "backend/tests/integration/test_enemy_ai_ordinary_dragged_feather_fall_267.py",
         "docs/eldritch-e02-enemy-ai-ordinary-dragged-feather-fall-267.md",
+        "backend/tests/integration/test_enemy_ai_pushing_feather_fall_268.py",
+        "docs/eldritch-e02-enemy-ai-pushing-feather-fall-268.md",
         "backend/tests/integration/test_enemy_shove_feather_fall_252.py",
         "docs/eldritch-e02-enemy-shove-feather-fall-252.md",
         "backend/tests/integration/test_enemy_pushing_feather_fall_253.py",
@@ -18116,7 +18118,7 @@
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "c542dcaacbfb49e858509ec0a03549e58954d6c2ced996323aabc6fa6ccb22a9",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "8b16a92a34a42e816a6018e73202e2451e90a1d3afb18afb63518799571e8ef2",
     "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

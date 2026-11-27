@@ -158,6 +158,9 @@ async def finish_ai_maneuver(db, *, session, combat, pending, enemies, target_st
             'beneficiary_name': pending['maneuver']['beneficiary_name'],
             'narration': prompt['context'] if prompt else '机动攻击伤害已结算，受益角色已无法移动。'}
     else:
+        if pending['maneuver']['name'] == 'pushing':
+            from services.combat_ai_pushing_service import capture_paid_push
+            capture_paid_push(combat, pending, result)
         from services.combat_maneuver_save_service import apply_maneuver_condition
         effect = await apply_maneuver_condition(db, session=session, combat=combat, pending=pending,
             enemies=enemies, target_state=target_state)

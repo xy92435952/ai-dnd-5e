@@ -36,17 +36,26 @@ async def stage_pushing_fall_counter(db, *, session, combat, caster, req, pendin
 async def stage_enemy_pushing_fall(db, session, combat, pending, progress, target, event):
     from services.combat_pushing_hazard_service import require_paid_pushing_maneuver
 
-    if ((pending.get('attack_origin') or {}).get('kind') is not None or not pending.get('target_is_enemy')
-            or not pending.get('_pushing_maneuver_origin')):
+    kind = (pending.get('attack_origin') or {}).get('kind')
+    ai = kind == 'ai_attack'
+    source = '_ai_pushing_hit' if ai else '_pushing_maneuver_origin'
+    if kind not in {None, 'ai_attack'} or not pending.get('target_is_enemy') or not pending.get(source):
         return None, None
     owner, attack_id = str(pending['maneuver']['source_id']), pending['pending_attack_id']
     target_id = event['target_id']
-    require_paid_pushing_maneuver(session, pending, str(combat.id), owner, attack_id, target_id)
+    parent = {'parent_kind': KIND, 'owner_id': owner, 'attack_id': attack_id,
+        'cursor': progress['cursor'], 'opening': True, 'movement_family': 'pushing'}
+    if ai:
+        from services.combat_ai_pushing_service import require_paid_push
+
+        parent['ai_push_stamp'] = require_paid_push(combat, pending, owner, attack_id, target_id)
+        pending['_ai_pushing_fall'] = True
+    else:
+        require_paid_pushing_maneuver(session, pending, str(combat.id), owner, attack_id, target_id)
     window = await begin_enemy_fall_window(db, session, combat, target, event,
         pending={'active_aftermath_owner_id': owner, 'pending_attack_id': attack_id,
             'target_id': target_id, 'pending_pushing': True},
-        parent={'parent_kind': KIND, 'owner_id': owner, 'attack_id': attack_id,
-            'cursor': progress['cursor'], 'opening': True, 'movement_family': 'pushing'})
+        parent=parent)
     if window is None:
         return None, None
     return await open_enemy_fall_counter(db, session, combat, target, window)
@@ -70,7 +79,9 @@ def _enemy_parent(combat, window):
         frame = require_enemy_pushing_fall(combat, owner, attack_id, event, window.pending_spell_id)
     except (HTTPException, KeyError, TypeError, ValueError):
         return None
-    if frame['pushing']['cursor'] != cast.get('cursor') or not _matches_drop(combat, event):
+    ai = (frame['pending'].get('attack_origin') or {}).get('kind') == 'ai_attack'
+    if (ai != bool(cast.get('ai_push_stamp')) or frame['pushing']['cursor'] != cast.get('cursor')
+            or not _matches_drop(combat, event)):
         return None
     return event, frame
 
@@ -115,7 +126,7 @@ def parent_matches(combat, window):
     return _parent(combat, window) is not None
 
 
-def _enemy_damage_record(session, window, frame):
+def _enemy_damage_record(session, combat, window, frame):
     from services.combat_pushing_hazard_service import pushing_weapon_damage_stamp, require_paid_pushing_maneuver
 
     cast = window.cast_state
@@ -128,7 +139,15 @@ def _enemy_damage_record(session, window, frame):
             or effect.get('name') != 'pushing' or any(effect.get(key) != progress.get(key) for key in
                 ('path', 'save', 'distance_ft', 'requested_distance_ft', 'hazards', 'from', 'to'))):
         raise HTTPException(409, _STALE)
-    require_paid_pushing_maneuver(session, frame['pending'], window.combat_id, owner, attack_id, window.caster_id)
+    if cast.get('ai_push_stamp'):
+        from services.combat_ai_maneuver_turn_service import require_paid_push_result
+        from services.combat_ai_pushing_service import require_paid_push
+
+        if cast['ai_push_stamp'] != require_paid_push(combat, frame['pending'], owner, attack_id, window.caster_id):
+            raise HTTPException(409, _STALE)
+        require_paid_push_result(session, combat, owner, attack_id)
+    else:
+        require_paid_pushing_maneuver(session, frame['pending'], window.combat_id, owner, attack_id, window.caster_id)
     return record, pushing_weapon_damage_stamp(response)
 
 
@@ -145,7 +164,7 @@ def bind_enemy_pushing_fall_damage(session, combat, prompt):
     if not parent or parent[1] is None:
         raise HTTPException(409, _STALE)
     _, frame = parent
-    _, digest = _enemy_damage_record(session, window, frame)
+    _, digest = _enemy_damage_record(session, combat, window, frame)
     saved = frame['pushing'].setdefault('enemy_fall_damage_stamp', digest)
     if saved != digest:
         raise HTTPException(409, _STALE)
@@ -164,7 +183,11 @@ def require_origin_receipt(session, window, *, combat):
         if not parent or parent[1] is None:
             raise HTTPException(409, _STALE)
         _, frame = parent
-        _, digest = _enemy_damage_record(session, window, frame)
+        _, digest = _enemy_damage_record(session, combat, window, frame)
+        if window.cast_state.get('ai_push_stamp'):
+            from services.combat_ai_maneuver_turn_service import require_ai_push_window
+
+            require_ai_push_window(session, combat, window)
         if frame['pushing'].get('enemy_fall_damage_stamp') != digest:
             raise HTTPException(409, _STALE)
         require_enemy_fall_payment(session, combat, window)
@@ -226,8 +249,16 @@ def _cancel(db, session, combat, window):
     if (damage and damage.response and damage.combat_id == window.combat_id and damage.actor_character_id == owner
             and damage.fingerprint == combat_command_fingerprint(payload)
             and (damage.response.get('reaction_prompt') or {}).get('instant_spell_id') == window.pending_spell_id):
+        ai = bool(cast.get('ai_push_stamp') and (frame.get('pending') or {}).get('_ai_pushing_fall'))
+        if ai:
+            closed['ai_turn_resumable'] = not closed.get('combat_over')
+        updated = {**damage.response, **closed, 'turn_state': public_state(combat, owner)}
         remember_combat_response(session, key=damage_key, combat_id=window.combat_id, actor_id=owner,
-            payload=payload, response={**damage.response, **closed, 'turn_state': public_state(combat, owner)})
+            payload=payload, response=updated)
+        if ai:
+            from services.combat_ai_maneuver_turn_service import sync_pushing_turn
+
+            sync_pushing_turn(session, combat, frame['pending'], updated, closed=bool(closed.get('combat_over')))
     origin_key = (cast.get('origin') or {}).get('receipt_key')
     previous = combat_receipt(session, origin_key) if origin_key else None
     result = {**(deepcopy(previous.response) if previous and previous.response else {}), **closed}

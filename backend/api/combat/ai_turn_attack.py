@@ -902,7 +902,8 @@ async def handle_ai_attack_action(
             all_narrations.append(attack_narration)
 
             effect = (maneuver_results[-1].get('effect') or {}) if maneuver_pending else {}
-            if effect.get('name') in {'pushing', 'maneuvering'} and effect.get('pending_movement'):
+            if effect.get('name') in {'pushing', 'maneuvering'} and (
+                    effect.get('pending_movement') or (maneuver_pending or {}).get('_ai_pushing_fall')):
                 from services.combat_ai_pushing_service import pause_ai_push
                 from services.combat_ai_maneuvering_service import pause_ai_maneuvering
                 pause = pause_ai_push if effect['name'] == 'pushing' else pause_ai_maneuvering
@@ -917,17 +918,16 @@ async def handle_ai_attack_action(
                         'ready_action_results': ready_action_results,
                         'opportunities': [{key: value for key, value in item.items() if key != 'log'}
                             for item in opportunity_attacks], 'concentration_checks': concentration_checks})
-                if followup['pending_movement'] or followup.get('ai_return'):
-                    return followup
-                # An AI beneficiary can finish a safe move in the same atomic
-                # turn. Only a real nested choice needs a later HTTP resume.
-                state = _get_ts(combat, actor_id)
-                saved = resume_ai_followup(session, state.pop('ai_attack_continuation'))
-                _save_ts(combat, actor_id, state)
-                maneuver_results, all_narrations = saved['maneuver_results'], [saved['narration']]
-                target_state, target_new_hp = saved['target_state'], saved['target_new_hp']
-                positions = dict(combat.entity_positions or {})
-                enemies = list((session.game_state or {}).get('enemies') or [])
+                if followup:
+                    if followup['pending_movement'] or followup.get('ai_return'):
+                        return followup
+                    state = _get_ts(combat, actor_id)
+                    saved = resume_ai_followup(session, state.pop('ai_attack_continuation'))
+                    _save_ts(combat, actor_id, state)
+                    maneuver_results, all_narrations = saved['maneuver_results'], [saved['narration']]
+                    target_state, target_new_hp = saved['target_state'], saved['target_new_hp']
+                    positions = dict(combat.entity_positions or {})
+                    enemies = list((session.game_state or {}).get('enemies') or [])
 
             if achar or _get_ts(combat, actor_id).get(INCOMING):
                 waiting = await return_checkpoint(attacks_attempted)

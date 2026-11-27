@@ -362,12 +362,14 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
     opportunity_shield = any((attack.get('reaction_effect') or {}).get('source') == 'enemy_opportunity'
         for attack in result.get('opportunity_attacks') or [])
     spell_flags = ({field: result[field] for field in ('pending_movement', 'pending_counterspell',
-        'pending_defense', 'pending_damage', 'pending_save', 'pending_concentration', 'pending_after_damage') if field in result}
+        'pending_defense', 'pending_damage', 'pending_save', 'pending_concentration', 'pending_after_damage',
+        'pending_pushing') if field in result}
         if any(prompt.get(flag) for flag in AI_SHIELD_FLAGS | {
             SPELL_FLAG, WEAPON_FLAG, 'enemy_hazard_absorb_counterspell', 'enemy_agathys_absorb_counterspell'})
         or (result.get('pending_movement') and (prompt.get('trigger') == 'fall_damage'
             or prompt.get('move_feather_fall_counterspell')
-            or prompt.get('reaction_move_feather_fall_counterspell'))) or is_ai_area_fall_prompt(prompt)
+            or prompt.get('reaction_move_feather_fall_counterspell')
+            or prompt.get('pushing_feather_fall_counterspell'))) or is_ai_area_fall_prompt(prompt)
         or opportunity_shield or result.get('pending_concentration')
         or result.get('pending_after_damage') else {})
     await _broadcast_combat(

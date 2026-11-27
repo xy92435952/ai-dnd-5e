@@ -3,18 +3,20 @@ from copy import deepcopy
 
 
 def save_ai_followup(session, combat, actor, pending, effect, prompt, summary,
-        *, decision, reason, completed, total):
-    from services.combat_active_aftermath_service import public_state
+        *, decision, reason, completed, total, pending_movement=True):
+    from services.combat_active_aftermath_service import public_state, waiting_flags
     from services.combat_command_service import remember_combat_response
     from services.combat_temporary_hp_service import build_character_target_state
     from services.combat_turn_state_service import get_turn_state, save_turn_state
     root = {**deepcopy(summary), 'actor_id': str(actor.id),
         'pending_attack_id': pending['pending_attack_id'], 'target_id': pending['target_id'],
         'actor_state': build_character_target_state(actor), 'maneuver_effect': deepcopy(effect),
-        'combat_over': False, 'outcome': None, 'pending_movement': True,
+        'combat_over': False, 'outcome': None, 'pending_movement': pending_movement,
         'reaction_prompt': deepcopy(prompt)}
     if effect['name'] == 'pushing':
-        root['pending_pushing'] = True
+        root['pending_pushing'] = pending_movement
+        if (prompt or {}).get('pushing_feather_fall_counterspell'):
+            root.update(waiting_flags([prompt]), ai_turn_resumable=False)
         if (prompt or {}).get('trigger') == 'fall_damage':
             root.update(pending_damage=True, ai_turn_resumable=False)
     root['narration'] = f"{summary['narration']} {effect['narration']}".strip()
@@ -27,7 +29,7 @@ def save_ai_followup(session, combat, actor, pending, effect, prompt, summary,
         'decision': deepcopy(decision), 'reason': reason, 'ai_aftermath_id': pending['pending_attack_id'],
         'resolved_attacks': deepcopy(summary)})
     save_turn_state(combat, actor.id, state)
-    return {**root, 'actor_name': actor.name, 'player_targeted': True, 'player_can_react': True,
+    return {**root, 'actor_name': actor.name, 'player_targeted': True, 'player_can_react': bool(prompt) or pending_movement,
         'turn_state': public_state(combat, actor.id), 'next_turn_index': combat.current_turn_index,
         'round_number': combat.round_number, 'entity_positions': deepcopy(combat.entity_positions)}
 

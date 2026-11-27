@@ -329,6 +329,10 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         waiting.update(return_attack_fields(root))
     remember_combat_response(session, key=root_key, combat_id=str(combat.id), actor_id=owner_id,
         payload={'pending_attack_id': pending['pending_attack_id']}, response=root)
+    if pending.get('_ai_pushing_fall'):
+        from services.combat_ai_maneuver_turn_service import sync_pushing_turn
+
+        sync_pushing_turn(session, combat, pending, root)
     response.update({**waiting, 'pending_movement': root.get('pending_movement', False),
         'turn_state': public_state(combat, character_id)})
     attach_sweep(response, sweeping)

@@ -55,6 +55,117 @@ def require_paid_ai_attack(session, combat, source):
     return receipt
 
 
+def _push_facts(result):
+    attack = deepcopy(result.get('attack_result') or {})
+    if isinstance(attack.get('maneuver'), dict):
+        attack['maneuver'].pop('effect', None)
+    maneuvers = [{key: value for key, value in item.items() if key != 'effect'}
+        for item in result.get('maneuver_results') or []]
+    return (result.get('damage'), result.get('target_id'), attack, maneuvers)
+
+
+def require_paid_push_result(session, combat, owner, attack):
+    saved = _attack_lives(combat, owner, attack, turn_token(combat))
+    record = combat_receipt(session, f'damage:{attack}')
+    if (not saved or not record or not record.response or record.actor_character_id != owner
+            or record.combat_id != str(combat.id)
+            or record.fingerprint != combat_command_fingerprint({'pending_attack_id': attack})):
+        raise HTTPException(409, _STALE)
+    paid = record.response
+    if (paid.get('actor_id') != owner or paid.get('pending_attack_id') != attack
+            or (paid.get('maneuver_effect') or {}).get('name') != 'pushing'
+            or _push_facts(paid) != _push_facts(saved['resolved_attacks'])):
+        raise HTTPException(409, _STALE)
+    return paid
+
+
+def _check_push_turn(session, combat, root, owner, attack):
+    from services.combat_ai_budget_service import merge_action_results
+
+    paid = require_paid_push_result(session, combat, owner, attack)
+    saved = get_turn_state(combat, owner)['ai_attack_continuation']
+    merged = merge_action_results([*(saved.get('return_prefix') or []), paid])
+    if (_push_facts(root) != _push_facts(merged) or root.get('pending_attack_id') != attack
+            or root.get('maneuver_effect') != paid.get('maneuver_effect')
+            or bool(root.get('pending_pushing')) != bool(paid.get('pending_pushing'))
+            or bool(root.get('pending_movement')) != bool(paid.get('pending_movement'))):
+        raise HTTPException(409, _STALE)
+    return paid
+
+
+def sync_pushing_turn(session, combat, pending, result, *, closed=False):
+    from services.combat_ai_budget_service import merge_action_results
+
+    owner = str(pending['maneuver']['source_id'])
+    token = turn_token(combat)
+    attack = pending['pending_attack_id']
+    origin = _origin(combat.id, token, owner)
+    record = combat_receipt(session, origin['key'])
+    previous = {}
+    if record is not None:
+        if record.actor_character_id != owner or record.combat_id != str(combat.id):
+            raise HTTPException(409, _STALE)
+        previous = replay_combat_response(record, origin['payload'])
+        if (previous.get('pending_attack_id') != attack
+                and previous.get(_PHASE) != 'resume'):
+            raise HTTPException(409, _STALE)
+    paid = require_paid_push_result(session, combat, owner, attack)
+    state = get_turn_state(combat, owner)
+    prefix = state['ai_attack_continuation'].get('return_prefix') or []
+    response = {**previous, **merge_action_results([*prefix, paid]),
+        'entity_positions': deepcopy(combat.entity_positions)}
+    for key in ('actor_name', 'player_targeted', 'next_turn_index', 'round_number'):
+        if key in result:
+            response[key] = result[key]
+    waiting = bool(response.get('reaction_prompt') and response.get('pending_movement'))
+    response.update(player_can_react=waiting,
+        **{_PHASE: 'complete' if closed else 'waiting' if waiting else 'resume'})
+    remember_combat_response(session, **origin, response=response)
+
+
+def require_ai_push_window(session, combat, window):
+    owner, attack = (window.cast_state[key] for key in ('owner_id', 'attack_id'))
+    origin = _origin(combat.id, window.turn_token, owner)
+    record = combat_receipt(session, origin['key'])
+    if not record or record.actor_character_id != owner or record.combat_id != str(combat.id):
+        raise HTTPException(409, _STALE)
+    root = replay_combat_response(record, origin['payload'])
+    paid = _check_push_turn(session, combat, root, owner, attack)
+    prompt = root.get('reaction_prompt') or {}
+    if (root.get(_PHASE) != 'waiting' or not root.get('pending_movement') or not root.get('pending_pushing')
+            or not _same_prompt(prompt, paid.get('reaction_prompt'))
+            or prompt.get('instant_spell_id') != window.pending_spell_id
+            or prompt.get('pending_reaction_id') != window.reaction_id
+            or prompt.get('reactor_character_id') != window.reactor_id):
+        raise HTTPException(409, _STALE)
+
+
+async def _replay_pushing_turn(db, session, combat, result, owner, attack, phase):
+    if result.get('ai_return'):
+        return None
+    paid = _check_push_turn(session, combat, result, owner, attack)
+    if phase == 'resume' and not result.get('pending_movement'):
+        return None
+    prompt = result.get('reaction_prompt') or {}
+    if (phase != 'waiting' or not result.get('pending_movement')
+            or not _same_prompt(prompt, paid.get('reaction_prompt'))):
+        raise HTTPException(409, _STALE)
+    if prompt.get('pushing_feather_fall_counterspell'):
+        from services.instant_counterspell_service import windows
+        from services.pushing_feather_fall_counterspell_service import require_origin_receipt
+
+        window = windows(session).get(prompt.get('instant_spell_id'))
+        if not window or window.reaction_id != prompt.get('pending_reaction_id'):
+            raise HTTPException(409, _STALE)
+        require_origin_receipt(session, window, combat=combat)
+    else:
+        from services.combat_active_aftermath_service import aftermath_prompts
+
+        if not any(_same_prompt(prompt, row) for row in await aftermath_prompts(db, combat, owner, attack)):
+            raise HTTPException(409, _STALE)
+    return result
+
+
 def _matches_paid_root(combat, actor, root, paid):
     prefix = get_turn_state(combat, actor)['ai_attack_continuation'].get('return_prefix', [])
     maneuvers = paid.get('maneuver_results') or []
@@ -129,6 +240,9 @@ def remember_maneuver_turn(session, combat, actor_id, token, result):
         response.setdefault('pending_counterspell', False)
         result.setdefault('pending_movement', False)
         result.setdefault('pending_counterspell', False)
+        if record and ((record.response or {}).get('maneuver_effect') or {}).get('name') == 'pushing':
+            response.setdefault('pending_pushing', False)
+            result.setdefault('pending_pushing', False)
     remember_combat_response(session, **origin, response=response)
 
 
@@ -192,6 +306,8 @@ async def replay_maneuver_turn(db, session, combat, req):
     attack = result.get('pending_attack_id')
     if not combat or str(combat.id) != combat_id or not _attack_lives(combat, actor_id, attack, token):
         raise HTTPException(409, _STALE)
+    if (result.get('maneuver_effect') or {}).get('name') == 'pushing':
+        return await _replay_pushing_turn(db, session, combat, result, actor_id, attack, phase)
     if phase == 'resume' and not result.get('pending_movement'):
         paid = require_paid_ai_attack(session, combat, {'prompt': {'source_id': actor_id, 'pending_attack_id': attack,
             'target_id': result.get('target_id'), 'turn_token': token}})

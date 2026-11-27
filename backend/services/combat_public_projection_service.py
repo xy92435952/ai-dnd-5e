@@ -37,7 +37,7 @@ def public_combat_payload(prompt):
         '_feather_fall_group', '_feather_fall_groups', '_feather_fall_motion',
         '_feather_fall_expiration', '_feather_fall_expirations', '_combat_feather_fall_expiration',
         '_combat_fall_event', '_authored_fall_cells', 'area_roll_origin', 'ready_declaration_origin',
-        '_ready_release_origin', '_ready_automatic_release', '_pushing_maneuver_origin',
+        '_ready_release_origin', '_ready_automatic_release', '_pushing_maneuver_origin', '_ai_pushing_hit', '_ai_pushing_fall',
         'ray_roll_origin', 'ray_defense_origins', 'pending_enemy_spell_absorb',
         'enemy_absorb_effect', 'enemy_spell_absorb_effects', 'deferred_hit_effects',
         'area_absorb_roll_origin', 'area_absorb_origins', 'acid_absorb_roll_origin', 'acid_absorb_origins',

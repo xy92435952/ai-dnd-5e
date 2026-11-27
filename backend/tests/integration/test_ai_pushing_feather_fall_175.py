@@ -185,7 +185,8 @@ async def test_native_ai_push_fall_reuses_paid_turn(client, db_session, ai_ledge
         original = combat_receipt(session, f'damage:{attack_id}')
         assert original.response['pending_pushing'] and original.response['attack_result']['d20'] == 19
         assert original.response['maneuver_effect']['save']['d20'] == 1
-        assert (await client.post(url + '/ai-turn', headers=host, json=body)).status_code == 409
+        waiting_replay = await client.post(url + '/ai-turn', headers=host, json=body)
+        assert waiting_replay.status_code == 200 and waiting_replay.json() == started_result
         host_state = (await client.get(url, headers=host)).json()
         assert not host_state['turn_states'][rescuer.id].get('pending_attack_reaction')
         guest_state = await client.get(url, headers=guest)
@@ -251,7 +252,9 @@ async def test_native_ai_push_fall_reuses_paid_turn(client, db_session, ai_ledge
         capture(f'{mode}-ai-resume', final)
         assert final.status_code == 200 and final.json()['damage'] == expected_damage, final.text
         assert rolls == previous
-        assert (await client.post(url + '/ai-turn', headers=host, json=body)).status_code == 409
+        final_replay = await client.post(url + '/ai-turn', headers=host, json=body)
+        assert final_replay.status_code == 200 and final_replay.json() == final.json()
+        assert rolls == previous
     else:
         final = started
 

@@ -67,7 +67,7 @@ async def start_pushing_fall(db, session, combat, pending, progress, target):
         return False, None, None
     progress['drop_entered'] = True
     effect = None
-    if isinstance(target, dict) and (pending.get('attack_origin') or {}).get('kind') is None:
+    if isinstance(target, dict) and (pending.get('attack_origin') or {}).get('kind') in {None, 'ai_attack'}:
         from services.pushing_feather_fall_counterspell_service import stage_enemy_pushing_fall
 
         effect, prompt = await stage_enemy_pushing_fall(db, session, combat, pending, progress, target, event)
@@ -140,8 +140,9 @@ def require_enemy_pushing_fall(combat, owner, attack_id, event, wait_id):
     frame = _require_pushing_fall_frame(combat, owner, attack_id, event, wait_id)
     attack, push = frame['pending'], frame['pushing']
     result, cursor = push['result'], push['cursor']
-    if ((attack.get('attack_origin') or {}).get('kind') is not None or attack.get('target_is_enemy') is not True
-            or not attack.get('_pushing_maneuver_origin')
+    kind = (attack.get('attack_origin') or {}).get('kind')
+    origin = attack.get('_ai_pushing_fall') if kind == 'ai_attack' else attack.get('_pushing_maneuver_origin')
+    if (kind not in {None, 'ai_attack'} or attack.get('target_is_enemy') is not True or not origin
             or (attack['maneuver'].get('save_result') or {}).get('success') is not False
             or result.get('pending_movement') is not True or result.get('path') != push['plan']['path'][:cursor + 1]
             or result.get('distance_ft') != (cursor + 1) * 5):
