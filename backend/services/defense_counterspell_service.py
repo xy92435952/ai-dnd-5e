@@ -134,7 +134,7 @@ async def continue_cast(db, session, combat, window):
     if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS:
         return await continue_saved_absorb(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'incoming_rebuke_absorb':
-        from services.incoming_rebuke_absorb_service import continue_cast as continue_rebuke_absorb
+        from services.incoming_rebuke_absorb_service import resume_cast as continue_rebuke_absorb
         return await continue_rebuke_absorb(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'hazard_absorb':
         from services.hazard_absorb_counterspell_service import continue_cast as continue_hazard

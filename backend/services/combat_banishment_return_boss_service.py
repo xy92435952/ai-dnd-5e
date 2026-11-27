@@ -143,7 +143,8 @@ async def finish_boss_return_reaction(db, *, session_id, req, user_id, resolve_r
                 root['resolution'] = 'interrupted'
                 root['dice_result'].update(resolution='interrupted', cancelled=True)
             root[f'{frame["kind"]}_action'] = deepcopy(root['dice_result'])
-        frame['receipts'].append({'key': key, 'actor_id': req.character_id, 'payload': payload})
+        if not any(origin['key'] == key for origin in frame['receipts']):
+            frame['receipts'].append({'key': key, 'actor_id': req.character_id, 'payload': payload})
         root = await advance_boss_return(db, session, combat, frame, root)
         remember_combat_response(session, key=frame['key'], combat_id=frame['combat_id'],
             actor_id=frame['actor_id'], payload=frame['payload'], response=root)

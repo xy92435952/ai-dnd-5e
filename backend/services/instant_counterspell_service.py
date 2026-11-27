@@ -182,6 +182,10 @@ def matches(session, combat, window):
         from services.legendary_rebuke_counterspell_service import receipt_matches
         if not receipt_matches(session, window):
             return False
+    if window.cast_state.get('parent_kind') == 'incoming_rebuke_absorb':
+        from services.incoming_rebuke_absorb_service import receipt_matches
+        if not receipt_matches(session, window):
+            return False
     return (session.combat_active and window.combat_id == str(combat.id)
         and window.turn_token == turn_token(combat) and root_pending(combat, window) is not None)
 

@@ -288,7 +288,7 @@ async def resolve_cast(db, session, combat, window, *, initial=False):
                 state.pop('pending_defense_cast', None)
                 save_turn_state(combat, window.caster_id, state)
             if valid and window.outcome == 'resolved':
-                if enemy and context.get('parent_kind') == 'incoming_rebuke':
+                if enemy and context.get('parent_kind') in {'incoming_rebuke', 'legendary_rebuke'}:
                     from services.hellish_rebuke_service import roll_paid_enemy_rebuke
                     from services.incoming_rebuke_absorb_service import stage as stage_absorb
 

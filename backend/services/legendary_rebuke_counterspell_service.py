@@ -52,5 +52,9 @@ def capture_parent(session, combat, incoming, payload):
 
 
 def receipt_matches(session, window):
-    original = window.cast_state['boss_receipt']
+    return receipt_context_matches(session, window.cast_state)
+
+
+def receipt_context_matches(session, context):
+    original = context['boss_receipt']
     return receipt_identity(combat_receipt(session, original['key'])) == original['identity']

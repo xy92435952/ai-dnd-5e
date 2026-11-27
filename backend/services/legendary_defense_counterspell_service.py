@@ -42,8 +42,11 @@ def capture_parent(combat, incoming, payload):
 
 
 def parent_matches(combat, window):
+    return parent_context_matches(combat, window.cast_state)
+
+
+def parent_context_matches(combat, context):
     from services.combat_banishment_return_boss_service import FRAME as RETURN_FRAME
-    context = window.cast_state
     return (identity(get_turn_state(combat, context['parent_id']).get(FRAME)) == context['parent_frame']
         and identity((combat.grid_data or {}).get(RETURN_FRAME)) == context['return_frame'])
 
@@ -64,14 +67,40 @@ async def owns_defense_request(db, session, combat, state, req):
     from services.instant_counterspell_service import windows
     pending = state.get('pending_spell_reaction') or {}
     window = windows(session).get(pending.get('instant_spell_id'))
-    return bool(window and pending.get('pending_reaction_id') == req.pending_reaction_id
-        and window.cast_state.get('parent_kind') in {'legendary_hit', 'legendary_rebuke'})
+    if not window or pending.get('pending_reaction_id') != req.pending_reaction_id:
+        return False
+    parent_kind = window.cast_state.get('parent_kind')
+    if parent_kind == 'incoming_rebuke_absorb':
+        return window.cast_state['rebuke'].get('parent_kind') == 'legendary_rebuke'
+    return parent_kind in {'legendary_hit', 'legendary_rebuke'}
 
 
-async def continue_cast(db, session, combat, window):
+async def resume_saved_boss(db, session, context, resolve):
+    """Run a checked defense continuation inside its original paid boss command."""
     from api.combat.schemas import ReactionRequest
     from services.combat_banishment_return_boss_service import finish_boss_return_reaction
     from services.combat_legendary_continuation_service import finish_legendary_reaction
+
+    async def resume_hit(_session_id, _req, _db, _user_id):
+        response, _ = await resolve()
+        return response
+
+    async def resume_legendary(session_id, req, db, user_id):
+        return await finish_legendary_reaction(db, session_id=session_id, req=req,
+            user_id=user_id, resolve_reaction=resume_hit, saved_defense=True)
+
+    # The public choice checked its current controller before resuming this paid action.
+    with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
+        response = await finish_boss_return_reaction(db, session_id=str(session.id),
+            req=ReactionRequest(**context['request']), user_id=session.host_user_id or session.user_id,
+            resolve_reaction=resume_legendary, saved_defense=True)
+        if context.get('parent_kind') == 'legendary_rebuke':
+            # Leave projection to the current controller's response, using the canonical receipt.
+            response = deepcopy(combat_receipt(session, context['origin']['receipt_key']).response)
+    return response, CombatUpdate(**response)
+
+
+async def continue_cast(db, session, combat, window):
     if window.cast_state.get('parent_kind') == 'legendary_rebuke':
         from services.rebuke_counterspell_service import resolve_cast
     else:
@@ -83,25 +112,13 @@ async def continue_cast(db, session, combat, window):
         and matches(session, combat, window) and not context.get('closing_combat'))
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         if valid:
-            async def resume_hit(_session_id, _req, _db, _user_id):
-                response, _ = await resolve_cast(db, session, combat, window)
-                return response
-            async def resume_legendary(session_id, req, db, user_id):
-                return await finish_legendary_reaction(db, session_id=session_id, req=req,
-                    user_id=user_id, resolve_reaction=resume_hit, saved_defense=True)
-            # Public commands already checked the actual current controller.
-            # This callback resumes only the exact saved parent; it cannot pick
-            # a new target, attack, slot or reaction for a former controller.
-            response = await finish_boss_return_reaction(db, session_id=str(session.id),
-                req=ReactionRequest(**context['request']), user_id=session.host_user_id or session.user_id,
-                resolve_reaction=resume_legendary, saved_defense=True)
-            if context.get('parent_kind') == 'legendary_rebuke':
-                # The outer API projects for the actual controller; do not save
-                # a host-projected reaction as the canonical child receipt.
-                response = deepcopy(combat_receipt(session, context['origin']['receipt_key']).response)
+            async def resume():
+                return await resolve_cast(db, session, combat, window)
+
+            response, event = await resume_saved_boss(db, session, context, resume)
         else:
-            response, _ = await resolve_cast(db, session, combat, window)
+            response, event = await resolve_cast(db, session, combat, window)
         origin = context['origin']
         remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
             actor_id=window.caster_id, payload=origin['payload'], response=deepcopy(response))
-    return response, CombatUpdate(**response)
+    return response, event

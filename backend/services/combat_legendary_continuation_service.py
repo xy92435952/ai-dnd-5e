@@ -79,8 +79,10 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
     from api.deps import get_session_or_404, assert_session_access
     from api.combat._shared import _broadcast_combat, _build_combat_snapshot, _project_combat_event_for_user
     from api.combat.legendary_actions import LegendaryActionRequest, _resolve_legendary_attack, _finish_legendary_action, _enemy_target_state
+    from services.combat_active_aftermath_service import public_state
     from services.combat_commanders_service import finish_commanders_reaction
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    from services.combat_public_projection_service import public_combat_payload
     from services.combat_service import CombatService
     from schemas.ws_events import CombatUpdate
 
@@ -113,7 +115,8 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)
         frame = deepcopy(get_turn_state(combat, actor_id).get(FRAME) or frame)
-        frame['receipts'].append({'key': key, 'actor_id': req.character_id, 'payload': payload})
+        if not any(origin['key'] == key for origin in frame['receipts']):
+            frame['receipts'].append({'key': key, 'actor_id': req.character_id, 'payload': payload})
         resumed = False
         if frame['phase'] == 'before_attack' and frame['protection'].get('resolved'):
             resumed = True
@@ -194,7 +197,7 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
             child_record = combat_receipt(session, origin['key'])
             child = deepcopy(child_record.response) if child_record else deepcopy(response)
             child.update(waiting, **{f'{kind}_action': deepcopy(root['dice_result'])})
-            child['turn_state'] = get_turn_state(combat, origin['actor_id'])
+            child['turn_state'] = public_combat_payload(public_state(combat, origin['actor_id']))
             if (child.get('target_state') or {}).get('target_id') == frame['target_id']:
                 child['target_state'] = deepcopy(root.get('target_state'))
             if origin['key'] == key:

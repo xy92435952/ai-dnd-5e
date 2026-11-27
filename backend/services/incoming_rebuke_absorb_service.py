@@ -1,4 +1,4 @@
-"""A paid ordinary Rebuke waits for the enemy's fire defense before injury."""
+"""A paid Rebuke waits for the enemy's fire defense before injury."""
 from copy import deepcopy
 from uuid import uuid4
 
@@ -24,8 +24,39 @@ def _marker(window):
 
 def parent_matches(combat, window):
     party = window.cast_state['rebuke_caster_id']
-    return (window.pending_snapshot.get('target_id') == window.caster_id
-        and get_turn_state(combat, party).get(_MARKER) == _marker(window))
+    if (window.pending_snapshot.get('target_id') != window.caster_id
+            or get_turn_state(combat, party).get(_MARKER) != _marker(window)):
+        return False
+    rebuke = window.cast_state['rebuke']
+    if rebuke.get('parent_kind') == 'legendary_rebuke':
+        from services.legendary_defense_counterspell_service import parent_context_matches
+
+        return parent_context_matches(combat, rebuke)
+    return True
+
+
+def receipt_matches(session, window):
+    rebuke = window.cast_state['rebuke']
+    if rebuke.get('parent_kind') == 'legendary_rebuke':
+        from services.legendary_rebuke_counterspell_service import receipt_context_matches
+
+        return receipt_context_matches(session, rebuke)
+    return True
+
+
+async def resume_cast(db, session, combat, window):
+    from services.instant_counterspell_service import matches
+
+    rebuke = window.cast_state['rebuke']
+    if (rebuke.get('parent_kind') == 'legendary_rebuke'
+            and not window.cast_state.get('closing_combat') and matches(session, combat, window)):
+        from services.legendary_defense_counterspell_service import resume_saved_boss
+
+        async def resolve():
+            return await continue_cast(db, session, combat, window)
+
+        return await resume_saved_boss(db, session, rebuke, resolve)
+    return await continue_cast(db, session, combat, window)
 
 
 def require_origin_receipt(session, combat, window):
@@ -147,7 +178,7 @@ async def continue_cast(db, session, combat, window):
         response['reaction_effect']['enemy_absorption'] = details
         response.update(pending_counterspell=False, pending_save=False, pending_defense=False,
             reaction_prompt=None, reaction_resolved=True, dice_result=deepcopy(response['reaction_effect']))
-        if bound:
+        if bound and cast['rebuke'].get('parent_kind') == 'incoming_rebuke':
             await finish_incoming_outcome(db, session, combat, response, cast['deferred_lair_action'])
     remember_rebuke(session, combat, caster_id, cast['rebuke'], response, closing=bool(cast.get('closing_combat')))
     return response, CombatUpdate(**response)
