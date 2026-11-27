@@ -80,8 +80,11 @@ def is_fall_damage_event(event: dict[str, Any] | None) -> bool:
 
 
 def character_knows_feather_fall(character: Any) -> bool:
-    known = _character_spell_keys(character)
-    return any(_normalize_spell_key(name) in known for name in FEATHER_FALL_NAMES)
+    from services.spell_reference_service import character_reaction_spell_names
+
+    names = character_reaction_spell_names(character, ("known_spells", "prepared_spells", "spellbook", "spells"))
+    available = {_normalize_spell_key(name) for name in names}
+    return any(_normalize_spell_key(name) in available for name in FEATHER_FALL_NAMES)
 
 
 def _has_feather_fall_class_access(character: Any) -> bool:
@@ -294,9 +297,7 @@ def apply_feather_fall_damage_prevention(
     }
 
 
-def _character_spell_keys(
-    character: Any, fields=("known_spells", "prepared_spells", "spellbook", "spells"),
-) -> set[str]:
+def _character_spell_keys(character: Any, fields) -> set[str]:
     from services.spell_reference_service import character_spell_names
     spells = character_spell_names(character, fields)
     return {_normalize_spell_key(spell) for spell in spells}

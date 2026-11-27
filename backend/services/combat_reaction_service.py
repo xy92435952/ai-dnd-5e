@@ -366,37 +366,24 @@ def _normalized_spell_key(value: Any) -> str:
     return str(value or "").strip().lower().replace("_", " ").replace("-", " ")
 
 
-def _character_spells(character: Any, fields=('known_spells', 'prepared_spells')) -> set[str]:
-    from services.spell_reference_service import character_spell_names
-    known = character_spell_names(character, fields)
-    return {_normalized_spell_key(spell) for spell in known}
+def _reaction_spell_keys(character: Any) -> set[str]:
+    from services.spell_reference_service import character_reaction_spell_names
+
+    return {_normalized_spell_key(spell) for spell in character_reaction_spell_names(character)}
 
 
 def character_knows_counterspell(character: Any) -> bool:
-    normalized_known = _character_spells(character)
-    return any(_normalized_spell_key(name) in normalized_known for name in COUNTERSPELL_NAMES)
+    available = _reaction_spell_keys(character)
+    return any(_normalized_spell_key(name) in available for name in COUNTERSPELL_NAMES)
 
 
 def character_knows_absorb_elements(character: Any) -> bool:
-    normalized_known = _defensive_reaction_spells(character)
-    return any(_normalized_spell_key(name) in normalized_known for name in ABSORB_ELEMENTS_NAMES)
-
-
-def _defensive_reaction_spells(character: Any) -> set[str]:
-    from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED
-    read = character.get if isinstance(character, dict) else lambda key: getattr(character, key, None)
-    prepared = read('prepared_spells')
-    resources = read('class_resources') or {}
-    # Earlier saves can have an empty default list with no preparation history.
-    prepared_confirmed = resources.get(PREPARED_SPELLS_CONFIRMED) is True
-    if (_normalize_class(read('char_class') or '') == 'Wizard'
-            and (prepared_confirmed or (isinstance(prepared, list) and prepared))):
-        return _character_spells(character, ('prepared_spells',))
-    return _character_spells(character)
+    available = _reaction_spell_keys(character)
+    return any(_normalized_spell_key(name) in available for name in ABSORB_ELEMENTS_NAMES)
 
 
 def character_knows_shield(character: Any) -> bool:
-    return bool(_defensive_reaction_spells(character) & {'shield', '护盾', '护盾术'})
+    return bool(_reaction_spell_keys(character) & {'shield', '护盾', '护盾术'})
 
 
 def choose_counterspell_slot(

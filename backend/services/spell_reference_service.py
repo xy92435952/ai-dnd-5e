@@ -87,6 +87,20 @@ def character_spell_names(character, fields):
     return names
 
 
+def character_reaction_spell_names(character, legacy_fields=('known_spells', 'prepared_spells')):
+    """Read slot-based reaction spells from a daily caster's current prepared list."""
+    from services.dnd_rules import SPELL_PREPARATION_TYPE, _normalize_class
+
+    read = character.get if isinstance(character, dict) else lambda key: getattr(character, key, None)
+    preparation_type = SPELL_PREPARATION_TYPE.get(_normalize_class(read('char_class') or ''))
+    prepared = read('prepared_spells')
+    confirmed = (read('class_resources') or {}).get(PREPARED_SPELLS_CONFIRMED) is True
+    if preparation_type in {'prepared', 'spellbook'} and (confirmed or (isinstance(prepared, list) and prepared)):
+        # Older empty defaults carry no authoritative preparation decision.
+        return character_spell_names(character, ('prepared_spells',))
+    return character_spell_names(character, legacy_fields)
+
+
 class SpellReferenceIndex:
     def __init__(self, catalog=None, record=None):
         if catalog is None:
