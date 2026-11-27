@@ -4401,7 +4401,12 @@ export interface components {
              * Reaction Type
              * @enum {string}
              */
-            reaction_type: "feather_fall" | "indomitable" | "absorb_elements" | "counterspell" | "bardic_counterspell_check" | "cutting_words_counterspell_check" | "decline";
+            reaction_type: "feather_fall" | "indomitable" | "shield" | "absorb_elements" | "counterspell" | "bardic_counterspell_check" | "cutting_words_counterspell_check" | "decline";
+            /**
+             * Shield Source
+             * @description 使用魔法学徒次数施放探索反应护盾术。
+             */
+            shield_source?: "magic_initiate" | null;
             /** Spell Slot Level */
             spell_slot_level?: number | null;
             /** Target Id */

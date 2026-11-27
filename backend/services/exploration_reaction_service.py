@@ -170,10 +170,12 @@ def project_exploration_reaction_prompt(
         return None
     private = {'_concentration_check', '_world_banishment_return', '_world_absorb_counterspell', '_exploration_trap_absorb',
                '_exploration_feather_fall_counterspell',
-               '_feather_fall_group', '_feather_fall_expiration', '_exploration_trap_absorb_counterspell'}
-    if prompt.get('_exploration_trap_absorb'):
+               '_feather_fall_group', '_feather_fall_expiration', '_exploration_trap_absorb_counterspell',
+               '_exploration_trap_shield', '_exploration_trap_shield_counterspell'}
+    if prompt.get('_exploration_trap_absorb') or prompt.get('_exploration_trap_shield'):
         private.add('trap')
-    if prompt.get('_world_absorb_counterspell') or prompt.get('_exploration_trap_absorb_counterspell'):
+    if any(prompt.get(key) for key in ('_world_absorb_counterspell', '_exploration_trap_absorb_counterspell',
+            '_exploration_trap_shield_counterspell')):
         private.add('instant_spell_id')
     return deepcopy({key: value for key, value in prompt.items() if key not in private})
 
@@ -199,11 +201,18 @@ def project_game_state_exploration_reaction(
 async def refresh_exploration_spell_prompt(db, session, projected):
     """Refresh choices after the normal viewer filter, without changing the saved trigger."""
     from services.counterspell_cutting_words_service import CHECK_CHOICES
-    if not projected or projected.get('type') not in {'absorb_elements', 'feather_fall', 'counterspell', *CHECK_CHOICES}:
+    if not projected or projected.get('type') not in {'shield', 'absorb_elements', 'feather_fall', 'counterspell', *CHECK_CHOICES}:
         return projected
     pending = pending_exploration_reaction(session) or {}
     if pending.get('id') != projected.get('id'):
         return projected
+    if pending.get('_exploration_trap_shield'):
+        from services.exploration_trap_shield_service import project_trap_shield_options
+        from services.spell_component_service import session_component_others
+        actor = await db.get(Character, pending['reactor_character_id'])
+        options = project_trap_shield_options(session, actor, pending,
+            component_others=await session_component_others(db, session)) if actor is not None else []
+        return {**projected, 'options': options, 'available_reactions': deepcopy(options)}
     if pending.get('type') == 'absorb_elements':
         actor = await db.get(Character, pending['reactor_character_id'])
         options = await _exploration_absorb_options(db, session, actor, pending) if actor is not None else []
@@ -214,13 +223,17 @@ async def refresh_exploration_spell_prompt(db, session, projected):
             return {**projected, 'options': [], 'available_reactions': []}
         return await _refresh_feather_fall_choices(db, session, actor, pending, projected)
     if not any(pending.get(marker) for marker in ('_world_absorb_counterspell',
-            '_exploration_trap_absorb_counterspell', '_exploration_feather_fall_counterspell')):
+            '_exploration_trap_absorb_counterspell', '_exploration_trap_shield_counterspell',
+            '_exploration_feather_fall_counterspell')):
         return projected
     actor = await db.get(Character, pending['reactor_character_id'])
     refreshed = {}
     if actor is not None and pending.get('_exploration_trap_absorb_counterspell'):
         from services.exploration_trap_absorb_counterspell import project_trap_absorb_counterspell
         refreshed = await project_trap_absorb_counterspell(db, session, actor, pending)
+    elif actor is not None and pending.get('_exploration_trap_shield_counterspell'):
+        from services.exploration_trap_shield_counterspell import project_trap_shield_counterspell
+        refreshed = await project_trap_shield_counterspell(db, session, actor, pending)
     elif actor is not None and pending.get('_exploration_feather_fall_counterspell'):
         from services.exploration_feather_fall_counterspell import project_feather_counterspell
         refreshed = await project_feather_counterspell(db, session, actor, pending)

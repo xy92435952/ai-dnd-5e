@@ -267,9 +267,12 @@ export function useAdventureActions({
     setError('')
     setIsLoading(true)
     reactionBusy.current = true
+    const shieldSource = reactionType === 'shield' && option.shield_source === 'magic_initiate' ? option.shield_source : null
+    const hasSlot = !shieldSource && reactionType !== 'feather_fall' && reactionType !== 'decline' && option.spell_slot_level != null
     const options = {
       ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),
-      ...(reactionType !== 'feather_fall' && option.spell_slot_level != null ? { spellSlotLevel: option.spell_slot_level } : {}),
+      ...(hasSlot ? { spellSlotLevel: option.spell_slot_level } : {}),
+      ...(shieldSource ? { shieldSource } : {}),
       ...spellReactionMetamagic(reactionType, option),
       ...(reactionType === 'feather_fall' && option.feather_fall_source === 'magic_initiate'
         ? { featherFallSource: option.feather_fall_source } : {}),

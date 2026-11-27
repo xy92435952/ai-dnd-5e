@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import ExplorationReactionPrompt from '../ExplorationReactionPrompt'
 
 
@@ -20,6 +20,48 @@ function prompt() {
 
 
 describe('ExplorationReactionPrompt', () => {
+  it('keeps four exploration Shield choices distinct and previews the saved attack', () => {
+    const onResolve = vi.fn()
+    const slot = { type: 'shield', label: '护盾术（1环）', cost: '反应 + 1环法术位', spell_slot_level: 1 }
+    const feat = { type: 'shield', label: '护盾术（魔法学徒）', cost: '反应 + 魔法学徒次数',
+      shield_source: 'magic_initiate', resource_source: 'magic_initiate' }
+    const options = [
+      slot,
+      feat,
+      { ...slot, label: '精妙护盾术（1环）', cost: `${slot.cost} + 1术法点`, metamagic: 'subtle' },
+      { ...feat, label: '精妙护盾术（魔法学徒）', cost: `${feat.cost} + 1术法点`, metamagic: 'subtle' },
+    ].map(option => ({ ...option, attack_total: 17, old_ac: 13, new_ac: 18, blocked_attack: true }))
+    const saved = { id: 'dart-shield', type: 'shield', trap_name: '毒镖陷阱', reactor_character_name: '术士',
+      attack_total: 17, target_ac: 13, options }
+    const { rerender } = render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
+    const dialog = screen.getByRole('dialog', { name: '探索陷阱：护盾术' })
+    expect(dialog).toHaveTextContent('攻击总值 17 · 原 AC 13')
+    const findButton = choice => within(dialog).getByRole('button', { name: name => name.startsWith(choice.label) })
+    const buttons = options.map(findButton)
+    expect(buttons[3]).toHaveTextContent('魔法学徒次数 + 1术法点')
+    expect(buttons[3]).toHaveTextContent('AC 13 → 18')
+    expect(buttons[3]).toHaveTextContent('本次攻击将未命中')
+    const refreshed = { ...saved, options: [...options].reverse() }
+    rerender(<ExplorationReactionPrompt prompt={refreshed} onResolve={onResolve} />)
+    expect(onResolve).not.toHaveBeenCalled()
+    options.forEach((choice, index) => {
+      const button = findButton(choice)
+      expect(button).toBe(buttons[index])
+      fireEvent.click(button)
+      expect(onResolve).toHaveBeenLastCalledWith('shield', refreshed, choice)
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: '放弃护盾术' }))
+    expect(onResolve).toHaveBeenLastCalledWith('decline', refreshed)
+
+    const stillHit = { ...slot, attack_total: 20, new_ac: 18, old_ac: 13, blocked_attack: false }
+    rerender(<ExplorationReactionPrompt prompt={{ ...saved, attack_total: undefined, target_ac: undefined,
+      options: [stillHit], can_decline: false }} disabled onResolve={onResolve} />)
+    expect(dialog).toHaveTextContent('攻击总值 20 · 原 AC 13')
+    expect(findButton(stillHit)).toHaveTextContent('本次攻击仍命中')
+    expect(findButton(stillHit)).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: '放弃护盾术' })).toBeDisabled()
+  })
+
   it('chooses up to five falling creatures without requiring the first listed creature', () => {
     const onResolve = vi.fn()
     const targets = Array.from({ length: 6 }, (_, i) => ({ id: `fall-${i}`, name: `同伴 ${i}` }))

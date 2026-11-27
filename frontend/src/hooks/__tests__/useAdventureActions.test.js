@@ -116,6 +116,31 @@ describe('useAdventureActions', () => {
     expect(restored.result.current.explorationReactionRetry).toBeNull()
   })
 
+  it.each(['counterspell', 'absorb_elements'])(
+    'replays the same Subtle exploration Shield feat choice and preserves the %s follow-on',
+    async type => {
+      const next = { id: 'after-shield', type, reactor_character_id: 'other' }
+      gameApi.useExplorationReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockResolvedValueOnce({ reaction_type: 'shield', reaction_effect: { blocked_attack: false, new_ac: 18 },
+          narrative: '原陷阱攻击待结算。', exploration_reaction_prompt: next })
+      const deps = makeDeps()
+      const saved = { id: 'shield-trap', type: 'shield', reactor_character_id: 'wizard' }
+      const first = renderHook(() => useAdventureActions(deps))
+      await act(async () => first.result.current.handleExplorationReaction('shield', saved,
+        { shield_source: 'magic_initiate', metamagic: 'subtle' }))
+      expect(first.result.current.explorationReactionRetry).toEqual({ ...saved, retry_pending: true })
+      first.unmount()
+      const restored = renderHook(() => useAdventureActions(deps))
+      await act(async () => restored.result.current.handleExplorationReaction('shield',
+        { ...saved, id: 'different-prompt', reactor_character_id: 'different-actor' }, { spell_slot_level: 1 }))
+      const original = ['sess-1', 'shield', 'wizard', 'shield-trap', { shieldSource: 'magic_initiate', metamagic: 'subtle' }]
+      expect(gameApi.useExplorationReaction.mock.calls).toEqual([original, original])
+      expect(deps.setPendingExplorationReaction).toHaveBeenLastCalledWith(next)
+      expect(deps.buildDialogueQueue).toHaveBeenLastCalledWith('原陷阱攻击待结算。', undefined, [])
+      expect(restored.result.current.explorationReactionRetry).toBeNull()
+    },
+  )
+
   it.each([
     [undefined, undefined], ['subtle', undefined], ['subtle', 'magic_initiate'],
   ])('keeps the original Feather Fall group, mode (%s), and source (%s) after a lost response', async (metamagic, source) => {

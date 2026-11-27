@@ -56,7 +56,7 @@ class SelectEncounterTemplateRequest(BaseModel):
 
 
 class ExplorationReactionRequest(BaseModel):
-    reaction_type: Literal["feather_fall", "indomitable", "absorb_elements", "counterspell", "bardic_counterspell_check", "cutting_words_counterspell_check", "decline"]
+    reaction_type: Literal["feather_fall", "indomitable", "shield", "absorb_elements", "counterspell", "bardic_counterspell_check", "cutting_words_counterspell_check", "decline"]
     character_id: Optional[str] = None
     prompt_id: Optional[str] = Field(default=None, min_length=1, max_length=300)
     indomitable_die: Optional[Literal['used', 'other']] = None
@@ -64,18 +64,25 @@ class ExplorationReactionRequest(BaseModel):
     metamagic: Literal['subtle'] | None = Field(default=None, exclude_if=lambda value: value is None)
     feather_fall_source: Literal['magic_initiate'] | None = Field(default=None,
         exclude_if=lambda value: value is None, description='使用魔法学徒次数施放一环羽落术。')
+    shield_source: Literal['magic_initiate'] | None = Field(default=None,
+        exclude_if=lambda value: value is None, description='使用魔法学徒次数施放探索反应护盾术。')
     target_ids: list[str] | None = Field(default=None, min_length=1, max_length=5)
     target_id: str | None = Field(default=None, min_length=1, max_length=128, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def validate_save_choice(self):
+        if self.shield_source is not None and (
+                self.reaction_type != 'shield' or 'spell_slot_level' in self.model_fields_set):
+            raise ValueError('魔法学徒护盾术必须省略法术位环级')
         if self.feather_fall_source is not None and (
                 self.reaction_type != 'feather_fall' or not self.prompt_id
                 or 'spell_slot_level' in self.model_fields_set):
             raise ValueError('魔法学徒羽落必须绑定原探索坠落反应并省略法术位环级')
         if self.metamagic is not None:
-            if self.reaction_type not in {'counterspell', 'absorb_elements', 'feather_fall'}:
+            if self.reaction_type not in {'counterspell', 'shield', 'absorb_elements', 'feather_fall'}:
                 raise ValueError('This reaction does not support Subtle Spell')
+            if self.reaction_type == 'shield' and not (self.spell_slot_level or self.shield_source):
+                raise ValueError('精妙护盾术必须选择法术位或魔法学徒次数')
             if self.reaction_type == 'absorb_elements' and self.spell_slot_level is None:
                 raise ValueError('Subtle Absorb Elements requires an explicitly chosen slot')
             if self.reaction_type == 'feather_fall' and not self.prompt_id:
@@ -84,9 +91,9 @@ class ExplorationReactionRequest(BaseModel):
             raise ValueError('Only Indomitable chooses a saving throw die')
         if self.reaction_type == 'indomitable' and not self.prompt_id:
             raise ValueError('Indomitable requires the original exploration prompt ID')
-        if self.spell_slot_level is not None and self.reaction_type not in {'absorb_elements', 'counterspell'}:
-            raise ValueError('Only Absorb Elements and Counterspell choose a spell slot level')
-        if self.reaction_type in {'absorb_elements', 'counterspell'} and not self.prompt_id:
+        if self.spell_slot_level is not None and self.reaction_type not in {'shield', 'absorb_elements', 'counterspell'}:
+            raise ValueError('Only Shield, Absorb Elements and Counterspell choose a spell slot level')
+        if self.reaction_type in {'shield', 'absorb_elements', 'counterspell'} and not self.prompt_id:
             raise ValueError('A spell reaction requires the original exploration prompt ID')
         if self.reaction_type == 'counterspell' and self.spell_slot_level is not None and self.spell_slot_level < 3:
             raise ValueError('Counterspell requires a slot of at least 3rd level')

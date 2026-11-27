@@ -121,6 +121,11 @@ def require_trap_absorb_consequences(session, *, action_id, pending, waiting_pro
         _require_action_receipt(session, row)
 
 
+def require_trap_shield_consequences(session, *, action_id, pending, waiting_prompt_id=None):
+    require_trap_absorb_consequences(session, action_id=action_id, pending=pending,
+        waiting_prompt_id=waiting_prompt_id, source_kind='trap_attack')
+
+
 def _require_action_receipt(session, row):
     from services.game_action_idempotency_service import _get_record
 

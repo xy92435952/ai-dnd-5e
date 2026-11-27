@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,7 +58,8 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         if (cached["reaction_type"] != req.reaction_type or cached.get('indomitable_die') != req.indomitable_die
                 or cached.get('spell_slot_level') != req.spell_slot_level
                 or cached.get('target_ids') != req.target_ids
-                or ((req.target_id is not None or req.metamagic is not None or req.feather_fall_source is not None)
+                or ((req.target_id is not None or req.metamagic is not None or req.feather_fall_source is not None
+                     or req.shield_source is not None)
                     and 'choice_payload' not in cached)
                 or (req.character_id and req.character_id != reactor.id)
                 or ('choice_payload' in cached and cached['choice_payload'] != req.model_dump())):
@@ -134,8 +137,11 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     is_concentration = pending.get('save_kind') == 'concentration'
     trap_counter = bool(pending.get('_exploration_trap_absorb_counterspell'))
     trap_absorb = trap_counter or bool(pending.get('_exploration_trap_absorb'))
+    shield_counter = bool(pending.get('_exploration_trap_shield_counterspell'))
+    trap_shield = shield_counter or bool(pending.get('_exploration_trap_shield'))
+    trap_defense = trap_absorb or trap_shield
     from services.exploration_consequence_service import trap_absorb_action_receipt
-    trap_action_receipt = trap_absorb_action_receipt(session, start=trap_absorb, pending_id=pending['id'])
+    trap_action_receipt = trap_absorb_action_receipt(session, start=trap_defense, pending_id=pending['id'])
     landing_concentration = is_concentration and pending.get('_feather_fall_expiration')
     has_parent = landing_concentration and read_gameplay_state(session).adjudication.exploration_consequences is not None
     exit_origin = None
@@ -162,6 +168,9 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         elif trap_absorb:
             result = await _resolve_trap_absorb(db, session, reactor, target, pending, req,
                 user_id=user_id, counter=trap_counter)
+        elif trap_shield:
+            result = await _resolve_trap_shield(db, session, reactor, target, pending, req,
+                user_id=user_id, counter=shield_counter)
         elif kind == 'indomitable':
             from services.exploration_indomitable_service import resolve_exploration_indomitable
             result = await resolve_exploration_indomitable(db, session=session, target=target, pending=pending, req=req)
@@ -198,7 +207,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             if exit_origin:
                 _refresh_exit_landing_receipt(session, exit_origin, pending['id'], advanced)
     else:
-        attack_trap = trap_absorb and 'attack' in result
+        attack_trap = trap_defense and 'attack' in result
         dice_display = (applicator._trap_attack_dice_display(result) if attack_trap
             else applicator._trap_dice_display(result))
         next_prompt = result.get('next_prompt')
@@ -209,7 +218,20 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
                 applicator._record_trap_trigger_state(session, result)
         else:
             dice_display = dice_display[:1]  # The saved damage has not been applied yet.
-        if trap_absorb:
+        if trap_shield:
+            effect = result['trap_shield_effect']
+            if next_prompt:
+                dice_display = []
+                narrative = (f'{target.name}放弃护盾术，原攻击伤害等待吸收元素选择。'
+                    if next_prompt.get('type') == 'absorb_elements'
+                    else '原陷阱的攻击和伤害骰已保存，等待护盾术的反制结算。')
+            else:
+                choice = (f'{target.name}放弃护盾术' if effect.get('declined') else
+                    f'{target.name}的护盾术生效' if effect.get('outcome') == 'resolved' else
+                    f'{target.name}的护盾术未生效')
+                narrative = (f'{choice}，挡下{result["name"]}的攻击。' if effect.get('blocked_attack')
+                    else f'{choice}。{result["name"]}造成{result["final_damage"]}点伤害。')
+        elif trap_absorb:
             if next_prompt:
                 dice_display = []
                 narrative = f'{result["name"]}的伤害已保存，等待吸收元素的反制结算。'
@@ -297,6 +319,9 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         reaction_effect = result['trap_absorb_effect']
         if trap_counter:
             reaction_effect = {key: reaction_effect[key] for key in ('outcome', 'counterspelled', 'cancelled')}
+    elif trap_shield:
+        shield_effect = result['trap_shield_effect']
+        reaction_effect = _public_trap_shield_effect(shield_effect) if shield_counter else shield_effect
     if fall_counter and reaction_effect:
         reaction_effect = {key: value for key, value in reaction_effect.items()
                            if key not in {'material_cost', 'spell_slots'}}
@@ -320,7 +345,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             'death_saves': target.death_saves, 'concentration': target.concentration} if 'target_state' in result else None),
         "caster_state": char_brief(reactor),
         "exploration_reaction_prompt": next_prompt,
-        **({'pending_damage': True} if fall_waiting else {}),
+        **({'pending_damage': True} if fall_waiting or trap_shield and result.get('next_prompt') else {}),
         **({'feather_fall_expiration_results': advanced['target_results']} if exit_origin or narrative_exit else {}),
         "errors": [],
     }
@@ -331,13 +356,30 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         refresh_trap_absorb_action_receipt(session, trap_action_receipt, dice=dice_display,
             continued=continued, next_prompt=next_prompt)
     state = read_gameplay_state(session)
+    shield_root = result.get('trap_shield_root') or next((
+        record['trap_shield_root'] for record in state.adjudication.reactions.values()
+        if record.get('trap_shield_root') and record.get('trap_shield_next') == pending['id']), None)
     state.adjudication.reactions[pending["id"]] = {
         "character_id": reactor_id, "reaction_type": req.reaction_type, "response": response,
         'indomitable_die': req.indomitable_die,
         **({'spell_slot_level': req.spell_slot_level, 'choice_payload': req.model_dump()}
-            if trap_absorb or fall_counter or req.metamagic or req.feather_fall_source else {}),
+            if trap_defense or fall_counter or req.metamagic or req.feather_fall_source else {}),
         **({'feather_fall_root': single_fall_id} if single_fall_id else {}),
+        **({'trap_shield_root': shield_root, 'trap_shield_next': next_prompt['id'] if next_prompt else None}
+            if shield_root else {}),
     }
+    if shield_root:
+        for identity, receipt in state.adjudication.reactions.items():
+            if identity == pending['id'] or receipt.get('trap_shield_root') != shield_root:
+                continue
+            prior = receipt['response']
+            for field in ('target_state', 'exploration_reaction_prompt', 'player_choices'):
+                prior[field] = deepcopy(response[field])
+            prior['pending_damage'] = bool(next_prompt and response.get('pending_damage'))
+            if trap_shield and (reaction_effect or {}).get('outcome') != 'pending':
+                prior['reaction_effect'] = deepcopy(shield_effect if identity == shield_root
+                    else _public_trap_shield_effect(shield_effect))
+                prior['narrative'] = narrative
     if fall_counter:
         for identity, receipt in state.adjudication.reactions.items():
             if identity == pending['id'] or receipt.get('feather_fall_root') != single_fall_id:
@@ -356,7 +398,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         del state.adjudication.reactions[key]
     write_gameplay_state(session, state)
     if before_commit:
-        await before_commit(_project_response(response, user_id, session) if single_fall_id else response)
+        await before_commit(_project_response(response, user_id, session) if single_fall_id or shield_root else response)
 
     revision = await commit_revisioned(
         db,
@@ -380,7 +422,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             from services.game_exploration_service import _send_exploration_reaction_prompt
             from services.exploration_reaction_service import project_exploration_reaction_prompt
             public_prompt = project_exploration_reaction_prompt(next_prompt,
-                viewer_user_id=next_prompt.get('reactor_user_id')) if trap_absorb or single_fall_id else next_prompt
+                viewer_user_id=next_prompt.get('reactor_user_id')) if trap_defense or single_fall_id else next_prompt
             if public_prompt:
                 await _send_exploration_reaction_prompt(session=session, prompt=public_prompt)
 
@@ -424,6 +466,65 @@ async def _resolve_single_feather_fall(db, session, reactor, target, pending, re
         clear_pending_exploration_reaction(session)
         result = apply_trap_resolution_to_target(resolution, target, trap=original.get('trap'), paid_feather_fall=payment)
     return result, target, original['id']
+
+
+async def _resolve_trap_shield(db, session, reactor, target, pending, req, *, user_id, counter):
+    from services.character_control_service import character_operator
+    from services.combat_reaction_service import apply_paid_shield
+    from services.exploration_consequence_service import require_trap_shield_consequences
+    from services.exploration_rules_service import apply_trap_resolution_to_target
+    from services.exploration_trap_absorb_service import offer_trap_absorb
+    from services.exploration_trap_shield_counterspell import (
+        advance_trap_shield_counterspell, stage_trap_shield_counterspell,
+    )
+    from services.exploration_trap_shield_service import (
+        require_trap_shield_origin, resolve_trap_shield, settle_trap_shield,
+    )
+    from services.spell_component_service import session_component_others
+
+    if counter:
+        original, outcome, next_prompt = await advance_trap_shield_counterspell(
+            db, session, reactor, target, pending, req)
+        effect = {'outcome': 'pending', 'counterspelled': False, 'cancelled': False}
+    else:
+        original = pending
+        origin = require_trap_shield_origin(session, target, original)
+        require_trap_shield_consequences(session, action_id=origin['source_action_id'], pending=original)
+        operator = await character_operator(db, session, target)
+        others = await session_component_others(db, session)
+        effect = resolve_trap_shield(session, target, original, req, user_id=user_id,
+            operator_user_id=operator, component_others=others)
+        outcome, next_prompt = (None, None) if effect.get('declined') else await stage_trap_shield_counterspell(
+            db, session, target, original)
+    origin = require_trap_shield_origin(session, target, original, require_live=outcome != 'cancelled')
+    resolution = deepcopy(origin['resolution'])
+    result_fields = {'trap_shield_root': original['id']}
+    if next_prompt:
+        persist_pending_exploration_reaction(session, next_prompt)
+        return {**resolution, **result_fields, 'next_prompt': next_prompt, 'trap_shield_effect': effect}
+    clear_pending_exploration_reaction(session)
+    if outcome:
+        effect = settle_trap_shield(session, target, original, outcome=outcome)
+    if outcome == 'resolved':
+        apply_paid_shield(target, None, effect['slot_level'])
+        resolution['attack']['target_ac'] = effect['new_ac']
+        if effect['blocked_attack']:
+            resolution['attack']['hit'] = False
+            resolution.update(hit=False, final_damage=0, conditions_applied=[])
+    elif not counter and effect.get('declined'):
+        absorb = offer_trap_absorb(session, target, origin['trap'], resolution,
+            source_action_id=origin['source_action_id'], operator_user_id=operator,
+            actor_user_id=original.get('trigger_actor_user_id'), component_others=others,
+            source_kind='trap_attack')
+        if absorb:
+            return {**resolution, **result_fields, 'next_prompt': absorb, 'trap_shield_effect': effect}
+    result = apply_trap_resolution_to_target(resolution, target, trap=origin['trap'])
+    return {**result, **result_fields, 'trap_shield_effect': effect}
+
+
+def _public_trap_shield_effect(effect):
+    return {key: effect[key] for key in ('outcome', 'counterspelled', 'cancelled', 'blocked_attack', 'new_ac')
+            if key in effect}
 
 
 async def _resolve_trap_absorb(db, session, reactor, target, pending, req, *, user_id, counter):

@@ -197,19 +197,23 @@ export const gameApi = {
     api.post(`/game/sessions/${sessionId}/encounter-template/select`, {
       template_id: templateId,
     }),
-  useExplorationReaction: (sessionId, reactionType, characterId = null, promptId = null, options = {}) =>
-    api.post(`/game/sessions/${sessionId}/exploration-reaction`, {
+  useExplorationReaction: (sessionId, reactionType, characterId = null, promptId = null, options = {}) => {
+    const shieldSource = reactionType === 'shield' && options.shieldSource === 'magic_initiate' ? options.shieldSource : null
+    const hasSlot = !shieldSource && reactionType !== 'feather_fall' && reactionType !== 'decline' && options.spellSlotLevel != null
+    return api.post(`/game/sessions/${sessionId}/exploration-reaction`, {
       reaction_type: reactionType,
       ...(characterId ? { character_id: characterId } : {}),
       ...(promptId ? { prompt_id: promptId } : {}),
       ...(options.indomitableDie ? { indomitable_die: options.indomitableDie } : {}),
-      ...(reactionType !== 'feather_fall' && options.spellSlotLevel != null ? { spell_slot_level: options.spellSlotLevel } : {}),
+      ...(hasSlot ? { spell_slot_level: options.spellSlotLevel } : {}),
+      ...(shieldSource ? { shield_source: shieldSource } : {}),
       ...spellReactionMetamagic(reactionType, options),
       ...(reactionType === 'feather_fall' && options.featherFallSource === 'magic_initiate'
         ? { feather_fall_source: options.featherFallSource } : {}),
       ...(options.targetIds ? { target_ids: options.targetIds } : {}),
       ...(options.targetId ? { target_id: options.targetId } : {}),
-    }),
+    })
+  },
   setCharacterController: (sessionId, characterId, kind, policy = 'assist') =>
     api.post(`/game/sessions/${sessionId}/characters/${characterId}/controller`, { kind, policy }),
 

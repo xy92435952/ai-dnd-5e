@@ -783,7 +783,8 @@ def apply_paid_shield(character, combat, level):
         conditions.append('shield_spell')
     character.conditions = conditions
     character.condition_durations = {**(character.condition_durations or {}), 'shield_spell': {
-        'rounds': 1, 'expires_on': 'turn_start', 'applied_turn_token': turn_token(combat), 'spell_level': level}}
+        'rounds': 1, 'expires_on': 'turn_start',
+        'applied_turn_token': turn_token(combat) if combat is not None else None, 'spell_level': level}}
 
 
 def calculate_uncanny_dodge_prevention(pending_reaction: dict[str, Any] | None) -> dict[str, Any]:

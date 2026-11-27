@@ -10,7 +10,7 @@ from services.armor_proficiency_service import armor_roll_context
 from services.combat_damage_origin_service import damage_origin_fields, magical_origin
 from services.combat_damage_service import normalize_damage_type
 from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
-from services.dnd_rules import apply_character_damage, roll_attack, roll_dice, roll_saving_throw
+from services.dnd_rules import apply_character_damage, get_effective_derived, roll_attack, roll_dice, roll_saving_throw
 from services.feather_fall_service import (
     apply_feather_fall_damage_prevention,
     resolve_feather_fall_reaction,
@@ -609,8 +609,8 @@ def resolve_trap_attack(
         0,
     )
     crit_threshold = _as_int(trap_data.get("crit_threshold", 20), 20)
-    target_dict = _character_dict(target)
-    target_derived = dict(target_dict.get("derived") or {})
+    target_dict = {**_character_dict(target)}
+    target_derived = get_effective_derived(target)
     if "ac" not in target_derived:
         target_derived["ac"] = _as_int(
             _read_attr(target, "ac", trap_data.get("target_ac", 13)),

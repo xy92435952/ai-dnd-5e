@@ -687,7 +687,7 @@ class StateApplicator:
                 )
                 return
 
-        if self._offer_saved_trap_absorb(session, target, trap, resolution, char_map, ar,
+        if self._offer_saved_trap_defense(session, target, trap, resolution, char_map, ar,
                 source_action_id=source_action_id, actor_user_id=actor_user_id, source_kind=source_kind):
             return
 
@@ -810,7 +810,7 @@ class StateApplicator:
         session.game_state = game_state
         flag_modified(session, "game_state")
 
-    def _offer_saved_trap_absorb(self, session, target, trap, resolution, char_map, ar, *,
+    def _offer_saved_trap_defense(self, session, target, trap, resolution, char_map, ar, *,
                                   source_action_id, actor_user_id, source_kind):
         if not source_action_id or session.combat_active:
             return False
@@ -819,10 +819,15 @@ class StateApplicator:
 
         target_id = str(target.id)
         operator_id = (getattr(self, '_reaction_operators', None) or {}).get(target_id)
-        prompt = offer_trap_absorb(session, target, trap, resolution,
-            source_action_id=source_action_id, operator_user_id=operator_id, actor_user_id=actor_user_id,
-            source_kind=source_kind,
-            component_others=[*char_map.values(), *((session.game_state or {}).get('enemies') or [])])
+        context = {'source_action_id': source_action_id, 'operator_user_id': operator_id,
+            'actor_user_id': actor_user_id,
+            'component_others': [*char_map.values(), *((session.game_state or {}).get('enemies') or [])]}
+        prompt = None
+        if source_kind == 'trap_attack':
+            from services.exploration_trap_shield_service import offer_trap_shield
+            prompt = offer_trap_shield(session, target, trap, resolution, **context)
+        if prompt is None:
+            prompt = offer_trap_absorb(session, target, trap, resolution, source_kind=source_kind, **context)
         if prompt is None:
             return False
         ar.exploration_reaction_prompt = project_exploration_reaction_prompt(prompt,
@@ -863,7 +868,7 @@ class StateApplicator:
             return
 
         resolution = resolve_trap_attack(trap, target)
-        if 'target_character_ids' not in delta and self._offer_saved_trap_absorb(
+        if 'target_character_ids' not in delta and self._offer_saved_trap_defense(
                 session, target, trap, resolution, char_map, ar, source_action_id=source_action_id,
                 actor_user_id=actor_user_id, source_kind='trap_attack'):
             return

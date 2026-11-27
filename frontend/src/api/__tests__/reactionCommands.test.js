@@ -68,6 +68,24 @@ it('serializes explicit Magic Initiate Feather Fall source only on its original 
   expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('feather_fall_source')
 })
 
+it('keeps exploration Shield feat and slot payments exclusive on the original prompt', async () => {
+  const endpoint = '/game/sessions/s/exploration-reaction'
+  const identity = { character_id: 'hero', prompt_id: 'dart-shield' }
+  const send = (kind, options) => gameApi.useExplorationReaction('s', kind, 'hero', 'dart-shield', options)
+  const magicInitiate = { shieldSource: 'magic_initiate', spellSlotLevel: 1 }
+  for (const [options, payment] of [
+    [magicInitiate, { shield_source: 'magic_initiate' }],
+    [{ ...magicInitiate, metamagic: 'subtle' }, { shield_source: 'magic_initiate', metamagic: 'subtle' }],
+    [{ spellSlotLevel: 1 }, { spell_slot_level: 1 }],
+    [{ spellSlotLevel: 1, metamagic: 'subtle' }, { spell_slot_level: 1, metamagic: 'subtle' }],
+  ]) {
+    await send('shield', options)
+    expect(post).toHaveBeenLastCalledWith(endpoint, { ...identity, reaction_type: 'shield', ...payment })
+  }
+  await send('decline', { ...magicInitiate, metamagic: 'subtle' })
+  expect(post).toHaveBeenLastCalledWith(endpoint, { ...identity, reaction_type: 'decline' })
+})
+
 it('serializes only explicit reaction spell metamagic on the existing combat and exploration routes', async () => {
   const combat = (type, options = {}) => gameApi.useReaction('s', type, 'mage', 'sorcerer',
     { pendingReactionId: 'counter', combatId: 'battle', ...options })

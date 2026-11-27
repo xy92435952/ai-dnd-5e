@@ -52,6 +52,40 @@ function FallingTargetsPrompt({ prompt, disabled, onResolve }) {
   </div>
 }
 
+function ShieldPrompt({ prompt, disabled, onResolve }) {
+  const title = '探索陷阱：护盾术'
+  const options = prompt.options ?? prompt.available_reactions ?? []
+  const attackTotal = prompt.attack_total ?? options[0]?.attack_total
+  const targetAc = prompt.target_ac ?? options[0]?.old_ac
+  const preview = [
+    Number.isFinite(attackTotal) && `攻击总值 ${attackTotal}`,
+    Number.isFinite(targetAc) && `原 AC ${targetAc}`,
+  ].filter(Boolean).join(' · ')
+  const context = [prompt.reactor_character_name, prompt.context || prompt.trap_name].filter(Boolean).join(' · ')
+
+  return <div className="exploration-reaction-prompt" role="dialog" aria-label={title} aria-modal="true" aria-live="polite">
+    <h3>{title}</h3>
+    {context && <p>{context}</p>}
+    {preview && <p>{preview}</p>}
+    <div className="exploration-reaction-prompt__actions">
+      {options.map(option => {
+        const oldAc = option.old_ac ?? targetAc
+        return <button key={spellReactionOptionKey(option, 'shield')} type="button" className="choice action"
+          disabled={disabled} onClick={() => onResolve?.('shield', prompt, option)}>
+          <span className="body">{option.label}
+            {option.cost && <small>{option.cost}</small>}
+            {Number.isFinite(option.new_ac) && <small>AC {Number.isFinite(oldAc) ? `${oldAc} → ` : ''}{option.new_ac}</small>}
+            {typeof option.blocked_attack === 'boolean'
+              && <small>{option.blocked_attack ? '本次攻击将未命中' : '本次攻击仍命中'}</small>}
+          </span>
+        </button>
+      })}
+      <button type="button" className="choice" disabled={disabled || prompt.can_decline === false}
+        onClick={() => onResolve?.('decline', prompt)}>放弃护盾术</button>
+    </div>
+  </div>
+}
+
 export default function ExplorationReactionPrompt({
   prompt,
   disabled = false,
@@ -67,6 +101,8 @@ export default function ExplorationReactionPrompt({
   if (prompt.type === 'feather_fall' && Array.isArray(prompt.falling_targets)) {
     return <FallingTargetsPrompt key={prompt.id} prompt={prompt} disabled={disabled} onResolve={onResolve} />
   }
+
+  if (prompt.type === 'shield') return <ShieldPrompt prompt={prompt} disabled={disabled} onResolve={onResolve} />
 
   if (prompt.type === 'indomitable') return <div className="exploration-reaction-prompt" role="dialog"
     aria-label={prompt.save_kind === 'concentration' ? '维持专注：不屈' : '探索豁免：不屈'}>

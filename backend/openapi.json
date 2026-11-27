@@ -4764,6 +4764,7 @@
             "enum": [
               "feather_fall",
               "indomitable",
+              "shield",
               "absorb_elements",
               "counterspell",
               "bardic_counterspell_check",
@@ -4772,6 +4773,19 @@
             ],
             "title": "Reaction Type",
             "type": "string"
+          },
+          "shield_source": {
+            "anyOf": [
+              {
+                "const": "magic_initiate",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "使用魔法学徒次数施放探索反应护盾术。",
+            "title": "Shield Source"
           },
           "spell_slot_level": {
             "anyOf": [
