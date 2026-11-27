@@ -86,33 +86,39 @@ async def group_fall_targets(db, session, pending):
     return targets
 
 
-def _caster_option(session, combat, caster, pending, targets, others):
-    from services.combat_feather_fall_service import prepare_combat_feather_fall, combat_feather_fall_option
+def _caster_options(session, combat, caster, pending, targets, others):
+    from services.combat_feather_fall_service import prepare_combat_feather_fall, combat_feather_fall_options
     from services.feather_fall_service import FeatherFallError
     if not caster or not targets:
-        return None
+        return []
     from services.combat_reaction_spell_timing_service import reaction_spell_error
     caster_id = str(caster.id)
     if reaction_spell_error(combat, caster_id, get_turn_state(combat, caster_id)):
-        return None
+        return []
     try:
         snapshot = (group_fall_snapshot(session, combat, pending, targets) if pending.get('boss_fall_group')
             else prepare_combat_feather_fall(session, combat, pending[PRIVATE]['event'], targets))
-        option = combat_feather_fall_option(session, combat, caster, snapshot,
+        options = combat_feather_fall_options(session, combat, caster, snapshot,
             target_entities=targets, component_others=others)
-        return ({**option, 'label': '施放羽落术',
-            'cost': f'反应 + {option["slot_level_number"]} 环法术位'} if option else None)
     except FeatherFallError:
-        return None
+        return []
+    for option in options:
+        subtle = option.get('metamagic') == 'subtle'
+        option['label'] = '精妙羽落术' if subtle else '施放羽落术'
+        option['cost'] = f'反应 + {option["slot_level_number"]} 环法术位'
+        if subtle:
+            option['cost'] += ' + 1术法点'
+    return options
 
 
-def _with_fall_option(pending, option, targets):
-    pending['options'] = pending['available_reactions'] = [option] if option else []
+def _with_fall_options(pending, options, targets):
+    pending['options'] = pending['available_reactions'] = options
     if pending.get('boss_fall_group'):
         names = {str(movement_value(target, 'id')): movement_value(target, 'name', '坠落者')
             for target in targets}
+        target_ids = options[0]['target_ids'] if options else []
         pending.update(falling_targets=[{'id': identity, 'name': names[identity]}
-            for identity in (option or {}).get('target_ids', [])], max_targets=5)
+            for identity in target_ids], max_targets=5)
     return pending
 
 
@@ -142,11 +148,11 @@ async def offer_fall_reaction(db, session, combat, event, target, *, parent, dec
         caster_id = str(caster.id)
         if caster_id in declined or not await character_operator(db, session, caster):
             continue
-        option = _caster_option(session, combat, caster, pending, targets, others)
-        if not option:
+        options = _caster_options(session, combat, caster, pending, targets, others)
+        if not options:
             continue
         pending['reactor_character_id'] = caster_id
-        _with_fall_option(pending, option, targets)
+        _with_fall_options(pending, options, targets)
         state = get_turn_state(combat, caster_id)
         state['pending_attack_reaction'] = deepcopy(pending)
         save_turn_state(combat, caster_id, state)
@@ -155,23 +161,23 @@ async def offer_fall_reaction(db, session, combat, event, target, *, parent, dec
 
 
 async def project_fall_prompt(db, session, combat, caster, pending):
-    """Refresh just this option and keep the original decline available."""
+    """Refresh casting choices and keep the original decline available."""
     from services.feather_fall_service import FeatherFallError
     from services.spell_component_service import session_component_others
 
     public = {key: deepcopy(value) for key, value in pending.items() if key != PRIVATE}
     targets = []
-    option = None
+    options = []
     if session:
         try:
             targets = (await group_fall_targets(db, session, pending) if pending.get('boss_fall_group')
                 else [await load_movement_actor(db, session, pending[PRIVATE]['event']['target_id'])])
             if all(targets):
-                option = _caster_option(session, combat, caster, pending, targets,
+                options = _caster_options(session, combat, caster, pending, targets,
                     await session_component_others(db, session))
         except FeatherFallError:
             pass
-    return _with_fall_option(public, option, targets)
+    return _with_fall_options(public, options, targets)
 
 
 async def land_fall(db, session, combat, target, event, *, continuation, damage_distance_ft=None):

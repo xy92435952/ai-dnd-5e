@@ -19,7 +19,7 @@ class InstantCounterWindow(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     version: Literal[1] = 1
     engine: Literal['player', 'ai', 'ready', 'defense', 'spell_defense', 'world_absorb',
-                    'exploration_trap_absorb'] = 'player'
+                    'exploration_trap_absorb', 'exploration_feather_fall'] = 'player'
     mode: Literal['combat', 'exploration'] = 'combat'
     exploration_anchor: list[str | None] | None = Field(default=None, min_length=3, max_length=3)
     combat_id: str

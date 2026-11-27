@@ -152,9 +152,11 @@ class ReactionRequest(BaseModel):
     @model_validator(mode="after")
     def server_bardic_dice(self):
         if self.metamagic is not None:
-            if self.reaction_type not in {'counterspell', 'shield', 'absorb_elements'}:
-                raise ValueError('只有反制法术、护盾术及吸收元素反应可以选择精妙超魔')
-            if self.reaction_type != 'counterspell' and not (
+            if self.reaction_type not in {'counterspell', 'shield', 'absorb_elements', 'feather_fall'}:
+                raise ValueError('当前反应不可选择精妙超魔')
+            if self.reaction_type == 'feather_fall' and not (self.pending_reaction_id and self.combat_id):
+                raise ValueError('精妙羽落术必须绑定原坠落反应与战斗')
+            if self.reaction_type in {'shield', 'absorb_elements'} and not (
                     self.pending_reaction_id and self.combat_id and (self.spell_slot_level or self.shield_source)):
                 raise ValueError('精妙防御必须绑定原战斗反应与所选施法资源')
         if self.shield_source is not None and (self.reaction_type != 'shield'

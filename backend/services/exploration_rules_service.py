@@ -532,13 +532,14 @@ def apply_trap_resolution_to_target(
     trap: dict[str, Any] | None = None,
     feather_fall_caster: dict[str, Any] | object | None = None,
     feather_fall_reaction_state: dict[str, Any] | None = None,
+    paid_feather_fall: dict[str, Any] | None = None,
     component_others=(),
 ) -> dict[str, Any]:
     """Apply an already-rolled trap resolution to a mutable target."""
     resolved = dict(resolution or {})
     damage_after_save = resolved["final_damage"]
     trap_data = trap if isinstance(trap, dict) else {}
-    feather_fall = None
+    feather_fall = paid_feather_fall
     if feather_fall_caster is not None:
         feather_fall = resolve_feather_fall_reaction(
             caster=feather_fall_caster,
@@ -553,6 +554,7 @@ def apply_trap_resolution_to_target(
             reaction_state=feather_fall_reaction_state,
             component_others=component_others,
         )
+    if feather_fall and not feather_fall.get('counterspelled') and not feather_fall.get('cancelled'):
         resolved = apply_feather_fall_damage_prevention(resolved, feather_fall)
     before_hp = _as_int(_read_attr(target, "hp_current", 0), 0)
     defended = preview_trap_damage(target, resolved)

@@ -38,7 +38,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
         characterId: characterId || prompt.reactor_character_id || playerId, prompt,
         options: pendingSpellId ? { pendingSpellId } : {
           pendingReactionId, combatId: option.combat_id || prompt.combat_id || combat?.combat_id,
-          ...(option.spell_slot_level != null ? { spellSlotLevel: option.spell_slot_level } : {}),
+          ...(type !== 'feather_fall' && option.spell_slot_level != null ? { spellSlotLevel: option.spell_slot_level } : {}),
           ...spellReactionMetamagic(type, option),
           ...(option.rebuke_source ? { rebukeSource: option.rebuke_source } : {}),
           ...(option.shield_source ? { shieldSource: option.shield_source } : {}),

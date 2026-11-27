@@ -315,9 +315,10 @@ it.each(['incoming', 'active', 'ray', 'replacement'])('recovers an obsolete conc
 })
 
 it.each([
-  ['readied_spell', 'ready_spell', 'ready_spell_target_ids', 'readySpellTargetIds'],
-  ['fall_damage', 'feather_fall', 'feather_fall_target_ids', 'featherFallTargetIds'],
-])('keeps original %s targets after a lost response and reload', async (trigger, type, wireKey, optionKey) => {
+  ['readied_spell', undefined, 'ready_spell', 'ready_spell_target_ids', 'readySpellTargetIds'],
+  ['fall_damage', undefined, 'feather_fall', 'feather_fall_target_ids', 'featherFallTargetIds'],
+  ['fall_damage', 'subtle', 'feather_fall', 'feather_fall_target_ids', 'featherFallTargetIds'],
+])('keeps original %s targets and cast mode (%s) after a lost response and reload', async (trigger, metamagic, type, wireKey, optionKey) => {
   sessionStorage.clear()
   useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({
     reaction_resolved: true, reaction_prompt: null })
@@ -325,13 +326,19 @@ it.each([
     reactor_character_id: 'hero', target_id: 'mover', combat_id: 'battle' } })
   const selected = ['mover', 'other']
   const first = renderHook(() => useCombatReactionFlow(deps))
-  await act(async () => first.result.current.handleReaction(type, 'mover', 'hero', { [wireKey]: selected }))
+  await act(async () => first.result.current.handleReaction(type, 'mover', 'hero', {
+    [wireKey]: selected, ...(metamagic ? { metamagic, spell_slot_level: 1 } : {}),
+  }))
   selected.push('changed-after-click')
   const original = useReaction.mock.calls[0]
   expect(original.at(-1)[optionKey]).toEqual(['mover', 'other'])
+  expect(original.at(-1).metamagic).toBe(metamagic)
+  expect(original.at(-1)).not.toHaveProperty('spellSlotLevel')
   first.unmount()
   const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
-  await act(async () => restored.result.current.handleReaction('decline'))
+  await act(async () => metamagic
+    ? restored.result.current.handleReaction(type, 'mover', 'hero', { [wireKey]: ['different'] })
+    : restored.result.current.handleReaction('decline'))
   expect(useReaction.mock.calls[1]).toEqual(original)
   expect(restored.result.current.reactionRetryPending).toBe(false)
 })

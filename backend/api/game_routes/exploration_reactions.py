@@ -103,6 +103,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     )
 
     kind = pending.get('type', 'feather_fall')
+    fall_counter = bool(pending.get('_exploration_feather_fall_counterspell'))
     from services.counterspell_cutting_words_service import CHECK_CHOICES
     if (req.target_id is not None and kind not in CHECK_CHOICES
             or req.reaction_type in CHECK_CHOICES and req.reaction_type != kind):
@@ -151,6 +152,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             require_narrative_exit_consequences(session, action_id=narrative_exit['action_id'], prompt_id=pending['id'])
             if origin := narrative_exit.get('receipt'):
                 narrative_receipt = _require_narrative_landing_receipt(session, origin)
+    single_fall_id = None
     try:
         if is_concentration:
             from services.exploration_concentration_service import resolve_exploration_concentration
@@ -162,6 +164,9 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         elif kind == 'indomitable':
             from services.exploration_indomitable_service import resolve_exploration_indomitable
             result = await resolve_exploration_indomitable(db, session=session, target=target, pending=pending, req=req)
+        elif fall_counter or kind == 'feather_fall' and accept:
+            result, target, single_fall_id = await _resolve_single_feather_fall(
+                db, session, reactor, target, pending, req, counter=fall_counter)
         else:
             if req.reaction_type not in {'feather_fall', 'decline'}:
                 raise ValueError('当前提示只能选择羽落术或放弃。')
@@ -226,6 +231,15 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
                 narrative += f'结算{result["final_damage"]}点伤害。'
         else:
             narrative = _reaction_narrative(result, reactor_name=reactor.name, target_name=target.name, accepted=accept)
+            if single_fall_id and next_prompt:
+                dice_display = []
+                narrative = '原坠落伤害已保存，等待羽落术的反制结算。'
+            elif fall_counter:
+                effect = result['feather_fall']
+                narrative = (f"{effect['caster_name']}的羽落术未生效，"
+                    f"{result['name']}对{target.name}造成{result['final_damage']}点坠落伤害。"
+                    if effect.get('counterspelled') or effect.get('cancelled') else
+                    f"{effect['caster_name']}的羽落术生效，防止{effect['damage_prevented']}点坠落伤害。")
     db.add(GameLog(
         session_id=session.id,
         role="system",
@@ -282,6 +296,10 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         reaction_effect = result['trap_absorb_effect']
         if trap_counter:
             reaction_effect = {key: reaction_effect[key] for key in ('outcome', 'counterspelled', 'cancelled')}
+    if fall_counter and reaction_effect:
+        reaction_effect = {key: value for key, value in reaction_effect.items()
+                           if key not in {'material_cost', 'spell_slots'}}
+    fall_waiting = bool(single_fall_id and next_prompt and next_prompt.get('_exploration_feather_fall_counterspell'))
     response = {
         "type": "exploration_reaction",
         "action": "reaction" if accept else "reaction_declined",
@@ -301,6 +319,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             'death_saves': target.death_saves, 'concentration': target.concentration} if 'target_state' in result else None),
         "caster_state": char_brief(reactor),
         "exploration_reaction_prompt": next_prompt,
+        **({'pending_damage': True} if fall_waiting else {}),
         **({'feather_fall_expiration_results': advanced['target_results']} if exit_origin or narrative_exit else {}),
         "errors": [],
     }
@@ -314,8 +333,20 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     state.adjudication.reactions[pending["id"]] = {
         "character_id": reactor_id, "reaction_type": req.reaction_type, "response": response,
         'indomitable_die': req.indomitable_die,
-        **({'spell_slot_level': req.spell_slot_level, 'choice_payload': req.model_dump()} if trap_absorb else {}),
+        **({'spell_slot_level': req.spell_slot_level, 'choice_payload': req.model_dump()}
+            if trap_absorb or fall_counter or req.metamagic else {}),
+        **({'feather_fall_root': single_fall_id} if single_fall_id else {}),
     }
+    if fall_counter:
+        for identity, receipt in state.adjudication.reactions.items():
+            if identity == pending['id'] or receipt.get('feather_fall_root') != single_fall_id:
+                continue
+            for field in ('target_state', 'exploration_reaction_prompt', 'player_choices'):
+                receipt['response'][field] = deepcopy(response[field])
+            receipt['response']['pending_damage'] = fall_waiting
+            if not fall_waiting:
+                effect = result['feather_fall'] if identity == single_fall_id else reaction_effect
+                receipt['response']['reaction_effect'] = deepcopy(effect)
     for takeover in state.adjudication.takeovers.values():
         if takeover.get("pending_reaction_id") == pending["id"]:
             takeover.update(phase="pending" if next_prompt else "completed", response=response,
@@ -324,7 +355,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         del state.adjudication.reactions[key]
     write_gameplay_state(session, state)
     if before_commit:
-        await before_commit(response)
+        await before_commit(_project_response(response, user_id, session) if single_fall_id else response)
 
     revision = await commit_revisioned(
         db,
@@ -348,11 +379,49 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             from services.game_exploration_service import _send_exploration_reaction_prompt
             from services.exploration_reaction_service import project_exploration_reaction_prompt
             public_prompt = project_exploration_reaction_prompt(next_prompt,
-                viewer_user_id=next_prompt.get('reactor_user_id')) if trap_absorb else next_prompt
+                viewer_user_id=next_prompt.get('reactor_user_id')) if trap_absorb or single_fall_id else next_prompt
             if public_prompt:
                 await _send_exploration_reaction_prompt(session=session, prompt=public_prompt)
 
     return _project_response(response, user_id, session)
+
+
+async def _resolve_single_feather_fall(db, session, reactor, target, pending, req, *, counter):
+    from services.exploration_feather_fall_counterspell import begin_feather_counterspell, resolve_feather_counterspell
+    from services.exploration_rules_service import apply_trap_resolution_to_target
+    from services.feather_fall_service import resolve_feather_fall_reaction
+    from services.spell_component_service import session_component_others
+
+    if counter:
+        outcome, prompt, original, payment = await resolve_feather_counterspell(db, session, reactor, pending, req)
+        target = await db.get(Character, original['target_character_id'])
+        if target is None or str(target.session_id) != str(session.id):
+            raise HTTPException(409, '原坠落目标已缺失。')
+    else:
+        original = pending
+        facts = original.get('trap_resolution')
+        if not facts:
+            if req.metamagic:
+                raise HTTPException(409, '原坠落伤害记录已缺失，不能确认精妙羽落术。')
+            result = resolve_pending_exploration_reaction(session=session, reactor=reactor, target=target, accept=True,
+                component_others=await session_component_others(db, session))
+            return result, target, None
+        event = {**(original.get('trap') or {}), **facts}
+        payment = resolve_feather_fall_reaction(caster=reactor, fall_event=event, targets=[target],
+            reaction_state={}, session=session, component_others=await session_component_others(db, session),
+            metamagic=req.metamagic)
+        outcome, prompt = await begin_feather_counterspell(db, session, reactor, pending, req, payment)
+    resolution = original['trap_resolution']
+    if prompt:
+        persist_pending_exploration_reaction(session, prompt)
+        result = {**resolution, 'next_prompt': prompt, 'feather_fall': payment}
+    else:
+        if outcome != 'resolved':
+            payment.update(counterspelled=outcome == 'countered', cancelled=outcome == 'cancelled',
+                damage_prevented=0, damage_after=payment['damage_before'])
+        clear_pending_exploration_reaction(session)
+        result = apply_trap_resolution_to_target(resolution, target, trap=original.get('trap'), paid_feather_fall=payment)
+    return result, target, original['id']
 
 
 async def _resolve_trap_absorb(db, session, reactor, target, pending, req, *, user_id, counter):

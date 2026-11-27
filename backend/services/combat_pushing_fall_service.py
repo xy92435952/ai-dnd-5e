@@ -350,7 +350,8 @@ async def _cast_pushing_fall(db, session, combat, caster, req, pending, event, t
     try:
         snapshot = prepare_combat_feather_fall(session, combat, event, [target])
         payment = begin_combat_feather_fall(session, combat, caster, snapshot, [event['target_id']],
-            cast_id=event['id'], target_entities=[target], component_others=await session_component_others(db, session))
+            cast_id=event['id'], target_entities=[target],
+            component_others=await session_component_others(db, session), metamagic=getattr(req, 'metamagic', None))
     except FeatherFallError as exc:
         raise HTTPException(409, str(exc)) from exc
     state = get_turn_state(combat, caster_id)

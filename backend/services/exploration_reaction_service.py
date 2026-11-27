@@ -17,7 +17,7 @@ from services.exploration_rules_service import (
     resolve_trap_trigger,
 )
 from services.feather_fall_service import (
-    build_feather_fall_reaction_option,
+    build_feather_fall_reaction_options,
     is_fall_damage_event,
 )
 
@@ -54,13 +54,14 @@ def maybe_create_feather_fall_prompt(
         reactor_user_id = operator_user_ids.get(str(caster.id)) if operator_user_ids is not None else _reaction_user_id(session, caster)
         if session.is_multiplayer and not reactor_user_id:
             continue
-        option = build_feather_fall_reaction_option(
+        options = build_feather_fall_reaction_options(
             caster,
             fall_event,
             targets=[target],
             component_others=[*characters, *((session.game_state or {}).get('enemies') or [])],
+            session=session,
         )
-        if not option:
+        if not options:
             continue
 
         prompt = {
@@ -77,14 +78,8 @@ def maybe_create_feather_fall_prompt(
             "damage_before": resolution.get("final_damage", 0),
             "damage_after": 0,
             "damage_prevented": resolution.get("final_damage", 0),
-            "available_reactions": [option],
-            "options": [{
-                "type": "feather_fall",
-                "label": "Cast Feather Fall",
-                "cost": option.get("cost"),
-                "slot_level": option.get("slot_level"),
-                "damage_prevented": option.get("damage_prevented"),
-            }],
+            "available_reactions": options,
+            "options": feather_fall_choice_rows(options),
             "can_decline": True,
             "trap": deepcopy(trap),
             "trap_resolution": deepcopy(resolution),
@@ -174,6 +169,7 @@ def project_exploration_reaction_prompt(
     ):
         return None
     private = {'_concentration_check', '_world_banishment_return', '_world_absorb_counterspell', '_exploration_trap_absorb',
+               '_exploration_feather_fall_counterspell',
                '_feather_fall_group', '_feather_fall_expiration', '_exploration_trap_absorb_counterspell'}
     if prompt.get('_exploration_trap_absorb'):
         private.add('trap')
@@ -203,7 +199,7 @@ def project_game_state_exploration_reaction(
 async def refresh_exploration_spell_prompt(db, session, projected):
     """Refresh choices after the normal viewer filter, without changing the saved trigger."""
     from services.counterspell_cutting_words_service import CHECK_CHOICES
-    if not projected or projected.get('type') not in {'absorb_elements', 'counterspell', *CHECK_CHOICES}:
+    if not projected or projected.get('type') not in {'absorb_elements', 'feather_fall', 'counterspell', *CHECK_CHOICES}:
         return projected
     pending = pending_exploration_reaction(session) or {}
     if pending.get('id') != projected.get('id'):
@@ -212,13 +208,22 @@ async def refresh_exploration_spell_prompt(db, session, projected):
         actor = await db.get(Character, pending['reactor_character_id'])
         options = await _exploration_absorb_options(db, session, actor, pending) if actor is not None else []
         return {**projected, 'options': options, 'available_reactions': deepcopy(options)}
-    if not (pending.get('_world_absorb_counterspell') or pending.get('_exploration_trap_absorb_counterspell')):
+    if pending.get('type') == 'feather_fall':
+        actor = await db.get(Character, pending['reactor_character_id'])
+        if actor is None:
+            return {**projected, 'options': [], 'available_reactions': []}
+        return await _refresh_feather_fall_choices(db, session, actor, pending, projected)
+    if not any(pending.get(marker) for marker in ('_world_absorb_counterspell',
+            '_exploration_trap_absorb_counterspell', '_exploration_feather_fall_counterspell')):
         return projected
     actor = await db.get(Character, pending['reactor_character_id'])
     refreshed = {}
     if actor is not None and pending.get('_exploration_trap_absorb_counterspell'):
         from services.exploration_trap_absorb_counterspell import project_trap_absorb_counterspell
         refreshed = await project_trap_absorb_counterspell(db, session, actor, pending)
+    elif actor is not None and pending.get('_exploration_feather_fall_counterspell'):
+        from services.exploration_feather_fall_counterspell import project_feather_counterspell
+        refreshed = await project_feather_counterspell(db, session, actor, pending)
     elif actor is not None:
         from services.world_banishment_absorb_counterspell import project_world_absorb_counterspell
         refreshed = await project_world_absorb_counterspell(db, session, actor, pending)
@@ -226,6 +231,36 @@ async def refresh_exploration_spell_prompt(db, session, projected):
     return {**projected, 'options': options,
             **({'available_reactions': deepcopy(options)} if 'available_reactions' in projected else {}),
             'context': refreshed.get('context', projected.get('context'))}
+
+
+def feather_fall_choice_rows(options, *, group=False):
+    ordinary_label = '施放羽落术' if group else 'Cast Feather Fall'
+    return [{'type': 'feather_fall',
+        'label': '施放精妙羽落术' if row.get('metamagic') else ordinary_label,
+        'cost': row['cost'], 'slot_level': row['slot_level'],
+        **({'damage_prevented': row['damage_prevented']} if not group else {}),
+        **({'metamagic': row['metamagic'], 'effect': row['effect']} if row.get('metamagic') else {})}
+        for row in options]
+
+
+async def _refresh_feather_fall_choices(db, session, actor, pending, projected):
+    from services.spell_component_service import session_component_others
+
+    group = bool(pending.get('_feather_fall_group'))
+    if group:
+        from services.exploration_fall_group_service import _require
+        try:
+            frame = _require(session, pending)
+        except HTTPException:
+            return {**projected, 'options': [], 'available_reactions': []}
+        event = frame['trap']
+        targets = pending.get('falling_targets', [])[:5]
+    else:
+        event = {**(pending.get('trap') or {}), **(pending.get('trap_resolution') or {})}
+        targets = [{'id': pending['target_character_id']}]
+    options = build_feather_fall_reaction_options(actor, event, targets=targets,
+        component_others=await session_component_others(db, session), session=session)
+    return {**projected, 'options': feather_fall_choice_rows(options, group=group), 'available_reactions': options}
 
 
 async def _exploration_absorb_options(db, session, actor, pending):

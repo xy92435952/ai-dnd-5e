@@ -14,7 +14,7 @@ from services.combat_reaction_spell_timing_service import reaction_spell_error, 
 from services.combat_tactical_service import terrain_kind
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.feather_fall_service import (
-    FeatherFallError, build_feather_fall_reaction_option, resolve_feather_fall_reaction,
+    FeatherFallError, build_feather_fall_reaction_options, resolve_feather_fall_reaction,
 )
 from services import feather_fall_motion_service as motion
 from services.feather_fall_combat_motion_service import (
@@ -204,11 +204,11 @@ def _pay_enemy_feather_fall(session, combat, caster, targets, reaction, componen
         'target_names': [field(target, 'name', '坠落者') for target in targets]}
 
 
-def combat_feather_fall_option(session, combat, caster, snapshot, *, target_entities, component_others=()):
+def combat_feather_fall_options(session, combat, caster, snapshot, *, target_entities, component_others=()):
     try:
         origin, binding, actors, events = _casting_context(session, combat, caster, snapshot, target_entities)
     except FeatherFallError:
-        return None
+        return []
     targets = []
     for identity in events:
         try:
@@ -216,24 +216,31 @@ def combat_feather_fall_option(session, combat, caster, snapshot, *, target_enti
         except FeatherFallError:
             continue
     if not targets:
-        return None
+        return []
     reaction = get_turn_state(combat, str(field(caster, 'id')))
     if isinstance(caster, dict):
         cost = _enemy_feather_fall_cost(session, combat, caster, reaction, component_others)
         if cost is None:
-            return None
+            return []
         _, (slot, level), _ = cost
-        return {'id': 'feather_fall', 'name': 'Feather Fall', 'type': 'feather_fall',
+        return [{'id': 'feather_fall', 'name': 'Feather Fall', 'type': 'feather_fall',
             'trigger': 'fall_damage', 'cost': f'{slot} spell slot + reaction', 'slot_level': slot,
             'slot_level_number': level, 'max_targets': 5,
-            'target_ids': [str(field(target, 'id')) for target in targets]}
-    option = build_feather_fall_reaction_option(caster, {'is_fall': True}, targets=targets,
+            'target_ids': [str(field(target, 'id')) for target in targets]}]
+    options = build_feather_fall_reaction_options(caster, {'is_fall': True}, targets=targets,
         reaction_state=reaction, component_others=component_others, session=session)
-    return ({key: value for key, value in option.items()
-             if key not in {'damage_before', 'damage_after', 'damage_prevented'}} if option else None)
+    return [{key: value for key, value in option.items()
+        if key not in {'damage_before', 'damage_after', 'damage_prevented'}} for option in options]
 
 
-def _cast_stamp(session, combat, cast_id, caster_id, snapshot, selected_ids):
+def combat_feather_fall_option(session, combat, caster, snapshot, *, target_entities, component_others=()):
+    """Return the ordinary option expected by the automatic enemy and legacy callers."""
+    options = combat_feather_fall_options(session, combat, caster, snapshot,
+        target_entities=target_entities, component_others=component_others)
+    return next((option for option in options if option.get('metamagic') is None), None)
+
+
+def _cast_stamp(session, combat, cast_id, caster_id, snapshot, selected_ids, *, metamagic=None):
     event = snapshot.get('event') if isinstance(snapshot, dict) else None
     if (not isinstance(event, dict) or not isinstance(cast_id, str) or not cast_id or not caster_id
             or combat is None or event.get('combat_id') != str(combat.id)
@@ -244,8 +251,10 @@ def _cast_stamp(session, combat, cast_id, caster_id, snapshot, selected_ids):
             raise FeatherFallError('施法身份与原坠落组或反应不符。')
     elif cast_id != event.get('id') or cast_id != snapshot.get('fall_id'):
         raise FeatherFallError('施法身份与原坠落事件不符。')
-    return combat_command_fingerprint({'caster_id': caster_id, 'snapshot': snapshot,
-                                       'target_ids': list(selected_ids or [])})
+    payload = {'caster_id': caster_id, 'snapshot': snapshot, 'target_ids': list(selected_ids or [])}
+    if metamagic is not None:
+        payload['metamagic'] = metamagic
+    return combat_command_fingerprint(payload)
 
 
 def _require_payment(ledger, cast_id, caster_id, stamp, payment):
@@ -257,16 +266,17 @@ def _require_payment(ledger, cast_id, caster_id, stamp, payment):
 
 
 def require_combat_feather_fall_payment(session, combat, cast_id, caster_id, snapshot, selected_ids, payment):
-    stamp = _cast_stamp(session, combat, cast_id, caster_id, snapshot, selected_ids)
+    mode = payment.get('metamagic') if isinstance(payment, dict) else None
+    stamp = _cast_stamp(session, combat, cast_id, caster_id, snapshot, selected_ids, metamagic=mode)
     return _require_payment(motion._ledger(session), cast_id, caster_id, stamp, payment)
 
 
 def begin_combat_feather_fall(session, combat, caster, snapshot, selected_ids, *, cast_id,
-                             target_entities, component_others=()):
+                             target_entities, component_others=(), metamagic=None):
     """Pay the original spell once and keep its protection pending."""
     _battle(session, combat)
     caster_id = str(field(caster, 'id') or '')
-    stamp = _cast_stamp(session, combat, cast_id, caster_id, snapshot, selected_ids)
+    stamp = _cast_stamp(session, combat, cast_id, caster_id, snapshot, selected_ids, metamagic=metamagic)
     ledger = motion._ledger(session)
     payments = ledger.setdefault('combat_payments', {}).setdefault(cast_id, {})
     if saved := payments.get(caster_id):
@@ -279,10 +289,13 @@ def begin_combat_feather_fall(session, combat, caster, snapshot, selected_ids, *
     targets, _ = _validate(session, combat, caster, snapshot, selected_ids, target_entities)
     reaction = get_turn_state(combat, caster_id)
     if isinstance(caster, dict):
+        if metamagic is not None:
+            raise FeatherFallError('托管敌方的自动羽落不能选择超魔。')
         effect = _pay_enemy_feather_fall(session, combat, caster, targets, reaction, component_others)
     else:
+        mode = {'metamagic': metamagic} if metamagic is not None else {}
         effect = resolve_feather_fall_reaction(caster=caster, fall_event={'is_fall': True}, targets=targets,
-            reaction_state=reaction, component_others=component_others, session=session)
+            reaction_state=reaction, component_others=component_others, session=session, **mode)
     reaction.pop('feather_fall', None)
     save_turn_state(combat, caster_id, reaction)
     # No falling injury has been rolled by this adapter; avoid invented zero-damage facts.
@@ -336,7 +349,8 @@ def finish_combat_feather_fall(session, combat, caster, snapshot, selected_ids, 
 
 def cancel_combat_feather_fall_payment(session, combat, cast_id, caster_id, snapshot, selected_ids, payment):
     """Close an abandoned paid window without restoring its spell resources."""
-    stamp = _cast_stamp(session, combat, cast_id, caster_id, snapshot, selected_ids)
+    mode = payment.get('metamagic') if isinstance(payment, dict) else None
+    stamp = _cast_stamp(session, combat, cast_id, caster_id, snapshot, selected_ids, metamagic=mode)
     ledger = motion._ledger(session)
     record = _require_payment(ledger, cast_id, caster_id, stamp, payment)
     if record['outcome'] == 'cancelled':
@@ -348,10 +362,10 @@ def cancel_combat_feather_fall_payment(session, combat, cast_id, caster_id, snap
 
 
 def resolve_combat_feather_fall(session, combat, caster, snapshot, selected_ids, *, cast_id,
-                              target_entities, component_others=()):
+                              target_entities, component_others=(), metamagic=None):
     _battle(session, combat)
     caster_id = str(field(caster, 'id') or '')
-    stamp = _cast_stamp(session, combat, cast_id, caster_id, snapshot, selected_ids)
+    stamp = _cast_stamp(session, combat, cast_id, caster_id, snapshot, selected_ids, metamagic=metamagic)
     ledger = motion._ledger(session)
     saved = ledger['casts'].get(cast_id)
     if saved:
@@ -361,6 +375,6 @@ def resolve_combat_feather_fall(session, combat, caster, snapshot, selected_ids,
     if caster_id in ledger.get('combat_payments', {}).get(cast_id, {}):
         raise FeatherFallError('原羽落施法已付款，请沿原反应结算。')
     payment = begin_combat_feather_fall(session, combat, caster, snapshot, selected_ids,
-        cast_id=cast_id, target_entities=target_entities, component_others=component_others)
+        cast_id=cast_id, target_entities=target_entities, component_others=component_others, metamagic=metamagic)
     return finish_combat_feather_fall(session, combat, caster, snapshot, selected_ids,
         cast_id=cast_id, target_entities=target_entities, payment=payment)

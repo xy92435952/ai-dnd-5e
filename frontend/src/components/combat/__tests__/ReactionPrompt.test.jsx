@@ -24,27 +24,42 @@ it('keeps same-tier ordinary and Subtle Counterspell buttons stable when the ser
   expect(onReact.mock.calls.at(-1)[3]).not.toHaveProperty('metamagic')
 })
 
-it('selects only chosen falling creatures and resets a fresh fall prompt', () => {
+it('shares one fall target group between the ordinary and Subtle casts and resets a fresh prompt', () => {
   const onReact = vi.fn()
   const targets = ['甲', '乙', '丙', '丁', '戊', '己'].map((name, index) => ({ id: String(index), name }))
   const prompt = {
     trigger: 'fall_damage', reactor_character_id: 'wizard', target_id: '0',
     pending_reaction_id: 'group', combat_id: 'battle', max_targets: 5, falling_targets: targets,
-    options: [{ type: 'feather_fall', label: '羽落术', cost: '反应 + 1环法术位' }],
+    options: [
+      { type: 'feather_fall', label: '羽落术', cost: '反应 + 1环法术位' },
+      { type: 'feather_fall', label: '精妙羽落术', cost: '反应 + 1环法术位 + 1术法点', metamagic: 'subtle' },
+    ],
   }
   const { rerender } = render(<ReactionPrompt prompt={prompt} currentCharacterId="wizard" onReact={onReact} />)
   expect(screen.getByRole('button', { name: /施放羽落术/ })).toBeDisabled()
+  expect(screen.getByRole('button', { name: /施放精妙羽落术/ })).toBeDisabled()
+  expect(screen.getAllByRole('checkbox')).toHaveLength(targets.length)
   for (const target of targets.slice(1)) {
     fireEvent.click(screen.getByRole('checkbox', { name: target.name }))
   }
   expect(screen.getByRole('checkbox', { name: '甲' })).toBeDisabled()
+  expect(onReact).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: /施放羽落术/ }))
   expect(onReact).toHaveBeenCalledWith('feather_fall', '0', 'wizard', expect.objectContaining({
     feather_fall_target_ids: ['1', '2', '3', '4', '5'], pending_reaction_id: 'group', combat_id: 'battle',
   }))
+  expect(onReact.mock.calls[0][3]).not.toHaveProperty('metamagic')
+  const subtle = screen.getByRole('button', { name: /^施放精妙羽落术（5 名）/ })
+  expect(subtle).toHaveTextContent('1术法点')
+  expect(subtle).toHaveTextContent('仍须提供材料')
+  fireEvent.click(subtle)
+  expect(onReact).toHaveBeenLastCalledWith('feather_fall', '0', 'wizard', expect.objectContaining({
+    feather_fall_target_ids: ['1', '2', '3', '4', '5'], pending_reaction_id: 'group', combat_id: 'battle', metamagic: 'subtle',
+  }))
   rerender(<ReactionPrompt prompt={{ ...prompt, pending_reaction_id: 'next' }} currentCharacterId="wizard" onReact={onReact} />)
   expect(screen.getByRole('checkbox', { name: '甲' })).toBeEnabled()
   expect(screen.getByRole('button', { name: /施放羽落术/ })).toBeDisabled()
+  expect(screen.getByRole('button', { name: /施放精妙羽落术/ })).toBeDisabled()
 })
 
 it('explains an armor-blocked reaction and leaves decline available', () => {

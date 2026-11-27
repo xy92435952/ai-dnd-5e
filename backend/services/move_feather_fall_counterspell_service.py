@@ -38,6 +38,8 @@ def begin_paid_window(session, combat, caster, req, pending, payment, snapshot, 
     if (pending.get('reactor_character_id') != caster_id or req.character_id != caster_id
             or state.get('pending_attack_reaction') != pending or state.get('pending_defense_cast')):
         raise HTTPException(409, '原羽落术施法者或反应已改变，请刷新。')
+    if payment.get('metamagic') != getattr(req, 'metamagic', None):
+        raise HTTPException(409, '原羽落术付款的超魔选择已改变，请刷新。')
     cast_id, selected = nested_feather_payment_identity(snapshot, payment)
     try:
         require_combat_feather_fall_payment(session, combat, cast_id, caster_id, snapshot,
@@ -347,7 +349,8 @@ async def begin_nested_fall_spell(db, session, combat, caster, req, pending, fal
             snapshot = prepare_combat_feather_fall(session, combat, fall, targets)
             selected, cast_id = [fall['target_id']], fall['id']
         payment = begin_combat_feather_fall(session, combat, caster, snapshot, selected,
-            cast_id=cast_id, target_entities=targets, component_others=await session_component_others(db, session))
+            cast_id=cast_id, target_entities=targets,
+            component_others=await session_component_others(db, session), metamagic=getattr(req, 'metamagic', None))
     except FeatherFallError as exc:
         raise HTTPException(409, str(exc)) from exc
     state = get_turn_state(combat, caster_id)

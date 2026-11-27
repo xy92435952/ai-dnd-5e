@@ -22,6 +22,7 @@ FEATHER_FALL_NAMES = {
 }
 
 FEATHER_FALL_CLASSES = {"Bard", "Sorcerer", "Wizard"}
+FEATHER_FALL_COMPONENT_SPELL = {'name_en': 'Feather Fall', 'level': 1}
 
 FALL_DAMAGE_TYPES = {"fall", "falling"}
 FALL_TEXT_TOKENS = {
@@ -123,6 +124,7 @@ def character_can_cast_feather_fall(
     reaction_state: dict[str, Any] | None = None,
     component_others=(),
     session=None,
+    metamagic=None,
 ) -> bool:
     if not character:
         return False
@@ -140,7 +142,7 @@ def character_can_cast_feather_fall(
     if not character_knows_feather_fall(character):
         return False
     try:
-        _material_plan(character, component_others)
+        _material_plan(character, component_others, session=session, metamagic=metamagic)
     except FeatherFallError:
         return False
     return choose_feather_fall_slot(getattr(character, "spell_slots", None) or {}) is not None
@@ -154,18 +156,19 @@ def build_feather_fall_reaction_option(
     reaction_state: dict[str, Any] | None = None,
     component_others=(),
     session=None,
+    metamagic=None,
 ) -> dict[str, Any] | None:
     if not is_fall_damage_event(fall_event):
         return None
     if not character_can_cast_feather_fall(character, reaction_state=reaction_state,
-                                         component_others=component_others, session=session):
+            component_others=component_others, session=session, metamagic=metamagic):
         return None
     slot = choose_feather_fall_slot(getattr(character, "spell_slots", None) or {})
     if not slot:
         return None
     slot_key, slot_level = slot
     damage = fall_damage_amount(fall_event)
-    return {
+    option = {
         "id": "feather_fall",
         "name": "Feather Fall",
         "type": "feather_fall",
@@ -180,6 +183,19 @@ def build_feather_fall_reaction_option(
         "max_targets": 5,
         "target_ids": [_entity_id(target) for target in (targets or []) if _entity_id(target)],
     }
+    if metamagic == 'subtle':
+        option.update(name='精妙羽落术', metamagic='subtle', cost=option['cost'] + ' + 1术法点',
+            effect='仍需材料，符合可见条件时可被反制')
+    return option
+
+
+def build_feather_fall_reaction_options(character, fall_event, *, targets=None,
+        reaction_state=None, component_others=(), session=None):
+    return [
+        option for mode in (None, 'subtle')
+        if (option := build_feather_fall_reaction_option(character, fall_event, targets=targets,
+            reaction_state=reaction_state, component_others=component_others, session=session, metamagic=mode))
+    ]
 
 
 def resolve_feather_fall_reaction(
@@ -190,6 +206,7 @@ def resolve_feather_fall_reaction(
     reaction_state: dict[str, Any] | None = None,
     component_others=(),
     session=None,
+    metamagic=None,
 ) -> dict[str, Any]:
     if not is_fall_damage_event(fall_event):
         raise FeatherFallError("Feather Fall can only be used on fall damage.")
@@ -206,7 +223,7 @@ def resolve_feather_fall_reaction(
         from services.exploration_counter_context import budget
         if not session.combat_active and _entity_id(caster) in budget(session).used:
             raise FeatherFallError("Reaction already used in this six-second interval.")
-    material_plan = _material_plan(caster, component_others)
+    material_plan = _material_plan(caster, component_others, session=session, metamagic=metamagic)
 
     spell_slots = dict(getattr(caster, "spell_slots", None) or {})
     slot = choose_feather_fall_slot(spell_slots)
@@ -226,6 +243,9 @@ def resolve_feather_fall_reaction(
 
     from services.spell_material_service import pay_spell_material, material_receipt
     pay_spell_material(caster, material_plan)
+    if metamagic == 'subtle':
+        from services.metamagic_service import spend_metamagic
+        spend_metamagic(caster, metamagic)
     caster.spell_slots = new_slots
     _flag_json_modified(caster, "spell_slots")
     if session is not None and not session.combat_active:
@@ -252,6 +272,8 @@ def resolve_feather_fall_reaction(
         "spell_slots": dict(new_slots),
         "material_cost": material_receipt(material_plan),
     }
+    if metamagic == 'subtle':
+        result.update(metamagic='subtle', sorcery_points_paid=1)
     if reaction_state is not None:
         reaction_state["reaction_used"] = True
         reaction_state["feather_fall"] = {
@@ -262,16 +284,32 @@ def resolve_feather_fall_reaction(
     return result
 
 
-def _material_plan(character, others):
+def _material_plan(character, others, *, session=None, metamagic=None):
     from fastapi import HTTPException
     from services.spell_material_service import material_requirement, plan_spell_material
-    spell = {'name_en': 'Feather Fall', 'level': 1}
-    if material_requirement(spell) is None:
+    if material_requirement(FEATHER_FALL_COMPONENT_SPELL) is None:
         raise FeatherFallError('羽落术的成分定义暂不可用；未消耗反应或法术位。')
     try:
-        return plan_spell_material(character, spell, others=others)
+        if metamagic is not None:
+            _require_subtle_feather_fall(character, session, metamagic)
+        return plan_spell_material(character, FEATHER_FALL_COMPONENT_SPELL, others=others,
+            omit_verbal_somatic=metamagic == 'subtle')
     except HTTPException as exc:
         raise FeatherFallError(f'{exc.detail} 未消耗反应或法术位，可整理材料后重试或放弃。') from exc
+
+
+def _require_subtle_feather_fall(character, session, metamagic):
+    from fastapi import HTTPException
+    from services.character_control_service import is_ai_controlled
+    from services.metamagic_service import tune_spell
+
+    if metamagic != 'subtle' or isinstance(character, dict):
+        raise HTTPException(409, '所选羽落术超魔不可用。')
+    tune_spell(character, FEATHER_FALL_COMPONENT_SPELL, metamagic)
+    player_controlled = (not is_ai_controlled(session, character) if session is not None
+        else getattr(character, 'is_player', False))
+    if not player_controlled:
+        raise HTTPException(409, '精妙羽落术需要角色当前操作者选择。')
 
 
 def fall_damage_amount(event: dict[str, Any] | None) -> int:

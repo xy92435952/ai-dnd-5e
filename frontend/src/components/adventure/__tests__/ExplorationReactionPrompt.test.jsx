@@ -35,6 +35,28 @@ describe('ExplorationReactionPrompt', () => {
     expect(onResolve).toHaveBeenLastCalledWith('feather_fall', saved, { target_ids: targets.slice(1).map(row => row.id) })
   })
 
+  it('binds either explored Feather Fall mode to the same choice of protected creatures', () => {
+    const onResolve = vi.fn()
+    const saved = { id: 'group-fall', type: 'feather_fall', reactor_character_name: '术士', max_targets: 5,
+      falling_targets: [{ id: 'ally-1', name: '同伴甲' }, { id: 'ally-2', name: '同伴乙' }],
+      options: [{ type: 'feather_fall', cost: '反应 + 1环法术位', slot_level: '1st' },
+        { type: 'feather_fall', metamagic: 'subtle', cost: '反应 + 1环法术位 + 1术法点', slot_level: '1st' }] }
+    render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
+    const subtle = screen.getByRole('button', { name: /^施放精妙羽落术/ })
+    const ordinary = screen.getByRole('button', { name: /^施放羽落术/ })
+    expect(subtle).toBeDisabled()
+    expect(ordinary).toBeDisabled()
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('checkbox', { name: '同伴乙' }))
+    expect(subtle).toHaveTextContent('1术法点')
+    expect(subtle).toHaveTextContent('仍须提供材料')
+    expect(onResolve).not.toHaveBeenCalled()
+    fireEvent.click(subtle)
+    expect(onResolve).toHaveBeenLastCalledWith('feather_fall', saved, { target_ids: ['ally-2'], metamagic: 'subtle' })
+    fireEvent.click(ordinary)
+    expect(onResolve).toHaveBeenLastCalledWith('feather_fall', saved, { target_ids: ['ally-2'] })
+  })
+
   it('shows a saved exploration Counterspell and submits its exact slot or decline', () => {
     const onResolve = vi.fn()
     const saved = { id: 'world-counter', type: 'counterspell', reactor_character_name: 'Lyra',
@@ -196,6 +218,20 @@ describe('ExplorationReactionPrompt', () => {
     fireEvent.click(decline)
 
     expect(onResolve).not.toHaveBeenCalled()
+  })
+
+  it('casts the server-offered single-target Subtle Feather Fall with one click', () => {
+    const onResolve = vi.fn()
+    const saved = { ...prompt(), id: 'single-fall', options: [
+      { type: 'feather_fall', metamagic: 'subtle', cost: '反应 + 1环法术位 + 1术法点', slot_level: '1st' },
+    ] }
+    render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
+    expect(screen.getByRole('dialog', { name: 'Feather Fall' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Cast Feather Fall/ })).not.toBeInTheDocument()
+    expect(onResolve).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /^施放精妙羽落术/ }))
+    expect(onResolve).toHaveBeenCalledExactlyOnceWith('feather_fall', saved, { metamagic: 'subtle' })
   })
 })
 

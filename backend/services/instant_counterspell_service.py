@@ -51,6 +51,9 @@ def save(session, window, *, remove=False):
 
 
 def root_pending(combat, window):
+    if window.engine == 'exploration_feather_fall':
+        from services.exploration_feather_fall_counterspell import root_pending as feather_root
+        return feather_root(combat.session, window)
     if window.engine == 'exploration_trap_absorb':
         from services.exploration_trap_absorb_counterspell import root_pending as trap_root
         return trap_root(combat.session, window)
@@ -178,7 +181,7 @@ def root_pending(combat, window):
 
 
 def matches(session, combat, window):
-    if window.engine in {'world_absorb', 'exploration_trap_absorb'}:
+    if window.engine in {'world_absorb', 'exploration_trap_absorb', 'exploration_feather_fall'}:
         from services.exploration_counter_context import context_matches
         return context_matches(session, combat, window) and root_pending(combat, window) is not None
     if window.cast_state.get('parent_kind') == 'ai_return_rebuke':
@@ -308,7 +311,8 @@ def _install_cutting_words_prompt(session, combat, window, actors, check):
 def _open_cutting_words_check(session, combat, window, actors, finished, parent, result):
     from services.counterspell_cutting_words_service import create_counterspell_check
 
-    if window.mode == 'exploration' and window.engine not in {'world_absorb', 'exploration_trap_absorb'}:
+    if window.mode == 'exploration' and window.engine not in {
+            'world_absorb', 'exploration_trap_absorb', 'exploration_feather_fall'}:
         return False
     check = create_counterspell_check(session, combat, actors, finished, parent, result)
     if not check:
@@ -321,7 +325,8 @@ def _open_bardic_check(session, combat, window, actor, result):
     from services.counterspell_bardic_service import freeze_bardic_counterspell_check
 
     if (not isinstance(actor, Character)
-            or window.mode == 'exploration' and window.engine not in {'world_absorb', 'exploration_trap_absorb'}):
+            or window.mode == 'exploration' and window.engine not in {
+                'world_absorb', 'exploration_trap_absorb', 'exploration_feather_fall'}):
         return False
     finished, parent = window.stack[-1], window.stack[-2]
     origin = _paid_counter_choice(window, finished, parent)
@@ -679,9 +684,10 @@ def clear_prompt(combat, window):
 def record_resolution(db, session, window):
     if not window.events:
         return
-    if window.engine in {'world_absorb', 'exploration_trap_absorb'}:
+    if window.mode == 'exploration':
+        name = '羽落术' if window.engine == 'exploration_feather_fall' else '吸收元素'
         db.add(GameLog(session_id=session.id, role='system', log_type='system',
-            content='探索吸收元素的反制结算完成。' + ('原法术生效。' if window.outcome == 'resolved' else '原法术未生效。'),
+            content=f'探索{name}的反制结算完成。' + ('原法术生效。' if window.outcome == 'resolved' else '原法术未生效。'),
             dice_result={'type': 'instant_counterspell', 'outcome': window.outcome,
                 'events': [{key: deepcopy(value) for key, value in event.items()
                     if key not in {'frame_id', 'target_frame_id'}} for event in window.events]}))

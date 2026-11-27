@@ -28,6 +28,9 @@ export default function ReactionPrompt({
 
   const canReact = retryPending || isReactionPromptForCharacter(prompt, currentCharacterId)
   const options = normalizeReactionOptions(prompt)
+  const groupedFall = Array.isArray(prompt.falling_targets)
+  const fallOptions = groupedFall ? options.filter(option => option.type === 'feather_fall') : []
+  const otherOptions = groupedFall ? options.filter(option => option.type !== 'feather_fall') : options
   const meta = getReactionPromptMeta(prompt)
   const context = getReactionPromptContext(prompt)
   const reactorLabel = prompt.reactor_name || prompt.reactor_character_name || prompt.reactor_character_id || '另一名角色'
@@ -126,11 +129,11 @@ export default function ReactionPrompt({
           <button className="btn-gold" disabled={busy} onClick={() => onReact()}>重试上次{choiceLabel}</button>
         </div>}
         <div className="reaction-prompt-actions" role="group" aria-label={choosingTemporaryHp ? '临时生命选择' : choosingManeuver ? '可用战技' : '可用反应'}>
-          {!retryPending && (options.length > 0 ? options.map((opt, i) => (
-            opt.type === 'feather_fall' && Array.isArray(prompt.falling_targets)
-              ? <FeatherFallChoice key={prompt.pending_reaction_id} prompt={prompt} option={opt} busy={busy} onReact={onReact} />
-              : opt.type === 'ready_spell' && prompt.release_targets
-                ? <ReadySpellReleaseChoice key={prompt.pending_reaction_id} prompt={prompt} option={opt} busy={busy} onReact={onReact} /> :
+          {!retryPending && fallOptions.length > 0 &&
+            <FeatherFallChoice key={prompt.pending_reaction_id} prompt={prompt} options={fallOptions} busy={busy} onReact={onReact} />}
+          {!retryPending && (options.length > 0 ? otherOptions.map((opt, i) => (
+            opt.type === 'ready_spell' && prompt.release_targets
+              ? <ReadySpellReleaseChoice key={prompt.pending_reaction_id} prompt={prompt} option={opt} busy={busy} onReact={onReact} /> :
             <button
               key={spellReactionOptionKey(opt) ?? `${opt.type}-${i}`}
               className="btn-gold reaction-prompt-action"
@@ -142,6 +145,7 @@ export default function ReactionPrompt({
             >
               <span>{opt.label}</span>
               {opt.cost && <small>{opt.cost}</small>}
+              {opt.type === 'feather_fall' && opt.metamagic === 'subtle' && <small>仍须提供材料</small>}
               {(opt.type === 'counterspell' || choosingSharedDamage) && opt.effect && <small>{opt.effect}</small>}
               {opt.hp_outcome ? <ReactionOutcome outcome={opt.hp_outcome} /> : opt.hp_preview && (
                 <small className="reaction-prompt-hp">{opt.hp_preview}</small>
@@ -161,10 +165,10 @@ export default function ReactionPrompt({
   )
 }
 
-function FeatherFallChoice({ prompt, option, busy, onReact }) {
+function FeatherFallChoice({ prompt, options, busy, onReact }) {
   const [checkedIds, setCheckedIds] = useState([])
   const limit = Math.min(prompt.max_targets ?? 5, 5)
-  const selected = prompt.falling_targets.filter(target => checkedIds.includes(target.id)).map(target => target.id)
+  const selected = prompt.falling_targets.filter(target => checkedIds.includes(target.id)).slice(0, limit).map(target => target.id)
   return <>
     <fieldset className="reaction-prompt-targets" disabled={busy}>
       <legend>保护目标（最多 {limit} 名）</legend>
@@ -177,13 +181,15 @@ function FeatherFallChoice({ prompt, option, busy, onReact }) {
         </label>
       })}
     </fieldset>
-    <button type="button" className="btn-gold reaction-prompt-action" disabled={busy || !selected.length}
+    {options.map(option => <button key={spellReactionOptionKey(option)} type="button" className="btn-gold reaction-prompt-action"
+      disabled={busy || !selected.length}
       onClick={() => onReact('feather_fall', option.target_id, option.character_id || prompt.reactor_character_id,
         { ...option, feather_fall_target_ids: selected,
           pending_reaction_id: prompt.pending_reaction_id, combat_id: prompt.combat_id })}>
-      <span>施放羽落术（{selected.length} 名）</span>
+      <span>{option.metamagic === 'subtle' ? '施放精妙羽落术' : '施放羽落术'}（{selected.length} 名）</span>
       {option.cost && <small>{option.cost}</small>}
-    </button>
+      {option.metamagic === 'subtle' && <small>仍须提供材料</small>}
+    </button>)}
   </>
 }
 

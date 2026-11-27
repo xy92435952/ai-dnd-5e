@@ -1,17 +1,23 @@
 import { useState } from 'react'
 import { formatCounterspellCheckRoll, isCounterspellCheck, spellReactionOptionKey } from '../../utils/combatReactionPrompt'
+import { spellReactionMetamagic } from '../../utils/metamagic'
 
 function reactionOption(prompt) {
   return prompt?.available_reactions?.[0] || prompt?.options?.[0] || {}
 }
 
+function featherFallOptions(prompt) {
+  return prompt.options ?? prompt.available_reactions ?? [{}]
+}
+
 function FallingTargetsPrompt({ prompt, disabled, onResolve }) {
-  const [selected, setSelected] = useState([])
+  const [checkedIds, setCheckedIds] = useState([])
   const limit = Math.min(prompt.max_targets || 5, 5)
+  const targets = new Set(prompt.falling_targets.map(target => target.id))
+  const selected = checkedIds.filter(id => targets.has(id)).slice(0, limit)
   function toggle(id) {
-    setSelected(current => current.includes(id)
-      ? current.filter(value => value !== id)
-      : current.length < limit ? [...current, id] : current)
+    setCheckedIds(selected.includes(id) ? selected.filter(value => value !== id)
+      : selected.length < limit ? [...selected, id] : selected)
   }
   return <div className="exploration-reaction-prompt" role="dialog" aria-modal="true" aria-label="羽落术">
     <h3>羽落术</h3>
@@ -25,8 +31,14 @@ function FallingTargetsPrompt({ prompt, disabled, onResolve }) {
       </div>)}
     </fieldset>
     <div className="exploration-reaction-prompt__actions">
-      <button type="button" className="choice action" disabled={disabled || selected.length === 0}
-        onClick={() => onResolve?.('feather_fall', prompt, { target_ids: selected })}>施放羽落术</button>
+      {featherFallOptions(prompt).map(option => <button key={spellReactionOptionKey(option, 'feather_fall')}
+        type="button" className="choice action" disabled={disabled || selected.length === 0}
+        onClick={() => onResolve?.('feather_fall', prompt, { target_ids: selected, ...spellReactionMetamagic('feather_fall', option) })}>
+        <span className="body">{option.metamagic === 'subtle' ? '施放精妙羽落术' : '施放羽落术'}
+          {option.cost && <small>{option.cost}</small>}
+          {option.metamagic === 'subtle' && <small>仍须提供材料</small>}
+        </span>
+      </button>)}
       <button type="button" className="choice" disabled={disabled}
         onClick={() => onResolve?.('decline', prompt)}>放弃反应</button>
     </div>
@@ -109,6 +121,7 @@ export default function ExplorationReactionPrompt({
   }
 
   const option = reactionOption(prompt)
+  const choices = prompt.type === 'feather_fall' ? featherFallOptions(prompt) : [{}]
   const trapName = prompt.trap_name || 'Trap'
   const reactorName = prompt.reactor_character_name || 'Caster'
   const targetName = prompt.target_character_name || 'Target'
@@ -145,15 +158,17 @@ export default function ExplorationReactionPrompt({
         <span><b>Decline</b> lets {targetName} take the saved fall damage.</span>
       </div>
       <div className="exploration-reaction-prompt__actions">
-        <button
-          type="button"
-          className="choice action"
-          disabled={disabled}
-          onClick={() => onResolve?.('feather_fall', prompt)}
-        >
-          <span className="idx" aria-hidden="true">FF</span>
-          <span className="body">Cast Feather Fall</span>
-        </button>
+        {choices.map(choice => {
+          const subtle = choice.metamagic === 'subtle'
+          return <button key={spellReactionOptionKey(choice, 'feather_fall')} type="button" className="choice action" disabled={disabled}
+            onClick={() => subtle ? onResolve?.('feather_fall', prompt, { metamagic: 'subtle' }) : onResolve?.('feather_fall', prompt)}>
+            <span className="idx" aria-hidden="true">FF</span>
+            <span className="body">{subtle ? '施放精妙羽落术' : 'Cast Feather Fall'}
+              {subtle && choice.cost && <small>{choice.cost}</small>}
+              {subtle && <small>仍须提供材料</small>}
+            </span>
+          </button>
+        })}
         <button
           type="button"
           className="choice"
