@@ -3,6 +3,31 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import SpellModal from '../SpellModal'
 
 describe('SpellModal', () => {
+  it.each([
+    ['护盾', 'Shield', 1, 'reaction', { combat_mode: 'reaction' }],
+    ['反制法术', 'Counterspell', 3, 'reaction', { combat_mode: 'reaction' }],
+    ['旧护盾', 'Shield', 1, '反应', undefined],
+  ])('keeps %s readable and only castable from a reaction window', async (name, nameEn, level, castingTime, support) => {
+    const spell = { name, name_en: nameEn, level, casting_time: castingTime, type: 'utility', support,
+      desc: '满足触发时通过反应施放。' }
+    const onCast = vi.fn()
+    const onReady = vi.fn()
+    render(<SpellModal spells={[spell]} quickPick={name} slots={{ '1st': 2, '3rd': 1 }}
+      playerId="hero" combat={{ entities: { hero: { id: 'hero', char_class: 'Wizard' } } }}
+      onCast={onCast} onReady={onReady} />)
+
+    const cast = await screen.findByRole('button', { name: `施放【${name}】` })
+    expect(screen.getByText(spell.desc)).toBeInTheDocument()
+    expect(cast).toHaveAttribute('title', '反应法术只能在触发时施放，请在反应窗口选择。')
+    expect(cast).toBeDisabled()
+    const ready = screen.getByRole('button', { name: `准备【${name}】` })
+    expect(ready).toBeDisabled()
+    fireEvent.click(cast)
+    fireEvent.click(ready)
+    expect(onCast).not.toHaveBeenCalled()
+    expect(onReady).not.toHaveBeenCalled()
+  })
+
   it('disables casting and Ready for server armor restrictions and recovers on a fresh snapshot', async () => {
     const spell = { name: '魔法飞弹', name_en: 'Magic Missile', level: 1, type: 'damage', casting_time: 'action' }
     const hero = { id: 'p', char_class: 'Wizard', spell_casting_block_reason: '没有重甲熟练，不能施法；请先卸下这件装备。' }

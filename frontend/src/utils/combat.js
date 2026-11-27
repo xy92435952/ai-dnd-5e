@@ -321,10 +321,10 @@ export function getSpellCastDisabledReason({
   const turn = combat?.turn_states?.[playerId] || {}
   const castingTime = String(spell.casting_time || '').toLowerCase()
   const bonus = /bonus|附赠/.test(castingTime)
-  const reaction = /reaction|反应/.test(castingTime)
+  const reaction = spell.support?.combat_mode === 'reaction' || /reaction|反应/.test(castingTime)
+  if (reaction) return turn.reaction_used ? '本回合反应已使用' : '反应法术只能在触发时施放，请在反应窗口选择。'
   if (bonus && turn.bonus_action_used) return '本回合附赠动作已使用'
-  if (reaction && turn.reaction_used) return '本回合反应已使用'
-  if (!bonus && !reaction && turn.action_used) return '本回合动作已使用'
+  if (!bonus && turn.action_used) return '本回合动作已使用'
   if (bonus && turn.own_turn_reaction_spell_cast) return '本回合已施放反应法术，不能再施放附赠动作法术'
   if (bonus && turn.leveled_action_spell_cast) return '本回合已施放有环数的动作法术，不能再施放附赠动作法术'
   if (!bonus && !isCantrip && turn.bonus_spell_cast) return '施放附赠动作法术后，本回合只能再施放动作戏法'

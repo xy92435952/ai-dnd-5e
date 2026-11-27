@@ -79,6 +79,29 @@ def require_narrative_exit_consequences(session, *, action_id, prompt_id):
         raise HTTPException(409, '原叙事停战的后续选择已改变，请刷新后恢复原选择。')
 
 
+def _single_trap_target_id(payload):
+    return str(payload.get('target_character_id') or payload.get('character_id')
+        or payload.get('target_id') or payload.get('id') or '')
+
+
+def _positioned_fall(session, payload):
+    if not isinstance(payload, dict):
+        return None
+    if 'target_character_ids' in payload:
+        return payload
+    trap = payload.get('trap') if isinstance(payload.get('trap'), dict) else payload
+    from services.feather_fall_service import is_fall_damage_event
+    if session.combat_active or 'landing_z_ft' not in trap or not is_fall_damage_event(trap):
+        return None
+    scene = read_gameplay_state(session).world.physical_scene
+    from services.weapon_bond_service import plane_of
+    from services.world_state_service import current_location_id
+    if scene is None or (scene.scene, scene.location_id, scene.plane) != (
+            session.current_scene, current_location_id(session), plane_of(None, session)):
+        return None
+    return {**payload, 'target_character_ids': [_single_trap_target_id(payload)]}
+
+
 def trap_absorb_source(session, payload, *, kind):
     if not isinstance(payload, dict) or 'target_character_ids' in payload:
         return None, ''
@@ -95,8 +118,7 @@ def trap_absorb_source(session, payload, *, kind):
             return None, ''
         target_id = payload.get('target_character_id') or payload.get('target_id') or actor_id
     elif kind in {'trap_trigger', 'trap_attack'}:
-        target_id = (payload.get('target_character_id') or payload.get('character_id')
-            or payload.get('target_id') or payload.get('id'))
+        target_id = _single_trap_target_id(payload)
     else:
         return None, ''
     return trap, str(target_id or '')
@@ -238,10 +260,10 @@ async def _run(applicator, session, row, characters, ar, *, completed_ai_turns=N
         elif kind == 'trap_update':
             applicator._apply_trap_update_delta(payload, session)
         elif kind == 'trap_trigger':
-            if 'target_character_ids' in payload:
+            if fall := _positioned_fall(session, payload):
                 from services.exploration_fall_group_service import begin_feather_fall_group
-                await begin_feather_fall_group(applicator, session, payload, characters, ar,
-                    actor_user_id=row.actor_user_id)
+                await begin_feather_fall_group(applicator, session, fall, characters, ar,
+                    actor_user_id=row.actor_user_id, allow_implicit_target='target_character_ids' not in payload)
             else:
                 damage_result = applicator._apply_trap_trigger_delta(payload, char_map, ar, session,
                     actor_user_id=row.actor_user_id, source_action_id=row.id)

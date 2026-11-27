@@ -73,7 +73,8 @@ def _bind(session, frame, prompt):
         viewer_character_id=raw['reactor_character_id'], viewer_user_id=raw.get('reactor_user_id'))
 
 
-async def begin_feather_fall_group(applicator, session, delta, characters, ar, *, actor_user_id):
+async def begin_feather_fall_group(applicator, session, delta, characters, ar, *, actor_user_id,
+                                  allow_implicit_target=False):
     from services.feather_fall_motion_service import prepare_fall_targets
     from services.feather_fall_service import is_fall_damage_event
     from services.exploration_rules_service import resolve_trap_trigger
@@ -89,6 +90,8 @@ async def begin_feather_fall_group(applicator, session, delta, characters, ar, *
         return
     targets = [char_map[value] for value in ids]
     snapshot = _motion(prepare_fall_targets, session, trap, targets)
+    if allow_implicit_target and len(ids) == 1:
+        snapshot['implicit_target_id'] = ids[0]
     originals = [resolve_trap_trigger(trap, target) for target in targets]
     frame = {'version': 1, 'id': str(uuid4()), 'session_id': str(session.id),
         'actor_user_id': actor_user_id, 'trap': trap, 'snapshot': snapshot, 'target_ids': ids,
@@ -246,7 +249,11 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
             from services.feather_fall_motion_service import validate_feather_fall_targets
             from services.feather_fall_service import resolve_feather_fall_reaction, FeatherFallError
             from services.spell_component_service import session_component_others
-            rows = _motion(validate_feather_fall_targets, session, reactor, frame['snapshot'], req.target_ids,
+            selected_ids = req.target_ids
+            implicit_target = frame['snapshot'].get('implicit_target_id')
+            if selected_ids is None and implicit_target:
+                selected_ids = [implicit_target]
+            rows = _motion(validate_feather_fall_targets, session, reactor, frame['snapshot'], selected_ids,
                 target_entities=characters)
             frame['selected_ids'] = [row['target_id'] for row in rows]
             selected = [character for character in characters if str(character.id) in frame['selected_ids']]
