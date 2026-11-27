@@ -80,6 +80,10 @@ def root_pending(combat, window):
         if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS:
             if not parent_matches(combat, window):
                 return None
+        if window.cast_state.get('parent_kind') == 'incoming_rebuke_absorb':
+            from services.incoming_rebuke_absorb_service import parent_matches as rebuke_absorb_matches
+            if not rebuke_absorb_matches(combat, window):
+                return None
         if window.cast_state.get('parent_kind') == 'hazard_absorb':
             from services.hazard_absorb_counterspell_service import parent_matches
             if not parent_matches(combat, window):
@@ -433,7 +437,7 @@ def prompt(window, actor):
     named_shield = parent_kind == AI_SPELL_KIND or (parent_kind == 'ready_enemy_weapon_shield'
         and (window.cast_state.get('parent_frame') or {}).get('source') == 'opportunity')
     movement_family = window.cast_state.get('movement_family') if parent_kind == 'ready_enemy_spell_shield' else None
-    named_absorb = (parent_kind in {ABSORB_KIND, AI_ABSORB_KIND} or parent_kind == 'ready_enemy_spell_shield'
+    named_absorb = (parent_kind in {ABSORB_KIND, AI_ABSORB_KIND, 'incoming_rebuke_absorb'} or parent_kind == 'ready_enemy_spell_shield'
         and window.cast_state.get('defense') == 'absorb_elements')
     named_defense = (named_shield or named_absorb
         or movement_family in {'area', 'pushing', 'maneuver_drag', 'voluntary_drag', 'shove', 'linked_pushing'})
@@ -905,7 +909,7 @@ async def stage_choice(db, session, combat, actor, req):
     from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD
     from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS
     saved_parent = window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS | {
-        ENEMY_SHIELD, READY_ENEMY_SHIELD, READY_SPELL_SHIELD}
+        ENEMY_SHIELD, READY_ENEMY_SHIELD, READY_SPELL_SHIELD, 'incoming_rebuke_absorb'}
     from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
     batch = atomic_combat_batch(db) if saved_parent and not db.sync_session.info.get(COMBAT_BATCH_KEY) else nullcontext()
     with batch:
@@ -943,6 +947,9 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
     from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS, require_origin_receipt
     if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS:
         require_origin_receipt(session, window, combat=combat)
+    if window.cast_state.get('parent_kind') == 'incoming_rebuke_absorb':
+        from services.incoming_rebuke_absorb_service import require_origin_receipt as require_rebuke_absorb
+        require_rebuke_absorb(session, combat, window)
     if window.cast_state.get('parent_kind') == 'hazard_absorb':
         from services.hazard_absorb_counterspell_service import require_origin_receipt
         require_origin_receipt(session, window)
@@ -1048,7 +1055,7 @@ async def remember_choices(db, session, combat, window, response):
         remember_combat_response(session, key=key, combat_id=window.combat_id,
             actor_id=choice['actor_id'], payload=choice['payload'], response=answer,
             follow_spell_receipt=movement_receipt if ready_enemy else window.cast_state['origin']['receipt_key'])
-        if movement_receipt or window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS | {ENEMY_SHIELD}:
+        if movement_receipt or window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS | {ENEMY_SHIELD, 'incoming_rebuke_absorb'}:
             answer = await replay_following_spell(db, session, combat_receipt(session, key), answer)
         answers[choice['event_id']] = answer
     return answers

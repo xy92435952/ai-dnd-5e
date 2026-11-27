@@ -47,7 +47,8 @@ async def replay_turn(db, session, combat, req, user_id):
     token = req.expected_turn_token or (turn_token(combat) if combat and combat.turn_order else None)
     record = combat_receipt(session, identity(combat_id, token)) if combat_id and token else None
     if record is None:
-        return None
+        from services.rebuke_counterspell_service import replay_unanswered_incoming_attack
+        return await replay_unanswered_incoming_attack(db, session, combat, combat_id, token)
     from models import Character
     actor = await db.get(Character, record.actor_character_id)
     if actor:

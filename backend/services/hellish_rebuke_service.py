@@ -72,19 +72,25 @@ def pay_rebuke(caster, level=None, *, source=None):
     return payment
 
 
-async def resolve_paid_enemy_rebuke(db, session, caster, target_id, *, slot_level, spell_save_dc):
-    """No new spell/resource checks here; caller owns trigger and transaction."""
-    from services.combat_evasion_service import resolve_save_damage
-    from services.combat_legendary_resistance_service import maybe_use_legendary_resistance
-    from services.combat_reaction_service import calculate_reaction_save
-    from services.combat_spell_effect_service import apply_spell_damage_to_target
-    from services.indomitable_service import maybe_auto_reroll_save
-    enemies = deepcopy((session.game_state or {}).get('enemies', []))
+def _require_rebuke_enemy(enemies, target_id):
     target = next((enemy for enemy in enemies if str(enemy['id']) == str(target_id)), None)
     if target is None or int(target.get('hp_current') or 0) <= 0:
         raise HTTPException(409, '地狱斥责的原目标已不可用。')
-    count = slot_level + 1
-    damage_roll = roll_dice(f'{count}d10')
+    return target
+
+
+def roll_paid_enemy_rebuke(session, target_id, *, slot_level, spell_save_dc):
+    """Freeze a paid Rebuke's fire damage and save before any damage reaction."""
+    from services.combat_evasion_service import resolve_save_damage
+    from services.combat_legendary_resistance_service import maybe_use_legendary_resistance
+    from services.combat_reaction_service import calculate_reaction_save
+    from services.indomitable_service import maybe_auto_reroll_save
+
+    state = session.game_state or {}
+    enemies = state.get('enemies', [])
+    original_target = _require_rebuke_enemy(enemies, target_id)
+    target = deepcopy(original_target)
+    damage_roll = roll_dice(f'{slot_level + 1}d10')
     save = calculate_reaction_save(target.get('derived', {}), ability='dex', dc=spell_save_dc,
         d20=roll_dice('1d20')['rolls'][0], conditions=target.get('conditions', []),
         condition_durations=target.get('condition_durations', {}), target=target)
@@ -92,13 +98,40 @@ async def resolve_paid_enemy_rebuke(db, session, caster, target_id, *, slot_leve
     save = maybe_use_legendary_resistance(target, save, reason='reaction_save')
     reduction = resolve_save_damage(damage_roll['total'], save_result=save,
         save_ability='dex', half_on_save=True, target=target)
-    target_state, _ = await apply_spell_damage_to_target(db, session.id, enemies, str(target_id),
-        reduction['damage'], save_result=save, spell_name='Hellish Rebuke',
+    if save.get('indomitable') or save.get('legendary_resistance_used'):
+        session.game_state = {**state, 'enemies': [
+            target if enemy is original_target else enemy for enemy in enemies]}
+    return {
+        'target_id': str(target_id), 'target_name': target['name'], 'slot_level': slot_level,
+        'spell_save_dc': spell_save_dc, 'damage_roll': damage_roll, 'save': save,
+        'damage_type': 'fire', 'damage_before_resistance': reduction['damage'],
+    }
+
+
+async def apply_paid_enemy_rebuke(db, session, caster, checkpoint):
+    """Apply the saved injury to the current enemy record in the caller's transaction."""
+    from services.combat_spell_effect_service import apply_spell_damage_to_target
+
+    target_id = checkpoint['target_id']
+    enemies = deepcopy((session.game_state or {}).get('enemies', []))
+    _require_rebuke_enemy(enemies, target_id)
+    damage_roll, save = checkpoint['damage_roll'], checkpoint['save']
+    damage_before_resistance = checkpoint['damage_before_resistance']
+    target_state, _ = await apply_spell_damage_to_target(db, session.id, enemies, target_id,
+        damage_before_resistance, save_result=save, spell_name='Hellish Rebuke',
         spell={'damage_type': 'fire'}, session=session)
+    target_name = checkpoint['target_name']
     effect = {'damage_dealt': target_state['damage'], 'rolled_damage': damage_roll['total'],
-        'damage_roll': damage_roll, 'damage_type': 'fire', 'damage_before_resistance': reduction['damage'],
-        'save_success': save['success'], 'save': save, 'target': target['name'], 'target_id': str(target_id)}
+        'damage_roll': damage_roll, 'damage_type': 'fire', 'damage_before_resistance': damage_before_resistance,
+        'save_success': save['success'], 'save': save, 'target': target_name, 'target_id': target_id}
+    count = checkpoint['slot_level'] + 1
     dice = {'faces': 10, 'result': damage_roll['total'], 'rolls': damage_roll['rolls'],
         'count': count, 'label': f'地狱斥责 {count}d10'}
-    narration = f"{caster.name} 使用地狱斥责，对 {target['name']} 造成 {effect['damage_dealt']} 点火焰伤害。"
+    narration = f"{caster.name} 使用地狱斥责，对 {target_name} 造成 {effect['damage_dealt']} 点火焰伤害。"
     return effect, target_state, dice, narration
+
+
+async def resolve_paid_enemy_rebuke(db, session, caster, target_id, *, slot_level, spell_save_dc):
+    """Resolve without an intervening defense when the parent has no damage window."""
+    checkpoint = roll_paid_enemy_rebuke(session, target_id, slot_level=slot_level, spell_save_dc=spell_save_dc)
+    return await apply_paid_enemy_rebuke(db, session, caster, checkpoint)

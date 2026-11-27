@@ -59,6 +59,112 @@ def parent_matches(combat, window):
     return identity(get_turn_state(combat, context['parent_id']).get(FRAME)) == context['parent_frame']
 
 
+def _ordinary_attack_origin(combat, incoming, caster_id):
+    actor_id = incoming['attacker_id']
+    token = turn_token(combat)
+    state = get_turn_state(combat, actor_id)
+    attack = state.get('ai_attack_continuation') or {}
+    summary = attack.get('incoming_summary') or {}
+    if (state.get('ai_start_token') == token and token.endswith(f':{actor_id}')
+            and attack.get('target_id') == caster_id and summary.get('paid_hit')
+            and summary.get('actor_id') == actor_id and summary.get('target_id') == caster_id):
+        return {'actor_id': actor_id, 'turn_token': token, 'summary': deepcopy(summary)}
+    return None
+
+
+def _public_attack(combat, summary):
+    public = {key: deepcopy(value) for key, value in summary.items() if key not in {'paid_hit', 'narrations'}}
+    public.update(narration=' | '.join(summary['narrations']), next_turn_index=combat.current_turn_index,
+        round_number=combat.round_number, entity_positions=deepcopy(combat.entity_positions or {}),
+        player_targeted=True, ready_action_results=deepcopy(summary['ready_action_results']))
+    return public
+
+
+async def replay_unanswered_incoming_attack(db, session, combat, combat_id, token):
+    from types import SimpleNamespace
+    from services.combat_reaction_prompt_service import build_reaction_prompt
+    from services.spell_component_service import session_component_others
+
+    if (combat is None or not combat.turn_order or not session.combat_active
+            or combat_id != str(combat.id) or token != turn_token(combat)):
+        return None
+    actor_id = str(combat.turn_order[combat.current_turn_index]['character_id'])
+    if not combat.turn_order[combat.current_turn_index].get('is_enemy'):
+        return None
+    attack = get_turn_state(combat, actor_id).get('ai_attack_continuation') or {}
+    caster_id = attack.get('target_id')
+    if not caster_id:
+        return None
+    state = get_turn_state(combat, caster_id)
+    incoming = state.get('pending_attack_reaction') or {}
+    if incoming.get('attacker_id') != actor_id or not supports_incoming(incoming, combat):
+        return None
+    origin = _ordinary_attack_origin(combat, incoming, caster_id)
+    caster = await db.get(Character, caster_id) if origin else None
+    if not caster or str(caster.session_id) != str(session.id):
+        return None
+    _, available, prompt = build_reaction_prompt(caster, state, caster_id, incoming['attacker_name'],
+        actor_id, incoming['incoming_damage'], SimpleNamespace(attack_roll=incoming['events'][0]),
+        combat=combat, component_others=await session_component_others(db, session))
+    if not available or not any(row.get('type') == 'hellish_rebuke' for row in prompt.get('options', [])):
+        return None
+    return {**_public_attack(combat, origin['summary']), 'combat_over': False, 'outcome': None,
+        'player_can_react': True, 'reaction_prompt': {**prompt, 'combat_id': str(combat.id)}}
+
+
+def remember_rebuke(session, combat, caster_id, context, response, *, closing=False):
+    origin = context['origin']
+    combat_id = str(combat.id)
+    remember_combat_response(session, key=origin['receipt_key'], combat_id=combat_id,
+        actor_id=caster_id, payload=origin['payload'], response=deepcopy(response))
+    if not (attack := context.get('ordinary_attack_origin')):
+        return
+    from services.ai_counterspell_service import identity as ai_receipt_key
+
+    actor_id, token, summary = attack['actor_id'], attack['turn_token'], attack['summary']
+    state = get_turn_state(combat, actor_id)
+    continuation = state.get('ai_attack_continuation') or {}
+    waiting = bool(response.get('reaction_prompt'))
+    finished = bool(closing or response.get('combat_over') or not session.combat_active)
+    if not finished and (turn_token(combat) != token or continuation.get('incoming_summary') != summary):
+        return
+    if not waiting and not finished:
+        continuation['return_summary'] = deepcopy(summary)
+        state['ai_attack_continuation'] = continuation
+        save_turn_state(combat, actor_id, state)
+    public = _public_attack(combat, summary)
+    public.update(player_can_react=waiting, reaction_prompt=response.get('reaction_prompt'),
+        pending_counterspell=bool(response.get('pending_counterspell')), pending_save=waiting,
+        pending_defense=bool(response.get('pending_defense')), combat_over=bool(response.get('combat_over')),
+        outcome=response.get('outcome'), ai_counter_complete=finished, ai_turn_continues=not waiting and not finished)
+    remember_combat_response(session, key=ai_receipt_key(combat_id, token), combat_id=combat_id, actor_id=actor_id,
+        payload={'combat_id': combat_id, 'expected_turn_token': token}, response=public)
+
+
+async def apply_enemy_checkpoint(db, session, caster, checkpoint, response):
+    from services.hellish_rebuke_service import apply_paid_enemy_rebuke
+
+    damage, target_state, dice, narration = await apply_paid_enemy_rebuke(db, session, caster, checkpoint)
+    response.update(reaction_effect={**response['reaction_effect'], **damage}, target_state=target_state,
+        dice_roll=dice, narration=narration)
+    db.add(GameLog(session_id=session.id, role='player', log_type='combat',
+        content=narration, dice_result=deepcopy(response['reaction_effect'])))
+
+
+async def finish_incoming_outcome(db, session, combat, response, deferred_lair):
+    from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    from api.combat._shared import svc
+
+    over, outcome = await check_and_cleanup_combat_outcome(db, session=session,
+        session_id=session.id, enemies=list((session.game_state or {}).get('enemies', [])),
+        check_combat_over=svc.check_combat_over)
+    response.update(combat_over=over, outcome=outcome)
+    if not over:
+        from api.combat.ai_turn_utils import build_deferred_lair_action_prompt
+        response['lair_action_prompt'] = await build_deferred_lair_action_prompt(combat,
+            session, db, combat.turn_order or [], deferred_lair)
+
+
 async def stage(db, session, combat, caster, target, req, incoming, payload):
     from services.instant_counterspell_service import advance, save
     from services.movement_rebuke_counterspell_service import supports, capture_parent
@@ -102,6 +208,10 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
                 'origin': {'receipt_key': f'reaction:{req.pending_reaction_id}', 'payload': deepcopy(payload)}, **movement},
             stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
                 spell_name='Hellish Rebuke', spell_level=payment['slot_level'])])
+        if window.cast_state['parent_kind'] == 'incoming_rebuke' and isinstance(target, dict):
+            attack = _ordinary_attack_origin(combat, incoming, str(caster.id))
+            if attack:
+                window.cast_state['ordinary_attack_origin'] = attack
         state = get_turn_state(combat, caster.id)
         record_reaction_spell(combat, caster.id, state)
         state.pop('pending_attack_reaction', None)
@@ -178,7 +288,19 @@ async def resolve_cast(db, session, combat, window, *, initial=False):
                 state.pop('pending_defense_cast', None)
                 save_turn_state(combat, window.caster_id, state)
             if valid and window.outcome == 'resolved':
-                if enemy:
+                if enemy and context.get('parent_kind') == 'incoming_rebuke':
+                    from services.hellish_rebuke_service import roll_paid_enemy_rebuke
+                    from services.incoming_rebuke_absorb_service import stage as stage_absorb
+
+                    checkpoint = roll_paid_enemy_rebuke(session, context['target_id'],
+                        slot_level=payment['slot_level'], spell_save_dc=context['spell_save_dc'])
+                    effect.update(counterspelled=False, cancelled=False, counterspell_events=deepcopy(window.events))
+                    response['turn_state'] = public_state(combat, window.caster_id)
+                    absorbed = await stage_absorb(db, session, combat, caster, target, window, checkpoint, response)
+                    if absorbed is not None:
+                        return absorbed
+                    await apply_enemy_checkpoint(db, session, caster, checkpoint, response)
+                elif enemy:
                     damage, target_state, dice, narration = await resolve_paid_enemy_rebuke(db, session, caster,
                         context['target_id'], slot_level=payment['slot_level'], spell_save_dc=context['spell_save_dc'])
                     response.update(reaction_effect={**effect, **damage}, target_state=target_state,
@@ -199,16 +321,7 @@ async def resolve_cast(db, session, combat, window, *, initial=False):
                 cancelled=window.outcome == 'cancelled', counterspell_events=deepcopy(window.events))
             response['dice_result'] = deepcopy(response['reaction_effect'])
             if context.get('parent_kind') == 'incoming_rebuke' and valid:
-                from services.combat_outcome_service import check_and_cleanup_combat_outcome
-                from api.combat._shared import svc
-                over, outcome = await check_and_cleanup_combat_outcome(db, session=session,
-                    session_id=session.id, enemies=list((session.game_state or {}).get('enemies', [])),
-                    check_combat_over=svc.check_combat_over)
-                response.update(combat_over=over, outcome=outcome)
-                if not over:
-                    from api.combat.ai_turn_utils import build_deferred_lair_action_prompt
-                    response['lair_action_prompt'] = await build_deferred_lair_action_prompt(combat,
-                        session, db, combat.turn_order or [], incoming.get('deferred_lair_action'))
+                await finish_incoming_outcome(db, session, combat, response, incoming.get('deferred_lair_action'))
         if valid and not initial and context.get('parent_kind') == 'active_rebuke':
             source = await db.get(Character, context['parent_id'])
             frame = deepcopy(get_turn_state(combat, context['parent_id'])[FRAME])
@@ -219,6 +332,6 @@ async def resolve_cast(db, session, combat, window, *, initial=False):
                 raise HTTPException(409, '原攻击回执或参与者已变化，请刷新。')
             response = await refresh_aftermath(db, session=session, combat=combat, character=caster, req=req,
                 source=source, target=original_target, frame=frame, root=deepcopy(record.response), response=response)
-        remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
-            actor_id=window.caster_id, payload=origin['payload'], response=deepcopy(response))
+        remember_rebuke(session, combat, window.caster_id, context, response,
+            closing=bool(context.get('closing_combat')))
     return response, CombatUpdate(**response)

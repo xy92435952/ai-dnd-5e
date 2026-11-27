@@ -146,7 +146,7 @@ async def test_failures_around_payment_enemy_damage_and_commit_recover_once(clie
     else:
         _, peer, _ = await begin(client, db_session, reaction_battle)
         body = choice(peer, combat, await prompt(client, s, peer, headers), spell_slot_level=4)
-    method = 'continue_cast' if phase == 'cast' else 'resolve_paid_enemy_rebuke'
+    method = 'continue_cast' if phase == 'cast' else 'apply_enemy_checkpoint'
     real_effect, real_commit = getattr(service, method), AsyncSession.commit
     async def fail_effect(*args, **kwargs):
         await real_effect(*args, **kwargs)
