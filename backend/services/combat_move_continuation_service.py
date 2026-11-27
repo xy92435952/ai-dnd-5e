@@ -194,8 +194,8 @@ def ready_enemy_spell_movement_child(combat, owner_id, frame, prompt):
     from services.combat_ray_spell_service import is_focused_ray_target, is_ray_spell, is_selected_ready_ray
     from services.combat_ready_spell_hit_service import ENEMY_SHIELD_SOURCE, FRAME
     from services.combat_ready_spell_targets_service import is_magic_missile_ready
-    from services.combat_ready_trigger_service import voluntary_drag_ready_spell
-    from services.enemy_spell_shield_counterspell_service import EFFECTS
+    from services.combat_ready_trigger_service import held_ordinary_ready_area, ordinary_ready_spell_parent, voluntary_drag_ready_spell
+    from services.enemy_spell_shield_counterspell_service import ABSORB_EFFECTS, EFFECTS
     from services.ready_enemy_spell_shield_counterspell_service import FLAG
 
     moves = frame.get('ready_actions') or []
@@ -214,6 +214,9 @@ def ready_enemy_spell_movement_child(combat, owner_id, frame, prompt):
             or spell.get('pending_reaction_id') != prompt['pending_reaction_id']
             or ready.get('_movement_owner_id') != owner_id or not (dragged or target_id == owner_id)):
         return None
+    if (pending.get('area_plan') and spell.get('target_id') == prompt.get('reactor_character_id')
+            and held_ordinary_ready_area(ready) and ordinary_ready_spell_parent(combat, ready, owner_id)):
+        return spell
     rules = spell.get('spell') or {}
     ray = is_ray_spell(rules) and rules.get('rules_version', '5e_2014') == '5e_2014'
     focused_ray = (ray and ready.get('ray_targeting') in {None, 'planned'} and is_focused_ray_target(pending, target_id))
@@ -233,8 +236,8 @@ def ready_enemy_spell_movement_child(combat, owner_id, frame, prompt):
                 return spell
             selected_ray = is_selected_ready_ray(pending, targets[index])
     missile = is_magic_missile_ready(ready) and pending.get('missile_sequence')
-    if (missile or focused_ray or selected_ray) and any(
-            effect.get('source') == ENEMY_SHIELD_SOURCE for effect in pending.get(EFFECTS, [])):
+    if (missile or focused_ray or selected_ray) and any(effect.get('source') == ENEMY_SHIELD_SOURCE
+            for key in (EFFECTS, ABSORB_EFFECTS) for effect in pending.get(key, [])):
         return spell
     return None
 

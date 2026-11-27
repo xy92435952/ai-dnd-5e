@@ -114,7 +114,7 @@ def _require_area_absorb_ancestors(session, window):
     checkpoint = pending.get('area_damage')
     if (pending.get('turn_token') != window.turn_token or not _area_confirmation_matches(pending, cast['origin'])
             or cast['area_target_id'] != window.caster_id or not isinstance(checkpoint, dict)
-            or not _active_area_checkpoint(pending, checkpoint, window.caster_id)):
+            or not active_area_damage_checkpoint(pending, checkpoint, window.caster_id)):
         raise HTTPException(409, '原范围法术的施法确认已改变，请刷新。')
     sequence = pending['area_sequence']
     for choice in [*sequence.get('reactions', []), *pending.get(AREA_ABSORB_ORIGINS, [])]:
@@ -260,7 +260,7 @@ async def stage_enemy_spell_shield(db, *, session, combat, caster, enemy_id, pen
         details={'magic_missile': magic_missile, **({'ray_index': ray_index} if ray_index is not None else {})})
 
 
-def _active_area_checkpoint(pending, checkpoint, target_id):
+def active_area_damage_checkpoint(pending, checkpoint, target_id):
     plan, sequence = pending.get('area_plan') or {}, pending.get('area_sequence') or {}
     phase = (pending.get('save_resolution') or {}).get('phase') or {}
     targets, index = sequence.get('targets') or [], sequence.get('index')
@@ -297,7 +297,7 @@ async def stage_enemy_spell_absorb(db, *, session, combat, caster, enemy_id, pen
         return
     if area:
         if (ray_index is not None or area_target_id != enemy_id or _area_roll_origin(pending) is None
-                or not _active_area_checkpoint(pending, damage_checkpoint, area_target_id)):
+                or not active_area_damage_checkpoint(pending, damage_checkpoint, area_target_id)):
             return
         require_area_absorb_roll_receipt(session, str(combat.id), str(caster.id), pending)
         if pending.get('turn_token') != turn_token(combat) or not _area_confirmation_matches(pending, cast_state['origin']):

@@ -59,6 +59,25 @@ def held_ordinary_ready_single_attack(ready):
     return is_ordinary_ready_single_attack(name, spell_service.get(name) or {})
 
 
+def held_ordinary_ready_area(ready):
+    """Recognize an original paid area declaration without rebuilding its aim."""
+    from services.combat_area_cast_service import require_area_cast
+    from services.combat_burning_hands_target_service import validate_saved_area_aim
+    from services.combat_spell_reference_service import execution_identity_fields
+
+    if (ready.get('action_type') != 'spell' or ready.get('spell_target_id')
+            or ready.get('area_spell_policy') != 1 or not ready.get('ready_declaration_origin')
+            or ready.get('slot_already_consumed') is not True or not ready.get('spell_identity')):
+        return False
+    try:
+        snapshot = require_area_cast(ready.get('area_cast_snapshot'))
+        validate_saved_area_aim(ready, snapshot, ready.get('spell_level'))
+    except HTTPException:
+        return False
+    identity = execution_identity_fields(ready.get('spell_name'), snapshot['spell']).get('spell_identity')
+    return identity == ready['spell_identity']
+
+
 def ordinary_ready_spell_parent(combat, ready, owner_id):
     from services.combat_movement_frame_service import movement_frame
     from services.ready_enemy_weapon_shield_service import matches_ready_movement
@@ -127,7 +146,7 @@ def movement_ready_spell(combat, ready):
         or maneuver_drag_ready_spell(combat, ready) or voluntary_drag_ready_spell(combat, ready)
         or shove_ready_spell(combat, ready) or linked_pushing_ready_spell(combat, ready)
         or (ordinary_ready_spell_parent(combat, ready, ready.get('target_id'))
-            and held_ordinary_ready_single_attack(ready)))
+            and (held_ordinary_ready_single_attack(ready) or held_ordinary_ready_area(ready))))
 
 
 def shove_ready_spell(combat, ready):

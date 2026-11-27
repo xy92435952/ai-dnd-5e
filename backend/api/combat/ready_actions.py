@@ -339,6 +339,7 @@ async def ready_action(
         from services.combat_ready_trigger_service import is_ordinary_ready_single_attack
 
         if (spell.get('name_en') in {'Fire Bolt', 'Magic Missile', 'Scorching Ray'}
+                or area_snapshot and spell.get('rules_version', '5e_2014') == '5e_2014'
                 or not req.spell_target_id and is_ordinary_ready_single_attack(spell_name, spell)):
             ready_payload['ready_declaration_origin'] = {'key': receipt_key, 'payload': payload}
     if req.action_type == 'attack' and receipt_key:

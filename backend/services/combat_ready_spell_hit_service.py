@@ -461,7 +461,7 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
         pending['hit_resolution'] = context['cast_state']
         cancelled_action = effect.get('cancelled_action')
         if cancelled_action == 'spell_hit' or (enemy_defense and effect.get('cancelled')
-                and cancelled_action != 'ray_spell'):
+                and cancelled_action not in {'ray_spell', 'area_spell_target'}):
             from services.combat_spell_hit_reaction_service import _cancel_spell
             result = _cancel_spell(combat, caster_id, pending, caster=caster)
             if enemy_defense:
