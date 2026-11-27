@@ -138,6 +138,27 @@ describe('useCombatLoader', () => {
     expect(deps.triggerAiTurn).toHaveBeenCalledTimes(1)
   })
 
+  it('confirms a committed AI action with a new GET even when an older read is in progress', async () => {
+    const olderRequest = deferred()
+    const stale = { combat_revision: 10, round_number: 1, current_turn_index: 0, reaction_pending: true }
+    const current = { ...stale, combat_revision: 11, reaction_pending: false }
+    getCombatMock.mockReturnValueOnce(olderRequest.promise).mockResolvedValue(current)
+    getSessionMock.mockResolvedValue({ combat_revision: 11, player: { id: 'char-1' }, logs: [] })
+    const { result } = renderLoader({ canDriveAiTurns: false })
+    expect(getCombatMock).toHaveBeenCalledTimes(1)
+
+    let confirmed
+    await act(async () => {
+      const confirmation = result.current.loadCombat({ throwOnError: true, scheduleAi: false, fresh: true })
+      await Promise.resolve()
+      olderRequest.resolve(stale)
+      confirmed = await confirmation
+    })
+
+    expect(getCombatMock).toHaveBeenCalledTimes(2)
+    expect(confirmed.combat).toEqual(current)
+  })
+
   it('recovers an offline snapshot automatically without reissuing an AI turn', async () => {
     getCombatMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({
       round_number: 2, current_turn_index: 0,

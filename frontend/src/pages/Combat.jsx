@@ -361,7 +361,7 @@ export default function Combat() {
   // ── 渲染 ───────────────────────────────────────────────
   const aiRecoveryPanel = <AiTurnRecoveryPanel key={`ai:${sessionId}:${myUserId}`}
     sessionId={sessionId} userId={myUserId} disabled={isProcessing || combatSyncBlocked}
-    refresh={() => runtime.reloadCombat({ throwOnError: true, scheduleAi: false })}
+    refresh={() => runtime.reloadCombat({ throwOnError: true, scheduleAi: false, fresh: true })}
     onRecovered={answer => { if (answer.snapshot?.combat) void runtime.reloadCombat() }} />
   if (['objective_success', 'objective_failed'].includes(combatOver)) return (
       <div className="combat-page-shell encounter-result-page">

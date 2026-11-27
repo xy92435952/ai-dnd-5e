@@ -5,8 +5,9 @@ import { isCombatEndedError } from '../utils/combatEnded'
 
 const inFlightCombatSnapshots = new Map()
 
-function acquireCombatSnapshot(sessionId) {
-  let entry = inFlightCombatSnapshots.get(sessionId)
+function acquireCombatSnapshot(sessionId, fresh) {
+  // A command confirmation must start after its POST, even if a refresh is in flight.
+  let entry = fresh ? null : inFlightCombatSnapshots.get(sessionId)
   if (!entry) {
     entry = { consumers: 0, promise: null }
     entry.promise = (async () => {
@@ -125,12 +126,13 @@ export function useCombatLoader({
   const loadCombat = useCallback(async ({
     throwOnError = false,
     scheduleAi = true,
+    fresh = false,
     snapshotRetry = 0,
   } = {}) => {
     const lifecycle = lifecycleRef.current
     const combatToken = beginSnapshot?.('combat')
     const sessionToken = beginSnapshot?.('session')
-    const request = acquireCombatSnapshot(sessionId)
+    const request = acquireCombatSnapshot(sessionId, fresh)
     activeRequestReleasesRef.current.add(request.release)
     try {
       const { combat: data, session: sessionData } = await request.promise
@@ -160,7 +162,7 @@ export function useCombatLoader({
         const rejected = (accepted.results || [accepted]).filter(item => !item.accepted)
         if (throwOnError && snapshotRetry < 2 && rejected.length
             && rejected.every(item => ['superseded_request', 'stale_revision'].includes(item.reason))) {
-          return latestLoadCombatRef.current({ throwOnError, scheduleAi, snapshotRetry: snapshotRetry + 1 })
+          return latestLoadCombatRef.current({ throwOnError, scheduleAi, fresh, snapshotRetry: snapshotRetry + 1 })
         }
         return null
       }

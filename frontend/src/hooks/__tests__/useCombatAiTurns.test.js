@@ -21,7 +21,8 @@ describe('useCombatAiTurns', () => {
     const prompt = { trigger: 'failed_saving_throw', reactor_character_id: 'char-1', pending_reaction_id: 'arrival' }
     const combat = { combat_id: 'battle-return', round_number: 2, current_turn_index: 0,
       turn_order: [{ character_id: 'ally', is_player: false }] }
-    getCombatMock.mockResolvedValueOnce(combat).mockResolvedValue({ ...combat, reaction_pending: true })
+    getCombatMock.mockResolvedValueOnce(combat).mockResolvedValue({ ...combat, reaction_pending: true,
+      ...(privatePrompt ? {} : { turn_states: { 'char-1': { pending_indomitable: prompt } } }) })
     aiTurnMock.mockResolvedValue({ actor_id: 'ally', actor_name: '同行者', damage: 9,
       next_turn_index: 0, round_number: 2, ai_return: true, ai_turn_resumable: false,
       banishment_return: { pending_reaction_id: 'arrival' },
@@ -34,7 +35,7 @@ describe('useCombatAiTurns', () => {
     })
     expect(aiTurnMock).toHaveBeenCalledTimes(1)
     expect(aiTurnMock).toHaveBeenCalledWith('sess-1', '2:0:ally', 'battle-return')
-    if (!privatePrompt) expect(deps.setReactionPrompt).toHaveBeenLastCalledWith(prompt)
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledTimes(2)
     expect(deps.setCombatOver).not.toHaveBeenCalled()
   })
   beforeEach(() => {
@@ -70,7 +71,7 @@ describe('useCombatAiTurns', () => {
 
   it('keeps the bonus-action detail in the AI driver log', async () => {
     getCombatMock.mockResolvedValueOnce({ round_number: 1, current_turn_index: 0,
-      turn_order: [{ character_id: 'knight', is_player: false }], turn_states: {} })
+      turn_order: [{ character_id: 'knight', is_player: false }], turn_states: {} }).mockResolvedValueOnce(null)
     const bonus = { attack: { d20: 14, hit: true }, damage: 7 }
     aiTurnMock.mockResolvedValueOnce({ actor_id: 'knight', actor_name: '奥法骑士',
       narration: '战争魔法攻击', attack_result: bonus.attack, damage: 7,
@@ -178,7 +179,8 @@ describe('useCombatAiTurns', () => {
       ],
     })
     expect(deps.setCombat).not.toHaveBeenCalled() // The fresh loader owns HP and positions.
-    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.loadCombatSnapshot).toHaveBeenNthCalledWith(1, { throwOnError: true, scheduleAi: false })
+    expect(deps.loadCombatSnapshot).toHaveBeenNthCalledWith(2, { throwOnError: true, scheduleAi: false, fresh: true })
     expect(processingRef.current).toBe(false)
     expect(deps.setIsProcessing).toHaveBeenLastCalledWith(false)
   })
@@ -204,12 +206,102 @@ describe('useCombatAiTurns', () => {
     expect(aiTurnMock).not.toHaveBeenCalled()
   })
 
-  it('pauses the ai loop when a reaction prompt is returned', async () => {
-    getCombatMock.mockResolvedValue({
+  it.each(['successor reaction', 'private reaction', 'lair replaced by legendary', 'legendary replaced by lair'])(
+    'keeps the confirmed snapshot for %s instead of restoring an older AI receipt window',
+    async kind => {
+      const combat = { combat_id: 'battle', round_number: 1, current_turn_index: 0,
+        turn_order: [{ character_id: 'enemy-1', is_player: false }] }
+      const oldReaction = { trigger: 'incoming_attack', reactor_character_id: 'char-1', pending_reaction_id: 'closed-absorb' }
+      const nextReaction = { trigger: 'spell_cast', reactor_character_id: 'char-2', pending_reaction_id: 'next-counter' }
+      const oldLair = { source_id: 'used-lair' }
+      const nextLair = { source_id: 'next-lair' }
+      const oldLegendary = { actor_id: 'used-legendary' }
+      const nextLegendary = { actor_id: 'next-legendary' }
+      const phase = {
+        'successor reaction': [{ reaction_prompt: oldReaction, player_can_react: true },
+          { reaction_pending: true, turn_states: { 'char-2': { pending_spell_reaction: nextReaction } } }],
+        'private reaction': [{ reaction_prompt: oldReaction, player_can_react: true }, { reaction_pending: true }],
+        'lair replaced by legendary': [{ lair_action_prompt: oldLair }, { legendary_action_prompt: nextLegendary }],
+        'legendary replaced by lair': [{ legendary_action_prompt: oldLegendary }, { lair_action_prompt: nextLair }],
+      }
+      const [older, newer] = phase[kind]
+      const setReactionPrompt = vi.fn()
+      const setLairActionPrompt = vi.fn()
+      const setLegendaryActionPrompt = vi.fn()
+      const session = { player: { id: 'char-1' }, companions: [{ id: 'char-2' }],
+        controlled_character_ids: ['char-1', 'char-2'] }
+      const load = vi.fn().mockResolvedValueOnce({ combat, session }).mockImplementation(async () => {
+        setReactionPrompt(newer.turn_states ? nextReaction : null)
+        setLairActionPrompt(newer.lair_action_prompt ?? null)
+        setLegendaryActionPrompt(newer.legendary_action_prompt ?? null)
+        return { combat: { ...combat, ...newer }, session }
+      })
+      aiTurnMock.mockResolvedValue({ actor_id: 'enemy-1', narration: '保存的攻击回执', attack_result: { d20: 12 },
+        round_number: 1, next_turn_index: 0, ...older })
+      const { result, deps } = renderAiTurns({ loadCombatSnapshot: load, setReactionPrompt, setLairActionPrompt, setLegendaryActionPrompt })
+
+      await act(async () => {
+        const turn = result.current.triggerAiTurn()
+        await vi.runAllTimersAsync()
+        await turn
+      })
+
+      expect(setReactionPrompt).toHaveBeenLastCalledWith(newer.turn_states ? nextReaction : null)
+      expect(setLairActionPrompt).toHaveBeenLastCalledWith(newer.lair_action_prompt ?? null)
+      expect(setLegendaryActionPrompt).toHaveBeenLastCalledWith(newer.legendary_action_prompt ?? null)
+      expect(deps.addLog).toHaveBeenCalledWith(expect.objectContaining({ content: '保存的攻击回执',
+        dice_result: expect.objectContaining({ attack: { d20: 12 } }) }))
+      expect(load).toHaveBeenCalledTimes(2)
+      expect(aiTurnMock).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it.each([
+    ['advances', 2], ['repeats its old receipt', 2], ['advances through two windows', 3],
+  ])('resumes the same NPC token once per confirmed closed window (%s)', async (outcome, expectedPosts) => {
+    const combat = { combat_id: 'battle', round_number: 1, current_turn_index: 0,
+      turn_order: [{ character_id: 'enemy-1', is_player: false }, { character_id: 'char-1', is_player: true }] }
+    const closed = { ...combat, reaction_pending: false }
+    const repeats = outcome === 'repeats its old receipt'
+    const next = repeats ? closed : { ...combat, current_turn_index: 1 }
+    getCombatMock.mockResolvedValueOnce(combat).mockResolvedValueOnce(closed).mockResolvedValueOnce(closed)
+    if (expectedPosts === 3) getCombatMock.mockResolvedValueOnce(closed).mockResolvedValueOnce(closed)
+    getCombatMock.mockResolvedValue(next)
+    const receipt = { actor_id: 'enemy-1', narration: '保存的攻击回执', round_number: 1, next_turn_index: 0,
+      player_can_react: true, reaction_prompt: { trigger: 'incoming_attack', pending_reaction_id: 'closed-absorb',
+        reactor_character_id: 'char-1' }, concentration_check: { d20: 12, dc: 10 } }
+    aiTurnMock.mockResolvedValueOnce(receipt)
+    if (expectedPosts === 3) aiTurnMock.mockResolvedValueOnce({ ...receipt,
+      reaction_prompt: { ...receipt.reaction_prompt, pending_reaction_id: 'second-closed-absorb' } })
+    aiTurnMock.mockResolvedValue(repeats ? receipt : { actor_id: 'enemy-1', round_number: 1, next_turn_index: 1 })
+    const { result, deps } = renderAiTurns()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    try {
+      await act(async () => {
+        const turn = result.current.triggerAiTurn()
+        await vi.runAllTimersAsync()
+        await turn
+      })
+      expect(aiTurnMock.mock.calls).toEqual(Array.from({ length: expectedPosts }, () => ['sess-1', '1:0:enemy-1', 'battle']))
+      expect(deps.loadCombatSnapshot.mock.calls.filter(([options]) => options.fresh)).toHaveLength(expectedPosts)
+      expect(deps.setReactionPrompt).not.toHaveBeenCalledWith(receipt.reaction_prompt)
+      expect(deps.showDice).toHaveBeenCalledWith({ faces: 20, result: 12, label: 'CON豁免 DC10' })
+      expect(deps.addLog).toHaveBeenCalledWith(expect.objectContaining({ content: '保存的攻击回执' }))
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('pauses the ai loop when the confirmed snapshot contains an open reaction', async () => {
+    const combat = {
       round_number: 1,
       current_turn_index: 0,
       turn_order: [{ character_id: 'enemy-1', is_player: false }],
-    })
+    }
+    const prompt = { trigger: 'incoming_attack', pending_reaction_id: 'hit', attacker_id: 'enemy-1' }
+    getCombatMock.mockResolvedValueOnce(combat).mockResolvedValue({ ...combat, reaction_pending: true,
+      turn_states: { 'char-1': { pending_attack_reaction: prompt } } })
     aiTurnMock.mockResolvedValue({
       actor_id: 'enemy-1',
       actor_name: '哥布林',
@@ -219,7 +311,7 @@ describe('useCombatAiTurns', () => {
       target_new_hp: 10,
       next_turn_index: 0,
       round_number: 1,
-      reaction_prompt: { context: '可用反应' },
+      reaction_prompt: prompt,
       player_can_react: true,
     })
 
@@ -229,21 +321,19 @@ describe('useCombatAiTurns', () => {
       await result.current.triggerAiTurn()
     })
 
-    expect(deps.setReactionPrompt).toHaveBeenCalledWith({
-      context: '可用反应',
-      reactor_character_id: 'char-1',
-    })
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledTimes(2)
+    expect(aiTurnMock).toHaveBeenCalledTimes(1)
     expect(deps.setIsProcessing).toHaveBeenLastCalledWith(false)
   })
 
-  it('pauses the ai loop when a lair action prompt is returned', async () => {
-    const setLairActionPrompt = vi.fn()
-    const setLegendaryActionPrompt = vi.fn()
-    getCombatMock.mockResolvedValue({
+  it('pauses the ai loop when the confirmed snapshot contains a lair action', async () => {
+    const combat = {
       round_number: 2,
       current_turn_index: 0,
       turn_order: [{ character_id: 'enemy-1', is_player: false }],
-    })
+    }
+    const lair = { source_id: 'lair-1', source_name: 'Cracked Shrine', actions: [{ id: 'pulse', name: 'Seismic Pulse' }] }
+    getCombatMock.mockResolvedValueOnce(combat).mockResolvedValue({ ...combat, lair_action_prompt: lair })
     aiTurnMock.mockResolvedValue({
       actor_id: 'enemy-1',
       actor_name: 'Goblin Boss',
@@ -251,35 +341,28 @@ describe('useCombatAiTurns', () => {
       attack_result: {},
       next_turn_index: 0,
       round_number: 2,
-      lair_action_prompt: {
-        source_id: 'lair-1',
-        source_name: 'Cracked Shrine',
-        actions: [{ id: 'pulse', name: 'Seismic Pulse' }],
-      },
+      lair_action_prompt: lair,
     })
 
-    const { result, deps } = renderAiTurns({ setLairActionPrompt, setLegendaryActionPrompt })
+    const { result, deps } = renderAiTurns()
 
     await act(async () => {
       await result.current.triggerAiTurn()
     })
 
-    expect(setLairActionPrompt).toHaveBeenCalledWith({
-      source_id: 'lair-1',
-      source_name: 'Cracked Shrine',
-      actions: [{ id: 'pulse', name: 'Seismic Pulse' }],
-    })
-    expect(setLegendaryActionPrompt).toHaveBeenCalledWith(null)
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledTimes(2)
+    expect(aiTurnMock).toHaveBeenCalledTimes(1)
     expect(deps.setCombatOver).not.toHaveBeenCalled()
   })
 
-  it('pauses the ai loop when a legendary action prompt is returned', async () => {
-    const setLegendaryActionPrompt = vi.fn()
-    getCombatMock.mockResolvedValue({
+  it('pauses the ai loop when the confirmed snapshot contains a legendary action', async () => {
+    const combat = {
       round_number: 1,
       current_turn_index: 0,
       turn_order: [{ character_id: 'enemy-1', is_player: false }],
-    })
+    }
+    const legendary = { actor_id: 'dragon-1', actor_name: 'Dragon', actions: [{ id: 'tail', name: 'Tail Strike' }] }
+    getCombatMock.mockResolvedValueOnce(combat).mockResolvedValue({ ...combat, legendary_action_prompt: legendary })
     aiTurnMock.mockResolvedValue({
       actor_id: 'enemy-1',
       actor_name: 'Dragon',
@@ -287,24 +370,17 @@ describe('useCombatAiTurns', () => {
       attack_result: {},
       next_turn_index: 0,
       round_number: 1,
-      legendary_action_prompt: {
-        actor_id: 'dragon-1',
-        actor_name: 'Dragon',
-        actions: [{ id: 'tail', name: 'Tail Strike' }],
-      },
+      legendary_action_prompt: legendary,
     })
 
-    const { result } = renderAiTurns({ setLegendaryActionPrompt })
+    const { result, deps } = renderAiTurns()
 
     await act(async () => {
       await result.current.triggerAiTurn()
     })
 
-    expect(setLegendaryActionPrompt).toHaveBeenCalledWith({
-      actor_id: 'dragon-1',
-      actor_name: 'Dragon',
-      actions: [{ id: 'tail', name: 'Tail Strike' }],
-    })
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledTimes(2)
+    expect(aiTurnMock).toHaveBeenCalledTimes(1)
   })
 
   it('adds skirmisher reposition summaries to ai combat logs', async () => {
@@ -414,12 +490,13 @@ describe('useCombatAiTurns', () => {
     expect(deps.setIsProcessing).toHaveBeenLastCalledWith(false)
   })
 
-  it('pauses ai and stores reaction prompts for another controlled character as a watcher notice', async () => {
-    getCombatMock.mockResolvedValueOnce({
+  it('keeps another player’s reaction private when the receipt still has the old presenter data', async () => {
+    const combat = {
       round_number: 1,
       current_turn_index: 0,
       turn_order: [{ character_id: 'enemy-1', is_player: false }],
-    })
+    }
+    getCombatMock.mockResolvedValueOnce(combat).mockResolvedValue({ ...combat, reaction_pending: true })
     aiTurnMock.mockResolvedValue({
       actor_id: 'enemy-1',
       actor_name: 'Enemy Mage',
@@ -446,22 +523,27 @@ describe('useCombatAiTurns', () => {
       await promise
     })
 
-    expect(deps.setReactionPrompt).toHaveBeenCalledWith({
+    expect(deps.setReactionPrompt).not.toHaveBeenCalledWith({
       trigger: 'spell_cast',
       reactor_character_id: 'guest-char',
     })
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledTimes(2)
+    expect(aiTurnMock).toHaveBeenCalledTimes(1)
     expect(deps.setTurnState).not.toHaveBeenCalledWith({ action_used: false })
   })
 
-  it('routes ai-turn reaction prompts through the shared resolver', async () => {
-    getCombatMock.mockResolvedValueOnce({
+  it('recognizes a saved per-character reaction without the snapshot summary flag', async () => {
+    const combat = {
       round_number: 1,
       current_turn_index: 0,
       turn_order: [{ character_id: 'enemy-1', is_player: false }],
       turn_states: {
         'char-1': { reaction_used: false },
       },
-    })
+    }
+    const prompt = { trigger: 'spell_cast', reactor_character_id: 'char-1', options: [{ type: 'counterspell' }] }
+    getCombatMock.mockResolvedValueOnce(combat).mockResolvedValue({ ...combat,
+      turn_states: { 'char-1': { pending_spell_reaction: prompt } } })
     aiTurnMock.mockResolvedValue({
       actor_id: 'enemy-1',
       actor_name: 'Enemy Mage',
@@ -472,11 +554,7 @@ describe('useCombatAiTurns', () => {
       next_turn_index: 0,
       round_number: 1,
       player_can_react: true,
-      reaction_prompt: {
-        trigger: 'spell_cast',
-        reactor_character_id: 'char-1',
-        options: [{ type: 'counterspell' }],
-      },
+      reaction_prompt: prompt,
     })
 
     const { result, deps } = renderAiTurns()
@@ -489,11 +567,7 @@ describe('useCombatAiTurns', () => {
       await promise
     })
 
-    expect(deps.setReactionPrompt).toHaveBeenCalledWith({
-      trigger: 'spell_cast',
-      reactor_character_id: 'char-1',
-      options: [{ type: 'counterspell' }],
-    })
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledTimes(2)
     expect(aiTurnMock).toHaveBeenCalledTimes(1)
   })
 

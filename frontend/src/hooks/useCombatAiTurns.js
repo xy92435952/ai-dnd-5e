@@ -3,11 +3,36 @@ import { useCallback } from 'react'
 import { gameApi } from '../api/client'
 import { aiTurnCommands } from '../api/aiTurnCommands'
 import { getCombatTurnToken, getPlayerTurnState } from '../utils/combat'
-import { resolveCombatReactionPrompt } from '../utils/combatSession'
+import { resolveCombatReactionPrompt, selectCombatCharacter } from '../utils/combatSession'
 import { buildAiTurnDiceResult } from '../utils/combatAiTurnLogs'
 import { buildCombatResultImpactSummary, buildCombatStateChangeSummary } from '../utils/combatLog'
 
 const AI_TURN_LIMIT = 20
+
+function getSnapshotReaction({ combat, session }, playerId) {
+  const viewerId = session ? selectCombatCharacter(combat, session)?.id : playerId
+  const turnState = getPlayerTurnState(combat, viewerId)
+  const prompt = resolveCombatReactionPrompt({
+    turnState,
+    playerId: viewerId,
+    reactionPrompt: combat.reaction_prompt,
+    playerCanReact: combat.player_can_react,
+  })
+  return { turnState, prompt }
+}
+
+function hasDecisionWindow(combat) {
+  return combat.reaction_pending || combat.lair_action_prompt || combat.legendary_action_prompt
+}
+
+function receiptDecisionId(result) {
+  const id = result.reaction_prompt?.pending_reaction_id || result.reaction_prompt?.pending_spell_id
+    || result.lair_action_prompt?.window_id || result.legendary_action_prompt?.window_id
+  if (id) return id
+  const wasWaiting = result.reaction_prompt || result.awaiting_reaction || result.pending_save || result.pending_defense
+    || result.pending_counterspell || result.pending_movement || hasDecisionWindow(result)
+  return wasWaiting ? 'unidentified' : null
+}
 
 export function useCombatAiTurns({
   sessionId,
@@ -18,8 +43,6 @@ export function useCombatAiTurns({
   setIsProcessing,
   setTurnState,
   setReactionPrompt,
-  setLairActionPrompt,
-  setLegendaryActionPrompt,
   setCombatOver,
   addLog,
   showDice,
@@ -36,46 +59,34 @@ export function useCombatAiTurns({
 
     try {
       let aiTurnCount = 0
-      let lastTurnIndex = -1
+      let lastTurn = null
+      const resumedDecisions = new Set()
 
       while (aiTurnCount < AI_TURN_LIMIT) {
         aiTurnCount++
 
         if (isSyncBlocked() || !canDriveAiTurnsNow()) break
 
-        let fresh
+        let snapshot
         try {
-          const snapshot = await loadCombatSnapshot?.({
+          snapshot = await loadCombatSnapshot?.({
             throwOnError: true,
             scheduleAi: false,
           })
-          fresh = snapshot?.combat || null
         } catch {
           break
         }
 
+        const fresh = snapshot?.combat
         if (!fresh || isSyncBlocked() || !canDriveAiTurnsNow()) break
 
-        const playerTurnState = getPlayerTurnState(fresh, playerId)
-        const pendingReaction = resolveCombatReactionPrompt({
-          turnState: playerTurnState,
-          playerId,
-          reactionPrompt: fresh.reaction_prompt,
-          playerCanReact: fresh.player_can_react,
-        })
-        if (pendingReaction) {
-          setTurnState(playerTurnState)
-          setReactionPrompt(pendingReaction)
+        const { turnState, prompt } = getSnapshotReaction(snapshot, playerId)
+        setReactionPrompt(prompt)
+        if (prompt) {
+          setTurnState(turnState)
           break
         }
-        setReactionPrompt(null)
-        if (fresh.reaction_pending) break
-
-        if (fresh.current_turn_index === lastTurnIndex) {
-          console.warn('AI turn index not advancing, breaking loop')
-          break
-        }
-        lastTurnIndex = fresh.current_turn_index
+        if (hasDecisionWindow(fresh)) break
 
         const currentEntry = fresh.turn_order?.[fresh.current_turn_index]
         if (!currentEntry || currentEntry.is_player) {
@@ -85,14 +96,21 @@ export function useCombatAiTurns({
           break
         }
 
+        const turnToken = getCombatTurnToken(fresh)
+        const turn = `${fresh.combat_id}:${turnToken}`
+        if (turn === lastTurn) {
+          console.warn('AI turn token not advancing, breaking loop')
+          break
+        }
+        lastTurn = turn
+
         let result, confirmedSnapshot
         try {
           if (isSyncBlocked() || !canDriveAiTurnsNow()) break
-          const turnToken = getCombatTurnToken(fresh)
           const confirmed = await aiTurnCommands.run(sessionId, userId,
             { combat_id: fresh.combat_id, expected_turn_token: turnToken },
             body => gameApi.aiTurn(sessionId, body.expected_turn_token, body.combat_id),
-            () => loadCombatSnapshot({ throwOnError: true, scheduleAi: false }))
+            () => loadCombatSnapshot({ throwOnError: true, scheduleAi: false, fresh: true }))
           result = confirmed.result
           confirmedSnapshot = confirmed.snapshot
         } catch (e) {
@@ -103,7 +121,7 @@ export function useCombatAiTurns({
           break
         }
 
-        playResult(result, { eventId: `${sessionId}:ai:${fresh.combat_id}:${getCombatTurnToken(fresh)}` })
+        playResult(result, { eventId: `${sessionId}:ai:${turn}` })
 
         if (result.concentration_check?.d20) {
           showDice({
@@ -112,9 +130,6 @@ export function useCombatAiTurns({
             label: `CON豁免 DC${result.concentration_check.dc || 10}`,
           })
         }
-
-        // The loader already applied an authoritative snapshot. Never replace
-        // its HP/positions with the older command response after confirmation.
 
         const impactSummary = buildCombatResultImpactSummary(result)
         addLog({
@@ -129,39 +144,26 @@ export function useCombatAiTurns({
         })
 
         const current = confirmedSnapshot.combat
-        if (!current && !result.combat_over) break
-        if (current && (current.combat_id !== fresh.combat_id ||
-            current.round_number !== result.round_number || current.current_turn_index !== result.next_turn_index)) continue
-
-        const resultReactionPrompt = resolveCombatReactionPrompt({
-          playerId,
-          reactionPrompt: result.reaction_prompt,
-          playerCanReact: result.player_can_react,
-        })
-        if (resultReactionPrompt) {
-          setReactionPrompt(resultReactionPrompt)
-          processingRef.current = false
-          setIsProcessing(false)
+        if (!current) {
+          if (result.combat_over) {
+            setCombatOver(result.outcome)
+            onCombatEnded?.(result.outcome)
+          }
           break
         }
-
-        if (result.lair_action_prompt) {
-          setLairActionPrompt?.(result.lair_action_prompt)
-          setLegendaryActionPrompt?.(null)
-          break
+        if (current.combat_id !== fresh.combat_id) continue
+        // The confirmed load already presented any live decisions. The receipt
+        // may describe a window another operator has since answered.
+        if (hasDecisionWindow(current) || getSnapshotReaction(confirmedSnapshot, playerId).prompt) break
+        const decisionId = receiptDecisionId(result)
+        const decision = `${turn}:${decisionId}`
+        if (decisionId && getCombatTurnToken(current) === turnToken && !resumedDecisions.has(decision)) {
+          // Resume once after each closed window. A repeated receipt must not spin the loop.
+          lastTurn = null
+          resumedDecisions.add(decision)
         }
 
-        if (result.legendary_action_prompt) {
-          setLegendaryActionPrompt?.(result.legendary_action_prompt)
-          break
-        }
-
-        if (result.combat_over) {
-          setCombatOver(result.outcome)
-          onCombatEnded?.(result.outcome)
-          break
-        }
-
+        if (current.round_number !== result.round_number || current.current_turn_index !== result.next_turn_index) continue
         await new Promise(r => setTimeout(r, 600))
       }
     } finally {
@@ -181,8 +183,6 @@ export function useCombatAiTurns({
     playResult,
     setCombatOver,
     setIsProcessing,
-    setLairActionPrompt,
-    setLegendaryActionPrompt,
     setReactionPrompt,
     setTurnState,
     showDice,
