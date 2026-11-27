@@ -94,7 +94,8 @@ def linked_parent_matches(combat, window):
     return _parent(combat, window) is not None
 
 
-def linked_push_origin_records(session, combat, window, parent, *, bound=True, stamp_key=_BOUND):
+def linked_push_origin_records(session, combat, window, parent, *, bound=True, stamp_key=_BOUND,
+        bind_ready_declaration=False):
     from services.combat_evasive_service import move_command_payload
     from services.combat_linked_pushing_ready_service import _is_reaction
     from services.ready_weapon_shield_counterspell_service import _require_movement_receipts
@@ -157,6 +158,8 @@ def linked_push_origin_records(session, combat, window, parent, *, bound=True, s
         'raw_damage': hit.get('raw_damage'),
         'superiority_roll': push.get('dice_roll'),
     }
+    if declaration and bind_ready_declaration:
+        evidence['ready_declaration_response'] = combat_receipt(session, declaration['key']).response
     digest = combat_command_fingerprint(evidence)
     saved = progress.get(stamp_key)
     if (bound and saved is None) or (saved is not None and saved != digest):

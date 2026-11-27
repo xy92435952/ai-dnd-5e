@@ -24,7 +24,7 @@ FLAG = 'linked_pushing_feather_fall_counterspell'
 counter_prompt = project_counter_prompt
 _BOUND = 'enemy_fall_linked_receipts'
 _AI_BOUND = 'enemy_fall_linked_ai_opening'
-_STALE = '原借机攻击、推离或坠落回执已改变，请刷新。'
+_STALE = '原反应攻击、推离或坠落回执已改变，请刷新。'
 
 
 def _step_stamp(frame):
@@ -64,8 +64,7 @@ async def stage_enemy_linked_fall(db, session, combat, pending, progress, target
     from services.combat_pushing_move_continuation_service import pause_pushing
 
     attack = pending.get('attack_origin') or {}
-    if (attack.get('pushing_weapon_source') != 'opportunity'
-            or linked_ai_push_parent(combat, pending, borrowed=True) is None):
+    if linked_ai_push_parent(combat, pending, borrowed=True) is None:
         return None, None
     owner = event['target_id']
     depth = attack['movement_depth'] + 1
@@ -180,7 +179,8 @@ def bind_linked_enemy_fall(session, combat, prompt):
     if saved is None:
         raise HTTPException(409, _STALE)
     _, parent = saved
-    _, digest = linked_push_origin_records(session, combat, window, parent, bound=False, stamp_key=_BOUND)
+    _, digest = linked_push_origin_records(session, combat, window, parent, bound=False,
+        stamp_key=_BOUND, bind_ready_declaration=True)
     ai = linked_push_ai_opening_digest(session, combat, window, parent)
     frame = parent[0]
     progress = frame['progress']
@@ -205,7 +205,7 @@ async def require_origin_receipt(db, session, window, *, combat):
             raise HTTPException(409, _STALE)
         _, linked = saved
         frame = linked[0]
-        linked_push_origin_records(session, combat, window, linked, stamp_key=_BOUND)
+        linked_push_origin_records(session, combat, window, linked, stamp_key=_BOUND, bind_ready_declaration=True)
         if frame['progress'].get(_AI_BOUND) != linked_push_ai_opening_digest(session, combat, window, linked):
             raise HTTPException(409, _STALE)
         source = await db.get(Character, frame['source']['owner_id'])
@@ -271,7 +271,7 @@ async def _continue_enemy(db, session, combat, window):
         saved = _enemy_parent(combat, window)
         window.outcome = 'cancelled'
         effect = finish_enemy_fall_spell(db, session, combat, window, None)
-        response.update(reaction_effect=effect, narration='原借机攻击的羽落术已失效，保留已支付费用。')
+        response.update(reaction_effect=effect, narration='原反应攻击的羽落术已失效，保留已支付费用。')
         response = close_linked_push_wait(session, combat, window, response, wait_key='fall_wait')
         if saved and isinstance(target, dict):
             move = combat_receipt(session, f'move:{saved[1][2].request_id}')

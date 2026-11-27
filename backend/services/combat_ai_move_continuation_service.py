@@ -38,7 +38,7 @@ def _fall_wait(combat, owner_id, req, prompt):
     if (not prompt or frame.get('kind') is not None
             or (frame.get('request') or {}).get('request_id') != req.request_id):
         return False
-    if frame.get('phase') == 'opportunity' and prompt.get('linked_pushing_feather_fall_counterspell'):
+    if frame.get('phase') in {'ready', 'opportunity'} and prompt.get('linked_pushing_feather_fall_counterspell'):
         from services.linked_pushing_feather_fall_counterspell_service import is_bound_enemy_fall_wait
 
         return is_bound_enemy_fall_wait(combat, owner_id, prompt)
@@ -147,8 +147,8 @@ def finish_ai_move_fall_turn(session, combat, owner_id, token, result, *, waitin
     return result
 
 
-def _settled_enemy_opportunity_fall(moved, owner_id):
-    for hit in moved.get('opportunity_attacks') or []:
+def _settled_enemy_linked_fall(moved, owner_id):
+    for hit in (*(moved.get('opportunity_attacks') or []), *(moved.get('ready_action_results') or [])):
         for hazard in (hit.get('maneuver_effect') or {}).get('hazards') or []:
             effect = hazard.get('feather_fall') or {}
             if (hazard.get('trigger') == 'fall_damage' and hazard.get('target_id') == owner_id
@@ -167,7 +167,7 @@ async def remember_ai_move_fall_progress(db, session, combat, owner_id, req, mov
         return
     record = combat_receipt(session, ai_move_fall_receipt_key(str(combat.id), req.expected_turn_token))
     if not (movement.get(_FALL_BINDING) or _fall_wait(combat, owner_id, req, moved.get('reaction_prompt'))
-            or _settled_enemy_opportunity_fall(moved, owner_id)):
+            or _settled_enemy_linked_fall(moved, owner_id)):
         return
     move_record = _move_receipt(session, combat, owner_id, req)
     move = move_record.response

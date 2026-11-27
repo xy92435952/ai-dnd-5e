@@ -90,7 +90,7 @@ async def start_linked_pushing_fall(db, session, combat, pending, progress, targ
         return False, None, None
     progress['drop_entered'] = True
     effect = None
-    if isinstance(target, dict) and pending['attack_origin'].get('pushing_weapon_source') == 'opportunity':
+    if isinstance(target, dict):
         from services.linked_pushing_feather_fall_counterspell_service import stage_enemy_linked_fall
 
         effect, prompt = await stage_enemy_linked_fall(db, session, combat, pending, progress, target, event)
@@ -160,8 +160,7 @@ def require_enemy_linked_fall(combat, owner, depth, wait_id):
     attack = frame['pending']
     point = event['position']
     cell = authored_drop_at(combat, point)
-    if (depth != 1 or attack['attack_origin'].get('pushing_weapon_source') != 'opportunity'
-            or not supports_linked_enemy_hazard(combat, attack)
+    if (depth != 1 or not supports_linked_enemy_hazard(combat, attack)
             or frame['origin'] != point or not cell or cell['landing_z_ft'] != event['landing_z_ft']
             or cell['label'] != event['label']):
         raise HTTPException(409, STALE)
