@@ -122,7 +122,7 @@ async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
             if (window is None or not window.reactor_id or window.outcome is not None
                     or window.cast_state.get('parent_kind') != 'enemy_hazard_absorb'):
                 raise HTTPException(409, '回合开始危险的原反制已经改变，请刷新。')
-            require_origin_receipt(session, combat, window)
+            await require_origin_receipt(db, session, combat, window)
             prompt = await counter_prompt(db, session, combat, window)
         else:
             result, prompt = (None, None) if same_contact else await hazard_with_choice(

@@ -464,6 +464,12 @@ def prompt(window, actor):
         hazard_prompt['hazard_absorb_counterspell'] = True
         if parent_kind == 'enemy_hazard_absorb':
             hazard_prompt.update(enemy_hazard_absorb_counterspell=True, hazard_target_id=window.caster_id)
+            continuation = window.cast_state['continuation']
+            if continuation['source'] == 'area_push':
+                hazard_prompt['area_push_pending'] = True
+            elif continuation['source'] == 'pushing':
+                hazard_prompt.update(pending_pushing=True, active_aftermath_owner_id=continuation['owner_id'],
+                    pending_attack_id=continuation['pending_attack_id'])
         if owner := window.pending_snapshot.get('movement_owner_id'):
             hazard_prompt['movement_owner_id'] = owner
     result = {'trigger':'spell_cast', 'instant_spell_id':window.pending_spell_id,
@@ -977,7 +983,7 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
         require_origin_receipt(session, window)
     if window.cast_state.get('parent_kind') == 'enemy_hazard_absorb':
         from services.enemy_hazard_absorb_service import require_origin_receipt
-        require_origin_receipt(session, combat, window)
+        await require_origin_receipt(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'incoming_agathys_absorb':
         from services.incoming_agathys_absorb_service import require_origin_receipt
         require_origin_receipt(session, combat, window)

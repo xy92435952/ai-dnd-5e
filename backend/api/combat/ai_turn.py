@@ -455,7 +455,7 @@ async def ai_combat_turn(
                 window = windows(session).get(prompt.get('instant_spell_id'))
                 if combat is None or window is None:
                     raise HTTPException(409, '原AI环境危险的敌方防御等待已改变，请刷新。')
-                require_origin_receipt(session, combat, window)
+                await require_origin_receipt(db, session, combat, window)
             if prompt.get('enemy_agathys_absorb_counterspell'):
                 from services.ai_agathys_absorb_parent_service import require_origin_receipt
                 from services.instant_counterspell_service import windows

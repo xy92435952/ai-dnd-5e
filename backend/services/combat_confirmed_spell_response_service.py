@@ -18,6 +18,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     concentrating = bool(pending.get('pending_concentration'))
     area_push = bool(prompt.get('area_push_pending'))
     ready_shield = area_push and bool(area_ready_shield_binder(prompt))
+    enemy_hazard_push = area_push and bool(prompt.get('enemy_hazard_absorb_counterspell'))
     ready_ray_choice = area_push and prompt.get('trigger') == 'ray_target_choice'
     if area_push:
         defense = prompt.get('trigger') == 'incoming_attack' and prompt.get('resolution_stage') == 'before_damage'
@@ -47,7 +48,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
             else '完成推离途中的反应选择')
         if prompt.get('trigger') == 'fall_damage':
             decision = '施放羽落术'
-    if ready_shield:
+    if ready_shield or enemy_hazard_push:
         decision = '施放反制法术'
     elif ready_ray_choice:
         decision = '选择下一束目标或停止剩余射线'
@@ -97,7 +98,12 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         target_results=target_results, target_state=single_target,
         target_new_hp=(single_target or {}).get('new_hp'), damage=(single_target or {}).get('damage', 0),
         **shield_fields)
-    if ready_shield:
+    if enemy_hazard_push:
+        fields = {'pending_movement': True, 'pending_counterspell': True,
+            'pending_defense': True, 'pending_damage': True}
+        response.update(**fields, reaction_prompt=prompt)
+        event = event.model_copy(update=fields)
+    elif ready_shield:
         response.update(**shield_fields, reaction_prompt=prompt)
     elif ready_ray_choice:
         # The ready caster can differ from the Thunderwave caster. Keep the
@@ -129,7 +135,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         response.update(damage=damage, object_results=objects, dice_detail=dice)
         event.damage = damage
         event.dice_result = {'type': 'spell', 'dice': dice, 'damage': damage}
-        if ready_shield:
+        if ready_shield or enemy_hazard_push:
             response['dice_result'] = deepcopy(event.dice_result)
     return response, event
 

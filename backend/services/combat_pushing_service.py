@@ -202,9 +202,11 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
     from services.combat_pushing_move_continuation_service import pause_pushing
     identity, result, plan = str(pending['target_id']), progress['result'], progress['plan']
     result['pending_movement'] = False
-    ready_prompt = None
+    ready_prompt = enemy_hazard_prompt = None
     origin = pending.get('attack_origin') or {}
     linked = origin.get('kind') == 'movement_attack'
+    enemy_hazard_parent = bool(origin.get('kind') is None and pending.get('target_is_enemy')
+        and pending.get('_pushing_maneuver_origin'))
     if linked:
         from services.combat_movement_pushing_service import sync_push_parent_positions
     depth = origin['movement_depth'] + 1 if linked else 0
@@ -283,10 +285,16 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
                     entity_id=identity, position=point, continuation={'source': 'pushing',
                         'owner_id': str(pending['maneuver']['source_id']),
                         'pending_attack_id': pending['pending_attack_id'], 'cursor': progress['cursor'],
+                        **({'enemy_hazard_parent': True} if enemy_hazard_parent else {}),
                         **({'movement_owner_id': identity, 'movement_depth': depth} if linked else {})},
                     damage_resolver=damage_resolver)
+                if enemy_hazard_parent:
+                    # Casting replaces the encounter's working enemy rows. Keep its paid slot and resistance.
+                    enemies[:] = (session.game_state or {}).get('enemies', enemies)
             if prompt:
                 result['pending_movement'] = True
+                if prompt.get('enemy_hazard_absorb_counterspell'):
+                    enemy_hazard_prompt = prompt
                 if linked:
                     ready_prompt = prompt
                 break
@@ -371,6 +379,9 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             break
         progress.update(cursor=progress['cursor'] + 1, phase='enter', position=deepcopy(point))
     await _summarize_push(db, session, combat, enemies, identity, result, target_state)
+    if enemy_hazard_prompt:
+        from services.combat_pushing_hazard_service import save_enemy_push_wait
+        save_enemy_push_wait(combat, pending, progress, enemy_hazard_prompt)
     if ready_prompt:
         pause_pushing(combat, pending, progress, ready_prompt)
     return result

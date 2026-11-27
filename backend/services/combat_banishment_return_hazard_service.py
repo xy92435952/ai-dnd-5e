@@ -175,7 +175,7 @@ async def begin_return_hazards(db, *, session, combat, owner_id, after):
             from services.enemy_hazard_absorb_service import counter_prompt, require_origin_receipt
             if not window.reactor_id or window.outcome is not None or not enemy_hazard_return_matches(combat, window):
                 raise HTTPException(409, '原敌方返场危险等候的反制已经改变，请刷新。')
-            require_origin_receipt(session, combat, window)
+            await require_origin_receipt(db, session, combat, window)
             return await counter_prompt(db, session, combat, window)
         actor = await db.get(Character, target_id)
         if actor is None:

@@ -154,12 +154,16 @@ async def advance_area_pushes(db, *, session, combat, caster, pending, cast_stat
                     list((session.game_state or {}).get('enemies', [])), ident))
                 progress.update(phase='hazard', position=deepcopy(point), old_position=deepcopy(old))
             if progress['phase'] == 'hazard':
-                from services.combat_area_push_continuation_service import area_push_origin, pause_area_push
+                from services.combat_area_push_continuation_service import (
+                    area_push_origin, pause_area_push, supports_area_enemy_hazard,
+                )
                 continuation = area_push_origin(combat, pending, cast_state, ident)
                 from services.combat_area_push_fall_service import start_area_push_fall
                 falling, prompt = await start_area_push_fall(db, session=session, combat=combat, target=target,
                     position=point, continuation=continuation, progress=progress)
                 if not falling:
+                    if supports_area_enemy_hazard(pending, cast_state, continuation):
+                        continuation['enemy_hazard_parent'] = True
                     hazard, prompt = await hazard_with_choice(db, session=session, combat=combat,
                         entity_id=ident, position=point, continuation=continuation)
                     if hazard and not prompt:

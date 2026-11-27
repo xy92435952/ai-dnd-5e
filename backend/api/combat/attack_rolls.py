@@ -515,6 +515,9 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
     bind_ready_shield = pushing_ready_shield_binder(aftermath_prompt)
     ready_shield_waiting = bool(bind_ready_shield)
     ready_shield_flags = {'pending_counterspell': True, 'pending_defense': True} if ready_shield_waiting else {}
+    hostile_hazard_waiting = bool((aftermath_prompt or {}).get('enemy_hazard_absorb_counterspell'))
+    hostile_hazard_flags = ({'pending_counterspell': True, 'pending_defense': True, 'pending_damage': True}
+        if hostile_hazard_waiting else {})
     sweeping = pending.pop('sweeping_result', None)
     if sweeping:
         narration += f" {sweeping['narration']}"
@@ -630,7 +633,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         "combat_over":          combat_over,
         "outcome":              outcome,
         "can_smite":            followups["can_smite"],
-        "pending_movement": followups["pending_movement"] or ready_shield_waiting,
+        "pending_movement": followups["pending_movement"] or ready_shield_waiting or hostile_hazard_waiting,
         "pending_save": bool(aftermath_state.get("pending_save")),
         "pending_pushing": bool(aftermath_state.get("pending_pushing")),
         "pending_concentration": bool(aftermath_state.get("pending_concentration")),
@@ -643,7 +646,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             (session.game_state or {}).get("thrown_weapon_recovery_pool")
         ),
         "turn_state":           {k: v for k, v in followups["turn_state"].items() if k != "pending_active_aftermath"},
-        **ready_shield_flags,
+        **ready_shield_flags, **hostile_hazard_flags,
     }
     if sweeping:
         from services.combat_temporary_hp_service import build_character_target_state
@@ -657,6 +660,9 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
                              payload=payload, response=response)
     if ready_shield_waiting:
         bind_ready_shield(session, combat, aftermath_prompt)
+    if hostile_hazard_waiting:
+        from services.combat_pushing_hazard_service import bind_enemy_push_origin
+        bind_enemy_push_origin(session, combat, aftermath_prompt)
 
     await commit_revisioned(
         db,
@@ -713,7 +719,8 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             pending_after_damage=bool(aftermath_state.get("pending_after_damage")),
             combat_over=combat_over,
             outcome=outcome,
-            **({'pending_movement': True, **ready_shield_flags} if ready_shield_waiting else {}),
+            **({'pending_movement': True, **ready_shield_flags, **hostile_hazard_flags}
+                if ready_shield_waiting or hostile_hazard_waiting else {}),
         ),
         db=db,
     )

@@ -67,7 +67,8 @@ async def aftermath_prompts(db, combat, owner_id, attack_id):
                 if (hazard.get('source') == 'pushing' and hazard.get('movement_depth') is None
                         and hazard.get('owner_id') == str(owner_id) and hazard.get('pending_attack_id') == attack_id):
                     prompts.append({**pending, 'pending_pushing': True})
-            if key == 'pending_spell_reaction' and pending.get('hazard_absorb_counterspell'):
+            if (key == 'pending_spell_reaction' and pending.get('hazard_absorb_counterspell')
+                    and not pending.get('enemy_hazard_absorb_counterspell')):
                 if counter_windows is None:
                     from models import Session
                     from services.instant_counterspell_service import windows
@@ -84,17 +85,23 @@ async def aftermath_prompts(db, combat, owner_id, attack_id):
 def waiting_flags(prompts):
     from services.combat_active_after_damage_service import after_context, OWNER
     from services.combat_pushing_move_continuation_service import pushing_ready_shield_binder
+    from services.combat_pushing_hazard_service import is_enemy_push_prompt
+
+    enemy_hazard = any(is_enemy_push_prompt(item) for item in prompts)
     return {'pending_save': any(item.get('trigger') not in {'hazard_absorb', 'fall_damage'}
-            and not (item.get('hazard_absorb_counterspell') or item.get('pushing_feather_fall_counterspell')) for item in prompts),
+            and not (item.get('hazard_absorb_counterspell') or item.get('pushing_feather_fall_counterspell')
+                or is_enemy_push_prompt(item)) for item in prompts),
         'pending_counterspell': any(item.get('instant_spell_id') for item in prompts),
-        **({'pending_defense': True} if any(pushing_ready_shield_binder(item) for item in prompts) else {}),
+        **({'pending_damage': True} if enemy_hazard else {}),
+        **({'pending_defense': True} if enemy_hazard or any(pushing_ready_shield_binder(item) for item in prompts) else {}),
         'pending_pushing': any(item.get('pending_pushing') or
             (item.get('continuation') or {}).get('source') == 'pushing' for item in prompts),
         'pending_concentration': any(item.get('trigger') == 'failed_saving_throw'
             and ((item.get('continuation') or {}).get('source') != 'pushing'
                 or (item.get('continuation') or {}).get('hazard_concentration')) for item in prompts),
         'pending_retaliation': any(item.get('active_aftermath_owner_id') and not (
-            item.get('trigger') == 'fall_damage' or item.get('pushing_feather_fall_counterspell')) for item in prompts),
+            item.get('trigger') == 'fall_damage' or item.get('pushing_feather_fall_counterspell')
+            or is_enemy_push_prompt(item)) for item in prompts),
         'pending_after_damage': any(after_context(item).get(OWNER) for item in prompts)}
 
 
@@ -222,6 +229,7 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
     from api.combat.attack_rolls import finish_attack_followups
     from services.combat_active_after_damage_service import advance_after_events
     from services.combat_pushing_move_continuation_service import pushing_ready_shield_binder
+    from services.combat_pushing_hazard_service import is_enemy_push_prompt
     owner_id, pending = str(source.id), frame['pending']
     ai_pushing_fall = ((pending.get('attack_origin') or {}).get('kind') == 'ai_attack'
         and (frame.get('pushing') or {}).get('drop_entered'))
@@ -281,6 +289,8 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         'combat_over': root.get('combat_over', False), 'outcome': root.get('outcome')}
     if 'pending_defense' in root and 'pending_defense' not in waiting:
         waiting['pending_defense'] = False
+    if is_enemy_push_prompt(root.get('reaction_prompt')) and 'pending_damage' not in waiting:
+        waiting['pending_damage'] = False
     if bind_shield:
         root['pending_movement'] = True
     if (pending.get('attack_origin') or {}).get('kind') == 'ai_attack':
@@ -411,6 +421,9 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         payload=reaction_command_payload(req), response=response)
     if bind_shield and not defer_spell_shield_binding:
         bind_shield(session, combat, prompt)
+    if is_enemy_push_prompt(prompt):
+        from services.combat_pushing_hazard_service import bind_enemy_push_origin
+        bind_enemy_push_origin(session, combat, prompt)
     if root.get('ai_return'):
         from services.combat_banishment_return_ai_service import update_ai_return_receipt
         await update_ai_return_receipt(db, session=session, combat=combat, actor_id=owner_id,

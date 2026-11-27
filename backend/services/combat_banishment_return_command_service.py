@@ -327,6 +327,10 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         response = CombatActionResult.model_validate(response).model_dump(mode='json')
     remember_combat_response(session, key=frame['key'], combat_id=str(combat.id), actor_id=frame['actor_id'],
         payload=frame['payload'], response=response)
+    if frame['kind'] == 'active_attack' and handed_off:
+        from services.combat_pushing_hazard_service import bind_enemy_push_origin, is_enemy_push_prompt
+        if is_enemy_push_prompt(prompt):
+            bind_enemy_push_origin(session, combat, prompt)
     if frame['kind'] in {'spell', 'ray_spell', 'acid_spell', 'missile_spell', 'single_spell', 'area_spell'}:
         from services.combat_banishment_return_spell_service import sync_spell_return_receipts
         await sync_spell_return_receipts(db, session, combat, frame, response)

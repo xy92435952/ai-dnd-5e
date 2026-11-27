@@ -47,7 +47,7 @@ def parent_matches(combat, window):
         and (window.cast_state.get('opening') is True or original_parent_matches(combat, window)))
 
 
-def require_origin_receipt(session, combat, window):
+async def require_origin_receipt(db, session, combat, window):
     from services.enemy_hazard_parent_service import require_origin_receipt as require_parent_receipt
     from services.enemy_shield_counterspell_service import _enemy
     from services.instant_counterspell_service import matches
@@ -57,7 +57,7 @@ def require_origin_receipt(session, combat, window):
             or (enemy is not None and present_in_scene(enemy, session) and int(enemy.get('hp_current') or 0) > 0
                 and window.caster_id not in (combat.entity_positions or {}))):
         raise HTTPException(409, _MISMATCH)
-    require_parent_receipt(session, combat, window)
+    await require_parent_receipt(db, session, combat, window)
 
 
 async def counter_prompt(db, session, combat, window):

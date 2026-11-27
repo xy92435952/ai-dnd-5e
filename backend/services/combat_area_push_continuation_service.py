@@ -163,6 +163,163 @@ async def require_area_push_parent(db, session, combat, owner_id, frame):
     return chain, root_owner, root, parent
 
 
+def supports_area_enemy_hazard(pending, cast_state, continuation):
+    """Admit only an area displacement with authentic roll and confirm commands."""
+    origin = cast_state['origin']
+    return (continuation['family'] == 'area' and continuation['movement_depth'] == 0
+        and bool(pending.get('area_roll_origin')) and origin.get('source') == 'spell_confirm'
+        and origin.get('receipt_key') == f"spell-confirm:{pending['pending_spell_id']}")
+
+
+def _enemy_hazard_area_frame(combat, window):
+    from services.movement_rebuke_parent_service import area_spell_snapshot
+
+    saved = window.cast_state['continuation']
+    owner = saved['movement_owner_id']
+    frame = movement_frame(combat, owner, saved['movement_depth']) or {}
+    waiting = frame.get('prompt') or {}
+    if (not is_area_weapon_parent(frame) or owner != window.caster_id
+            or frame.get('turn_token') != window.turn_token or frame.get('phase') != 'hazard'
+            or frame.get('origin') != window.pending_snapshot['hazard']['position']
+            or waiting.get('instant_spell_id') != window.pending_spell_id
+            or not waiting.get('enemy_hazard_absorb_counterspell')):
+        return None
+    try:
+        pending = frame['pending']
+        area_spell_snapshot(combat, owner, frame)
+        progress = pending['area_sequence']['push_state']['progress'][owner]
+        continuation = area_push_origin(combat, pending, frame['cast_state'], owner)
+        if (saved != {**continuation, 'enemy_hazard_parent': True}
+                or progress['phase'] != 'hazard' or progress.get('waiting_prompt') != waiting):
+            return None
+    except (HTTPException, KeyError, IndexError, TypeError):
+        return None
+    return frame
+
+
+def enemy_hazard_parent_matches(combat, window):
+    return _enemy_hazard_area_frame(combat, window) is not None
+
+
+async def require_enemy_hazard_origin(db, session, combat, window):
+    from services.combat_command_service import combat_receipt, replay_combat_response
+    from services.ready_weapon_shield_counterspell_service import require_area_weapon_parent_receipts
+
+    owner = window.caster_id
+    frame = _enemy_hazard_area_frame(combat, window)
+    if frame is None:
+        raise HTTPException(409, '雷鸣波推离的原地格反应已改变，请刷新。')
+    await require_area_push_parent(db, session, combat, owner, frame)
+    require_area_weapon_parent_receipts(session, combat, owner, frame)
+    origin = frame['cast_state']['origin']
+    root = combat_receipt(session, origin['receipt_key']).response
+    if ((root.get('reaction_prompt') or {}).get('instant_spell_id') != window.pending_spell_id
+            or root.get('pending_spell_id') != frame['pending']['pending_spell_id']):
+        raise HTTPException(409, '雷鸣波原确认回执缺少该地格反应，请刷新。')
+    prior_choices = frame['pending']['area_sequence']['reactions']
+    if origin.get('bardic_receipt'):
+        prior_choices = [*prior_choices, origin['bardic_receipt']]
+    for choice in prior_choices:
+        record = combat_receipt(session, choice['key'])
+        if (not record or record.combat_id != str(combat.id)
+                or record.actor_character_id != str(choice['actor_id'])):
+            raise HTTPException(409, '雷鸣波原选择回执已改变，请刷新。')
+        replay_combat_response(record, choice['payload'])
+
+
+async def resume_enemy_hazard(db, *, session, combat, window, result, prompt):
+    """Add the original tile injury, then continue the paid spell from this step."""
+    from models import Character
+    from services.combat_area_spell_continuation_service import (
+        advance_saved_area_spell, area_ready_prompt_at_top, bind_area_shield_after_choices,
+    )
+    from services.combat_area_spell_service import area_results
+    from services.combat_banishment_return_ray_service import decorate_ray_return
+    from services.combat_command_service import combat_receipt, remember_combat_response
+    from services.combat_confirmed_spell_response_service import build_waiting_spell_response
+    from services.combat_ray_spell_service import remember_ray_choice, sync_ray_choice_receipts
+    from services.combat_spell_hit_reaction_service import SpellHitPending
+    from services.combat_spell_save_decision_service import remember_bardic_spell_response
+    from services.combat_turn_start_hazard_service import enemy_hazard_choice_fields
+    from services.state_revision_service import combat_revision_after_commit
+
+    owner = window.caster_id
+    closing = bool(window.cast_state.get('closing_combat'))
+    frame = _enemy_hazard_area_frame(combat, window)
+    if frame is None:
+        if closing:
+            return {**enemy_hazard_choice_fields(window, result, None), 'combat_over': True}
+        raise HTTPException(409, '雷鸣波推离的原地格反应已改变，请刷新。')
+    pending, cast = frame['pending'], frame['cast_state']
+    source, origin = frame['source'], cast['origin']
+    caster = await db.get(Character, source['caster_id'])
+    if not caster or str(caster.session_id) != str(session.id):
+        raise HTTPException(409, '雷鸣波的原施法者已缺失，请刷新。')
+    sequence = pending['area_sequence']
+    progress = sequence['push_state']['progress'][owner]
+    hazard = enemy_hazard_choice_fields(window, result, prompt)
+    if prompt:
+        try:
+            await pause_area_push(db, session=session, combat=combat, caster=caster,
+                pending=pending, cast_state=cast, prompt=prompt)
+        except SpellHitPending as waiting:
+            response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
+                pending=pending, prompt=waiting.prompt)
+        next_prompt = event.reaction_prompt
+    else:
+        progress.pop('waiting_prompt', None)
+        progress['result']['hazards'].append(deepcopy(result))
+        progress['result']['pending_movement'] = False
+        for choice in window.choices:
+            remember_ray_choice(sequence, {'actor_id': choice['actor_id'], 'key': f"reaction:{choice['event_id']}",
+                'payload': deepcopy(choice['payload']), 'pending_reaction_id': choice['event_id'],
+                'effect': deepcopy(hazard['reaction_effect']), 'kind': choice['kind']})
+        if closing:
+            live = deepcopy((combat.entity_positions or {}).get(owner))
+            applied = sequence['checkpoints'][owner]['application']['target_state']
+            applied['forced_movement'] = {**deepcopy(progress['result']), 'to': live}
+            applied['position'] = live
+            original = combat_receipt(session, origin['receipt_key'])
+            targets = area_results(pending)
+            response = {**deepcopy(original.response if original else {}), 'action': 'spell',
+                'combat_over': True, 'target_results': targets, 'reaction_prompt': None,
+                'pending_concentration': False, 'pending_after_damage': False}
+            for dice in (response.get('dice_detail'), (response.get('dice_result') or {}).get('dice')):
+                if isinstance(dice, dict):
+                    dice['target_results'] = deepcopy(targets)
+            next_prompt = None
+            take_movement_frame(combat, owner, frame['depth'])
+        else:
+            progress['phase'] = frame['phase'] = 'ready'
+            frame['prompt'] = None
+            if owner not in (combat.entity_positions or {}):
+                take_movement_frame(combat, owner, frame['depth'])
+            else:
+                save_movement_frame(combat, owner, frame)
+            response, event = await advance_saved_area_spell(db, session=session, combat=combat,
+                caster=caster, pending=pending, cast_state=cast)
+            next_prompt = event.reaction_prompt
+    response.update(combat_revision=combat_revision_after_commit(db, session),
+        entity_positions=deepcopy(combat.entity_positions or {}))
+    if not next_prompt:
+        response.update(pending_movement=False, pending_defense=False, pending_damage=False,
+            pending_counterspell=False, pending_save=False, player_can_react=False)
+    response = await decorate_ray_return(db, session, combat, pending, response, prompt=next_prompt)
+    remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
+        actor_id=source['caster_id'], payload=origin['payload'], response=response)
+    await sync_ray_choice_receipts(db, session=session, combat=combat, caster=caster, sequence=sequence,
+        response=response, prompt=next_prompt, retain_viewer_prompt=bool(
+            (next_prompt or {}).get('enemy_hazard_absorb_counterspell') or area_ready_prompt_at_top(next_prompt)))
+    await remember_bardic_spell_response(db, session=session, combat=combat, origin=origin,
+        caster_response=response, prompt=next_prompt)
+    binder_origins = list(sequence['reactions'])
+    if origin.get('bardic_receipt'):
+        binder_origins.append(origin['bardic_receipt'])
+    bind_area_shield_after_choices(session, combat, next_prompt, binder_origins)
+    return {**hazard, **response, 'reaction_effect': hazard.get('reaction_effect'),
+        'reaction_prompt': next_prompt, 'player_can_react': bool(next_prompt)}
+
+
 async def resume_area_push_hazard(db, *, session, combat, character, req, continuation, save):
     from services.combat_hazard_absence_service import hazard_position_matches
     from services.combat_hazard_concentration_service import apply_hazard_with_concentration

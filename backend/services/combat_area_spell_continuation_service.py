@@ -114,27 +114,16 @@ async def resume_area_concentration(db, *, session, combat, character, req, cont
     return await _project_combat_event_for_user(db, session, user_id, response)
 
 
-async def resume_area_reaction(db, *, session, combat, caster, character, pending, req, effect, cast_state):
-    from services.combat_ray_spell_service import remember_ray_choice, sync_ray_choice_receipts
-    from services.combat_reaction_command_service import reaction_command_payload
+async def advance_saved_area_spell(db, *, session, combat, caster, pending, cast_state):
+    """Complete a paid area spell from its saved displacement and injuries."""
     from services.combat_spell_confirm_service import confirm_pending_spell
     from services.combat_spell_hit_reaction_service import SpellHitPending
     from services.combat_confirmed_spell_response_service import build_confirmed_spell_response, build_waiting_spell_response
-    from services.combat_banishment_return_ray_service import RayReturnPending, ray_return_event, decorate_ray_return
-    from services.combat_command_service import combat_receipt, remember_combat_response
+    from services.combat_banishment_return_ray_service import RayReturnPending, ray_return_event
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_turn_state_service import get_turn_state, save_turn_state
-    from services.state_revision_service import commit_revisioned
-    from api.combat._shared import _broadcast_combat
-    origin, sequence = cast_state['origin'], pending['area_sequence']
-    original = combat_receipt(session, origin['receipt_key'])
-    prior_prompt = ((original.response or {}).get('reaction_prompt') or {}) if original else {}
-    movement_child = bool(effect.get('area_push_child'))
-    if not movement_child:
-        require_area_ready_confirmed_receipts(session, combat, str(caster.id), pending, origin)
-    remember_ray_choice(sequence, {'actor_id': str(character.id), 'key': f'reaction:{req.pending_reaction_id}',
-        'payload': reaction_command_payload(req), 'pending_reaction_id': req.pending_reaction_id,
-        'effect': deepcopy(effect), 'kind': req.reaction_type})
+
+    origin = cast_state['origin']
     state = get_turn_state(combat, caster.id)
     state.pop('pending_spell_hit', None)
     save_turn_state(combat, caster.id, state)
@@ -156,6 +145,27 @@ async def resume_area_reaction(db, *, session, combat, caster, character, pendin
     except RayReturnPending as waiting:
         response = waiting.response
         event = ray_return_event(caster, response)
+    return response, event
+
+
+async def resume_area_reaction(db, *, session, combat, caster, character, pending, req, effect, cast_state):
+    from services.combat_ray_spell_service import remember_ray_choice, sync_ray_choice_receipts
+    from services.combat_reaction_command_service import reaction_command_payload
+    from services.combat_banishment_return_ray_service import decorate_ray_return
+    from services.combat_command_service import combat_receipt, remember_combat_response
+    from services.state_revision_service import commit_revisioned
+    from api.combat._shared import _broadcast_combat
+    origin, sequence = cast_state['origin'], pending['area_sequence']
+    original = combat_receipt(session, origin['receipt_key'])
+    prior_prompt = ((original.response or {}).get('reaction_prompt') or {}) if original else {}
+    movement_child = bool(effect.get('area_push_child'))
+    if not movement_child:
+        require_area_ready_confirmed_receipts(session, combat, str(caster.id), pending, origin)
+    remember_ray_choice(sequence, {'actor_id': str(character.id), 'key': f'reaction:{req.pending_reaction_id}',
+        'payload': reaction_command_payload(req), 'pending_reaction_id': req.pending_reaction_id,
+        'effect': deepcopy(effect), 'kind': req.reaction_type})
+    response, event = await advance_saved_area_spell(db, session=session, combat=combat,
+        caster=caster, pending=pending, cast_state=cast_state)
     shield_prompt = event.reaction_prompt or {}
     prior_shield = bool(area_ready_shield_binder(prior_prompt))
     next_shield = bool(area_ready_shield_binder(shield_prompt))

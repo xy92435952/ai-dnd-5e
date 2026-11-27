@@ -19,7 +19,17 @@ def supports_enemy_hazard(continuation):
         return bool(continuation.get('movement_request_id'))
     if source == 'turn_start':
         return bool((after.get('origin') or {}).get('key'))
+    if source in {'pushing', 'area_push'}:
+        return continuation.get('enemy_hazard_parent') is True
     return source == 'banishment_return' and after.get('kind') == 'banishment_command'
+
+
+def _forced_parent(source):
+    if source == 'pushing':
+        from services import combat_pushing_hazard_service
+        return combat_pushing_hazard_service
+    from services import combat_area_push_continuation_service
+    return combat_area_push_continuation_service
 
 
 def _movement_parent(combat, window):
@@ -42,6 +52,8 @@ def parent_matches(combat, window):
     source = window.cast_state['continuation']['source']
     if source == 'ordinary_move':
         return _movement_parent(combat, window) is not None
+    if source in {'pushing', 'area_push'}:
+        return _forced_parent(source).enemy_hazard_parent_matches(combat, window)
     if source == 'turn_start':
         from services.combat_turn_start_hazard_service import enemy_hazard_parent_matches
     else:
@@ -49,8 +61,11 @@ def parent_matches(combat, window):
     return enemy_hazard_parent_matches(combat, window)
 
 
-def require_origin_receipt(session, combat, window):
+async def require_origin_receipt(db, session, combat, window):
     source = window.cast_state['continuation']['source']
+    if source in {'pushing', 'area_push'}:
+        await _forced_parent(source).require_enemy_hazard_origin(db, session, combat, window)
+        return
     if source == 'ordinary_move':
         from api.combat.schemas import MoveRequest
         from services.combat_evasive_service import move_command_payload
@@ -77,6 +92,9 @@ async def resume_enemy_hazard(db, *, session, combat, window, result, prompt):
     source = window.cast_state['continuation']['source']
     if source == 'ordinary_move':
         return await _resume_movement(db, session, combat, window, result, prompt)
+    if source in {'pushing', 'area_push'}:
+        return await _forced_parent(source).resume_enemy_hazard(db, session=session, combat=combat,
+            window=window, result=result, prompt=prompt)
     if source == 'turn_start':
         from services.combat_turn_start_hazard_service import resume_enemy_hazard as resume_parent
     else:

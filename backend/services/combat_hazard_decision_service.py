@@ -48,7 +48,7 @@ async def hazard_with_choice(db, *, session, combat, entity_id, position, contin
         return None, None
     if character is None:
         from services.enemy_hazard_parent_service import supports_enemy_hazard
-        if enemy is not None and not damage_resolver and supports_enemy_hazard(continuation):
+        if enemy is not None and supports_enemy_hazard(continuation):
             from services.combat_hazard_service import resolve_described_hazard
             from services.enemy_hazard_absorb_service import begin_enemy_hazard
 
@@ -58,6 +58,8 @@ async def hazard_with_choice(db, *, session, combat, entity_id, position, contin
                 return None, None
             if continuation['source'] in {'turn_start', 'banishment_return'}:
                 hazard['trigger'] = 'banishment_return' if continuation.get('return_event_id') else 'turn_start'
+            elif continuation['source'] == 'pushing':
+                hazard['trigger'] = 'forced_movement'
             return await begin_enemy_hazard(db, session=session, combat=combat, enemy=enemy,
                 hazard=hazard, continuation=continuation)
         if hazard_descriptor is not None:
