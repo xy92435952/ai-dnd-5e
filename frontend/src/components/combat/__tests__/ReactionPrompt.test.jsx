@@ -62,6 +62,20 @@ it('shares one fall target group between the ordinary and Subtle casts and reset
   expect(screen.getByRole('button', { name: /施放精妙羽落术/ })).toBeDisabled()
 })
 
+it('submits the selected Feather Fall resource independently for each slot', () => {
+  const onReact = vi.fn()
+  const options = [1, 4].map(level => ({ type: 'feather_fall', spell_slot_level: level,
+    label: '施放羽落术', cost: `反应 + ${level}环法术位` }))
+  const prompt = { trigger: 'fall_damage', combat_id: 'battle', reactor_character_id: 'caster', target_id: 'ally',
+    pending_reaction_id: 'fall', falling_targets: [{ id: 'ally', name: '同伴' }], options }
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="caster" onReact={onReact} />)
+  fireEvent.click(screen.getByRole('checkbox', { name: '同伴' }))
+  fireEvent.click(screen.getByRole('button', { name: /施放羽落术 · 4环/ }))
+  expect(onReact).toHaveBeenCalledWith('feather_fall', 'ally', 'caster', expect.objectContaining({
+    spell_slot_level: 4, feather_fall_target_ids: ['ally'], pending_reaction_id: 'fall',
+  }))
+})
+
 it('keeps four grouped Magic Initiate Feather Fall resource and mode buttons independent', () => {
   const onReact = vi.fn()
   const slot = { type: 'feather_fall', label: '施放羽落术', cost: '反应 + 1环法术位' }

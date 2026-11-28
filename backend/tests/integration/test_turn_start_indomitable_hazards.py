@@ -70,7 +70,7 @@ async def test_turn_start_save_resumes_same_turn_and_refreshes_original_receipt(
 
 
 @pytest.mark.parametrize('window', ['lair', 'legendary'])
-async def test_boss_windows_wait_for_hazard_damage(client, db_session, turn_hazard_battle,
+async def test_legendary_precedes_next_turn_hazard_and_lair_keeps_its_priority(client, db_session, turn_hazard_battle,
         combat_server_dice, window):
     session, _, ward, combat, headers, url = turn_hazard_battle
     enemy = {**session.game_state['enemies'][0], 'legendary_action_uses': 3,
@@ -85,7 +85,16 @@ async def test_boss_windows_wait_for_hazard_damage(client, db_session, turn_haza
     command = turn_request(combat)
     combat_server_dice(d20=[1], damage=[5])
     start = await client.post(url + '/end-turn', headers=headers, json=command)
-    assert start.status_code == 200 and start.json()['pending_save'], start.text
+    assert start.status_code == 200, start.text
+    if window == 'legendary':
+        previous = start.json()
+        assert not previous['pending_save'] and previous['next_turn_index'] == 0
+        prompt = previous['legendary_action_prompt']
+        assert prompt and not previous.get('lair_action_prompt')
+        start = await client.post(url + '/legendary-action/skip', headers=headers,
+            json={key: prompt[key] for key in ('combat_id', 'window_id')})
+        assert start.status_code == 200 and start.json()['next_turn_index'] == 1, start.text
+    assert start.json()['pending_save'], start.text
     assert not start.json().get('lair_action_prompt') and not start.json().get('legendary_action_prompt')
     await db_session.refresh(session)
     assert not session.game_state.get('active_lair_action_prompt')
@@ -94,11 +103,13 @@ async def test_boss_windows_wait_for_hazard_damage(client, db_session, turn_haza
     final = await client.post(url + '/reaction', headers=headers,
         json=choice(ward, combat, start.json()['reaction_prompt']))
     assert final.status_code == 200, final.text
-    assert final.json()[f'{window}_action_prompt']
+    assert not final.json()['legendary_action_prompt']
+    assert bool(final.json()['lair_action_prompt']) is (window == 'lair')
     await db_session.refresh(ward)
     assert ward.hp_current == 58
     replay = (await client.post(url + '/end-turn', headers=headers, json=command)).json()
     assert replay[f'{window}_action_prompt'] == final.json()[f'{window}_action_prompt']
+    assert replay['turn_start_hazard']['hp_after'] == 58
 
 
 async def test_champion_recovery_and_ready_expiry_are_not_repeated(client, db_session,
@@ -266,8 +277,22 @@ async def test_turn_hazard_guest_prompt_and_handoff(client, db_session, turn_haz
     command = turn_request(combat)
     waiting = await client.post(url + '/end-turn', headers=headers, json=command)
     assert waiting.status_code == 200 and waiting.json().get('reaction_prompt') is None, waiting.text
+    boss = waiting.json()['legendary_action_prompt']
+    assert boss and waiting.json()['next_turn_index'] == 0
+    events = [(call.args[1], call.args[2]) for call in sent.await_args_list]
+    assert any(data.get('legendary_action_prompt') for uid, data in events if uid == hero.user_id)
+    assert all(not data.get('legendary_action_prompt') for uid, data in events if uid == guest.id)
+    guest_before = (await client.get(url, headers=guest_headers)).json()
+    assert not guest_before.get('legendary_action_prompt')
+    assert not guest_before['turn_states'].get(ward.id, {}).get('pending_indomitable')
+    sent.reset_mock()
+    skipped = await client.post(url + '/legendary-action/skip', headers=headers,
+        json={key: boss[key] for key in ('combat_id', 'window_id')})
+    assert skipped.status_code == 200 and skipped.json().get('reaction_prompt') is None, skipped.text
     events = [(call.args[1], call.args[2]) for call in sent.await_args_list]
     assert events and all('pending_indomitable' not in str(data) for uid, data in events if uid == hero.user_id)
+    assert any(data.get('reaction_prompt', {}).get('reactor_character_id') == ward.id
+        for uid, data in events if uid == guest.id and data.get('reaction_prompt'))
     assert all('continuation' not in str(data) for _, data in events)
     prompt = (await client.get(url, headers=guest_headers)).json()['turn_states'][ward.id]['pending_indomitable']
     assert 'continuation' not in prompt
@@ -282,15 +307,14 @@ async def test_turn_hazard_guest_prompt_and_handoff(client, db_session, turn_haz
     sent.reset_mock()
     done = await client.post(url + '/reaction', headers=headers if handoff else guest_headers, json=request)
     assert done.status_code == 200, done.text
-    assert bool(done.json()['legendary_action_prompt']) == handoff
+    assert not done.json()['legendary_action_prompt']
     events = [(call.args[1], call.args[2]) for call in sent.await_args_list]
-    assert any(data.get('legendary_action_prompt') for uid, data in events if uid == hero.user_id)
-    assert all(not data.get('legendary_action_prompt') for uid, data in events if uid == guest.id)
+    assert events and all(not data.get('legendary_action_prompt') for _, data in events)
     await db_session.refresh(ward)
     assert ward.hp_current == 58 and ward.class_resources['indomitable_remaining'] == 1
     replay = (await client.post(url + '/end-turn', headers=headers, json=command)).json()
     assert not replay['pending_save'] and replay['reaction_prompt'] is None
-    assert replay['legendary_action_prompt']
+    assert not replay['legendary_action_prompt'] and replay['turn_start_hazard']['hp_after'] == 58
 
 
 @pytest.mark.parametrize('same_character', [False, True])

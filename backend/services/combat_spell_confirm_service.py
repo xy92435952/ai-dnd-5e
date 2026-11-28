@@ -247,10 +247,11 @@ async def confirm_pending_spell(
                 pending[CAST_KEY] = spell[CAST_KEY]
             from services.combat_presence_service import require_present, require_entity_ids_present
             # Initial Counterspell has paid costs and a cast frame, but no
-            # formed effect. Only saved saves/injuries bypass live presence.
+            # formed effect. Only saved spell sequences/injuries bypass live presence.
             saved_acid = bool((is_acid_splash(spell) or area_plan) and (pending.get('acid_sequence') or pending.get('area_sequence')
                 or resolution and resolution.get('phase')))
-            saved_missile = bool((pending.get('missile_sequence') or {}).get('shared_damage'))
+            saved_missile = ((pending.get('magic_missile_plan') or {}).get('version') == 2
+                and (pending.get('missile_sequence') or {}).get('version') == 2)
             saved_single = bool((pending.get('single_damage') or {}).get('application'))
             if not (saved_acid or saved_missile or saved_single or blight_facts or toll_facts):
                 require_present(caster)
@@ -315,7 +316,7 @@ async def confirm_pending_spell(
 
     if spell_type == "damage" and not is_aoe and not target_ids:
         raise HTTPException(400, "请选择一个法术目标")
-    if not saved_acid and not object_plan and not blight_plant:
+    if not saved_acid and not saved_missile and not object_plan and not blight_plant:
         await collect_spell_target_names(db, target_ids, enemies, session=session)
     if spell_type == "heal":
         await validate_ordinary_healing_targets(db, target_ids, enemies, session=session)

@@ -31,12 +31,22 @@ it('binds explicit Feather Fall targets to the original combat reaction', async 
   await gameApi.useReaction('s', 'feather_fall', 'anchor', 'caster', intent)
   expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('feather_fall_target_ids')
   await gameApi.useReaction('s', 'feather_fall', 'anchor', 'caster', {
-    ...intent, featherFallTargetIds: ['second'], metamagic: 'subtle', spellSlotLevel: 1,
+    ...intent, featherFallTargetIds: ['second'], metamagic: 'subtle', spellSlotLevel: 4,
   })
   expect(post).toHaveBeenLastCalledWith('/game/combat/s/reaction', {
     reaction_type: 'feather_fall', target_id: 'anchor', character_id: 'caster', pending_reaction_id: 'fall',
-    combat_id: 'battle', feather_fall_target_ids: ['second'], metamagic: 'subtle',
+    combat_id: 'battle', feather_fall_target_ids: ['second'], metamagic: 'subtle', spell_slot_level: 4,
   })
+})
+
+it('keeps a chosen Feather Fall exploration slot separate from feat or decline', async () => {
+  const identity = { character_id: 'caster', prompt_id: 'fall' }
+  await gameApi.useExplorationReaction('s', 'feather_fall', 'caster', 'fall', { spellSlotLevel: 4, targetIds: ['ally'] })
+  expect(post).toHaveBeenLastCalledWith('/game/sessions/s/exploration-reaction', {
+    ...identity, reaction_type: 'feather_fall', spell_slot_level: 4, target_ids: ['ally'],
+  })
+  await gameApi.useExplorationReaction('s', 'decline', 'caster', 'fall', { spellSlotLevel: 4 })
+  expect(post).toHaveBeenLastCalledWith('/game/sessions/s/exploration-reaction', { ...identity, reaction_type: 'decline' })
 })
 
 it('sends release target ids only for the explicit prepared-spell selection', async () => {
@@ -167,7 +177,7 @@ describe('reaction API payload', () => {
     })
     expect(post).toHaveBeenLastCalledWith('/game/sessions/s/exploration-reaction', {
       reaction_type: 'feather_fall', character_id: 'wizard', prompt_id: 'falling-group',
-      target_ids: ['ally', 'scout'], metamagic: 'subtle',
+      target_ids: ['ally', 'scout'], metamagic: 'subtle', spell_slot_level: 1,
     })
   })
 

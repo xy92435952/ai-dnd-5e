@@ -27,6 +27,8 @@ def root_pending(session, window):
     material = (payment or {}).get('material_cost') or {}
     if (not saved or not payment or not request or saved['id'] != request.get('prompt_id')
             or payment.get('caster_id') != window.caster_id or payment.get('metamagic') != request.get('metamagic')
+            or (request.get('spell_slot_level') is not None
+                and payment.get('slot_level_number') != request['spell_slot_level'])
             or payment.get('feather_fall_source') != request.get('feather_fall_source')
             or (payment.get('feather_fall_source') == 'magic_initiate'
                 and (payment.get('resource_source') != 'magic_initiate'

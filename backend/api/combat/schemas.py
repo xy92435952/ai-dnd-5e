@@ -135,7 +135,7 @@ class ReactionRequest(BaseModel):
         description='羽落术选中的正在坠落的生物。省略时沿用原单目标反应。')
     gwf_dice: Optional[list[StrictInt]] = Field(default=None, min_length=1, max_length=40)
     spell_slot_level: Optional[StrictInt] = Field(
-        default=None, ge=1, le=9, description='选择护盾术、反制法术、地狱斥责或吸收元素的可用法术位环级。',
+        default=None, ge=1, le=9, description='选择护盾术、反制法术、地狱斥责、吸收元素或羽落术的可用法术位环级。',
     )
     shield_source: Optional[Literal['magic_initiate']] = Field(
         default=None, description='使用魔法学徒次数施放护盾术时指定，省略法术位环级。',
@@ -204,9 +204,11 @@ class ReactionRequest(BaseModel):
         if self.attack_maneuver is not None and self.reaction_type not in {'ready_attack', 'opportunity_attack'}:
             raise ValueError('只有发动准备或借机武器攻击时可以选择攻击前战技')
         if self.spell_slot_level is not None and self.reaction_type not in {
-            'shield', 'counterspell', 'hellish_rebuke', 'absorb_elements',
+            'shield', 'counterspell', 'hellish_rebuke', 'absorb_elements', 'feather_fall',
         }:
-            raise ValueError('只有护盾术、反制法术、地狱斥责或吸收元素反应可以指定法术位环级')
+            raise ValueError('当前反应不能指定法术位环级')
+        if self.reaction_type == 'feather_fall' and self.spell_slot_level is not None and not (self.pending_reaction_id and self.combat_id):
+            raise ValueError('羽落术环级必须绑定原坠落反应与战斗')
         if self.reaction_type == 'counterspell' and self.spell_slot_level is not None and self.spell_slot_level < 3:
             raise ValueError('反制法术至少需要三环法术位')
         if self.evasive_footwork is not None and self.reaction_type != 'maneuver_move':

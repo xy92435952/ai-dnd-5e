@@ -223,6 +223,21 @@ async def _finish_legendary_action(db, *, session, combat, req, actor, spent, ef
         combat_over, outcome, combat_snapshot = response['combat_over'], response['outcome'], response['combat']
         dice_result = response['dice_result']
         target_state = response['target_state']
+        from services.combat_legendary_turn_boundary_service import (
+            finish_legendary_turn_boundary, refresh_legendary_boundary_target,
+        )
+        start = await finish_legendary_turn_boundary(db, session, combat, req.window_id,
+            waiting=bool(response.get('combat_over') or response.get('pending_save')
+                or response.get('reaction_prompt') or response.get('pending_return_placement')))
+        if start:
+            response.update(start)
+            await refresh_legendary_boundary_target(db, session, response)
+            target_state = response['target_state']
+            combat_over, outcome = start['combat_over'], start['outcome']
+            combat_snapshot = None if combat_over else await _build_combat_snapshot(db, session, combat, viewer_character_id=set())
+            if combat_snapshot:
+                combat_snapshot['combat_revision'] = revision
+            response['combat'] = combat_snapshot
     remember_combat_response(session, key=boss_command_key(req, "legendary"), combat_id=req.combat_id,
         actor_id=actor_id, payload=boss_command_payload(req, kind="legendary", skip=False), response=response)
     await commit_revisioned(db, session, session_changed=bool(combat_over), combat_changed=True)
@@ -231,7 +246,7 @@ async def _finish_legendary_action(db, *, session, combat, req, actor, spent, ef
     response_fields = response
     await _broadcast_combat(
         session,
-        combat,
+        None if combat_over else combat,
         CombatUpdate(
             combat=combat_snapshot,
             combat_over=combat_over,
@@ -243,7 +258,7 @@ async def _finish_legendary_action(db, *, session, combat, req, actor, spent, ef
             legendary_action=dice_result,
             target_id=effect.get("target_id"),
             target_name=effect.get("target_name"),
-            target_new_hp=effect.get("target_new_hp"),
+            target_new_hp=response_fields.get("target_new_hp"),
             target_state=target_state,
             actor_state=actor_state,
             player_targeted=response_fields.get("player_targeted", False),
@@ -261,8 +276,12 @@ async def _finish_legendary_action(db, *, session, combat, req, actor, spent, ef
             concentration_effect_updates=response_fields.get("concentration_effect_updates") or [],
             dice_result=dice_result,
             special_action=dice_result,
+            **{field: response_fields[field] for field in ('next_turn_index', 'round_number', 'turn_start_hazard',
+                'turn_start_recovery', 'turn_start_hazard_log', 'expired_ready_action', 'ready_action_expired_log',
+                'confusion_turn', 'pending_damage', 'pending_defense') if field in response_fields},
             **({name: response.get(name) for name in ('return_boss', 'banishment_return',
-                'pending_save', 'awaiting_attack', 'awaiting_reaction')} if response.get('return_boss') else {}),
+                'pending_save', 'awaiting_attack', 'awaiting_reaction')} if response.get('return_boss') else
+                {name: response_fields[name] for name in ('pending_save', 'awaiting_attack') if name in response_fields}),
         ),
         db=db,
     )

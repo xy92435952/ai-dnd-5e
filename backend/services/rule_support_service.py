@@ -168,9 +168,13 @@ def spell_support(name, spell):
             limitations.append('战斗结束后，剩余减速沿六秒游戏时钟推进，时间未推进时保留；这是项目裁定。')
         return support_entry('complete', first_cantrips[canonical], combat_mode='action', limitations=limitations)
     if canonical == 'Shield':
-        return support_entry('simplified', '普通真人、AI施法及正常移动触发的准备法术，可在伤害前等待角色选择护盾术；已有护盾免疫魔法飞弹。',
-            combat_mode='reaction', limitations=['准备法术的护盾选择覆盖普通移动（含AI移动）中的移动者和被拖拽角色，以及角色机动攻击／准备移动搬运的角色，支持普通移动与反应移动嵌套恢复；怪物准备移动与护盾决策仍待完善。',
-                '可选择1–9环的现有法术位，效果不随环级增加；独立契约资源、专长／种族免费次数与施法成分尚未完整接入。'])
+        return support_entry('simplified', '你被攻击命中或成为魔法飞弹目标时可用反应。护盾提供5点AC并免疫魔法飞弹伤害，持续至你的下一回合开始。',
+            combat_mode='reaction', limitations=['可以选择可用环位或合法的魔法学徒次数，支持精妙施法。升环不增加AC，反制按所付环级判定。',
+                '护盾跨战斗的最后六秒与横扫次目标的新施盾窗口仍待项目裁定。'])
+    if canonical == 'Feather Fall':
+        return support_entry('simplified', '你或60尺内有生物坠落时可用反应，可选最多五名范围内正在坠落的生物。可用环位按实际支付。',
+            combat_mode='reaction', limitations=['保护最多持续一分钟。使用更高环位时，保护效果相同，反制按实际施法环级判定。',
+                '一般坠落保护到期后的计伤方式仍待项目裁定。'])
     if canonical == 'Magic Missile':
         return support_entry('complete', '用一个动作向120尺内可见生物发射三枚同时命中的飞弹，可集中或分别分配；每升一环多一枚。消耗一次法术位，需要言语和姿势，不掷攻击骰。',
             combat_mode='action', limitations=['项目裁定：整次施法共掷一次1d4+1，所有飞弹共用；每枚分别作为伤害事件，结算专注与0HP受伤的死亡豁免失败。护盾术挡住指向该目标的全部飞弹。',

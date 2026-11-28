@@ -286,6 +286,33 @@ async def _end_player_turn_locked(
         round_started = next_index == 0
     if lair_next_index is None:
         lair_next_index = next_index
+    from services.combat_legendary_turn_boundary_service import stage_legendary_turn_boundary
+    origin = {'key': turn_command_key(req), 'actor_id': str(current_cid),
+        'payload': turn_command_payload(req, command_kind)}
+    legendary = None
+    if not delay_current_turn:
+        legendary = await stage_legendary_turn_boundary(db, session, combat, next_index=next_index,
+            round_started=round_started, origin=origin, lair_order=lair_turn_order, lair_next_index=lair_next_index)
+    if legendary:
+        for log in tick_logs:
+            db.add(log)
+        response_payload = {
+            'next_turn_index': turn_index, 'round_number': combat.round_number,
+            'legendary_action_prompt': legendary,
+            'expired_conditions': [log.content for log in tick_logs if getattr(log, 'log_type', '') == 'system'],
+            'confusion_end_save': confusion_end_save, 'condition_end_saves': condition_end_saves,
+            'end_save_logs': end_save_logs, 'combat_over': False, 'outcome': None,
+        }
+        if delayed_turn:
+            response_payload.update(turn_order_delayed=bool(delayed_turn.get("moved")), delayed_turn=delayed_turn)
+        remember_turn_command(session, req, kind=command_kind, actor_id=current_cid, response=response_payload)
+        if resume_saves is not None:
+            return response_payload
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+        from schemas.ws_events import TurnChanged
+        await _broadcast_combat(session, combat, TurnChanged(**response_payload), db=db)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response_payload)
+
     combat.current_turn_index = next_index
     if round_started:
         combat.round_number += 1

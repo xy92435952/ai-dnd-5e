@@ -110,15 +110,22 @@ async def skip_boss_window(db, session, req, *, kind, user_id):
     if replay is not None:
         return await _project_combat_event_for_user(db, session, user_id, replay)
     _clear_active_ai_control_prompt(session)
-    snapshot = await _build_combat_snapshot(db, session, combat, viewer_character_id=set())
-    snapshot["combat_revision"] = int(session.combat_revision or 0) + 1
+    start = {}
+    if kind == 'legendary':
+        from services.combat_legendary_turn_boundary_service import finish_legendary_turn_boundary
+        start = await finish_legendary_turn_boundary(db, session, combat, req.window_id)
+    over = bool(start.get('combat_over'))
+    revision = int(session.combat_revision or 0) + 1
+    snapshot = None if over else await _build_combat_snapshot(db, session, combat, viewer_character_id=set())
+    if snapshot:
+        snapshot["combat_revision"] = revision
     response = {"success": True, "action": f"{kind}_action_skip", "window_id": req.window_id,
-        "combat_id": req.combat_id, "combat_revision": snapshot["combat_revision"],
+        "combat_id": req.combat_id, "combat_revision": revision,
         "narration": f"{kind.title()} Action skipped.", "combat": snapshot,
-        "legendary_action_prompt": None, "lair_action_prompt": None}
+        "legendary_action_prompt": None, "lair_action_prompt": None, **start}
     remember_combat_response(session, key=boss_command_key(req, kind), combat_id=req.combat_id,
         actor_id=prompt.get("actor_id") or prompt.get("source_id"),
         payload=boss_command_payload(req, kind=kind, skip=True), response=response)
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-    await _broadcast_combat(session, combat, CombatUpdate(**response), db=db)
+    await commit_revisioned(db, session, session_changed=over, combat_changed=True)
+    await _broadcast_combat(session, None if over else combat, CombatUpdate(**response), db=db)
     return await _project_combat_event_for_user(db, session, user_id, response)

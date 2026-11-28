@@ -270,7 +270,9 @@ export function useAdventureActions({
     const shieldSource = reactionType === 'shield' && option.shield_source === 'magic_initiate' ? option.shield_source : null
     const absorbElementsSource = reactionType === 'absorb_elements' && option.absorb_elements_source === 'magic_initiate'
       ? option.absorb_elements_source : null
-    const hasSlot = !shieldSource && !absorbElementsSource && reactionType !== 'feather_fall' && reactionType !== 'decline'
+    const featherFallSource = reactionType === 'feather_fall' && option.feather_fall_source === 'magic_initiate'
+      ? option.feather_fall_source : null
+    const hasSlot = !shieldSource && !absorbElementsSource && !featherFallSource && reactionType !== 'decline'
       && option.spell_slot_level != null
     const options = {
       ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),
@@ -278,8 +280,7 @@ export function useAdventureActions({
       ...(shieldSource ? { shieldSource } : {}),
       ...(absorbElementsSource ? { absorbElementsSource } : {}),
       ...spellReactionMetamagic(reactionType, option),
-      ...(reactionType === 'feather_fall' && option.feather_fall_source === 'magic_initiate'
-        ? { featherFallSource: option.feather_fall_source } : {}),
+      ...(featherFallSource ? { featherFallSource } : {}),
       ...(option.target_ids ? { targetIds: [...option.target_ids] } : {}),
       ...(isCounterspellCheck(prompt?.type) ? { targetId: prompt.target_id } : {}),
     }

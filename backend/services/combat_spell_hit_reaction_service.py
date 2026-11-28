@@ -167,6 +167,7 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
     caster = await db.get(Character, caster_id)
     cancelled = not caster or str(caster.session_id) != str(session.id)
     missile = incoming.get('trigger') == 'magic_missile'
+    from services.combat_banishment_service import is_banished
     from services.combat_spell_hit_absence_service import cancelled_saved_spell_defense
     absent = await cancelled_saved_spell_defense(db, session, combat, character, incoming, req)
     if paid_defense is None and not cancelled and not absent and req.reaction_type in {'shield', 'absorb_elements'}:
@@ -206,8 +207,11 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
         return await resume_single_reaction(db, session=session, combat=combat, caster=caster,
             character=character, pending=pending, req=req, effect=effect, cast_state=frame['cast_state'])
 
-    if pending.get('missile_sequence') and not cancelled and not absent:
+    if pending.get('missile_sequence') and not cancelled and (not absent or not is_banished(caster)):
         from services.combat_magic_missile_continuation_service import resume_missile_reaction
+
+        if absent:
+            effect = {**(paid_defense or {}).get('effect', {}), **effect, 'cancelled_action': 'magic_missile'}
         return await resume_missile_reaction(db, session=session, combat=combat, caster=caster,
             character=character, pending=pending, req=req, effect=effect, cast_state=frame['cast_state'])
 

@@ -145,7 +145,7 @@ export default function ReactionPrompt({
                 { ...opt, pending_spell_id: prompt.pending_spell_id,
                   pending_reaction_id: prompt.pending_reaction_id, combat_id: prompt.combat_id })}
             >
-              <span>{opt.type === 'feather_fall' && opt.feather_fall_source === 'magic_initiate' ? featherFallCastLabel(opt) : opt.label}</span>
+              <span>{opt.type === 'feather_fall' && (opt.feather_fall_source || opt.spell_slot_level) ? featherFallCastLabel(opt) : opt.label}</span>
               {opt.cost && <small>{opt.cost}</small>}
               {opt.type === 'absorb_elements' && opt.absorb_elements_damage_type && (
                 <small>抵抗{localizedDamageType(opt.absorb_elements_damage_type)}

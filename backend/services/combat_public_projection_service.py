@@ -36,7 +36,7 @@ def public_combat_payload(prompt):
         '_ai_weapon_reaction_turn', '_shield_paid_slot_levels',
         'pending_recharge_damage', 'recharge_absorb', 'recharge_frame_id',
         'pending_boss_save_damage', 'boss_save_absorb', '_world_absorb_origin',
-        '_feather_fall_group', '_feather_fall_groups', '_feather_fall_motion',
+        '_feather_fall_group', '_feather_fall_groups', '_feather_fall_motion', '_spell_slot_choice',
         '_feather_fall_expiration', '_feather_fall_expirations', '_combat_feather_fall_expiration',
         '_combat_fall_event', '_authored_fall_cells', 'area_roll_origin', 'ready_declaration_origin',
         '_movement_sweep_choice', '_movement_sweep_source',

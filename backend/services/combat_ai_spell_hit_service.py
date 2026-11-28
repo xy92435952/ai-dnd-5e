@@ -124,6 +124,8 @@ async def resolve_ai_spell_hit(db, *, session, combat, character, req, user_id, 
         await _broadcast_ai_turn_result(session, combat, db, event, user_id)
         return response
     effect = absent or {'hit_blocked': False}
+    if absent and incoming.get('trigger') == 'magic_missile' and hit.get('missile_sequence'):
+        effect = {**(paid_defense or {}).get('effect', {}), **effect, 'cancelled_action': 'magic_missile'}
     if paid_defense and not absent:
         from services.combat_spell_hit_reaction_service import apply_paid_spell_defense
         effect = apply_paid_spell_defense(character, combat, hit, incoming, req, paid_defense)

@@ -177,7 +177,8 @@ describe('useAdventureActions', () => {
     await act(async () => restored.result.current.handleExplorationReaction('feather_fall', saved,
       { target_ids: ['first'] }))
     const command = ['sess-1', 'feather_fall', 'wizard', 'fall-group', { targetIds: ['second', 'third'],
-      ...(metamagic ? { metamagic } : {}), ...(source ? { featherFallSource: source } : {}) }]
+      ...(metamagic ? { metamagic } : {}), ...(source ? { featherFallSource: source } : {}),
+      ...(metamagic && !source ? { spellSlotLevel: 1 } : {}) }]
     expect(gameApi.useExplorationReaction.mock.calls).toEqual([command, command])
     expect(restored.result.current.explorationReactionRetry).toBeNull()
   })

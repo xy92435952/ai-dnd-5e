@@ -110,16 +110,14 @@ def _has_feather_fall_class_access(character: Any) -> bool:
     ) is None
 
 
+def _available_feather_fall_slots(spell_slots):
+    slots = spell_slots or {}
+    return [(SpellService.slot_key(level), level) for level in range(1, 10)
+            if _as_int(slots.get(SpellService.slot_key(level)), 0) > 0]
+
+
 def choose_feather_fall_slot(spell_slots: dict[str, Any] | None) -> tuple[str, int] | None:
-    slots = dict(spell_slots or {})
-    available = [
-        (SpellService.slot_key(level), level)
-        for level in range(1, 10)
-        if _as_int(slots.get(SpellService.slot_key(level)), 0) > 0
-    ]
-    if not available:
-        return None
-    return min(available, key=lambda item: item[1])
+    return next(iter(_available_feather_fall_slots(spell_slots)), None)
 
 
 def _feather_fall_initiate_class(character):
@@ -135,8 +133,10 @@ def _feather_fall_initiate_class(character):
         and index.identity_id(entry['spell']) == '5e_2014:spell:feather-fall'), None)
 
 
-def _feather_fall_cost(character, source):
+def _feather_fall_cost(character, source, spell_slot_level=None):
     if source == MAGIC_INITIATE_RESOURCE_SOURCE:
+        if spell_slot_level is not None:
+            raise FeatherFallError('魔法学徒羽落术使用一环，不消耗法术位。')
         origin = _feather_fall_initiate_class(character)
         if not origin or not magic_initiate_spell_uses_remaining(character):
             raise FeatherFallError('魔法学徒的羽落术次数不可用。')
@@ -149,9 +149,10 @@ def _feather_fall_cost(character, source):
     if not character_knows_feather_fall(character) and not (
             cls in {'Bard', 'Sorcerer'} and cls == _feather_fall_initiate_class(character)):
         raise FeatherFallError("Feather Fall is not known or prepared.")
-    slot = choose_feather_fall_slot(getattr(character, 'spell_slots', None))
+    available = _available_feather_fall_slots(getattr(character, 'spell_slots', None))
+    slot = next((item for item in available if spell_slot_level is None or item[1] == spell_slot_level), None)
     if not slot:
-        raise FeatherFallError("No spell slot available for Feather Fall.")
+        raise FeatherFallError('所选羽落术法术位已不可用，可重新选择或放弃。')
     slot_key, slot_level = slot
     return slot_key, slot_level, None
 
@@ -164,6 +165,7 @@ def character_can_cast_feather_fall(
     session=None,
     metamagic=None,
     feather_fall_source=None,
+    spell_slot_level=None,
 ) -> bool:
     if not character:
         return False
@@ -177,7 +179,7 @@ def character_can_cast_feather_fall(
     if not can_take_reaction(character):
         return False
     try:
-        _, _, origin = _feather_fall_cost(character, feather_fall_source)
+        _, _, origin = _feather_fall_cost(character, feather_fall_source, spell_slot_level)
         _material_plan(character, component_others, session=session, metamagic=metamagic, origin=origin)
     except FeatherFallError:
         return False
@@ -194,14 +196,15 @@ def build_feather_fall_reaction_option(
     session=None,
     metamagic=None,
     feather_fall_source=None,
+    spell_slot_level=None,
 ) -> dict[str, Any] | None:
     if not is_fall_damage_event(fall_event):
         return None
     if not character_can_cast_feather_fall(character, reaction_state=reaction_state,
             component_others=component_others, session=session, metamagic=metamagic,
-            feather_fall_source=feather_fall_source):
+            feather_fall_source=feather_fall_source, spell_slot_level=spell_slot_level):
         return None
-    slot_key, slot_level, origin = _feather_fall_cost(character, feather_fall_source)
+    slot_key, slot_level, origin = _feather_fall_cost(character, feather_fall_source, spell_slot_level)
     damage = fall_damage_amount(fall_event)
     option = {
         "id": "feather_fall",
@@ -222,6 +225,7 @@ def build_feather_fall_reaction_option(
         option.update(resource, feather_fall_source=feather_fall_source,
             name='羽落术 · 魔法学徒', cost=f"反应 + 魔法学徒次数（剩余{resource['uses_remaining']}，长休恢复）")
     else:
+        option['spell_slot_level'] = slot_level
         option['slots_remaining'] = (getattr(character, 'spell_slots', None) or {}).get(slot_key, 0)
     if metamagic == 'subtle':
         name = '精妙羽落术 · 魔法学徒' if origin else '精妙羽落术'
@@ -232,12 +236,14 @@ def build_feather_fall_reaction_option(
 
 def build_feather_fall_reaction_options(character, fall_event, *, targets=None,
         reaction_state=None, component_others=(), session=None):
+    slot_levels = [level for _, level in _available_feather_fall_slots(getattr(character, 'spell_slots', None))]
     return [
         option for mode in (None, 'subtle')
         for source in (None, MAGIC_INITIATE_RESOURCE_SOURCE)
+        for level in ((None,) if source else slot_levels)
         if (option := build_feather_fall_reaction_option(character, fall_event, targets=targets,
             reaction_state=reaction_state, component_others=component_others, session=session,
-            metamagic=mode, feather_fall_source=source))
+            metamagic=mode, feather_fall_source=source, spell_slot_level=level))
     ]
 
 
@@ -251,6 +257,7 @@ def resolve_feather_fall_reaction(
     session=None,
     metamagic=None,
     feather_fall_source=None,
+    spell_slot_level=None,
 ) -> dict[str, Any]:
     if not is_fall_damage_event(fall_event):
         raise FeatherFallError("Feather Fall can only be used on fall damage.")
@@ -263,7 +270,7 @@ def resolve_feather_fall_reaction(
         from services.exploration_counter_context import budget
         if not session.combat_active and _entity_id(caster) in budget(session).used:
             raise FeatherFallError("Reaction already used in this six-second interval.")
-    slot_key, slot_level, origin = _feather_fall_cost(caster, feather_fall_source)
+    slot_key, slot_level, origin = _feather_fall_cost(caster, feather_fall_source, spell_slot_level)
     material_plan = _material_plan(caster, component_others, session=session, metamagic=metamagic, origin=origin)
     spell_slots = dict(getattr(caster, "spell_slots", None) or {})
     new_slots = spell_slots

@@ -99,6 +99,22 @@ describe('ExplorationReactionPrompt', () => {
     expect(onResolve).toHaveBeenLastCalledWith('feather_fall', saved, { target_ids: ['ally-2'] })
   })
 
+  it('passes the chosen Feather Fall slot for both grouped and saved single falls', () => {
+    const onResolve = vi.fn()
+    const slot = level => ({ type: 'feather_fall', label: `施放羽落术 · ${level}环`,
+      spell_slot_level: level, cost: `反应 + ${level}环法术位` })
+    const options = [slot(1), slot(4)]
+    const grouped = { id: 'fall', type: 'feather_fall', falling_targets: [{ id: 'ally', name: '同伴' }], options }
+    const { rerender } = render(<ExplorationReactionPrompt prompt={grouped} onResolve={onResolve} />)
+    fireEvent.click(screen.getByRole('checkbox', { name: '同伴' }))
+    fireEvent.click(screen.getByRole('button', { name: /施放羽落术 · 4环/ }))
+    expect(onResolve).toHaveBeenLastCalledWith('feather_fall', grouped, { target_ids: ['ally'], spell_slot_level: 4 })
+    const single = { id: 'single-fall', type: 'feather_fall', options }
+    rerender(<ExplorationReactionPrompt prompt={single} onResolve={onResolve} />)
+    fireEvent.click(screen.getByRole('button', { name: /施放羽落术 · 1环/ }))
+    expect(onResolve).toHaveBeenLastCalledWith('feather_fall', single, { spell_slot_level: 1 })
+  })
+
   it('sends the projected Magic Initiate Feather Fall source and Subtle mode from the exploration group', () => {
     const onResolve = vi.fn()
     const feat = { type: 'feather_fall', label: '施放羽落术（魔法学徒）', feather_fall_source: 'magic_initiate',

@@ -146,6 +146,15 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
         _save_frame(combat, actor_id, frame if prompts else None)
         over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session_id,
             enemies=list((session.game_state or {}).get('enemies', [])), check_combat_over=CombatService().check_combat_over)
+        start = {}
+        if kind == 'legendary' and not (over or prompts):
+            from services.combat_banishment_return_hazard_service import has_unfinished_returns
+            if not has_unfinished_returns(combat):
+                from services.combat_legendary_turn_boundary_service import finish_legendary_turn_boundary
+                start = await finish_legendary_turn_boundary(db, session, combat, original.window_id)
+                if start:
+                    over, outcome = start['combat_over'], start['outcome']
+                    prompt = start.get('reaction_prompt')
         stamp = combat_revision_after_commit(db, session)
         snapshot = await _build_combat_snapshot(db, session, combat, viewer_character_id=set()) if not over else None
         if snapshot:
@@ -153,7 +162,7 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
         waiting = {'reaction_prompt': prompt, 'pending_save': bool(prompts), 'awaiting_reaction': bool(prompts),
             'pending_counterspell': any(p.get('instant_spell_id') for p in prompts),
             'player_can_react': bool(prompts), 'combat_over': over, 'outcome': outcome,
-            'combat_id': str(combat.id), 'combat_revision': stamp, 'combat': snapshot}
+            'combat_id': str(combat.id), 'combat_revision': stamp, 'combat': snapshot, **start}
         record = combat_receipt(session, root_key)
         root = deepcopy(record.response)
         from services.enemy_riposte_weapon_absorb_service import FLAG, SHIELD_FLAG
@@ -222,5 +231,8 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
         actor_id=req.character_id, narration=response.get('narration'), reaction_type=req.reaction_type,
         reaction_prompt=prompt, reaction_effect=response.get('reaction_effect'), dice_result=response.get('dice_result'),
         **{f'{kind}_action': root['dice_result']}, combat=snapshot, combat_over=over, outcome=outcome,
-        target_state=root.get('target_state')), db=db)
+        target_state=root.get('target_state'),
+        **{field: start[field] for field in ('next_turn_index', 'round_number', 'turn_start_hazard',
+            'turn_start_recovery', 'turn_start_hazard_log', 'expired_ready_action', 'ready_action_expired_log',
+            'confusion_turn', 'pending_save', 'awaiting_attack', 'pending_damage', 'pending_defense') if field in start}), db=db)
     return await _project_combat_event_for_user(db, session, user_id, response)

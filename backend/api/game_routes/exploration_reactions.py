@@ -375,7 +375,8 @@ async def resolve_pending_exploration_choice(db, session, reactor, target, pendi
         "character_id": str(reactor.id), "reaction_type": req.reaction_type, "response": response,
         'indomitable_die': req.indomitable_die,
         **({'spell_slot_level': req.spell_slot_level, 'choice_payload': req.model_dump()}
-            if trap_defense or fall_counter or req.metamagic or req.feather_fall_source else {}),
+            if trap_defense or fall_counter or req.metamagic or req.feather_fall_source
+            or req.spell_slot_level is not None else {}),
         **({'feather_fall_root': single_fall_id} if single_fall_id else {}),
         **({'trap_shield_root': shield_root, 'trap_shield_next': next_prompt['id'] if next_prompt else None}
             if shield_root else {}),
@@ -459,7 +460,7 @@ async def _resolve_single_feather_fall(db, session, reactor, target, pending, re
     else:
         original = pending
         facts = original.get('trap_resolution')
-        if (req.metamagic or req.feather_fall_source) and not has_saved_feather_fall_injury(original):
+        if (req.metamagic or req.feather_fall_source or req.spell_slot_level is not None) and not has_saved_feather_fall_injury(original):
             raise HTTPException(409, '原坠落伤害记录缺失或改变，不能确认所选羽落术。')
         if not facts:
             result = resolve_pending_exploration_reaction(session=session, reactor=reactor, target=target, accept=True,
@@ -468,7 +469,7 @@ async def _resolve_single_feather_fall(db, session, reactor, target, pending, re
         event = {**(original.get('trap') or {}), **facts}
         payment = resolve_feather_fall_reaction(caster=reactor, fall_event=event, targets=[target],
             reaction_state={}, session=session, component_others=await session_component_others(db, session),
-            metamagic=req.metamagic, feather_fall_source=req.feather_fall_source)
+            metamagic=req.metamagic, feather_fall_source=req.feather_fall_source, spell_slot_level=req.spell_slot_level)
         outcome, prompt = await begin_feather_counterspell(db, session, reactor, pending, req, payment)
     resolution = original['trap_resolution']
     if prompt:

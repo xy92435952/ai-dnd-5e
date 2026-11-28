@@ -140,10 +140,12 @@ async def advance_ai_turn(
     include_lair_prompt: bool = True,
     preserve_turn_states: dict[str, dict] | None = None,
     origin: dict | None = None,
+    finish_current_turn: bool = True,
+    planned_round_started: bool | None = None,
 ):
     """Advance combat state to the next turn and reset the next actor's turn state."""
     current_index = combat.current_turn_index or 0
-    if turn_order and _get_ts(combat, turn_order[current_index]['character_id']).get('ai_continue_turn'):
+    if finish_current_turn and turn_order and _get_ts(combat, turn_order[current_index]['character_id']).get('ai_continue_turn'):
         return {'next_turn_index': current_index, 'ai_turn_continues': True}
     if origin is None and turn_order:
         from services.ai_counterspell_service import identity
@@ -151,23 +153,29 @@ async def advance_ai_turn(
         combat_id = str(combat.id)
         origin = {'key': identity(combat_id, original_token), 'actor_id': str(turn_order[current_index]['character_id']),
             'payload': {'combat_id': combat_id, 'expected_turn_token': original_token}}
+    from services.combat_ray_sickness_service import advance_ray_sickness_caster_turn
+    from services.combat_chill_touch_service import advance_chill_touch_caster_turn
+    from services.combat_source_maneuver_service import expire_source_maneuvers
     from services.combat_ice_storm_terrain_service import advance_ice_storm_terrain_turn
-    if turn_order:
+    if finish_current_turn and turn_order:
         from services.combat_absorb_elements_service import advance_enemy_absorb_elements
         advance_enemy_absorb_elements(session, combat, turn_order[current_index]['character_id'], phase='end')
         from services.long_casting_action_service import finish_long_casting_turn
         await finish_long_casting_turn(db, session, combat, turn_order[current_index]['character_id'])
-        from services.combat_source_maneuver_service import expire_source_maneuvers
         await expire_source_maneuvers(db, session, combat, source_id=turn_order[current_index]['character_id'])
-        from services.combat_chill_touch_service import advance_chill_touch_caster_turn
-        from services.combat_ray_sickness_service import advance_ray_sickness_caster_turn
         await advance_chill_touch_caster_turn(db, session, combat,
             caster_id=turn_order[current_index]['character_id'], phase='end')
         await advance_ray_sickness_caster_turn(db, session, combat,
             caster_id=turn_order[current_index]['character_id'], phase='end')
         advance_ice_storm_terrain_turn(session, combat,
             caster_id=turn_order[current_index]['character_id'], phase='end')
-    round_started = next_index == 0
+    round_started = next_index == 0 if planned_round_started is None else planned_round_started
+    if finish_current_turn and include_lair_prompt:
+        from services.combat_legendary_turn_boundary_service import stage_legendary_turn_boundary
+        legendary = await stage_legendary_turn_boundary(db, session, combat, next_index=next_index,
+            round_started=round_started, origin=origin, preserve_turn_states=preserve_turn_states)
+        if legendary:
+            return {'next_turn_index': current_index, 'legendary_action_prompt': legendary}
     combat.current_turn_index = next_index
     if round_started:
         combat.round_number += 1

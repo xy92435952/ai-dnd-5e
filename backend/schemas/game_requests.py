@@ -97,8 +97,10 @@ class ExplorationReactionRequest(BaseModel):
             raise ValueError('Only Indomitable chooses a saving throw die')
         if self.reaction_type == 'indomitable' and not self.prompt_id:
             raise ValueError('Indomitable requires the original exploration prompt ID')
-        if self.spell_slot_level is not None and self.reaction_type not in {'shield', 'absorb_elements', 'counterspell'}:
-            raise ValueError('Only Shield, Absorb Elements and Counterspell choose a spell slot level')
+        if self.spell_slot_level is not None and self.reaction_type not in {'shield', 'absorb_elements', 'counterspell', 'feather_fall'}:
+            raise ValueError('This reaction cannot choose a spell slot level')
+        if self.reaction_type == 'feather_fall' and self.spell_slot_level is not None and not self.prompt_id:
+            raise ValueError('Feather Fall slot level requires the original falling prompt')
         if self.reaction_type in {'shield', 'absorb_elements', 'counterspell'} and not self.prompt_id:
             raise ValueError('A spell reaction requires the original exploration prompt ID')
         if self.reaction_type == 'counterspell' and self.spell_slot_level is not None and self.spell_slot_level < 3:

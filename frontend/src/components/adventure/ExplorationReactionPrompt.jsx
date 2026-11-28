@@ -13,7 +13,8 @@ function featherFallOptions(prompt) {
 function featherFallChoice(option) {
   return {
     ...spellReactionMetamagic('feather_fall', option),
-    ...(option.feather_fall_source === 'magic_initiate' ? { feather_fall_source: option.feather_fall_source } : {}),
+    ...(option.feather_fall_source === 'magic_initiate' ? { feather_fall_source: option.feather_fall_source }
+      : option.spell_slot_level != null ? { spell_slot_level: option.spell_slot_level } : {}),
   }
 }
 
@@ -203,7 +204,7 @@ export default function ExplorationReactionPrompt({
       <div className="exploration-reaction-prompt__actions">
         {choices.map(choice => {
           const cast = featherFallChoice(choice)
-          const hasCastOptions = cast.metamagic || cast.feather_fall_source
+          const hasCastOptions = cast.metamagic || cast.feather_fall_source || cast.spell_slot_level != null
           return <button key={spellReactionOptionKey(choice, 'feather_fall')} type="button" className="choice action" disabled={disabled}
             onClick={() => hasCastOptions ? onResolve?.('feather_fall', prompt, cast) : onResolve?.('feather_fall', prompt)}>
             <span className="idx" aria-hidden="true">FF</span>

@@ -336,7 +336,7 @@ it.each([
   expect(original.at(-1)[optionKey]).toEqual(['mover', 'other'])
   expect(original.at(-1).metamagic).toBe(metamagic)
   expect(original.at(-1).featherFallSource).toBe(source)
-  expect(original.at(-1)).not.toHaveProperty('spellSlotLevel')
+  expect(original.at(-1).spellSlotLevel).toBe(metamagic && !source ? 1 : undefined)
   first.unmount()
   const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
   await act(async () => metamagic

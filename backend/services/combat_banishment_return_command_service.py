@@ -286,6 +286,14 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
     else:
         frame['waiting_placement'] = placement_pending
         save_command_frame(combat, frame)
+    if (frame['kind'] == 'boss_action' and frame['payload'].get('kind') == 'legendary'
+            and not (over or prompt or placement_pending or handed_off)):
+        from services.combat_legendary_turn_boundary_service import finish_legendary_turn_boundary
+        start = await finish_legendary_turn_boundary(db, session, combat, frame['payload']['window_id'])
+        followups.update(start)
+        if start:
+            over, outcome = start['combat_over'], start['outcome']
+            prompt = start.get('reaction_prompt')
     positions = deepcopy(combat.entity_positions)
     for landed in followups.get('feather_fall_expiration_results', []):
         positions[landed['target_id']] = deepcopy(landed['position'])

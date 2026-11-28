@@ -34,3 +34,14 @@ def test_counterspell_description_uses_the_casting_ability_and_selected_slot():
     assert '法术攻击' not in spell['desc'] and '豁免' not in spell['desc']
     support = audit.spell_support('反制法术', spell)
     assert support['status'] == 'complete' and support['combat_mode'] == 'reaction'
+
+
+def test_shield_and_feather_fall_catalogs_explain_their_reaction_triggers():
+    shield = audit.SPELL_REGISTRY['护盾']
+    feather = audit.SPELL_REGISTRY['跌落之羽']
+    assert '被攻击命中或成为魔法飞弹目标' in shield['desc']
+    assert 'AC增加5点' in shield['desc'] and '下一回合开始' in shield['desc']
+    assert '60尺内的生物坠落时' in feather['desc'] and '正在坠落' in feather['desc']
+    for name, row in [('护盾', shield), ('跌落之羽', feather)]:
+        support = audit.spell_support(name, row)
+        assert support['status'] == 'simplified' and support['combat_mode'] == 'reaction'

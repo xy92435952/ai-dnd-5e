@@ -36,7 +36,9 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
       }
       const absorbElementsSource = type === 'absorb_elements' && option.absorb_elements_source === 'magic_initiate'
         ? option.absorb_elements_source : null
-      const hasSlot = !absorbElementsSource && type !== 'feather_fall' && option.spell_slot_level != null
+      const featherFallSource = type === 'feather_fall' && option.feather_fall_source === 'magic_initiate'
+        ? option.feather_fall_source : null
+      const hasSlot = !absorbElementsSource && !featherFallSource && type !== 'decline' && option.spell_slot_level != null
       current = { type, targetId: targetId || resolveReactionPromptTargetId(prompt),
         characterId: characterId || prompt.reactor_character_id || playerId, prompt,
         options: pendingSpellId ? { pendingSpellId } : {
@@ -48,8 +50,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
           ...spellReactionMetamagic(type, option),
           ...(option.rebuke_source ? { rebukeSource: option.rebuke_source } : {}),
           ...(option.shield_source ? { shieldSource: option.shield_source } : {}),
-          ...(type === 'feather_fall' && option.feather_fall_source === 'magic_initiate'
-            ? { featherFallSource: option.feather_fall_source } : {}),
+          ...(featherFallSource ? { featherFallSource } : {}),
           ...(option.attack_maneuver != null ? { attackManeuver: option.attack_maneuver } : {}),
           ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),
           ...(option.ready_spell_target_ids ? { readySpellTargetIds: [...option.ready_spell_target_ids] } : {}),

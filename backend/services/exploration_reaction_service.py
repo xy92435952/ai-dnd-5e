@@ -252,9 +252,14 @@ async def refresh_exploration_spell_prompt(db, session, projected):
 def feather_fall_choice_rows(options, *, group=False):
     ordinary_label = '施放羽落术' if group else 'Cast Feather Fall'
     choices = []
+    multiple_rings = len({row['spell_slot_level'] for row in options if 'spell_slot_level' in row}) > 1
     for row in options:
         label = '施放精妙羽落术' if row.get('metamagic') else ordinary_label
         choice = {'type': 'feather_fall', 'label': label, 'cost': row['cost'], 'slot_level': row['slot_level']}
+        if 'spell_slot_level' in row:
+            choice['spell_slot_level'] = row['spell_slot_level']
+            if multiple_rings:
+                choice['label'] = f"{label} · {row['spell_slot_level']}环"
         if not group:
             choice['damage_prevented'] = row['damage_prevented']
         if row.get('metamagic'):
@@ -295,7 +300,8 @@ async def _refresh_feather_fall_choices(db, session, actor, pending, projected):
     options = build_feather_fall_reaction_options(actor, event, targets=targets,
         component_others=await session_component_others(db, session), session=session)
     if not group and not has_saved_feather_fall_injury(pending):
-        options = [row for row in options if not row.get('feather_fall_source') and not row.get('metamagic')]
+        ordinary = next((row for row in options if not row.get('feather_fall_source') and not row.get('metamagic')), None)
+        options = [{key: value for key, value in ordinary.items() if key != 'spell_slot_level'}] if ordinary else []
     return {**projected, 'options': feather_fall_choice_rows(options, group=group), 'available_reactions': options}
 
 

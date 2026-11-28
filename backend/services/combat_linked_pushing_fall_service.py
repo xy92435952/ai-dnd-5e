@@ -320,7 +320,8 @@ async def resolve_linked_pushing_fall(db, *, session, combat, caster, req, pendi
         payment = begin_combat_feather_fall(session, combat, caster, snapshot, [identity],
             cast_id=event['id'], target_entities=[target],
             component_others=await session_component_others(db, session), metamagic=getattr(req, 'metamagic', None),
-            feather_fall_source=getattr(req, 'feather_fall_source', None))
+            feather_fall_source=getattr(req, 'feather_fall_source', None),
+            spell_slot_level=getattr(req, 'spell_slot_level', None))
     except FeatherFallError as exc:
         raise HTTPException(409, str(exc)) from exc
     state = get_turn_state(combat, caster_id)

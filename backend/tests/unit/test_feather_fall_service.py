@@ -71,6 +71,7 @@ def test_build_reaction_option_reports_slot_and_prevented_damage():
         "cost": "2nd spell slot + reaction",
         "slot_level": "2nd",
         "slot_level_number": 2,
+        "spell_slot_level": 2,
         "slots_remaining": 2,
         "damage_before": 16,
         "damage_after": 0,
@@ -139,15 +140,17 @@ def test_feat_use_stays_separate_from_class_casting(base_class, feat_class, prep
         class_resources={'magic_initiate_spell_uses_remaining': 1})
     event = {'is_fall': True, 'damage': 10}
     options = build_feather_fall_reaction_options(caster, event)
-    assert [option.get('feather_fall_source') for option in options] == (
-        [None, 'magic_initiate'] if may_use_slot else ['magic_initiate'])
+    expected_slots = [(None, 1), (None, 2)] if may_use_slot else []
+    assert [(option.get('feather_fall_source'), option.get('spell_slot_level')) for option in options] == (
+        [*expected_slots, ('magic_initiate', None)])
     effect = resolve_feather_fall_reaction(caster=caster, fall_event=event,
         feather_fall_source='magic_initiate')
     assert effect['slot_level_number'] == 1
     assert effect['slot_level'] is None and effect['damage_prevented'] == 10
     assert effect['uses_remaining'] == 0 and caster.spell_slots == {'1st': 1, '2nd': 1}
-    assert [option.get('feather_fall_source') for option in
-        build_feather_fall_reaction_options(caster, event)] == ([None] if may_use_slot else [])
+    remaining_options = build_feather_fall_reaction_options(caster, event)
+    assert [(option.get('feather_fall_source'), option.get('spell_slot_level'))
+            for option in remaining_options] == expected_slots
 
 
 def test_feat_spell_uses_the_chosen_class_for_its_focus():

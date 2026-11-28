@@ -351,7 +351,8 @@ async def begin_nested_fall_spell(db, session, combat, caster, req, pending, fal
         payment = begin_combat_feather_fall(session, combat, caster, snapshot, selected,
             cast_id=cast_id, target_entities=targets,
             component_others=await session_component_others(db, session), metamagic=getattr(req, 'metamagic', None),
-            feather_fall_source=getattr(req, 'feather_fall_source', None))
+            feather_fall_source=getattr(req, 'feather_fall_source', None),
+            spell_slot_level=getattr(req, 'spell_slot_level', None))
     except FeatherFallError as exc:
         raise HTTPException(409, str(exc)) from exc
     state = get_turn_state(combat, caster_id)

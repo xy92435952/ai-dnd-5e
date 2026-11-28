@@ -322,6 +322,12 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req, paid_d
         await _broadcast_combat(session, combat, event, db=db)
         return response
     effect = absent or {'hit_blocked': False}
+    if absent and incoming.get('trigger') == 'magic_missile' and (context.get('pending') or context).get('missile_sequence'):
+        from services.combat_banishment_service import is_banished
+        from services.combat_incoming_attack_service import incoming_damage_source
+        source = await incoming_damage_source(db, session, caster_id)
+        if source is not None and not is_banished(source):
+            effect = {**(paid_defense or {}).get('effect', {}), **effect, 'cancelled_action': 'magic_missile'}
     if paid_defense and not absent:
         from services.combat_spell_hit_reaction_service import apply_paid_spell_defense
         effect = apply_paid_spell_defense(character, combat, context.get('pending') or context, incoming, req, paid_defense)
@@ -376,7 +382,8 @@ async def continue_ready_spell_choice(db, *, session, combat, character, req, ef
         ready_result = waiting.result
     parent = movement_frame(combat, owner_id, depth)
     parent['ready_actions'][-1] = deepcopy(ready_result)
-    if effect.get('initial_spell_save') or seq or effect.get('cancelled_action') == 'spell_hit' or enemy_defense and effect.get('cancelled'):
+    if (effect.get('initial_spell_save') or seq or effect.get('cancelled_action') in {'spell_hit', 'magic_missile'}
+            or enemy_defense and effect.get('cancelled')):
         from services.combat_banishment_service import is_banished
         from services.combat_movement_actor_service import load_movement_actor
         mover = await load_movement_actor(db, session, owner_id)
@@ -462,7 +469,7 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
         pending['hit_resolution'] = context['cast_state']
         cancelled_action = effect.get('cancelled_action')
         if cancelled_action == 'spell_hit' or (enemy_defense and effect.get('cancelled')
-                and cancelled_action not in {'ray_spell', 'area_spell_target', 'acid_spell_target'}):
+                and cancelled_action not in {'ray_spell', 'area_spell_target', 'acid_spell_target', 'magic_missile'}):
             from services.combat_spell_hit_reaction_service import _cancel_spell
             result = _cancel_spell(combat, caster_id, pending, caster=caster)
             if enemy_defense:

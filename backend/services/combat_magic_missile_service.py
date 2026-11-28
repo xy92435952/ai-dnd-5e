@@ -150,6 +150,7 @@ async def apply_magic_missile_targets(db, *, pending, cast_state, caster,
     """
     from services.combat_spell_application_service import apply_confirmed_spell_effects, SpellApplicationResult
     from services.combat_core_spell_service import resolve_target
+    from services.combat_banishment_service import is_banished
     from services.dnd_rules import roll_dice
     plan = pending.get('magic_missile_plan') or {}
     if plan.get('version') != 2:
@@ -169,7 +170,8 @@ async def apply_magic_missile_targets(db, *, pending, cast_state, caster,
         'target_states': {}, 'reactions': [],
         'damage_values': deepcopy(values),
     })
-    if sequence['darts'] != plan['dart_target_ids'] or sequence['spell_level'] != plan['spell_level']:
+    if (sequence['targets'] != plan['target_ids'] or sequence['darts'] != plan['dart_target_ids']
+            or sequence['spell_level'] != plan['spell_level']):
         raise HTTPException(409, '魔法飞弹保存的原分配或环级已变化，请刷新。')
     pending['missile_cast_state'] = deepcopy(cast_state)
     if pending.get('missile_damage'):
@@ -180,13 +182,15 @@ async def apply_magic_missile_targets(db, *, pending, cast_state, caster,
         elif sequence['phase'] == 'aftermath':
             sequence['dart_checkpoints'][sequence['index']] = pending['missile_damage']
     if sequence['phase'] == 'shields':
+        caster_absent = is_banished(caster)
         while sequence['index'] < len(sequence['targets']):
             target_id = missile_target(pending)
             checkpoint = sequence['shield_checkpoints'].setdefault(target_id, {'target_id': target_id})
             pending['missile_damage'] = checkpoint
             if not checkpoint.get('offered'):
                 checkpoint['offered'] = True
-                await before_shield_hook(checkpoint)
+                if not caster_absent:
+                    await before_shield_hook(checkpoint)
             sequence['index'] += 1
         # Immunity is established for the whole simultaneous impact, before any
         # injury or aftermath can end concentration, move, or kill its source.
@@ -200,12 +204,12 @@ async def apply_magic_missile_targets(db, *, pending, cast_state, caster,
         sequence['blocked'] = {}
         cancelled = {}
         for target_id in sequence['targets']:
-            if target_id in absent:
+            target = await resolve_target(db, kwargs['enemies'], target_id)
+            if caster_absent or target_id in absent or is_banished(target):
                 state = await target_snapshot(db, session, target_id, kwargs['enemies'])
                 cancelled[target_id] = {'target_state': {**state, 'damage': 0, **_ABSENT_TARGET},
                     'dice_detail': dict(_ABSENT_TARGET), 'result_damage': 0, 'target_new_hp': state['new_hp']}
                 continue
-            target = await resolve_target(db, kwargs['enemies'], target_id)
             if shield_blocks_magic_missile(pending['spell_name'], kwargs['spell'], target):
                 state, detail = blocked_missile_result(target)
                 sequence['blocked'][target_id] = {'target_state': state, 'dice_detail': detail,

@@ -5742,7 +5742,7 @@ export interface components {
             shield_source?: "magic_initiate" | null;
             /**
              * Spell Slot Level
-             * @description 选择护盾术、反制法术、地狱斥责或吸收元素的可用法术位环级。
+             * @description 选择护盾术、反制法术、地狱斥责、吸收元素或羽落术的可用法术位环级。
              */
             spell_slot_level?: number | null;
             /** Target Id */

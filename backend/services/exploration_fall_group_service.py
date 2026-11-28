@@ -260,7 +260,8 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
             try:
                 effect = resolve_feather_fall_reaction(caster=reactor, fall_event=frame['trap'], targets=selected,
                     reaction_state={}, component_others=await session_component_others(db, session), session=session,
-                    metamagic=getattr(req, 'metamagic', None), feather_fall_source=req.feather_fall_source)
+                    metamagic=getattr(req, 'metamagic', None), feather_fall_source=req.feather_fall_source,
+                    spell_slot_level=req.spell_slot_level)
             except FeatherFallError as exc:
                 raise HTTPException(409, str(exc)) from exc
             for row in rows:
@@ -346,7 +347,8 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
         'reaction_type': req.reaction_type, 'indomitable_die': req.indomitable_die,
         'spell_slot_level': req.spell_slot_level, 'target_ids': deepcopy(req.target_ids), 'response': deepcopy(response),
         **({'choice_payload': req.model_dump()}
-            if pending.get(COUNTER) or getattr(req, 'metamagic', None) or req.feather_fall_source else {})}
+            if pending.get(COUNTER) or getattr(req, 'metamagic', None) or req.feather_fall_source
+            or req.spell_slot_level is not None else {})}
     for identity in frame['reaction_ids']:
         receipt = state.adjudication.reactions.get(identity)
         if receipt:
