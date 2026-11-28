@@ -117,7 +117,7 @@ async def _refresh_hit_defender(db, resolution, session=None):
     resolution.target_new_hp = defender.hp_current
 
 
-async def finish_player_slow_spell_as_ai(db, session, combat, caster, actor_name, user_id, pending_id):
+async def finish_player_slow_spell_as_ai(db, session, combat, caster, actor_name, user_id, pending_id, aim):
     from api.combat.schemas import SpellConfirmRequest
     from api.combat.spell_rolls import confirm_spell_command
     from services.ai_counterspell_service import remember_result
@@ -129,9 +129,9 @@ async def finish_player_slow_spell_as_ai(db, session, combat, caster, actor_name
     actor_id, token = str(caster.id), turn_token(combat)
     begin_ai_action(combat, actor_id, kind='spell')
     state = _get_ts(combat, actor_id)
-    state[AI_PLAYER_COMPLETION] = {'turn_token': token, 'pending_spell_id': pending_id}
+    state[AI_PLAYER_COMPLETION] = {'turn_token': token, 'pending_spell_id': pending_id, 'aim': aim}
     _save_ts(combat, actor_id, state)
-    result = await confirm_spell_command(str(session.id), SpellConfirmRequest(pending_spell_id=pending_id),
+    result = await confirm_spell_command(str(session.id), SpellConfirmRequest(pending_spell_id=pending_id, **aim),
         db, user_id, project_response=False)
     result = {**result, 'actor_id': actor_id, 'actor_name': actor_name, 'next_turn_index': combat.current_turn_index,
         'round_number': combat.round_number, 'entity_positions': dict(combat.entity_positions or {})}

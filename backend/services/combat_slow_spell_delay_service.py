@@ -72,7 +72,7 @@ def ready_delayed_spell(combat, actor, actor_id):
         and action_allowed(state, 'spell', frame['cast']['spell'], actor=actor)), None)
 
 
-def take_ready_ai_spell(combat, actor_id, frame, *, manual=None):
+def take_ready_ai_spell(combat, actor_id, frame, *, manual=None, context=None):
     if manual is None:
         from services.combat_ai_budget_service import begin_ai_action
         begin_ai_action(combat, actor_id, kind='spell')
@@ -83,7 +83,7 @@ def take_ready_ai_spell(combat, actor_id, frame, *, manual=None):
         state['leveled_action_spell_cast'] = True
     cast = frame['cast']
     result = {**deepcopy(cast['ai_intent']), '_slow_ai_completion': True,
-        'counter_resolution': {**deepcopy(cast['ai_context']), '_slow_ai_completion': True}}
+        'counter_resolution': {**deepcopy(context if context is not None else cast['ai_context']), '_slow_ai_completion': True}}
     if manual is not None:
         result[MANUAL_AI_COMPLETION] = manual
         result['turn_token'] = turn_token(combat)

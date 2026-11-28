@@ -903,32 +903,30 @@ async def _ai_combat_turn_locked(
             ))
         return await finish_ai_confusion_turn(db, session, combat, confused_actor, confusion_turn)
 
-    from services.combat_slow_spell_delay_service import (
-        AI_PLAYER_COMPLETION, ready_delayed_spell, rebuild_delayed_spell_aim, take_ready_ai_spell,
-    )
+    from services.combat_slow_ai_target_service import choose_ai_creature_aim, choose_player_cast_aim_for_ai
+    from services.combat_slow_spell_delay_service import AI_PLAYER_COMPLETION, ready_delayed_spell, take_ready_ai_spell
     player_completion = _get_ts(combat, actor_id).get(AI_PLAYER_COMPLETION) or {}
     active_completion = player_completion.get('turn_token') == current_token
     delayed = ready_delayed_spell(combat, e if is_enemy else achar, actor_id)
-    if delayed and not active_completion and 'ai_context' not in delayed['cast']:
-        try:
-            await rebuild_delayed_spell_aim(db, session, combat, achar, delayed,
-                targets=None, center=None, destination=None)
-        except HTTPException as exc:
-            if exc.status_code != 400:
-                raise
-            # An invalid original aim leaves the AI free to take another action.
-            delayed = None
     if active_completion or delayed:
-        if not active_completion and 'ai_context' in delayed['cast']:
-            saved_cast = take_ready_ai_spell(combat, actor_id, delayed)
-            response = await handle_ai_spell_action(session_id, db, session, combat, turn_order, next_index,
-                actor_id, actor_name, is_enemy, achar, actor_derived, None, '', {},
-                state, enemies, enemies_alive, all_characters, enemy=e, resume_cast=saved_cast)
+        original = None if active_completion else delayed['cast'].get('ai_context')
+        if original is not None:
+            aimed = await choose_ai_creature_aim(db, session, combat, e if is_enemy else achar,
+                original, enemies, all_characters if is_enemy else enemies_alive)
+            if aimed is not None:
+                saved_cast = take_ready_ai_spell(combat, actor_id, delayed, context=aimed)
+                response = await handle_ai_spell_action(session_id, db, session, combat, turn_order, next_index,
+                    actor_id, actor_name, is_enemy, achar, actor_derived, None, '', {},
+                    state, enemies, enemies_alive, all_characters, enemy=e, resume_cast=saved_cast)
+                return await _broadcast_ai_turn_result(session, combat, db, response, user_id)
         else:
             from api.combat.ai_turn_spell import finish_player_slow_spell_as_ai
-            response = await finish_player_slow_spell_as_ai(db, session, combat, achar, actor_name, user_id,
-                player_completion['pending_spell_id'] if active_completion else delayed['completion_id'])
-        return await _broadcast_ai_turn_result(session, combat, db, response, user_id)
+            aim = (player_completion.get('aim', {}) if active_completion else
+                await choose_player_cast_aim_for_ai(db, session, combat, achar, delayed, enemies_alive))
+            if aim is not None:
+                response = await finish_player_slow_spell_as_ai(db, session, combat, achar, actor_name, user_id,
+                    player_completion['pending_spell_id'] if active_completion else delayed['completion_id'], aim)
+                return await _broadcast_ai_turn_result(session, combat, db, response, user_id)
 
     from services.combat_ai_long_casting_service import continue_ai_long_casting
     casting_response = await continue_ai_long_casting(db, session, combat, achar, user_id)

@@ -49,6 +49,9 @@ async def test_slow_keeps_the_paid_cast_but_can_choose_a_new_aim(
     combat.entity_positions = {**combat.entity_positions, 'target': {'x': 7, 'y': 5},
         'replacement': {'x': 4, 'y': 7}}
     combat.grid_data = {'6_5': 'wall'}  # Original creature now has total cover.
+    if kind == 'handoff':
+        combat.entity_positions = {identity: point for identity, point in combat.entity_positions.items()
+            if identity != 'replacement'}
     await db_session.commit()
     snapshot = (await client.get(url, headers=headers)).json()
     choice, = snapshot['turn_states'][caster.id]['slow_spell_completions']
