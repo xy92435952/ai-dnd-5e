@@ -7,7 +7,7 @@ import Portrait from '../components/Portrait'
 import { classKey } from '../components/Crests'
 import { TutorialEntryCard, TutorialHost } from '../components/Tutorial'
 import { getTutorialProgress } from '../utils/tutorialProgress'
-import { useUser } from '../hooks/useUser'
+import { setUser, useUser } from '../hooks/useUser'
 import { moduleArtApi } from '../api/moduleArt'
 import ModuleArtStudio from '../components/ModuleArtStudio'
 import '../styles/home-hub.css'
@@ -170,7 +170,7 @@ export default function Home() {
     setHomeActionError('')
     if (action.type === 'logout') {
       localStorage.removeItem('token')
-      localStorage.removeItem('user')
+      setUser(null)
       navigate('/login')
       return
     }

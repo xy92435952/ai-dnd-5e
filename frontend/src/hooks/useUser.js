@@ -15,6 +15,7 @@
  * 返回值 user 在未登录时为 null；userId 在未登录时为 null。
  */
 import { useSyncExternalStore } from 'react'
+import { clearCombatReactionJournal } from '../utils/combatReactionJournal'
 
 const STORAGE_KEY = 'user'
 
@@ -86,6 +87,8 @@ export function useUser() {
  * 跨 tab 会由原生 storage 事件自动触发，不需要手动派发。
  */
 export function setUser(userObj) {
+  const nextUserId = userObj?.user_id || userObj?.id || null
+  if (!nextUserId || nextUserId !== readUser()?.user_id) clearCombatReactionJournal()
   if (userObj) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(userObj))
   } else {

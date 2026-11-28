@@ -163,6 +163,7 @@ def settle_paid(db, session, combat, character, req, continuation, saving):
 def refresh_waiting_receipts(session, window, public, *, from_reaction_id=None, hidden_origin=None,
         exclude_receipt_key=None):
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+    from services.move_feather_fall_counterspell_service import discard_spent_move_counter_prompts
     state = read_gameplay_state(session)
     for key, row in state.adjudication.combat_commands.items():
         if key == exclude_receipt_key or row.combat_id != window.combat_id or not row.response:
@@ -171,6 +172,7 @@ def refresh_waiting_receipts(session, window, public, *, from_reaction_id=None, 
             # The original caster's receipt deliberately omits a different
             # character's prompt but must still describe the paid wait.
             row.response.update(pending_counterspell=True, pending_damage=True, pending_save=False)
+        refreshed = False
         for view in (row.response, row.response.get('movement_result') or {}):
             old = view.get('reaction_prompt') or {}
             original = (from_reaction_id and old.get('pending_reaction_id') == from_reaction_id
@@ -179,10 +181,13 @@ def refresh_waiting_receipts(session, window, public, *, from_reaction_id=None, 
                 continue
             view.update(reaction_prompt=deepcopy(public), pending_counterspell=True,
                 pending_damage=True, pending_defense=True, pending_save=False)
+            refreshed = True
             for name in ('banishment_return', 'turn_start_hazard'):
                 detail = view.get(name) or {}
                 if detail.get('pending_reaction_id') == old['pending_reaction_id']:
                     detail['pending_reaction_id'] = public['pending_reaction_id']
+        if refreshed:
+            discard_spent_move_counter_prompts(row.response, window)
     write_gameplay_state(session, state)
 
 

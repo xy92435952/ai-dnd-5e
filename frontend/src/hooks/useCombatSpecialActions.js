@@ -4,6 +4,7 @@ import { useCombatManeuverFlow } from './useCombatManeuverFlow'
 
 export function useCombatSpecialActions({
   sessionId,
+  userId,
   combat,
   playerId,
   selectedTarget,
@@ -35,7 +36,7 @@ export function useCombatSpecialActions({
     setPlayerSpellSlots, setTurnState, setCombat, setCombatOver, loadCombatSnapshot,
     showDice, addLog })
 
-  const reactionFlow = useCombatReactionFlow({ sessionId, playerId, combat, reactionPrompt,
+  const reactionFlow = useCombatReactionFlow({ sessionId, userId, playerId, combat, reactionPrompt,
     onAttackManeuverResolved, onSpellResolved,
     isProcessing, processingRef, setIsProcessing, setError, setReactionPrompt,
     setPlayerSpellSlots, setTurnState, setClassResources, setCombat, setCombatOver,

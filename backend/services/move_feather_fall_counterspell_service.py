@@ -288,6 +288,44 @@ def _close_child_receipts(session, window, frame, moved):
             follow_spell_receipt=row.follow_spell_receipt)
 
 
+
+def discard_spent_move_counter_prompts(response, window):
+    """Keep consumed choices out of ordinary Feather Fall receipt snapshots."""
+    if window.cast_state.get('parent_kind') != KIND or window.cast_state.get('automatic_enemy'):
+        return
+    spent_choices = {(choice['event_id'], choice['actor_id']) for choice in window.choices}
+    if not spent_choices:
+        return
+
+    def spent(prompt):
+        return (isinstance(prompt, dict) and prompt.get('instant_spell_id') == window.pending_spell_id
+            and (prompt.get('pending_reaction_id'), prompt.get('reactor_character_id')) in spent_choices)
+
+    def clear_turn_state(state):
+        if isinstance(state, dict) and spent(state.get('pending_spell_reaction')):
+            state.pop('pending_spell_reaction')
+
+    for view in (response, response.get('movement_result') or {}):
+        clear_turn_state(view.get('turn_state'))
+        clear_turn_state(view.get('caster_turn_state'))
+        board = view.get('combat')
+        if isinstance(board, dict):
+            if spent(board.get('reaction_prompt')):
+                board.update(reaction_prompt=None, player_can_react=False)
+            for state in (board.get('turn_states') or {}).values():
+                clear_turn_state(state)
+
+
+def refresh_replayed_move_counter_prompts(session, combat_id, response):
+    """Clean old saved snapshots on read while the original stack is still active."""
+    prompt = response.get('reaction_prompt') or (response.get('movement_result') or {}).get('reaction_prompt') or {}
+    if not prompt.get(FLAG):
+        return
+    window = windows(session).get(prompt.get('instant_spell_id'))
+    if window and window.combat_id == combat_id:
+        discard_spent_move_counter_prompts(response, window)
+
+
 async def continue_cast(db, session, combat, window):
     if window.cast_state.get('automatic_enemy'):
         from services.enemy_move_feather_fall_service import continue_enemy_fall

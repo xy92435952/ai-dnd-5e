@@ -198,6 +198,7 @@ vi.mock('../../juice', () => ({
 }))
 
 import Combat from '../Combat'
+import { setUser } from '../../hooks/useUser'
 
 describe('Combat render smoke', () => {
   beforeEach(() => {
@@ -633,7 +634,42 @@ describe('Combat render smoke', () => {
   })
 
 
-  it('confirms the original Feather Fall before offering the next owned Counterspell', async () => {
+  it('does not disclose the prior account’s reaction retry after logging into the same combat', async () => {
+    const fall = { pending_reaction_id: 'host-private-fall', combat_id: 'battle-1', trigger: 'fall_damage',
+      reactor_character_id: 'char-1', target_id: 'char-1',
+      falling_targets: [{ id: 'host-passenger', name: '仅主持可见的乘客' }],
+      options: [{ type: 'feather_fall', target_id: 'char-1', spell_slot_level: 1 }] }
+    setUser({ user_id: 'host-user' })
+    getCombatMock.mockResolvedValueOnce({ ...combatFixture, reaction_pending: true,
+      turn_states: { ...combatFixture.turn_states, 'char-1': { pending_attack_reaction: fall } } })
+    useReactionMock.mockRejectedValueOnce(Object.assign(new Error('response lost'), { status: 503 }))
+    const combatRoute = () => render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    const host = combatRoute()
+    const original = await screen.findByRole('dialog', { name: '坠落时的羽落术' })
+    fireEvent.click(within(original).getByRole('checkbox', { name: '仅主持可见的乘客' }))
+    fireEvent.click(within(original).getByRole('button', { name: '施放羽落术 · 1环（1 名）' }))
+    await screen.findByRole('button', { name: '重试上次反应' })
+    expect(useReactionMock).toHaveBeenCalledExactlyOnceWith('sess-1', 'feather_fall', 'char-1', 'char-1',
+      { pendingReactionId: 'host-private-fall', combatId: 'battle-1', spellSlotLevel: 1,
+        featherFallTargetIds: ['host-passenger'] })
+
+    sessionStorage.setItem('unrelated', 'retained')
+    host.unmount()
+    setUser(null)
+    setUser({ user_id: 'guest-user' })
+    combatRoute()
+    await screen.findByRole('region', { name: '当前回合状态' })
+    expect(screen.queryByRole('dialog', { name: '坠落时的羽落术' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '重试上次反应' })).not.toBeInTheDocument()
+    expect(Object.keys(sessionStorage).filter(key => key.startsWith('combat-reaction:'))).toEqual([])
+    expect(sessionStorage.getItem('unrelated')).toBe('retained')
+    expect(useReactionMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('confirms the original Feather Fall after refresh before offering the next owned Counterspell', async () => {
+    setUser({ user_id: 'host-user' })
     const fall = { pending_reaction_id: 'fall-choice', combat_id: 'battle-1', trigger: 'fall_damage',
       reactor_character_id: 'char-1', target_id: 'char-1',
       falling_targets: [{ id: 'char-1', name: 'Tester' }, { id: 'passenger', name: '同坠乘客' }],
@@ -664,14 +700,18 @@ describe('Combat render smoke', () => {
         return { reaction_resolved: true, reaction_prompt: null }
       })
 
-    const { container } = render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+    const combatRoute = () => render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
       <Route path="/combat/:sessionId" element={<Combat />} />
     </Routes></MemoryRouter>)
+    const originalView = combatRoute()
 
     const first = await screen.findByRole('dialog', { name: '坠落时的羽落术' })
     fireEvent.click(within(first).getByRole('checkbox', { name: '同坠乘客' }))
     fireEvent.click(within(first).getByRole('button', { name: '施放羽落术 · 1环（1 名）' }))
-    await waitFor(() => expect(container.querySelector('.hud-portrait')).toHaveTextContent('反制法师'))
+    await waitFor(() => expect(originalView.container.querySelector('.hud-portrait')).toHaveTextContent('反制法师'))
+    originalView.unmount()
+    const refreshedView = combatRoute()
+    await waitFor(() => expect(refreshedView.container.querySelector('.hud-portrait')).toHaveTextContent('反制法师'))
 
     const retry = await screen.findByRole('button', { name: '重试上次反应' })
     expect(retry.closest('[role="dialog"]')).toHaveAccessibleName('坠落时的羽落术')

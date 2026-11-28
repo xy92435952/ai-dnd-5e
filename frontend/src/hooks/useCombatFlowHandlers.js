@@ -348,6 +348,7 @@ export function useCombatFlowHandlers({
     onSpellResolved,
     currentRevision: revisionSync?.currentRevision,
     sessionId,
+    userId,
     combat,
     playerId: actorId,
     selectedTarget,

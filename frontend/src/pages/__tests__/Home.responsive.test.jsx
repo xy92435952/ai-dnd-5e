@@ -36,7 +36,8 @@ vi.mock('../../api/client', () => ({
   },
 }))
 
-vi.mock('../../hooks/useUser', () => ({
+vi.mock('../../hooks/useUser', async importOriginal => ({
+  ...(await importOriginal()),
   useUser: () => ({ displayName: 'Test Player' }),
 }))
 
@@ -79,6 +80,7 @@ describe('Home responsive shell', () => {
     localStorage.setItem('tutorial_seen', '1')
     localStorage.removeItem('token')
     localStorage.removeItem('user')
+    sessionStorage.clear()
     getTutorialProgressMock.mockReturnValue(4)
     moduleDeleteMock.mockResolvedValue({})
     sessionDeleteMock.mockResolvedValue({})
@@ -283,11 +285,14 @@ describe('Home responsive shell', () => {
     expect(localStorage.getItem('token')).toBe('session-token')
     expect(localStorage.getItem('user')).toBe(JSON.stringify({ id: 'user-1' }))
 
+    const journal = 'combat-reaction:user-1:campaign:combat'
+    sessionStorage.setItem(journal, 'pending')
     fireEvent.click(logoutButton)
     fireEvent.click(screen.getByRole('button', { name: '确认退出' }))
 
     expect(localStorage.getItem('token')).toBeNull()
     expect(localStorage.getItem('user')).toBeNull()
+    expect(sessionStorage.getItem(journal)).toBeNull()
     expect(confirmSpy).not.toHaveBeenCalled()
 
     confirmSpy.mockRestore()

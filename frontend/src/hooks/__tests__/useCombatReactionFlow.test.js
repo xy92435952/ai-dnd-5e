@@ -347,7 +347,7 @@ it.each([
 })
 
 function props(overrides = {}) {
-  return { sessionId: 'session', playerId: 'hero', combat: { combat_id: 'battle' },
+  return { sessionId: 'session', userId: 'host-account', playerId: 'hero', combat: { combat_id: 'battle' },
     reactionPrompt: { trigger: 'incoming_attack', pending_reaction_id: 'event', reactor_character_id: 'hero', attacker_id: 'enemy' },
     isProcessing: false, processingRef: { current: false }, setIsProcessing: vi.fn(),
     setError: vi.fn(), setReactionPrompt: vi.fn(), setPlayerSpellSlots: vi.fn(),
@@ -828,6 +828,37 @@ describe('reaction command lifecycle', () => {
     expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     await act(async () => { await hook.result.current.handleCancelReaction(deps.reactionPrompt) })
     expect(useReaction.mock.calls[1][1]).toBe('decline')
+  })
+
+  it.each([null, 'host-account'])('ignores a reaction journal without an account owner (%s)', userId => {
+    sessionStorage.setItem('combat-reaction:session:battle', JSON.stringify({
+      type: 'shield', targetId: 'enemy', characterId: 'hero',
+      options: { pendingReactionId: 'legacy', combatId: 'battle' },
+      prompt: { pending_reaction_id: 'legacy', reactor_character_id: 'hero' },
+    }))
+    const { result } = renderHook(() => useCombatReactionFlow(props({ userId, reactionPrompt: null })))
+    expect(result.current.reactionRetryPending).toBe(false)
+    expect(result.current.reactionRecoveryPrompt).toBeUndefined()
+    expect(useReaction).not.toHaveBeenCalled()
+  })
+
+  it('does not apply an in-flight reaction from the prior account to the same character', async () => {
+    let resolve
+    useReaction.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+    const deps = props({ userId: 'first-account', onSpellResolved: vi.fn() })
+    const rendered = renderHook(value => useCombatReactionFlow(value), { initialProps: deps })
+    let request
+    act(() => { request = rendered.result.current.handleReaction('shield') })
+    rendered.rerender({ ...deps, userId: 'next-account' })
+    await act(async () => {
+      resolve({ remaining_slots: { '1st': 0 }, reaction_prompt: deps.reactionPrompt })
+      await request
+    })
+    expect(deps.onSpellResolved).not.toHaveBeenCalled()
+    expect(deps.setReactionPrompt).not.toHaveBeenCalled()
+    expect(deps.setPlayerSpellSlots).not.toHaveBeenCalled()
+    expect(deps.loadCombatSnapshot).not.toHaveBeenCalled()
+    expect(rendered.result.current.reactionRetryPending).toBe(false)
   })
 
   it('does not apply a late response to another actor', async () => {

@@ -126,6 +126,9 @@ async def replay_for_current_operator(db, session, user_id, key, payload, *, ref
     if record.follow_spell_receipt:
         from services.instant_counterspell_service import replay_following_spell
         response = await replay_following_spell(db, session, record, response)
+    from services.move_feather_fall_counterspell_service import refresh_replayed_move_counter_prompts
+
     if refresh_response is not None:
         response = await refresh_response(db, session, response)
+    refresh_replayed_move_counter_prompts(session, record.combat_id, response)
     return await _project_combat_event_for_user(db, session, user_id, response)

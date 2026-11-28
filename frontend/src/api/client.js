@@ -6,6 +6,7 @@ import { createExplorationApproachCommands } from './explorationApproachCommands
 import { createWorldBanishmentReturnCommands } from './worldBanishmentReturnCommands'
 import { createWorldBanishmentSiteCommands } from './worldBanishmentSiteCommands'
 import { spellReactionMetamagic } from '../utils/metamagic'
+import { setUser } from '../hooks/useUser'
 
 const api = axios.create({
   baseURL: '/api',
@@ -27,10 +28,15 @@ api.interceptors.response.use(
   (err) => {
     // 401 = token 过期或无效 → 跳转登录
     if (err.response?.status === 401) {
-      localStorage.removeItem('token')
-      localStorage.removeItem('user')
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login'
+      const token = localStorage.getItem('token')
+      const headers = err.config?.headers
+      const authorization = headers?.get?.('Authorization') ?? headers?.Authorization
+      if (!token || authorization === `Bearer ${token}`) {
+        localStorage.removeItem('token')
+        setUser(null)
+        if (window.location.pathname !== '/login') {
+          window.location.href = '/login'
+        }
       }
     }
     const msg = err.response?.data?.detail || err.message || '请求失败'

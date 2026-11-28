@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { gameApi } from '../api/client'
 import { applyActionResultEntityStates } from '../utils/combat'
 import { resolveReactionPromptTargetId } from '../utils/combatReactionPrompt'
 import { formatCombatError } from '../utils/combatErrors'
+import { combatReactionStorageKey } from '../utils/combatReactionJournal'
 import { spellReactionMetamagic } from '../utils/metamagic'
 import { appendEndSaveLogs, buildCombatStateChangeSummary } from '../utils/combatLog'
 import { useAutomaticCombatReaction } from './useAutomaticCombatReaction'
@@ -11,20 +12,28 @@ function readChoice(key) {
   try { return JSON.parse(sessionStorage.getItem(key)) } catch { return null }
 }
 
-export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPrompt,
+export function useCombatReactionFlow({ sessionId, userId, playerId, combat, reactionPrompt,
   isProcessing, processingRef, setIsProcessing, setError, setReactionPrompt,
   setPlayerSpellSlots, setTurnState, setClassResources, setCombat, setCombatOver,
   setLairActionPrompt, setLegendaryActionPrompt, loadCombatSnapshot, currentRevision, showDice, addLog,
   onAttackManeuverResolved, onSpellResolved }) {
   const reactorId = reactionPrompt?.reactor_character_id || playerId
-  const key = `combat-reaction:${sessionId}:${combat?.combat_id}`
+  const combatId = combat?.combat_id
+  const scope = useMemo(() => ({ key: combatReactionStorageKey(userId, sessionId, combatId) }),
+    [userId, sessionId, combatId])
   const [retry, setRetry] = useState(null)
-  const choice = retry?.key === key ? retry.choice : readChoice(key)
-  const contextKey = `${key}:${reactorId}`
+  const choice = retry?.scope === scope ? retry.choice : scope.key ? readChoice(scope.key) : null
   const activeContext = useRef(null)
-  activeContext.current = { key: contextKey, revision: combat?.combat_revision }
+  activeContext.current = { scope, reactorId, revision: combat?.combat_revision }
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const handleReaction = useCallback(async (type, targetId = null, characterId = null, option = {}) => {
-    if (isProcessing || processingRef.current) return
+    const isCurrentScope = () => mounted.current && activeContext.current.scope === scope
+    const isCurrentReactor = () => isCurrentScope() && activeContext.current.reactorId === reactorId
+    if (!isCurrentScope() || isProcessing || processingRef.current) return
     let current = choice
     if (!current) {
       const prompt = option.prompt || reactionPrompt || {}
@@ -66,11 +75,14 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
         } }
     }
     const remember = value => {
-      try {
-        if (value) sessionStorage.setItem(key, JSON.stringify(value))
-        else sessionStorage.removeItem(key)
-      } catch { /* Keep in-memory retry when storage is unavailable. */ }
-      setRetry({ key, choice: value })
+      if (!isCurrentScope()) return
+      if (scope.key) {
+        try {
+          if (value) sessionStorage.setItem(scope.key, JSON.stringify(value))
+          else sessionStorage.removeItem(scope.key)
+        } catch { /* Keep in-memory retry when storage is unavailable. */ }
+      }
+      setRetry({ scope, choice: value })
     }
     processingRef.current = true
     setIsProcessing(true)
@@ -82,11 +94,12 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
       const result = await gameApi.useReaction(sessionId, current.type, current.targetId, current.characterId, current.options)
       remember(null)
       succeeded = true
+      if (!isCurrentScope()) return
       onSpellResolved?.(result)
       // A snapshot or socket update can already show a later reaction to the same actor.
       const latestRevision = Math.max(activeContext.current.revision ?? 0, currentRevision?.('combat') ?? 0)
       if (Number.isInteger(result.combat_revision) && result.combat_revision < latestRevision) return
-      if (activeContext.current.key !== contextKey) return
+      if (!isCurrentReactor()) return
       if (result.attack_maneuver_resolved || (result.weapon_dice_choice && !result.pending_save && !result.pending_damage)) {
         onAttackManeuverResolved?.(result)
       }
@@ -134,16 +147,16 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
     } catch (error) {
       const status = error.response?.status ?? error.status
       if (status >= 400 && status < 500 && status !== 408 && status !== 429) remember(null)
-      if (activeContext.current.key === contextKey) setError(formatCombatError(error))
+      if (isCurrentReactor()) setError(formatCombatError(error))
     } finally {
       processingRef.current = false
-      setIsProcessing(false)
-      if (activeContext.current.key === contextKey) {
+      if (mounted.current) setIsProcessing(false)
+      if (isCurrentReactor()) {
         try { await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: succeeded && allowAi }) }
-        catch (error) { setError(formatCombatError(error)) }
+        catch (error) { if (isCurrentReactor()) setError(formatCombatError(error)) }
       }
     }
-  }, [key, contextKey, choice, reactionPrompt, sessionId, playerId, combat, isProcessing, processingRef,
+  }, [scope, reactorId, choice, reactionPrompt, sessionId, playerId, combat, isProcessing, processingRef,
     setIsProcessing, setError, setReactionPrompt, setPlayerSpellSlots, setTurnState,
     setClassResources, setCombat, setCombatOver, setLairActionPrompt, setLegendaryActionPrompt,
     loadCombatSnapshot, currentRevision, showDice, addLog, onAttackManeuverResolved, onSpellResolved])

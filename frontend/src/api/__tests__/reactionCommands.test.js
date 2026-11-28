@@ -1,9 +1,36 @@
 import { describe, expect, it, vi } from 'vitest'
-const { post } = vi.hoisted(() => ({ post: vi.fn().mockResolvedValue({}) }))
+const { post, responseUse } = vi.hoisted(() => ({ post: vi.fn().mockResolvedValue({}), responseUse: vi.fn() }))
 vi.mock('axios', () => ({ default: { create: () => ({ post,
-  interceptors: { request: { use: vi.fn() }, response: { use: vi.fn() } },
+  interceptors: { request: { use: vi.fn() }, response: { use: responseUse } },
 }) } }))
 import { gameApi } from '../client'
+
+it.each([
+  ['current token', 'same-token', false],
+  ['late old token', 'old-token', true],
+  ['unauthed request', null, true],
+])('only retires the current account’s reaction journal on its own 401 (%s)', async (_, requestToken, keep) => {
+  const location = window.location.pathname + window.location.search + window.location.hash
+  window.history.replaceState(null, '', '/login')
+  localStorage.setItem('token', 'same-token')
+  localStorage.setItem('user', JSON.stringify({ user_id: 'account' }))
+  const key = 'combat-reaction:account:session:battle'
+  sessionStorage.setItem(key, 'saved')
+  sessionStorage.setItem('unrelated', 'retained')
+  const reject = responseUse.mock.calls[0][1]
+  try {
+    await expect(reject({ response: { status: 401 }, config: {
+      headers: { get: () => requestToken ? `Bearer ${requestToken}` : undefined },
+    } })).rejects.toMatchObject({ status: 401 })
+    expect(localStorage.getItem('token')).toBe(keep ? 'same-token' : null)
+    expect(Boolean(localStorage.getItem('user'))).toBe(keep)
+    expect(sessionStorage.getItem(key)).toBe(keep ? 'saved' : null)
+    expect(sessionStorage.getItem('unrelated')).toBe('retained')
+  } finally {
+    window.history.replaceState(null, '', location)
+  }
+})
+
 
 it('preserves an optional condition command identity on add and remove', async () => {
   const intent = { request_id: 'condition-1', combat_id: 'battle' }
