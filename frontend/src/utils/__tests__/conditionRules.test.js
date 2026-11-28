@@ -9,6 +9,16 @@ import {
 } from '../conditionRules'
 
 describe('buildConditionSummaries', () => {
+  it('shows the Shield AC bonus and caster-start expiry as a beneficial effect', () => {
+    const durations = { shield_spell: { rounds: 1, expires_on: 'turn_start', spell_level: 4 } }
+    const [summary] = buildConditionSummaries(['shield_spell'], durations)
+    expect(summary).toMatchObject({ label: '护盾术', tone: 'buff' })
+    expect(summary.summary).toContain('AC +5')
+    expect(summary.summary).toContain('施法者下一回合开始')
+    expect(summary.title).not.toContain('1 轮')
+    expect(formatConditionWithDuration('shield_spell', durations)).toBe('护盾术')
+    expect(buildConditionImpactTags(['shield_spell'], durations)[0]).toMatchObject({ label: 'AC +5', tone: 'good' })
+  })
   it('explains the original caster poison deadline without replacing its disadvantages', () => {
     const durations = { poisoned: { clock: 'caster_turn', expires_on: 'caster_turn_end' } }
     expect(buildConditionSummaries(['poisoned'], durations)[0].summary).toContain('原施法者下一回合结束')

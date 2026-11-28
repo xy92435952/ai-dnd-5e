@@ -14,6 +14,9 @@ from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.dnd_rules import SPELL_PREPARATION_TYPE, _normalize_class, normalize_conditions
 
 
+PAID_SLOTS = '_shield_paid_slot_levels'
+
+
 def _saved_enemy(session, combat, enemy_id):
     if (not enemy_id or not session.combat_active or str(combat.session_id) != str(session.id)
             or not any(str(row.get('character_id')) == enemy_id for row in combat.turn_order or [])):
@@ -85,10 +88,36 @@ def pay_enemy_shield(session, combat, enemy, choice, *, component_others=()):
     from services.combat_ai_spell_service import consume_named_spell_slot
     paid = dict(live)
     consume_named_spell_slot(paid, slot)
-    _persist_enemy_fields(session, enemy, {'spell_slots': paid['spell_slots']})
+    paid_slots = sorted({*(live.get(PAID_SLOTS) or ()), slot})
+    _persist_enemy_fields(session, enemy, {'spell_slots': paid['spell_slots'], PAID_SLOTS: paid_slots})
     record_reaction_spell(combat, identity, state)
     save_turn_state(combat, identity, state)
     return {'slot_used': slot, 'slot_level': level}
+
+
+def restore_enemy_shield_slots(session, enemies):
+    """Keep spent slots for the same explicitly bound NPC on roster replacement."""
+    from services.gameplay_domain import read_gameplay_state
+    from services.stoneskin_presence_service import explicit_world_npc_id
+
+    previous = (session.game_state or {}).get('enemies') or []
+    paid = [enemy for enemy in previous if enemy.get(PAID_SLOTS)]
+    if not paid:
+        return
+    world = read_gameplay_state(session)
+    by_npc = {npc_id: enemy for enemy in paid
+        if (npc_id := explicit_world_npc_id(world, enemy, previous))}
+    for enemy in enemies:
+        earlier = by_npc.get(explicit_world_npc_id(world, enemy, enemies))
+        if not earlier:
+            continue
+        before, after = earlier.get('spell_slots') or {}, dict(enemy.get('spell_slots') or {})
+        unchanged_slots = [slot for slot in earlier[PAID_SLOTS]
+            if slot in SLOT_LEVELS and type(before.get(slot)) is int and type(after.get(slot)) is int]
+        if unchanged_slots:
+            for slot in unchanged_slots:
+                after[slot] = min(after[slot], before[slot])
+            enemy.update({'spell_slots': after, PAID_SLOTS: unchanged_slots})
 
 
 def apply_enemy_shield(session, combat, enemy, level):

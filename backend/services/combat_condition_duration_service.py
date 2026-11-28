@@ -140,6 +140,24 @@ def tick_enemy_conditions(enemy: dict[str, Any], *, period=None) -> list[str]:
     return removed
 
 
+def tick_enemy_world_shield(enemy: dict[str, Any], *, elapsed_rounds: int) -> None:
+    """Age an enemy's turn-start Shield when real time passes in exploration."""
+    conditions = list(enemy.get('conditions') or [])
+    if 'shield_spell' not in conditions or elapsed_rounds <= 0:
+        return
+    durations = dict(enemy.get('condition_durations') or {})
+    remaining = _decrement_duration_value(durations.get('shield_spell'), elapsed_rounds=elapsed_rounds)
+    if remaining is None:
+        return
+    if _duration_expired(remaining):
+        durations.pop('shield_spell')
+        if not expire_timed_condition_sources(enemy, 'shield_spell'):
+            enemy['conditions'] = [condition for condition in conditions if condition != 'shield_spell']
+    else:
+        durations['shield_spell'] = remaining
+    enemy['condition_durations'] = durations
+
+
 def _decrement_duration_value(value: Any, *, elapsed_rounds: int = 1) -> Any | None:
     if isinstance(value, bool):
         return None

@@ -1,3 +1,5 @@
+const SHIELD_RULE = 'AC +5，包含触发这次反应的攻击，并免疫魔法飞弹伤害。在战斗中持续至施法者下一回合开始。'
+
 const CONDITION_LABELS = {
   blinded: '目盲',
   charmed: '魅惑',
@@ -34,6 +36,7 @@ const CONDITION_LABELS = {
   burning: '燃烧',
   webbed: '蛛网束缚',
   mage_armor: '魔法护甲',
+  shield_spell: '护盾术',
   stoneskin: '石皮术',
   blessed: '祝福',
   bless: '祝福',
@@ -122,6 +125,7 @@ const CONDITION_RULES = {
 }
 
 const BENEFICIAL_RULES = {
+  shield_spell: SHIELD_RULE,
   mage_armor: '基础 AC 采用 13＋敏捷；与其他基础公式取较高值，可持盾，穿甲时结束。无需专注，最多持续 8 小时。',
   stoneskin: '对非魔法钝击、穿刺和斩击伤害具有抗性；魔法伤害不因此减半。由施法者维持专注，至多 1 小时；同名效果不叠加。',
   blessed: '激活期间，攻击和豁免获得额外骰。',
@@ -141,6 +145,9 @@ const BENEFICIAL_RULES = {
 }
 
 const CONDITION_IMPACTS = {
+  shield_spell: [
+    impact('shield_ac_bonus', 'AC +5', SHIELD_RULE, 'good'),
+  ],
   ray_of_frost: [
     impact('speed_reduction', '速度 −10 尺', '霜能射线减速持续至原施法者下一回合开始。'),
   ],
@@ -826,6 +833,7 @@ function clampExhaustionLevel(value) {
 }
 
 function conditionDuration(condition, key, durations = {}) {
+  if (key === 'shield_spell') return null
   const raw = typeof condition === 'string'
     ? condition
     : condition?.name || condition?.condition || condition?.type || condition?.id || ''

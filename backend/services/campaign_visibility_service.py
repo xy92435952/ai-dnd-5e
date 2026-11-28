@@ -126,6 +126,7 @@ def public_game_state(
         enemy.pop("source_monster_id", None)
         enemy.pop('ai_behavior', None)
         enemy.pop('guard_position', None)
+        enemy.pop('_shield_paid_slot_levels', None)
         # Inventory includes packed/hidden loot. A future disarm/pickup UI must
         # expose a scoped held-object projection, never this entire ledger.
         enemy.pop('equipment', None)
