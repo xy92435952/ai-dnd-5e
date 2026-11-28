@@ -9,6 +9,7 @@ from models import GameLog
 from services.concentration_identity_service import public_class_resources
 from services.combat_pending_spell_service import complete_pending_spell
 from services.combat_concentration_effect_service import set_concentration_with_cleanup
+from services.combat_concentration_end_service import end_concentration_for_entity
 from services.combat_service import CombatService
 from services.combat_spell_application_service import (
     apply_confirmed_spell_effects,
@@ -368,15 +369,15 @@ async def confirm_pending_spell(
                 use_bardic_inspiration=True, bardic_target_id=resolved_bardic_target_id)
     delaying = pending.get('_slow_spell_roll', 0) >= 11 and not slow_resume
     concentration_effect_updates: list[dict[str, Any]] = resolution.get('concentration_effect_updates', []) if resolution else []
-    if spell.get("concentration") and not resolution and not delaying:
-        concentration_effect_updates = await set_concentration_with_cleanup(
-            db,
-            session,
-            caster,
-            spell_name,
-            caster_id=caster_entity_id,
-            spell=spell,
-        )
+    if spell.get("concentration") and not resolution:
+        if delaying:
+            ended = await end_concentration_for_entity(db, session, caster,
+                reason='new_concentration_spell', enemies=enemies)
+            concentration_effect_updates = ended.concentration_effect_updates
+        else:
+            concentration_effect_updates = await set_concentration_with_cleanup(
+                db, session, caster, spell_name, caster_id=caster_entity_id, spell=spell,
+            )
 
     from services.metamagic_service import spend_metamagic
     if not resolution and not pending.get('cast_costs_paid'):
@@ -429,13 +430,18 @@ async def confirm_pending_spell(
             {'spell': spell, 'spell_context': spell_context, 'spell_resource': spell_resource})
         narration = f"迟缓延后了{caster.name}的{spell_name}。下个回合需要用动作完成。"
         detail = {'slow_spell_delayed': True, 'slow_spell_roll': pending['_slow_spell_roll']}
+        caster_state = _build_caster_state(caster, caster_entity_id=caster_entity_id, spell_slots=new_slots)
+        log_detail = dict(detail)
+        if concentration_effect_updates:
+            caster_state['concentration_effect_updates'] = concentration_effect_updates
+            log_detail['concentration_effect_updates'] = concentration_effect_updates
         return ConfirmedSpellResult(narration=narration, mechanical_narration=narration,
             wild_magic_narration_append=None, spell_target='', damage=0, heal=0,
             target_id=None, target_new_hp=None, target_state=None, aoe_results=[], resurrection_results=[],
             remaining_slots=new_slots, dice_detail=detail, turn_state=turn_state, is_concentration=False,
             is_aoe=is_aoe, combat_over=False, outcome=None, wild_magic_surge=None, wild_magic_check=None,
-            log_dice_result=detail, spell_resource=spell_resource,
-            caster_state=_build_caster_state(caster, caster_entity_id=caster_entity_id, spell_slots=new_slots))
+            log_dice_result=log_detail, spell_resource=spell_resource, caster_state=caster_state,
+            concentration_effect_updates=concentration_effect_updates)
     if pending.get('attack_roll_deferred') and pending.get('attack_roll') is None:
         # Costs and the entire casting counter chain precede the attack.
         # Legacy pending spells retain their already-persisted attack exactly.

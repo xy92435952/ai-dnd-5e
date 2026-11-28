@@ -5,6 +5,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character
 from services.combat_concentration_effect_service import set_concentration_with_cleanup
+from services.combat_concentration_end_service import end_concentration_for_entity
 from services.combat_ai_spell_damage_service import (
     apply_ai_damage_spell as _apply_ai_damage_spell,
     damage_after_ai_enemy_save as _damage_after_ai_enemy_save,
@@ -777,8 +778,12 @@ async def resolve_ai_spell_action(
                     spell_data=spell_data, is_cantrip=is_cantrip,
                     mechanical_narration=f'{actor_name}延后施放的{spell_name}因原目标离场而作废，保留已付资源。',
                     dice_detail={'cancelled': True, 'slow_spell_wasted': True})
-    if spell_data.get('concentration') and caster and (not resumed and slow_roll <= 10 or starting_completion):
-        await set_concentration_with_cleanup(db, session, caster, spell_name, caster_id=caster_id, spell=spell_data)
+    if spell_data.get('concentration') and caster and (not resumed or starting_completion):
+        if slow_roll >= 11 and not starting_completion:
+            await end_concentration_for_entity(db, session, caster,
+                reason='new_concentration_spell', enemies=enemies)
+        else:
+            await set_concentration_with_cleanup(db, session, caster, spell_name, caster_id=caster_id, spell=spell_data)
         _persist_enemy_caster_state(session=session, state=state, enemies=enemies, caster=caster,
             flag_modified_func=flag_modified_func)
 

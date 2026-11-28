@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from api.auth import create_token
 from models import Character, GameLog, SessionMember, User
+from services.combat_concentration_effect_service import track_concentration_condition
 from services.combat_death_save_service import turn_token
 from services.dnd_rules import calc_derived
 from tests.integration.test_authoritative_combat_spells import spell_battle  # noqa: F401
@@ -27,14 +28,17 @@ def turn(combat):
     return {'combat_id': combat.id, 'expected_turn_token': turn_token(combat)}
 
 
-@pytest.mark.parametrize('mode', ['immediate', 'complete', 'decline', 'countered', 'incapacitated', 'rays', 'concentration'])
+@pytest.mark.parametrize('mode', ['immediate', 'complete', 'decline', 'countered', 'incapacitated', 'rays',
+    'concentration', 'concentration-decline', 'concentration-countered'])
 async def test_slow_enemy_spell_uses_a_paid_snapshot_on_its_next_turn(
         client, db_session, spell_battle, combat_server_dice, monkeypatch, mode):
     session, hero, combat, headers, spell = spell_battle
     rays = mode == 'rays'
-    spell_name, level = {'rays': ('Scorching Ray', 2), 'concentration': ('Slow', 3)}.get(mode, ('Magic Missile', 1))
+    concentration = mode.startswith('concentration')
+    spell_name, level = ('Slow', 3) if concentration else ('Scorching Ray', 2) if rays else ('Magic Missile', 1)
     slot = ('1st', '2nd', '3rd')[level - 1]
-    can_counter = mode in {'decline', 'countered'}
+    can_counter = mode.endswith(('decline', 'countered'))
+    countered = mode.endswith('countered')
     hero.level = 7
     hero.known_spells = hero.prepared_spells = (['Slow', 'Counterspell'] if can_counter else ['Slow'])
     hero.spell_slots = {'3rd': 2}
@@ -45,8 +49,11 @@ async def test_slow_enemy_spell_uses_a_paid_snapshot_on_its_next_turn(
         'equipment': {'gear': ['Component Pouch']},
         'derived': {'hp_max': 100, 'ac': 10, 'spell_ability': 'int', 'spell_attack_bonus': 8, 'spell_save_dc': 16,
             'ability_modifiers': {'int': 4}}}
-    if mode == 'concentration':
+    if concentration:
         enemy['concentration'] = 'Bless'
+        hero.conditions = ['blessed']
+        track_concentration_condition(hero, 'blessed', caster_id=enemy['id'], spell_name='Bless',
+            condition_preexisting=False)
     session.game_state = {**session.game_state, 'enemies': [enemy]}
     await db_session.commit()
     initial_hp = hero.hp_current
@@ -71,7 +78,11 @@ async def test_slow_enemy_spell_uses_a_paid_snapshot_on_its_next_turn(
         await db_session.refresh(hero)
         assert hero.hp_current == initial_hp
         reaction = await prompt(client, session, hero, headers)
-        intent = choice(hero, combat, reaction, 'decline' if mode == 'decline' else 'counterspell')
+        if concentration:
+            await db_session.refresh(session)
+            assert session.game_state['enemies'][0]['concentration'] is None
+            assert 'blessed' not in hero.conditions and 'slowed' not in hero.conditions
+        intent = choice(hero, combat, reaction, 'counterspell' if countered else 'decline')
         counter = await react(client, session, headers, intent)
         assert counter['damage'] == 0
         repeat = await react(client, session, headers, intent)
@@ -85,7 +96,7 @@ async def test_slow_enemy_spell_uses_a_paid_snapshot_on_its_next_turn(
     assert await post(client, url, headers, 'ai-turn', root) == first
     if mode == 'immediate':
         assert hero.hp_current == initial_hp - 12
-    elif mode == 'countered':
+    elif countered:
         assert first['spell_result']['dice']['counterspelled']
         assert hero.hp_current == initial_hp
         assert hero.spell_slots['3rd'] == 0
@@ -94,9 +105,9 @@ async def test_slow_enemy_spell_uses_a_paid_snapshot_on_its_next_turn(
         assert first['spell_result']['dice']['slow_spell_delayed'], first
         assert not first['damage'] and hero.hp_current == initial_hp
         assert 'slowed' not in session.game_state['enemies'][0]['conditions']
-        if mode == 'concentration':
-            assert session.game_state['enemies'][0]['concentration'] == 'Bless'
-            assert 'slowed' not in hero.conditions
+        if concentration:
+            assert session.game_state['enemies'][0]['concentration'] is None
+            assert 'blessed' not in hero.conditions and 'slowed' not in hero.conditions
         if mode == 'incapacitated':
             enemies = deepcopy(session.game_state['enemies'])
             enemies[0]['conditions'] = ['incapacitated']
@@ -108,7 +119,7 @@ async def test_slow_enemy_spell_uses_a_paid_snapshot_on_its_next_turn(
         assert completion != root
         # The follow-up would choose an unrelated action if the paid spell were lost.
         decide.return_value = {'action_type': 'end_turn', '_planned': True}
-        if mode == 'concentration':
+        if concentration:
             combat_server_dice(d20=[1])
         final = await post(client, url, headers, 'ai-turn', completion)
         await db_session.refresh(hero)
@@ -118,7 +129,7 @@ async def test_slow_enemy_spell_uses_a_paid_snapshot_on_its_next_turn(
         assert not combat.turn_states['target'].get('_slow_delayed_spell')
         if mode == 'incapacitated':
             assert hero.hp_current == initial_hp and final['damage'] == 0
-        elif mode == 'concentration':
+        elif concentration:
             assert 'slowed' in hero.conditions
             assert session.game_state['enemies'][0]['concentration'] in {'Slow', '缓慢术'}
             assert await post(client, url, headers, 'ai-turn', completion) == final
