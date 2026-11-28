@@ -183,18 +183,9 @@ async def project_fall_prompt(db, session, combat, caster, pending):
     return _with_fall_options(public, options, targets)
 
 
-async def land_fall(db, session, combat, target, event, *, continuation, damage_distance_ft=None):
-    """Apply the recorded fall and bind concentration to the actual landing."""
-    from services.combat_hazard_service import resolve_described_hazard, apply_hazard_damage_to_enemy
-    from services.combat_hazard_concentration_service import apply_hazard_with_concentration
-    from services.mending_contact_events_service import forget_displaced_contacts
+def roll_fall_hazard(event, *, damage_distance_ft=None):
+    from services.combat_hazard_service import resolve_described_hazard
 
-    identity = event['target_id']
-    landing = {**event['position'], 'z': event['landing_z_ft']}
-    positions = {**combat.entity_positions, identity: landing}
-    forget_displaced_contacts(session, combat.entity_positions, positions)
-    combat.entity_positions = positions
-    flag_modified(combat, 'entity_positions')
     feet = event['position']['z'] - event['landing_z_ft']
     distance = feet if damage_distance_ft is None else damage_distance_ft
     dice = min(20, int(distance // 10))
@@ -206,6 +197,22 @@ async def land_fall(db, session, combat, target, event, *, continuation, damage_
         hazard = resolve_described_hazard({**hazard, 'damage_dice': f'{dice}d6'})
     else:
         hazard.update(rolled_damage=0, damage=0, final_damage=0)
+    return hazard
+
+
+async def land_fall(db, session, combat, target, event, *, continuation, damage_distance_ft=None):
+    """Apply the recorded fall and bind concentration to the actual landing."""
+    from services.combat_hazard_service import apply_hazard_damage_to_enemy
+    from services.combat_hazard_concentration_service import apply_hazard_with_concentration
+    from services.mending_contact_events_service import forget_displaced_contacts
+
+    identity = event['target_id']
+    landing = {**event['position'], 'z': event['landing_z_ft']}
+    positions = {**combat.entity_positions, identity: landing}
+    forget_displaced_contacts(session, combat.entity_positions, positions)
+    combat.entity_positions = positions
+    flag_modified(combat, 'entity_positions')
+    hazard = roll_fall_hazard(event, damage_distance_ft=damage_distance_ft)
     if not isinstance(target, dict):
         result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
             character=target, continuation={**continuation, 'position': landing, 'hazard': hazard}, save=None)

@@ -1,7 +1,6 @@
-"""Apply an expired descent's saved author consequence, never height-derived damage.
+"""Resolve source-bound landings when a protected descent expires in exploration.
 
-The clock/command caller owns the lock, transaction and command receipts. This
-queue only owns landing, the already-rolled injury and sequential CON aftermath.
+The clock/command caller owns the lock, transaction and command receipts.
 """
 from copy import deepcopy
 
@@ -70,20 +69,24 @@ def _original_valid(session, cast_id, cast):
         'snapshot': frame['snapshot'], 'targets': rows})
 
 
-def has_saved_trap_expiration(session, cast_id, cast, row):
-    """Check elapsed protection and the previously paid, source-bound trap facts."""
+def expired_descent_due(session, cast, row):
     from services import feather_fall_motion_service as motion
     from services.long_casting_clock_service import world_tick
 
-    if row.get('expiry_event_id') or cast.get('scope') != motion._scope(session):
-        return False
-    if (row.get('protected') is not False or row.get('landed')
-            or row.get('status') != 'needs_fall_resolution'
-            or not all(type(row.get(key)) is int for key in ('cast_tick', 'last_tick', 'deadline_tick'))
-            or row['deadline_tick'] != row['cast_tick'] + 10
-            or row['last_tick'] < row['deadline_tick'] or world_tick(session) < row['deadline_tick']
-            or row['current_z'] != row['origin']['z'] - 600
-            or row['current_z'] <= row['landing_z_ft'] or not _original_valid(session, cast_id, cast)):
+    origin, landing = row.get('origin'), row.get('landing_z_ft')
+    return (not row.get('expiry_event_id') and cast.get('scope') == motion._scope(session)
+        and row.get('protected') is False and not row.get('landed')
+        and row.get('status') == 'needs_fall_resolution'
+        and all(type(row.get(key)) is int for key in ('cast_tick', 'last_tick', 'deadline_tick'))
+        and row['deadline_tick'] == row['cast_tick'] + 10
+        and row['deadline_tick'] <= row['last_tick'] <= world_tick(session)
+        and isinstance(origin, dict) and motion._number(origin.get('z')) and motion._number(landing)
+        and row.get('current_z') == origin['z'] - 600 and row['current_z'] > landing)
+
+
+def has_saved_trap_expiration(session, cast_id, cast, row):
+    """Check elapsed protection and the previously paid, source-bound trap facts."""
+    if not expired_descent_due(session, cast, row) or not _original_valid(session, cast_id, cast):
         return False
     resolution = row.get('original_trap_resolution')
     return (isinstance(resolution, dict) and resolution.get('target_id') == row['target_id']
@@ -91,17 +94,43 @@ def has_saved_trap_expiration(session, cast_id, cast, row):
         and type(resolution.get('final_damage')) is int and resolution['final_damage'] >= 0)
 
 
-def _eligible(session, cast_id, cast, row):
+def _make_event(session, ledger, cast_id, cast, row, *, rule):
     from services import feather_fall_motion_service as motion
+    from services.feather_fall_combat_motion_service import _valid_cell, mapped_exit_fall_origin
 
-    if session.combat_active or not has_saved_trap_expiration(session, cast_id, cast, row):
-        return False
+    if has_saved_trap_expiration(session, cast_id, cast, row):
+        resolution = deepcopy(row['original_trap_resolution'])
+    elif rule in ('remaining', 'entire') and expired_descent_due(session, cast, row):
+        origin = mapped_exit_fall_origin(session, ledger, cast_id, cast, row)
+        if not origin:
+            return None
+        resolution = {'mapped_fall_origin': origin, 'distance_rule': rule}
+    else:
+        return None
     try:
         scene = motion._scene(session)
     except ValueError:
-        return False
-    point = scene.positions.get(row['target_id'])
-    return point is not None and point.model_dump() == {**row['origin'], 'z': row['current_z']}
+        return None
+    identity = row['target_id']
+    point = scene.positions.get(identity)
+    position = {**row['origin'], 'z': row['current_z']}
+    if point is None or point.model_dump() != position:
+        return None
+    if 'mapped_fall_origin' in resolution and (row.get('current_position') != position
+            or not _valid_cell(position, scene.grid_data, scene.width, scene.height)):
+        return None
+    event = {'id': f'{cast_id}:{identity}:{row["deadline_tick"]}', 'cast_id': cast_id, 'target_id': identity,
+        'scope': deepcopy(cast['scope']), 'cast_stamp': cast['stamp'], 'position': position,
+        'landing_z_ft': row['landing_z_ft'], 'deadline_tick': row['deadline_tick'],
+        'resolution': resolution, 'phase': 'unapplied'}
+    return {**event, 'stamp': _event_stamp(event)}
+
+
+def mapped_fall_damage_distance(event):
+    resolution = event['resolution']
+    start = (resolution['mapped_fall_origin']['position'] if resolution['distance_rule'] == 'entire'
+        else event['position'])
+    return start['z'] - event['landing_z_ft']
 
 
 def _event_stamp(event):
@@ -136,12 +165,45 @@ def apply_saved_trap_landing(target, resolution):
     return result
 
 
+async def _apply_mapped_landing(db, session, target, event):
+    from services.combat_core_spell_service import field, wake_magical_sleep
+    from services.combat_enemy_damage_service import finish_enemy_injury_result
+    from services.combat_fall_move_service import roll_fall_hazard
+    from services.combat_hazard_service import apply_hazard_damage_to_character, apply_hazard_damage_to_enemy
+    from services.dnd_rules import normalize_conditions
+
+    fall = {**event['resolution']['mapped_fall_origin'], 'position': event['position'],
+        'landing_z_ft': event['landing_z_ft']}
+    hazard = roll_fall_hazard(fall, damage_distance_ft=mapped_fall_damage_distance(event))
+    is_enemy = isinstance(target, dict)
+    result = (apply_hazard_damage_to_enemy(target, hazard, saving_throw=None) if is_enemy
+        else apply_hazard_damage_to_character(target, hazard, saving_throw=None))
+    conditions = list(field(target, 'conditions') or [])
+    if result['final_damage'] > 0 and not result['dead'] and 'prone' not in normalize_conditions(conditions):
+        conditions.append('prone')
+        if is_enemy:
+            target['conditions'] = conditions
+        else:
+            target.conditions = conditions
+    if is_enemy:
+        enemies = [target if str(enemy.get('id')) == event['target_id'] else enemy
+            for enemy in (session.game_state or {}).get('enemies', [])]
+        await finish_enemy_injury_result(db, session, enemies, result)
+    else:
+        wake_magical_sleep(target, result['final_damage'])
+    result.update(trigger='feather_fall_expiration', conditions=list(field(target, 'conditions') or []))
+    return result
+
+
 async def _drain(db, session, ledger, batch):
     from services import feather_fall_motion_service as motion
     from services.banishment_world_service import present_in_scene
     from services.exploration_concentration_service import check_exploration_damage
     from services.combat_temporary_hp_service import build_character_target_state
     from services.character_control_service import character_operator
+    from services.combat_movement_actor_service import load_movement_actor, movement_value
+    from services.mending_contact_events_service import forget_displaced_contacts
+
     for index in range(batch['index'], len(batch['events'])):
         event = batch['events'][index]
         if event.get('stamp') != _event_stamp(event):
@@ -151,35 +213,53 @@ async def _drain(db, session, ledger, batch):
             continue
         if event['phase'] == 'awaiting_concentration':
             return _result(session, batch)
-        target = await db.get(Character, event['target_id'])
+        identity = event['target_id']
+        mapped = 'mapped_fall_origin' in event['resolution']
+        target = await (load_movement_actor(db, session, identity) if mapped else db.get(Character, identity))
+        character = target is not None and not isinstance(target, dict)
         motions = motion._ledger(session)
         cast = motions['casts'].get(event['cast_id'])
-        row = next((row for row in (cast or {}).get('targets', []) if row['target_id'] == event['target_id']), None)
-        if (target is None or str(target.session_id) != str(session.id) or not present_in_scene(target, session)
-                or not cast or row is None or cast.get('stamp') != event['cast_stamp']
-                or not _eligible(session, event['cast_id'], cast, row)):
+        row = next((row for row in (cast or {}).get('targets', []) if row['target_id'] == identity), None)
+        if (target is None or (character and str(target.session_id) != str(session.id))
+                or not present_in_scene(target, session) or row is None):
             event['phase'] = 'unavailable'
             batch['index'] = index + 1
             continue
+        current = _make_event(session, motions, event['cast_id'], cast, row,
+            rule=event['resolution'].get('distance_rule') if mapped else None)
+        if not current or current['stamp'] != event['stamp']:
+            event['phase'] = 'unavailable'
+            batch['index'] = index + 1
+            continue
+
+        landing = {**event['position'], 'z': float(event['landing_z_ft'])}
+        if mapped:
+            forget_displaced_contacts(session, {identity: event['position']}, {identity: landing})
         state = read_gameplay_state(session)
-        state.world.physical_scene.positions[target.id].z = float(event['landing_z_ft'])
+        state.world.physical_scene.positions[identity].z = landing['z']
         write_gameplay_state(session, state)
-        result = apply_saved_trap_landing(target, event['resolution'])
-        result['position'] = {**event['position'], 'z': float(event['landing_z_ft'])}
-        row.update(current_z=event['landing_z_ft'], landed=True, protected=False, status='landed',
-            current_position={**event['position'], 'z': float(event['landing_z_ft'])}, expiry_event_id=event['id'])
+        result = (await _apply_mapped_landing(db, session, target, event) if mapped
+            else apply_saved_trap_landing(target, event['resolution']))
+        result['position'] = landing
+        row.update(current_z=landing['z'], landed=True, protected=False, status='landed',
+            current_position=landing, expiry_event_id=event['id'])
+        if mapped:
+            row.pop('mapped_exit_origin', None)
         motion._save(session, motions)
         event.update(phase='injured', result=deepcopy(result))
         _save(session, ledger)  # Injury and landing precede the optional CON choice.
-        actor_user_id = batch.get('actor_user_id') or await character_operator(db, session, target)
-        prompt, log = await check_exploration_damage(db, session, target,
-            result['damage_application']['damage'], actor_user_id=actor_user_id)
-        if log:
-            db.add(log)
-            event['result']['concentration_check'] = deepcopy(log.dice_result)
-        event['result']['target_state'] = build_character_target_state(target)
+        prompt = None
+        if character:
+            actor_user_id = batch.get('actor_user_id') or await character_operator(db, session, target)
+            damage = result['final_damage'] if mapped else result['damage_application']['damage']
+            prompt, log = await check_exploration_damage(db, session, target, damage, actor_user_id=actor_user_id)
+            if log:
+                db.add(log)
+                event['result']['concentration_check'] = deepcopy(log.dice_result)
+            event['result']['target_state'] = build_character_target_state(target)
+        name = movement_value(target, 'name')
         db.add(GameLog(session_id=session.id, role='system', log_type='narrative',
-            content=f'{target.name}的羽落保护到期，沿原坠落后果着地，受到{result["final_damage"]}点伤害。',
+            content=f'{name}的羽落保护到期，沿原坠落后果着地，受到{result["final_damage"]}点伤害。',
             dice_result={'type': 'feather_fall_expiration', 'target_results': [deepcopy(event['result'])]}))
         if prompt:
             raw = pending_exploration_reaction(session)
@@ -216,6 +296,8 @@ async def advance_feather_fall_expirations(db, session, *, actor_user_id=None, e
     if batch:
         return await _drain(db, session, ledger, batch)
     from services import feather_fall_motion_service as motion
+    from services.combat_feather_fall_expiration_service import MAPPED_EXPIRATION_DISTANCE_RULE
+
     motions = motion._ledger(session)
     bound = set((motions.get('combat_binding') or {}).get('cast_ids') or [])
     events = []
@@ -223,15 +305,8 @@ async def advance_feather_fall_expirations(db, session, *, actor_user_id=None, e
         if cast_id in bound:
             continue
         for row in cast['targets']:
-            if not _eligible(session, cast_id, cast, row):
-                continue
-            event = {'id': f'{cast_id}:{row["target_id"]}:{row["deadline_tick"]}',
-                'cast_id': cast_id, 'target_id': row['target_id'], 'scope': deepcopy(cast['scope']),
-                'cast_stamp': cast['stamp'], 'position': {**row['origin'], 'z': row['current_z']},
-                'landing_z_ft': row['landing_z_ft'], 'deadline_tick': row['deadline_tick'],
-                'resolution': deepcopy(row['original_trap_resolution']), 'phase': 'unapplied'}
-            event['stamp'] = _event_stamp(event)
-            events.append(event)
+            if event := _make_event(session, motions, cast_id, cast, row, rule=MAPPED_EXPIRATION_DISTANCE_RULE):
+                events.append(event)
     if not events:
         return _empty()
     identity = 'expiry:' + fingerprint([event['id'] for event in events])

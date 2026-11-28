@@ -1,17 +1,19 @@
 """Native combat commands settle mapped Feather Fall at its one-minute boundary."""
 from copy import deepcopy
+import json
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
 
-from models import Module
+from models import GameLog, Module
 from services import ai_combat_agent, combat_feather_fall_expiration_service
 from services.combat_command_service import combat_command_fingerprint
 from services.combat_death_save_service import turn_token
 from services.feather_fall_combat_motion_service import public_combat_feather_fall_rows
 from services.feather_fall_motion_service import KEY as MOTION
-from services.gameplay_domain import read_gameplay_state
+from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_clock_service import advance_combat_clock, world_tick
 from tests.integration.test_boss_feather_fall_179 import (
     enemy, get, native_boss, post, reaction, state, upload_env,  # noqa: F401 - fixtures
@@ -216,9 +218,7 @@ async def test_native_mapped_ally_expiration_preserves_indomitable_and_turn_rece
     assert await state(db_session, b) == terminal
 
 
-@pytest.mark.parametrize('variant', ['valid', 'moved', 'changed-drop', 'legacy', 'before-deadline'])
-async def test_native_mapped_feather_exit_keeps_only_proven_origin(client, db_session, native_boss, variant):
-    b = native_boss
+async def open_ward_descent(client, db_session, b):
     await set_authored_height(db_session, b, 620)
     opening = {'combat_id': b.combat.id, 'expected_turn_token': turn_token(b.combat), 'request_id': str(uuid4())}
     turn = await post(client, b, 'open-exit-boss-window', '/end-turn', b.host, opening)
@@ -230,6 +230,12 @@ async def test_native_mapped_feather_exit_keeps_only_proven_origin(client, db_se
     cast = reaction(b, b.rescuer, feather, 'feather_fall', target_id=b.ward.id)
     await post(client, b, 'pay-exit-feather', '/reaction', b.guest, cast)
     await state(db_session, b)
+
+
+@pytest.mark.parametrize('variant', ['valid', 'moved', 'changed-drop', 'legacy', 'before-deadline'])
+async def test_native_mapped_feather_exit_keeps_only_proven_origin(client, db_session, native_boss, variant):
+    b = native_boss
+    await open_ward_descent(client, db_session, b)
     if variant != 'before-deadline':
         await stage_clock_before_deadline(db_session, b, b.ward.id, 620, last_actor=b.rescuer.id)
     ledger = deepcopy(b.session.game_state[MOTION])
@@ -283,3 +289,178 @@ async def test_native_mapped_feather_exit_keeps_only_proven_origin(client, db_se
     assert await post(client, b, 'same-mapped-feather-exit', '/end', b.host, exit_req) == result
     await db_session.refresh(b.session)
     assert b.session.game_state[MOTION] == stored and b.rolls == dice
+
+
+def check_world_expiry_public(result):
+    public_view = deepcopy(result)
+    prompt = public_view.get('exploration_reaction_prompt')
+    if prompt:
+        assert prompt.pop('continuation', None) == 'exploration_concentration'
+    check_public(public_view)
+    serialized = json.dumps(result)
+    for key in ('mapped_exit_origin', 'mapped_fall_origin', '_concentration_check'):
+        assert f'"{key}"' not in serialized
+
+
+@pytest.mark.parametrize(('entry', 'rule', 'variant'), [
+    ('exit', 'remaining', 'concentration'),
+    ('exit', 'entire', 'legacy'),
+    ('world', 'remaining', 'concentration'),
+    ('world', 'entire', 'valid'),
+    ('world', 'remaining', 'forged'),
+    ('world', 'remaining', 'moved'),
+])
+async def test_native_world_mapped_expiry(client, db_session, native_boss, monkeypatch, entry, rule, variant):
+    from tests.integration.test_long_casting_player import body, post as cast_command, start, view
+    from tests.integration.test_mending_executor import equip
+
+    b = native_boss
+    set_rule(monkeypatch, rule)
+    await open_ward_descent(client, db_session, b)
+    deadline = world_tick(b.session) + 10
+    dice = list(b.rolls)
+    choosing = variant == 'concentration'
+    trusted = variant not in {'forged', 'moved'}
+    distance, roll = (20, [3, 4]) if rule == 'remaining' else (620, [2] * 20)
+    if trusted:
+        b.queues[6].extend(roll)
+    if choosing:
+        b.ward.concentration = 'Bless'
+        b.queues[20].extend([1, 20])
+    if entry == 'exit':
+        await stage_clock_before_deadline(db_session, b, b.ward.id, 620, last_actor=b.rescuer.id)
+    if variant == 'legacy':
+        ledger = deepcopy(b.session.game_state[MOTION])
+        cast, = ledger['casts'].values()
+        cast.pop('combat_fall_snapshot')
+        b.session.game_state = {**b.session.game_state, MOTION: ledger}
+    await db_session.commit()
+
+    exit_req = {'combat_id': b.combat.id, 'request_id': str(uuid4())}
+
+    async def exit_combat():
+        response = await client.post(b.url + '/end', headers=b.host, json=exit_req)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        check_world_expiry_public(result)
+        return result
+
+    exited = await exit_combat()
+    assert exited['combat_over']
+    await db_session.refresh(b.session)
+    if entry == 'world':
+        assert world_tick(b.session) == deadline - 9
+        assert not exited.get('feather_fall_expiration_results') and b.rolls == dice
+        if variant == 'forged':
+            ledger = deepcopy(b.session.game_state[MOTION])
+            cast, = ledger['casts'].values()
+            row, = cast['targets']
+            proof = row['mapped_exit_origin']
+            proof['event']['target_id'] = b.peer.id
+            proof['stamp'] = combat_command_fingerprint({key: value for key, value in proof.items() if key != 'stamp'})
+            b.session.game_state = {**b.session.game_state, MOTION: ledger}
+        elif variant == 'moved':
+            world = read_gameplay_state(b.session)
+            world.world.physical_scene.positions[b.ward.id].x -= 1
+            write_gameplay_state(b.session, world)
+        await db_session.refresh(b.peer)
+        equip(b.peer)
+        await db_session.commit()
+        _, result = await start(client, b.session, b.peer, b.host)
+        for _ in range(8):
+            current = await view(client, b.session, b.peer, b.host)
+            minute = body(b.peer, current, casting_id=result['casting_id'])
+            result = await cast_command(client, b.session, b.host, 'continue', minute)
+        assert await cast_command(client, b.session, b.host, 'continue', minute) == result
+    else:
+        result = exited
+
+    for actor in (b.session, b.ward, b.rescuer):
+        await db_session.refresh(actor)
+    tick = world_tick(b.session)
+    assert tick == deadline
+    point = read_gameplay_state(b.session).world.physical_scene.positions[b.ward.id]
+    expected = (88 - sum(roll), 0) if trusted else (88, 560 if variant == 'moved' else 20)
+    assert (b.ward.hp_current, point.z) == expected
+    assert ('prone' in b.ward.conditions) is trusted
+    assert b.rescuer.spell_slots == {'1st': 1}
+    check_world_expiry_public(result)
+    logs = list((await db_session.scalars(select(GameLog).where(GameLog.session_id == b.session.id))).all())
+    landings = [log.dice_result['target_results'][0] for log in logs
+        if (log.dice_result or {}).get('type') == 'feather_fall_expiration']
+    if trusted:
+        landed, = landings
+        assert landed['position']['z'] == 0 and landed['target_id'] == b.ward.id
+        assert landed['fall_distance_ft'] == 20 and landed['fall_damage_distance_ft'] == distance
+        assert landed['damage_roll']['rolls'] == roll and landed['final_damage'] == sum(roll)
+        assert 'mapped_fall_origin' not in json.dumps(landed)
+        dice += [(6, die) for die in roll]
+        if entry == 'exit':
+            assert result['feather_fall_expiration_results'] == landings
+    else:
+        assert not landings
+    if choosing:
+        session_path = f'/game/sessions/{b.session.id}'
+        owner = await client.get(session_path, headers=b.host)
+        guest = await client.get(session_path, headers=b.guest)
+        assert owner.status_code == guest.status_code == 200
+        assert not guest.json()['game_state'].get('pending_exploration_reaction')
+        prompt = owner.json()['game_state']['pending_exploration_reaction']
+        check_world_expiry_public({'exploration_reaction_prompt': prompt})
+        if entry == 'exit':
+            assert result['exploration_reaction_prompt'] == prompt
+        assert prompt['reactor_character_id'] == b.ward.id and prompt['damage_applied'] == 7
+        assert prompt['save_result']['dc'] == 10 and not prompt['save_result']['success']
+        dice.append((20, 1))
+        assert b.ward.concentration == 'Bless' and b.ward.class_resources['indomitable_remaining'] == 1
+    assert b.rolls == dice
+    assert await exit_combat() == exited
+    if choosing:
+        reaction_path = f'/game/sessions/{b.session.id}/exploration-reaction'
+        req = {'prompt_id': prompt['id'], 'character_id': b.ward.id, 'reaction_type': 'indomitable'}
+        denied = await client.post(reaction_path, headers=b.guest, json=req)
+        assert denied.status_code == 403 and b.rolls == dice
+        finished = await client.post(reaction_path, headers=b.host, json=req)
+        assert finished.status_code == 200, finished.text
+        repeated = await client.post(reaction_path, headers=b.host, json=req)
+        assert repeated.status_code == 200 and repeated.json() == finished.json()
+        dice.append((20, 20))
+        await db_session.refresh(b.ward)
+        assert b.ward.concentration == 'Bless' and b.ward.class_resources['indomitable_remaining'] == 0
+        terminal = await exit_combat()
+        assert not terminal.get('exploration_reaction_prompt') and await exit_combat() == terminal
+        if entry == 'exit':
+            resolved, = terminal['feather_fall_expiration_results']
+            assert resolved['concentration_check']['broke'] is False
+    await db_session.refresh(b.session)
+    await db_session.refresh(b.ward)
+    assert b.rolls == dice and not any(b.queues.values())
+    assert b.ward.hp_current == expected[0] and world_tick(b.session) == tick
+
+
+async def test_native_world_mapped_expiry_for_hostile_creature(client, db_session, native_boss, monkeypatch):
+    b = native_boss
+    set_rule(monkeypatch, 'remaining')
+    targets, _ = await prepare(db_session, b, 1)
+    target, = targets
+    b.queues[6].clear()
+    b.queues[6].extend([6, 6, 3, 4])
+    await set_authored_height(db_session, b, 620)
+    await open_action(client, db_session, b, targets)
+    assert enemy(b, target)['hp_current'] == 88
+    assert enemy(b, ALLY)['spell_slots'] == {'1st': 0, '2nd': 0}
+    dice = list(b.rolls)
+    deadline, _ = await stage_clock_before_deadline(db_session, b, target, 620, last_actor=ALLY)
+
+    command = {'combat_id': b.combat.id, 'request_id': str(uuid4())}
+    result = await post(client, b, 'enemy-mapped-world-exit', '/end', b.host, command)
+    await db_session.refresh(b.session)
+    assert world_tick(b.session) == deadline
+    assert enemy(b, target)['hp_current'] == 81
+    assert 'prone' in enemy(b, target)['conditions']
+    row, = result['feather_fall_expiration_results']
+    assert row['target_id'] == target and row['target_state']['hp_current'] == 81
+    assert row['position']['z'] == read_gameplay_state(b.session).world.physical_scene.positions[target].z == 0
+    assert b.rolls == dice + [(6, 3), (6, 4)] and not any(b.queues.values())
+    assert enemy(b, ALLY)['spell_slots'] == {'1st': 0, '2nd': 0}
+    assert await post(client, b, 'enemy-mapped-world-exit-replay', '/end', b.host, command) == result

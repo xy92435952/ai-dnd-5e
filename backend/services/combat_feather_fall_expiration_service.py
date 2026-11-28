@@ -19,7 +19,8 @@ from services.combat_movement_actor_service import load_movement_actor
 from services.combat_turn_state_service import get_turn_state
 from services.feather_fall_combat_motion_service import _binding, _point, _valid_cell
 from services.feather_fall_expiration_service import (
-    _event_stamp, _original_valid, apply_saved_trap_landing, has_saved_trap_expiration,
+    _event_stamp, _original_valid, apply_saved_trap_landing, expired_descent_due,
+    has_saved_trap_expiration, mapped_fall_damage_distance,
 )
 from services.feather_fall_service import FeatherFallError
 from services.indomitable_service import PENDING_INDOMITABLE
@@ -73,12 +74,7 @@ def _make_event(session, combat, ledger, binding, cast_id, cast, row, *, rule):
     if has_saved_trap_expiration(session, cast_id, cast, row):
         resolution = deepcopy(row['original_trap_resolution'])
     else:
-        if (rule is None or row.get('expiry_event_id') or row.get('protected') is not False or row.get('landed')
-                or row.get('status') != 'needs_fall_resolution'
-                or not all(type(row.get(key)) is int for key in ('cast_tick', 'last_tick', 'deadline_tick'))
-                or row['deadline_tick'] != row['cast_tick'] + 10
-                or row['last_tick'] < row['deadline_tick'] or world_tick(session) < row['deadline_tick']
-                or row['current_z'] != row['origin']['z'] - 600 or row['current_z'] <= row['landing_z_ft']):
+        if rule is None or not expired_descent_due(session, cast, row):
             return None
         resolution = _mapped_resolution(session, combat, ledger, cast_id, cast, row, rule)
         if not resolution:
@@ -159,10 +155,9 @@ async def _apply_mapped_landing(db, session, combat, event, target, landing, con
 
     resolution = event['resolution']
     origin = resolution['mapped_fall_origin']
-    distance = (origin['position']['z'] if resolution['distance_rule'] == 'entire' else event['position']['z'])
     fall = {**origin, 'position': event['position'], 'landing_z_ft': landing['z']}
     result, _ = await land_fall(db, session, combat, target, fall, continuation=continuation,
-        damage_distance_ft=distance - landing['z'])
+        damage_distance_ft=mapped_fall_damage_distance(event))
     result.update(trigger=SOURCE, position=landing)
     updates = {}
     await _release_grapples(db, session, combat, event['target_id'], updates, result)

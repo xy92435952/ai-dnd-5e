@@ -175,9 +175,11 @@ def _mapped_snapshot_event(combat, snapshot, row):
     if len(entries) != 1:
         return None
     event, = entries
-    entry = _mapped_entry(combat, row)
+    entry = (_mapped_entry(combat, row) if combat is not None else
+        {'position': _point(row['origin']), 'landing_z_ft': row['landing_z_ft'], 'label': event.get('label')})
     identity = row['event_id'] if snapshot['version'] == 2 else snapshot['fall_id']
-    if (not entry or _point(event['position']) != entry['position']
+    if (not entry or not isinstance(entry['label'], str) or not entry['label']
+            or _point(event['position']) != entry['position']
             or not _motion()._number(event['landing_z_ft'])
             or event['landing_z_ft'] != entry['landing_z_ft'] or event.get('label') != entry['label']
             or event['id'] != identity or not isinstance(event['combat_id'], str) or not event['combat_id']
@@ -192,13 +194,10 @@ def _initial_descent_matches(view, row):
     return view == _motion()._view(original)
 
 
-def mapped_fall_origin(session, combat, ledger, cast_id, cast, row):
-    """Return original authored geometry for a paid descent, independent of its current height."""
+def _paid_mapped_fall_origin(session, ledger, cast_id, cast, row, *, combat=None):
     try:
-        binding = _binding(session, combat, ledger)
-        if (not binding or cast_id not in binding['cast_ids'] or cast != ledger['casts'].get(cast_id)
-                or row not in cast['targets'] or row['target_id'] not in binding['actor_ids']
-                or cast['cast_id'] != cast_id or cast['scope'] != binding['scope']
+        if (cast != ledger['casts'].get(cast_id) or cast['cast_id'] != cast_id
+                or row not in cast['targets'] or cast['scope'] != _motion()._scope(session)
                 or any('original_trap_resolution' in target for target in cast['targets'])):
             return None
         caster_id = cast['caster_id']
@@ -237,14 +236,15 @@ def mapped_fall_origin(session, combat, ledger, cast_id, cast, row):
         # Older paid combat saves retain the initial descent view but no event
         # label or turn token. Recover only the original authored entry geometry.
         if 'combat_fall_snapshot' not in cast:
-            entry = _mapped_entry(combat, row)
+            entry = (_mapped_entry(combat, row) if combat is not None else
+                {'position': _point(row['origin']), 'landing_z_ft': row['landing_z_ft']})
             if not entry:
                 return None
             return {'id': row['event_id'] if grouped else fall_id, 'target_id': row['target_id'], **entry}
 
         snapshot = cast['combat_fall_snapshot']
         if (snapshot['version'] != (2 if grouped else 1)
-                or snapshot['session_id'] != binding['session_id'] or snapshot['scope'] != cast['scope']
+                or snapshot['session_id'] != str(session.id) or snapshot['scope'] != cast['scope']
                 or snapshot['fall_id'] != fall_id or (grouped and snapshot['cast_id'] != cast_id)
                 or snapshot['stamp'] != combat_command_fingerprint(
                     {key: value for key, value in snapshot.items() if key != 'stamp'})
@@ -261,6 +261,31 @@ def mapped_fall_origin(session, combat, ledger, cast_id, cast, row):
         return _mapped_snapshot_event(combat, snapshot, row)
     except (AttributeError, KeyError, TypeError, ValueError):
         return None
+
+
+def mapped_fall_origin(session, combat, ledger, cast_id, cast, row):
+    """Return the paid fall only while its original authored battlefield matches."""
+    binding = _binding(session, combat, ledger)
+    if not binding or cast_id not in binding['cast_ids'] or row.get('target_id') not in binding['actor_ids']:
+        return None
+    return _paid_mapped_fall_origin(session, ledger, cast_id, cast, row, combat=combat)
+
+
+def mapped_exit_fall_origin(session, ledger, cast_id, cast, row):
+    """Check the handoff against the original paid fall after its combat is gone."""
+    record = row.get('mapped_exit_origin')
+    if not isinstance(record, dict):
+        return None
+    event, combat_id = record.get('event'), record.get('combat_id')
+    if not isinstance(combat_id, str) or not combat_id or not isinstance(event, dict):
+        return None
+    paid = _paid_mapped_fall_origin(session, ledger, cast_id, cast, row)
+    label = event.get('label')
+    if not paid or not isinstance(label, str) or not label or event != {'label': label, **paid}:
+        return None
+    facts = {'session_id': str(session.id), 'combat_id': combat_id, 'cast_id': cast_id,
+        'cast_stamp': cast['stamp'], 'scope': cast['scope'], 'deadline_tick': row['deadline_tick'], 'event': event}
+    return event if record == {**facts, 'stamp': combat_command_fingerprint(facts)} else None
 
 
 def register_battle_feather_motion(session, combat, cast_id, caster_id, snapshot, binding, *, selected_ids=None):
