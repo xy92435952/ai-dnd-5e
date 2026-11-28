@@ -105,13 +105,17 @@ async def use_lair_action(
             action=action,
             target_id=target_ids[0] if target_ids else None,
             target_ids=target_ids,
+            boss_command={'kind': 'lair', 'request': req.model_dump(), 'spent': spent,
+                'source_id': source_id, 'source': source},
         )
     await track_legendary_effect(db, combat, source_id, effect)
     return await _finish_lair_action(db, session=session, combat=combat, req=req,
-        actor=source, spent=spent, effect=effect, user_id=user_id)
+        actor=source, spent=spent, effect=effect, user_id=user_id,
+        waiting_for_shield=bool(effect['response'].get('pending_counterspell')))
 
 
-async def _finish_lair_action(db, *, session, combat, req, actor, spent, effect, user_id, defer_returns=False):
+async def _finish_lair_action(db, *, session, combat, req, actor, spent, effect, user_id,
+        defer_returns=False, waiting_for_shield=False):
     """Publish the saved round's action without paying the round resource again."""
     session_id = str(session.id)
     action = spent['action']
@@ -123,9 +127,11 @@ async def _finish_lair_action(db, *, session, combat, req, actor, spent, effect,
 
     flag_modified(session, "game_state")
     _clear_active_ai_control_prompt(session)
-    combat_over, outcome = await check_and_cleanup_combat_outcome(db, session=session,
-        session_id=session_id, enemies=list((session.game_state or {}).get("enemies", [])),
-        check_combat_over=CombatService.check_combat_over)
+    combat_over, outcome = False, None
+    if not waiting_for_shield:
+        combat_over, outcome = await check_and_cleanup_combat_outcome(db, session=session,
+            session_id=session_id, enemies=list((session.game_state or {}).get("enemies", [])),
+            check_combat_over=CombatService.check_combat_over)
 
     narration = _build_lair_action_narration(
         source_name=source_name,
@@ -150,13 +156,14 @@ async def _finish_lair_action(db, *, session, combat, req, actor, spent, effect,
         dice_result["target_id"] = effect["target_id"]
         dice_result["target_name"] = effect.get("target_name")
 
-    db.add(GameLog(
-        session_id=session_id,
-        role="system",
-        content=narration,
-        log_type="combat",
-        dice_result=dice_result,
-    ))
+    if not waiting_for_shield:
+        db.add(GameLog(
+            session_id=session_id,
+            role="system",
+            content=narration,
+            log_type="combat",
+            dice_result=dice_result,
+        ))
     if effect.get("concentration_log"):
         db.add(effect["concentration_log"])
     for concentration_log in effect.get("concentration_logs") or []:
@@ -190,7 +197,7 @@ async def _finish_lair_action(db, *, session, combat, req, actor, spent, effect,
     }
     response.update(effect.get("response", {}))
     response.update(window_id=req.window_id, combat_id=req.combat_id, combat_revision=revision)
-    if not defer_returns:
+    if not (defer_returns or waiting_for_shield):
         from services.combat_banishment_return_boss_service import begin_boss_return
         response = await begin_boss_return(db, session=session, combat=combat, req=req,
             kind='lair', actor_id=source_id, response=response)
@@ -198,7 +205,7 @@ async def _finish_lair_action(db, *, session, combat, req, actor, spent, effect,
     dice_result, target_state = response['dice_result'], response['target_state']
     remember_combat_response(session, key=boss_command_key(req, "lair"), combat_id=req.combat_id,
         actor_id=source_id, payload=boss_command_payload(req, kind="lair", skip=False), response=response)
-    await commit_revisioned(db, session, session_changed=bool(combat_over), combat_changed=True)
+    await commit_revisioned(db, session, session_changed=bool(combat_over or waiting_for_shield), combat_changed=True)
     await db.refresh(session)
 
     response_fields = response
@@ -232,8 +239,11 @@ async def _finish_lair_action(db, *, session, combat, req, actor, spent, effect,
             concentration_effect_updates=response_fields.get("concentration_effect_updates") or [],
             dice_result=dice_result,
             special_action=dice_result,
+            **{key: response_fields[key] for key in ('pending_defense', 'pending_damage', 'pending_counterspell',
+                'reaction_effect') if key in response_fields},
             **({name: response.get(name) for name in ('return_boss', 'banishment_return',
-                'pending_save', 'awaiting_attack', 'awaiting_reaction')} if response.get('return_boss') else {}),
+                'pending_save', 'awaiting_attack', 'awaiting_reaction')} if response.get('return_boss') else
+                {key: response_fields[key] for key in ('pending_save', 'awaiting_reaction') if key in response_fields}),
         ),
         db=db,
     )

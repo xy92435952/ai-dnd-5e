@@ -194,6 +194,10 @@ def root_pending(combat, window):
             from services.commanders_defense_counterspell_service import parent_matches
             if not parent_matches(combat, window):
                 return None
+        if window.cast_state.get('parent_kind') == 'enemy_boss_weapon_shield':
+            from services.combat_enemy_boss_shield_service import parent_matches
+            if not parent_matches(combat, window):
+                return None
         if window.cast_state.get('parent_kind') == 'legendary_hit':
             from services.legendary_defense_counterspell_service import parent_matches
             if not parent_matches(combat, window):
@@ -626,6 +630,10 @@ async def project(db, session, combat, actor, pending):
             'enemy_riposte_weapon_absorb', 'enemy_riposte_weapon_shield', 'enemy_active_sweep_absorb'}
             and not (await enemy_shield_participants(db, session, window))[2]):
         return _unavailable_prompt(pending, '原攻击或敌方施法者已离场，可结束本次反制。')
+    if window.cast_state.get('parent_kind') == 'enemy_boss_weapon_shield':
+        from services.combat_enemy_boss_shield_service import participants_present
+        if not participants_present(session, combat, window):
+            return _unavailable_prompt(pending, '原传奇或巢穴攻击参与者已离场，可结束本次反制。')
     from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, participants as spell_shield_participants
     if window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS and not (await spell_shield_participants(db, session, window))[2]:
         return _unavailable_prompt(pending, '原法术参与者已离场，可结束本次反制。')
@@ -799,8 +807,11 @@ async def advance(db, session, combat, window):
     from services.combat_active_damage_service import ABSORB_PARENT, active_absorb_participants_available
     active_absorb_absent = (window.cast_state.get('parent_kind') == ABSORB_PARENT
         and not await active_absorb_participants_available(db, session, window))
+    from services.combat_enemy_boss_shield_service import KIND as ENEMY_BOSS_SHIELD, participants_present
+    boss_shield_absent = (window.cast_state.get('parent_kind') == ENEMY_BOSS_SHIELD
+        and not participants_present(session, combat, window))
     if (not matches(session,combat,window) or root is None or not present_in_scene(root, session)
-            or active_absorb_absent or absent_ai_rebuke or weapon_hit_absent or enemy_weapon_absent or spell_shield_absent
+            or boss_shield_absent or active_absorb_absent or absent_ai_rebuke or weapon_hit_absent or enemy_weapon_absent or spell_shield_absent
             or ready_enemy_absent or ready_spell_absent or ai_shield_absent or not can_take_reaction(root)
             or window.engine == 'ready' and not hold_matches(root, window)):
         clear_prompt(combat,window)
@@ -1040,7 +1051,7 @@ async def stage_choice(db, session, combat, actor, req):
     from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS
     from services.combat_active_damage_service import ABSORB_PARENT
     saved_parent = window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS | WEAPON_DEFENSE_KINDS | {
-        ENEMY_SHIELD, READY_SPELL_SHIELD, ABSORB_PARENT, 'confusion_hit',
+        ENEMY_SHIELD, READY_SPELL_SHIELD, ABSORB_PARENT, 'confusion_hit', 'enemy_boss_weapon_shield',
         'incoming_rebuke_absorb', 'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_active_weapon_absorb',
         'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield',
         'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield',
@@ -1113,6 +1124,11 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
     from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS, require_origin_receipt
     if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS:
         require_origin_receipt(session, window, combat=combat)
+    if window.cast_state.get('parent_kind') == 'enemy_boss_weapon_shield':
+        from services.combat_enemy_boss_shield_service import participants_present, require_origin_receipt as require_boss_shield
+        require_boss_shield(session, window, combat=combat)
+        if req.reaction_type != 'decline' and not participants_present(session, combat, window):
+            raise HTTPException(409, '原传奇或巢穴攻击参与者已离场，可结束本次反制。')
     if window.cast_state.get('parent_kind') == 'incoming_rebuke_absorb':
         from services.incoming_rebuke_absorb_service import require_origin_receipt as require_rebuke_absorb
         require_rebuke_absorb(session, combat, window)

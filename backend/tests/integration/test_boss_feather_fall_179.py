@@ -295,6 +295,9 @@ async def test_native_boss_authored_displacement_and_feather_fall(client, db_ses
     assert window['actions'][0]['target_ids'] == [b.ward.id, b.peer.id]
     await state(db_session, b)
     turn = turn_token(b.combat)
+    next_index = (b.combat.current_turn_index + 1) % len(b.combat.turn_order)
+    next_round = b.combat.round_number + int(next_index == 0)
+    next_actor = b.combat.turn_order[next_index]['character_id']
     endpoint = f'/{b.kind}-action'
     root = {'combat_id': b.combat.id, 'window_id': window['window_id'], 'action_id': 'c179-move',
         'actor_id' if b.kind == 'legendary' else 'source_id': b.source_id,
@@ -410,7 +413,12 @@ async def test_native_boss_authored_displacement_and_feather_fall(client, db_ses
     else:
         assert b.peer.hp_current == 100 - peer_injury and b.combat.entity_positions[b.peer.id] == PEER
     spent()
-    assert turn_token(b.combat) == turn
+    if b.kind == 'legendary':
+        assert turn_token(b.combat) == f'{next_round}:{next_index}:{next_actor}'
+        end_replay = await replay(client, b, 'end-turn-exact-terminal', '/end-turn', b.host, window_payload)
+        assert end_replay['next_turn_index'] == next_index
+    else:
+        assert turn_token(b.combat) == turn
     original = await replay(client, b, 'original-exact-terminal', endpoint, b.host, root)
     assert not original.get('pending_defense') and not original.get('pending_save') and not original.get('reaction_prompt')
     assert original['damage'] == injury + peer_injury

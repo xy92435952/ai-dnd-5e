@@ -171,6 +171,9 @@ async def continue_cast(db, session, combat, window):
     if window.cast_state.get('parent_kind') == 'incoming_agathys_absorb':
         from services.incoming_agathys_absorb_service import continue_cast as continue_agathys
         return await continue_agathys(db, session, combat, window)
+    if window.cast_state.get('parent_kind') == 'enemy_boss_weapon_shield':
+        from services.combat_enemy_boss_shield_service import continue_cast as continue_boss_shield
+        return await continue_boss_shield(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'boss_feather_fall':
         from services.combat_boss_feather_fall_counterspell_service import continue_cast as continue_boss_fall
         return await continue_boss_fall(db, session, combat, window)

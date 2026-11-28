@@ -100,10 +100,21 @@ async def finish_legendary_turn_boundary(db, session, combat, window_id, *, wait
 
 
 async def refresh_legendary_boundary_target(db, session, response):
+    from services.combat_enemy_damage_service import enemy_target_state
     from services.combat_temporary_hp_service import build_character_target_state
 
     target_id = response.get('target_id')
+    previous = response.get('target_state') or {}
     target = await db.get(Character, target_id) if target_id else None
     if target and str(target.session_id) == str(session.id):
-        response['target_state'] = {**(response.get('target_state') or {}), **build_character_target_state(target)}
-        response['target_new_hp'] = target.hp_current
+        current = build_character_target_state(target)
+    elif previous.get('is_enemy') and previous.get('target_id') == target_id:
+        enemy = next((row for row in (session.game_state or {}).get('enemies', [])
+            if str(row.get('id')) == str(target_id)), None)
+        if enemy is None:
+            return
+        current = enemy_target_state(enemy)
+    else:
+        return
+    response['target_state'] = {**previous, **current}
+    response['target_new_hp'] = current['hp_current']

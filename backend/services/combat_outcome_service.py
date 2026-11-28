@@ -27,6 +27,7 @@ async def check_and_cleanup_combat_outcome(
             or (combat and turn_start_effects(combat).get('ordinary_hazard_wait'))):
         return False, None
     if combat and any(state.get('pending_recharge_damage') or state.get('pending_boss_save_damage')
+                      or (state.get('pending_defense_cast') or {}).get('enemy_boss_weapon_shield')
                       for state in (combat.turn_states or {}).values()):
         return False, None
     if combat and any(state.get('pending_weapon_dice') or state.get('pending_rally_choice') or state.get('pending_temporary_hp_choice') or state.get('pending_temporary_hp_resolution') or state.get('pending_maneuver_move') or state.get('pending_movement_continuation')
