@@ -1,0 +1,28 @@
+.exploration-sleep .sleep-aim-controls,
+.exploration-sleep .sleep-aim-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.65rem;
+  margin-block: 0.5rem;
+}
+
+.exploration-sleep .sleep-aim-controls label,
+.exploration-sleep .sleep-aim-actions label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.exploration-sleep .sleep-aim-controls input {
+  width: 6rem;
+  max-width: 100%;
+  border: 1px solid var(--border-gold, #785d39);
+  border-radius: 0.25rem;
+  padding: 0.4rem;
+  background: #201810;
+  color: inherit;
+}
+
+.exploration-sleep .sleep-aim-result {
+  margin-block-start: 0.75rem;
+}

@@ -1,0 +1,181 @@
+"""Sleep aiming and target membership from the private exploration scene."""
+from dataclasses import dataclass
+
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+from schemas.physical_damage import PhysicalScene, TouchPosition
+from schemas.physical_space import AuthoredPhysicalSpace
+from services.banishment_continuation_service import scope
+from services.banishment_world_service import AWAY, present_in_scene
+from services.character_roster import CharacterRoster
+from services.combat_action_rules_service import action_blocking_reasons
+from services.combat_area_target_service import spell_sphere_center, sphere_affects
+from services.combat_fear_service import can_see_fear_source
+from services.dnd_rules import SPELL_PREPARATION_TYPE, _normalize_class
+from services.gameplay_domain import read_gameplay_state
+from services.long_casting_clock_service import world_tick
+from services.magic_initiate_spell_service import magic_initiate_spell_resource
+from services.spell_reference_service import character_spell_index
+from services.spell_service import spell_service
+from services.third_caster_learning_service import third_caster_spell_access_error
+from services.third_caster_service import is_third_caster
+from services.world_entity_reconciliation import unique_enemy_source_id
+
+
+SPELL_NAME = '睡眠'
+SPELL_ID = '5e_2014:spell:sleep'
+
+
+@dataclass
+class SleepAim:
+    origin: dict
+    center: dict
+    positions: dict[str, dict]
+    visible_names: dict[str, str]
+
+
+def _geometry_error():
+    return HTTPException(409, '缺少可核实的探索场景站位，无法瞄准睡眠术。')
+
+
+async def _layout(db, session, caster):
+    state = read_gameplay_state(session)
+    scene = state.world.physical_scene
+    anchor = scope(session)
+    if (scene is None or scene.model_dump(include=set(anchor)) != anchor
+            or scene.width is None or scene.height is None):
+        raise _geometry_error()
+    party = [member for member in await CharacterRoster(db, session).party() if present_in_scene(member, session)]
+    positions = {str(member.id): scene.positions.get(str(member.id)) for member in party}
+    if (str(caster.id) not in positions or set(positions) & state.world.entities.keys()
+            or any(point is None or str(member.session_id) != str(session.id)
+                   for member, point in zip(party, positions.values()))):
+        raise _geometry_error()
+    try:
+        AuthoredPhysicalSpace(width=scene.width, height=scene.height, plane=scene.plane,
+            party_start=list(positions.values()), entities={k: p for k, p in scene.positions.items() if k not in positions},
+            grid_data=scene.grid_data)
+    except ValidationError as exc:
+        raise _geometry_error() from exc
+    return state, scene, party
+
+
+def slot_access(caster, level):
+    spell = spell_service.get(SPELL_NAME)
+    free = magic_initiate_spell_resource(caster, spell_name=SPELL_NAME, spell=spell, spell_level=level)
+    cls = _normalize_class(caster.char_class)
+    third = is_third_caster(cls, caster.subclass, caster.level)
+    preparation = 'known' if third else SPELL_PREPARATION_TYPE.get(cls)
+    learned = False
+    if spell and preparation:
+        names = caster.prepared_spells if preparation in {'spellbook', 'prepared'} else caster.known_spells
+        try:
+            index = character_spell_index(caster)
+            learned = any(index.identity_id(name) == SPELL_ID for name in names or [])
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if learned and third:
+            learned = not third_caster_spell_access_error(caster, SPELL_NAME, spell, level)
+    return learned, bool(free and free['uses_remaining'] > 0)
+
+
+def _present_world_npc(entity, scene):
+    return (entity.kind == 'npc' and entity.location_id == scene.location_id
+        and entity.state.get('current_plane', scene.plane) == scene.plane
+        and entity.state.get('present') is not False and entity.state.get('departed') is not True
+        and entity.state.get('banishment_status') not in AWAY)
+
+
+def _world_visible(entity, caster):
+    return (not any(entity.state.get(key) for key in ('hidden', 'invisible', 'inaccessible'))
+        and entity.state.get('visible') is not False
+        and (entity.visibility.scope == 'party' or entity.visibility.scope == 'characters'
+             and str(caster.id) in entity.visibility.character_ids))
+
+
+async def sleep_aim(db, session, caster, chosen: TouchPosition, *, layout=None):
+    state, scene, party = layout or await _layout(db, session, caster)
+    bounds = (scene.width, scene.height)
+    origin = scene.positions[str(caster.id)].model_dump()
+    center = spell_sphere_center(origin, chosen.model_dump(), scene.grid_data, '睡眠术', bounds=bounds)
+    enemies = (session.game_state or {}).get('enemies') or []
+    groups = {}
+    raw_ids = {str(member.id) for member in party}
+    for actor in enemies:
+        identity = str(actor.get('id', ''))
+        if not identity or identity in raw_ids:
+            raise _geometry_error()
+        raw_ids.add(identity)
+        source = actor.get('physical_entity_id') or unique_enemy_source_id(actor, enemies)
+        groups.setdefault(source, []).append(actor)
+
+    positions, names = {}, {}
+    def consider(actor, actor_id, point, *, visible=True):
+        if not sphere_affects(center, point, scene.grid_data, 20, bounds=bounds):
+            return
+        positions[actor_id] = point
+        if visible and can_see_fear_source(caster, actor, origin, point, scene.grid_data):
+            names[actor_id] = actor.get('name', '生物') if isinstance(actor, dict) else actor.name
+
+    for member in party:
+        identity = str(member.id)
+        consider(member, identity, scene.positions[identity].model_dump())
+    for identity, entity in state.world.entities.items():
+        if identity not in scene.positions or not _present_world_npc(entity, scene):
+            continue
+        point = scene.positions[identity].model_dump()
+        if not sphere_affects(center, point, scene.grid_data, 20, bounds=bounds):
+            continue
+        candidates = groups.get(identity, [])
+        if len(candidates) != 1:
+            raise HTTPException(409, '范围内的场景生物缺少唯一的可结算记录。')
+        actor, = candidates
+        if (not present_in_scene(actor, session) or actor.get('present') is False
+                or type(actor.get('hp_current')) is not int
+                or entity.physical_creature and entity.physical_creature.actor_id != str(actor['id'])):
+            raise HTTPException(409, '范围内的场景生物缺少可信的生命值或位置。')
+        consider(actor, str(actor['id']), point, visible=_world_visible(entity, caster))
+    return SleepAim(origin=origin, center=center, positions=positions, visible_names=names)
+
+
+async def sleep_view(db, session, caster, chosen=None):
+    allowed, free = slot_access(caster, 1)
+    result = {'world_tick':world_tick(session), 'session_revision':int(session.session_revision or 0)}
+    if not (allowed or free):
+        return {**result, 'disabled_reason':'尚未准备或学习睡眠术，或免费施法次数已用完。'}
+    from services.combat_reaction_service import SLOT_LEVELS
+    slots = [level for key, level in SLOT_LEVELS.items() if allowed and (caster.spell_slots or {}).get(key, 0) > 0]
+    disabled = None
+    if session.combat_active:
+        return {**result, 'disabled_reason':'战斗中请使用战场施法。'}
+    try:
+        layout = await _layout(db, session, caster)
+    except HTTPException as exc:
+        if chosen is not None:
+            raise
+        return {**result, 'slot_levels':slots, 'magic_initiate':free, 'disabled_reason':str(exc.detail)}
+    scene: PhysicalScene = layout[1]
+    if action_blocking_reasons(caster):
+        disabled = '当前角色无法执行施法动作。'
+    elif not slots and not free:
+        disabled = '没有可用的睡眠术法术位。'
+    if disabled is None:
+        from services.adjudication_service import assert_no_pending_adjudication
+        try:
+            assert_no_pending_adjudication(session)
+        except HTTPException as exc:
+            disabled = str(exc.detail)
+    from services.metamagic_service import require_metamagic_choice
+    try:
+        require_metamagic_choice(caster, 'subtle')
+        subtle = True
+    except HTTPException:
+        subtle = False
+    preview = None
+    if chosen is not None:
+        plan = await sleep_aim(db, session, caster, chosen, layout=layout)
+        preview = {'actual_center':plan.center,
+            'targets':[{'name':name} for name in sorted(plan.visible_names.values())]}
+    return {**result, 'board':{'width':scene.width,'height':scene.height,'origin':scene.positions[str(caster.id)]},
+        'slot_levels':slots, 'magic_initiate':free, 'subtle':subtle, 'preview':preview, 'disabled_reason':disabled}

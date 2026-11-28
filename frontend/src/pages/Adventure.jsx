@@ -2,6 +2,7 @@ import RulesPanel from '../components/RulesPanel'
 import LongCastingPanel from '../components/LongCastingPanel'
 import FeatherFallDescents from '../components/FeatherFallDescents'
 import ExplorationApproachPanel from '../components/ExplorationApproachPanel'
+import ExplorationSleepPanel from '../components/ExplorationSleepPanel'
 import WorldBanishmentReturnsPanel from '../components/WorldBanishmentReturnsPanel'
 import AiTurnRecoveryPanel from '../components/AiTurnRecoveryPanel'
 import { aiTurnCommands, subscribeAiTurn } from '../api/aiTurnCommands'
@@ -593,6 +594,10 @@ export default function Adventure() {
           revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked || aiNeedsRecovery}
           onChanged={() => loadSession({ throwOnError: true })} />}
         {actingCharacter && <ExplorationApproachPanel key={`approach:${sessionId}:${myUserId}:${actingCharacter.id}`}
+          sessionId={sessionId} characterId={actingCharacter.id} userId={myUserId}
+          revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked || aiNeedsRecovery}
+          onChanged={() => loadSession({ throwOnError: true })} />}
+        {actingCharacter && <ExplorationSleepPanel key={['sleep', sessionId, myUserId, actingCharacter.id].join(':')}
           sessionId={sessionId} characterId={actingCharacter.id} userId={myUserId}
           revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked || aiNeedsRecovery}
           onChanged={() => loadSession({ throwOnError: true })} />}

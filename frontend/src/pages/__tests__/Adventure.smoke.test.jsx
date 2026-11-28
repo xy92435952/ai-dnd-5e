@@ -79,6 +79,8 @@ vi.mock('../../api/client', () => ({
   gameApi: {
     aiTurn: vi.fn(),
     longCastingView: vi.fn().mockResolvedValue({ known: false, casting: null }),
+    explorationSleepView: vi.fn().mockResolvedValue({ slot_levels: [] }),
+    pendingExplorationSleep: vi.fn().mockReturnValue(false),
     getSession: getSessionMock,
     useExplorationReaction: explorationReactionMock,
     pendingAction: pendingActionMock,

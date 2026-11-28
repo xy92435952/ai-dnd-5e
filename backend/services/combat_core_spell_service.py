@@ -234,7 +234,8 @@ async def apply_combat_teleport(db, *, caster_id, point, enemies, session, comba
 
 async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_ids,
                            session=None, combat=None, destination=None, roller=None, caster=None, spell_mod=0, spell_save_dc=13, resolved_saves=None,
-                           use_bardic_inspiration=False, bardic_inspiration_roll=None, bardic_target_id=None):
+                           use_bardic_inspiration=False, bardic_inspiration_roll=None, bardic_target_id=None,
+                           exploration_sleep_positions=None):
     from services.combat_spell_application_service import SpellApplicationResult
     from services.dnd_rules import roll_dice, default_death_saves
     if kind == 'teleport':
@@ -310,8 +311,13 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
             if 'prone' not in conditions:
                 conditions.append('prone')
             put(target, 'conditions', conditions)
-            if session is not None and combat is not None and not active_form(target) and held_items(target):
-                drop_unconscious_held_items(session=session, combat=combat, entity=target)
+            if session is not None and not active_form(target) and held_items(target):
+                if combat is not None:
+                    drop_unconscious_held_items(session=session, combat=combat, entity=target)
+                elif exploration_sleep_positions is not None:
+                    from services.combat_held_item_service import drop_exploration_unconscious_items
+                    drop_exploration_unconscious_items(session, target,
+                        exploration_sleep_positions[str(field(target, 'id'))])
             if get_wild_shape_hp(target): end_form(target)
             durations = dict(field(target, 'condition_durations', {}) or {})
             clear_sleep_clock_bookmark(target)
@@ -320,7 +326,8 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
             put(target, 'condition_durations', durations)
             from services.combat_concentration_effect_service import set_concentration_with_cleanup
             if session is not None and field(target, 'concentration'):
-                await set_concentration_with_cleanup(db, session, target, None, caster_id=str(field(target, 'id')))
+                await set_concentration_with_cleanup(db, session, target, None, caster_id=str(field(target, 'id')),
+                    **({'enemies': enemies} if exploration_sleep_positions is not None else {}))
             affected.append(str(field(target, 'name', '?')))
         result.aoe_results.append({'target_id': str(field(target, 'id')), 'target_name': field(target, 'name'),
             'hp_current': field(target,'hp_current'), 'new_hp': field(target,'hp_current'), 'wild_shape_hp': get_wild_shape_hp(target), 'class_resources': field(target,'class_resources',{}), 'applied': applied, 'sleep_applied': applied,

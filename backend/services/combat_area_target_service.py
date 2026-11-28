@@ -93,26 +93,26 @@ def last_clear_area_center(start, chosen, grid):
     return previous
 
 
-def sphere_board_position(point):
+def sphere_board_position(point, *, bounds=(20, 12)):
     from services.banishment_return_geometry_service import occupancy_position
-    return occupancy_position(point) and 0 <= point['x'] < 20 and 0 <= point['y'] < 12
+    return occupancy_position(point) and 0 <= point['x'] < bounds[0] and 0 <= point['y'] < bounds[1]
 
 
-def sphere_point(value, name):
+def sphere_point(value, name, *, bounds=(20, 12)):
     if isinstance(value, str):
         try:
             parts = [int(part) for part in value.split('_')]
         except ValueError:
             parts = []
         value = dict(zip(('x', 'y', 'z'), parts)) if len(parts) in (2, 3) else None
-    if not sphere_board_position(value):
+    if not sphere_board_position(value, bounds=bounds):
         raise HTTPException(400, f'请选择战场内有效的{name}中心。')
     return {'x': value['x'], 'y': value['y'], 'z': value.get('z', 0)}
 
 
-def spell_sphere_center(start, chosen, grid, name):
-    center = sphere_point(chosen, name)
-    if not sphere_board_position(start):
+def spell_sphere_center(start, chosen, grid, name, *, bounds=(20, 12)):
+    center = sphere_point(chosen, name, bounds=bounds)
+    if not sphere_board_position(start, bounds=bounds):
         raise HTTPException(400, '施法者需要已知的战场位置。')
     distance = max(5 * chebyshev_distance(start, center), abs(start.get('z', 0) - center['z']))
     if distance > 90:
@@ -123,8 +123,8 @@ def spell_sphere_center(start, chosen, grid, name):
     return actual
 
 
-def sphere_affects(center, point, grid, radius):
-    if not sphere_board_position(point):
+def sphere_affects(center, point, grid, radius, *, bounds=(20, 12)):
+    if not sphere_board_position(point, bounds=bounds):
         return False
     dx = 5 * (point['x'] - center['x'])
     dy = 5 * (point['y'] - center['y'])

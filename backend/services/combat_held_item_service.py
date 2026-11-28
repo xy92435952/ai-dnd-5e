@@ -127,9 +127,14 @@ def drop_held_item(*, session, combat, entity, item_id, source='disarm'):
     For a disarm the caller has already resolved the save. Weapon Bond blocks
     this movement, but does not refund the maneuver or suppress its extra damage.
     """
+    position = _assert_scope(session, combat, entity)
+    return _drop_at(session, entity, item_id, position, combat_id=str(combat.id), source=source)
+
+
+def _drop_at(session, entity, item_id, position, *, combat_id, source):
     from services.weapon_bond_service import bond_prevents_disarm, plane_of
     from services.world_state_service import current_location_id
-    position = _assert_scope(session, combat, entity)
+
     if source not in {'disarm', 'voluntary', 'unconscious'}:
         raise HTTPException(400, '未知的物品落地来源。')
     if source == 'voluntary':
@@ -154,9 +159,11 @@ def drop_held_item(*, session, combat, entity, item_id, source='disarm'):
     equipment[ITEM_CATEGORIES[category]].pop(choice['item_index'])
     entry = {'id': f'ground_{uuid4().hex}', 'status': 'available', 'holder': 'ground',
         'item': {**item, 'quantity': 1, 'equipped': False, 'held': False},
-        'category': category, 'combat_id': str(combat.id), 'location_id': current_location_id(session),
+        'category': category, 'combat_id': combat_id, 'location_id': current_location_id(session),
         'position': position, 'plane': plane_of(entity, session), 'source': source,
         'previous_holder_id': str(_read(entity, 'id'))}
+    if combat_id is None:
+        entry['scene'] = session.current_scene
     state[GROUND_ITEMS] = [*entries, entry]
     _write_equipment(entity, equipment)
     session.game_state = state
@@ -172,6 +179,18 @@ def drop_unconscious_held_items(*, session, combat, entity):
     for entry in prepare_held_items(entity):
         drop_held_item(session=session, combat=combat, entity=entity,
             item_id=entry['item']['instance_id'], source='unconscious')
+
+
+def drop_exploration_unconscious_items(session, entity, position):
+    """The serialized scene spell has already resolved the holder's exact cell."""
+    from services.banishment_world_service import present_in_scene
+    from schemas.physical_damage import TouchPosition
+
+    if session.combat_active or not present_in_scene(entity, session):
+        raise HTTPException(409, '物品所属探索场景已改变。')
+    point = TouchPosition.model_validate(position).model_dump()
+    for entry in prepare_held_items(entity):
+        _drop_at(session, entity, entry['item']['instance_id'], point, combat_id=None, source='unconscious')
 
 
 def public_ground_items(session, combat, *, viewer=None):

@@ -2169,6 +2169,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/sleep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cast Exploration Sleep */
+        post: operations["cast_exploration_sleep_game_sessions__session_id__sleep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/sessions/{session_id}/sleep/{character_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sleep Aim */
+        get: operations["get_sleep_aim_game_sessions__session_id__sleep__character_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/skill-check": {
         parameters: {
             query?: never;
@@ -4425,6 +4459,97 @@ export interface components {
             target_id?: string | null;
             /** Target Ids */
             target_ids?: string[] | null;
+        };
+        /** ExplorationSleepBoard */
+        ExplorationSleepBoard: {
+            /** Height */
+            height: number;
+            origin: components["schemas"]["TouchPosition"];
+            /** Width */
+            width: number;
+        };
+        /** ExplorationSleepCommand */
+        ExplorationSleepCommand: {
+            center: components["schemas"]["TouchPosition"];
+            /** Character Id */
+            character_id: string;
+            /** Expected Session Revision */
+            expected_session_revision: number;
+            /** Expected World Tick */
+            expected_world_tick: number;
+            /** Metamagic */
+            metamagic?: "subtle" | null;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Resource
+             * @default slot
+             * @enum {string}
+             */
+            resource: "slot" | "magic_initiate";
+            /** Spell Level */
+            spell_level: number;
+        };
+        /** ExplorationSleepPreview */
+        ExplorationSleepPreview: {
+            actual_center: components["schemas"]["TouchPosition"];
+            /** Targets */
+            targets?: components["schemas"]["ExplorationSleepTarget"][];
+        };
+        /** ExplorationSleepResult */
+        ExplorationSleepResult: {
+            actual_center?: components["schemas"]["TouchPosition"] | null;
+            /** Affected Names */
+            affected_names?: string[];
+            /** Elapsed Seconds */
+            elapsed_seconds: number;
+            /** Narration */
+            narration: string;
+            /** Remaining Slots */
+            remaining_slots?: {
+                [key: string]: number;
+            };
+            /** Request Id */
+            request_id: string;
+            /** Rolls */
+            rolls?: number[];
+            /** Session Revision */
+            session_revision: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "resolved" | "interrupted" | "countered" | "pending_counterspell";
+            /** World Tick */
+            world_tick: number;
+        };
+        /** ExplorationSleepTarget */
+        ExplorationSleepTarget: {
+            /** Name */
+            name: string;
+        };
+        /** ExplorationSleepView */
+        ExplorationSleepView: {
+            board?: components["schemas"]["ExplorationSleepBoard"] | null;
+            /** Disabled Reason */
+            disabled_reason?: string | null;
+            /**
+             * Magic Initiate
+             * @default false
+             */
+            magic_initiate: boolean;
+            preview?: components["schemas"]["ExplorationSleepPreview"] | null;
+            /** Session Revision */
+            session_revision: number;
+            /** Slot Levels */
+            slot_levels?: number[];
+            /**
+             * Subtle
+             * @default false
+             */
+            subtle: boolean;
+            /** World Tick */
+            world_tick: number;
         };
         /** FocusGroupRequest */
         FocusGroupRequest: {
@@ -6914,6 +7039,18 @@ export interface components {
             user_id: string;
             /** Username */
             username: string;
+        };
+        /** TouchPosition */
+        TouchPosition: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /**
+             * Z
+             * @default 0
+             */
+            z: number;
         };
         /** TransferHostRequest */
         TransferHostRequest: {
@@ -11260,6 +11397,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cast_exploration_sleep_game_sessions__session_id__sleep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplorationSleepCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorationSleepResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_sleep_aim_game_sessions__session_id__sleep__character_id__get: {
+        parameters: {
+            query?: {
+                x?: number | null;
+                y?: number | null;
+                z?: number | null;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorationSleepView"];
                 };
             };
             /** @description Validation Error */

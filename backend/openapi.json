@@ -4867,6 +4867,268 @@
         "title": "ExplorationReactionRequest",
         "type": "object"
       },
+      "ExplorationSleepBoard": {
+        "properties": {
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TouchPosition"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "origin"
+        ],
+        "title": "ExplorationSleepBoard",
+        "type": "object"
+      },
+      "ExplorationSleepCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "center": {
+            "$ref": "#/components/schemas/TouchPosition"
+          },
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "expected_session_revision": {
+            "minimum": 0.0,
+            "title": "Expected Session Revision",
+            "type": "integer"
+          },
+          "expected_world_tick": {
+            "minimum": 0.0,
+            "title": "Expected World Tick",
+            "type": "integer"
+          },
+          "metamagic": {
+            "anyOf": [
+              {
+                "const": "subtle",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "resource": {
+            "default": "slot",
+            "enum": [
+              "slot",
+              "magic_initiate"
+            ],
+            "title": "Resource",
+            "type": "string"
+          },
+          "spell_level": {
+            "maximum": 9.0,
+            "minimum": 1.0,
+            "title": "Spell Level",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "character_id",
+          "request_id",
+          "expected_session_revision",
+          "expected_world_tick",
+          "spell_level",
+          "center"
+        ],
+        "title": "ExplorationSleepCommand",
+        "type": "object"
+      },
+      "ExplorationSleepPreview": {
+        "properties": {
+          "actual_center": {
+            "$ref": "#/components/schemas/TouchPosition"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorationSleepTarget"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "actual_center"
+        ],
+        "title": "ExplorationSleepPreview",
+        "type": "object"
+      },
+      "ExplorationSleepResult": {
+        "properties": {
+          "actual_center": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TouchPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "affected_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Names",
+            "type": "array"
+          },
+          "elapsed_seconds": {
+            "title": "Elapsed Seconds",
+            "type": "integer"
+          },
+          "narration": {
+            "title": "Narration",
+            "type": "string"
+          },
+          "remaining_slots": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Remaining Slots",
+            "type": "object"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "rolls": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Rolls",
+            "type": "array"
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "resolved",
+              "interrupted",
+              "countered",
+              "pending_counterspell"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "world_tick": {
+            "title": "World Tick",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "request_id",
+          "status",
+          "narration",
+          "world_tick",
+          "session_revision",
+          "elapsed_seconds"
+        ],
+        "title": "ExplorationSleepResult",
+        "type": "object"
+      },
+      "ExplorationSleepTarget": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ExplorationSleepTarget",
+        "type": "object"
+      },
+      "ExplorationSleepView": {
+        "properties": {
+          "board": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplorationSleepBoard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled Reason"
+          },
+          "magic_initiate": {
+            "default": false,
+            "title": "Magic Initiate",
+            "type": "boolean"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplorationSleepPreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          },
+          "slot_levels": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Slot Levels",
+            "type": "array"
+          },
+          "subtle": {
+            "default": false,
+            "title": "Subtle",
+            "type": "boolean"
+          },
+          "world_tick": {
+            "title": "World Tick",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "world_tick",
+          "session_revision"
+        ],
+        "title": "ExplorationSleepView",
+        "type": "object"
+      },
       "FocusGroupRequest": {
         "properties": {
           "group_id": {
@@ -12036,6 +12298,36 @@
         "title": "TokenResponse",
         "type": "object"
       },
+      "TouchPosition": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "maximum": 199.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "maximum": 199.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "integer"
+          },
+          "z": {
+            "default": 0,
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "TouchPosition",
+        "type": "object"
+      },
       "TransferHostRequest": {
         "properties": {
           "new_host_user_id": {
@@ -18733,6 +19025,163 @@
           }
         },
         "summary": "Rest Hit Die",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/sleep": {
+      "post": {
+        "operationId": "cast_exploration_sleep_game_sessions__session_id__sleep_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplorationSleepCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorationSleepResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cast Exploration Sleep",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/sleep/{character_id}": {
+      "get": {
+        "operationId": "get_sleep_aim_game_sessions__session_id__sleep__character_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "x",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 39,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X"
+            }
+          },
+          {
+            "in": "query",
+            "name": "y",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 39,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Y"
+            }
+          },
+          {
+            "in": "query",
+            "name": "z",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 10000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Z"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorationSleepView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Sleep Aim",
         "tags": [
           "game"
         ]

@@ -3,6 +3,7 @@ import { createCharacterCommands } from './characterCommands'
 import { createAdventureCommands } from './adventureCommands'
 import { createLongCastingCommands } from './longCastingCommands'
 import { createExplorationApproachCommands } from './explorationApproachCommands'
+import { createExplorationSleepCommands } from './explorationSleepCommands'
 import { createWorldBanishmentReturnCommands } from './worldBanishmentReturnCommands'
 import { createWorldBanishmentSiteCommands } from './worldBanishmentSiteCommands'
 import { spellReactionMetamagic } from '../utils/metamagic'
@@ -73,6 +74,7 @@ export const modulesApi = {
 const characterCommands = createCharacterCommands(api)
 const adventureCommands = createAdventureCommands(api)
 const longCastingCommands = createLongCastingCommands(api)
+const explorationSleepCommands = createExplorationSleepCommands(api)
 const approachCommands = createExplorationApproachCommands(api)
 const worldReturnCommands = createWorldBanishmentReturnCommands(api)
 const worldSiteCommands = createWorldBanishmentSiteCommands(api)
@@ -127,6 +129,10 @@ export const gameApi = {
   longCastingCommand: longCastingCommands.run,
   recoverLongCasting: longCastingCommands.recover,
   pendingLongCasting: longCastingCommands.pending,
+  explorationSleepView: explorationSleepCommands.view,
+  castExplorationSleep: explorationSleepCommands.cast,
+  recoverExplorationSleep: explorationSleepCommands.recover,
+  pendingExplorationSleep: explorationSleepCommands.pending,
   approachView: approachCommands.view,
   approachTarget: approachCommands.run,
   recoverApproach: approachCommands.recover,
