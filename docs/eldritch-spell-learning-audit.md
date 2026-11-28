@@ -6,7 +6,7 @@
 
 - [Wizards官方Essentials规则书](https://media.wizards.com/2020/dnd/downloads/dnd_essentials_rulebook.pdf)，印刷页18 / PDF页19：已下载、SHA256留存、Poppler渲染后检查两栏正文和表格。此书只到6级；可独立核对3–6级的戏法/已知法术/法术位数量、法师列表、INT和学习替换基本约束，不能证明7–20级整张表。
 - [PHB2014勘误：Fighter p.75](https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014)：不限学派替换例外绑定3/8/14/20级得到的原法术名额。这个勘误能核对例外身份，不能补齐所有成长数字。
-- [来源事实及未决问题](eldritch-spell-learning-sources.json)记录独立期望值。审计脚本输出1–20级**当前代码观测值**，仅3–6级与官方表作独立比较；7–20级明确标为`not_independently_verified_by_full_table`。不得把这些观测值复制为新“官方期望值”。
+- [来源事实及未决问题](eldritch-spell-learning-sources.json)记录独立期望值。第 351 批已完成奥法骑士与诡术师 3–20 级的原书表对照，保留 Essentials 的 3–6 级交叉校验。 [两表及建角目录缺口](eldritch-third-caster-progression-351.md)
 
 | 等级 | 官方戏法数 | 已知法术数 | 一环位 | 当前代码 |
 | --- | ---: | ---: | ---: | --- |
@@ -22,7 +22,7 @@
 | ID | 约束及代码事实 | 缺口/验收动作 | 归属 |
 | --- | --- | --- | --- |
 | L01 | `third_caster_service`按Fighter/Eldritch Knight/3级准入；`subclass_spell_service.available_spells_with_subclass_bonus`使用Wizard列表；`third_caster_catalog`提供INT | 目录来源/版本和可选名单尚无明确身份；列表正确不代表法术可执行。补官方完整职业正文及反例，不能用其他职业子职扩展污染基础名单 | E00，S01/S04 |
-| L02 | `third_caster_service`已有1–20数量/法术位阈值；3–6独立来源相符，3/8/14/20例外阈值与勘误相符 | 7–20完整成长数字未独立核实；旧2→20服务层循环部分使用同一实现表作为期望值。E补官方全文及独立期望，F再验实际完整玩家路线 | E00→F，S01 |
+| L02 | 两子职 3–20 级已逐级比对原书戏法、已知法术和法术位。3／8／14／20 级例外与官方勘误相符 | 正式建角目录目前缺诡术师一环受限学派选项。其余选法、成长、存档和实机联合验收继续在 F 完成 | E00→F，S01 |
 | L03 | `character_starting_spell_service.validate_starting_spell_choices`校验数量、重复、职业表、最高环级；调用`assign_unrestricted_spells` | 现有Stoneskin学派和Animate Dead环级错误会影响合法选法；来源过滤/能力可用性须服务端同源，不能仅前端隐藏 | E00及各法术批次 |
 | L04 | `third_caster_learning_service.assign_unrestricted_spells`保存不限学派名额；普通防护/塑能也能占该名额，供未来跨学派替换 | 旧档无元数据时按当前顺序作确定性推断；这是兼容策略，无法证明玩家最初意图。缺目录/改译名不能导致重新分配；E需稳定ID、别名解析及显式兼容记录 | E00 |
 | L05 | `character_leveling_service`至多替换1个、旧法术必须已知、新法术不得已知/与本次新学重合；最高环级/职业表检查 | 原不限名额随替换移动，已有受限名额不可借新等级挪入例外；新增目录与来源策略后重验“合法替换、非法替换无成本、换源冲突” | E00→F |
@@ -40,7 +40,7 @@
 
 | ID | 未决内容 | 对实现/验收的影响 | 处理预算 |
 | --- | --- | --- | --- |
-| S01 | 官方PHB2014奥法骑士完整7–20成长表/相关正文 | E00先取得并逐项核对，F不得凭现有循环测试签收。已有不依赖该正文的稳定ID、加载/兼容工作可先做 | 包含E00的4–8工程人日；访问等待不计工时 |
+| S01 | PHB2014 奥法骑士与诡术师完整成长表、学习措辞和勘误 | 原书 36 个子职等级组合已比对。F 仍须通过实际完整玩家路线 | [第 351 批证据](eldritch-third-caster-progression-351.md) |
 | S02 | 9项非SRD PHB正文/勘误 | 名称/环级/学派已由官方索引核对，逐法术细节仍待官方2014正文；对应E批次不能凭记忆晋级 | 已在逐项区间与低置信度标记内，取得正文后重估 |
 | S03 | XGE45/TCE15正文/勘误 | 索引不等于完整法术定义。已存在3项修复归E，剩余57项在Goal9核实后归Goal10–12；不删扩展范围 | 见机器表；访问等待另记录 |
 | S04 | TCE 可选新增法师名单及第三施法者适用条件 | [第 350 批核实](eldritch-tce-additional-wizard-spells-350.md)原书 23 项，0–4 环有 19 项，4 项在原 192 项之外。明文为 1 级法师可选特性 | Goal9 仍需分开处理战役选择、个人取得特性与第三施法者适用策略，并独立验收 |

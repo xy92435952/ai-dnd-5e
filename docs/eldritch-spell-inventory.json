@@ -18580,7 +18580,386 @@
           14,
           20
         ],
-        "scope": "The any-school replacement exception follows the spell learned in the original unrestricted slot. Does not verify all known/slot counts."
+        "rogue_section": "Rogue / Spells Known of 1st-Level and Higher (p. 98)",
+        "rogue_original_unrestricted_levels": [
+          3,
+          8,
+          14,
+          20
+        ],
+        "scope": "Both exceptions follow the spell learned in the original unrestricted slot. The errata also clarify that subclass slots cast the wizard spells."
+      },
+      "phb_2014_spellcasting_tables": {
+        "colophon_url": "https://fliphtml5.com/vmzaj/knhj/",
+        "printing": "First Printing, August 2014",
+        "corroborating_scan_url": "https://bits.rainwalk.net/Gaming/DnD%205e%20Players%20Handbook.pdf",
+        "corroborating_scan_sha256": "3f986ce30f0464175ce223ba3a92c7a7b746ca74e2c1f4424c6943ded4db69cb",
+        "Fighter": {
+          "subclass": "Eldritch Knight",
+          "source_url": "https://fliphtml5.com/vmzaj/knhj/77/",
+          "printed_page": 75,
+          "corroborating_scan_pdf_page": 69,
+          "spell_list_class": "Wizard",
+          "ability": "int",
+          "school_en": [
+            "abjuration",
+            "evocation"
+          ],
+          "required_cantrip": null,
+          "progression": [
+            {
+              "level": 3,
+              "cantrips": 2,
+              "known_spells": 3,
+              "slots": {
+                "1st": 2
+              }
+            },
+            {
+              "level": 4,
+              "cantrips": 2,
+              "known_spells": 4,
+              "slots": {
+                "1st": 3
+              }
+            },
+            {
+              "level": 5,
+              "cantrips": 2,
+              "known_spells": 4,
+              "slots": {
+                "1st": 3
+              }
+            },
+            {
+              "level": 6,
+              "cantrips": 2,
+              "known_spells": 4,
+              "slots": {
+                "1st": 3
+              }
+            },
+            {
+              "level": 7,
+              "cantrips": 2,
+              "known_spells": 5,
+              "slots": {
+                "1st": 4,
+                "2nd": 2
+              }
+            },
+            {
+              "level": 8,
+              "cantrips": 2,
+              "known_spells": 6,
+              "slots": {
+                "1st": 4,
+                "2nd": 2
+              }
+            },
+            {
+              "level": 9,
+              "cantrips": 2,
+              "known_spells": 6,
+              "slots": {
+                "1st": 4,
+                "2nd": 2
+              }
+            },
+            {
+              "level": 10,
+              "cantrips": 3,
+              "known_spells": 7,
+              "slots": {
+                "1st": 4,
+                "2nd": 3
+              }
+            },
+            {
+              "level": 11,
+              "cantrips": 3,
+              "known_spells": 8,
+              "slots": {
+                "1st": 4,
+                "2nd": 3
+              }
+            },
+            {
+              "level": 12,
+              "cantrips": 3,
+              "known_spells": 8,
+              "slots": {
+                "1st": 4,
+                "2nd": 3
+              }
+            },
+            {
+              "level": 13,
+              "cantrips": 3,
+              "known_spells": 9,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 2
+              }
+            },
+            {
+              "level": 14,
+              "cantrips": 3,
+              "known_spells": 10,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 2
+              }
+            },
+            {
+              "level": 15,
+              "cantrips": 3,
+              "known_spells": 10,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 2
+              }
+            },
+            {
+              "level": 16,
+              "cantrips": 3,
+              "known_spells": 11,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 3
+              }
+            },
+            {
+              "level": 17,
+              "cantrips": 3,
+              "known_spells": 11,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 3
+              }
+            },
+            {
+              "level": 18,
+              "cantrips": 3,
+              "known_spells": 11,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 3
+              }
+            },
+            {
+              "level": 19,
+              "cantrips": 3,
+              "known_spells": 12,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 3,
+                "4th": 1
+              }
+            },
+            {
+              "level": 20,
+              "cantrips": 3,
+              "known_spells": 13,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 3,
+                "4th": 1
+              }
+            }
+          ]
+        },
+        "Rogue": {
+          "subclass": "Arcane Trickster",
+          "source_url": "https://fliphtml5.com/vmzaj/knhj/100/",
+          "printed_page": 98,
+          "corroborating_scan_pdf_page": 92,
+          "spell_list_class": "Wizard",
+          "ability": "int",
+          "school_en": [
+            "enchantment",
+            "illusion"
+          ],
+          "required_cantrip": "Mage Hand",
+          "progression": [
+            {
+              "level": 3,
+              "cantrips": 3,
+              "known_spells": 3,
+              "slots": {
+                "1st": 2
+              }
+            },
+            {
+              "level": 4,
+              "cantrips": 3,
+              "known_spells": 4,
+              "slots": {
+                "1st": 3
+              }
+            },
+            {
+              "level": 5,
+              "cantrips": 3,
+              "known_spells": 4,
+              "slots": {
+                "1st": 3
+              }
+            },
+            {
+              "level": 6,
+              "cantrips": 3,
+              "known_spells": 4,
+              "slots": {
+                "1st": 3
+              }
+            },
+            {
+              "level": 7,
+              "cantrips": 3,
+              "known_spells": 5,
+              "slots": {
+                "1st": 4,
+                "2nd": 2
+              }
+            },
+            {
+              "level": 8,
+              "cantrips": 3,
+              "known_spells": 6,
+              "slots": {
+                "1st": 4,
+                "2nd": 2
+              }
+            },
+            {
+              "level": 9,
+              "cantrips": 3,
+              "known_spells": 6,
+              "slots": {
+                "1st": 4,
+                "2nd": 2
+              }
+            },
+            {
+              "level": 10,
+              "cantrips": 4,
+              "known_spells": 7,
+              "slots": {
+                "1st": 4,
+                "2nd": 3
+              }
+            },
+            {
+              "level": 11,
+              "cantrips": 4,
+              "known_spells": 8,
+              "slots": {
+                "1st": 4,
+                "2nd": 3
+              }
+            },
+            {
+              "level": 12,
+              "cantrips": 4,
+              "known_spells": 8,
+              "slots": {
+                "1st": 4,
+                "2nd": 3
+              }
+            },
+            {
+              "level": 13,
+              "cantrips": 4,
+              "known_spells": 9,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 2
+              }
+            },
+            {
+              "level": 14,
+              "cantrips": 4,
+              "known_spells": 10,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 2
+              }
+            },
+            {
+              "level": 15,
+              "cantrips": 4,
+              "known_spells": 10,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 2
+              }
+            },
+            {
+              "level": 16,
+              "cantrips": 4,
+              "known_spells": 11,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 3
+              }
+            },
+            {
+              "level": 17,
+              "cantrips": 4,
+              "known_spells": 11,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 3
+              }
+            },
+            {
+              "level": 18,
+              "cantrips": 4,
+              "known_spells": 11,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 3
+              }
+            },
+            {
+              "level": 19,
+              "cantrips": 4,
+              "known_spells": 12,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 3,
+                "4th": 1
+              }
+            },
+            {
+              "level": 20,
+              "cantrips": 4,
+              "known_spells": 13,
+              "slots": {
+                "1st": 4,
+                "2nd": 3,
+                "3rd": 3,
+                "4th": 1
+              }
+            }
+          ]
+        }
       },
       "tce_additional_wizard_spells": {
         "feature_name": "Additional Wizard Spells",
@@ -18755,9 +19134,9 @@
       "unresolved": [
         {
           "id": "S01",
-          "scope": "PHB2014 Eldritch Knight full levels 7-20 table, learning wording and related errata",
-          "gate": "E00 before claiming full progression; F cannot sign off without source and independent expectations",
-          "status": "official_full_text_not_obtained"
+          "scope": "PHB2014 Eldritch Knight and Arcane Trickster spellcasting tables, learning wording and errata",
+          "gate": "Use independent PHB expectations for F; full gameplay and browser acceptance remain required",
+          "status": "original_tables_and_errata_verified_runtime_acceptance_pending"
         },
         {
           "id": "S02",
@@ -18789,7 +19168,7 @@
         },
         "unrestricted_count": 0,
         "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "review": "not_in_subclass_spellcasting_table"
       },
       {
         "current_code": {
@@ -18800,7 +19179,7 @@
         },
         "unrestricted_count": 0,
         "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "review": "not_in_subclass_spellcasting_table"
       },
       {
         "current_code": {
@@ -18893,8 +19272,16 @@
           }
         },
         "unrestricted_count": 1,
-        "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "official_expected": {
+          "level": 7,
+          "cantrips": 2,
+          "known_spells": 5,
+          "slots": {
+            "1st": 4,
+            "2nd": 2
+          }
+        },
+        "review": "source_code_match"
       },
       {
         "current_code": {
@@ -18907,8 +19294,16 @@
           }
         },
         "unrestricted_count": 2,
-        "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "official_expected": {
+          "level": 8,
+          "cantrips": 2,
+          "known_spells": 6,
+          "slots": {
+            "1st": 4,
+            "2nd": 2
+          }
+        },
+        "review": "source_code_match"
       },
       {
         "current_code": {
@@ -18921,8 +19316,16 @@
           }
         },
         "unrestricted_count": 2,
-        "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "official_expected": {
+          "level": 9,
+          "cantrips": 2,
+          "known_spells": 6,
+          "slots": {
+            "1st": 4,
+            "2nd": 2
+          }
+        },
+        "review": "source_code_match"
       },
       {
         "current_code": {
@@ -18935,8 +19338,16 @@
           }
         },
         "unrestricted_count": 2,
-        "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "official_expected": {
+          "level": 10,
+          "cantrips": 3,
+          "known_spells": 7,
+          "slots": {
+            "1st": 4,
+            "2nd": 3
+          }
+        },
+        "review": "source_code_match"
       },
       {
         "current_code": {
@@ -18949,8 +19360,16 @@
           }
         },
         "unrestricted_count": 2,
-        "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "official_expected": {
+          "level": 11,
+          "cantrips": 3,
+          "known_spells": 8,
+          "slots": {
+            "1st": 4,
+            "2nd": 3
+          }
+        },
+        "review": "source_code_match"
       },
       {
         "current_code": {
@@ -18963,8 +19382,16 @@
           }
         },
         "unrestricted_count": 2,
-        "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "official_expected": {
+          "level": 12,
+          "cantrips": 3,
+          "known_spells": 8,
+          "slots": {
+            "1st": 4,
+            "2nd": 3
+          }
+        },
+        "review": "source_code_match"
       },
       {
         "current_code": {
@@ -18978,8 +19405,17 @@
           }
         },
         "unrestricted_count": 2,
-        "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "official_expected": {
+          "level": 13,
+          "cantrips": 3,
+          "known_spells": 9,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 2
+          }
+        },
+        "review": "source_code_match"
       },
       {
         "current_code": {
@@ -18993,8 +19429,17 @@
           }
         },
         "unrestricted_count": 3,
-        "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "official_expected": {
+          "level": 14,
+          "cantrips": 3,
+          "known_spells": 10,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 2
+          }
+        },
+        "review": "source_code_match"
       },
       {
         "current_code": {
@@ -19008,8 +19453,17 @@
           }
         },
         "unrestricted_count": 3,
-        "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "official_expected": {
+          "level": 15,
+          "cantrips": 3,
+          "known_spells": 10,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 2
+          }
+        },
+        "review": "source_code_match"
       },
       {
         "current_code": {
@@ -19023,8 +19477,17 @@
           }
         },
         "unrestricted_count": 3,
-        "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "official_expected": {
+          "level": 16,
+          "cantrips": 3,
+          "known_spells": 11,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3
+          }
+        },
+        "review": "source_code_match"
       },
       {
         "current_code": {
@@ -19038,8 +19501,17 @@
           }
         },
         "unrestricted_count": 3,
-        "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "official_expected": {
+          "level": 17,
+          "cantrips": 3,
+          "known_spells": 11,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3
+          }
+        },
+        "review": "source_code_match"
       },
       {
         "current_code": {
@@ -19053,8 +19525,17 @@
           }
         },
         "unrestricted_count": 3,
-        "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "official_expected": {
+          "level": 18,
+          "cantrips": 3,
+          "known_spells": 11,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3
+          }
+        },
+        "review": "source_code_match"
       },
       {
         "current_code": {
@@ -19069,8 +19550,18 @@
           }
         },
         "unrestricted_count": 3,
-        "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "official_expected": {
+          "level": 19,
+          "cantrips": 3,
+          "known_spells": 12,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3,
+            "4th": 1
+          }
+        },
+        "review": "source_code_match"
       },
       {
         "current_code": {
@@ -19085,14 +19576,483 @@
           }
         },
         "unrestricted_count": 4,
-        "official_expected": null,
-        "review": "not_independently_verified_by_full_table"
+        "official_expected": {
+          "level": 20,
+          "cantrips": 3,
+          "known_spells": 13,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3,
+            "4th": 1
+          }
+        },
+        "review": "source_code_match"
       }
     ],
+    "arcane_trickster_levels": [
+      {
+        "current_code": {
+          "level": 1,
+          "cantrips": 0,
+          "known_spells": 0,
+          "slots": {}
+        },
+        "unrestricted_count": 0,
+        "official_expected": null,
+        "review": "not_in_subclass_spellcasting_table"
+      },
+      {
+        "current_code": {
+          "level": 2,
+          "cantrips": 0,
+          "known_spells": 0,
+          "slots": {}
+        },
+        "unrestricted_count": 0,
+        "official_expected": null,
+        "review": "not_in_subclass_spellcasting_table"
+      },
+      {
+        "current_code": {
+          "level": 3,
+          "cantrips": 3,
+          "known_spells": 3,
+          "slots": {
+            "1st": 2
+          }
+        },
+        "unrestricted_count": 1,
+        "official_expected": {
+          "level": 3,
+          "cantrips": 3,
+          "known_spells": 3,
+          "slots": {
+            "1st": 2
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 4,
+          "cantrips": 3,
+          "known_spells": 4,
+          "slots": {
+            "1st": 3
+          }
+        },
+        "unrestricted_count": 1,
+        "official_expected": {
+          "level": 4,
+          "cantrips": 3,
+          "known_spells": 4,
+          "slots": {
+            "1st": 3
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 5,
+          "cantrips": 3,
+          "known_spells": 4,
+          "slots": {
+            "1st": 3
+          }
+        },
+        "unrestricted_count": 1,
+        "official_expected": {
+          "level": 5,
+          "cantrips": 3,
+          "known_spells": 4,
+          "slots": {
+            "1st": 3
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 6,
+          "cantrips": 3,
+          "known_spells": 4,
+          "slots": {
+            "1st": 3
+          }
+        },
+        "unrestricted_count": 1,
+        "official_expected": {
+          "level": 6,
+          "cantrips": 3,
+          "known_spells": 4,
+          "slots": {
+            "1st": 3
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 7,
+          "cantrips": 3,
+          "known_spells": 5,
+          "slots": {
+            "1st": 4,
+            "2nd": 2
+          }
+        },
+        "unrestricted_count": 1,
+        "official_expected": {
+          "level": 7,
+          "cantrips": 3,
+          "known_spells": 5,
+          "slots": {
+            "1st": 4,
+            "2nd": 2
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 8,
+          "cantrips": 3,
+          "known_spells": 6,
+          "slots": {
+            "1st": 4,
+            "2nd": 2
+          }
+        },
+        "unrestricted_count": 2,
+        "official_expected": {
+          "level": 8,
+          "cantrips": 3,
+          "known_spells": 6,
+          "slots": {
+            "1st": 4,
+            "2nd": 2
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 9,
+          "cantrips": 3,
+          "known_spells": 6,
+          "slots": {
+            "1st": 4,
+            "2nd": 2
+          }
+        },
+        "unrestricted_count": 2,
+        "official_expected": {
+          "level": 9,
+          "cantrips": 3,
+          "known_spells": 6,
+          "slots": {
+            "1st": 4,
+            "2nd": 2
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 10,
+          "cantrips": 4,
+          "known_spells": 7,
+          "slots": {
+            "1st": 4,
+            "2nd": 3
+          }
+        },
+        "unrestricted_count": 2,
+        "official_expected": {
+          "level": 10,
+          "cantrips": 4,
+          "known_spells": 7,
+          "slots": {
+            "1st": 4,
+            "2nd": 3
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 11,
+          "cantrips": 4,
+          "known_spells": 8,
+          "slots": {
+            "1st": 4,
+            "2nd": 3
+          }
+        },
+        "unrestricted_count": 2,
+        "official_expected": {
+          "level": 11,
+          "cantrips": 4,
+          "known_spells": 8,
+          "slots": {
+            "1st": 4,
+            "2nd": 3
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 12,
+          "cantrips": 4,
+          "known_spells": 8,
+          "slots": {
+            "1st": 4,
+            "2nd": 3
+          }
+        },
+        "unrestricted_count": 2,
+        "official_expected": {
+          "level": 12,
+          "cantrips": 4,
+          "known_spells": 8,
+          "slots": {
+            "1st": 4,
+            "2nd": 3
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 13,
+          "cantrips": 4,
+          "known_spells": 9,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 2
+          }
+        },
+        "unrestricted_count": 2,
+        "official_expected": {
+          "level": 13,
+          "cantrips": 4,
+          "known_spells": 9,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 2
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 14,
+          "cantrips": 4,
+          "known_spells": 10,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 2
+          }
+        },
+        "unrestricted_count": 3,
+        "official_expected": {
+          "level": 14,
+          "cantrips": 4,
+          "known_spells": 10,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 2
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 15,
+          "cantrips": 4,
+          "known_spells": 10,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 2
+          }
+        },
+        "unrestricted_count": 3,
+        "official_expected": {
+          "level": 15,
+          "cantrips": 4,
+          "known_spells": 10,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 2
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 16,
+          "cantrips": 4,
+          "known_spells": 11,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3
+          }
+        },
+        "unrestricted_count": 3,
+        "official_expected": {
+          "level": 16,
+          "cantrips": 4,
+          "known_spells": 11,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 17,
+          "cantrips": 4,
+          "known_spells": 11,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3
+          }
+        },
+        "unrestricted_count": 3,
+        "official_expected": {
+          "level": 17,
+          "cantrips": 4,
+          "known_spells": 11,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 18,
+          "cantrips": 4,
+          "known_spells": 11,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3
+          }
+        },
+        "unrestricted_count": 3,
+        "official_expected": {
+          "level": 18,
+          "cantrips": 4,
+          "known_spells": 11,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 19,
+          "cantrips": 4,
+          "known_spells": 12,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3,
+            "4th": 1
+          }
+        },
+        "unrestricted_count": 3,
+        "official_expected": {
+          "level": 19,
+          "cantrips": 4,
+          "known_spells": 12,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3,
+            "4th": 1
+          }
+        },
+        "review": "source_code_match"
+      },
+      {
+        "current_code": {
+          "level": 20,
+          "cantrips": 4,
+          "known_spells": 13,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3,
+            "4th": 1
+          }
+        },
+        "unrestricted_count": 4,
+        "official_expected": {
+          "level": 20,
+          "cantrips": 4,
+          "known_spells": 13,
+          "slots": {
+            "1st": 4,
+            "2nd": 3,
+            "3rd": 3,
+            "4th": 1
+          }
+        },
+        "review": "source_code_match"
+      }
+    ],
+    "eldritch_knight_essentials_crosscheck": true,
     "unrestricted_thresholds_match_errata": true,
+    "casting_constraints_match_sources": {
+      "Fighter": true,
+      "Rogue": true
+    },
+    "starting_restricted_spell_pool": {
+      "Fighter": {
+        "minimum_restricted_spells": 2,
+        "eligible_restricted_spells": [
+          "Absorb Elements",
+          "Burning Hands",
+          "Chromatic Orb",
+          "Mage Armor",
+          "Magic Missile",
+          "Shield",
+          "Thunderwave"
+        ],
+        "shortfall": 0
+      },
+      "Rogue": {
+        "minimum_restricted_spells": 2,
+        "eligible_restricted_spells": [
+          "Sleep"
+        ],
+        "shortfall": 1
+      }
+    },
     "limits": [
-      "Current code values outside levels 3-6 are observations, not independently verified rule facts.",
-      "Source/code matches do not accept create/upgrade/restore/browser behavior; see the learning audit."
+      "The school-pool count is a necessary starting-choice check against the default campaign books.",
+      "The table comparison does not by itself verify create, upgrade, restore or browser behavior."
     ],
     "tce_additional_wizard_comparison": {
       "total_in_print": 23,
@@ -19211,10 +20171,10 @@
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
-    "backend/scripts/audit_eldritch_spell_catalog.py": "d23d86d56337b986121338aa26e154e99d497689a0af2a13dc2dd0c8d46b3ed0",
+    "backend/scripts/audit_eldritch_spell_catalog.py": "a26d020431eb42fd722c662bf508e5f8a1d1ca7b37b1f41656b73512fd842ece",
     "backend/scripts/eldritch_spell_audit_reviews.py": "c05a72c2d6022addc868cd39191e38c776c041c302f9f3a304c74946663a2d63",
     "backend/scripts/eldritch_spell_audit_plan.py": "0cae53de88294ecc9b8ee6906a06b80462e5d38c4be0f155b24f609cd9728e44",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
-    "docs/eldritch-spell-learning-sources.json": "8c2586f4044a25980f5e652209d63782d964e6896d92089fbee6819af4c76169"
+    "docs/eldritch-spell-learning-sources.json": "57be604a2f9bca4f5aed65bf0ce4cf91a901f249c203b85faa9acaea7a7fe600"
   }
 }

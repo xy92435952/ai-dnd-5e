@@ -13,10 +13,11 @@ import sys
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
-from services.spell_service import SPELL_REGISTRY  # noqa: E402
+from services.spell_service import SPELL_REGISTRY, spell_service  # noqa: E402
 from services.rule_support_service import spell_support  # noqa: E402
+from services.spell_source_policy_service import learning_source_error  # noqa: E402
 from services.third_caster_learning_service import school_is_allowed  # noqa: E402
-from services.third_caster_service import (third_caster_cantrips, third_caster_known,
+from services.third_caster_service import (third_caster_catalog, third_caster_cantrips, third_caster_known,
     third_caster_slots, third_caster_unrestricted_count, UNRESTRICTED_LEVELS)  # noqa: E402
 from eldritch_spell_audit_reviews import ALIASES, SCHOOLS, REVIEWS, resolved_review  # noqa: E402
 from eldritch_spell_audit_plan import implementation_plan, summarize_plan  # noqa: E402
@@ -369,19 +370,44 @@ def canonical_name(name):
 
 def learning_audit():
     source = json.loads((ROOT / 'docs/eldritch-spell-learning-sources.json').read_text(encoding='utf-8'))
-    expected = {row['level']: row for row in source['essentials']['progression']}
-    levels = []
-    for level in range(1, 21):
-        observed = {'level': level, 'cantrips': third_caster_cantrips('Fighter', level),
-            'known_spells': third_caster_known(level), 'slots': third_caster_slots(level)}
-        levels.append({'current_code': observed, 'unrestricted_count': third_caster_unrestricted_count(level),
-            'official_expected': expected.get(level),
-            'review': ('source_code_match' if observed == expected[level] else 'source_code_mismatch')
-                if level in expected else 'not_independently_verified_by_full_table'})
-    return {'sources': source, 'levels': levels,
-        'unrestricted_thresholds_match_errata': list(UNRESTRICTED_LEVELS) == source['phb_2014_errata']['original_unrestricted_levels'],
-        'limits': ['Current code values outside levels 3-6 are observations, not independently verified rule facts.',
-                   'Source/code matches do not accept create/upgrade/restore/browser behavior; see the learning audit.']}
+    published = source['phb_2014_spellcasting_tables']
+    errata = source['phb_2014_errata']
+    thresholds = {'Fighter': errata['original_unrestricted_levels'],
+                  'Rogue': errata['rogue_original_unrestricted_levels']}
+    catalog = third_caster_catalog()
+    wizard_spells = {row['name']: row for row in spell_service.get_for_class('Wizard')}
+    levels, constraints, starting = {}, {}, {}
+    for cls in ('Fighter', 'Rogue'):
+        printed = published[cls]
+        expected = {row['level']: row for row in printed['progression']}
+        assert len(printed['progression']) == 18 and set(expected) == set(range(3, 21)), cls
+        levels[cls] = []
+        for level in range(1, 21):
+            observed = {'level': level, 'cantrips': third_caster_cantrips(cls, level),
+                        'known_spells': third_caster_known(level), 'slots': third_caster_slots(level)}
+            levels[cls].append({'current_code': observed, 'unrestricted_count': third_caster_unrestricted_count(level),
+                                'official_expected': expected.get(level),
+                                'review': ('source_code_match' if observed == expected[level] else 'source_code_mismatch')
+                                if level in expected else 'not_in_subclass_spellcasting_table'})
+        rule = catalog[cls]
+        cantrip_name = rule['required_cantrip']
+        required = wizard_spells.get(cantrip_name, {}).get('name_en') if cantrip_name else None
+        constraints[cls] = (
+            rule['subclass'] == printed['subclass'] and rule['spell_list_class'] == printed['spell_list_class']
+            and rule['ability'] == printed['ability'] and rule['schools'] == [SCHOOLS[s] for s in printed['school_en']]
+            and required == printed['required_cantrip'])
+        minimum = expected[3]['known_spells'] - sum(level <= 3 for level in thresholds[cls])
+        eligible = sorted(row['name_en'] for row in wizard_spells.values()
+                          if row['level'] == 1 and school_is_allowed(cls, row)
+                          and not learning_source_error([row['name']], catalog=wizard_spells))
+        starting[cls] = {'minimum_restricted_spells': minimum, 'eligible_restricted_spells': eligible,
+                         'shortfall': max(0, minimum - len(eligible))}
+    return {'sources': source, 'levels': levels['Fighter'], 'arcane_trickster_levels': levels['Rogue'],
+            'eldritch_knight_essentials_crosscheck': published['Fighter']['progression'][:4] == source['essentials']['progression'],
+            'unrestricted_thresholds_match_errata': all(list(UNRESTRICTED_LEVELS) == values for values in thresholds.values()),
+            'casting_constraints_match_sources': constraints, 'starting_restricted_spell_pool': starting,
+            'limits': ['The school-pool count is a necessary starting-choice check against the default campaign books.',
+                       'The table comparison does not by itself verify create, upgrade, restore or browser behavior.']}
 
 
 def additional_wizard_spell_comparison(spells, roster, registered):

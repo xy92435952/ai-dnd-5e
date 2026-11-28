@@ -20,7 +20,75 @@
     "url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
     "section": "Fighter / Spells Known of 1st-Level and Higher (p. 75)",
     "original_unrestricted_levels": [3, 8, 14, 20],
-    "scope": "The any-school replacement exception follows the spell learned in the original unrestricted slot. Does not verify all known/slot counts."
+    "rogue_section": "Rogue / Spells Known of 1st-Level and Higher (p. 98)",
+    "rogue_original_unrestricted_levels": [3, 8, 14, 20],
+    "scope": "Both exceptions follow the spell learned in the original unrestricted slot. The errata also clarify that subclass slots cast the wizard spells."
+  },
+  "phb_2014_spellcasting_tables": {
+    "colophon_url": "https://fliphtml5.com/vmzaj/knhj/",
+    "printing": "First Printing, August 2014",
+    "corroborating_scan_url": "https://bits.rainwalk.net/Gaming/DnD%205e%20Players%20Handbook.pdf",
+    "corroborating_scan_sha256": "3f986ce30f0464175ce223ba3a92c7a7b746ca74e2c1f4424c6943ded4db69cb",
+    "Fighter": {
+      "subclass": "Eldritch Knight",
+      "source_url": "https://fliphtml5.com/vmzaj/knhj/77/",
+      "printed_page": 75,
+      "corroborating_scan_pdf_page": 69,
+      "spell_list_class": "Wizard",
+      "ability": "int",
+      "school_en": ["abjuration", "evocation"],
+      "required_cantrip": null,
+      "progression": [
+        {"level": 3, "cantrips": 2, "known_spells": 3, "slots": {"1st": 2}},
+        {"level": 4, "cantrips": 2, "known_spells": 4, "slots": {"1st": 3}},
+        {"level": 5, "cantrips": 2, "known_spells": 4, "slots": {"1st": 3}},
+        {"level": 6, "cantrips": 2, "known_spells": 4, "slots": {"1st": 3}},
+        {"level": 7, "cantrips": 2, "known_spells": 5, "slots": {"1st": 4, "2nd": 2}},
+        {"level": 8, "cantrips": 2, "known_spells": 6, "slots": {"1st": 4, "2nd": 2}},
+        {"level": 9, "cantrips": 2, "known_spells": 6, "slots": {"1st": 4, "2nd": 2}},
+        {"level": 10, "cantrips": 3, "known_spells": 7, "slots": {"1st": 4, "2nd": 3}},
+        {"level": 11, "cantrips": 3, "known_spells": 8, "slots": {"1st": 4, "2nd": 3}},
+        {"level": 12, "cantrips": 3, "known_spells": 8, "slots": {"1st": 4, "2nd": 3}},
+        {"level": 13, "cantrips": 3, "known_spells": 9, "slots": {"1st": 4, "2nd": 3, "3rd": 2}},
+        {"level": 14, "cantrips": 3, "known_spells": 10, "slots": {"1st": 4, "2nd": 3, "3rd": 2}},
+        {"level": 15, "cantrips": 3, "known_spells": 10, "slots": {"1st": 4, "2nd": 3, "3rd": 2}},
+        {"level": 16, "cantrips": 3, "known_spells": 11, "slots": {"1st": 4, "2nd": 3, "3rd": 3}},
+        {"level": 17, "cantrips": 3, "known_spells": 11, "slots": {"1st": 4, "2nd": 3, "3rd": 3}},
+        {"level": 18, "cantrips": 3, "known_spells": 11, "slots": {"1st": 4, "2nd": 3, "3rd": 3}},
+        {"level": 19, "cantrips": 3, "known_spells": 12, "slots": {"1st": 4, "2nd": 3, "3rd": 3, "4th": 1}},
+        {"level": 20, "cantrips": 3, "known_spells": 13, "slots": {"1st": 4, "2nd": 3, "3rd": 3, "4th": 1}}
+      ]
+    },
+    "Rogue": {
+      "subclass": "Arcane Trickster",
+      "source_url": "https://fliphtml5.com/vmzaj/knhj/100/",
+      "printed_page": 98,
+      "corroborating_scan_pdf_page": 92,
+      "spell_list_class": "Wizard",
+      "ability": "int",
+      "school_en": ["enchantment", "illusion"],
+      "required_cantrip": "Mage Hand",
+      "progression": [
+        {"level": 3, "cantrips": 3, "known_spells": 3, "slots": {"1st": 2}},
+        {"level": 4, "cantrips": 3, "known_spells": 4, "slots": {"1st": 3}},
+        {"level": 5, "cantrips": 3, "known_spells": 4, "slots": {"1st": 3}},
+        {"level": 6, "cantrips": 3, "known_spells": 4, "slots": {"1st": 3}},
+        {"level": 7, "cantrips": 3, "known_spells": 5, "slots": {"1st": 4, "2nd": 2}},
+        {"level": 8, "cantrips": 3, "known_spells": 6, "slots": {"1st": 4, "2nd": 2}},
+        {"level": 9, "cantrips": 3, "known_spells": 6, "slots": {"1st": 4, "2nd": 2}},
+        {"level": 10, "cantrips": 4, "known_spells": 7, "slots": {"1st": 4, "2nd": 3}},
+        {"level": 11, "cantrips": 4, "known_spells": 8, "slots": {"1st": 4, "2nd": 3}},
+        {"level": 12, "cantrips": 4, "known_spells": 8, "slots": {"1st": 4, "2nd": 3}},
+        {"level": 13, "cantrips": 4, "known_spells": 9, "slots": {"1st": 4, "2nd": 3, "3rd": 2}},
+        {"level": 14, "cantrips": 4, "known_spells": 10, "slots": {"1st": 4, "2nd": 3, "3rd": 2}},
+        {"level": 15, "cantrips": 4, "known_spells": 10, "slots": {"1st": 4, "2nd": 3, "3rd": 2}},
+        {"level": 16, "cantrips": 4, "known_spells": 11, "slots": {"1st": 4, "2nd": 3, "3rd": 3}},
+        {"level": 17, "cantrips": 4, "known_spells": 11, "slots": {"1st": 4, "2nd": 3, "3rd": 3}},
+        {"level": 18, "cantrips": 4, "known_spells": 11, "slots": {"1st": 4, "2nd": 3, "3rd": 3}},
+        {"level": 19, "cantrips": 4, "known_spells": 12, "slots": {"1st": 4, "2nd": 3, "3rd": 3, "4th": 1}},
+        {"level": 20, "cantrips": 4, "known_spells": 13, "slots": {"1st": 4, "2nd": 3, "3rd": 3, "4th": 1}}
+      ]
+    }
   },
   "tce_additional_wizard_spells": {
     "feature_name": "Additional Wizard Spells",
@@ -71,7 +139,7 @@
     ]
   },
   "unresolved": [
-    {"id": "S01", "scope": "PHB2014 Eldritch Knight full levels 7-20 table, learning wording and related errata", "gate": "E00 before claiming full progression; F cannot sign off without source and independent expectations", "status": "official_full_text_not_obtained"},
+    {"id": "S01", "scope": "PHB2014 Eldritch Knight and Arcane Trickster spellcasting tables, learning wording and errata", "gate": "Use independent PHB expectations for F; full gameplay and browser acceptance remain required", "status": "original_tables_and_errata_verified_runtime_acceptance_pending"},
     {"id": "S02", "scope": "9 PHB non-SRD Wizard spells", "gate": "each E batch before implementation/support promotion", "status": "individual_text_sources_recorded_in_inventory"},
     {"id": "S03", "scope": "XGE45/TCE15 full 2014 spell text and applicable errata", "gate": "existing3 in E; remaining57 in Goal9-12 before implementation", "status": "individual_text_sources_and_errata_recorded_in_inventory"},
     {"id": "S04", "scope": "Tasha optional additional Wizard spells and applicability to third casters", "gate": "Goal9 explicit opt-in, third-caster applicability decision and acceptance", "status": "original_roster_verified_wizard_feature_policy_pending"}

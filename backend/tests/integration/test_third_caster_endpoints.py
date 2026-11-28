@@ -4,6 +4,7 @@ import asyncio
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
 
 from api.auth import create_token
 from models import Character, CombatState, SessionMember
@@ -28,6 +29,20 @@ async def created_knight(client, db_session, sample_user, sample_module):
     assert result.json()['class_resources']['third_caster_unrestricted_spells'] == ['护盾']
     assert character.derived['spell_save_dc'] == 13
     return character, headers, payload
+
+
+async def test_arcane_trickster_cannot_start_with_two_out_of_school_spells(client, db_session, created_knight):
+    knight, headers, knight_payload = created_knight
+    payload = {key: value for key, value in knight_payload.items() if key != 'fighting_style'}
+    payload.update(name='Arcane Trickster school check', char_class='Rogue', subclass='Arcane Trickster',
+                   cantrips=['法师之手', '火焰射线', '光明术'], known_spells=['睡眠', '魔法飞弹', '护盾'],
+                   unrestricted_spells=['魔法飞弹'])
+    result = await client.post('/characters/create', headers=headers, json=payload)
+    assert result.status_code == 400, result.text
+    assert '惑控 / 幻术' in result.json()['detail']
+    saved = await db_session.scalar(select(Character.id).where(Character.user_id == knight.user_id,
+                                                               Character.name == payload['name']))
+    assert saved is None
 
 
 async def test_creation_learning_replacement_and_no_free_rest(client, db_session, created_knight):

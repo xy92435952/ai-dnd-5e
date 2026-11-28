@@ -328,21 +328,32 @@ def test_unexecutable_batch_dependencies_are_rejected(broken):
 def test_learning_audit_separates_primary_source_expectations_from_observed_code():
     review = audit.learning_audit()
     matched = [row for row in review['levels'] if row['review'] == 'source_code_match']
-    assert [row['current_code']['level'] for row in matched] == [3, 4, 5, 6]
+    assert [row['current_code']['level'] for row in matched] == list(range(3, 21))
     # Literal facts read from the official Essentials PDF table (printed p18),
     # not the implementation's threshold dict used by the old route test.
     assert [(row['current_code']['cantrips'], row['current_code']['known_spells'],
-             row['current_code']['slots']) for row in matched] == [
+             row['current_code']['slots']) for row in matched[:4]] == [
         (2, 3, {'1st': 2}), (2, 4, {'1st': 3}), (2, 4, {'1st': 3}), (2, 4, {'1st': 3})]
+    rogue = [row for row in review['arcane_trickster_levels'] if row['review'] == 'source_code_match']
+    assert [row['current_code']['level'] for row in rogue] == list(range(3, 21))
+    assert [(row['official_expected']['cantrips'], row['official_expected']['known_spells'],
+             row['official_expected']['slots']) for row in rogue[16:]] == [
+        (4, 12, {'1st': 4, '2nd': 3, '3rd': 3, '4th': 1}),
+        (4, 13, {'1st': 4, '2nd': 3, '3rd': 3, '4th': 1})]
+    assert review['eldritch_knight_essentials_crosscheck'] is True
     assert review['unrestricted_thresholds_match_errata'] is True
-    assert all(row['official_expected'] is None for row in review['levels'] if row['current_code']['level'] >= 7)
+    assert review['casting_constraints_match_sources'] == {'Fighter': True, 'Rogue': True}
+    for key in ('levels', 'arcane_trickster_levels'):
+        assert all(row['official_expected'] is None for row in review[key][:2])
     assert {item['id'] for item in review['sources']['unresolved']} == {'S01', 'S02', 'S03', 'S04'}
 
 
 def test_learning_source_mismatch_cannot_be_reported_as_verified(monkeypatch):
     monkeypatch.setattr(audit, 'third_caster_known', lambda level: 99)
     review = audit.learning_audit()
-    assert [row['current_code']['level'] for row in review['levels'] if row['review'] == 'source_code_mismatch'] == [3, 4, 5, 6]
+    for key in ('levels', 'arcane_trickster_levels'):
+        assert [row['current_code']['level'] for row in review[key]
+                if row['review'] == 'source_code_mismatch'] == list(range(3, 21))
 
 
 def test_tce_optional_wizard_feature_audits_identity_overlap_without_expanding_the_base_index():
