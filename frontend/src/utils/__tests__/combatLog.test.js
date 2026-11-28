@@ -7,6 +7,30 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('shows the recorded Confusion attack after a Shield stops it', () => {
+    const saved = { role: 'system', log_type: 'combat', dice_result: {
+      confusion_attack: {
+        type: 'confusion_random_melee_attack', hit: false, damage: 0, damage_roll: null,
+        attack: { d20: 12, attack_bonus: 5, attack_total: 17, target_ac: 20, hit: false },
+      },
+    } }
+    const original = JSON.stringify(saved)
+    const view = buildCombatLogView(JSON.parse(original))
+    expect(view.feedback).toContainEqual({ kind: 'miss', label: '未命中' })
+    expect(view.sections.find(section => section.kind === 'rules').items).toContain('未命中 · 17 vs AC20')
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual(['d20 12 +5 = 17'])
+    expect(JSON.stringify(saved)).toBe(original)
+  })
+
+  it('shows actual weapon damage and the critical roll from a settled Confusion attack', () => {
+    const view = buildCombatLogView({ dice_result: { confusion_attack: {
+      type: 'confusion_random_melee_attack', hit: true, damage: 7,
+      attack: { d20: 20, attack_bonus: 5, attack_total: 25, target_ac: 26, hit: true, is_crit: true },
+    } } })
+    expect(view.sections.find(section => section.kind === 'rules').items).toContain('暴击命中 · 25 vs AC26')
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual(['d20 20 +5 = 25', '伤害 7'])
+  })
+
   it.each([
     ['push', { protected: true }, '推离 5 尺', '羽落术缓降'],
     ['pull', { applied: true, final_damage: 7 }, '拉近 5 尺', '坠落伤害 7'],

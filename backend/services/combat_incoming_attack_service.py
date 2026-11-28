@@ -159,7 +159,8 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         "damage_basis": pending.get("damage_basis", "defended_legacy"),
         "hit_blocked": bool(hit_blocked), "damage_application": damage_result}
 
-    if (reaction_type == 'shield' and pending.get('ai_weapon_origin')
+    if (reaction_type == 'shield' and isinstance(event.get('target_ac'), int)
+            and (pending.get('ai_weapon_origin') or pending.get('movement_owner_id'))
             and 'shield_spell' in (character.conditions or [])):
         previous_shield = 'shield_spell' in (pending.get('target_conditions_before_damage') or [])
         settled['attack_result'] = {'target_ac': event['target_ac'] + (0 if previous_shield else 5)}

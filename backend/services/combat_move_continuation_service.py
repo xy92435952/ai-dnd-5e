@@ -107,6 +107,8 @@ def record_settled_movement_hit(combat, actor_id, settled):
     stop = result.pop('pending_movement_stop', None)
     if stop and not settled.get('hit_blocked'):
         result['movement_stop'] = stop
+    if attack := settled.get('attack_result'):
+        result['attack_result'] = {**result['attack_result'], **attack}
     if settled.get('hit_blocked'):
         result['attack_result'] = {**result['attack_result'], 'hit': False, 'blocked_by_reaction': True}
     result['narration'] = f"{'准备' if ready else '借机'}攻击结算：承受 {settled['damage']} 点伤害。"

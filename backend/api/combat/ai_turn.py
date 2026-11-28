@@ -656,6 +656,33 @@ async def ai_combat_turn(
         return await _broadcast_ai_turn_result(session, None if over else combat, db, result, user_id)
 
 
+async def finish_ai_confusion_turn(db, session, combat, actor, confusion_turn):
+    """Complete the current AI turn after its compulsory action has settled."""
+    turn_order = combat.turn_order or []
+    index = combat.current_turn_index or 0
+    current = turn_order[index]
+    actor_id, actor_name = current['character_id'], current.get('name', '未知')
+    enemies = list((session.game_state or {}).get('enemies', []))
+    is_enemy = isinstance(actor, dict)
+    tick_logs = await resolve_ai_end_of_turn(db, session_id=session.id, session=session, combat=combat,
+        actor_name=actor_name, is_enemy=is_enemy, enemy=actor if is_enemy else None,
+        character=None if is_enemy else actor, enemies=enemies)
+    dice_results = [log.dice_result for log in tick_logs if isinstance(log.dice_result, dict)]
+    for log in tick_logs:
+        db.add(log)
+    advance_result = await advance_ai_turn(combat, session, db, turn_order, (index + 1) % len(turn_order))
+    return {
+        'actor_id': actor_id, 'actor_name': actor_name,
+        'narration': build_confusion_turn_log(actor_name, confusion_turn),
+        'attack_result': {}, 'damage': 0, 'target_id': None, 'target_new_hp': None,
+        'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
+        'combat_over': False, 'outcome': None, 'entity_positions': dict(combat.entity_positions or {}),
+        'confusion_end_save': next((result for result in dice_results if result.get('type') == 'confusion_end_save'), None),
+        'condition_end_saves': [result for result in dice_results if result.get('type') == 'condition_end_save'],
+        **advance_result, 'confusion_turn': advance_result.get('confusion_turn') or confusion_turn,
+    }
+
+
 async def _ai_combat_turn_locked(
     session_id: str,
     req: AITurnRequest,
@@ -818,71 +845,36 @@ async def _ai_combat_turn_locked(
             resume_attack=resume_attack, user_id=user_id)
         return await _broadcast_ai_turn_result(session, combat, db, response, user_id, decision=resume_attack.get('decision'))
 
-    confusion_turn = apply_confusion_turn_start(combat, actor_id, actor_rule_state, session=session)
+    confused_actor = e if is_enemy else achar
+    confusion_turn = apply_confusion_turn_start(combat, actor_id, confused_actor, session=session)
     if confusion_turn and confusion_turn.get("outcome") != "act_normally":
+        from services.ai_counterspell_service import identity
+        from services.combat_banishment_return_hazard_service import return_hazard_results
+        from services.combat_turn_start_hazard_service import _ordinary_wait, turn_start_wait_fields
+
+        combat_id = str(combat.id)
+        after = {'ai_confusion_fallback': True, 'origin': {'key': identity(combat_id, current_token),
+            'actor_id': str(actor_id), 'payload': {'combat_id': combat_id, 'expected_turn_token': current_token}}}
         had_confusion_attack = bool(confusion_turn.get("attack"))
         confusion_attack = await resolve_confusion_random_melee_attack(
-            db,
-            session=session,
-            combat=combat,
-            entity_id=actor_id,
-            actor=e if is_enemy else achar,
-            enemies=enemies,
-            confusion_turn=confusion_turn,
+            db, session=session, combat=combat, entity_id=actor_id, actor=confused_actor,
+            enemies=enemies, confusion_turn=confusion_turn, shield_parent=after,
         )
+        if confusion_attack and (prompt := confusion_attack.get('reaction_prompt')):
+            hazard, _ = _ordinary_wait(combat, actor_id, prompt, return_hazard_results(combat))
+            return {**turn_start_wait_fields(prompt), 'turn_start_hazard': hazard,
+                'actor_id': actor_id, 'actor_name': actor_name,
+                'narration': build_confusion_turn_log(actor_name, confusion_turn),
+                'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
+                'combat_over': False, 'outcome': None,
+                'entity_positions': dict(combat.entity_positions or {}), 'confusion_turn': confusion_turn}
         if confusion_attack and not had_confusion_attack:
             db.add(GameLog(
-                session_id=session_id,
-                role="system",
+                session_id=session_id, role="system", log_type="combat",
                 content=build_confusion_attack_log(actor_name, confusion_attack),
-                log_type="combat",
                 dice_result={"confusion_attack": confusion_attack},
             ))
-        tick_logs = await resolve_ai_end_of_turn(db,
-            session_id=session_id,
-            session=session,
-            combat=combat,
-            actor_name=actor_name,
-            is_enemy=is_enemy,
-            enemy=e,
-            character=achar,
-            enemies=enemies,
-        )
-        confusion_end_save = next(
-            (
-                log.dice_result for log in tick_logs
-                if isinstance(log.dice_result, dict)
-                and log.dice_result.get("type") == "confusion_end_save"
-            ),
-            None,
-        )
-        condition_end_saves = [
-            log.dice_result for log in tick_logs
-            if isinstance(log.dice_result, dict)
-            and log.dice_result.get("type") == "condition_end_save"
-        ]
-        for log in tick_logs:
-            db.add(log)
-        advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index)
-        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-        return await _broadcast_ai_turn_result(session, combat, db, {
-            "actor_name": actor_name,
-            "narration": build_confusion_turn_log(actor_name, confusion_turn),
-            "actor_id": actor_id,
-            "attack_result": {},
-            "damage": 0,
-            "target_id": None,
-            "target_new_hp": None,
-            "next_turn_index": next_index,
-            "round_number": combat.round_number,
-            "combat_over": False,
-            "outcome": None,
-            "entity_positions": dict(combat.entity_positions or {}),
-            "confusion_end_save": confusion_end_save,
-            "condition_end_saves": condition_end_saves,
-            "confusion_turn": confusion_turn,
-            **advance_result,
-        }, user_id)
+        return await finish_ai_confusion_turn(db, session, combat, confused_actor, confusion_turn)
 
     from services.combat_ai_long_casting_service import continue_ai_long_casting
     casting_response = await continue_ai_long_casting(db, session, combat, achar, user_id)

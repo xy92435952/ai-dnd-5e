@@ -1284,7 +1284,12 @@ export function buildCombatStateChangeSummary(result = {}, options = {}) {
 
 export function buildCombatLogView(log = {}) {
   const rawDice = log.dice_result || null
-  const dice = normalizeHazardDice(rawDice) || rawDice
+  const confusion = rawDice?.confusion_attack
+  const confusionDice = confusion?.type === 'confusion_random_melee_attack' && confusion.attack
+    ? { ...rawDice, attack: confusion.attack,
+        ...(confusion.attack.hit === true ? { damage: confusion.damage, damage_roll: confusion.damage_roll } : {}) }
+    : rawDice
+  const dice = normalizeHazardDice(confusionDice) || confusionDice
   const attack = dice?.attack || {}
   const counterspellEvents = dice?.type === 'instant_counterspell' ? dice.events : dice?.counterspell_events
   const rules = compact([

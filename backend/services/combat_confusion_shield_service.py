@@ -138,20 +138,36 @@ async def _finish(db, session, combat, frame, defender, pending, effect, *, wait
         content=narration, dice_result={'confusion_attack': attack}))
     save_turn_start_effects(combat, confusion_complete=True, confusion_hit=None)
 
-    hazard, next_prompt = (None, None) if closing else await begin_turn_start_hazard(
-        db, session=session, combat=combat, entity_id=actor_id, after=after)
-    hazard_log = '' if next_prompt else turn_start_hazard_narration(hazard)
-    if hazard_log:
-        db.add(GameLog(session_id=session.id, role='system', log_type='combat',
-            content=hazard_log, dice_result={'hazard': hazard}))
+    ai_finish = None
+    if closing:
+        hazard, next_prompt, hazard_log = None, None, ''
+    elif after.get('ai_confusion_fallback'):
+        from api.combat.ai_turn import finish_ai_confusion_turn
+
+        ai_finish = await finish_ai_confusion_turn(db, session, combat, attacker,
+            get_turn_state(combat, actor_id)['confusion_turn'])
+        hazard, next_prompt = ai_finish.get('turn_start_hazard'), ai_finish.get('reaction_prompt')
+        hazard_log = ai_finish.get('turn_start_hazard_log') or ''
+    else:
+        hazard, next_prompt = await begin_turn_start_hazard(
+            db, session=session, combat=combat, entity_id=actor_id, after=after)
+        hazard_log = '' if next_prompt else turn_start_hazard_narration(hazard)
+        if hazard_log:
+            db.add(GameLog(session_id=session.id, role='system', log_type='combat',
+                content=hazard_log, dice_result={'hazard': hazard}))
 
     over, outcome = closing, None
-    windows_result = {'lair_action_prompt': None, 'legendary_action_prompt': None}
+    windows_result = {key: (ai_finish or {}).get(key) for key in ('lair_action_prompt', 'legendary_action_prompt')}
     if not closing and not next_prompt:
-        over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
-            enemies=list((session.game_state or {}).get('enemies') or []),
-            check_combat_over=CombatService().check_combat_over)
-        if not over:
+        from services.encounter_objectives import automatic_objective
+
+        if ai_finish is None or automatic_objective(combat):
+            over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
+                enemies=list((session.game_state or {}).get('enemies') or []),
+                check_combat_over=CombatService().check_combat_over)
+        if over:
+            windows_result = dict.fromkeys(windows_result)
+        elif ai_finish is None:
             windows_result = await _finish_windows(db, session, combat, after)
     target_state = build_character_target_state(defender) if defender and str(defender.session_id) == str(session.id) else {}
     response = {**turn_start_wait_fields(next_prompt), **windows_result, 'action': 'reaction',
@@ -165,7 +181,20 @@ async def _finish(db, session, combat, frame, defender, pending, effect, *, wait
         'entity_positions': deepcopy(combat.entity_positions or {}),
         'combat_revision': combat_revision_after_commit(db, session),
         'combat': None if over else await _build_combat_snapshot(db, session, combat, viewer_character_id=set())}
+    if ai_finish is not None:
+        response.update(confusion_end_save=ai_finish['confusion_end_save'],
+            condition_end_saves=ai_finish['condition_end_saves'])
     _refresh_origin_receipts(session, wait_id, response, combat_id=str(combat.id))
+    if ai_finish is not None:
+        from services.combat_death_save_service import turn_token
+
+        origin = after['origin']
+        receipt = combat_receipt(session, origin['key'])
+        updated = {**receipt.response, **{key: response[key] for key in (
+            'next_turn_index', 'round_number', 'confusion_end_save', 'condition_end_saves')},
+            'ai_counter_complete': over or turn_token(combat) != origin['payload']['expected_turn_token']}
+        remember_combat_response(session, key=origin['key'], combat_id=str(combat.id),
+            actor_id=origin['actor_id'], payload=origin['payload'], response=updated)
     return response
 
 
@@ -237,7 +266,8 @@ async def resolve_confusion_shield(db, session, combat, defender, req):
     from services.spell_defense_counterspell_service import stage_parent
 
     frame = turn_start_effects(combat).get(KIND) or {}
-    incoming, state = require_reaction_trigger(combat, defender.id, req, get_turn_state(combat, defender.id))
+    state = get_turn_state(combat, defender.id)
+    incoming, _ = require_reaction_trigger(combat, defender.id, req, state)
     if (frame.get('reaction_id') != req.pending_reaction_id or frame['target']['id'] != str(defender.id)
             or req.reaction_type not in {'shield', 'decline'} or req.pending_spell_id):
         raise HTTPException(409, '混乱术攻击等待已改变，请刷新。')
