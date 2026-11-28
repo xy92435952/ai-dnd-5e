@@ -712,7 +712,16 @@ function buildDiceSections(dice = null) {
   }
   const sweeping = displayDice.sweeping_attack
   if (Number.isFinite(sweeping?.damage_roll?.total)) {
-    const outcome = sweeping.awaiting_damage ? '次目标等待结算' : `实际伤害 ${sweeping.total_damage}`
+    let outcome = `实际伤害 ${sweeping.total_damage}`
+    if (sweeping.awaiting_damage) {
+      outcome = '次目标等待结算'
+    } else if (sweeping.hit === false) {
+      const total = asNumber(sweeping.attack_total)
+      const ac = asNumber(sweeping.target_ac)
+      outcome = total !== null && ac !== null && total < ac
+        ? `未命中（攻击总值 ${total} / AC ${ac}）`
+        : '未命中'
+    }
     entries.push(`横扫 ${sweeping.target_name}：优势骰 ${sweeping.damage_roll.total}，${outcome}`)
   }
   if (displayDice.war_magic_attack) {

@@ -146,10 +146,12 @@ async def prepare_sweeping_damage(db, *, session, combat, character, pending, en
         raise HTTPException(409, '横扫目标已不存在，请刷新战场。')
     from services.combat_attack_modifier_service import calculate_cover_info
     from services.combat_resistance_service import apply_character_damage_resistance, apply_enemy_damage_resistance
+    from services.dnd_dice import armor_class_against_attack
     from services.dnd_rules import get_effective_derived, roll_dice
     cover = calculate_cover_info(grid_data=combat.grid_data or {}, positions=combat.entity_positions or {},
         attacker_id=str(character.id), target_id=target.id, attacker_derived=get_effective_derived(character), is_ranged=False)
-    target_ac = int(target.derived.get('ac', 10)) + cover.bonus
+    target_conditions = await get_target_conditions(db, target, enemies)
+    target_ac = armor_class_against_attack(int(target.derived.get('ac', 10)), target_conditions) + cover.bonus
     roll = pending['attack_roll']
     natural_crit = roll.get('is_crit') and not roll.get('forced_crit')
     hit = bool(natural_crit or roll['attack_total'] >= target_ac)

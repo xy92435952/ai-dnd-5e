@@ -243,6 +243,15 @@ describe('combatLog', () => {
     } })
     expect(view.sections.find(section => section.kind === 'dice').items).toEqual(['伤害 9', `横扫 Second：优势骰 3，${text}`])
   })
+  it('identifies a sweep blocked by its target AC separately from hit damage', () => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      damage: 9, total_damage: 9,
+      sweeping_attack: { target_name: 'Second', damage_roll: { total: 5 },
+        attack_total: 18, target_ac: 20, hit: false, total_damage: 0 },
+    } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual(
+      ['伤害 9', '横扫 Second：优势骰 5，未命中（攻击总值 18 / AC 20）'])
+  })
   it('renders an absorption reaction whose sweep marker has no attack dice summary', () => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', content: '吸收元素生效。', dice_result: {
       type: 'reaction', reaction_type: 'decline', sweeping_attack: true,
