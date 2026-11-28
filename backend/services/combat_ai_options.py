@@ -80,6 +80,12 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
             action_name=name, spell_level=None, move_first=False, reason=reason,
             _score=score, **extra))
     add('dodge', score=0, reason='保持警戒，等待可行的行动机会')
+    from services.combat_sleep_wake_service import can_touch_sleeper, has_magical_sleep
+    for friend in friends:
+        if (friend.get('hp_current', 0) > 0 and friend.get('in_combat', True)
+                and 'unconscious' in (friend.get('conditions') or ()) and has_magical_sleep(friend)
+                and can_touch_sleeper(actor, friend, positions, grid_data)):
+            add('wake', friend, score=85, reason='花一个动作唤醒可触及的友方')
     ranged = infer_ai_is_ranged(archer=None if actor_is_enemy else SimpleNamespace(equipment=actor.get('equipment') or {}),
                                enemies=[actor], actor_id=str(actor.get('id')))
     from services.combat_ammunition_service import character_melee_reach

@@ -44,9 +44,10 @@ async def maybe_handle_pre_attack_action(
 
     explicit_wake = is_wake_action(action_text)
     if target_id and (explicit_wake or '协助' in action_text or 'help' in action_text.lower()):
-        from services.combat_core_spell_service import resolve_target, field, wake_magical_sleep
+        from services.combat_core_spell_service import resolve_target
+        from services.combat_sleep_wake_service import apply_contact_wake, can_touch_sleeper, has_magical_sleep
         target = await resolve_target(db, enemies, target_id)
-        if target and (field(target, 'condition_durations', {}) or {}).get('magical_sleep'):
+        if has_magical_sleep(target):
             if player is None:
                 raise HTTPException(403, '只能用当前控制的角色唤醒生物。')
             _assert_player_can_take_basic_action(player, ts)
@@ -54,36 +55,16 @@ async def maybe_handle_pre_attack_action(
                 raise HTTPException(400, '本回合行动已用尽')
             if isinstance(target, Character):
                 await assert_character_in_session(target, session, db)
-            from services.banishment_world_service import present_in_scene
-            from services.combat_held_item_service import can_reach_adjacent
             from services.dnd_character_rules import is_dead
-            from services.weapon_bond_service import plane_of
             if is_dead(target):
                 raise HTTPException(409, '目标已死亡，无法唤醒。')
-            positions = combat.entity_positions or {}
-            if (field(target, 'present', True) is False or not present_in_scene(target, session)
-                    or plane_of(player, session) != plane_of(target, session)
-                    or not can_reach_adjacent(combat.grid_data, positions.get(str(player_id)), positions.get(str(target_id)))):
+            if not can_touch_sleeper(player, target, combat.entity_positions or {}, combat.grid_data, session=session):
                 raise HTTPException(400, '唤醒需要触及同一位面 5 尺内的目标，且没有实体阻隔。')
-            wake_magical_sleep(target)
-            ts['action_used'] = True
-            _save_ts(combat, player_id, ts)
-            if isinstance(target, dict):
-                from sqlalchemy.orm.attributes import flag_modified
-                session.game_state = {**state, 'enemies': enemies}
-                flag_modified(session, 'game_state')
-            conditions = field(target, 'conditions', []) or []
-            if 'unconscious' in conditions:
-                narration = f"{player_name}用一个动作结束了{field(target, 'name')}的魔法睡眠，目标仍失去意识。"
-            else:
-                narration = f"{player_name}用一个动作唤醒了{field(target, 'name')}。"
-                if 'prone' in conditions:
-                    narration += '目标仍处于倒地姿态。'
-            db.add(GameLog(session_id=session_id, role='player', content=narration, log_type='combat'))
+            log, target_state = apply_contact_wake(db, session=session, combat=combat, actor=player,
+                target=target, enemies=enemies, role='player')
             await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-            return {'action': 'wake', 'narration': narration, 'turn_state': ts, 'target_id': target_id,
-                'target_state': {'target_id': target_id, 'conditions': conditions,
-                    'condition_durations': field(target, 'condition_durations', {})}, 'combat_over': False, 'outcome': None}
+            return {'action': 'wake', 'narration': log.content, 'turn_state': _get_ts(combat, player_id),
+                'target_id': target_id, 'target_state': target_state, 'combat_over': False, 'outcome': None}
     if explicit_wake:
         raise HTTPException(409, '目标当前没有魔法睡眠。')
 

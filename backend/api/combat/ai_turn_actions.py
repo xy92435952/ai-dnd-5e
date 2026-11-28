@@ -32,14 +32,21 @@ async def handle_ai_simple_action(
     user_id: str | None = None,
     resume_action: dict | None = None,
 ):
-    """Handle dodge / dash / disengage actions and return a response dict when handled."""
+    """Handle simple AI actions and return a response when handled."""
     tactical_decision = tactical_decision_metadata(decision)
     if decided_action in {'dash', 'disengage'}:
         return await _handle_ai_movement(db=db, session=session, combat=combat,
             actor=enemy if is_enemy else character, is_enemy=is_enemy, action=decided_action, target_id=decided_target_id,
             decision=decision, reason=decided_reason, user_id=user_id, resume_action=resume_action,
             turn_order=turn_order, next_index=next_index, enemies=enemies, session_id=session_id)
-    if decided_action in {"dodge", "end_turn"}:
+    wake_log, wake_target = None, None
+    if decided_action == 'wake':
+        wake_log, wake_target = await _wake_ai_ally(db, session=session, combat=combat,
+            actor=enemy if is_enemy else character, actor_name=actor_name, is_enemy=is_enemy,
+            target_id=decided_target_id, enemies=enemies or [])
+        if wake_log is None:
+            decided_action, decided_reason = 'end_turn', '无法唤醒所选目标。'
+    if decided_action in {"dodge", "end_turn", "wake"}:
         ts_dodge = _get_ts(combat, actor_id)
         if decided_action == 'end_turn' and ts_dodge.get('ai_action_in_progress'):
             ts_dodge['ai_action_in_progress'] = {**ts_dodge['ai_action_in_progress'], 'kind': 'end_turn'}
@@ -62,15 +69,20 @@ async def handle_ai_simple_action(
         for log in tick_logs:
             db.add(log)
         advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index) or {}
+        if wake_log:
+            await db.flush()
         await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         return {
             "actor_name": actor_name,
             "actor_id": actor_id,
-            "narration": (f"🛡️ {actor_name} 采取闪避动作。{decided_reason}" if decided_action == "dodge"
+            "narration": (wake_log.content if wake_log else
+                f"🛡️ {actor_name} 采取闪避动作。{decided_reason}" if decided_action == "dodge"
                 else f"{actor_name} 结束回合。{decided_reason}"),
             "attack_result": {},
             "damage": 0,
-            "target_id": None,
+            "target_id": wake_target['target_id'] if wake_target else None,
+            **({'action': 'wake', 'target_state': wake_target, 'log_id': wake_log.id, 'log_role': wake_log.role}
+                if wake_log else {}),
             "target_new_hp": None,
             "next_turn_index": next_index,
             "round_number": combat.round_number,
@@ -85,6 +97,25 @@ async def handle_ai_simple_action(
 
 
     return None
+
+
+async def _wake_ai_ally(db, *, session, combat, actor, actor_name, is_enemy, target_id, enemies):
+    from services.character_roster import CharacterRoster
+    from services.combat_ai_budget_service import action_allowed
+    from services.combat_core_spell_service import field
+    from services.combat_sleep_wake_service import apply_contact_wake, can_touch_sleeper, has_magical_sleep
+    from services.dnd_character_rules import is_dead
+
+    if actor is None or not target_id or not action_allowed(
+            _get_ts(combat, field(actor, 'id')), 'wake', actor=actor):
+        return None, None
+    friends = enemies if is_enemy else await CharacterRoster(db, session).party()
+    target = next((ally for ally in friends if str(field(ally, 'id')) == str(target_id)), None)
+    if (not has_magical_sleep(target) or is_dead(target)
+            or not can_touch_sleeper(actor, target, combat.entity_positions or {}, combat.grid_data, session=session)):
+        return None, None
+    return apply_contact_wake(db, session=session, combat=combat, actor=actor, target=target,
+        enemies=enemies, role='enemy' if is_enemy else f'companion_{actor_name}')
 
 
 async def _handle_ai_movement(*, db, session, combat, actor, is_enemy, action, target_id,

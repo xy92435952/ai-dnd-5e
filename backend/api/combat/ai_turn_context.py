@@ -118,6 +118,7 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
         from api.combat._shared import _get_ts
         actor_full['turn_state'] = dict(_get_ts(combat, actor_id))
     actor_full['current_plane'] = plane_of(e if is_enemy else achar, session)
+    actor_full['scene_plane'] = plane_of(None, session)
 
     return {
         "is_enemy": is_enemy,
