@@ -19,6 +19,7 @@ def needed_entities(actors, session=None):
     # conditions now; an NPC must not disappear just because Stoneskin expired.
     from services.combat_concentration_effect_service import _source_map, _conditions
     from services.condition_source_clock_service import ordinary
+    from services.combat_condition_duration_service import shield_handoff_deadline
     from services.ray_of_frost_service import needed_ray_of_frost_entities
     actors = list(actors)
     needed = needed_ray_of_frost_entities(actors)
@@ -35,6 +36,8 @@ def needed_entities(actors, session=None):
         if row['phase'] != 'finished':
             needed.update((row['cast']['caster_id'], *row['cast']['targets']))
     for actor in actors:
+        if isinstance(actor, dict) and shield_handoff_deadline(actor) is not None:
+            needed.add(str(actor['id']))
         if timer := timer_for(actor):
             needed.update((str(field(actor, 'id')), str(timer['target_id'])))
         for condition, rows in _source_map(actor).items():

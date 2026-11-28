@@ -208,6 +208,24 @@ async def advance_combat_clock(db, session, combat, *, previous_round):
     write_gameplay_state(session, state)
 
 
+async def _handoff_shield_at_combat_exit(db, session, combat, *, elapsed_rounds):
+    from services.combat_condition_duration_service import SHIELD_POST_COMBAT_POLICY, handoff_combat_shield
+
+    policy = SHIELD_POST_COMBAT_POLICY
+    if policy not in ('count_final_interval', 'immediate', 'next_boundary'):
+        return
+    expire = policy == 'immediate' or (policy == 'count_final_interval' and elapsed_rounds > 0)
+    actors, enemies = await _actors(db, session)
+    now = world_tick(session)
+    changed_enemy = False
+    for turn in combat.turn_order or []:
+        actor = actors.get(str(turn['character_id']))
+        if actor is not None and handoff_combat_shield(actor, expire=expire, current_tick=now):
+            changed_enemy |= isinstance(actor, dict)
+    if changed_enemy:
+        _save_enemies(session, enemies)
+
+
 async def leave_combat_clock(db, session, combat):
     """Close once before deleting combat, preserving each caster's earned work.
 
@@ -266,6 +284,7 @@ async def leave_combat_clock(db, session, combat):
     from services.construct_body_service import retain_construct_touch_scene
     await retain_construct_touch_scene(db, session, combat)
     handoff_feather_fall_motion(session, combat)
+    await _handoff_shield_at_combat_exit(db, session, combat, elapsed_rounds=final_elapsed)
     from services.ray_of_frost_service import handoff_ray_of_frost_sources
     await handoff_ray_of_frost_sources(db, session, combat,
         final_elapsed_rounds=final_elapsed)

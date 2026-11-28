@@ -82,6 +82,8 @@ async def advance_ordinary_sources(db, session, *, elapsed_rounds, period=None, 
     if elapsed_rounds <= 0:
         return []
     from services.character_roster import CharacterRoster
+    from services.combat_condition_duration_service import handoff_combat_shield, shield_handoff_deadline
+    from services.long_casting_clock_service import world_tick
     from services.stoneskin_presence_service import retained_entities, save_retained, reconcile_retained_stoneskin, prune_retained
     await reconcile_retained_stoneskin(db, session)
     # Read after any world events/other source clocks, then persist our own copy.
@@ -89,9 +91,15 @@ async def advance_ordinary_sources(db, session, *, elapsed_rounds, period=None, 
     retained = retained_entities(session, enemies)
     actors = [*(await CharacterRoster(db, session).party() if party else []), *enemies, *retained]
     changes = []
+    now = world_tick(session) if combat_boundary else None
     for target in actors:
         removed = advance_ordinary_condition_time(target, elapsed_rounds=elapsed_rounds,
             period=period, combat_boundary=combat_boundary, legacy=legacy)
+        deadline = shield_handoff_deadline(target) if now is not None else None
+        if deadline is not None and deadline <= now:
+            handoff_combat_shield(target, expire=True, current_tick=now)
+            if 'shield_spell' not in _conditions(target):
+                removed.append('shield_spell')
         if removed:
             target_id = target.get('id') if isinstance(target, dict) else target.id
             changes.append({'target_id': str(target_id), 'removed_conditions': removed})

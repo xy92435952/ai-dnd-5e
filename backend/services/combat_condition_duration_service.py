@@ -1,6 +1,12 @@
 from typing import Any
 
-from services.combat_concentration_effect_service import expire_timed_condition_sources
+from services.combat_concentration_effect_service import (
+    _conditions, _durations, _set_conditions, _set_durations, expire_timed_condition_sources,
+)
+
+
+# The project's ruling for the encounter exit is pending.
+SHIELD_POST_COMBAT_POLICY = None
 
 
 def tick_character_conditions(char, *, elapsed_rounds: int = 1, turn_end: bool = True, period=None) -> list[str]:
@@ -138,6 +144,39 @@ def tick_enemy_conditions(enemy: dict[str, Any], *, period=None) -> list[str]:
     enemy["condition_durations"] = durations
     enemy["conditions"] = conditions
     return removed
+
+
+def shield_handoff_deadline(target) -> int | None:
+    duration = _durations(target).get('shield_spell')
+    if isinstance(duration, dict) and 'shield_spell' in _conditions(target):
+        deadline = duration.get('shield_world_expires_at_tick')
+        if type(deadline) is int and deadline >= 0:
+            return deadline
+    return None
+
+
+def handoff_combat_shield(target, *, expire: bool, current_tick: int) -> bool:
+    """End Shield or retain its deadline across encounters."""
+    condition = 'shield_spell'
+    conditions = _conditions(target)
+    if condition not in conditions:
+        return False
+    durations = _durations(target)
+    deadline = shield_handoff_deadline(target)
+    if expire or (deadline is not None and deadline <= current_tick):
+        durations.pop(condition, None)
+        if not expire_timed_condition_sources(target, condition):
+            _set_conditions(target, [active for active in conditions if active != condition])
+    else:
+        current = durations.get(condition)
+        saved = dict(current) if isinstance(current, dict) else {'rounds': 1, 'expires_on': 'turn_start'}
+        saved.update(applied_turn_token=None,
+            shield_world_expires_at_tick=current_tick + 1 if deadline is None else deadline)
+        if saved == current:
+            return False
+        durations[condition] = saved
+    _set_durations(target, durations)
+    return True
 
 
 def tick_enemy_world_shield(enemy: dict[str, Any], *, elapsed_rounds: int) -> None:

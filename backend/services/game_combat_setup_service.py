@@ -390,6 +390,8 @@ async def init_combat(
     if initiative_order:
         first_id = initiative_order[0]["character_id"]
         record_turn_start(combat, next((c for c in characters if str(c.id) == str(first_id)), None), db=db, session_id=session.id)
+        from services.enemy_shield_service import expire_enemy_shield_at_turn_start
+        expire_enemy_shield_at_turn_start(session, combat, first_id)
 
     await resume_world_banishments(db, session, combat, sites=return_sites)
 
