@@ -224,14 +224,14 @@ async def require_origin_receipt(db, session, combat, window):
 
 
 async def require_waiting_ally_replay(db, session, key, response):
-    """Validate paid allied rescue when an original movement or damage command is retried."""
+    """Validate paid Ready-drag and allied fall windows on original command replay."""
     from services.instant_counterspell_service import windows
 
     prompt = response.get('reaction_prompt') or {}
     active = windows(session)
     window = next((candidate for candidate in active.values()
         if candidate.cast_state.get('parent_kind') == KIND and candidate.cast_state.get('automatic_enemy')
-        and (candidate.cast_state.get('ally_caster_position')
+        and (candidate.cast_state.get('ready_move') or candidate.cast_state.get('ally_caster_position')
             or candidate.caster_id != candidate.pending_snapshot.get('target_id'))
         and (candidate.pending_spell_id == prompt.get('instant_spell_id')
             or key in (candidate.cast_state.get('root_move_receipt_key'),
@@ -278,14 +278,14 @@ def _require_maneuver_origins(session, combat, window, owner, frame):
         raise HTTPException(409, STALE)
 
 
-def _closed_receipts(session, combat, window, response):
+async def _closed_receipts(db, session, combat, window, response):
     owner = window.cast_state['movement_owner_id']
     depth = window.cast_state.get('movement_depth', 0)
     current = movement_frame(combat, owner, depth)
     if not current or current.get('fall_wait') != window.pending_spell_id:
         return response
     if window.cast_state.get('ready_move'):
-        return _closed_ready_receipts(session, combat, window, owner, current, response)
+        return await _closed_ready_receipts(db, session, combat, window, owner, current, response)
     ai = bool(window.cast_state.get('ai_maneuver'))
     origins = _maneuver_parent_receipts(combat, owner, current, ai=ai)
     movement = {**current['result'], 'pending_movement': False, 'reaction_prompt': None, 'stop_reason': 'combat_ended'}
@@ -312,7 +312,10 @@ def _closed_receipts(session, combat, window, response):
     return {**response, **end}
 
 
-def _closed_ready_receipts(session, combat, window, owner, child, response):
+async def _closed_ready_receipts(db, session, combat, window, owner, child, response):
+    from api.combat.schemas import MoveRequest
+    from services.combat_ai_move_continuation_service import remember_ai_move_fall_progress
+
     saved = child['source']['ready_move_origin']
     root = saved['root']
     parent = movement_frame(combat, root['actor_id'], 0)
@@ -345,12 +348,15 @@ def _closed_ready_receipts(session, combat, window, owner, child, response):
         remember_combat_response(session, key=origin['key'], combat_id=window.combat_id,
             actor_id=origin['actor_id'], payload=origin['payload'], response=updated,
             follow_spell_receipt=row.follow_spell_receipt)
+    request = MoveRequest.model_validate(parent['request'])
+    await remember_ai_move_fall_progress(db, session, combat, root['actor_id'], request, movement)
     return {**response, **end, 'movement_result': movement}
 
 
 async def continue_enemy_cast(db, session, combat, window):
     from api.combat.schemas import ReactionRequest
     from services.character_control_service import character_operator
+    from services.combat_move_continuation_service import refresh_ordinary_move_counter_receipts
     from services.combat_reaction_move_continuation_service import finish_reaction_move_child
     from services.combat_reaction_move_fall_service import (
         GROUP, _land, _prompt_parent, _save_outcome, _target, record_enemy_group_fall,
@@ -371,7 +377,7 @@ async def continue_enemy_cast(db, session, combat, window):
         window.outcome = 'cancelled'
         response.update(reaction_effect=finish_enemy_fall_spell(db, session, combat, window, None),
             cancelled=True, narration='原敌方羽落术已失效，保留已支付的法术位和反应。')
-        response = _closed_receipts(session, combat, window, response)
+        response = await _closed_receipts(db, session, combat, window, response)
         return response, CombatUpdate(**response)
     parent = _parent(combat, window)
     if not parent or parent[1] is None or not matches(session, combat, window) or not window.choices:
@@ -379,7 +385,11 @@ async def continue_enemy_cast(db, session, combat, window):
     owner, frame = parent
     if window.reactor_id:
         public = await counter_prompt(db, session, combat, window)
-        refresh_waiting_receipts(session, window, public)
+        if cast.get('ready_move'):
+            root_owner = frame['source']['ready_move_origin']['root']['actor_id']
+            await refresh_ordinary_move_counter_receipts(db, session, combat, window, public, root_owner)
+        else:
+            refresh_waiting_receipts(session, window, public)
         move_key = f"reaction:{cast['movement_request_id']}"
         original = combat_receipt(session, move_key).response
         if cast.get('ready_move'):

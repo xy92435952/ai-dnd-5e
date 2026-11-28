@@ -45,6 +45,25 @@ def ready_wave_fall_wait(combat, owner_id, prompt):
     return ready.get('_movement_owner_id') == owner_id and ready.get('_movement_depth') == 0
 
 
+def _held_ready_move(combat, owner_id, frame, prompt):
+    from services.combat_ready_trigger_service import FRAME, PROMPT
+
+    if prompt.get('trigger') != 'readied_move' or prompt.get('movement_owner_id') != owner_id:
+        return False
+    reactor = prompt.get('reactor_character_id')
+    state = get_turn_state(combat, reactor)
+    decision = state.get(FRAME) or {}
+    context = decision.get('context') or {}
+    ready = context.get('ready') or {}
+    entries = frame.get('ready_actions') or []
+    entry = entries[-1] if entries else {}
+    return bool(frame.get('route') and entry.get('awaiting_attack') and entry.get('actor_id') == reactor
+        and _same_prompt(state.get(PROMPT), prompt) and decision.get('pending_reaction_id') == prompt['pending_reaction_id']
+        and context.get('turn_token') == frame.get('turn_token')
+        and ready.get('action_type') == 'move' and ready.get('ready_declaration_origin')
+        and ready.get('_movement_owner_id') == owner_id and ready.get('_movement_depth') == 0)
+
+
 def is_pending_ai_move(combat, owner_id, request_id):
     state = get_turn_state(combat, owner_id)
     movement = (state.get('ai_attack_continuation') or {}).get('movement') or {}
@@ -52,7 +71,7 @@ def is_pending_ai_move(combat, owner_id, request_id):
 
 
 def _fall_wait(combat, owner_id, req, prompt):
-    """Identify an authored ordinary fall and its own landing concentration."""
+    """Identify the authored fall or Ready release holding the original movement."""
     frame = movement_frame(combat, owner_id, 0) or {}
     if (not prompt or frame.get('kind') is not None
             or (frame.get('request') or {}).get('request_id') != req.request_id):
@@ -61,8 +80,8 @@ def _fall_wait(combat, owner_id, req, prompt):
         from services.linked_pushing_feather_fall_counterspell_service import is_bound_enemy_fall_wait
 
         return is_bound_enemy_fall_wait(combat, owner_id, prompt)
-    if frame.get('phase') == 'ready' and ready_wave_fall_wait(combat, owner_id, prompt):
-        return True
+    if frame.get('phase') == 'ready':
+        return ready_wave_fall_wait(combat, owner_id, prompt) or _held_ready_move(combat, owner_id, frame, prompt)
     if frame.get('phase') != 'hazard':
         return False
     wait_id = frame.get('fall_wait')
@@ -310,6 +329,17 @@ async def replay_ai_move_fall_turn(db, session, combat, req, user_id):
         if window is None:
             raise HTTPException(409, _STALE_FALL)
         await require_origin_receipt(db, session, window, combat=combat)
+    if (frame.get('phase') == 'ready' and prompt.get('reaction_move_feather_fall_counterspell')
+            and any(entry.get('action_type') == 'move' and entry.get('pending_movement')
+                for entry in frame.get('ready_actions') or [])):
+        from services.enemy_reaction_move_feather_fall_service import require_origin_receipt
+        from services.instant_counterspell_service import windows
+
+        window = windows(session).get(prompt.get('instant_spell_id'))
+        if (window is None or not window.cast_state.get('ready_move')
+                or window.cast_state.get('root_move_receipt_key') != f"move:{frame['request']['request_id']}"):
+            raise HTTPException(409, _STALE_FALL)
+        await require_origin_receipt(db, session, combat, window)
     if prompt.get('area_push_feather_fall_counterspell'):
         from services.area_push_feather_fall_counterspell_service import require_origin_receipt
         from services.instant_counterspell_service import windows

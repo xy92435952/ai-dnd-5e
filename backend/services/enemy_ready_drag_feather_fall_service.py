@@ -39,6 +39,7 @@ def _declaration(session, combat, declaration, carrier):
 
 def capture_ready_move_parent(session, combat, character, ready, req, frame, *, release):
     from api.combat.schemas import MoveRequest
+    from services.combat_ai_move_continuation_service import require_ai_move_fall_parent
     from services.combat_evasive_service import move_command_payload
 
     declaration = ready.get('ready_declaration_origin')
@@ -58,6 +59,7 @@ def capture_ready_move_parent(session, combat, character, ready, req, frame, *, 
         raise HTTPException(409, STALE)
     root = {'key': f'move:{request.request_id}', 'actor_id': owner, 'payload': move_command_payload(request)}
     _require_movement_receipts(session, str(combat.id), [root])
+    require_ai_move_fall_parent(session, combat, owner, frame)
     response = combat_receipt(session, root['key']).response
     if (not response.get('pending_movement') or response.get('entity_id') != owner
             or (response.get('reaction_prompt') or {}).get('pending_reaction_id') != req.pending_reaction_id
@@ -88,11 +90,14 @@ def ready_parent_frame(combat, frame):
 
 
 def require_ready_move_origins(session, combat, window, carrier, frame):
+    from services.combat_ai_move_continuation_service import require_ai_move_fall_parent
+
     parent = ready_parent_frame(combat, frame)
     if parent is None:
         raise HTTPException(409, STALE)
     saved = frame['source']['ready_move_origin']
     declaration, root, release = (saved[key] for key in ('declaration', 'root', 'release'))
+    require_ai_move_fall_parent(session, combat, root['actor_id'], parent)
     history = _declaration(session, combat, declaration, carrier)
     if (declaration['actor_id'] != carrier or release['actor_id'] != carrier
             or release['key'] != f"reaction:{window.cast_state['movement_request_id']}"
