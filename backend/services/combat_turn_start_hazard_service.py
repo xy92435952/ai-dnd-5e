@@ -481,9 +481,9 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
     moving_confusion = 'confusion_step' in continuation
     after = continuation['after']
     if after.get('finish_confusion_ai'):
-        from services.combat_confusion_contact_service import require_ai_confusion_contact_receipt
+        from services.combat_confusion_contact_service import require_confusion_turn_receipt
 
-        require_ai_confusion_contact_receipt(session, combat, after, paid_identity or req.pending_reaction_id)
+        require_confusion_turn_receipt(session, combat, after, paid_identity or req.pending_reaction_id)
     if moving_confusion:
         from services.combat_confusion_contact_service import confusion_contact_matches, resolve_saved_confusion_contact
 

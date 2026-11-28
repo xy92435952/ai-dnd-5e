@@ -88,8 +88,15 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
         FLAG as SPELL_SHIELD, bind_movement as bind_spell_shield, require_ready_spell_origin,
     )
     from services.ready_enemy_weapon_shield_service import resuming_ready_movement
+    from services.combat_confusion_opportunity_service import (
+        KIND as CONFUSION_OPPORTUNITY, require_confusion_opportunity_wait, resume_confusion_opportunity_boundary,
+    )
+
     chain = await parent_frames(db, session, combat, owner_id, frame)
     root_owner, root_frame = chain[-1]
+    confusion = root_frame.get('kind') == CONFUSION_OPPORTUNITY
+    if confusion:
+        require_confusion_opportunity_wait(session, combat, root_frame, req)
     if root_frame.get('kind') == 'shove':
         from services.combat_shove_ready_continuation_service import finish_shove_ready_child
         return await finish_shove_ready_child(db, session=session, combat=combat, frame=frame,
@@ -109,8 +116,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
     returning = root_frame.get('kind') == 'banishment_return'
     return_command = returning and (root_frame.get('after') or {}).get('kind') == 'banishment_command'
     return_wait_id = (root_frame.get('prompt') or {}).get('pending_reaction_id')
-    normal = root_frame.get('kind') not in {'reaction', 'banishment_return'}
-    if not normal and not returning and source.get('kind') != 'maneuver':
+    normal = root_frame.get('kind') not in {'reaction', 'banishment_return', CONFUSION_OPPORTUNITY}
+    if not normal and not returning and not confusion and source.get('kind') != 'maneuver':
         raise HTTPException(409, '原反应移动已经失效，请刷新。')
     active_maneuver = root_frame.get('kind') == 'reaction' and is_active_maneuver_move(source)
     linked_pushing = (normal and frame.get('kind') == 'pushing'
@@ -189,6 +196,10 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             root = await finish_return_root(db, session=session, combat=combat, frame=root_frame, movement=movement)
             result_field = 'banishment_return' if return_command else 'turn_start_hazard'
             result_value = deepcopy(root[result_field])
+        elif confusion:
+            root = await resume_confusion_opportunity_boundary(db, session=session, combat=combat,
+                owner_id=root_owner, frame=root_frame, pending=movement.get('reaction_prompt'))
+            result_field, result_value = 'turn_start_hazard', deepcopy(root['turn_start_hazard'])
         elif normal:
             if any((movement.get('reaction_prompt') or {}).get(flag) for flag in (
                     'enemy_hazard_absorb_counterspell', 'linked_pushing_feather_fall_counterspell',
@@ -269,6 +280,11 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 await refresh_return_command_receipts(db, session, combat, root_frame['after']['command_id'], response)
             else:
                 _refresh_origin_receipts(session, return_wait_id, response)
+        if confusion:
+            from services.combat_turn_start_hazard_service import _refresh_origin_receipts
+
+            response.update(root)
+            _refresh_origin_receipts(session, return_wait_id, response, combat_id=str(combat.id))
         if 'ai_turn_resumable' in root:
             response['ai_turn_resumable'] = root['ai_turn_resumable']
         if root.get('return_reaction_movement'):
@@ -306,7 +322,7 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 if return_command:
                     previous['pending_return_placement'] = response['pending_return_placement']
                     previous['player_can_react'] = response['player_can_react']
-                elif returning:
+                elif returning or confusion:
                     previous.update({field: deepcopy(response.get(field)) for field in (
                         'turn_start_hazard', 'turn_start_hazard_log', 'confusion_turn', 'player_can_react',
                         'lair_action_prompt', 'legendary_action_prompt')})
@@ -369,7 +385,7 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 'pending_return_placement': response['pending_return_placement']} if return_command else
                 {field: response.get(field) for field in ('turn_start_hazard', 'turn_start_hazard_log',
                 'confusion_turn', 'next_turn_index', 'round_number', 'pending_save',
-                'lair_action_prompt', 'legendary_action_prompt')} if returning else {})), db=db)
+                'lair_action_prompt', 'legendary_action_prompt')} if returning or confusion else {})), db=db)
     return await _project_ai_control_prompts_for_user(db, session, user_id, response)
 
 

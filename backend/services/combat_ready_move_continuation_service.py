@@ -73,7 +73,11 @@ async def advance_movement_chain(db, *, session, combat, owner_id, frame, waitin
     from api.combat.schemas import MoveRequest
     from services.combat_reaction_movement_service import execute_reaction_movement
     from services.combat_ready_movement_service import finish_character_ready_move
+    from services.combat_confusion_opportunity_service import KIND as CONFUSION_OPPORTUNITY
+
     while True:
+        if frame.get('kind') == CONFUSION_OPPORTUNITY:
+            return owner_id, frame, {'reaction_prompt': waiting}
         actor = await load_movement_actor(db, session, owner_id)
         if frame.get('kind') == 'shove':
             from services.combat_shove_ready_service import publish_shove_ready_result, resume_shove_ready

@@ -44,6 +44,8 @@ async def resolve_opportunity_attacks(
     moving_turn_state_override: dict[str, Any] | None = None,
     allow_incoming_reactions: bool = False,
     movement_depth: int = 0,
+    opportunity_actor_id: str | None = None,
+    include_elevation: bool = False,
 ) -> list[dict[str, Any]]:
     """
     检查并解析因移动触发的借机攻击（Opportunity Attack，5e PHB p.195）。
@@ -68,7 +70,7 @@ async def resolve_opportunity_attacks(
         other_entities = [*enemies, *await CharacterRoster(db, session).party()]
 
         for enemy in enemies:
-            if str(enemy.get("id")) in excluded:
+            if str(enemy.get("id")) in excluded or opportunity_actor_id not in {None, str(enemy.get("id"))}:
                 continue
             if enemy.get("hp_current", 0) <= 0:
                 continue
@@ -80,13 +82,13 @@ async def resolve_opportunity_attacks(
             from services.combat_enemy_weapon_service import initialize_enemy_weapons, persist_enemy_weapons, choose_enemy_action, enemy_action_reach, enemy_action_derived
             if initialize_enemy_weapons(enemy):
                 persist_enemy_weapons(session, enemy)
-            old_distance = chebyshev_distance(enemy_position, old_pos)
+            old_distance = _opportunity_distance(enemy_position, old_pos, include_elevation)
             enemy_action = choose_enemy_action(enemy, distance=old_distance, melee_only=True, others=other_entities)
             from services.combat_enemy_weapon_service import enemy_attack_hands_available, unarmed_action
             if not enemy_attack_hands_available(enemy, enemy_action, others=other_entities):
                 enemy_action = unarmed_action(enemy)
             reach_tiles = enemy_action_reach(enemy_action) / 5
-            if old_distance <= reach_tiles and chebyshev_distance(enemy_position, new_pos) > reach_tiles:
+            if old_distance <= reach_tiles < _opportunity_distance(enemy_position, new_pos, include_elevation):
                 if movement_prevents_opportunity(enemy, moving_char, moving_turn_state):
                     continue
                 enemy_turn_state = get_turn_state(combat, enemy["id"])
@@ -134,7 +136,7 @@ async def resolve_opportunity_attacks(
                     disadvantage=bool(protection),
                     attacker_conditions=list(enemy.get("conditions", [])),
                     target_conditions=moving_conditions,
-                    distance=chebyshev_distance(enemy_position, old_pos),
+                    distance=old_distance,
                 )
                 from services.combat_movement_protection_service import attach_protection
                 attach_protection(result.attack_roll, protection)
@@ -292,7 +294,7 @@ async def resolve_opportunity_attacks(
             if moving_enemy.get('hp_current', 0) <= 0:
                 break
             actor_id = str(actor.id)
-            if actor_id in excluded:
+            if actor_id in excluded or opportunity_actor_id not in {None, actor_id}:
                 continue
             actor_state = get_turn_state(combat, actor_id)
             frame = actor_state.get(FRAME)
@@ -304,7 +306,7 @@ async def resolve_opportunity_attacks(
             opportunity_automatic = False
             if not frame:
                 derived = await eligible_character_opportunity(db, session, combat, actor, moving_enemy,
-                    old_pos, new_pos, positions, moving_turn_state)
+                    old_pos, new_pos, positions, moving_turn_state, include_elevation=include_elevation)
                 if derived is None:
                     continue
                 if allow_incoming_reactions:
@@ -325,7 +327,7 @@ async def resolve_opportunity_attacks(
                 old_pos=old_pos, new_pos=new_pos, positions=positions, derived=derived, frame=frame,
                 allow_incoming_reactions=allow_incoming_reactions, declared_maneuver=declared_maneuver,
                 movement_depth=movement_depth, opportunity_origin=opportunity_origin,
-                opportunity_automatic=opportunity_automatic)
+                opportunity_automatic=opportunity_automatic, include_elevation=include_elevation)
             results.append(entry)
             if entry.get('reaction_prompt') or entry['result'].get('movement_stop'):
                 break
@@ -339,7 +341,23 @@ async def resolve_opportunity_attacks(
     return results
 
 
-async def eligible_character_opportunity(db, session, combat, actor, target, old_pos, new_pos, positions, moving_state):
+def _opportunity_distance(origin, destination, include_elevation):
+    distance = chebyshev_distance(origin, destination)
+    if not include_elevation:
+        return distance
+    from pydantic import ValidationError
+    from schemas.physical_damage import TouchPosition
+
+    try:
+        start = TouchPosition.model_validate(origin)
+        end = TouchPosition.model_validate(destination)
+    except ValidationError:
+        return float('inf')
+    return max(distance, abs(start.z - end.z) / 5)
+
+
+async def eligible_character_opportunity(db, session, combat, actor, target, old_pos, new_pos, positions, moving_state,
+        *, include_elevation=False):
     """Recheck the same actual weapon, reaction and sight before offering or accepting."""
     from services.combat_fear_service import can_see_fear_source
     from services.weapon_bond_service import plane_of
@@ -350,7 +368,8 @@ async def eligible_character_opportunity(db, session, combat, actor, target, old
         return None
     origin = positions.get(actor_id)
     reach = character_melee_reach(actor) / 5
-    if not origin or not (chebyshev_distance(origin, old_pos) <= reach < chebyshev_distance(origin, new_pos)):
+    if not origin or not (_opportunity_distance(origin, old_pos, include_elevation) <= reach
+            < _opportunity_distance(origin, new_pos, include_elevation)):
         return None
     if (plane_of(actor, session) != plane_of(target, session)
             or not can_see_fear_source(actor, target, origin, old_pos, getattr(combat, 'grid_data', None) or {})):
@@ -372,7 +391,7 @@ def movement_prevents_opportunity(attacker, mover, moving_state):
 
 async def _resolve_character_opportunity(db, session, combat, actor, target, enemies, *,
         old_pos, new_pos, positions, derived, frame, allow_incoming_reactions, declared_maneuver=None,
-        movement_depth=0, opportunity_origin=None, opportunity_automatic=False):
+        movement_depth=0, opportunity_origin=None, opportunity_automatic=False, include_elevation=False):
     from fastapi import HTTPException
     from services.combat_death_save_service import turn_token
     from services.combat_movement_precision_service import FRAME, MovementPrecisionPending, save_precision_offer
@@ -423,7 +442,7 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
             target_id=target_id, fear_visible=await fear_in_sight(db, actor, combat=combat, session=session, positions=positions),
             target_derived=target.get('derived', {}), advantage=advantage,
             attacker_conditions=list(actor.conditions or []), target_conditions=moving_conditions,
-            distance=chebyshev_distance(positions[actor_id], old_pos),
+            distance=_opportunity_distance(positions[actor_id], old_pos, include_elevation),
             **({'precision_attack': precision} if precision else {}))
         state['reaction_used'] = True
         save_turn_state(combat, actor_id, state)

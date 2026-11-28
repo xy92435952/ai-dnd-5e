@@ -20,11 +20,19 @@ CONTACT = 'confusion_contacts'
 
 
 def waiting_confusion_contact(combat, prompt):
-    frame = turn_start_effects(combat).get(CONTACT)
-    return bool(frame and frame['wait'] and prompt and frame['wait'] == hazard_wait_identity(prompt))
+    if not prompt:
+        return False
+    from services.combat_confusion_opportunity_service import KIND
+    from services.combat_movement_frame_service import movement_frame
+
+    frame = turn_start_effects(combat).get(CONTACT) or {}
+    opportunity = movement_frame(combat, frame.get('owner'), 0) if frame.get('owner') else None
+    if opportunity and opportunity.get('kind') == KIND and opportunity.get('prompt'):
+        return hazard_wait_identity(opportunity['prompt']) == hazard_wait_identity(prompt)
+    return bool(frame.get('wait') and frame['wait'] == hazard_wait_identity(prompt))
 
 
-def require_ai_confusion_contact_receipt(session, combat, after, wait_id):
+def require_confusion_turn_receipt(session, combat, after, wait_id):
     from services.combat_command_service import combat_receipt, replay_combat_response
 
     origin = after['origin']
@@ -32,7 +40,7 @@ def require_ai_confusion_contact_receipt(session, combat, after, wait_id):
     hazard = ((receipt.response or {}).get('turn_start_hazard') or {}) if receipt else {}
     if (not receipt or receipt.combat_id != str(combat.id) or receipt.actor_character_id != origin['actor_id']
             or hazard.get('pending_reaction_id') != wait_id):
-        raise HTTPException(409, '原混乱术移动的AI回合回执已经改变，请刷新。')
+        raise HTTPException(409, '原混乱术移动的回合回执已经改变，请刷新。')
     replay_combat_response(receipt, origin['payload'])
 
 
@@ -90,6 +98,8 @@ def _return_pending(combat):
 
 async def advance_confusion_contacts(db, session, combat, entity_id, actor, after):
     from services.banishment_world_service import present_in_scene
+    from services.combat_confusion_opportunity_service import KIND, opportunity_before_confusion_step
+    from services.combat_movement_frame_service import movement_frame, take_movement_frame
     from services.mending_contact_events_service import forget_displaced_contacts
 
     state = get_turn_state(combat, entity_id)
@@ -105,6 +115,9 @@ async def advance_confusion_contacts(db, session, combat, entity_id, actor, afte
         frame = {'owner': entity_id, 'path': plan.get('path', []), 'cursor': 0, 'position': plan.get('from'),
             'prompt': None, 'wait': None, 'last_contact': None}
         moved = {**plan, 'applied': False, 'to': plan.get('from'), 'path': [], 'steps': 0, 'movement_cost': 0}
+        state['confusion_turn']['movement'] = moved
+        save_turn_state(combat, entity_id, state)
+        save_turn_start_effects(combat, **{CONTACT: frame})
     if frame['prompt']:
         return frame['prompt']
 
@@ -120,6 +133,21 @@ async def advance_confusion_contacts(db, session, combat, entity_id, actor, afte
         legal = _plan_random_movement(combat, entity_id, actor, positions, state,
             direction_index=moved['direction_index'], step_limit=1)
         if not legal.get('path') or destination != legal['path'][0]:
+            break
+        prompt, enter = await opportunity_before_confusion_step(db, session, combat, actor, entity_id,
+            destination, after, moved)
+        if prompt:
+            return prompt
+        if _return_pending(combat):
+            return None
+        if not enter:
+            break
+        actor = refresh_movement_actor(session, actor)
+        positions = combat.entity_positions or {}
+        state = get_turn_state(combat, entity_id)
+        legal = _plan_random_movement(combat, entity_id, actor, positions, state,
+            direction_index=moved['direction_index'], step_limit=1)
+        if positions.get(entity_id) != origin or not legal.get('path') or destination != legal['path'][0]:
             break
         cost = legal['movement_cost']
         next_positions = {**positions, entity_id: destination}
@@ -144,5 +172,10 @@ async def advance_confusion_contacts(db, session, combat, entity_id, actor, afte
         if _return_pending(combat):
             return None
 
+    opportunity = movement_frame(combat, entity_id, 0)
+    if opportunity and opportunity.get('kind') == KIND:
+        take_movement_frame(combat, entity_id, 0)
+        if opportunity['opportunities']:
+            moved.setdefault('opportunity_attacks', []).extend(opportunity['opportunities'])
     _finish(db, session, combat, entity_id, actor, moved, frame)
     return None

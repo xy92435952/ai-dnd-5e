@@ -141,6 +141,7 @@ def offer_opportunity_trigger(session, combat, actor, target, old_pos, new_pos, 
 async def resolve_opportunity_trigger(db, *, session, combat, character, req):
     from services.combat_movement_frame_service import movement_frame
     from services.combat_opportunity_attack_service import eligible_character_opportunity
+    from services.combat_confusion_opportunity_service import KIND as CONFUSION_OPPORTUNITY
     from services.combat_command_service import remember_combat_response
     from services.combat_reaction_command_service import reaction_command_payload
     from services.combat_move_continuation_service import public_move_state
@@ -174,7 +175,8 @@ async def resolve_opportunity_trigger(db, *, session, combat, character, req):
         available = target is not None
         if available:
             available = await eligible_character_opportunity(db, session, combat, character, target,
-                context['old_position'], context['new_position'], positions, moving_state) is not None
+                context['old_position'], context['new_position'], positions, moving_state,
+                include_elevation=move_frame.get('kind') == CONFUSION_OPPORTUNITY) is not None
         if not available:
             raise HTTPException(409, '当前无法发动借机攻击，可以忽略这次机会。')
         from services.combat_reaction_attack_maneuver_service import validate_launch_maneuver
