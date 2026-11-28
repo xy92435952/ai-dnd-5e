@@ -14,6 +14,44 @@ def apply_ai_single_enemy_shield(context, effect):
     context.setdefault(EFFECTS, []).append(deepcopy(effect))
 
 
+async def resolve_ai_scene_spell(db, *, session, combat, caster, caster_id, actor_name, context, enemies):
+    """Use the existing object and plant effects for a paid delayed AI cast."""
+    spell = context['spell_data']
+    target_id = context['spell_target']
+    pending = {**context, 'pending_spell_id': context['_slow_scene_application_id']}
+    plan = pending.get('fire_bolt_object_plan')
+    attack = None
+    if plan:
+        from services.cantrip_source_service import spell_derived
+        from services.combat_fire_bolt_object_spell_service import apply_object_spell
+        from services.combat_spell_prepare_service import roll_spell_attack
+        from services.combat_spell_roll_service import build_spell_ability_context
+        from services.gameplay_domain import read_gameplay_state
+
+        entity = read_gameplay_state(session).world.entities[target_id]
+        attack = await roll_spell_attack(db, combat_obj=combat, session=session, caster=caster, caster_id=caster_id,
+            spell=spell, target_id=target_id, enemies=enemies,
+            ability_context=build_spell_ability_context(spell_derived(caster, spell, context['actor_derived'])))
+        application = await apply_object_spell(db, pending=pending, session=session, combat=combat, spell=spell,
+            spell_mod=context['spell_mod'], attack_hit=attack['hit'], is_crit=attack['is_crit'], attack_roll=attack)
+        if entity.visibility.scope != 'party':
+            from services.combat_spell_application_service import SpellApplicationResult
+            application = SpellApplicationResult(dice_detail={'mechanical_summary': '场景物体的效果已结算。'})
+    else:
+        from services.combat_blight_cast_service import apply_blight_plant_effect, saved_blight_cast
+        application = apply_blight_plant_effect(session, combat, pending=pending, cast=saved_blight_cast(context))
+
+    dice = application.dice_detail
+    target_state = application.target_state
+    return AiSpellResolution(spell_name=context['spell_name'], spell_level=context['spell_level'],
+        spell_target=target_id if target_state else None, spell_data=spell, is_cantrip=spell.get('level') == 0,
+        attack_roll=attack if target_state else None, spell_attack_required=bool(plan),
+        damage=application.result_damage, damage_type=spell.get('damage_type'), dice_detail=dice,
+        target_state=target_state, target_new_hp=application.target_new_hp, save_result=application.save_detail,
+        single_attack_complete=True,
+        mechanical_narration=f"{actor_name}施放{context['spell_name']}。{dice['mechanical_summary']}")
+
+
 async def resolve_ai_single_spell(db, *, session, combat, caster, caster_id,
         actor_name, context, enemies, spell_service_obj):
     from services.combat_spell_application_service import SpellApplicationResult, apply_confirmed_spell_effects

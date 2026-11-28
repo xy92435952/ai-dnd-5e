@@ -767,6 +767,10 @@ async def resolve_ai_spell_action(
             slow_roll = roll_slow_spell(db, str(session.id), caster, spell_name)
             counter_origin['_slow_ai_roll'] = slow_roll
 
+    if starting_completion and resumed.get('_slow_scene_application_id'):
+        from services.combat_ai_single_spell_service import resolve_ai_scene_spell
+        return await resolve_ai_scene_spell(db, session=session, combat=combat, caster=caster,
+            caster_id=caster_id, actor_name=actor_name, context=resumed, enemies=enemies)
     if starting_completion and spell_target and not spell_data.get('aoe'):
         from services.banishment_world_service import present_in_scene
         from services.combat_core_spell_service import resolve_target

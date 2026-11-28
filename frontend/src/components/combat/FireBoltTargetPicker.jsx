@@ -1,6 +1,6 @@
 import { fireBoltObject } from '../../utils/fireBolt'
 
-export default function FireBoltTargetPicker({ combat, creatureId, objectId, onChange }) {
+export default function FireBoltTargetPicker({ combat, creatureId, objectId, onChange, showReadyHint = true }) {
   const objects = combat?.objects || []
   const creature = combat?.entities?.[creatureId]
   const selected = fireBoltObject(combat, objectId)
@@ -15,6 +15,6 @@ export default function FireBoltTargetPicker({ combat, creatureId, objectId, onC
       </select>
     </label>
     <small>命中未被穿戴或携带的可燃物体时点燃；后续燃烧按场景规则或主持裁定，未配置时不自动逐轮扣血或蔓延。</small>
-    {objectId && <small>准备施法仍由当前生物移动触发，释放时攻击所选物体；物体本身不是移动触发者。</small>}
+    {showReadyHint && objectId && <small>准备施法仍由当前生物移动触发，释放时攻击所选物体；物体本身不是移动触发者。</small>}
   </div>
 }

@@ -1244,6 +1244,28 @@ describe('Combat render smoke', () => {
     expect(spellRollMock).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['火焰射线', 'objects', '火焰射线攻击目标', { hp_max: 30, hp_current: 30 }],
+    ['枯萎术', 'plants', '枯萎术受术目标', {}],
+  ])('finishes %s against a selected scene target without proposing a new spell', async (name, group, label, health) => {
+    const choice = { available: true, pending_spell_id: 'scene-delayed', spell_name: name, target_ids: ['enemy-1'] }
+    getCombatMock.mockResolvedValueOnce({ ...combatFixture,
+      [group]: [{ id: 'scene-target', name: '场景目标', position: combatFixture.entity_positions['char-1'], ...health }],
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], slow_spell_completions: [choice] } } })
+    spellConfirmMock.mockResolvedValue({ action: 'spell', log_id: 'scene-delayed-result' })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    fireEvent.click(await screen.findByText('改选场景目标'))
+    const finish = screen.getByRole('button', { name: '对所选场景目标完成' })
+    expect(finish).toBeDisabled()
+    fireEvent.change(screen.getByRole('combobox', { name: label }), { target: { value: 'scene-target' } })
+    fireEvent.click(finish)
+    await waitFor(() => expect(spellConfirmMock).toHaveBeenCalledExactlyOnceWith('sess-1', choice.pending_spell_id,
+      { completionTargetIds: ['scene-target'] }))
+    expect(spellRollMock).not.toHaveBeenCalled()
+  })
+
   it('finishes a Slow-delayed area spell at a different cell at the saved height', async () => {
     const choice = { available: true, pending_spell_id: 'delayed-area', spell_name: '冰风暴', aoe_center: '6_5_40:top' }
     getCombatMock.mockResolvedValueOnce({ ...combatFixture,

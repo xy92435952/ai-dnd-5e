@@ -48,8 +48,6 @@ async def rebuild_manual_ai_spell(db, session, combat, caster, frame, *, targets
     stored = manual_ai_spell_proposal(frame)
     rebuilt = await rebuild_delayed_spell_aim(db, session, combat, caster,
         {**frame, 'pending': stored}, targets=targets, center=center, destination=destination)
-    if rebuilt.get('fire_bolt_object_plan') or rebuilt.get('blight_plant_snapshot'):
-        raise HTTPException(400, '这份已付费的托管法术可选择生物目标。')
 
     aimed = deepcopy(frame['cast']['ai_context'])
     rays = rebuilt.get('ray_sequence')
@@ -61,12 +59,15 @@ async def rebuild_manual_ai_spell(db, session, combat, caster, frame, *, targets
         await validate_ordinary_healing_targets(db, target_ids, list((session.game_state or {}).get('enemies', [])),
             session=session)
     aimed.update(spell_target=target_ids[0] if target_ids else None, target_ids=target_ids)
-    for field in ('area_plan', 'magic_missile_plan', 'ray_sequence'):
+    for field in ('area_plan', 'magic_missile_plan', 'ray_sequence', 'fire_bolt_object_plan', 'blight_plant_snapshot'):
         if field in rebuilt:
             aimed[field] = rebuilt[field]
     if stored['is_aoe']:
         aimed['planned_area'] = target_ids
-    if aimed.get('single_attack') and target_ids:
+    if 'fire_bolt_object_plan' in rebuilt or 'blight_plant_snapshot' in rebuilt:
+        aimed.pop('single_attack', None)
+        aimed['_slow_scene_application_id'] = frame['completion_id']
+    elif aimed.get('single_attack') and target_ids:
         aimed['single_attack']['target_id'] = target_ids[0]
     return aimed, rebuilt.get('destination')
 

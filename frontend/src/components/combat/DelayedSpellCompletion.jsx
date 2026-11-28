@@ -1,5 +1,9 @@
 import { useState } from 'react'
 import { collectSpellCastTargetIds } from '../../utils/combat'
+import { fireBoltObjectError, isFireBolt } from '../../utils/fireBolt'
+import { blightPlantError, isBlight } from '../../utils/blightPlants'
+import BlightPlantTargetPicker from './BlightPlantTargetPicker'
+import FireBoltTargetPicker from './FireBoltTargetPicker'
 import SpellMissilePicker from './SpellMissilePicker'
 import SpellPointPicker from './SpellPointPicker'
 import SpellRayPicker from './SpellRayPicker'
@@ -8,6 +12,13 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
   const allocation = choice.target_allocation
   const slow = choice.slow_selection
   const [point, setPoint] = useState('')
+  const [sceneTarget, setSceneTarget] = useState('')
+  const fireBolt = isFireBolt({ name: choice.spell_name })
+  const blight = isBlight({ name: choice.spell_name })
+  const showSceneTarget = (fireBolt && combat?.objects?.length > 0) || (blight && combat?.plants?.length > 0)
+  const sceneError = sceneTarget && (fireBolt ? fireBoltObjectError : blightPlantError)({
+    combat, id: sceneTarget, playerId,
+  })
   const [allocatedIds, setAllocatedIds] = useState(allocation?.targets || [])
   const [slowIds, setSlowIds] = useState(slow?.targets || [])
   const origin = choice.destination || choice.aoe_center
@@ -35,6 +46,17 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
       {choice.target_ids?.length > 0 && selectedTarget && !choice.target_ids.includes(selectedTarget) &&
         <button type="button" className="btn-fantasy" disabled={disabled}
           onClick={() => complete({ completionTargetIds: [selectedTarget] })}>改用所选目标完成</button>}
+      {showSceneTarget && <details>
+        <summary>改选场景目标</summary>
+        {fireBolt
+          ? <FireBoltTargetPicker combat={combat} creatureId={selectedTarget} objectId={sceneTarget}
+            onChange={setSceneTarget} showReadyHint={false} />
+          : <BlightPlantTargetPicker combat={combat} creatureId={selectedTarget} plantId={sceneTarget}
+            onChange={setSceneTarget} showReadyHint={false} />}
+        {sceneError && <small role="status">{sceneError}</small>}
+        <button type="button" className="btn-fantasy" disabled={disabled || !sceneTarget || Boolean(sceneError)}
+          onClick={() => complete({ completionTargetIds: [sceneTarget] })}>对所选场景目标完成</button>
+      </details>}
       {allocation && <details>
         <summary>分配多个目标</summary>
         {allocation.kind === 'missile'
