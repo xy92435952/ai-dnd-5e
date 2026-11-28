@@ -7,8 +7,11 @@ import pytest
 
 from models import Module
 from services import ai_combat_agent, combat_feather_fall_expiration_service
+from services.combat_command_service import combat_command_fingerprint
 from services.combat_death_save_service import turn_token
 from services.feather_fall_combat_motion_service import public_combat_feather_fall_rows
+from services.feather_fall_motion_service import KEY as MOTION
+from services.gameplay_domain import read_gameplay_state
 from services.long_casting_clock_service import advance_combat_clock, world_tick
 from tests.integration.test_boss_feather_fall_179 import (
     enemy, get, native_boss, post, reaction, state, upload_env,  # noqa: F401 - fixtures
@@ -211,3 +214,72 @@ async def test_native_mapped_ally_expiration_preserves_indomitable_and_turn_rece
     assert await post(client, b, 'same-paid-boss-command', '/legendary-action', b.host, boss) == paid_boss
     assert await post(client, b, 'same-paid-feather-command', '/reaction', b.guest, cast) == paid_cast
     assert await state(db_session, b) == terminal
+
+
+@pytest.mark.parametrize('variant', ['valid', 'moved', 'changed-drop', 'legacy', 'before-deadline'])
+async def test_native_mapped_feather_exit_keeps_only_proven_origin(client, db_session, native_boss, variant):
+    b = native_boss
+    await set_authored_height(db_session, b, 620)
+    opening = {'combat_id': b.combat.id, 'expected_turn_token': turn_token(b.combat), 'request_id': str(uuid4())}
+    turn = await post(client, b, 'open-exit-boss-window', '/end-turn', b.host, opening)
+    boss = {'combat_id': b.combat.id, 'window_id': turn['legendary_action_prompt']['window_id'],
+        'action_id': 'c179-move', 'actor_id': b.source_id, 'target_ids': [b.ward.id, b.peer.id]}
+    await post(client, b, 'paid-exit-boss-action', '/legendary-action', b.host, boss)
+    owner = await get(client, b, 'exit-feather-choice', b.guest)
+    feather = owner['turn_states'][b.rescuer.id]['pending_attack_reaction']
+    cast = reaction(b, b.rescuer, feather, 'feather_fall', target_id=b.ward.id)
+    await post(client, b, 'pay-exit-feather', '/reaction', b.guest, cast)
+    await state(db_session, b)
+    if variant != 'before-deadline':
+        await stage_clock_before_deadline(db_session, b, b.ward.id, 620, last_actor=b.rescuer.id)
+    ledger = deepcopy(b.session.game_state[MOTION])
+    cast_id, = ledger['combat_binding']['cast_ids']
+    original = ledger['casts'][cast_id]
+    target, = original['targets']
+    deadline = target['deadline_tick']
+    if variant == 'moved':
+        b.combat.entity_positions = {**b.combat.entity_positions,
+            b.ward.id: {**b.combat.entity_positions[b.ward.id], 'x': 12, 'y': 11}}
+    elif variant == 'changed-drop':
+        grid = deepcopy(b.combat.grid_data)
+        grid['_authored_fall_cells'][f'{LEDGE[0]}_{LEDGE[1]}']['landing_z_ft'] += 5
+        b.combat.grid_data = grid
+    elif variant == 'legacy':
+        original.pop('combat_fall_snapshot')
+        b.session.game_state = {**b.session.game_state, MOTION: ledger}
+    await db_session.commit()
+    dice = list(b.rolls)
+    exit_req = {'combat_id': b.combat.id, 'request_id': str(uuid4())}
+    result = await post(client, b, 'mapped-feather-exit', '/end', b.host, exit_req)
+    await db_session.refresh(b.session)
+    await db_session.refresh(b.ward)
+    await db_session.refresh(b.rescuer)
+    assert result['combat_over']
+    if variant == 'before-deadline':
+        assert target['cast_tick'] < world_tick(b.session) < deadline
+    else:
+        assert world_tick(b.session) == deadline
+    assert not b.session.combat_active and b.ward.hp_current == 88
+    assert b.rescuer.spell_slots == {'1st': 1} and b.rolls == dice
+    stored = b.session.game_state[MOTION]
+    assert 'combat_binding' not in stored
+    landed = stored['casts'][cast_id]['targets'][0]
+    assert landed['deadline_tick'] == target['deadline_tick'] and not landed['landed']
+    record = landed.get('mapped_exit_origin')
+    if variant in ('valid', 'legacy', 'before-deadline'):
+        assert record and record['combat_id'] == exit_req['combat_id']
+        assert record['event']['position'] == target['origin'] and record['event']['landing_z_ft'] == 0
+        assert record['event']['target_id'] == b.ward.id and record['deadline_tick'] == deadline
+        assert record['cast_id'] == cast_id and record['cast_stamp'] == original['stamp']
+        assert record['stamp'] == combat_command_fingerprint({key: value for key, value in record.items()
+                                                              if key != 'stamp'})
+        scene = read_gameplay_state(b.session).world.physical_scene
+        assert scene.positions[b.ward.id].z == 620 - 60 * (world_tick(b.session) - target['cast_tick'])
+        assert landed['protected'] is (variant == 'before-deadline')
+    else:
+        assert record is None
+    world = await client.get(f'/game/sessions/{b.session.id}', headers=b.host)
+    assert world.status_code == 200 and 'mapped_exit_origin' not in str(world.json())
+    assert await post(client, b, 'same-mapped-feather-exit', '/end', b.host, exit_req) == result
+    await db_session.refresh(b.session)
+    assert b.session.game_state[MOTION] == stored and b.rolls == dice

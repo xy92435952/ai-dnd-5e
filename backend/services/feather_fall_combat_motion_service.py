@@ -372,6 +372,34 @@ def public_combat_feather_fall_rows(session, combat):
     return list(latest.values())
 
 
+def _mapped_exit_record(session, combat, ledger, cast_id, cast, row, point):
+    origin = row.get('origin')
+    number = _motion()._number
+    if (point is None or row.get('landed') is not False or row.get('expiry_event_id')
+            or not isinstance(origin, dict) or not number(origin.get('z')) or not number(row.get('landing_z_ft'))
+            or not all(type(row.get(key)) is int for key in ('cast_tick', 'last_tick', 'deadline_tick'))):
+        return None
+    start, last, deadline = row['cast_tick'], row['last_tick'], row['deadline_tick']
+    if deadline != start + 10 or not start <= last <= world_tick(session):
+        return None
+    protected = last < deadline
+    expected_z = origin['z'] - 60 * (min(last, deadline) - start)
+    expected_position = {**origin, 'z': expected_z}
+    if (row.get('protected') is not protected
+            or row.get('status') != ('descending' if protected else 'needs_fall_resolution')
+            or expected_z != row.get('current_z') or expected_z <= row['landing_z_ft']
+            or point.model_dump() != expected_position
+            or row.get('current_position', expected_position) != expected_position):
+        return None
+    event = mapped_fall_origin(session, combat, ledger, cast_id, cast, row)
+    if event is None:
+        return None
+    record = {'session_id': str(session.id), 'combat_id': str(combat.id), 'cast_id': cast_id,
+              'cast_stamp': cast['stamp'], 'scope': deepcopy(cast['scope']),
+              'deadline_tick': deadline, 'event': event}
+    return {**record, 'stamp': combat_command_fingerprint(record)}
+
+
 def handoff_feather_fall_motion(session, combat):
     """Restore only the bound same-space scene, at actual final positions."""
     motion = _motion()
@@ -413,8 +441,14 @@ def handoff_feather_fall_motion(session, combat):
                 # Never leave the old entry position as a plausible live one.
                 scene.positions.pop(identity, None)
     for cast_id in binding['cast_ids']:
-        for row in ledger['casts'][cast_id]['targets']:
+        cast = ledger['casts'][cast_id]
+        for row in cast['targets']:
             point = scene.positions.get(row['target_id']) if scene else None
+            mapped = _mapped_exit_record(session, combat, ledger, cast_id, cast, row, point)
+            if mapped is not None:
+                row['mapped_exit_origin'] = mapped
+            else:
+                row.pop('mapped_exit_origin', None)
             if point and point.z == row['current_z']:
                 row['current_position'] = point.model_dump()
             elif row['protected']:

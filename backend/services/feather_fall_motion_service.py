@@ -179,8 +179,10 @@ def advance_feather_fall_motion(session, *, combat=None):
                 positions_changed = True
                 if row['current_z'] == row['landing_z_ft']:
                     row.update(protected=False, landed=True, status='landed')
+                    row.pop('mapped_exit_origin', None)
             else:
                 row['status'] = 'needs_fall_resolution'
+                row.pop('mapped_exit_origin', None)
             row['last_tick'] = now
             if now >= row['deadline_tick'] and not row['landed']:
                 row.update(protected=False, status='needs_fall_resolution')
