@@ -29,7 +29,8 @@ def test_first_spell_acceptance_has_evidence_and_keeps_historical_estimates():
     assert {row['name_en'] for row in complete} == {'Acid Splash', 'Poison Spray', 'Ray of Frost',
         'Magic Missile', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp',
         'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt', 'Shatter', 'Burning Hands', 'Thunderwave',
-        'Fireball', 'Lightning Bolt', 'Blight', 'Ice Storm', 'Toll the Dead', 'Counterspell', 'Absorb Elements'}
+        'Fireball', 'Lightning Bolt', 'Blight', 'Ice Storm', 'Toll the Dead', 'Counterspell', 'Absorb Elements',
+        'Confusion', 'Sleep'}
     core_e01 = [row for row in report['rows'] if row['implementation_plan']['phase'] == 'Goal3.1-E'
         and row['implementation_plan']['batch'] == 'E01']
     assert len(core_e01) == 18
@@ -53,6 +54,10 @@ def test_first_spell_acceptance_has_evidence_and_keeps_historical_estimates():
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-toll-153.md)') == 1
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e02-counterspell-complete-316.md)') == 1
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e02-absorb-elements-317.md)') == 1
+    sleep = next(row for row in complete if row['name_en'] == 'Sleep')
+    assert sleep['rule_text_evidence']['srd_5_1_body_pages'] == [180]
+    assert sleep['full_acceptance'] == 'docs/eldritch-e06-sleep-complete-409.md'
+    assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e06-sleep-complete-409.md)') == 1
     assert report['goal_complete'] is False
 
 
@@ -327,7 +332,7 @@ def test_e03_srd_bodies_are_page_bound_without_changing_runtime_or_dependencies(
     assert stone['review_status'] == 'code_review_requires_work'
     assert stone['catalog']['school'] == '防护' and not stone['metadata_mismatches']
     assert 'backend/tests/integration/test_stoneskin.py' in stone['evidence']
-    assert sum(row['review_status'] == 'complete_acceptance' for row in report['rows']) == 20
+    assert all(row['review_status'] != 'complete_acceptance' for row in rows.values())
     assert '官方SRD5.1正文及PHB2014勘误已核' in audit.markdown_table(report)
 
 

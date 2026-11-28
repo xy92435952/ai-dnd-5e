@@ -614,8 +614,9 @@ REVIEWS = {
                   'backend/tests/integration/test_readied_ray_of_frost_auto_release_shield_211.py',
                   'docs/eldritch-e02-ordinary-ready-single-attack-shield-211.md'],
         duration_end='下次自己的回合开始到期。玩家四环护盾用真ASGI验原AC15→20、期间飞弹免疫、到期后再次承伤。主动武器触发的敌方护盾也已验到期。'),
-    'Sleep': review('area', ['按范围内实际生命值分配睡眠池。战斗和可靠地图的探索均可施放并通过反制结算。原位掉落可在可靠场景靠近及拾取，接触唤醒与时钟持续有效。具有可核实世界身份和作者生命值的地图生物可在首次入战前被影响，原状态随该身份延续。'],
-        executor=['backend/services/combat_core_spell_service.py', 'backend/services/combat_held_item_service.py'],
+    'Sleep': review('area', [], full_acceptance='docs/eldritch-e06-sleep-complete-409.md',
+        executor=['backend/services/combat_core_spell_service.py', 'backend/services/combat_held_item_service.py',
+            'backend/services/combat_sleep_wake_service.py', 'backend/services/exploration_sleep_command_service.py'],
         evidence=['backend/tests/unit/test_core_spells.py', 'backend/tests/integration/test_sleep_equipment.py',
             'docs/eldritch-e06-sleep-equipment-397.md', 'backend/tests/integration/test_sleep_clock.py',
             'docs/eldritch-e06-sleep-clock-398.md', 'backend/tests/integration/test_sleep_geometry.py',
@@ -627,8 +628,11 @@ REVIEWS = {
             'docs/eldritch-e06-sleep-exploration-cast-405.md', 'backend/tests/integration/test_exploration_ground_pickup_406.py',
             'docs/eldritch-e06-sleep-ground-pickup-406.md', 'backend/tests/integration/test_authored_npc_sleep_407.py',
             'docs/eldritch-e06-sleep-authored-npc-407.md', 'docs/eldritch-e06-sleep-attack-408.md'],
-        target_cost='按实际球心20尺三维范围收集当时同位面生物，完全掩护阻断。生命池5d8、每升一环加2d8。准备时支付动作和环位，释放时支付反应。',
-        duration_end='睡眠期限随战斗和探索共用的十个六秒时段推进，受伤、接触唤醒和驱散提前结束。正常到期保留倒地和独立的零生命值昏迷。'),
+        target_cost='动作及V/S/M，90尺内选点。实际球心20尺内收集同位面生物，完全掩护阻断。每次5d8，每升一环加2d8。准备时支付动作和环位，释放时支付反应。',
+        duration_end='按当前生命值递增分池，跳过已有昏迷、亡灵及免疫目标。受术者昏迷、倒地和原地掉落手持物。期限随战斗和探索共用十个六秒时段推进，受伤、接触唤醒、驱散可提前结束，保留倒地和独立零生命值昏迷。',
+        persistence_replay='原环级、范围、投骰、当前HP、掉落实例和期限与原命令保存。验证提交前回滚及丢失已提交响应后精确取回。经过离战和首次入战时保留同一场景NPC身份与状态。',
+        multiplayer='战斗及探索施法、反制及唤醒使用当前角色控制权。可见目标的状态共享，未知位置或身份不可自动结算。原战斗响应和快照按操作者投影，旁观者不能重放角色攻击与伤害。',
+        ui='桌面与390px浏览器验证普通和准备施放、掉落、接触和受伤唤醒及冷启动取回。战外地图支持选点、触及与拾取，复用现有六秒交互。'),
     'Thunderwave': review('area', [], full_acceptance='docs/eldritch-e01-thunderwave-148.md',
         executor=['backend/services/combat_thunderwave_target_service.py', 'backend/services/combat_area_spell_service.py',
             'backend/services/combat_area_push_service.py', 'backend/services/combat_area_push_continuation_service.py',
@@ -849,12 +853,16 @@ def resolved_review(name):
     annotation = REVIEWS[name]
     profile = PROFILES[annotation['profile']]
     keys = ('target_cost', 'duration_end', 'persistence_replay', 'multiplayer', 'ui')
+    acceptance = annotation.get('full_acceptance')
+    evidence = [*profile['evidence'], *annotation['evidence_extra']]
+    if acceptance:
+        evidence.append(acceptance)
     return {
-        'review_status': 'complete_acceptance' if annotation.get('full_acceptance') else 'bounded_acceptance' if annotation.get('bounded_acceptance') else 'code_review_requires_work',
-        **({'full_acceptance': annotation['full_acceptance']} if annotation.get('full_acceptance') else {}),
+        'review_status': 'complete_acceptance' if acceptance else 'bounded_acceptance' if annotation.get('bounded_acceptance') else 'code_review_requires_work',
+        **({'full_acceptance': acceptance} if acceptance else {}),
         'bounded_acceptance': annotation.get('bounded_acceptance'),
         'executor': list(dict.fromkeys([*profile['executor'], *annotation['executor_extra']])),
-        'evidence': list(dict.fromkeys([*profile['evidence'], *annotation['evidence_extra']])),
+        'evidence': list(dict.fromkeys(evidence)),
         'behavior_review': {key: annotation.get(key, profile[key]) for key in keys},
         'gaps': annotation['gaps'],
         **({'table_boundary': annotation['table_boundary']} if 'table_boundary' in annotation else {}),
