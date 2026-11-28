@@ -157,12 +157,14 @@ def require_maneuver_parent_receipts(session, combat, owner, frame):
 def _area_weapon_roll_origin(combat, caster_id, pending):
     from services.combat_death_save_service import turn_token
 
+    from services.combat_pending_spell_service import spell_proposal_turn_token
+
     origin = pending.get('area_roll_origin') or {}
     payload = origin.get('payload') or {}
     request_id = payload.get('request_id')
     if (not request_id or origin.get('key') != f'spell-roll:{request_id}'
             or payload.get('caster_id') != caster_id or payload.get('combat_id') != str(combat.id)
-            or payload.get('expected_turn_token') != turn_token(combat)
+            or payload.get('expected_turn_token') != spell_proposal_turn_token(pending)
             or pending.get('combat_id') != str(combat.id) or pending.get('turn_token') != turn_token(combat)
             or (pending.get('area_plan') or {}).get('kind') != 'thunderwave'
             or not pending.get('pending_spell_id')):
@@ -171,11 +173,13 @@ def _area_weapon_roll_origin(combat, caster_id, pending):
 
 
 def require_area_weapon_roll_receipt(session, combat, caster_id, pending):
+    from services.combat_pending_spell_service import spell_proposal_id
+
     origin = _area_weapon_roll_origin(combat, caster_id, pending)
     _require_movement_receipts(session, str(combat.id), [origin])
     receipt = combat_receipt(session, origin['key'])
     if (receipt.response.get('action') != 'spell_roll'
-            or receipt.response.get('pending_spell_id') != pending['pending_spell_id']):
+            or receipt.response.get('pending_spell_id') != spell_proposal_id(pending)):
         raise HTTPException(409, '雷鸣波的原准备施法回执已改变，请刷新。')
     return origin
 
@@ -201,8 +205,10 @@ def _area_weapon_parent_receipts(combat, owner, frame):
 def require_area_weapon_parent_receipts(session, combat, owner, frame):
     origins = _area_weapon_parent_receipts(combat, owner, frame)
     _require_movement_receipts(session, str(combat.id), [*origins, *frame.get('bound_parent_receipts', [])])
+    from services.combat_pending_spell_service import spell_proposal_id
+
     roll, confirm = (combat_receipt(session, origin['key']).response for origin in origins)
-    if (roll.get('action') != 'spell_roll' or roll.get('pending_spell_id') != frame['pending']['pending_spell_id']
+    if (roll.get('action') != 'spell_roll' or roll.get('pending_spell_id') != spell_proposal_id(frame['pending'])
             or not confirm.get('pending_movement')):
         raise HTTPException(409, '雷鸣波的原施法或推离回执已改变，请刷新。')
 

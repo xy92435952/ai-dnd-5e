@@ -137,6 +137,9 @@ def reset_turn_state(
     for key in ("turn_start_token", "turn_start_hp", "turn_start_life_state", "death_save_resolved_token", "wild_shape_form"):
         if key in previous:
             turn_state[key] = previous[key]
+    from services.combat_slow_spell_delay_service import DELAYED_SPELL
+    if previous.get(DELAYED_SPELL):
+        turn_state[DELAYED_SPELL] = [{**frame, 'ready': True} for frame in previous[DELAYED_SPELL]]
     turn_state["attacks_max"] = attacks_max
     turn_state["movement_max"] = movement_max
     turn_state["base_movement_max"] = movement_max

@@ -130,6 +130,7 @@ def record_settled_movement_hit(combat, actor_id, settled):
 def public_move_state(state):
     from services.combat_active_miss_service import public_miss_state
     state = public_miss_state(state)
+    state.pop('_slow_delayed_spell', None)
     pending_hazard = state.get('pending_attack_reaction') or {}
     if pending_hazard.get('trigger') == 'hazard_absorb' and pending_hazard.get('hazard_absorb'):
         # The move response carries the separately projected reaction_prompt.

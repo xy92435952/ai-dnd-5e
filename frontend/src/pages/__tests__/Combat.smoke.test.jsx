@@ -1210,6 +1210,22 @@ describe('Combat render smoke', () => {
     })
   })
 
+  it('completes the server-saved Slow spell from the battlefield after refreshing', async () => {
+    const choice = { available: true, pending_spell_id: 'delayed-missile', spell_name: '魔法飞弹' }
+    getCombatMock.mockResolvedValueOnce({ ...combatFixture,
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], slow_spell_completions: [choice] } } })
+    spellConfirmMock.mockResolvedValue({ narration: '完成了延后的魔法飞弹。', log_id: 'completed-delayed',
+      remaining_slots: { '1st': 1 }, turn_state: { action_used: true } })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    const button = await screen.findByRole('button', { name: '完成施法' })
+    expect(spellConfirmMock).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    await waitFor(() => expect(spellConfirmMock).toHaveBeenCalledWith('sess-1', choice.pending_spell_id, {}))
+    expect(spellRollMock).not.toHaveBeenCalled()
+  })
+
   it('lets the active multiplayer owner end their combat turn', async () => {
     wsConnectedMock.mockReturnValue(true)
     const ownerCombat = {

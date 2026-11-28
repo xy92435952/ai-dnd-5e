@@ -470,6 +470,17 @@ export default function Combat() {
           onClick={() => actions.handleCastSpell()}>{runtime.spellWaiting ? '刷新法术进度' : '继续结算法术'}</button>
       </div>}
 
+      {!combatOver && !runtime.spellNeedsRecovery &&
+        combat?.turn_states?.[effectivePlayerId || playerId]?.slow_spell_completions?.map(choice =>
+          <div className="combat-recovery-banner" role="status" key={choice.pending_spell_id}>
+            <span>{choice.spell_name}受迟缓延后。{!choice.available && '下个回合可用动作完成。'}</span>
+            {choice.available && <button type="button" className="btn-primary"
+              disabled={!canActThisTurn || isProcessing || combatSyncBlocked || turnState?.action_used}
+              onClick={() => actions.handleCastSpell(undefined, undefined, { delayedSpellId: choice.pending_spell_id })}>
+              完成施法
+            </button>}
+          </div>)}
+
       <SpellConsentPanel combat={combat} command={consentCommand} disabled={combatSyncBlocked || combatOver} />
       {(session.controlled_character_ids || [effectivePlayerId]).includes(effectivePlayerId) &&
         <LongCastingPanel key={`${sessionId}:${myUserId}:${effectivePlayerId}`}

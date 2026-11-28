@@ -202,6 +202,9 @@ async def _end_player_turn_locked(
         raise HTTPException(409, "请先完成本回合的死亡豁免")
     from services.long_casting_action_service import finish_long_casting_turn
     await finish_long_casting_turn(db, session, combat, current_cid)
+    if not delay_current_turn:
+        from services.combat_slow_spell_delay_service import expire_delayed_spell
+        expire_delayed_spell(db, session, combat, current_cid)
     tick_logs = []
     end_save_logs = []
     confusion_end_save = None

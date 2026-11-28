@@ -60,12 +60,13 @@ def _require_ray_receipt(session, combat_id, actor_id, key, payload):
 
 
 def require_active_ray_roll_receipt(session, combat_id, caster_id, pending):
+    from services.combat_pending_spell_service import spell_proposal_id
     origin = pending.get('ray_roll_origin')
     if origin is None:
         return  # A previously prepared spell may predate proposal provenance.
     payload, key = origin['payload'], origin['key']
     response = _require_ray_receipt(session, combat_id, caster_id, key, payload)
-    if key != f"spell-roll:{payload.get('request_id')}" or response.get('pending_spell_id') != pending['pending_spell_id']:
+    if key != f"spell-roll:{payload.get('request_id')}" or response.get('pending_spell_id') != spell_proposal_id(pending):
         raise HTTPException(409, '灼热射线的原施法提议已改变，请刷新。')
 
 
@@ -91,18 +92,20 @@ def _area_roll_origin(pending):
 
 
 def _require_saved_roll_receipt(session, combat_id, caster_id, pending, origin, label):
+    from services.combat_pending_spell_service import spell_proposal_id, spell_proposal_turn_token
+    token = spell_proposal_turn_token(pending)
     payload = origin.get('payload') if isinstance(origin, dict) else None
     key = origin.get('key') if isinstance(origin, dict) else None
     if (not isinstance(payload, dict) or not payload.get('request_id')
             or key != f"spell-roll:{payload['request_id']}" or payload.get('caster_id') != caster_id
             or payload.get('combat_id') != combat_id or pending.get('combat_id') != combat_id
-            or not pending.get('turn_token') or payload.get('expected_turn_token') != pending['turn_token']):
+            or not token or payload.get('expected_turn_token') != token):
         raise HTTPException(409, f'原{label}的施法提议已改变，请刷新。')
     row = combat_receipt(session, key)
     if (row is None or row.combat_id != combat_id or row.actor_character_id != caster_id
             or row.fingerprint != combat_command_fingerprint(payload)
             or (row.response or {}).get('action') != 'spell_roll'
-            or row.response.get('pending_spell_id') != pending.get('pending_spell_id')):
+            or row.response.get('pending_spell_id') != spell_proposal_id(pending)):
         raise HTTPException(409, f'原{label}的施法提议回执已改变，请刷新。')
 
 

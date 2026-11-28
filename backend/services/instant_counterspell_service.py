@@ -915,7 +915,8 @@ async def stage(db, *, session,combat,caster,pending,cast_state):
         concentration = (caster.class_resources or {}).get(INSTANCE_KEY, {})
         window = InstantCounterWindow(combat_id=str(combat.id), turn_token=turn_token(combat), caster_id=str(caster.id),
             pending_spell_id=pending['pending_spell_id'], cast_state=deepcopy(cast_state), pending_snapshot=deepcopy(pending),
-            concentration_id=concentration.get('id') if cast_state['spell'].get('concentration') else None,
+            concentration_id=concentration.get('id') if cast_state['spell'].get('concentration')
+                and pending.get('_slow_spell_roll', 0) <= 10 else None,
             stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
                 spell_name=pending['spell_name'], spell_level=pending['spell_level'])])
     pending.update(counterspell_checked=True,pending_counterspell=perceptible,cast_costs_paid=True,slot_already_consumed=True)

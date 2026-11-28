@@ -121,6 +121,7 @@ async def confirm_pending_spell(
             complete_pending_spell_func=complete_pending_spell_func, save_origin=save_origin,
             resume_counterspell=resume_counterspell)
     from copy import deepcopy
+    from services.combat_slow_spell_delay_service import delay_paid_spell, requires_slow_spell_roll, roll_slow_spell
     from services.combat_area_cast_service import require_area_cast, resolve_area_damage
     from services.combat_area_spell_service import require_area_plan
     from services.combat_toll_cast_service import saved_toll_cast, capture_toll_creature
@@ -168,6 +169,9 @@ async def confirm_pending_spell(
     resolution = deepcopy(pending.get('temporary_hp_resolution') or pending.get('save_resolution') or pending.get('hit_resolution'))
     if pending.get('single_cast_snapshot'):
         spell = deepcopy(pending['single_cast_snapshot']['spell'])
+    slow_resume = pending.get('_slow_spell_resume')
+    if slow_resume:
+        spell = deepcopy(slow_resume['spell'])
     if resolution:
         spell = deepcopy(resolution['spell'])
         use_bardic_inspiration = resolution['bardic']['use']
@@ -323,16 +327,18 @@ async def confirm_pending_spell(
         await collect_spell_target_names(db, target_ids, enemies, session=session)
     if spell_type == "heal":
         await validate_ordinary_healing_targets(db, target_ids, enemies, session=session)
+    check_slow = (save_origin and save_origin.get('source') == 'spell_confirm'
+        and combat_obj is not None and session is not None and requires_slow_spell_roll(caster, pending, spell))
     resolved_bardic_target_id = bardic_target_id if resolution else await validate_bardic_spell_save_request(
         db,
         target_ids=target_ids,
         spell=spell,
         use_bardic_inspiration=use_bardic_inspiration,
-        bardic_inspiration_roll=bardic_inspiration_roll,
+        bardic_inspiration_roll=1 if check_slow and bardic_inspiration_roll is None else bardic_inspiration_roll,
         bardic_target_id=bardic_target_id,
     )
 
-    spell_resource = resolution.get('spell_resource') if resolution else None
+    spell_resource = (resolution or slow_resume or {}).get('spell_resource')
     if pending.get("slot_already_consumed"):
         new_slots = dict(caster.spell_slots or {})
     elif pending.get("resource_source") == MAGIC_INITIATE_RESOURCE_SOURCE:
@@ -354,8 +360,15 @@ async def confirm_pending_spell(
     pay_spell_material(caster, material_plan, session=session)
     if material_plan:
         pending['material_cost'] = material_receipt(material_plan)
+    if check_slow:
+        pending['_slow_spell_roll'] = roll_slow_spell(db, session_id, caster, spell_name)
+        if use_bardic_inspiration and bardic_inspiration_roll is None and pending['_slow_spell_roll'] <= 10:
+            from services.combat_spell_application_service import roll_server_bardic_spell_save
+            bardic_inspiration_roll = await roll_server_bardic_spell_save(db, target_ids=target_ids, spell=spell,
+                use_bardic_inspiration=True, bardic_target_id=resolved_bardic_target_id)
+    delaying = pending.get('_slow_spell_roll', 0) >= 11 and not slow_resume
     concentration_effect_updates: list[dict[str, Any]] = resolution.get('concentration_effect_updates', []) if resolution else []
-    if spell.get("concentration") and not resolution:
+    if spell.get("concentration") and not resolution and not delaying:
         concentration_effect_updates = await set_concentration_with_cleanup(
             db,
             session,
@@ -385,11 +398,13 @@ async def confirm_pending_spell(
         spell_context = deepcopy(blight_cast['spell_context'])
     if pending.get('single_cast_snapshot'):
         spell_context = deepcopy(pending['single_cast_snapshot']['spell_context'])
+    if slow_resume:
+        spell_context = deepcopy(slow_resume['spell_context'])
     if resolution and resolution.get('spell_context'):
         spell_context = resolution['spell_context']
     if toll_cast:
         spell_context = deepcopy(toll_cast['spell_context'])
-    if save_origin and (caster.derived or {}).get('subclass_effects', {}).get('wild_magic'):
+    if save_origin and not delaying and (caster.derived or {}).get('subclass_effects', {}).get('wild_magic'):
         pending.setdefault('wild_magic_cast_state', {
             'origin': deepcopy(save_origin), 'spell': deepcopy(spell),
             'derived': deepcopy(spell_derived(caster, spell)), 'spell_context': deepcopy(spell_context)})
@@ -409,6 +424,18 @@ async def confirm_pending_spell(
         state = session.game_state or {}
         enemies = list(state.get('enemies', []))
         new_slots = dict(caster.spell_slots or {})
+    if delaying:
+        turn_state = delay_paid_spell(combat_obj, caster_entity_id, pending,
+            {'spell': spell, 'spell_context': spell_context, 'spell_resource': spell_resource})
+        narration = f"迟缓延后了{caster.name}的{spell_name}。下个回合需要用动作完成。"
+        detail = {'slow_spell_delayed': True, 'slow_spell_roll': pending['_slow_spell_roll']}
+        return ConfirmedSpellResult(narration=narration, mechanical_narration=narration,
+            wild_magic_narration_append=None, spell_target='', damage=0, heal=0,
+            target_id=None, target_new_hp=None, target_state=None, aoe_results=[], resurrection_results=[],
+            remaining_slots=new_slots, dice_detail=detail, turn_state=turn_state, is_concentration=False,
+            is_aoe=is_aoe, combat_over=False, outcome=None, wild_magic_surge=None, wild_magic_check=None,
+            log_dice_result=detail, spell_resource=spell_resource,
+            caster_state=_build_caster_state(caster, caster_entity_id=caster_entity_id, spell_slots=new_slots))
     if pending.get('attack_roll_deferred') and pending.get('attack_roll') is None:
         # Costs and the entire casting counter chain precede the attack.
         # Legacy pending spells retain their already-persisted attack exactly.
@@ -454,7 +481,7 @@ async def confirm_pending_spell(
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
         if area_plan or blight_cast or toll_cast or is_acid_splash(spell) or resolution or await needs_human_spell_save_phase(db, session, target_ids,
-                include_bardic=save_origin.get('source') == 'ready_spell'):
+                include_bardic=save_origin.get('source') == 'ready_spell' or check_slow):
             if not resolution:
                 resolution = {'origin': deepcopy(save_origin), 'phase': None, 'spell_resource': spell_resource,
                     'spell_context': deepcopy(spell_context),

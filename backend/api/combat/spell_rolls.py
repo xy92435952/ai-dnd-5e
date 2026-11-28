@@ -303,11 +303,23 @@ async def spell_confirm(
         req.pending_spell_id,
     )
 
+    from services.combat_slow_spell_delay_service import activate_delayed_spell, find_delayed_spell, requires_slow_spell_roll
+
+    delayed = None
     if not pending:
-        raise HTTPException(404, "未找到待处理的施法，可能已过期或 ID 错误")
+        caster_entity_id, delayed = find_delayed_spell(combat_obj, req.pending_spell_id)
+        if not delayed:
+            raise HTTPException(404, "未找到待处理的施法，可能已过期或 ID 错误")
 
     # 多人联机：校验该用户有权操作 pending_spell 的施法者
     await assert_can_act(session, user_id, caster_entity_id, db, allow_incapacitated=True)
+    caster = await db.get(Character, caster_entity_id)
+    if not caster:
+        raise HTTPException(404, "施法者不存在")
+    await assert_character_in_session(caster, session, db)
+    if delayed:
+        assert_no_pending_spell(combat_obj)
+        pending = activate_delayed_spell(combat_obj, caster, delayed)
     if pending.get("combat_id") and pending["combat_id"] != str(combat_obj.id):
         raise HTTPException(409, "待处理法术不属于当前战斗")
     _assert_expected_turn_token(combat_obj, pending.get("turn_token"), detail_prefix="Spell confirmation")
@@ -327,12 +339,6 @@ async def spell_confirm(
                 require_current_turn=False,
                 allow_incapacitated=True,
             )
-
-    caster = await db.get(Character, caster_entity_id)
-    if not caster:
-        raise HTTPException(404, "施法者不存在")
-
-    await assert_character_in_session(caster, session, db)
 
     from services.combat_spell_reference_service import saved_spell_name
     from services.combat_blight_cast_service import saved_blight_cast
@@ -361,9 +367,10 @@ async def spell_confirm(
     # Preserve the caster's exact confirmation choice while another controller decides.
     from services.rule_support_service import spell_admission_error
     unsupported = bool(spell_admission_error(spell_name, spell))
+    check_slow_delay = requires_slow_spell_roll(caster, pending, spell)
     pending["confirmation_payload"] = payload
     _save_ts(combat_obj, caster_entity_id, {**_get_ts(combat_obj, caster_entity_id), "pending_spell": pending})
-    if session.is_multiplayer and not req.use_bardic_inspiration and not unsupported and not toll_cast:
+    if session.is_multiplayer and not req.use_bardic_inspiration and not unsupported and not toll_cast and not check_slow_delay:
         prompt = await build_pending_bardic_spell_save_reaction(
             db,
             session=session,
@@ -414,7 +421,7 @@ async def spell_confirm(
             return response
 
     try:
-        bardic_roll = None if unsupported else await roll_server_bardic_spell_save(db, target_ids=pending.get("target_ids") or [],
+        bardic_roll = None if unsupported or check_slow_delay else await roll_server_bardic_spell_save(db, target_ids=pending.get("target_ids") or [],
             spell=spell, use_bardic_inspiration=req.use_bardic_inspiration, bardic_target_id=req.bardic_target_id)
         confirmed = await confirm_pending_spell(
             db,
@@ -467,7 +474,8 @@ async def spell_confirm(
     attach_settled_shields(confirmed, pending)
     attach_settled_absorptions(confirmed, pending)
     # LLM vivid narration for spells
-    vivid = None if confirmed.cancelled or confirmed.dice_detail.get('spell_blocked') or confirmed.dice_detail.get('rays') else await narrate_action(
+    vivid = None if (confirmed.cancelled or confirmed.dice_detail.get('slow_spell_delayed')
+        or confirmed.dice_detail.get('spell_blocked') or confirmed.dice_detail.get('rays')) else await narrate_action(
         actor_name=caster.name,
         actor_class=spell_actor_class(caster),
         target_name=confirmed.spell_target,

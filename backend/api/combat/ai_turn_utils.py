@@ -162,6 +162,8 @@ async def advance_ai_turn(
         advance_enemy_absorb_elements(session, combat, turn_order[current_index]['character_id'], phase='end')
         from services.long_casting_action_service import finish_long_casting_turn
         await finish_long_casting_turn(db, session, combat, turn_order[current_index]['character_id'])
+        from services.combat_slow_spell_delay_service import expire_delayed_spell
+        expire_delayed_spell(db, session, combat, turn_order[current_index]['character_id'])
         await expire_source_maneuvers(db, session, combat, source_id=turn_order[current_index]['character_id'])
         await advance_chill_touch_caster_turn(db, session, combat,
             caster_id=turn_order[current_index]['character_id'], phase='end')

@@ -53,6 +53,14 @@ def find_pending_spell(turn_states: dict[str, Any], pending_spell_id: str):
     return None, None
 
 
+def spell_proposal_id(pending):
+    return (pending.get('_slow_spell_proposal') or {}).get('id') or pending.get('pending_spell_id')
+
+
+def spell_proposal_turn_token(pending):
+    return (pending.get('_slow_spell_proposal') or {}).get('turn_token') or pending.get('turn_token')
+
+
 def store_pending_spell(combat, caster_id: str, turn_state: dict[str, Any], pending_spell: dict[str, Any]) -> dict[str, Any]:
     turn_state["pending_spell"] = pending_spell
     save_turn_state(combat, caster_id, turn_state)

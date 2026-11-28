@@ -48,6 +48,26 @@ beforeEach(() => {
     dice_detail: { base_roll: { notation: '2d6', rolls: [3, 4], total: 7 } } })
 })
 describe('authoritative spell flow', () => {
+  it('sends only the saved delayed-spell confirmation and can replay after a lost response', async () => {
+    const initial = props()
+    const choice = { pending_spell_id: 'complete-missile', spell_name: spell.name, available: true }
+    const p = { ...initial, combat: { ...initial.combat, turn_states: {
+      p: { slow_spell_completions: [choice, { ...choice, pending_spell_id: 'too-soon', available: false }] },
+    } } }
+    const first = renderHook(() => useCombatSpellFlow(p))
+    await act(() => first.result.current.handleCastSpell(undefined, undefined, { delayedSpellId: 'too-soon' }))
+    expect(spellConfirm).not.toHaveBeenCalled()
+    spellConfirm.mockRejectedValueOnce(new Error('lost response'))
+    await act(() => first.result.current.handleCastSpell(undefined, undefined, { delayedSpellId: choice.pending_spell_id }))
+    expect(first.result.current.spellNeedsRecovery).toBe(true)
+    first.unmount()
+    const second = renderHook(() => useCombatSpellFlow(p))
+    await act(() => second.result.current.handleCastSpell())
+    expect(spellConfirm.mock.calls).toEqual([['s', choice.pending_spell_id, {}], ['s', choice.pending_spell_id, {}]])
+    expect(spellRoll).not.toHaveBeenCalled()
+    expect(second.result.current.spellNeedsRecovery).toBe(false)
+  })
+
   it.each([
     ['ordinary components', {}, {}, '言语成分', false],
     ['authoritative Subtle material check', { spell_subtle_material_status: {

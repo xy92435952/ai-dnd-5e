@@ -78,6 +78,15 @@ export function useCombatSpellFlow({
   const handleCastSpell = useCallback(async (spell, level, placement = {}) => {
     if (!playerId || isProcessing || processingRef.current) return
     let saved = command
+    if (placement.delayedSpellId) {
+      if (pending || saved || !canActThisTurn || !combat?.combat_id) return
+      const delayed = combat.turn_states?.[playerId]?.slow_spell_completions?.find(
+        choice => choice.available && choice.pending_spell_id === placement.delayedSpellId)
+      if (!delayed) return
+      saved = { intent: { caster_id: playerId, combat_id: combat.combat_id },
+        pending: delayed, options: {} }
+      remember(saved)
+    }
     if (!pending && !saved) {
       if (!spell || !canActThisTurn || !combat?.combat_id) return
       const caster = combat?.entities?.[playerId] || combat?.player
@@ -145,7 +154,7 @@ export function useCombatSpellFlow({
     let refresh = true
     const stillActive = () => activeKey.current === key
     try {
-      let prepared = pending
+      let prepared = pending || saved?.pending
       if (!prepared) {
         prepared = await gameApi.spellRoll(sessionId, saved.intent)
         saved = { ...saved, pending: prepared }
@@ -177,6 +186,8 @@ export function useCombatSpellFlow({
       playResult(result, { recovery: Boolean(command || pending),
         eventId: `${sessionId}:spell:${prepared.pending_spell_id}`, fallback: 'spell' })
       const detail = result.dice_detail || {}
+      if (detail.slow_spell_delayed) showDice?.({ source: 'server', faces: 20,
+        result: detail.slow_spell_roll, rolls: [detail.slow_spell_roll], count: 1, label: '迟缓施法检定' })
       // New proposals have no attack dice until the casting counter window ends.
       // Old saved proposals may already have shown their authoritative roll.
       const resolvedAttack = detail.attack_roll

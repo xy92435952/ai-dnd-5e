@@ -62,6 +62,7 @@ def require_subtle_roll_receipt(session, combat, caster_id, pending):
     if origin is None and pending.get('metamagic') != 'subtle':
         return
     from services.combat_command_service import combat_command_fingerprint, combat_receipt
+    from services.combat_pending_spell_service import spell_proposal_id
     try:
         key, payload = origin['key'], origin['payload']
         record = combat_receipt(session, key)
@@ -70,7 +71,7 @@ def require_subtle_roll_receipt(session, combat, caster_id, pending):
             and record is not None and record.response is not None
             and record.combat_id == str(combat.id) and record.actor_character_id == str(caster_id)
             and record.fingerprint == combat_command_fingerprint(payload)
-            and record.response.get('pending_spell_id') == pending['pending_spell_id']
+            and record.response.get('pending_spell_id') == spell_proposal_id(pending)
             and record.response.get('spell_level') == pending['spell_level'])
     except (TypeError, KeyError, AttributeError):
         valid = False
