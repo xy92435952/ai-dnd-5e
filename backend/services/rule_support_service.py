@@ -138,6 +138,9 @@ def spell_support(name, spell):
                 '普通与AI施法的专注、回合末感知豁免、速度减半、护甲和敏捷豁免减2、禁止反应已接入。',
                 '战棋可选立方原点与出发面，再逐个勾选受术者。迟缓中的动作与附赠动作互斥，整回合武器和法术攻击合计至多一次。',
                 '动作法术的延后与准备释放仍待完成。'])
+    if canonical == 'Color Spray':
+        return support_entry('simplified', '用一个动作沿选定方向放出15尺锥形闪光。以6d10的共享生命池按当前生命值从低到高结算，每升一环增加2d10。', combat_mode='action',
+            limitations=['需要言语、姿势和材料。范围内可见闪光的生物可能失明至原施法者下一回合结束，跳过昏迷或不能看见闪光的生物。'])
     if canonical == 'Confusion':
         return support_entry('complete', '用一个动作选择90尺内一点。球形范围内的生物分别作感知豁免。失败者不能反应，在回合开始掷d10，并可在回合末再次豁免。', combat_mode='action',
             limitations=[

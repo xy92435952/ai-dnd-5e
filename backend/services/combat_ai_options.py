@@ -266,6 +266,12 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                     add('spell', target, name, 110, '先稳定倒地同伴，阻止继续濒死')
                     options[-1]['spell_level'] = 0
             continue
+        from services.combat_color_spray_service import ai_color_spray_options, is_color_spray
+        if is_color_spray(spell):
+            for target, direction, covered in ai_color_spray_options(actor, targets, friends, positions, grid_data, level):
+                add('spell', target, name, 40 + 10 * covered, '用七彩喷射压制范围内的敌人，按当前生命值预计不会影响友军', aoe_direction=direction)
+                options[-1]['spell_level'] = level
+            continue
         if kind == 'utility' and _offensive_control_condition(name, spell):
             kind = 'control'
         if kind not in {'damage', 'heal', 'control'}:

@@ -86,6 +86,22 @@ describe('combat grid helpers', () => {
     expect(cells.ring.has('7_5')).toBe(false)
   })
 
+  it('previews only the known Color Spray occupants inside the elevated cone', () => {
+    const spell = { name_en: 'Color Spray', type: 'control', level: 1, aoe: true, template: 'cone' }
+    const entity_positions = {
+      caster: { x: 2, y: 2, z: 5 },
+      edge: { x: 4, y: 2, z: 10 },
+      high: { x: 4, y: 2, z: 11 },
+      blind: { x: 3, y: 2, z: 6 },
+      wall: { x: 5, y: 3, z: 5 },
+    }
+    const entities = Object.fromEntries(Object.keys(entity_positions).map(id => [id, { id, hp_current: 10 }]))
+    entities.blind.conditions = ['失明']
+    const fight = { entity_positions, entities, grid_data: { '5_3': 'wall' } }
+    expect(collectSpellCastTargetIds({ spell, playerId: 'caster', combat: fight, aoeHover: '7_2' }))
+      .toEqual(['edge'])
+  })
+
   it('buildAoeCells supports cone, line, cube and aura templates', () => {
     const cone = buildAoeCells({
       aoePreview: { template: 'cone', radius: 3 },

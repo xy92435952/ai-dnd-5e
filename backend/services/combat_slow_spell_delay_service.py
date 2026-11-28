@@ -14,7 +14,7 @@ from services.dnd_rules import roll_dice
 DELAYED_SPELL = '_slow_delayed_spell'
 AI_PLAYER_COMPLETION = '_slow_ai_player_completion'
 MANUAL_AI_COMPLETION = '_slow_manual_ai_completion'
-DIRECTIONAL_AREAS = {'burning_hands', 'lightning_bolt', 'thunderwave'}
+DIRECTIONAL_AREAS = {'burning_hands', 'lightning_bolt', 'thunderwave', 'color_spray'}
 
 
 def requires_slow_spell_roll(actor, pending, spell):

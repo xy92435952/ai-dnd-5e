@@ -27,8 +27,9 @@ def is_fireball(spell):
 
 def is_supported_area_spell(spell):
     from services.combat_confusion_cast_service import is_confusion
+    from services.combat_color_spray_service import is_color_spray
     from services.combat_slow_cast_service import is_slow
-    if is_confusion(spell) or is_slow(spell):
+    if is_confusion(spell) or is_slow(spell) or is_color_spray(spell):
         return True
     if is_fireball(spell):
         from services.combat_fireball_target_service import FIREBALL_SPREAD_RULE, FIREBALL_SPREAD_LIMITS
@@ -71,6 +72,18 @@ def require_area_cast(snapshot):
                 or spell.get('concentration') is not False or spell.get('duration_rounds') != 10
                 or not isinstance(derived, dict) or context != build_spell_resolution_context(derived)):
             raise HTTPException(409, '原准备睡眠术缺少完整的原施法快照，请刷新。')
+        return deepcopy(value)
+    from services.combat_color_spray_service import is_color_spray
+    if is_color_spray(spell):
+        from services.combat_spell_resolution_service import build_spell_resolution_context
+        if (value.get('version') != 1 or type(value.get('spell_level')) is not int
+                or not 1 <= value['spell_level'] <= 9 or spell.get('level') != 1
+                or spell.get('aoe') is not True or spell.get('hp_pool_dice') != '6d10'
+                or spell.get('concentration') is not False or spell.get('duration_rounds') != 1
+                or spell.get('condition') != 'blinded' or spell.get('save') is not None
+                or spell.get('type') != 'control' or spell.get('template') != 'cone' or spell.get('range') != 0
+                or not isinstance(derived, dict) or context != build_spell_resolution_context(derived)):
+            raise HTTPException(409, '原七彩喷射缺少完整的原施法快照。')
         return deepcopy(value)
     from services.combat_confusion_cast_service import CONFUSION_DURATION_ROUNDS, CONFUSION_LEVEL, is_confusion
     from services.combat_slow_cast_service import is_slow, SLOW_LEVEL, SLOW_DURATION_ROUNDS

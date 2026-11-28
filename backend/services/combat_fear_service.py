@@ -45,7 +45,7 @@ def _sense_range(entity, sense):
         return 0
 
 
-def can_see_fear_source(actor, source, origin, destination, grid):
+def can_see_fear_source(actor, source, origin, destination, grid, *, optical_only=False, luminous=False):
     from services.combat_banishment_service import is_banished
     if is_banished(actor) or is_banished(source):
         return False
@@ -62,6 +62,8 @@ def can_see_fear_source(actor, source, origin, destination, grid):
         0 < (reach := _sense_range(actor, sense)) and distance <= reach
         for sense in ('blindsight', 'truesight', 'darkvision')
     )
+    if optical_only:
+        blindsight = False
     own = set(normalize_conditions(_get(actor, 'conditions', []) or []))
     other = set(normalize_conditions(_get(source, 'conditions', []) or []))
     if 'blinded' in own and not blindsight:
@@ -80,7 +82,7 @@ def can_see_fear_source(actor, source, origin, destination, grid):
         if kind == 'magical_darkness' and not (blindsight or truesight):
             return False
         # Unlit air is not opaque: a viewer in darkness can see a lit source.
-        if index == steps and kind == 'darkness' and not (blindsight or truesight or darkvision):
+        if index == steps and kind == 'darkness' and not (luminous or blindsight or truesight or darkvision):
             return False
     return True
 

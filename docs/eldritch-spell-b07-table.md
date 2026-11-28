@@ -30,6 +30,7 @@
 | 1 · 魔法飞弹 / Magic Missile | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
 | 1 · 致病射线 / Ray of Sickness | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |
 | 1 · 护盾 / Shield | PHB2014 | simplified | 被攻击命中或成为魔法飞弹目标时，可按实际环位或资源施放。加5点AC并免疫飞弹，至施法者实际下一回合开始。传奇回合末、分投飞弹、混乱术强制近战（涵盖旧AI首回合及合资格NPC受击）及敌方多段回执已验。移动借机、传奇与巢穴攻击的真人护盾回执保存实际AC及命中结果。作者限定的传奇、巢穴直击已支持合资格NPC施放护盾、反制及原伤害续行。 原动作重放按当前资源和参与者显示可用反制选项。 已保存原武器攻击关系的文字命令可重取盾后命中及伤害。 同一文字攻击的真人护盾已在桌面及390像素现场恢复，原攻击与反应可精确重取。同职业术士魔法学徒的法术位和专长次数独立。退战期限及横扫次目标的新护盾触发仍待项目裁定。 [退出复核](eldritch-e02-exit-evidence-343.md) |
+| 1 · 七彩喷射 / Color Spray | PHB2014 | simplified | 战斗核心与选向已接入，待真实桌面／窄屏和整体联合验收。 |
 | 1 · 睡眠 / Sleep | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e06-sleep-complete-409.md) |
 | 1 · 雷鸣波 / Thunderwave | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-thunderwave-148.md) |
 | 2 · 失明/耳聋 / Blindness/Deafness | PHB2014 | simplified | 映射固定blinded，没有deafened选择；升环目标上限未专门校验，需独立来源与重复豁免测试。 |
@@ -68,7 +69,6 @@
 | 0 | True Strike | 占卜 | 戏法不限学派 | [条目](https://www.dndbeyond.com/spells/2287-true-strike) |
 | 1 | Alarm | 防护 | 是 | [条目](https://www.dndbeyond.com/spells/1991-alarm) |
 | 1 | Charm Person | 惑控 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2025-charm-person) |
-| 1 | Color Spray | 幻术 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2031-color-spray) |
 | 1 | Comprehend Languages | 占卜 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2035-comprehend-languages) |
 | 1 | Disguise Self | 幻术 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2069-disguise-self) |
 | 1 | Expeditious Retreat | 变化 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2088-expeditious-retreat) |
@@ -289,7 +289,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 1 · Cause Fear | Goal12/E06 | 0.5–1 | 目标限制、升环、来源恐惧与重复豁免 | 原书2014正文及勘误已核（第三方托管） |
 | 1 · Charm Person | Goal3.1-E/E06 | 1–2 | 人形目标/交战优势、伤害解除、态度与结束知情 | SRD5.1可读，实施前逐项复核 |
 | 1 · Chromatic Orb | Goal3.1-E/E01 | 0.25–0.5 | 可选元素、材料资格、攻击与升环 | 用户授权PHB社区中译已核；非官方英文原页 |
-| 1 · Color Spray | Goal3.1-E/E06 | 1–2 | HP池排序、失明短时结束和升环池 | SRD5.1可读，实施前逐项复核 |
+| 1 · Color Spray | Goal3.1-E/E06 | 1–2 | HP池排序、失明短时结束和升环池 | 官方SRD5.1正文及PHB2014勘误已核，[正文](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=125) |
 | 1 · Comprehend Languages | Goal3.1-E/E08 | 0.5–1 | 听读与字面理解范围、触摸文本、密码/暗语边界 | SRD5.1可读，实施前逐项复核 |
 | 1 · Detect Magic | Goal3.1-E/E08 | 1–2 | 专注/动作看灵光、遮挡材料与私有魔法事实 | SRD5.1可读，实施前逐项复核 |
 | 1 · Disguise Self | Goal3.1-E/E04 | 1–2 | 外观与实际体型分离、调查识破和物理接触 | SRD5.1可读，实施前逐项复核 |

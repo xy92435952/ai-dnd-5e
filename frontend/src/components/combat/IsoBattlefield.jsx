@@ -4,7 +4,7 @@ import TerrainMark from './TerrainMark'
 import IsoUnit from './IsoUnit'
 import { buildLongJumpPreview } from '../../utils/jumpRules'
 import { difficultTerrainDetail } from '../../utils/movementCost'
-import { sphereContains, isCombatEntityDead, isMagicallyAsleep } from '../../utils/combat'
+import { sphereContains, inColorSprayCone, isCombatEntityDead, isMagicallyAsleep } from '../../utils/combat'
 import { isWithinIceStormHeight } from '../../utils/iceStorm'
 import { buildCombatRuleTags } from '../../utils/combatRuleTags'
 import {
@@ -482,6 +482,7 @@ function isUnitInAoe(position, aoeCells) {
   if (!position || (aoeCells?.template === 'cylinder' && !isWithinIceStormHeight(position))) return false
   if (aoeCells?.spellSphere && !sphereContains(position, aoeCells.spellSphere)) return false
   const key = `${position.x}_${position.y}`
+  if (aoeCells?.colorSprayCone) return aoeCells.ring.has(key) && inColorSprayCone(position, aoeCells.colorSprayCone)
   return aoeCells?.center === key || Boolean(aoeCells?.ring?.has(key))
 }
 

@@ -13,15 +13,15 @@ def ordinary(record):
 
 
 def projection_source(record):
-    """Allow one audited special clock to share an ordinary condition label.
+    """Let supported caster-end clocks share an ordinary condition label.
 
-    It participates in source selection/restoration, never ordinary countdown.
-    Other special clocks retain their existing independent projection owners.
+    They participate in source selection and restoration. Each clock keeps
+    its own expiry events.
     """
     if ordinary(record):
         return True
-    from services.combat_ray_sickness_service import is_ray_sickness_source
-    return is_ray_sickness_source(record)
+    from services.combat_caster_end_condition_service import caster_end_clock
+    return caster_end_clock(record) is not None
 
 
 def has_clock(record):
@@ -165,7 +165,7 @@ def project_source_clock(target, condition):
                 row['condition_projection'] = row is selected
         _set_source_map(target, sources)
     if not ordinary(selected):
-        from services.combat_ray_sickness_service import public_duration
+        from services.combat_caster_end_condition_service import public_duration
         value = public_duration(selected)
     if value is None:
         durations.pop(condition, None)

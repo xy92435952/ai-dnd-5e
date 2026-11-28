@@ -153,7 +153,7 @@ async def advance_ai_turn(
         combat_id = str(combat.id)
         origin = {'key': identity(combat_id, original_token), 'actor_id': str(turn_order[current_index]['character_id']),
             'payload': {'combat_id': combat_id, 'expected_turn_token': original_token}}
-    from services.combat_ray_sickness_service import advance_ray_sickness_caster_turn
+    from services.combat_caster_end_condition_service import advance_caster_end_turn
     from services.combat_chill_touch_service import advance_chill_touch_caster_turn
     from services.combat_source_maneuver_service import expire_source_maneuvers
     from services.combat_ice_storm_terrain_service import advance_ice_storm_terrain_turn
@@ -167,7 +167,7 @@ async def advance_ai_turn(
         await expire_source_maneuvers(db, session, combat, source_id=turn_order[current_index]['character_id'])
         await advance_chill_touch_caster_turn(db, session, combat,
             caster_id=turn_order[current_index]['character_id'], phase='end')
-        await advance_ray_sickness_caster_turn(db, session, combat,
+        await advance_caster_end_turn(db, session, combat,
             caster_id=turn_order[current_index]['character_id'], phase='end')
         advance_ice_storm_terrain_turn(session, combat,
             caster_id=turn_order[current_index]['character_id'], phase='end')
@@ -200,7 +200,7 @@ async def advance_ai_turn(
         from services.ray_of_frost_service import expire_ray_of_frost_source
         await expire_ray_of_frost_source(db, session, combat, source_id=next_entity_id)
         await advance_chill_touch_caster_turn(db, session, combat, caster_id=next_entity_id, phase='start')
-        await advance_ray_sickness_caster_turn(db, session, combat, caster_id=next_entity_id, phase='start')
+        await advance_caster_end_turn(db, session, combat, caster_id=next_entity_id, phase='start')
         advance_ice_storm_terrain_turn(session, combat, caster_id=next_entity_id, phase='start')
         from services.combat_shocking_grasp_service import advance_shocking_grasp_target_start
         await advance_shocking_grasp_target_start(db, session, combat, target_id=next_entity_id)

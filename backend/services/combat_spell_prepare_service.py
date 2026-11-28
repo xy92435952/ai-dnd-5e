@@ -227,7 +227,7 @@ async def prepare_spell_roll(
     if area_face_offset_ft is not None and spell.get('name_en') != 'Thunderwave':
         raise HTTPException(400, '只有雷鸣波可指定出发面偏移。')
     if (area_include_origin is not None or aoe_direction is not None) and spell.get('name_en') not in {
-            'Burning Hands', 'Thunderwave', 'Lightning Bolt', 'Slow'}:
+            'Burning Hands', 'Thunderwave', 'Lightning Bolt', 'Slow', 'Color Spray'}:
         raise HTTPException(400, '该法术不能指定范围原点或朝向。')
     if is_supported_area_spell(spell) and (not paid_cast or area_spell_policy == 1):
         from services.combat_area_target_service import prepare_area_spell

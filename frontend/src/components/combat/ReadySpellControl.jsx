@@ -30,12 +30,13 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const validSlowAim = extra === undefined && Object.hasOwn(slowCubeFaces, cubeFace) && confusionPoint(cubePoint)
   const fireball = spellNameMatches(spell, 'Fireball')
   const burningHands = spellNameMatches(spell, 'Burning Hands')
+  const colorSpray = spellNameMatches(spell, 'Color Spray')
   const thunderwave = spellNameMatches(spell, 'Thunderwave')
   const lightningBolt = spellNameMatches(spell, 'Lightning Bolt')
   const iceStorm = hasIceStormCylinder(spell)
   const iceStormCenter = iceStorm ? parseIceStormCenter(aoeCenter) : null
   const position = combat?.entity_positions?.[playerId]
-  const direction = thunderwave ? thunderwaveDirection(position, aoeCenter)
+  const direction = thunderwave || colorSpray ? thunderwaveDirection(position, aoeCenter)
     : burningHands || lightningBolt ? burningHandsDirection(position, aoeCenter) : null
   const validCenter = typeof aoeCenter === 'string' && /^\d+_\d+$/.test(aoeCenter)
   const centerCoordinates = validCenter ? aoeCenter.split('_').map(Number) : []
@@ -53,7 +54,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : isBanished(actor) || isBanished(target) ? '离场生物不能准备或成为触发目标'
     : spell.support?.combat_mode === 'unavailable' ? '此法术尚未接入战斗效果'
     : fireball && !fireballSpreadRule(spell) ? '当前尚未开放火球术准备'
-    : (spell.aoe && !shatter && !fireball && !burningHands && !thunderwave && !lightningBolt && !iceStorm && !confusion && !slow && !sleep) || spell.teleport_range || (/self|自身/i.test(String(spell.range)) && !isArmorOfAgathys(spell) && !burningHands && !thunderwave && !lightningBolt) ? '当前准备法术使用单个触发目标'
+    : (spell.aoe && !shatter && !fireball && !burningHands && !thunderwave && !lightningBolt && !iceStorm && !confusion && !slow && !sleep && !colorSpray) || spell.teleport_range || (/self|自身/i.test(String(spell.range)) && !isArmorOfAgathys(spell) && !burningHands && !thunderwave && !lightningBolt && !colorSpray) ? '当前准备法术使用单个触发目标'
     : /bonus|reaction|附赠|反应/i.test(spell.casting_time || '') ? '准备法术的施法时间必须为一个动作'
     : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
     : slow && !validSlowAim ? '先选择缓慢术的立方原点和出发面'
@@ -61,7 +62,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : shatter && !validCenter ? '先选择碎裂术的固定范围中心'
     : fireball && !validFireballCenter ? '先选择棋盘内的火球术爆点'
     : iceStorm && !iceStormCenter ? '先选择冰风暴的固定圆心'
-    : (burningHands || lightningBolt) && !direction ? '先选择不同于施法者所在格的方向点'
+    : (burningHands || lightningBolt || colorSpray) && !direction ? '先选择不同于施法者所在格的方向点'
     : thunderwave && thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt) ? thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt)
     : metamagic && !subtle ? '准备法术仅支持精妙超魔，请选择普通施法或精妙法术'
     : slowReason ? slowReason
@@ -79,7 +80,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     const placement = plantId || objectId ? { spell_target_id: plantId || objectId }
       : slow ? { aoe_center: aoeCenter, area_include_origin: areaIncludeOrigin }
       : shatter || fireball || iceStorm || confusion || sleep ? { aoe_center: aoeCenter }
-      : burningHands || thunderwave || lightningBolt ? { aoe_direction: direction, area_include_origin: areaIncludeOrigin,
+      : burningHands || thunderwave || lightningBolt || colorSpray ? { aoe_direction: direction, area_include_origin: areaIncludeOrigin,
         ...(thunderwave ? { area_face_offset_ft: areaFaceOffsetFt } : {}) }
       : spellDamageType ? { spell_damage_type: spellDamageType }
       : rays && rayTargeting ? { ray_targeting: rayTargeting } : null
@@ -100,6 +101,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       {iceStormCenter && ` 释放时验证固定圆心 (${iceStormCenter.x}, ${iceStormCenter.y}，高度 ${iceStormCenter.z} 尺) 并结算当时范围；移动生物只是触发者。`}
       {fireball && validFireballCenter && ` 保存所选爆点 (${aoeCenter.replace('_', ', ')})；释放时检查射程与路径，以实际爆点结算当时受影响的全体生物，并点燃未穿戴、未携带的可燃物体；移动生物只是触发者。`}
       {burningHands && direction && ` 保存所选方向 (${direction.replace('_', ', ')})；释放时以你当时的位置为原点，按此方向结算锥内所有生物及可燃物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；移动生物只是触发者。`}
+      {colorSpray && direction && ' 释放时从你所在格沿原方向结算当时可见闪光的生物，移动生物只负责触发。'}
       {lightningBolt && direction && ` 保存方向 (${direction.replace('_', ', ')})；释放时以你当时的位置为原点，结算长 100 尺、宽 5 尺线内全体生物与可燃物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；移动生物只是触发者。`}
       {thunderwave && direction && ` 保存方向 (${direction.replace('_', ', ')}) 和范围侧向偏移 ${areaFaceOffsetFt} 尺；释放时以你当时的位置为原点，结算立方内全部生物和完全在范围内的未固定物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；你不被自己推离，移动生物只是触发者。`}
       {objectId && ` 释放时攻击物体【${object?.name || '原物体'}】；${target?.name || '当前生物'}仅作为移动触发者。`}

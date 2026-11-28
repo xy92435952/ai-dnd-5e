@@ -294,23 +294,21 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
     offboard = exploration_sleep_npcs or {}
     targets = [offboard.get(tid) or await resolve_target(db, enemies, tid) for tid in dict.fromkeys(target_ids)]
     from services.combat_held_item_service import drop_unconscious_held_items, held_items
+    from services.combat_hp_pool_service import allocate_hp_pool
     from services.dnd_rules import get_wild_shape_hp, normalize_conditions
     from services.wild_shape_service import active_form, end_form
-    def current_hp(t): return get_wild_shape_hp(t) or int(field(t,'hp_current',0) or 0)
-    targets = sorted([t for t in targets if t is not None], key=lambda t:(current_hp(t),str(field(t,'id'))))
+
+    def exclusion(target, hp):
+        if hp <= 0 or 'unconscious' in normalize_conditions(field(target, 'conditions', []) or []):
+            return 'already_unconscious'
+        return sleep_immunity(target)
+
     affected = []
-    for target in targets:
-        hp = current_hp(target)
+    for target, reason, remaining in allocate_hp_pool(targets, remaining, exclusion):
         conditions = list(field(target, 'conditions', []) or [])
         normalized = normalize_conditions(conditions)
-        reason = sleep_immunity(target)
-        if hp <= 0 or 'unconscious' in normalized:
-            reason = 'already_unconscious'
-        if not reason and hp > remaining:
-            reason = 'insufficient_pool'
-        applied = not reason
+        applied = reason is None
         if applied:
-            remaining -= hp
             conditions.append('unconscious')
             if 'prone' not in normalized:
                 conditions.append('prone')

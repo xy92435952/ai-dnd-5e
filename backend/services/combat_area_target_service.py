@@ -26,6 +26,9 @@ async def prepare_area_spell(db, *, spell, direction=None, include_origin=False,
     if spell.get('name_en') == 'Lightning Bolt':
         from services.combat_lightning_bolt_target_service import prepare_lightning_bolt_area
         return await prepare_lightning_bolt_area(db, direction=direction, include_origin=include_origin, **kwargs)
+    from services.combat_color_spray_service import is_color_spray, prepare_color_spray_area
+    if is_color_spray(spell):
+        return await prepare_color_spray_area(db, direction=direction, include_origin=include_origin, **kwargs)
     from services.combat_confusion_cast_service import is_confusion, prepare_confusion_area
     if is_confusion(spell):
         if direction is not None or include_origin:

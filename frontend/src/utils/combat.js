@@ -197,6 +197,12 @@ export function buildSpellAoePreview(spell, castLevel = spell?.level) {
     preview.burningHands = true
     preview.includeOrigin = spell.area_include_origin === true
   }
+  if (spellNameMatches(spell, 'Color Spray')) {
+    preview.radius = 3
+    preview.template = 'cone'
+    preview.colorSpray = true
+    preview.includeOrigin = spell.area_include_origin === true
+  }
   if (spellNameMatches(spell, 'Thunderwave')) {
     preview.radius = 3
     preview.template = 'cube'
@@ -421,6 +427,10 @@ export function getSpellCastDisabledReason({
       return previewIceStormShape(aoeHover, combat.entity_positions?.[playerId], combat.grid_data)
         ? '' : '请选择 300 尺内有效的冰风暴圆心'
     }
+    if (spellNameMatches(spell, 'Color Spray')) {
+      return thunderwaveDirection(combat?.entity_positions?.[playerId], aoeHover)
+        ? '' : '请选择七彩喷射的方向点'
+    }
     if (spellNameMatches(spell, 'Burning Hands') || spellNameMatches(spell, 'Lightning Bolt')) {
       return burningHandsDirection(combat?.entity_positions?.[playerId], aoeHover)
         ? '' : '请选择不同于施法者所在格的有效方向点'
@@ -471,13 +481,16 @@ export function collectSpellCastTargetIds({
   const targetIds = Object.entries(entityPositions)
     .filter(([, pos]) => pos && cells.ring.has(`${pos.x}_${pos.y}`))
     .filter(([, pos]) => !cells.spellSphere || sphereContains(pos, cells.spellSphere))
+    .filter(([, pos]) => !cells.colorSprayCone || inColorSprayCone(pos, cells.colorSprayCone))
     .filter(([, pos]) => !cells.slowCube || slowCubeContains(pos, cells.slowCube, spell.area_include_origin === true))
     .filter(([, pos]) => !hasIceStormCylinder(spell) || isWithinIceStormHeight(pos))
     .filter(([, pos]) => !thunderwave || (pos.z ?? 0) === (playerPos?.z ?? 0))
     .filter(([entityId]) => {
       const entity = entities[entityId]
       if (!entity || isCombatEntityDead(entity)) return false
-      if ((cells.slowCube || cells.spellSphere) && (isBanished(entity) || entity.present === false)) return false
+      if ((cells.slowCube || cells.spellSphere || cells.colorSprayCone) && (isBanished(entity) || entity.present === false)) return false
+      if (cells.colorSprayCone && (entity.hp_current === 0 || (entity.conditions || []).some(value =>
+        ['unconscious', 'blinded', '昏迷', '失去意识', '失明'].includes(value)))) return false
       if (spell.type === 'heal') return !entity.is_enemy
       return true
     })
@@ -879,22 +892,19 @@ export function buildAoeCells({ aoePreview, aoeHover, origin = null, gridData = 
     }
     return out
   }
-  if (aoePreview.burningHands) {
-    const direction = burningHandsDirection(origin, aoeHover)
+  if (aoePreview.burningHands || aoePreview.colorSpray) {
+    const direction = aoePreview.colorSpray ? thunderwaveDirection(origin, aoeHover) : burningHandsDirection(origin, aoeHover)
     if (!direction) return out
     const [dx, dy] = direction.split('_').map(Number)
-    const magnitude = Math.hypot(dx, dy)
+    const cone = { origin, dx, dy, includeOrigin: aoePreview.includeOrigin === true }
+    if (aoePreview.colorSpray) out.colorSprayCone = cone
     out.center = `${originPos.x}_${originPos.y}`
     for (let y = originPos.y - 3; y <= originPos.y + 3; y++) {
       for (let x = originPos.x - 3; x <= originPos.x + 3; x++) {
         if (x < 0 || x >= 20 || y < 0 || y >= 12) continue
-        const vx = x - originPos.x, vy = y - originPos.y
-        const forward = (vx * dx + vy * dy) / magnitude
-        const lateral = Math.abs(vx * dy - vy * dx) / magnitude
-        const member = vx === 0 && vy === 0 ? aoePreview.includeOrigin === true
-          : forward > 0 && forward <= 3 + 1e-9 && lateral <= forward / 2 + 1e-9
-        if (member && !shatterBlockingTerrain(gridData?.[`${x}_${y}`])
-          && !shatterPathBlocked(gridData, originPos, { x, y })) out.ring.add(`${x}_${y}`)
+        const point = { x, y, z: origin.z ?? 0 }
+        if (inColorSprayCone(point, cone) && !shatterBlockingTerrain(gridData?.[`${x}_${y}`])
+          && !shatterPathBlocked(gridData, originPos, point)) out.ring.add(`${x}_${y}`)
       }
     }
     return out
@@ -1117,6 +1127,17 @@ export function thunderwaveAimIssue(origin, pointKey, faceOffsetFt = 0) {
     return '范围侧向偏移必须是 -7.5 至 7.5 尺之间的数值'
   }
   return thunderwaveDirection(origin, pointKey) ? '' : '请选择不同于施法者所在格的有效方向点'
+}
+
+export function inColorSprayCone(point, cone) {
+  const { origin, dx, dy, includeOrigin } = cone
+  const vx = point.x - origin.x, vy = point.y - origin.y
+  const vertical = ((point.z ?? 0) - (origin.z ?? 0)) / 5
+  if (vx === 0 && vy === 0) return includeOrigin && vertical === 0
+  const magnitude = Math.hypot(dx, dy)
+  const forward = (vx * dx + vy * dy) / magnitude
+  const lateral = Math.abs(vx * dy - vy * dx) / magnitude
+  return forward > 0 && forward <= 3 + 1e-9 && Math.hypot(lateral, vertical) <= forward / 2 + 1e-9
 }
 
 export function thunderwaveDirection(origin, pointKey) {

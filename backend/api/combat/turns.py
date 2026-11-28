@@ -259,9 +259,9 @@ async def _end_player_turn_locked(
     from services.combat_source_maneuver_service import expire_source_maneuvers
     await expire_source_maneuvers(db, session, combat, source_id=current_cid)
     from services.combat_chill_touch_service import advance_chill_touch_caster_turn
-    from services.combat_ray_sickness_service import advance_ray_sickness_caster_turn
+    from services.combat_caster_end_condition_service import advance_caster_end_turn
     await advance_chill_touch_caster_turn(db, session, combat, caster_id=current_cid, phase='end')
-    await advance_ray_sickness_caster_turn(db, session, combat, caster_id=current_cid, phase='end')
+    await advance_caster_end_turn(db, session, combat, caster_id=current_cid, phase='end')
     from services.combat_ice_storm_terrain_service import advance_ice_storm_terrain_turn
     advance_ice_storm_terrain_turn(session, combat, caster_id=current_cid, phase='end')
     delayed_turn = None
@@ -337,7 +337,7 @@ async def _end_player_turn_locked(
         from services.ray_of_frost_service import expire_ray_of_frost_source
         await expire_ray_of_frost_source(db, session, combat, source_id=next_entity_id)
         await advance_chill_touch_caster_turn(db, session, combat, caster_id=next_entity_id, phase='start')
-        await advance_ray_sickness_caster_turn(db, session, combat, caster_id=next_entity_id, phase='start')
+        await advance_caster_end_turn(db, session, combat, caster_id=next_entity_id, phase='start')
         advance_ice_storm_terrain_turn(session, combat, caster_id=next_entity_id, phase='start')
         from services.combat_shocking_grasp_service import advance_shocking_grasp_target_start
         await advance_shocking_grasp_target_start(db, session, combat, target_id=next_entity_id)

@@ -9,19 +9,19 @@ from services.combat_area_target_service import area_point, shatter_path_blocked
 from services.combat_core_spell_service import resolve_target, field
 
 
-def burning_direction(value):
+def burning_direction(value, *, name='燃烧之手'):
     if isinstance(value, str) and re.fullmatch(r'-?1_(-?1|0)|0_-?1|-?1_0', value):
         x, y = map(int, value.split('_'))
         return {'x': x, 'y': y}
     if (isinstance(value, dict) and all(type(value.get(k)) is int and -1 <= value[k] <= 1 for k in ('x', 'y'))
             and (value['x'] or value['y'])):
         return {k: value[k] for k in ('x', 'y')}
-    raise HTTPException(400, '请选择燃烧之手的有效朝向。')
+    raise HTTPException(400, f'请选择{name}的有效朝向。')
 
 
-def direction_from_point(origin, point):
+def direction_from_point(origin, point, *, name='燃烧之手'):
     target = area_point(point)
-    return burning_direction({k: (target[k] > origin[k]) - (target[k] < origin[k]) for k in ('x', 'y')})
+    return burning_direction({k: (target[k] > origin[k]) - (target[k] < origin[k]) for k in ('x', 'y')}, name=name)
 
 
 def validate_saved_area_aim(ready, snapshot, spell_level):
@@ -46,6 +46,9 @@ def validate_saved_area_aim(ready, snapshot, spell_level):
             burning_direction(ready.get('aoe_direction'))
         except HTTPException:
             raise HTTPException(409, '原准备燃烧之手缺少原朝向，不能从当前目标补齐。') from None
+    elif snapshot['spell'].get('name_en') == 'Color Spray':
+        from services.combat_color_spray_service import validate_color_spray_aim
+        validate_color_spray_aim(ready)
     elif snapshot['spell'].get('name_en') == 'Ice Storm':
         from services.combat_ice_storm_target_service import ice_storm_point
         try:
@@ -76,16 +79,17 @@ def validate_saved_area_aim(ready, snapshot, spell_level):
         raise HTTPException(409, '原准备碎裂术缺少原中心或环位不一致。')
 
 
-def burning_member(origin, direction, point, *, include_origin=False):
+def burning_member(origin, direction, point, *, include_origin=False, use_elevation=False):
     # User ruling 2026-11-16: sample cell centres in a 15-ft long cone,
     # width equal to axial distance; eight compass headings, inclusive edges.
     dx, dy = point['x'] - origin['x'], point['y'] - origin['y']
+    dz = (point.get('z', 0) - origin.get('z', 0)) / 5 if use_elevation else 0
     if dx == dy == 0:
-        return include_origin
+        return include_origin and dz == 0
     length = math.hypot(direction['x'], direction['y'])
     forward = (dx * direction['x'] + dy * direction['y']) / length
     lateral = abs(dx * direction['y'] - dy * direction['x']) / length
-    return 0 < forward <= 3 + 1e-9 and lateral <= forward / 2 + 1e-9
+    return 0 < forward <= 3 + 1e-9 and math.hypot(lateral, dz) <= forward / 2 + 1e-9
 
 
 async def prepare_burning_hands_area(db, *, session, combat, caster, caster_id, center,

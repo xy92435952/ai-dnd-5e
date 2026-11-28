@@ -25,9 +25,9 @@ def needed_entities(actors, session=None):
     actors = list(actors)
     needed = needed_ray_of_frost_entities(actors)
     from services.combat_chill_touch_service import needed_chill_touch_entities
-    from services.combat_ray_sickness_service import needed_ray_sickness_entities
+    from services.combat_caster_end_condition_service import needed_caster_end_entities
     needed.update(needed_chill_touch_entities(actors))
-    needed.update(needed_ray_sickness_entities(actors))
+    needed.update(needed_caster_end_entities(actors))
     from services.combat_shocking_grasp_service import needed_shocking_grasp_entities
     needed.update(needed_shocking_grasp_entities(actors))
     # World Banishment keeps its exact NPC source/recipients alive in the shared

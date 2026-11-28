@@ -97,10 +97,12 @@ export default function SpellModal({
   const [faceOffsetChoice, setFaceOffsetChoice] = useState(null)
   const [iceStormOriginChoice, setIceStormOriginChoice] = useState(null)
   const burningHands = spellNameMatches(selectedSpell, 'Burning Hands')
+  const colorSpray = spellNameMatches(selectedSpell, 'Color Spray')
   const thunderwave = spellNameMatches(selectedSpell, 'Thunderwave')
   const lightningBolt = spellNameMatches(selectedSpell, 'Lightning Bolt')
   const iceStorm = hasIceStormCylinder(selectedSpell)
-  const includeOrigin = (burningHands || thunderwave || lightningBolt) && originChoice?.spell === selectedSpell?.name && originChoice.include === true
+  const directionalOrigin = burningHands || thunderwave || lightningBolt || colorSpray
+  const includeOrigin = directionalOrigin && originChoice?.spell === selectedSpell?.name && originChoice.include === true
   const faceOffsetText = faceOffsetChoice && faceOffsetChoice.spell === selectedSpell?.name ? faceOffsetChoice.value : '0'
   const faceOffsetFt = faceOffsetText.trim() === '' ? NaN : Number(faceOffsetText)
   const fireBolt = isFireBolt(selectedSpell)
@@ -130,10 +132,10 @@ export default function SpellModal({
   const metamagic = metaChoice?.spell === selectedSpell?.name ? (metaChoice?.value || '') : ''
   const effectiveSpell = useMemo(() => !selectedSpell ? selectedSpell : {
     ...selectedSpell, ...(metamagic === 'quickened' ? { casting_time: 'bonus_action' } : {}),
-    ...(burningHands || thunderwave || lightningBolt ? { area_include_origin: includeOrigin } : {}),
+    ...(directionalOrigin ? { area_include_origin: includeOrigin } : {}),
     ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}),
     ...(slow ? { area_include_origin: slowPlacement.includeOrigin } : {}),
-  }, [selectedSpell, metamagic, burningHands, thunderwave, lightningBolt, includeOrigin, faceOffsetFt, slow, slowPlacement.includeOrigin])
+  }, [selectedSpell, metamagic, directionalOrigin, thunderwave, includeOrigin, faceOffsetFt, slow, slowPlacement.includeOrigin])
   const teleport = Boolean(selectedSpell?.teleport_range)
   const needsPoint = teleport || Boolean(selectedSpell?.aoe || selectedSpell?.hp_pool_dice)
   const selectedPoint = pointChoice && pointChoice.spell === selectedSpell?.name ? pointChoice.key : null
@@ -332,9 +334,9 @@ export default function SpellModal({
         {acidSplash && <AcidSplashTargetPicker combat={combat} ids={acidIds}
           onChange={ids => setAcidChoice({ key: acidKey, ids })} />}
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
-          directional={thunderwave || lightningBolt} allowBlockedDirection={lightningBolt}
+          directional={thunderwave || lightningBolt || colorSpray} allowBlockedDirection={lightningBolt || colorSpray}
           allowBlockedCenter={iceStorm || sphere || slow} fireball={candidateFireball}
-          teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : sphere || slow ? sphereAim(planarAoe, '0') : planarAoe}
+          teleport={teleport} sleep={sleep} value={teleport ? selectedPoint : sphere || slow ? sphereAim(planarAoe, '0') : planarAoe}
           onChange={key => {
             setPointChoice({ spell: selectedSpell.name, key })
             if (usesLockedPreview) previewLockedPoint(key)
@@ -375,6 +377,13 @@ export default function SpellModal({
         {burningHands && <div>
           <p role="status">灼热之手沿所选八方向形成 15 尺锥形，格中心落在锥内才纳入，墙体阻断。范围内所有生物分别豁免，友军也会受影响；未穿戴、未携带的可燃物体会被点燃，不造成物体伤害。</p>
           <p>姿势成分需要双手；战争施法者仅放宽持武器或盾牌的手，真正免除姿势成分时无需手势。当前资格以角色的施法限制为准。</p>
+          <label><input type="checkbox" checked={includeOrigin} onChange={event => {
+            setOriginChoice({ spell: selectedSpell.name, include: event.target.checked })
+            onSpellHover?.({ ...selectedSpell, area_include_origin: event.target.checked })
+          }} />包含施法者所在格</label>
+        </div>}
+        {colorSpray && <div>
+          <p role="status">沿选定方向放出 15 尺锥形闪光。{6 + 2 * Math.max(0, level - 1)}d10 生命池按当前生命值从低到高结算，可能影响友军。看不见闪光或已昏迷的生物跳过。失明持续至你下回合结束。</p>
           <label><input type="checkbox" checked={includeOrigin} onChange={event => {
             setOriginChoice({ spell: selectedSpell.name, include: event.target.checked })
             onSpellHover?.({ ...selectedSpell, area_include_origin: event.target.checked })
@@ -444,7 +453,7 @@ export default function SpellModal({
           selectedSpell={selectedSpell}
           level={level}
           onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash || orb || fireBoltObjectId || plantId
-            ? onCast(spell, castLevel, { ...(plantId ? { target_ids: [plantId] } : {}), ...(fireBoltObjectId ? { target_ids: [fireBoltObjectId] } : {}), ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(slow ? { target_ids: slowIds, area_include_origin: slowPlacement.includeOrigin } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(burningHands || thunderwave || lightningBolt ? { area_include_origin: includeOrigin } : {}), ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}), ...(metamagic ? { metamagic } : {}) })
+            ? onCast(spell, castLevel, { ...(plantId ? { target_ids: [plantId] } : {}), ...(fireBoltObjectId ? { target_ids: [fireBoltObjectId] } : {}), ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(slow ? { target_ids: slowIds, area_include_origin: slowPlacement.includeOrigin } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(directionalOrigin ? { area_include_origin: includeOrigin } : {}), ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}
         />}

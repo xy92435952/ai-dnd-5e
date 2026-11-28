@@ -110,6 +110,7 @@ TCE_SCAG_REPRINTS = {'Booming Blade', 'Green-Flame Blade', 'Lightning Lure', 'Sw
 OFFICIAL_SRD_BODY_PAGES = {
     'Confusion': (127,),
     'Sleep': (180,),
+    'Color Spray': (125,),
     'Slow': (180, 181),
     'Enlarge/Reduce': (140,),
     'False Life': (142,),
@@ -135,7 +136,8 @@ def rule_text_source(name, official):
                 'srd_5_1_body_url': f'https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page={pages[0]}',
                 'srd_5_1_body_sha256': '2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0',
                 'phb2014_errata_url': 'https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014',
-                'phb2014_errata_review': 'no_named_spell_amendment',
+                'phb2014_errata_review': ('expires_at_end_of_original_casters_next_turn'
+                    if name == 'Color Spray' else 'no_named_spell_amendment'),
             },
         }
     if name == 'Blade Ward':

@@ -89,6 +89,7 @@ function effectPreview(spell = {}, { caster } = {}) {
   if (isArmorOfAgathys(spell)) return '自身临时生命；已有临时生命时选择保留或替换'
   if (spell.support?.combat_mode === 'long_casting') return '修补一处物理破损，不恢复生命或魔力'
   if (String(spell.name_en || '').toLowerCase() === 'banishment') return '放逐所选生物，维持专注直到返场或离场'
+  if (spell.name_en === 'Color Spray') return '6d10 共享生命池，升环每环增加 2d10，受影响者失明'
   if (spell.hp_pool_dice) return `睡眠生命池 ${spell.hp_pool_dice}，升环每环增加 2d8`
   if (spell.teleport_range) return '瞬移至可见空位，不消耗移动力'
   const damage = spellDamageDice(spell, caster)

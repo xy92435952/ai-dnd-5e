@@ -156,6 +156,9 @@ async def confirm_pending_spell(
             raise HTTPException(409, '原枯萎术缺少目标事实，请刷新。')
     area_plan = require_area_plan(pending) if any(key in pending for key in ('area_spell_policy', 'area_plan', 'area_cast_snapshot')) else None
     area_snapshot = require_area_cast(pending.get('area_cast_snapshot')) if area_plan else None
+    from services.combat_color_spray_service import apply_color_spray, is_color_spray
+    if is_color_spray(spell) and not area_plan:
+        raise HTTPException(409, '七彩喷射缺少原方向和范围计划。')
     if area_snapshot:
         if pending.get('spell_level') != area_snapshot['spell_level']:
             raise HTTPException(409, '原碎裂术环位已改变。')
@@ -554,7 +557,11 @@ async def confirm_pending_spell(
                     pending=pending, spell=spell, cast_state=checkpoint_cast_state,
                     checkpoint=checkpoint, application=application)
     apply_effects = apply_confirmed_spell_effects
-    if area_plan and spell_type == 'damage':
+    if is_color_spray(spell):
+        async def apply_effects(db, **arguments):
+            return await apply_color_spray(db, session=session, combat=combat_obj, caster=caster,
+                caster_id=caster_entity_id, spell_level=area_snapshot['spell_level'], plan=area_plan, enemies=enemies)
+    elif area_plan and spell_type == 'damage':
         from services.combat_area_spell_service import apply_area_targets
         async def apply_effects(db, **arguments):
             return await apply_area_targets(db, pending=pending, cast_state=resolution, caster=caster, **arguments)

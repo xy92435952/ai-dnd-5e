@@ -124,7 +124,9 @@ async def ready_action(
         from services.combat_area_cast_service import is_shatter, is_burning_hands, is_thunderwave, is_fireball, is_supported_area_spell, capture_area_cast, supports_ready_area_spell
         from services.combat_ice_storm_cast_service import is_ice_storm
         lightning_bolt = spell.get('name_en') == 'Lightning Bolt'
-        directional_area = is_burning_hands(spell) or is_thunderwave(spell) or lightning_bolt
+        from services.combat_color_spray_service import is_color_spray
+        color_spray = is_color_spray(spell)
+        directional_area = is_burning_hands(spell) or is_thunderwave(spell) or lightning_bolt or color_spray
         ice_storm = is_ice_storm(spell) and is_supported_area_spell(spell)
         from services.combat_confusion_cast_service import is_confusion, confusion_point
         from services.combat_slow_cast_service import is_slow, slow_placement
@@ -146,6 +148,9 @@ async def ready_action(
         if is_burning_hands(spell):
             from services.combat_burning_hands_target_service import burning_direction
             burning_direction(req.aoe_direction)
+        if color_spray:
+            from services.combat_burning_hands_target_service import burning_direction
+            burning_direction(req.aoe_direction, name='七彩喷射')
         if lightning_bolt:
             from services.combat_lightning_bolt_target_service import lightning_bolt_direction
             lightning_bolt_direction(req.aoe_direction)

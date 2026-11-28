@@ -628,8 +628,11 @@ async def ai_combat_turn(
                     recharge_displacement = isinstance(special, dict) and any(
                         special.get(field) for field in ('push_distance_ft', 'pull_distance_ft'))
                     woke_sleeper = any(step.get('action') == 'wake' for step in action_results)
+                    from services.spell_effect_identity_service import effect_spell_name
+                    color_spray_cast = any(effect_spell_name((step.get('spell_result') or {}).get('spell') or {})
+                        == 'Color Spray' for step in action_results)
                     if (defense_wait or defense_effect or hazard_wait or hazard_effect or agathys_wait or agathys_effect
-                            or weapon_defense_wait or weapon_defense_effect or woke_sleeper):
+                            or weapon_defense_wait or weapon_defense_effect or woke_sleeper or color_spray_cast):
                         result['ai_counter_complete'] = not session.combat_active or turn_token(combat) != original_token
                     if agathys_wait or weapon_defense_wait:
                         result['ai_turn_continues'] = False
@@ -643,7 +646,7 @@ async def ai_combat_turn(
                         allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement or expiry or area_fall_wait
                             or defense_wait or defense_effect or hazard_wait or hazard_effect or agathys_wait or agathys_effect
                             or return_fall_wait or return_fall or weapon_reaction_finished or weapon_defense_wait
-                            or weapon_defense_effect or riposte_wait or woke_sleeper))
+                            or weapon_defense_effect or riposte_wait or woke_sleeper or color_spray_cast))
                     if agathys_wait:
                         from services.ai_agathys_absorb_parent_service import bind_paid_agathys_parent
 

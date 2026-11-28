@@ -410,6 +410,7 @@ async def resolve_ai_spell_action(
     toll_facts = (resumed or {}).get('toll_target_facts')
     from services.combat_area_cast_service import is_supported_area_spell, require_area_cast, capture_area_cast, supports_ready_area_spell
     from services.combat_area_spell_service import require_area_plan
+    from services.combat_color_spray_service import apply_color_spray, is_color_spray
     area_plan = deepcopy(require_area_plan(resumed)) if resumed and any(key in resumed for key in ('area_spell_policy', 'area_plan', 'area_cast_snapshot')) else None
     area_snapshot = require_area_cast((resumed or {}).get('area_cast_snapshot')) if area_plan else None
     from services.combat_single_spell_service import (
@@ -978,12 +979,18 @@ async def resolve_ai_spell_action(
             resolution.dice_detail = {'cancelled': True}
             resolution.narration_parts.append(f'{actor_name}的{spell_name}未生效。{exc.detail}')
             return resolution
-    if core_kind:
-        from services.combat_core_spell_service import apply_core_spell
-        applied = await apply_core_spell(db, kind=core_kind, caster_id=caster_id, spell_level=spell_level,
-            enemies=enemies, target_ids=core_targets, session=session, combat=combat,
-            destination=decision.get('_spell_destination'), roller=roll_dice_func, caster=caster, spell_mod=spell_mod,
-            spell_save_dc=spell_save_dc, resolved_saves=resolved_saves)
+    if core_kind or is_color_spray(spell_data):
+        if is_color_spray(spell_data):
+            if not area_plan:
+                raise HTTPException(409, '七彩喷射缺少原方向和范围计划。')
+            applied = await apply_color_spray(db, session=session, combat=combat, caster=caster, caster_id=caster_id,
+                spell_level=area_snapshot['spell_level'], plan=area_plan, enemies=enemies, roller=roll_dice_func)
+        else:
+            from services.combat_core_spell_service import apply_core_spell
+            applied = await apply_core_spell(db, kind=core_kind, caster_id=caster_id, spell_level=spell_level,
+                enemies=enemies, target_ids=core_targets, session=session, combat=combat,
+                destination=decision.get('_spell_destination'), roller=roll_dice_func, caster=caster, spell_mod=spell_mod,
+                spell_save_dc=spell_save_dc, resolved_saves=resolved_saves)
         resolution.dice_detail = applied.dice_detail
         resolution.aoe_results = applied.aoe_results
         resolution.target_state = applied.target_state

@@ -452,10 +452,13 @@
         "PHB2014"
       ],
       "aliases": [
-        "Color Spray"
+        "Color Spray",
+        "七彩喷射"
       ],
       "source_urls": [
-        "https://www.dndbeyond.com/spells/2031-color-spray"
+        "https://www.dndbeyond.com/spells/2031-color-spray",
+        "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=125",
+        "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014#ColorSprayp222"
       ],
       "verification": "official_legacy_wizard_index_only"
     },

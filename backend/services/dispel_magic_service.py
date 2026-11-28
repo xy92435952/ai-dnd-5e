@@ -43,6 +43,8 @@ def spell_sources(target):
     from services.ray_of_frost_service import instantaneous_consequence as frost_consequence
     from services.combat_shocking_grasp_service import instantaneous_consequence as grasp_consequence
     from services.combat_ray_sickness_service import instantaneous_consequence as sickness_consequence
+    from services.combat_caster_end_condition_service import caster_end_clock, public_duration
+    from services.condition_source_clock_service import projected_source
     def instantaneous_consequence(row):
         return frost_consequence(row) or grasp_consequence(row) or sickness_consequence(row)
     for condition, records in sources.items():
@@ -64,6 +66,9 @@ def spell_sources(target):
             continue
         if condition not in conditions and condition != 'magical_sleep':
             continue
+        projected = projected_source(sources.get(condition, []), value)
+        if projected and caster_end_clock(projected) and value == public_duration(projected):
+            continue  # The public timer omits the private source and level.
         if _identity(value):
             # The source ledger owns this state, including a deliberately unknown legacy level.
             identity = _identity(value)

@@ -33,9 +33,9 @@ def test_returned_metadata_and_supplied_annotations_cannot_mutate_source_identit
 def test_metadata_does_not_install_missing_spells_change_rules_or_mutate_registry():
     before = deepcopy(SPELL_REGISTRY)
     catalog = spell_service.get_all()
-    assert len(catalog) == len(before) == 104
+    assert len(catalog) == len(before) == 105
     assert {row['name'] for row in catalog} == set(before)
-    assert sum(row['identity'] is not None for row in catalog) == 57
+    assert sum(row['identity'] is not None for row in catalog) == 58
     assert not any(row['name_en'] == 'Find Familiar' for row in catalog)
     assert SPELL_REGISTRY == before
     for row in catalog:

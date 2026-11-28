@@ -201,9 +201,9 @@ async def advance_combat_clock(db, session, combat, *, previous_round):
     from services.ray_of_frost_service import advance_world_ray_of_frost
     await advance_world_ray_of_frost(db, session, combat=combat)
     from services.combat_chill_touch_service import advance_world_chill_touch
-    from services.combat_ray_sickness_service import advance_world_ray_sickness
+    from services.combat_caster_end_condition_service import advance_world_caster_end_conditions
     await advance_world_chill_touch(db, session, combat=combat)
-    await advance_world_ray_sickness(db, session, combat=combat)
+    await advance_world_caster_end_conditions(db, session, combat=combat)
     from services.combat_ice_storm_terrain_service import advance_world_ice_storm_terrain
     advance_world_ice_storm_terrain(session, combat=combat)
     from services.combat_shocking_grasp_service import advance_world_shocking_grasp
@@ -299,9 +299,9 @@ async def leave_combat_clock(db, session, combat):
     await handoff_ray_of_frost_sources(db, session, combat,
         final_elapsed_rounds=final_elapsed)
     from services.combat_chill_touch_service import handoff_chill_touch_sources
-    from services.combat_ray_sickness_service import handoff_ray_sickness_sources
+    from services.combat_caster_end_condition_service import handoff_caster_end_conditions
     await handoff_chill_touch_sources(db, session, combat, final_elapsed_rounds=final_elapsed)
-    await handoff_ray_sickness_sources(db, session, combat, final_elapsed_rounds=final_elapsed)
+    await handoff_caster_end_conditions(db, session, combat, final_elapsed_rounds=final_elapsed)
     from services.combat_ice_storm_rules import ICE_STORM_POST_COMBAT_POLICY
     if ICE_STORM_POST_COMBAT_POLICY is not None:
         from services.combat_ice_storm_terrain_service import handoff_ice_storm_terrain

@@ -587,6 +587,7 @@ function effectLabel(spell = {}) {
     const value = Array.isArray(spell.conditions) ? spell.conditions.join('/') : spell.condition || spell.conditions
     parts.push(`状态 ${value}`)
   }
+  if (spellNameMatches(spell, 'Color Spray')) return '七彩喷射按当前生命值从低到高分配共享骰'
   if (spell.hp_pool_dice) return `睡眠生命池 ${spell.hp_pool_dice}，按低生命值优先结算`
   if (spell.teleport_range) return '瞬移至可见空位，不触发借机攻击'
   return parts.join(' · ') || spell.effect || spell.school || '效果见法术描述'
@@ -705,8 +706,9 @@ function buildAoeWarnings({ spell, aoeBreakdown, hasPlacement, excludedNames = [
   }
 
   if (spell.hp_pool_dice && (aoeBreakdown?.groups?.ally?.length || aoeBreakdown?.groups?.self?.length)) {
-    warnings.push({ key: 'sleep-allies', label: '友方睡眠', tone: 'warning',
-      detail: '范围内的友方也可能入睡；按当前生命值从低到高消耗生命池，不区分敌我。' })
+    const spray = spellNameMatches(spell, 'Color Spray')
+    warnings.push({ key: spray ? 'spray-allies' : 'sleep-allies', label: spray ? '友方失明' : '友方睡眠', tone: 'warning',
+      detail: `范围内的友方也可能${spray ? '失明' : '入睡'}。按当前生命值从低到高扣减生命池。` })
   }
 
   if (excludedNames.length) {
@@ -845,6 +847,7 @@ export function buildSpellCastPlan({
     const confusion = spellNameMatches(spell, 'Confusion')
     const fireball = spellNameMatches(spell, 'Fireball')
     const burningHands = spellNameMatches(spell, 'Burning Hands')
+    const colorSpray = spellNameMatches(spell, 'Color Spray')
     const thunderwave = spellNameMatches(spell, 'Thunderwave')
     const lightningBolt = spellNameMatches(spell, 'Lightning Bolt')
     const iceStorm = hasIceStormCylinder(spell)
@@ -875,12 +878,14 @@ export function buildSpellCastPlan({
     aoePlacement = {
       locked: Boolean(aoeLockedCenter),
       canReset: Boolean(aoeLockedCenter),
-      directional: thunderwave || lightningBolt,
+      directional: thunderwave || lightningBolt || colorSpray,
       label: placementLabel({ template: thunderwave ? 'cone' : template, aoeHover, aoeLockedCenter }),
     }
     placementPreflight = aoePlacementPreflight({ aoePlacement, hasPlacement })
     aoeBreakdown = buildAoeBreakdown({ spell, combat, targetIds, playerId })
-    targetPreflight = aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement, visibleOnly: shatter || confusion || fireball || burningHands || thunderwave || lightningBolt || iceStorm, directional: thunderwave || lightningBolt })
+    targetPreflight = aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement,
+      visibleOnly: shatter || confusion || fireball || burningHands || thunderwave || lightningBolt || iceStorm || colorSpray,
+      directional: aoePlacement.directional })
     const saveDefenseSummary = buildSpellSaveDefenseGroupSummary({ spell, combat, playerId, targetIds })
     rulePreflight = spellRulePreflight({
       spell,
