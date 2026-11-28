@@ -273,6 +273,35 @@ def test_remaining_xge_rows_record_original_pages_and_rule_changing_errata():
             servant['stat_block_printed_page']) == (168, 169, 169)
 
 
+def test_remaining_tce_rows_record_reprints_and_summoned_spirit_stat_blocks():
+    report = audit.enrich_inventory(audit.inventory())
+    tce = [row for row in report['rows'] if row['books'] == ['TCE']]
+    verified = {row['name_en']: row for row in tce if row.get('rule_text_evidence', {}).get('verification_report')
+                == 'docs/eldritch-tce-original-sources-349.md'}
+    assert len(tce) == 15 and len(verified) == 13
+    assert not any(row['rule_text_review'].endswith('_pending') for row in report['rows'])
+    for row in verified.values():
+        assert row['rule_text_review'] == 'third_party_hosted_tce_2020_body_verified'
+        source = row['rule_text_evidence']
+        assert source['official_body_verified'] is True and source['official_hosted'] is False
+        assert source['tce_page_url'].endswith(f"#page={source['tce_printed_page'] + 1}")
+        assert row['runtime_support'] is None and row['review_status'] == 'not_implemented'
+        plan = row['implementation_plan']
+        assert plan['phase'] == 'Goal12' and plan['estimate_confidence'] == 'medium_dependency_sensitive'
+        assert plan['depends_on'] == [*BATCHES[plan['batch']]['depends_on'], plan['batch'] + '-shared']
+    reprints = {name for name, row in verified.items() if row['rule_text_evidence'].get('scag_errata_url')}
+    assert reprints == {'Booming Blade', 'Green-Flame Blade', 'Lightning Lure', 'Sword Burst'}
+    spirits = {name: row['rule_text_evidence']['stat_block_printed_page'] for name, row in verified.items()
+               if 'stat_block_printed_page' in row['rule_text_evidence']}
+    assert spirits == {'Summon Aberration': 109, 'Summon Construct': 111, 'Summon Elemental': 111,
+                       'Summon Fey': 112, 'Summon Shadowspawn': 114, 'Summon Undead': 114}
+    construct = verified['Summon Construct']
+    assert construct['rule_text_evidence']['tce_errata_review'] == 'construct_spirit_hp_scaling_above_4th'
+    assert '四环40HP' in construct['implementation_plan']['acceptance_focus']
+    shadow = verified['Summon Shadowspawn']['rule_text_evidence']
+    assert (shadow['tce_printed_page'], shadow['tce_continuation_printed_page']) == (113, 114)
+
+
 def test_every_spell_has_work_source_gate_and_lifecycle_acceptance_without_promoting_support():
     report = audit.enrich_inventory(audit.inventory())
     for row in report['rows']:

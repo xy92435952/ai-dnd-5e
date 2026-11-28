@@ -255,7 +255,18 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "tce_page_url": "https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf#page=107",
+        "tce_printed_page": 106,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-tce-original-sources-349.md",
+        "scag_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/sword-coast-adventurers-guide",
+        "scag_errata_review": "revised_text_matches_tce"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -283,20 +294,20 @@
       "implementation_plan": {
         "batch": "E01",
         "size": "L",
-        "acceptance_focus": "武器攻击与自愿移动附伤的时机/成长",
+        "acceptance_focus": "至少值1银币的武器、5尺内近战命中与自愿移动至少5尺的附伤及成长",
         "phase": "Goal12",
         "estimate_days": [
           1,
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第106页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -1042,7 +1053,18 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "tce_page_url": "https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf#page=108",
+        "tce_printed_page": 107,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-tce-original-sources-349.md",
+        "scag_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/sword-coast-adventurers-guide",
+        "scag_errata_review": "revised_text_matches_tce"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -1070,20 +1092,20 @@
       "implementation_plan": {
         "batch": "E01",
         "size": "L",
-        "acceptance_focus": "武器命中与相邻第二目标伤害、成长",
+        "acceptance_focus": "至少值1银币的武器、5尺内近战命中与可选可见第二目标及成长",
         "phase": "Goal12",
         "estimate_days": [
           1,
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第107页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -1399,7 +1421,18 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "tce_page_url": "https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf#page=108",
+        "tce_printed_page": 107,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-tce-original-sources-349.md",
+        "scag_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/sword-coast-adventurers-guide",
+        "scag_errata_review": "revised_text_matches_tce"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -1427,20 +1460,20 @@
       "implementation_plan": {
         "batch": "E01",
         "size": "L",
-        "acceptance_focus": "豁免强拉、合法落点及近距后续伤害",
+        "acceptance_focus": "15尺可见目标的力量豁免、拉近最多10尺，结算时在5尺内才受伤",
         "phase": "Goal12",
         "estimate_days": [
           1,
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第107页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -1779,7 +1812,16 @@
       "school": "惑控",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "tce_page_url": "https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf#page=109",
+        "tce_printed_page": 108,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-tce-original-sources-349.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -1807,20 +1849,20 @@
       "implementation_plan": {
         "batch": "E01",
         "size": "M",
-        "acceptance_focus": "智力豁免伤害与下一豁免减值一次消费",
+        "acceptance_focus": "智力豁免伤害、施法者下回合结束前的下一次豁免减值",
         "phase": "Goal12",
         "estimate_days": [
           0.5,
           1
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第108页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -2577,7 +2619,18 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "tce_page_url": "https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf#page=116",
+        "tce_printed_page": 115,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-tce-original-sources-349.md",
+        "scag_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/sword-coast-adventurers-guide",
+        "scag_errata_review": "revised_text_matches_tce"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -2605,20 +2658,20 @@
       "implementation_plan": {
         "batch": "E01",
         "size": "M",
-        "acceptance_focus": "自身范围所有目标与成长",
+        "acceptance_focus": "5尺内除施法者外所有生物的敏捷豁免与成长",
         "phase": "Goal12",
         "estimate_days": [
           0.5,
           1
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第115页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -6373,7 +6426,16 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "tce_page_url": "https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf#page=116",
+        "tce_printed_page": 115,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-tce-original-sources-349.md"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -6401,14 +6463,14 @@
       "implementation_plan": {
         "batch": "E07",
         "size": "L",
-        "acceptance_focus": "直线附着酸液、回合伤害与擦除动作",
+        "acceptance_focus": "30尺乘5尺直线附着酸液、回合开始伤害及本人或他人动作清除",
         "phase": "Goal12",
         "estimate_days": [
           1,
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E05",
@@ -6416,7 +6478,7 @@
           "E07-shared"
         ],
         "risk": "高：每回合首次进入、来源回合时钟、友军/物体、移动区域及危险叠加。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第115页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -10595,7 +10657,16 @@
       "school": "惑控",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "tce_page_url": "https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf#page=116",
+        "tce_printed_page": 115,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-tce-original-sources-349.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -10630,7 +10701,7 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E03",
           "E04",
@@ -10638,7 +10709,7 @@
           "E06-shared"
         ],
         "risk": "高：强制行动与角色控制者分离，来源/豁免/解除动作必须可中断续算。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第115页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -13832,7 +13903,17 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "tce_page_url": "https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf#page=113",
+        "tce_printed_page": 112,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-tce-original-sources-349.md",
+        "stat_block_printed_page": 112
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -13867,7 +13948,7 @@
           4
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E05",
           "E06",
@@ -13875,7 +13956,7 @@
           "E10-shared"
         ],
         "risk": "高：独立实体/先攻/动作归属、控制到期、驱散/死亡与跨战斗保留。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第112页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -14001,7 +14082,18 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "tce_page_url": "https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf#page=114",
+        "tce_printed_page": 113,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-tce-original-sources-349.md",
+        "tce_continuation_printed_page": 114,
+        "stat_block_printed_page": 114
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -14036,7 +14128,7 @@
           4
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E05",
           "E06",
@@ -14044,7 +14136,7 @@
           "E10-shared"
         ],
         "risk": "高：独立实体/先攻/动作归属、控制到期、驱散/死亡与跨战斗保留。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第113页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -14080,7 +14172,17 @@
       "school": "死灵",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "tce_page_url": "https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf#page=115",
+        "tce_printed_page": 114,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-tce-original-sources-349.md",
+        "stat_block_printed_page": 114
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -14115,7 +14217,7 @@
           4
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E05",
           "E06",
@@ -14123,7 +14225,7 @@
           "E10-shared"
         ],
         "risk": "高：独立实体/先攻/动作归属、控制到期、驱散/死亡与跨战斗保留。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第114页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -17360,7 +17462,17 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "tce_page_url": "https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf#page=110",
+        "tce_printed_page": 109,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-tce-original-sources-349.md",
+        "stat_block_printed_page": 109
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -17395,7 +17507,7 @@
           4
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E05",
           "E06",
@@ -17403,7 +17515,7 @@
           "E10-shared"
         ],
         "risk": "高：独立实体/先攻/动作归属、控制到期、驱散/死亡与跨战斗保留。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第109页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -17439,7 +17551,17 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "tce_page_url": "https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf#page=112",
+        "tce_printed_page": 111,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "construct_spirit_hp_scaling_above_4th",
+        "verification_report": "docs/eldritch-tce-original-sources-349.md",
+        "stat_block_printed_page": 111
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -17467,14 +17589,14 @@
       "implementation_plan": {
         "batch": "E10",
         "size": "XL",
-        "acceptance_focus": "材料/stat block、构装形态和独立实体控制",
+        "acceptance_focus": "构装形态与命令，勘误四环40HP、五环起每高一环加15HP",
         "phase": "Goal12",
         "estimate_days": [
           2,
           4
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E05",
           "E06",
@@ -17482,7 +17604,7 @@
           "E10-shared"
         ],
         "risk": "高：独立实体/先攻/动作归属、控制到期、驱散/死亡与跨战斗保留。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第111页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -17518,7 +17640,18 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "tce_page_url": "https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf#page=112",
+        "tce_printed_page": 111,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-tce-original-sources-349.md",
+        "tce_continuation_printed_page": 112,
+        "stat_block_printed_page": 111
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -17553,7 +17686,7 @@
           4
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E05",
           "E06",
@@ -17561,7 +17694,7 @@
           "E10-shared"
         ],
         "risk": "高：独立实体/先攻/动作归属、控制到期、驱散/死亡与跨战斗保留。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第111页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -18847,9 +18980,9 @@
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
-    "backend/scripts/audit_eldritch_spell_catalog.py": "d685e22c3688c304c321f157bd0a5a9feef0f4e4262a30898c1a8d77e1140632",
+    "backend/scripts/audit_eldritch_spell_catalog.py": "de29f6c15303b724248a2f8d6bb700036569ebb6650e5bc7209f662f75ee207b",
     "backend/scripts/eldritch_spell_audit_reviews.py": "c05a72c2d6022addc868cd39191e38c776c041c302f9f3a304c74946663a2d63",
-    "backend/scripts/eldritch_spell_audit_plan.py": "bc29810b822ffdcf52af4015da99b2a7dea6559cfda4e988f0c28c9ae6fd0413",
+    "backend/scripts/eldritch_spell_audit_plan.py": "0cae53de88294ecc9b8ee6906a06b80462e5d38c4be0f155b24f609cd9728e44",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
   }

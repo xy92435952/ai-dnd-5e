@@ -76,11 +76,11 @@ Life Transference|L|自伤不可减免，按所受伤害的两倍治疗另一生
 Thunder Step|L|施法者/同伴传送与原地伤害分阶段
 Tidal Wave|L|长宽高区域、倒地、区域内外熄灭无保护火焰及水消失
 Vitriolic Sphere|L|20尺球形、首次与回合末酸伤、成功半伤和独立结束
-Booming Blade|L|武器攻击与自愿移动附伤的时机/成长
-Green-Flame Blade|L|武器命中与相邻第二目标伤害、成长
-Lightning Lure|L|豁免强拉、合法落点及近距后续伤害
-Mind Sliver|M|智力豁免伤害与下一豁免减值一次消费
-Sword Burst|M|自身范围所有目标与成长
+Booming Blade|L|至少值1银币的武器、5尺内近战命中与自愿移动至少5尺的附伤及成长
+Green-Flame Blade|L|至少值1银币的武器、5尺内近战命中与可选可见第二目标及成长
+Lightning Lure|L|15尺可见目标的力量豁免、拉近最多10尺，结算时在5尺内才受伤
+Mind Sliver|M|智力豁免伤害、施法者下回合结束前的下一次豁免减值
+Sword Burst|M|5尺内除施法者外所有生物的敏捷豁免与成长
 ''',
     'E02': '''
 Shield|M|按命中窗口自主选环、下一回合开始结束和飞弹免疫
@@ -191,7 +191,7 @@ Wall of Water|L|墙体火焰/远程攻击/冰冻分段与结束
 Sickening Radiance|XL|进入/回合伤害、力竭来源、显形及结束清除
 Storm Sphere|XL|持续球区伤害/地形与附赠远程攻击
 Watery Sphere|XL|半径5尺、按体型自动成功或自愿失败、球体容量/撞击/随行及释放
-Tasha's Caustic Brew|L|直线附着酸液、回合伤害与擦除动作
+Tasha's Caustic Brew|L|30尺乘5尺直线附着酸液、回合开始伤害及本人或他人动作清除
 ''',
     'E08': '''
 Comprehend Languages|M|听读与字面理解范围、触摸文本、密码/暗语边界
@@ -242,7 +242,7 @@ Summon Fey|XL|材料/stat block版本、形态特性、先攻/命令与结束
 Summon Shadowspawn|XL|材料/stat block、情绪形态/能力和独立实体控制
 Summon Undead|XL|材料/stat block、形态条件/攻击和独立实体控制
 Summon Aberration|XL|材料/stat block、形态能力和独立实体控制
-Summon Construct|XL|材料/stat block、构装形态和独立实体控制
+Summon Construct|XL|构装形态与命令，勘误四环40HP、五环起每高一环加15HP
 Summon Elemental|XL|材料/stat block、元素形态/移动和独立实体控制
 ''',
     'E11': '''

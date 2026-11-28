@@ -86,6 +86,24 @@ XGE_SPELL_ERRATA = {
     'Mind Spike': 'upcast_increase_is_1d8_per_slot',
 }
 
+# TCE printed start, end and stat block pages (when applicable).
+TCE_ORIGINAL_PAGES = {
+    "Booming Blade": (106, 106, None),
+    "Green-Flame Blade": (107, 107, None),
+    "Lightning Lure": (107, 107, None),
+    "Mind Sliver": (108, 108, None),
+    "Summon Aberration": (109, 109, 109),
+    "Summon Construct": (111, 111, 111),
+    "Summon Elemental": (111, 112, 111),
+    "Summon Fey": (112, 112, 112),
+    "Summon Shadowspawn": (113, 114, 114),
+    "Summon Undead": (114, 114, 114),
+    "Sword Burst": (115, 115, None),
+    "Tasha's Caustic Brew": (115, 115, None),
+    "Tasha's Mind Whip": (115, 115, None),
+}
+TCE_SCAG_REPRINTS = {'Booming Blade', 'Green-Flame Blade', 'Lightning Lure', 'Sword Burst'}
+
 
 def rule_text_source(name, official):
     if name == 'Blade Ward':
@@ -236,6 +254,30 @@ def rule_text_source(name, official):
                 'tce_errata_review': 'no_spell_entry',
                 'verification_report': 'docs/eldritch-e03-expansion-sources-345.md',
             },
+        }
+    if name in TCE_ORIGINAL_PAGES:
+        page, last_page, stat_page = TCE_ORIGINAL_PAGES[name]
+        original = 'https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf'
+        evidence = {
+            'official_body_verified': True,
+            'official_hosted': False,
+            'tce_page_url': f'{original}#page={page + 1}',
+            'tce_printed_page': page,
+            'tce_errata_url': 'https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything',
+            'tce_errata_review': ('construct_spirit_hp_scaling_above_4th'
+                                 if name == 'Summon Construct' else 'no_spell_entry'),
+            'verification_report': 'docs/eldritch-tce-original-sources-349.md',
+        }
+        if last_page != page:
+            evidence['tce_continuation_printed_page'] = last_page
+        if stat_page is not None:
+            evidence['stat_block_printed_page'] = stat_page
+        if name in TCE_SCAG_REPRINTS:
+            evidence['scag_errata_url'] = 'https://www.dndbeyond.com/sources/dnd/sae/sword-coast-adventurers-guide'
+            evidence['scag_errata_review'] = 'revised_text_matches_tce'
+        return {
+            'rule_text_review': 'third_party_hosted_tce_2020_body_verified',
+            'rule_text_evidence': evidence,
         }
     if name == 'Toll the Dead':
         from services.spell_source_evidence_service import XGE_ORIGINAL_BOOK_153
