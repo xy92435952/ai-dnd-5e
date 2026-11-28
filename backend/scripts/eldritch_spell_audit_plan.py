@@ -65,17 +65,17 @@ Toll the Dead|S|受伤目标骰型与原目标HP快照，正文与勘误已单�
 Frostbite|M|豁免伤害和下一次武器攻击劣势的消费时钟
 Gust|M|生物推移、物体和环境效果分支
 Infestation|M|毒伤后随机位移与不能移动的合法结果
-Thunderclap|M|自身周边所有生物与可闻距离
+Thunderclap|M|5尺内除施法者外生物的体质豁免，100尺可闻
 Catapult|L|合法物体重量、飞行线碰撞与物体/生物伤害
-Earth Tremor|L|周边豁免、倒地和地形改变
+Earth Tremor|L|10尺内除施法者外生物的豁免与倒地，松土和岩石困难地形及逐片清理
 Ice Knife|L|先攻击后爆炸的两个阶段及友军目标
 Aganazzar's Scorcher|M|直线区域与豁免半伤
 Snilloc's Snowball Swarm|M|半径区域、目标收集与升环
 Erupting Earth|L|区域伤害、困难地形与升环
 Life Transference|L|施法者实际自伤与目标治疗，不能用免伤无限治疗
 Thunder Step|L|施法者/同伴传送与原地伤害分阶段
-Tidal Wave|L|长宽高区域、倒地和火焰影响
-Vitriolic Sphere|L|首次与后续酸伤、成功半伤和独立结束
+Tidal Wave|L|长宽高区域、倒地、区域内外熄灭无保护火焰及水消失
+Vitriolic Sphere|L|20尺球形、首次与回合末酸伤、成功半伤和独立结束
 Booming Blade|L|武器攻击与自愿移动附伤的时机/成长
 Green-Flame Blade|L|武器命中与相邻第二目标伤害、成长
 Lightning Lure|L|豁免强拉、合法落点及近距后续伤害
@@ -125,7 +125,7 @@ Greater Invisibility|L|目标与装备、攻击/施法不结束、感官例外
 Hallucinatory Terrain|XL|大范围环境外观、物理地形不变、接触识破
 Control Flames|M|非魔法火源/范围与有限并行持续效果
 Shape Water|M|水体操作、冻结占位限制和并行效果时限
-Pyrotechnics|L|合法火源、闪光/烟雾分支与目标/结束
+Pyrotechnics|L|可见非魔法火焰的范围和熄灭、闪光/烟雾分支与结束
 Skywrite|M|天空文字、风与远处观察者信息投影
 ''',
     'E05': '''
@@ -144,7 +144,7 @@ Gaseous Form|XL|移动/穿缝/抗性/行动与装备限制，结束返形
 Haste|L|速度/AC/DEX优势、受限额外动作与结束虚弱
 Phantom Steed|L|坐骑实体、骑乘/速度、受伤消散与结束卸载
 Dimension Door|L|坐标/描述落点、愿意同行者及占位失败伤害
-Earthbind|L|飞行速度/受控下降与结束，区分坠落
+Earthbind|L|飞行速度归零、每轮安全下降60尺及结束与落地
 ''',
     'E06': '''
 Friends|L|非敌对目标社交优势、结束意识/态度变化与私有信息
@@ -180,7 +180,7 @@ Stinking Cloud|L|区域遮蔽、回合豁免/动作限制、呼吸免疫和风
 Black Tentacles|XL|地形、触发伤害/束缚、动作挣脱与不重复触发
 Control Water|XL|四种水体模式、每轮控制、船只/生物与场景数据
 Wall of Fire|XL|墙体形状/热侧、初次与进入/结束伤害和可见性
-Create Bonfire|L|格子火焰、进入/回合触发和物体点燃
+Create Bonfire|L|施放落点、移动进入及回合结束触发，点燃未穿戴或携带的可燃物
 Mold Earth|M|泥土位移/地形与有限持续效果
 Snare|L|长施法/绳料、陷阱私密/触发/悬吊与解除
 Dust Devil|L|区域移动/推离、风沙与回合触发
@@ -190,7 +190,7 @@ Wall of Sand|L|墙体遮蔽、移动成本与结束
 Wall of Water|L|墙体火焰/远程攻击/冰冻分段与结束
 Sickening Radiance|XL|进入/回合伤害、力竭来源、显形及结束清除
 Storm Sphere|XL|持续球区伤害/地形与附赠远程攻击
-Watery Sphere|XL|球体移动、容量/体型、束缚与强制随行/释放
+Watery Sphere|XL|半径5尺、按体型自动成功或自愿失败、球体容量/撞击/随行及释放
 Tasha's Caustic Brew|L|直线附着酸液、回合伤害与擦除动作
 ''',
     'E08': '''
@@ -309,6 +309,7 @@ def implementation_plan(row):
     reviewed_phb_original = row['rule_text_review'] == 'third_party_hosted_phb_2014_body_verified'
     reviewed_tce_original = row['rule_text_review'] == 'third_party_hosted_tce_2020_body_verified'
     reviewed_official_legacy = row['rule_text_review'] == 'official_legacy_body_and_original_book_verified'
+    reviewed_eepc_xge = row['rule_text_review'] == 'official_eepc_body_and_xge_reprint_verified'
     reviewed_official_reprint = row['rule_text_review'] == 'official_2014_rules_reprint_verified'
     source = row.get('rule_text_evidence', {})
     return {**item, 'phase': phase, 'estimate_days': [minimum, maximum],
@@ -322,6 +323,8 @@ def implementation_plan(row):
                        f"已核对第三方托管的2020年TCE原书第{source['tce_printed_page']}页及官方勘误；遵循现有批次依赖。" if reviewed_tce_original else
                        (f"已核对官方旧版正文、官方EEPC第{source['eepc_printed_page']}页、"
                         f"2017年XGE原书第{source['xge_printed_page']}页及官方勘误。") if reviewed_official_legacy else
+                       (f"已核对官方EEPC第{source['eepc_printed_page']}页和XGE首印第{source['xge_printed_page']}页。"
+                        "按XGE重印及勘误验收。") if reviewed_eepc_xge else
                        '已核对官方冒险附录重印的旧版正文及PHB2014勘误；遵循现有批次依赖。' if reviewed_official_reprint else
                        '取得/核对官方2014正文与勘误后才实现本行；公开索引不够。' if source_pending else
                        '实施前逐项读取官方SRD5.1对应正文并核对PHB2014勘误；不得使用5.2规则。',

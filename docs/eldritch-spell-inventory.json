@@ -444,7 +444,20 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=16",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 16,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=153",
+        "xge_printed_page": 152,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -479,14 +492,14 @@
           1
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E03",
           "E04-shared"
         ],
         "risk": "高：每位观察者看到的信息不同；视觉表现不能泄漏识破状态或替代规则。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第16页和XGE首印第152页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -522,7 +535,20 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=17",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 17,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=153",
+        "xge_printed_page": 152,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -550,14 +576,14 @@
       "implementation_plan": {
         "batch": "E07",
         "size": "L",
-        "acceptance_focus": "格子火焰、进入/回合触发和物体点燃",
+        "acceptance_focus": "施放落点、移动进入及回合结束触发，点燃未穿戴或携带的可燃物",
         "phase": "Goal12",
         "estimate_days": [
           1,
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E05",
@@ -565,7 +591,7 @@
           "E07-shared"
         ],
         "risk": "高：每回合首次进入、来源回合时钟、友军/物体、移动区域及危险叠加。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第17页和XGE首印第152页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -925,7 +951,21 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=18",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 18,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=157",
+        "xge_printed_page": 156,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md",
+        "xge_continuation_printed_page": 157
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -960,13 +1000,13 @@
           1
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第18页和XGE首印第156页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -1079,7 +1119,20 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=19",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 19,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=158",
+        "xge_printed_page": 157,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -1114,13 +1167,13 @@
           1
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第19页和XGE首印第157页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -1894,7 +1947,21 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=21",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 21,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=163",
+        "xge_printed_page": 162,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md",
+        "xge_continuation_printed_page": 163
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -1929,7 +1996,7 @@
           1
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E05",
@@ -1937,7 +2004,7 @@
           "E07-shared"
         ],
         "risk": "高：每回合首次进入、来源回合时钟、友军/物体、移动区域及危险叠加。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第21页和XGE首印第162页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -2299,7 +2366,20 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=21",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 21,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=165",
+        "xge_printed_page": 164,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -2334,14 +2414,14 @@
           1
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E03",
           "E04-shared"
         ],
         "risk": "高：每位观察者看到的信息不同；视觉表现不能泄漏识破状态或替代规则。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第21页和XGE首印第164页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -2563,7 +2643,20 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=22",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 22,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=169",
+        "xge_printed_page": 168,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -2591,20 +2684,20 @@
       "implementation_plan": {
         "batch": "E01",
         "size": "M",
-        "acceptance_focus": "自身周边所有生物与可闻距离",
+        "acceptance_focus": "5尺内除施法者外生物的体质豁免，100尺可闻",
         "phase": "Goal12",
         "estimate_days": [
           0.5,
           1
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第22页和XGE首印第168页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -3289,7 +3382,20 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=15",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 15,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=151",
+        "xge_printed_page": 150,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -3324,13 +3430,13 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第15页和XGE首印第150页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -3999,7 +4105,20 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=17",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 17,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=156",
+        "xge_printed_page": 155,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -4027,20 +4146,20 @@
       "implementation_plan": {
         "batch": "E01",
         "size": "L",
-        "acceptance_focus": "周边豁免、倒地和地形改变",
+        "acceptance_focus": "10尺内除施法者外生物的豁免与倒地，松土和岩石困难地形及逐片清理",
         "phase": "Goal12",
         "estimate_days": [
           1,
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第17页和XGE首印第155页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -4905,7 +5024,20 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=19",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 19,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=158",
+        "xge_printed_page": 157,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -4940,13 +5072,13 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第19页和XGE首印第157页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -6679,7 +6811,20 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=15",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 15,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=151",
+        "xge_printed_page": 150,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -6714,13 +6859,13 @@
           1
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第15页和XGE首印第150页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -7774,7 +7919,20 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=17",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 17,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=155",
+        "xge_printed_page": 154,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -7809,7 +7967,7 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E05",
@@ -7817,7 +7975,7 @@
           "E07-shared"
         ],
         "risk": "高：每回合首次进入、来源回合时钟、友军/物体、移动区域及危险叠加。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第17页和XGE首印第154页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -7853,7 +8011,21 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=17",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 17,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=155",
+        "xge_printed_page": 154,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md",
+        "xge_continuation_printed_page": 155
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -7881,21 +8053,21 @@
       "implementation_plan": {
         "batch": "E05",
         "size": "L",
-        "acceptance_focus": "飞行速度/受控下降与结束，区分坠落",
+        "acceptance_focus": "飞行速度归零、每轮安全下降60尺及结束与落地",
         "phase": "Goal12",
         "estimate_days": [
           1,
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E03",
           "E04",
           "E05-shared"
         ],
         "risk": "高：垂直/攀爬/坠落、失能/专注结束、落点危险与准备动作嵌套。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第17页和XGE首印第154页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -8832,7 +9004,20 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=20",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 20,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=162",
+        "xge_printed_page": 161,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -8867,7 +9052,7 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E05",
@@ -8875,7 +9060,7 @@
           "E07-shared"
         ],
         "risk": "高：每回合首次进入、来源回合时钟、友军/物体、移动区域及危险叠加。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第20页和XGE首印第161页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -9286,7 +9471,21 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=21",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 21,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=164",
+        "xge_printed_page": 163,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md",
+        "xge_continuation_printed_page": 164
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -9314,21 +9513,21 @@
       "implementation_plan": {
         "batch": "E04",
         "size": "L",
-        "acceptance_focus": "合法火源、闪光/烟雾分支与目标/结束",
+        "acceptance_focus": "可见非魔法火焰的范围和熄灭、闪光/烟雾分支与结束",
         "phase": "Goal12",
         "estimate_days": [
           1,
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E03",
           "E04-shared"
         ],
         "risk": "高：每位观察者看到的信息不同；视觉表现不能泄漏识破状态或替代规则。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第21页和XGE首印第163页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -9979,7 +10178,20 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=22",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 22,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=166",
+        "xge_printed_page": 165,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -10014,14 +10226,14 @@
           1
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E03",
           "E04-shared"
         ],
         "risk": "高：每位观察者看到的信息不同；视觉表现不能泄漏识破状态或替代规则。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第22页和XGE首印第165页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -10057,7 +10269,20 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=22",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 22,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=166",
+        "xge_printed_page": 165,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -10092,13 +10317,13 @@
           1
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第22页和XGE首印第165页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -10394,7 +10619,20 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=23",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 23,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=171",
+        "xge_printed_page": 170,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -10429,7 +10667,7 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E05",
@@ -10437,7 +10675,7 @@
           "E07-shared"
         ],
         "risk": "高：每回合首次进入、来源回合时钟、友军/物体、移动区域及危险叠加。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第23页和XGE首印第170页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -11310,7 +11548,20 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=17",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 17,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=156",
+        "xge_printed_page": 155,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -11345,13 +11596,13 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第17页和XGE首印第155页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -11699,7 +11950,20 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=18",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 18,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=157",
+        "xge_printed_page": 156,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -11734,7 +11998,7 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E03",
@@ -11742,7 +12006,7 @@
           "E12-shared"
         ],
         "risk": "高：初次施法只付一次位，后续动作/召回要绑定原实例与原环级。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第18页和XGE首印第156页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -12641,7 +12905,20 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=20",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 20,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=162",
+        "xge_printed_page": 161,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -12676,7 +12953,7 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E03",
@@ -12684,7 +12961,7 @@
           "E12-shared"
         ],
         "risk": "高：初次施法只付一次位，后续动作/召回要绑定原实例与原环级。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第20页和XGE首印第161页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -13860,7 +14137,20 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=22",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 22,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=169",
+        "xge_printed_page": 168,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -13888,20 +14178,20 @@
       "implementation_plan": {
         "batch": "E01",
         "size": "L",
-        "acceptance_focus": "长宽高区域、倒地和火焰影响",
+        "acceptance_focus": "长宽高区域、倒地、区域内外熄灭无保护火焰及水消失",
         "phase": "Goal12",
         "estimate_days": [
           1,
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第22页和XGE首印第168页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -14296,7 +14586,20 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=23",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 23,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=171",
+        "xge_printed_page": 170,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -14331,7 +14634,7 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E05",
@@ -14339,7 +14642,7 @@
           "E07-shared"
         ],
         "risk": "高：每回合首次进入、来源回合时钟、友军/物体、移动区域及危险叠加。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第23页和XGE首印第170页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -14375,7 +14678,20 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=23",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 23,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=171",
+        "xge_printed_page": 170,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -14410,7 +14726,7 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E05",
@@ -14418,7 +14734,7 @@
           "E07-shared"
         ],
         "risk": "高：每回合首次进入、来源回合时钟、友军/物体、移动区域及危险叠加。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第23页和XGE首印第170页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -16805,7 +17121,20 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=22",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 22,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=167",
+        "xge_printed_page": 166,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -16840,7 +17169,7 @@
           4
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E05",
@@ -16848,7 +17177,7 @@
           "E07-shared"
         ],
         "risk": "高：每回合首次进入、来源回合时钟、友军/物体、移动区域及危险叠加。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第22页和XGE首印第166页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -17200,7 +17529,20 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=23",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 23,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=171",
+        "xge_printed_page": 170,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -17228,20 +17570,20 @@
       "implementation_plan": {
         "batch": "E01",
         "size": "L",
-        "acceptance_focus": "首次与后续酸伤、成功半伤和独立结束",
+        "acceptance_focus": "20尺球形、首次与回合末酸伤、成功半伤和独立结束",
         "phase": "Goal12",
         "estimate_days": [
           1,
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第23页和XGE首印第170页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -17357,7 +17699,21 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_eepc_body_and_xge_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=23",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 23,
+        "xge_original_page_url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=171",
+        "xge_printed_page": 170,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-eepc-xge-original-sources-347.md",
+        "xge_continuation_printed_page": 171
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -17385,14 +17741,14 @@
       "implementation_plan": {
         "batch": "E07",
         "size": "XL",
-        "acceptance_focus": "球体移动、容量/体型、束缚与强制随行/释放",
+        "acceptance_focus": "半径5尺、按体型自动成功或自愿失败、球体容量/撞击/随行及释放",
         "phase": "Goal12",
         "estimate_days": [
           2,
           4
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E05",
@@ -17400,7 +17756,7 @@
           "E07-shared"
         ],
         "risk": "高：每回合首次进入、来源回合时钟、友军/物体、移动区域及危险叠加。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方EEPC第23页和XGE首印第170页。按XGE重印及勘误验收。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -18332,9 +18688,9 @@
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
-    "backend/scripts/audit_eldritch_spell_catalog.py": "fcd5790b8c1de77d5c65366911a310c1644e45370c04f7eb443fdbabe7915229",
+    "backend/scripts/audit_eldritch_spell_catalog.py": "48e5fcd7f2ee8c8215988312a3fa6e16c40ce327701b55dff6a882beb783b4ff",
     "backend/scripts/eldritch_spell_audit_reviews.py": "c05a72c2d6022addc868cd39191e38c776c041c302f9f3a304c74946663a2d63",
-    "backend/scripts/eldritch_spell_audit_plan.py": "5b3bb0a035fa897ce78d1eeccd04be29b7bcd56854cd6d7fc9300b88d30bdab0",
+    "backend/scripts/eldritch_spell_audit_plan.py": "d5bf9c3cabb0fbc77e4531035042d482856820bfffcab06e5ad315f66ab9ed5f",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
   }

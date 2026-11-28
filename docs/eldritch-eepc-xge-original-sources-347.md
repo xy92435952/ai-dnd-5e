@@ -1,0 +1,10 @@
+# EEPC 与 XGE 重印正文核验（第 347 批）
+
+逐项对照 27 项 Goal12 法术的官方 *Elemental Evil Player’s Companion*（EEPC）和 *Xanathar’s Guide to Everything*（XGE）2017 年首印。比对从施法属性到正文结尾，包含后续页和升环条款，并核对官方勘误。XGE 是这些清单条目所属的书籍，验收采用其重印规则。官方 PDF 及第三方原书影印在内存读取，机器清单记录各条目的页码，项目保存链接与验收记录。 [Wizards 官方 EEPC](https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf) · [XGE 原书影印](https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=151) · [XGE 官方勘误](https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything)
+
+- **Create Bonfire** 在 XGE 增加点燃区域内未穿戴或携带的可燃物，并把首次进入表述为生物移入。**Pyrotechnics** 明确限可见非魔法火焰。 [XGE 第 152 页](https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=153) · [XGE 第 163–164 页](https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=164)
+- **Earth Tremor** 改用 10 尺范围，并规定每个直径 5 尺的困难区域手工清理至少需一分钟。**Earthbind** 明示每轮安全下降 60 尺。**Thunderclap** 的重印范围写为 5 尺，仍排除施法者，声音最远 100 尺。 [XGE 第 154–155 页](https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=155) · [XGE 第 168 页](https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=169)
+- **Maximilian’s Earthen Grasp** 明示受束缚者要用动作做力量检定以挣脱。**Tidal Wave** 明示熄灭无保护火焰后水消失。**Vitriolic Sphere** 明示爆发区是 20 尺半径的球形。 [XGE 第 161 页](https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=162) · [XGE 第 168 页](https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=169) · [XGE 第 170 页](https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=171)
+- **Watery Sphere** 的半径由 10 尺改为 5 尺。巨型以上自动通过，大型以下可自愿失败。成功者选择最近的球外空位。重印的撞击条款删除了旧版每回合一次的附带上限，并明确法术结束后水消失。 [EEPC 第 23 页](https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf#page=23) · [XGE 第 170–171 页](https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=171)
+
+这 27 项维持各自的阶段、批次和依赖。核心法术完整签收计数仍为 20/135。

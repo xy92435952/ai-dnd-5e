@@ -213,6 +213,37 @@ def test_remaining_core_originals_preserve_implementation_gates(name, page, batc
         assert evidence['phb2014_errata_review'] == 'warlock_p107_example_only'
 
 
+def test_eepc_body_review_records_the_xge_reprint_without_promoting_expansion_runtime():
+    report = audit.enrich_inventory(audit.inventory())
+    verified = {row['name_en']: row for row in report['rows']
+                if row['rule_text_review'] == 'official_eepc_body_and_xge_reprint_verified'}
+    assert len(verified) == 27
+    assert 'Absorb Elements' not in verified and 'Elemental Bane' not in verified
+    for row in verified.values():
+        assert row['books'] == ['XGE']
+        source = row['rule_text_evidence']
+        assert source['official_body_verified'] and source['official_hosted']
+        assert source['official_body_url'].endswith(f"#page={source['eepc_printed_page']}")
+        assert source['xge_hosted_by_publisher'] is False
+        assert source['xge_original_page_url'].endswith(f"#page={source['xge_printed_page'] + 1}")
+        assert source['xge_errata_review'] == 'no_spell_entry'
+        assert row['catalog_state'] == 'missing' and row['runtime_support'] is None
+        assert row['review_status'] == 'not_implemented'
+        plan = row['implementation_plan']
+        assert plan['phase'] == 'Goal12'
+        assert plan['depends_on'] == [*BATCHES[plan['batch']]['depends_on'], plan['batch'] + '-shared']
+        assert plan['estimate_confidence'] == 'medium_dependency_sensitive'
+        assert '按XGE重印及勘误验收' in plan['source_gate']
+    water = verified['Watery Sphere']
+    assert water['rule_text_evidence']['eepc_printed_page'] == 23
+    assert water['rule_text_evidence']['xge_printed_page'] == 170
+    assert water['rule_text_evidence']['xge_continuation_printed_page'] == 171
+    assert '半径5尺' in water['implementation_plan']['acceptance_focus']
+    assert '非魔法火焰' in verified['Pyrotechnics']['implementation_plan']['acceptance_focus']
+    assert '官方EEPC正文与XGE重印、勘误已核' in next(
+        line for line in audit.markdown_table(report).splitlines() if line.startswith('| 4 · Watery Sphere |'))
+
+
 def test_every_spell_has_work_source_gate_and_lifecycle_acceptance_without_promoting_support():
     report = audit.enrich_inventory(audit.inventory())
     for row in report['rows']:

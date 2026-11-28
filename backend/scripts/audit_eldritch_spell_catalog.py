@@ -33,6 +33,38 @@ DEDICATED = {
 }
 
 
+# Official EEPC printed page and XGE first printing's start and end pages.
+EEPC_XGE_PAGES = {
+    "Aganazzar's Scorcher": (15, 150, 150),
+    "Catapult": (15, 150, 150),
+    "Control Flames": (16, 152, 152),
+    "Create Bonfire": (17, 152, 152),
+    "Dust Devil": (17, 154, 154),
+    "Earth Tremor": (17, 155, 155),
+    "Earthbind": (17, 154, 155),
+    "Erupting Earth": (17, 155, 155),
+    "Flame Arrows": (18, 156, 156),
+    "Frostbite": (18, 156, 157),
+    "Gust": (19, 157, 157),
+    "Ice Knife": (19, 157, 157),
+    "Maximilian's Earthen Grasp": (20, 161, 161),
+    "Melf's Minute Meteors": (20, 161, 161),
+    "Mold Earth": (21, 162, 163),
+    "Pyrotechnics": (21, 163, 164),
+    "Shape Water": (21, 164, 164),
+    "Skywrite": (22, 165, 165),
+    "Snilloc's Snowball Swarm": (22, 165, 165),
+    "Storm Sphere": (22, 166, 166),
+    "Thunderclap": (22, 168, 168),
+    "Tidal Wave": (22, 168, 168),
+    "Vitriolic Sphere": (23, 170, 170),
+    "Wall of Sand": (23, 170, 170),
+    "Wall of Water": (23, 170, 170),
+    "Warding Wind": (23, 170, 170),
+    "Watery Sphere": (23, 170, 171),
+}
+
+
 def rule_text_source(name, official):
     if name == 'Blade Ward':
         return {
@@ -117,6 +149,29 @@ def rule_text_source(name, official):
                 'xge_errata_review': 'no_elemental_bane_entry',
                 'verification_report': 'docs/eldritch-e03-expansion-sources-345.md',
             },
+        }
+    if name in EEPC_XGE_PAGES:
+        eepc_page, xge_page, xge_last_page = EEPC_XGE_PAGES[name]
+        companion = 'https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf'
+        original = 'https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf'
+        evidence = {
+            'official_body_verified': True,
+            'official_hosted': True,
+            'official_body_url': f'{companion}#page={eepc_page}',
+            'eepc_url': companion,
+            'eepc_printed_page': eepc_page,
+            'xge_original_page_url': f'{original}#page={xge_page + 1}',
+            'xge_printed_page': xge_page,
+            'xge_hosted_by_publisher': False,
+            'xge_errata_url': 'https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf',
+            'xge_errata_review': 'no_spell_entry',
+            'verification_report': 'docs/eldritch-eepc-xge-original-sources-347.md',
+        }
+        if xge_last_page != xge_page:
+            evidence['xge_continuation_printed_page'] = xge_last_page
+        return {
+            'rule_text_review': 'official_eepc_body_and_xge_reprint_verified',
+            'rule_text_evidence': evidence,
         }
     tce_original = {
         'Intellect Fortress': (107, '718549-intellect-fortress'),
@@ -377,6 +432,8 @@ def markdown_table(report):
                 row['rule_text_review'] == 'third_party_hosted_tce_2020_body_verified' else
                 '官方旧版正文及XGE原书、勘误已核' if
                 row['rule_text_review'] == 'official_legacy_body_and_original_book_verified' else
+                '官方EEPC正文与XGE重印、勘误已核' if
+                row['rule_text_review'] == 'official_eepc_body_and_xge_reprint_verified' else
                 '官方旧版重印正文及PHB2014勘误已核' if
                 row['rule_text_review'] == 'official_2014_rules_reprint_verified' else
                 '官方2014全文待取得/核实' if row['rule_text_review'].endswith('_pending') else
