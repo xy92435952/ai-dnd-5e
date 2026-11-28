@@ -124,7 +124,7 @@ def require_origin_receipt(session, window, *, combat):
     return row
 
 
-async def require_waiting_enemy_replay(db, session, combat_id, key, response):
+async def project_waiting_enemy_replay(db, session, combat_id, key, response):
     spell_id = (response.get('reaction_prompt') or {}).get('instant_spell_id')
     window = next((item for item in windows(session).values() if item.cast_state.get('parent_kind') == KIND
         and (item.pending_spell_id == spell_id or item.cast_state.get('boss_receipt_key') == key)), None)
@@ -139,12 +139,13 @@ async def require_waiting_enemy_replay(db, session, combat_id, key, response):
                 if marker.get(KIND) and (marker.get('boss_receipt_key') == key
                         or marker.get('counterspell_id') == spell_id):
                     raise HTTPException(409, _MISMATCH)
-        return
+        return response
     if (window.combat_id != str(combat_id) or window.cast_state.get('boss_receipt_key') != key
             or window.pending_spell_id != spell_id):
         raise HTTPException(409, _MISMATCH)
     combat = await db.get(CombatState, combat_id)
     require_origin_receipt(session, window, combat=combat)
+    return {**response, 'reaction_prompt': await _counter_prompt(db, session, combat, window)}
 
 
 def _shield_effect(window):

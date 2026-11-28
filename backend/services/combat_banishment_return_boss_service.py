@@ -84,6 +84,25 @@ async def advance_boss_return(db, session, combat, frame, response):
             start_return_command(combat, kind='boss_action', actor_id=frame['actor_id'],
                 key=frame['key'], payload=frame['payload'], response=response)
             response = await finish_return_command(db, session=session, combat=combat)
+        elif frame['kind'] == 'legendary' and not response.get('combat_over'):
+            # The last saved choice may have completed the return without another return command.
+            from api.combat._shared import _build_combat_snapshot
+            from services.combat_legendary_turn_boundary_service import (
+                finish_legendary_turn_boundary, refresh_legendary_boundary_target,
+            )
+            from services.state_revision_service import combat_revision_after_commit
+
+            start = await finish_legendary_turn_boundary(db, session, combat, frame['payload']['window_id'])
+            if start:
+                revision = combat_revision_after_commit(db, session)
+                snapshot = (None if start['combat_over'] else
+                    await _build_combat_snapshot(db, session, combat, viewer_character_id=set()))
+                if snapshot is not None:
+                    snapshot['combat_revision'] = revision
+                response.update(start, combat=snapshot, combat_revision=revision,
+                    entity_positions=deepcopy(combat.entity_positions or {}),
+                    player_can_react=bool(start.get('reaction_prompt')))
+                await refresh_legendary_boundary_target(db, session, response)
     await refresh_boss_return_state(db, session, response)
     return response
 

@@ -5,7 +5,8 @@ from fastapi import HTTPException
 
 from models import Character
 from schemas.ws_events import CombatUpdate
-from services.ai_counterspell_service import identity as ai_receipt_key
+from services.ai_counterspell_service import identity as ai_receipt_key, remember_result
+from services.combat_ai_exit_receipt_service import remember_ai_exit
 from services.combat_banishment_service import is_banished
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.combat_death_save_service import turn_token
@@ -85,6 +86,7 @@ def _require_ai_receipt(session, frame, wait_id, *, paid=False):
             or row.actor_character_id != frame['source_id'] or row.fingerprint != expected
             or not row.response.get('pending_damage') or not prompt or prompt.get(marker) != wait_id):
         raise HTTPException(409, '原怪物充能回合的回执或等待已改变，请刷新。')
+    return row
 
 
 def require_origin_receipt(session, window, *, combat):
@@ -164,6 +166,24 @@ async def resolve_recharge_fall(db, session, combat, caster, req, pending):
     return await _finish_paid(db, session, combat, caster, window, parent)
 
 
+def _remember_closed_ai_turn(session, combat, frame, window):
+    if frame['combat_id'] != window.combat_id or frame['turn_token'] != window.turn_token:
+        return
+    try:
+        record = _require_ai_receipt(session, frame, window.pending_spell_id, paid=True)
+    except HTTPException:
+        return  # A missing or mismatched origin cannot be used to reconstruct a turn.
+    terminal = {**deepcopy(record.response), 'combat_over': True, 'combat': None, 'cancelled': True,
+        'pending_save': False, 'pending_counterspell': False, 'pending_defense': False,
+        'pending_damage': False, 'pending_concentration': False, 'reaction_prompt': None,
+        'player_can_react': False, 'legendary_action_prompt': None, 'lair_action_prompt': None,
+        'narration': '战斗已结束，保留已结算的原充能伤害。'}
+    terminal.pop('ai_counter_complete', None)
+    actor, token = frame['source_id'], frame['turn_token']
+    remember_result(session, combat, actor, token, terminal, complete=True)
+    remember_ai_exit(session, combat, actor, token, terminal)
+
+
 async def continue_cast(db, session, combat, window):
     from api.combat.ai_turn_special import resume
     from services.combat_recharge_fall_service import cancel_recharge_fall
@@ -173,7 +193,8 @@ async def continue_cast(db, session, combat, window):
     origin = window.cast_state['origin']
     caster = await db.get(Character, window.caster_id)
     parent = _parent(combat, window)
-    if not caster or not parent or window.cast_state.get('closing_combat'):
+    closing = bool(window.cast_state.get('closing_combat') or not session.combat_active)
+    if not caster or not parent or closing:
         cast = window.cast_state
         snapshot = cast['fall_snapshot']
         fall = snapshot['event']
@@ -192,6 +213,8 @@ async def continue_cast(db, session, combat, window):
                 and type(index) is int and 0 <= index < len(frame['targets'])
                 and frame['targets'][index]['target_id'] == fall['target_id']):
             cancel_recharge_fall(combat, frame, frame['targets'][index], wait_id=window.pending_spell_id)
+            if closing:
+                _remember_closed_ai_turn(session, combat, frame, window)
         row = combat_receipt(session, origin['receipt_key'])
         response = {**deepcopy(row.response if row and row.response else {}),
             'action': 'reaction', 'reaction_type': 'feather_fall', 'reaction_resolved': True,
@@ -199,6 +222,9 @@ async def continue_cast(db, session, combat, window):
             'reaction_prompt': None, 'pending_counterspell': False, 'pending_defense': False,
             'pending_damage': False, 'cancelled': True,
             'narration': '原充能坠落的羽落术已失效，保留已支付的法术位和反应。'}
+        if closing:
+            response.update(combat_over=True, combat=None, pending_save=False, player_can_react=False,
+                reaction_effect={**_waiting_effect(window), 'outcome': 'cancelled', 'feather_fall_descents': []})
         remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
             actor_id=window.caster_id, payload=origin['payload'], response=response)
         return response, CombatUpdate(**response)

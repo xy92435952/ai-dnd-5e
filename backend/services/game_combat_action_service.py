@@ -1,3 +1,4 @@
+from copy import deepcopy
 from typing import Any
 
 from models import CombatState, GameLog, Session
@@ -14,6 +15,78 @@ from services.game_combat_action_executor import (
     choose_narration_action_type as _choose_narration_action_type,
 )
 from services.state_revision_service import commit_revisioned
+
+
+def _attack_display(attack):
+    return {"label": "攻击", "dice_face": 20, "raw": attack["d20"],
+        "total": attack["attack_total"], "against": f"AC {attack['target_ac']}",
+        "outcome": "命中" if attack["hit"] else "未命中", "rolls": attack.get("d20_rolls")}
+
+
+def _damage_display(damage):
+    return {"label": "伤害", "raw": damage["total_damage"], "total": damage["total_damage"],
+        "rolls": damage.get("damage_rolls", []), "critical_rolls": damage.get("critical_damage_rolls", [])}
+
+
+async def replay_text_attack(db, session, user_id, req, cached, link):
+    from fastapi import HTTPException
+    from api.combat._shared import _project_combat_event_for_user
+    from services.combat_command_service import combat_command_fingerprint, combat_receipt
+
+    actor_id = cached.get('actor_character_id')
+    combat = cached.get('combat_update') or {}
+    state = (combat.get('turn_states') or {}).get(actor_id) or {}
+    pending = state.get('pending_attack') or {}
+    attack_id = link['attack_id']
+    record = combat_receipt(session, link['key'])
+    if (actor_id != link['actor_id'] or combat.get('combat_id') != link['combat_id']
+            or req.combat_id not in (None, link['combat_id'])
+            or req.expected_turn_token not in (None, link['turn_token'])
+            or pending.get('combat_id') != link['combat_id'] or pending.get('turn_token') != link['turn_token']
+            or pending.get('attacker_id') != actor_id or pending.get('pending_attack_id') != attack_id
+            or record is None or record.actor_character_id != actor_id
+            or record.combat_id != link['combat_id'] or record.fingerprint != link['fingerprint']
+            or record.response is None):
+        raise HTTPException(409, '原文字攻击回执已过期或改变，请刷新战斗状态。')
+    attack = record.response
+    if attack.get('combat_revision') == link['attack_revision']:
+        return cached
+    if (attack.get('pending_attack_id') != attack_id and attack.get('resolution') != 'interrupted'):
+        raise HTTPException(409, '原文字攻击回执已改变，请刷新战斗状态。')
+
+    result = deepcopy(cached)
+    dice = result['dice_display']
+    dice[link['dice_index']] = _attack_display(attack)
+    damage = combat_receipt(session, f'damage:{attack_id}')
+    latest = attack
+    if damage is not None:
+        if (damage.combat_id != link['combat_id'] or damage.actor_character_id != actor_id
+                or damage.fingerprint != combat_command_fingerprint({'pending_attack_id': attack_id})
+                or damage.response is None):
+            raise HTTPException(409, '原文字攻击的伤害回执已过期或改变，请刷新战斗状态。')
+        latest = damage.response
+        if latest.get('total_damage') is not None and not latest.get('pending_damage'):
+            dice.insert(link['dice_index'] + 1, _damage_display(latest))
+
+    waiting_flags = ('pending_defense', 'pending_maneuver', 'pending_save', 'pending_counterspell',
+        'pending_damage', 'pending_concentration', 'pending_retaliation', 'pending_after_damage',
+        'pending_riposte', 'awaiting_attack')
+    result['awaiting_resolution'] = (any(latest.get(key) for key in waiting_flags)
+        or bool(attack.get('hit') and damage is None))
+    result['action_results'][link['action_index']] = latest.get('narration') or attack['narration']
+    result['narrative'] = ' | '.join([*result['action_results'], *result['errors']])
+    if latest.get('combat_over'):
+        result.update(combat_ended=True, combat_end_result=latest.get('outcome'), combat_update=None)
+    else:
+        projected = await _project_combat_event_for_user(db, session, user_id, latest)
+        # Keep the saved board revision; unrelated entities and terrain remain historical.
+        board = result['combat_update']
+        if projected.get('turn_state') and latest.get('actor_id') == actor_id:
+            board['turn_states'][actor_id] = projected['turn_state']
+        if not result['awaiting_resolution']:
+            board['turn_states'][actor_id].pop('pending_attack', None)
+        board['reaction_pending'] = any(latest.get(key) for key in waiting_flags)
+    return result
 
 
 async def execute_natural_language_combat_action(
@@ -35,7 +108,7 @@ async def execute_natural_language_combat_action(
     from api.combat.schemas import AttackRollRequest, DamageRollRequest, CombatActionRequest, MoveRequest
     from services.action_parser import parse_combat_action
     from services.combat_death_save_service import turn_token
-    from services.combat_command_service import assert_no_pending_smite, assert_no_pending_spell
+    from services.combat_command_service import assert_no_pending_smite, assert_no_pending_spell, combat_receipt
     from services.combat_reaction_command_service import assert_no_pending_reaction
     from services.state_revision_service import atomic_combat_batch
     from schemas.ws_events import CombatUpdate
@@ -59,6 +132,7 @@ async def execute_natural_language_combat_action(
     messages, dice_display, hazards = [], [], []
     errors, awaiting_resolution = [], False
     combat_over, outcome = False, None
+    attack_receipt = None
     if unsupported:
         # An LLM-generated damage expression is not an authored game mechanic.
         # Leave resources intact and make the missing adjudication explicit.
@@ -108,15 +182,18 @@ async def execute_natural_language_combat_action(
                 attack = await attack_roll(session_id, AttackRollRequest(**envelope,
                     target_id=str(target_id), action_type="ranged" if action.get("is_ranged") else "melee",
                     is_offhand=bool(action.get("is_offhand")), weapon_name=action.get("weapon_name")), db, user_id)
-                dice_display.append({"label": "攻击", "dice_face": 20, "raw": attack["d20"],
-                    "total": attack["attack_total"], "against": f"AC {attack['target_ac']}",
-                    "outcome": "命中" if attack["hit"] else "未命中", "rolls": attack.get("d20_rolls")})
+                if attack.get('pending_defense') and attack.get('pending_attack_id') and attack.get('d20') is not None:
+                    root_key = f"attack:{envelope['request_id']}"
+                    record = combat_receipt(session, root_key)
+                    attack_receipt = {'key': root_key, 'fingerprint': record.fingerprint,
+                        'attack_id': attack['pending_attack_id'], 'attack_revision': attack['combat_revision'],
+                        'actor_id': player_id, 'combat_id': combat_id, 'turn_token': token,
+                        'dice_index': len(dice_display), 'action_index': len(messages)}
+                dice_display.append(_attack_display(attack))
                 result = attack
                 if attack["hit"] and not attack.get('pending_maneuver') and not attack.get('pending_save'):
                     result = await damage_roll(session_id, DamageRollRequest(pending_attack_id=attack["pending_attack_id"]), db, user_id)
-                    dice_display.append({"label": "伤害", "raw": result["total_damage"],
-                        "total": result["total_damage"], "rolls": result.get("damage_rolls", []),
-                        "critical_rolls": result.get("critical_damage_rolls", [])})
+                    dice_display.append(_damage_display(result))
             else:
                 result = await combat_action(session_id, CombatActionRequest(**envelope,
                     action_text=action_type, target_id=action.get("target_id")), db, user_id)
@@ -150,7 +227,10 @@ async def execute_natural_language_combat_action(
             "hazard_results": hazards, "awaiting_resolution": awaiting_resolution}
         db.add(GameLog(session_id=session_id, role="dm", content=narrative, log_type="combat"))
         if before_commit:
-            await before_commit(response)
+            if attack_receipt is not None:
+                await before_commit(response, combat_attack_receipt=attack_receipt)
+            else:
+                await before_commit(response)
     await commit_revisioned(db, session, session_changed=True, combat_changed=bool(messages))
     # Notification failure cannot invalidate an already committed receipt.
     try:

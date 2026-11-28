@@ -168,7 +168,8 @@ async def continue_cast(db, session, combat, window):
     origin = window.cast_state['origin']
     caster = await db.get(Character, window.caster_id)
     parent = _parent(combat, window)
-    if not caster or not parent or window.cast_state.get('closing_combat'):
+    closing = bool(window.cast_state.get('closing_combat') or not session.combat_active)
+    if not caster or not parent or closing:
         cast = window.cast_state
         snapshot = cast['fall_snapshot']
         fall = snapshot['event']
@@ -179,12 +180,17 @@ async def continue_cast(db, session, combat, window):
         from services.arcane_charge_fall_service import cancel_charge_fall, charge_fall_frame
         frame = charge_fall_frame(combat, fall['target_id'])
         if frame and frame.get('event') == fall and _feature_stamp(frame) == cast.get('feature_stamp'):
-            await cancel_charge_fall(db, session, combat, frame, prompt_id=window.pending_spell_id)
+            await cancel_charge_fall(db, session, combat, frame, prompt_id=window.pending_spell_id,
+                closing_combat=closing)
         row = combat_receipt(session, origin['receipt_key'])
         response = {**deepcopy(row.response if row and row.response else {}),
             'reaction_prompt': None, 'pending_counterspell': False, 'pending_defense': False,
             'pending_damage': False, 'cancelled': True,
             'narration': '原奥能冲锋的羽落术已失效，保留已支付的法术位和反应。'}
+        if closing:
+            response.update(combat_over=True, combat=None, pending_save=False, player_can_react=False,
+                reaction_effect={**feather_fall_payment_summary(cast['payment']),
+                    'outcome': 'cancelled', 'feather_fall_descents': []})
     elif window.reactor_id:
         refresh_waiting_receipts(session, window, await counter_prompt(db, session, combat, window))
         response = deepcopy(combat_receipt(session, origin['receipt_key']).response)

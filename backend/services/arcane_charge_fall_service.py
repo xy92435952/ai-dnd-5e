@@ -318,7 +318,7 @@ async def resume_charge_fall_concentration(db, *, session, combat, character, re
     return response
 
 
-async def cancel_charge_fall(db, session, combat, frame, *, prompt_id):
+async def cancel_charge_fall(db, session, combat, frame, *, prompt_id, closing_combat=False):
     fall = frame['event']
     target_id = fall['target_id']
     live = charge_fall_frame(combat, target_id)
@@ -336,7 +336,7 @@ async def cancel_charge_fall(db, session, combat, frame, *, prompt_id):
         return
     from api.combat._shared import _build_combat_snapshot
     previous = _feature_receipt(session, combat, frame, prompt_id)
-    over = not session.combat_active
+    over = closing_combat or not session.combat_active
     result = {'trigger': TRIGGER, 'target_id': target_id, 'label': fall['label'],
         'cancelled': True, 'applied': False, 'final_damage': 0}
     response = {**_wait_fields(None), 'target_state': _character_state(combat, target),

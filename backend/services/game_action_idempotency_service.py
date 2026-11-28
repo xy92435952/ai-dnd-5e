@@ -111,6 +111,13 @@ def get_cached_action_response(
     return None
 
 
+def action_attack_receipt(session: Session, *, key: str, user_id: str) -> dict | None:
+    record = _get_record(session, key)
+    if record is not None and record.get("user_id") == user_id and record.get("status") == "completed":
+        return record.get("combat_attack_receipt")
+    return None
+
+
 def action_receipt_status(session: Session, *, key: str, user_id: str) -> str:
     """Read an actor's delivery status without replaying or exposing narrative."""
     record = _get_record(session, key)
@@ -156,6 +163,7 @@ def mark_action_completed(
     key: str,
     fingerprint: str,
     response: dict[str, Any],
+    combat_attack_receipt: dict | None = None,
 ) -> None:
     state = dict(session.game_state or {})
     records = dict(state.get(ACTION_IDEMPOTENCY_STATE_KEY) or {})
@@ -166,6 +174,8 @@ def mark_action_completed(
         "response": _json_safe_response(response),
         "completed_at": _utc_now_iso(),
     }
+    if combat_attack_receipt is not None:
+        records[key]["combat_attack_receipt"] = combat_attack_receipt
     state[ACTION_IDEMPOTENCY_STATE_KEY] = _prune_records(records)
     session.game_state = state
     flag_modified(session, "game_state")

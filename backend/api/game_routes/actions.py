@@ -110,6 +110,13 @@ async def _player_action_locked(req, db, user_id):
                     from services.exploration_reaction_service import refresh_exploration_spell_prompt
                     cached = {**cached, 'exploration_reaction_prompt': await refresh_exploration_spell_prompt(
                         db, session, cached['exploration_reaction_prompt'])}
+                if cached.get('awaiting_resolution'):
+                    from services.game_action_idempotency_service import action_attack_receipt
+                    from services.game_combat_action_service import replay_text_attack
+
+                    linked = action_attack_receipt(session, key=key, user_id=user_id)
+                    if linked is not None:
+                        return await replay_text_attack(db, session, user_id, req, cached, linked)
                 return cached
         if session.combat_active:
             from services.combat_boss_command_service import assert_no_pending_boss_window
@@ -226,7 +233,7 @@ async def _run_player_action_idempotently(
         await persist_pending_record(db, session, key=key, fingerprint=fingerprint, user_id=user_id)
     completed_in_business_transaction = False
 
-    async def complete_in_business_transaction(response: dict) -> None:
+    async def complete_in_business_transaction(response: dict, *, combat_attack_receipt=None) -> None:
         nonlocal completed_in_business_transaction
         normalized_response = PlayerActionResponse.model_validate(response).model_dump(mode="json")
         target_session = await db.get(Session, session_id)
@@ -237,6 +244,7 @@ async def _run_player_action_idempotently(
             key=key,
             fingerprint=fingerprint,
             response=normalized_response,
+            combat_attack_receipt=combat_attack_receipt,
         )
         completed_in_business_transaction = True
 
@@ -280,14 +288,17 @@ async def _run_player_action(
     effective_action_text = req.action_text
     multiplayer_decision = None
 
-    async def prepare_action_commit(response: dict) -> None:
+    async def prepare_action_commit(response: dict, *, combat_attack_receipt=None) -> None:
         close_hit_dice_window(session)
         if req.resolution_id and not response.get('pending_activity'):
             finish_check(session,req.resolution_id,response)
         if session.is_multiplayer:
             clear_dm_thinking_state(session, actor_user_id=user_id)
         if before_commit:
-            await before_commit(response)
+            if combat_attack_receipt is not None:
+                await before_commit(response, combat_attack_receipt=combat_attack_receipt)
+            else:
+                await before_commit(response)
 
     if session.is_multiplayer:
         await room_service.update_heartbeat(db, session.id, user_id)
