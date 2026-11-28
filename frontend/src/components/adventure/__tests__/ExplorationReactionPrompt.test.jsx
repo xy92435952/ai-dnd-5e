@@ -77,6 +77,28 @@ describe('ExplorationReactionPrompt', () => {
     expect(onResolve).toHaveBeenLastCalledWith('feather_fall', saved, { target_ids: targets.slice(1).map(row => row.id) })
   })
 
+  it('shows why a saved world return offers Feather Fall before the player chooses', () => {
+    const onResolve = vi.fn()
+    const prompt = {
+      id: 'explore:world-return-fall:recovered', type: 'feather_fall', trigger: 'fall_damage', max_targets: 1,
+      reactor_character_name: '窄屏羽落法师',
+      context: '断桥返场者返回后开始坠落，可在落地前施放羽落术。',
+      falling_targets: [{ id: 'returning', name: '断桥返场者' }],
+      options: [{ type: 'feather_fall', spell_slot_level: 4, cost: '反应 + 4环法术位' }],
+    }
+    const { rerender } = render(<ExplorationReactionPrompt prompt={prompt} onResolve={onResolve} />)
+    const dialog = screen.getByRole('dialog', { name: '羽落术' })
+    expect(within(dialog).getByText(prompt.context)).toBeVisible()
+    expect(dialog).toHaveAccessibleDescription(prompt.context)
+    const checkbox = within(dialog).getByRole('checkbox', { name: '断桥返场者' })
+    fireEvent.click(checkbox)
+    rerender(<ExplorationReactionPrompt prompt={{ ...prompt }} onResolve={onResolve} />)
+    expect(checkbox).toBeChecked()
+    fireEvent.click(within(dialog).getByRole('button', { name: /^施放羽落术 · 4环/ }))
+    expect(onResolve).toHaveBeenCalledWith('feather_fall', prompt,
+      { target_ids: ['returning'], spell_slot_level: 4 })
+  })
+
   it('binds either explored Feather Fall mode to the same choice of protected creatures', () => {
     const onResolve = vi.fn()
     const saved = { id: 'group-fall', type: 'feather_fall', reactor_character_name: '术士', max_targets: 5,

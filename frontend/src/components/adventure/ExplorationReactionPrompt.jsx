@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { featherFallCastLabel, formatCounterspellCheckRoll, isCounterspellCheck, spellReactionOptionKey } from '../../utils/combatReactionPrompt'
 import { spellReactionMetamagic } from '../../utils/metamagic'
 
@@ -19,6 +19,7 @@ function featherFallChoice(option) {
 }
 
 function FallingTargetsPrompt({ prompt, disabled, onResolve }) {
+  const contextId = useId()
   const [checkedIds, setCheckedIds] = useState([])
   const limit = Math.min(prompt.max_targets || 5, 5)
   const targets = new Set(prompt.falling_targets.map(target => target.id))
@@ -27,8 +28,10 @@ function FallingTargetsPrompt({ prompt, disabled, onResolve }) {
     setCheckedIds(selected.includes(id) ? selected.filter(value => value !== id)
       : selected.length < limit ? [...selected, id] : selected)
   }
-  return <div className="exploration-reaction-prompt" role="dialog" aria-modal="true" aria-label="羽落术">
+  return <div className="exploration-reaction-prompt" role="dialog" aria-modal="true" aria-label="羽落术"
+    aria-describedby={prompt.context ? contextId : undefined}>
     <h3>羽落术</h3>
+    {prompt.context && <p id={contextId}>{prompt.context}</p>}
     <p>{prompt.reactor_character_name}可保护至多 {limit} 名正在坠落的生物。</p>
     <fieldset disabled={disabled}>
       <legend>保护目标（已选 {selected.length}）</legend>

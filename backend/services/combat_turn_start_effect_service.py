@@ -23,7 +23,8 @@ def save_turn_start_effects(combat, **updates):
 
 def waiting_confusion_hit(combat, prompt):
     frame = turn_start_effects(combat).get('confusion_hit')
-    return bool(frame and frame['reaction_id'] == (prompt or {}).get('pending_reaction_id'))
+    event = prompt or {}
+    return bool(frame and frame['reaction_id'] in (event.get('pending_reaction_id'), event.get('instant_spell_id')))
 
 
 async def resolve_turn_start_confusion(db, *, session, combat, entity_id, after):

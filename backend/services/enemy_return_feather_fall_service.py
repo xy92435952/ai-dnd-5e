@@ -17,9 +17,10 @@ from services.combat_banishment_return_hazard_service import (
 )
 from services.combat_banishment_return_ready_service import finish_return_root
 from services.enemy_feather_fall_counterspell_service import (
-    begin_enemy_fall_window, enemy_fall_caster, enemy_fall_window_matches, finish_enemy_fall_spell,
+    begin_enemy_fall_window, enemy_fall_window_matches, finish_enemy_fall_spell,
     open_enemy_fall_counter, require_enemy_fall_payment,
 )
+from services.combat_movement_actor_service import load_movement_actor
 from services.hazard_absorb_counterspell_service import refresh_waiting_receipts
 from services.move_feather_fall_counterspell_service import counter_prompt, require_waiting_receipt
 
@@ -33,18 +34,26 @@ def _origin(combat, after):
     return after.get('origin') or {}
 
 
-async def stage_enemy_return_fall(db, session, combat, enemy, fall, event):
+async def stage_enemy_return_fall(db, session, combat, enemy, fall, event, *, countered_casters=()):
     origin = _origin(combat, event['fall_after'])
     if not (origin.get('key') and origin.get('actor_id') and isinstance(origin.get('payload'), dict)):
         return None, None
-    window = await begin_enemy_fall_window(db, session, combat, enemy, fall,
-        pending={'return_fall_event_id': event['id'], 'target_id': event['target_id']},
-        parent={'parent_kind': KIND, 'return_event_id': event['id'],
-            'return_after': deepcopy(event['fall_after']), 'return_origin': deepcopy(origin), 'opening': True}, allow_ally=True)
-    if window is None:
-        return None, None
-    save_return_fall_wait(combat, event['id'], window.pending_spell_id)
-    return await open_enemy_fall_counter(db, session, combat, enemy, window)
+    previous_effect = None
+    while True:
+        window = await begin_enemy_fall_window(db, session, combat, enemy, fall,
+            pending={'return_fall_event_id': event['id'], 'target_id': event['target_id']},
+            parent={'parent_kind': KIND, 'return_event_id': event['id'],
+                'return_after': deepcopy(event['fall_after']), 'return_origin': deepcopy(origin),
+                'countered_casters': list(countered_casters), 'opening': True},
+            allow_ally=True, declined=countered_casters)
+        if window is None:
+            return previous_effect, None
+        save_return_fall_wait(combat, event['id'], window.pending_spell_id)
+        effect, prompt = await open_enemy_fall_counter(db, session, combat, enemy, window)
+        if prompt or effect['outcome'] != 'countered':
+            return effect, prompt
+        previous_effect = effect
+        countered_casters = (*countered_casters, window.caster_id)
 
 
 def enemy_return_parent(combat, window):
@@ -162,8 +171,17 @@ async def continue_enemy_return_fall(db, session, combat, window):
     else:
         target = await return_fall_target(db, session, event['target_id'])
         effect = finish_enemy_fall_spell(db, session, combat, window, target)
-        result, prompt, narration = await settle_return_fall(db, session=session, combat=combat,
-            caster=enemy_fall_caster(session, window), pending=None, fall=event['fall'], event=event, effect=effect)
+        settled_effect, prompt = effect, None
+        if window.outcome == 'countered':
+            previous = (*window.cast_state.get('countered_casters', ()), window.caster_id)
+            backup_effect, prompt = await stage_enemy_return_fall(
+                db, session, combat, target, event['fall'], event, countered_casters=previous)
+            settled_effect = backup_effect or effect
+        if not prompt:
+            caster_id = settled_effect.get('caster_id') or window.caster_id
+            caster = await load_movement_actor(db, session, caster_id)
+            result, prompt, narration = await settle_return_fall(db, session=session, combat=combat,
+                caster=caster, pending=None, fall=event['fall'], event=event, effect=settled_effect)
     root = await finish_return_root(db, session=session, combat=combat,
         frame={'after': after, 'turn_start_owner_id': event_turn(event)['actor_id']},
         movement={'reaction_prompt': prompt})

@@ -182,11 +182,16 @@ async def resolve_confusion_random_melee_attack(
     )
     if shield_parent is not None:
         from services.combat_attack_service import resolve_rolled_attack_damage
-        from services.combat_confusion_shield_service import offer_confusion_shield
+        from services.combat_confusion_shield_service import offer_confusion_shield, stage_enemy_confusion_shield
 
-        if attack_result.attack_roll.get('hit') and not target['is_enemy']:
-            prompt = await offer_confusion_shield(db, session, combat, entity_id, target, actor_name,
-                attack_result, after=shield_parent)
+        if attack_result.attack_roll.get('hit'):
+            if target['is_enemy']:
+                prompt = await stage_enemy_confusion_shield(db, session, combat, entity_id, target, actor_name,
+                    attack_result, after=shield_parent)
+                enemies = list((session.game_state or {}).get('enemies', []))
+            else:
+                prompt = await offer_confusion_shield(db, session, combat, entity_id, target, actor_name,
+                    attack_result, after=shield_parent)
             if prompt:
                 return {'reaction_prompt': prompt}
         attack_result = resolve_rolled_attack_damage(*attack_result.damage_profile, attack_result.attack_roll)

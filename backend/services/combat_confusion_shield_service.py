@@ -1,10 +1,13 @@
 """Resume Confusion's already rolled compulsory attack after its Shield choice."""
 from contextlib import nullcontext
 from copy import deepcopy
+from uuid import uuid4
 
 from fastapi import HTTPException
 
 from models import Character, GameLog
+from schemas.instant_counterspell import InstantCounterWindow
+from schemas.long_casting_reaction import LongCounterFrame
 from schemas.ws_events import CombatUpdate
 from services.banishment_world_service import present_in_scene
 from services.combat_attack_service import resolve_rolled_attack_damage
@@ -17,12 +20,77 @@ from services.combat_reaction_service import apply_paid_shield, calculate_shield
 from services.combat_turn_start_effect_service import save_turn_start_effects, turn_start_effects
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.concentration_identity_service import public_class_resources
-from services.instant_counterspell_service import matches, project, prompt, record_resolution, save, windows
+from services.instant_counterspell_service import advance, matches, project, prompt, record_resolution, save, windows
 from services.state_revision_service import (
     COMBAT_BATCH_KEY, atomic_combat_batch, combat_revision_after_commit, commit_revisioned,
 )
 
 KIND = 'confusion_hit'
+
+
+def _save_frame(combat, actor_id, target, actor_name, attack_result, after, reaction_id):
+    positions = combat.entity_positions or {}
+    frame = {
+        'actor_id': actor_id, 'actor_name': actor_name, 'target': target, 'after': after,
+        'actor_pos': positions.get(actor_id), 'target_pos': positions.get(target['id']),
+        'attack_roll': deepcopy(attack_result.attack_roll), 'damage_profile': list(attack_result.damage_profile),
+        'reaction_id': reaction_id,
+    }
+    save_turn_start_effects(combat, confusion_hit=frame)
+    return turn_start_effects(combat)[KIND]
+
+
+def _apply_enemy_shield(session, combat, defender, roll, effect):
+    from services.enemy_shield_service import apply_enemy_shield
+
+    apply_enemy_shield(session, combat, defender, effect['slot_level'])
+    roll.update(target_ac=roll['target_ac'] + 5, hit=False, is_crit=False, forced_crit=None)
+    effect.update(hit_blocked=True, new_ac=roll['target_ac'])
+
+
+def _close_window(db, session, combat, window):
+    save(session, window, remove=True)
+    record_resolution(db, session, window)
+    state = get_turn_state(combat, window.caster_id)
+    if (state.get('pending_defense_cast') or {}).get('counterspell_id') == window.pending_spell_id:
+        state.pop('pending_defense_cast')
+        save_turn_state(combat, window.caster_id, state)
+
+
+async def stage_enemy_confusion_shield(db, session, combat, actor_id, target, actor_name, attack_result, *, after):
+    from services.combat_death_save_service import turn_token
+    from services.enemy_shield_service import enemy_shield_payment_choice, pay_enemy_shield
+    from services.spell_component_service import session_component_others
+
+    defender = await incoming_damage_source(db, session, target['id'])
+    if not isinstance(defender, dict):
+        return None
+    component_others = await session_component_others(db, session)
+    choice = enemy_shield_payment_choice(session, combat, defender, attack_result.attack_roll,
+        component_others=component_others)
+    if choice is None:
+        return None
+    payment = pay_enemy_shield(session, combat, defender, choice, component_others=component_others)
+    identity = str(uuid4())
+    frame = _save_frame(combat, actor_id, target, actor_name, attack_result, after, identity)
+    window = InstantCounterWindow(engine='spell_defense', combat_id=str(combat.id), turn_token=turn_token(combat),
+        caster_id=target['id'], pending_spell_id=identity, pending_snapshot={'pending_reaction_id': identity},
+        cast_state={'parent_kind': KIND, 'parent_frame': frame, 'actor_name': target['name'],
+            'payment': payment, 'automatic_enemy': True},
+        stack=[LongCounterFrame(id=str(uuid4()), caster_id=target['id'], side='enemy',
+            spell_name='护盾术', spell_level=payment['slot_level'])])
+    state = get_turn_state(combat, target['id'])
+    state['pending_defense_cast'] = {'counterspell_id': identity}
+    save_turn_state(combat, target['id'], state)
+    save(session, window)
+    await advance(db, session, combat, window)
+    if window.reactor_id:
+        return await _counter_prompt(db, session, combat, window)
+    _close_window(db, session, combat, window)
+    save_turn_start_effects(combat, confusion_hit=None)
+    if window.outcome == 'resolved':
+        _apply_enemy_shield(session, combat, defender, attack_result.attack_roll, payment)
+    return None
 
 
 async def offer_confusion_shield(db, session, combat, actor_id, target, actor_name, attack_result, *, after):
@@ -34,13 +102,7 @@ async def offer_confusion_shield(db, session, combat, actor_id, target, actor_na
     pending['resolution_stage'] = 'before_hit_confirmation'
     reaction = await offer_incoming_reaction(db, session, combat, defender, pending)
     if reaction:
-        positions = combat.entity_positions or {}
-        save_turn_start_effects(combat, confusion_hit={
-            'actor_id': actor_id, 'actor_name': actor_name, 'target': target, 'after': after,
-            'actor_pos': positions.get(actor_id), 'target_pos': positions.get(target['id']),
-            'attack_roll': attack_result.attack_roll, 'damage_profile': list(attack_result.damage_profile),
-            'reaction_id': reaction['pending_reaction_id'],
-        })
+        _save_frame(combat, actor_id, target, actor_name, attack_result, after, reaction['pending_reaction_id'])
     return reaction
 
 
@@ -81,11 +143,12 @@ def _require_turn_receipt(session, combat, frame, wait_id):
 async def require_counter_receipts(db, session, combat, window, *, paying):
     from services.weapon_shield_counterspell_service import require_origin_receipt
 
-    require_origin_receipt(session, combat, window)
+    if not window.cast_state.get('automatic_enemy'):
+        require_origin_receipt(session, combat, window)
     frame = window.cast_state['parent_frame']
     _require_turn_receipt(session, combat, frame, window.pending_spell_id)
     if paying:
-        defender = await db.get(Character, window.caster_id)
+        defender = await incoming_damage_source(db, session, window.caster_id)
         _, present = await _participants(db, session, combat, frame, defender)
         if not present or not parent_matches(combat, window):
             raise HTTPException(409, '原攻击参与者已离场，可以放弃本次反制。')
@@ -94,8 +157,13 @@ async def require_counter_receipts(db, session, combat, window, *, paying):
 async def _participants(db, session, combat, frame, defender):
     attacker = await incoming_damage_source(db, session, frame['actor_id'])
     positions = combat.entity_positions or {}
+    if frame['target']['is_enemy']:
+        defender_available = (isinstance(defender, dict) and str(defender.get('id')) == frame['target']['id']
+            and int(defender.get('hp_current') or 0) > 0)
+    else:
+        defender_available = isinstance(defender, Character) and str(defender.session_id) == str(session.id)
     present = (
-        attacker is not None and defender is not None and str(defender.session_id) == str(session.id)
+        attacker is not None and defender_available
         and present_in_scene(attacker, session) and present_in_scene(defender, session)
         and positions.get(frame['actor_id']) == frame['actor_pos']
         and positions.get(frame['target']['id']) == frame['target_pos']
@@ -120,6 +188,8 @@ async def _finish(db, session, combat, frame, defender, pending, effect, *, wait
     if closing or not present:
         effect['cancelled'] = True
         roll.update(hit=False, is_crit=False)
+    elif apply_shield and isinstance(defender, dict):
+        _apply_enemy_shield(session, combat, defender, roll, effect)
     elif apply_shield:
         apply_paid_shield(defender, combat, effect['slot_level'])
         effect.update(calculate_shield_prevention(pending))
@@ -169,7 +239,12 @@ async def _finish(db, session, combat, frame, defender, pending, effect, *, wait
             windows_result = dict.fromkeys(windows_result)
         elif ai_finish is None:
             windows_result = await _finish_windows(db, session, combat, after)
-    target_state = build_character_target_state(defender) if defender and str(defender.session_id) == str(session.id) else {}
+    if isinstance(defender, dict):
+        target_state = attack['target_state'] or {'target_id': frame['target']['id'],
+            'target_name': frame['target']['name'], 'hp_current': attack['target_new_hp'],
+            'conditions': defender.get('conditions') or []}
+    else:
+        target_state = build_character_target_state(defender) if defender and str(defender.session_id) == str(session.id) else {}
     response = {**turn_start_wait_fields(next_prompt), **windows_result, 'action': 'reaction',
         'actor_id': actor_id, 'actor_name': frame['actor_name'], 'target_id': frame['target']['id'],
         'target_name': frame['target']['name'], 'damage': attack['damage'], 'hit': attack['hit'],
@@ -216,8 +291,9 @@ async def continue_cast(db, session, combat, window):
 
     context = window.cast_state
     frame = context['parent_frame']
-    defender = await db.get(Character, window.caster_id)
-    origin = context['origin']
+    automatic = bool(context.get('automatic_enemy'))
+    defender = await incoming_damage_source(db, session, window.caster_id)
+    origin = context.get('origin')
     effect = {**context['payment'], 'hit_blocked': False}
     closing = bool(context.get('closing_combat'))
     owns_parent = parent_matches(combat, window)
@@ -238,24 +314,22 @@ async def continue_cast(db, session, combat, window):
     else:
         _, present = await _participants(db, session, combat, frame, defender)
         valid = owns_parent and present and matches(session, combat, window) and not closing
-        save(session, window, remove=True)
         if not valid:
             window.outcome = 'cancelled'
-        record_resolution(db, session, window)
-        state = get_turn_state(combat, window.caster_id)
-        if (state.get('pending_defense_cast') or {}).get('counterspell_id') == window.pending_spell_id:
-            state.pop('pending_defense_cast')
-            save_turn_state(combat, window.caster_id, state)
+        _close_window(db, session, combat, window)
         effect.update(counterspelled=window.outcome == 'countered', cancelled=window.outcome == 'cancelled',
             counterspell_events=deepcopy(window.events))
         if owns_parent:
-            wait_id = window.pending_spell_id if combat_receipt(session, origin['receipt_key']) else frame['reaction_id']
+            wait_id = (window.pending_spell_id if automatic or combat_receipt(session, origin['receipt_key'])
+                else frame['reaction_id'])
             response = await _finish(db, session, combat, frame, defender, window.pending_snapshot, effect,
                 wait_id=wait_id, apply_shield=window.outcome == 'resolved', closing=closing)
         else:
             response = {'action': 'reaction', 'actor_id': frame['actor_id'], 'actor_name': frame['actor_name'],
                 'reaction_effect': effect, 'combat_over': closing,
                 'narration': '原混乱术攻击已经改变，本次反应结束。'}
+    if automatic:
+        return response, CombatUpdate(**response)
     return _remember_shield(session, combat, defender, window.caster_id, response,
         reaction_id=frame['reaction_id'], key=origin['receipt_key'], payload=origin['payload'])
 
