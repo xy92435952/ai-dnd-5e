@@ -124,6 +124,9 @@ async def resolve_armor_command(db, session, caster, req, *, user_id, combat=Non
     if target is None:
         raise HTTPException(400, '请选择本队伍角色。')
     turn = get_turn_state(combat, str(caster.id)) if combat else None
+    if turn is not None:
+        from services.combat_action_rules_service import require_slow_action
+        require_slow_action(caster, turn, 'action')
     if turn and (turn.get('action_used') or int(turn.get('attacks_made', 0)) > 0):
         raise HTTPException(400, '解除魔法护甲需要一个完整动作；当前动作已经使用。')
     if req.operation == 'cast':

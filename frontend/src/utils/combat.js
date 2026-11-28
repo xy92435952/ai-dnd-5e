@@ -300,6 +300,18 @@ function getSpellTargetEntityIssue({ spell, targetId, entities = {}, playerId = 
   return ''
 }
 
+export function slowTurnError(actor, state = {}, cost, makesAttack = false) {
+  if (!actor?.conditions?.includes('slowed')) return ''
+  if (cost === 'action' && state.bonus_action_used) return '迟缓限制：本回合已用附赠动作，不能再用动作。'
+  if (cost === 'bonus' && (state.action_used || state.actions_completed || state.attacks_made)) {
+    return '迟缓限制：本回合已用动作，不能再用附赠动作。'
+  }
+  const mainAttacks = Number(state.attacks_previous_actions || 0)
+    + Math.max(0, Number(state.attacks_made || 0) - Number(state.attacks_forgone || 0))
+  if (makesAttack && (state.other_attack_made || mainAttacks > 0)) return '迟缓限制：本回合已经进行过一次攻击。'
+  return ''
+}
+
 export function getSpellCastDisabledReason({
   spell,
   level = 0,
@@ -334,6 +346,9 @@ export function getSpellCastDisabledReason({
   const bonus = /bonus|附赠/.test(castingTime)
   const reaction = spell.support?.combat_mode === 'reaction' || /reaction|反应/.test(castingTime)
   if (reaction) return turn.reaction_used ? '本回合反应已使用' : '反应法术只能在触发时施放，请在反应窗口选择。'
+  const attacks = !spell.aoe && spell.type === 'damage' && !spell.save && !spellNameMatches(spell, 'Magic Missile')
+  const slowed = slowTurnError(caster, turn, bonus ? 'bonus' : 'action', attacks)
+  if (slowed) return slowed
   if (bonus && turn.bonus_action_used) return '本回合附赠动作已使用'
   if (!bonus && turn.action_used) return '本回合动作已使用'
   if (bonus && turn.own_turn_reaction_spell_cast) return '本回合已施放反应法术，不能再施放附赠动作法术'
@@ -1585,6 +1600,7 @@ export function skillRequiresTarget(skill = {}) {
 export function getSkillUnavailableReason({
   skill,
   turnState,
+  actor,
   isPlayerTurn = true,
   syncBlocked = false,
   isProcessing = false,
@@ -1605,13 +1621,21 @@ export function getSkillUnavailableReason({
     if (!turnState?.additional_actions_remaining && turnState?.actions_completed && turnState?.attacks_made && !turnState?.action_used) return '先完成额外攻击动作，再进行瞬移'
   }
 
-  if (kind === 'bonus' || key === 'off_attack') {
+  const bonus = kind === 'bonus' || key === 'off_attack'
+  const consumesAction = key !== 'spell' && (['attack', 'spell', 'action', 'item'].includes(kind) || ['dash', 'disg', 'dodge', 'help'].includes(key))
+  const attack = kind === 'attack' || ['off_attack', 'war_magic', 'grapple', 'shove', 'firebolt'].includes(key)
+  if (bonus || consumesAction) {
+    const slowed = slowTurnError(actor, turnState, bonus ? 'bonus' : 'action', attack)
+    if (slowed) return slowed
+  }
+  if (bonus) {
+    if (actor?.conditions?.includes('slowed') && ['commanders_strike', 'ki_flurry'].includes(key)) {
+      return '迟缓限制：这项能力需要同回合使用动作和附赠动作。'
+    }
     if (turnState?.bonus_action_used) return '本回合附赠动作已使用'
     if (key === 'off_attack' && Number(turnState?.attacks_made ?? 0) + Number(turnState?.attacks_previous_actions ?? 0) <= 0) return '需要先完成主手攻击'
   }
 
-  // The spellbook opens a picker; the selected spell validates its own action cost.
-  const consumesAction = key !== 'spell' && (['attack', 'spell', 'action', 'item'].includes(kind) || ['dash', 'disg', 'dodge', 'help'].includes(key))
   if (key === 'action_surge' && turnState?.action_surge_used_this_turn) return '每回合只能使用一次动作如潮'
   if (consumesAction && turnState?.action_used) return '本回合动作已使用'
   if (kind === 'move' && key !== 'dash' && (turnState?.movement_max ?? 0) - (turnState?.movement_used ?? 0) <= 0) {

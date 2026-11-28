@@ -63,6 +63,7 @@ export default function CombatHudSkillBar({
     const unavailableReason = rescueIssue || getSkillUnavailableReason({
       skill: s,
       turnState,
+      actor: character || session?.player,
       isPlayerTurn,
       syncBlocked,
       isProcessing,

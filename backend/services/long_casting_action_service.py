@@ -115,6 +115,8 @@ async def resolve_long_casting_step(db, session, req, *, user_id, resolve=None):
             record = cancel_long_casting(session, caster, record.id, reason='missed_casting_turn')
             return _remember(session, req, record, _response(record))
         turn = get_turn_state(combat, str(caster.id))
+        from services.combat_action_rules_service import require_slow_action
+        require_slow_action(caster, turn, 'action')
         if turn.get('bonus_spell_cast'):
             raise HTTPException(400, '本回合已施放附赠动作法术，不能开始或继续需要长时间施放的法术。')
         if turn.get('action_used') or int(turn.get('attacks_made', 0)) > 0:

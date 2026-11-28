@@ -214,7 +214,7 @@ def occupied_hands(entity, *, others=()):
     return hands
 
 
-def spend_object_interaction(turn_state, *, allow_action=False):
+def spend_object_interaction(turn_state, *, allow_action=False, actor=None):
     """First interaction is free; a second requires an explicitly accepted action."""
     updated = dict(turn_state)
     if not updated.get('object_interaction_used'):
@@ -222,6 +222,8 @@ def spend_object_interaction(turn_state, *, allow_action=False):
         return updated, 'object_interaction'
     if not allow_action:
         raise HTTPException(400, '本回合免费物品交互已使用；须明确选择消耗动作。')
+    from services.combat_action_rules_service import require_slow_action
+    require_slow_action(actor, updated, 'action')
     if updated.get('action_used') or updated.get('attacks_made', 0):
         raise HTTPException(400, '没有可用于物品交互的完整动作。')
     updated['action_used'] = True
@@ -261,7 +263,7 @@ def change_item_hold(*, session, combat, entity, category, item_index, expected_
     if held and occupied_hands(entity, others=others) >= 2:
         raise HTTPException(400, '拿出物品需要一只空手。')
     count = _quantity(item)
-    turn_state, cost = (spend_object_interaction(get_turn_state(combat, _read(entity, 'id')), allow_action=allow_action)
+    turn_state, cost = (spend_object_interaction(get_turn_state(combat, _read(entity, 'id')), allow_action=allow_action, actor=entity)
         if combat is not None else (None, 'none'))
     changed = {**item, 'instance_id': item.get('instance_id') or f'item_{uuid4().hex}', 'quantity': 1}
     changed['equipped' if category == 'weapon' else 'held'] = held
@@ -325,7 +327,7 @@ def pickup_ground_item(*, session, combat, entity, ground_item_id, others=(), al
     if any(existing.get('instance_id') == item['instance_id']
             for key in ITEM_CATEGORIES.values() for existing in equipment.get(key, []) if isinstance(existing, dict)):
         raise HTTPException(409, '背包已经存在同一物品编号。')
-    turn_state, cost = spend_object_interaction(get_turn_state(combat, _read(entity, 'id')), allow_action=allow_action)
+    turn_state, cost = spend_object_interaction(get_turn_state(combat, _read(entity, 'id')), allow_action=allow_action, actor=entity)
     item['equipped' if category == 'weapon' else 'held'] = True
     equipment[ITEM_CATEGORIES[category]] = [*equipment.get(ITEM_CATEGORIES[category], []), item]
     _assert_unique_ids(equipment)

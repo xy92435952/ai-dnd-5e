@@ -8,7 +8,8 @@ from services.battle_master_service import battle_master_level, known_maneuvers
 def available_bonus(actor, name):
     def value(key, default=None):
         return actor.get(key, default) if isinstance(actor, dict) else getattr(actor, key, default)
-    return bool(actor is not None and battle_master_level(actor) and name in known_maneuvers(actor)
+    from services.combat_action_rules_service import is_slowed
+    return bool(actor is not None and not is_slowed(actor) and battle_master_level(actor) and name in known_maneuvers(actor)
         and (value('class_resources', {}) or {}).get('superiority_dice_remaining', 0) > 0
         and not (value('turn_state', {}) or {}).get('bonus_action_used'))
 

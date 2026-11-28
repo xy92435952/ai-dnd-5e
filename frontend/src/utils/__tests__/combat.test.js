@@ -891,3 +891,23 @@ it('shows real ranged weapon limits without reporting a hit chance outside maxim
   expect(rows).toContainEqual({ label: '目标距离', value: '65 尺', tone: 'bad' })
   expect(rows).toContainEqual({ label: '命中率', value: '超出武器射程', tone: 'bad' })
 })
+
+
+it('shows the Slow action and attack limits without blocking movement or a nonattack Surge action', () => {
+  const actor = { conditions: ['slowed'] }
+  const enemy = { hp_current: 20, is_enemy: true }
+  const combat = { entities: { p: actor, enemy }, turn_states: { p: { other_attack_made: true } } }
+  const base = { actor, selectedTarget: 'enemy' }
+  expect(getSkillUnavailableReason({ ...base, turnState: { bonus_action_used: true },
+    skill: { k: 'dodge', kind: 'action' } })).toMatch(/迟缓.*已用附赠动作/)
+  expect(getSkillUnavailableReason({ ...base, turnState: { actions_completed: 1 },
+    skill: { k: 'second_wind', kind: 'bonus' } })).toMatch(/迟缓.*已用动作/)
+  expect(getSkillUnavailableReason({ ...base, turnState: { attacks_previous_actions: 1 },
+    skill: { k: 'atk', kind: 'attack' } })).toMatch(/迟缓.*一次攻击/)
+  expect(getSkillUnavailableReason({ ...base, turnState: { attacks_previous_actions: 1, movement_max: 3 },
+    skill: { k: 'dash', kind: 'move' } })).toBe('')
+  expect(getSpellCastDisabledReason({ spell: { name: '火焰射线', name_en: 'Fire Bolt', type: 'damage', level: 0 },
+    selectedTarget: 'enemy', playerId: 'p', combat })).toMatch(/迟缓.*一次攻击/)
+  expect(getSpellCastDisabledReason({ spell: { name: '魔法飞弹', name_en: 'Magic Missile', type: 'damage', level: 1 },
+    selectedTarget: 'enemy', playerId: 'p', combat })).toBe('')
+})

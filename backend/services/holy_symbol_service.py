@@ -83,7 +83,7 @@ def change_holy_symbol(*, session, combat, entity, req, others=()):
         raise HTTPException(400, '整理圣徽需要一只空手，请先收起武器或其他手持物品。')
     _assert_unique_ids(equipment)
     special_holy_symbol(entity, [], [], hands=0)  # Validate nested identity even when no focus feature applies.
-    turn_state, cost = (spend_object_interaction(get_turn_state(combat, entity.id), allow_action=req.allow_action)
+    turn_state, cost = (spend_object_interaction(get_turn_state(combat, entity.id), allow_action=req.allow_action, actor=entity)
                         if combat is not None else (None, 'none'))
     changed = {**item, 'instance_id': item.get('instance_id') or f'item_{uuid4().hex}',
                'quantity': 1, 'held': False}

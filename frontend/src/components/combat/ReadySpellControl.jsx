@@ -7,7 +7,7 @@ import { spellConsentReason } from '../../utils/spellConsent'
 import { chromaticOrbChoiceError } from '../../utils/chromaticOrb'
 import { isFireBolt, fireBoltObject, fireBoltObjectError } from '../../utils/fireBolt'
 import { isBlight, blightPlant, blightPlantError } from '../../utils/blightPlants'
-import { burningHandsDirection, confusionPoint, fireballSpreadRule, spellNameMatches, thunderwaveAimIssue, thunderwaveDirection } from '../../utils/combat'
+import { burningHandsDirection, confusionPoint, fireballSpreadRule, slowTurnError, spellNameMatches, thunderwaveAimIssue, thunderwaveDirection } from '../../utils/combat'
 import { hasIceStormCylinder, parseIceStormCenter } from '../../utils/iceStorm'
 import { subtleMetamagicReason } from '../../utils/metamagic'
 
@@ -44,6 +44,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const components = spell.component_definition?.components
   const unobservable = subtle && Array.isArray(components) && !components.includes('M') && !spell.material_component
   const slot = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][level - 1]
+  const slowReason = slowTurnError(actor, turn, 'action')
   const reason = disabled ? '请先完成当前操作'
     : isBanished(actor) || isBanished(target) ? '离场生物不能准备或成为触发目标'
     : spell.support?.combat_mode === 'unavailable' ? '此法术尚未接入战斗效果'
@@ -58,6 +59,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : (burningHands || lightningBolt) && !direction ? '先选择不同于施法者所在格的方向点'
     : thunderwave && thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt) ? thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt)
     : metamagic && !subtle ? '准备法术仅支持精妙超魔，请选择普通施法或精妙法术'
+    : slowReason ? slowReason
     : turn.action_used ? '本回合动作已使用'
     : spell.level > 0 && turn.bonus_spell_cast ? '本回合施放附赠动作法术后只能再施放动作戏法'
     : !subtle && actor?.conditions?.includes('silenced') ? '沉默中无法准备需要言语成分的法术'

@@ -326,6 +326,8 @@ async def _roll_ai_spell_attack(
         "advantage": attacker_advantage or defense_advantage,
         "disadvantage": attacker_disadvantage or defense_disadvantage,
     })
+    from services.combat_turn_state_service import record_other_turn_attack
+    record_other_turn_attack(combat, caster_id)
     return attack_roll, _entity_name(target)
 
 
@@ -563,7 +565,8 @@ async def resolve_ai_spell_action(
             from services.combat_spell_roll_service import validate_spell_turn_state, spell_action_cost, CombatSpellRollError
             try:
                 validate_spell_turn_state((turn_states or {}).get(_caster_id(caster), {}),
-                    is_cantrip=is_cantrip, action_cost=spell_action_cost(spell_data))
+                    is_cantrip=is_cantrip, action_cost=spell_action_cost(spell_data), actor=caster,
+                    makes_attack=spell_requires_attack_roll(spell_name, spell_data))
             except CombatSpellRollError:
                 return None
         from services.combat_core_spell_service import validate_core_spell, core_spell_kind

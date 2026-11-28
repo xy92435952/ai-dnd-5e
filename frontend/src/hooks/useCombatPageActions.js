@@ -570,6 +570,7 @@ export function useCombatPageActions({
       return getSkillUnavailableReason({
         skill,
         turnState: combat?.turn_states?.[actorId],
+        actor,
         isPlayerTurn: canActThisTurn,
         syncBlocked: false,
         isProcessing,

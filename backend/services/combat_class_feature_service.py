@@ -78,7 +78,7 @@ def resolve_combat_class_feature(
             _fail("只有战士可以使用活力恢复")
         if class_resources.get("second_wind_used", False):
             _fail("Second Wind has already been used since the last rest.")
-        _require_bonus_action(turn_state)
+        _require_bonus_action(player, turn_state)
         if not can_receive_ordinary_healing(player):
             _fail("Ordinary healing cannot revive a dead character")
 
@@ -122,7 +122,7 @@ def resolve_combat_class_feature(
     elif feature == "rage":
         if player_class != "Barbarian":
             _fail("Only barbarians can rage.")
-        _require_bonus_action(turn_state)
+        _require_bonus_action(player, turn_state)
 
         from services.spell_casting_state_service import is_raging
         if is_raging(player):
@@ -150,7 +150,7 @@ def resolve_combat_class_feature(
 
     elif feature == "cunning_action_dash":
         _require_class_level(player_class, player_level, "Rogue", 2, "Cunning Action")
-        _require_bonus_action(turn_state)
+        _require_bonus_action(player, turn_state)
         turn_state["bonus_action_used"] = True
         from services.combat_turn_state_service import add_dash_movement
         add_dash_movement(turn_state)
@@ -160,7 +160,7 @@ def resolve_combat_class_feature(
 
     elif feature == "cunning_action_disengage":
         _require_class_level(player_class, player_level, "Rogue", 2, "Cunning Action")
-        _require_bonus_action(turn_state)
+        _require_bonus_action(player, turn_state)
         turn_state["bonus_action_used"] = True
         turn_state["disengaged"] = True
         save_turn_state(combat, player_id, turn_state)
@@ -168,7 +168,7 @@ def resolve_combat_class_feature(
 
     elif feature == "cunning_action_hide":
         _require_class_level(player_class, player_level, "Rogue", 2, "Cunning Action")
-        _require_bonus_action(turn_state)
+        _require_bonus_action(player, turn_state)
         turn_state["bonus_action_used"] = True
         save_turn_state(combat, player_id, turn_state)
         conditions = list(player.conditions or [])
@@ -183,7 +183,7 @@ def resolve_combat_class_feature(
         remaining = class_resources.get("fighting_spirit_remaining", 0)
         if remaining <= 0:
             _fail("No Fighting Spirit uses remaining.")
-        _require_bonus_action(turn_state)
+        _require_bonus_action(player, turn_state)
         class_resources["fighting_spirit_remaining"] = remaining - 1
         turn_state["bonus_action_used"] = True
         turn_state["fighting_spirit_active"] = True
@@ -199,7 +199,7 @@ def resolve_combat_class_feature(
     elif feature == "bardic_inspiration":
         if player_class != "Bard":
             _fail("Only bards can grant Bardic Inspiration.")
-        _require_bonus_action(turn_state)
+        _require_bonus_action(player, turn_state)
         if target is None or not target_id:
             _fail("Bardic Inspiration requires a target ally.")
         if str(target_id) == str(player_id):
@@ -237,7 +237,10 @@ def resolve_combat_class_feature(
 
     elif feature == "ki_flurry":
         _require_class_level(player_class, player_level, "Monk", 2, "Flurry of Blows")
-        _require_bonus_action(turn_state)
+        from services.combat_action_rules_service import is_slowed
+        if is_slowed(player):
+            _fail('迟缓限制：疾风连击需要先使用攻击动作，再用附赠动作。')
+        _require_bonus_action(player, turn_state)
         ki = _spend_ki(class_resources)
         class_resources["ki_remaining"] = ki
         turn_state["bonus_action_used"] = True
@@ -254,7 +257,7 @@ def resolve_combat_class_feature(
 
     elif feature == "ki_patient_defense":
         _require_class_level(player_class, player_level, "Monk", 2, "Patient Defense")
-        _require_bonus_action(turn_state)
+        _require_bonus_action(player, turn_state)
         class_resources["ki_remaining"] = _spend_ki(class_resources)
         player.class_resources = class_resources
         turn_state["bonus_action_used"] = True
@@ -264,7 +267,7 @@ def resolve_combat_class_feature(
 
     elif feature in {"ki_step_of_the_wind_dash", "ki_step_of_the_wind_disengage"}:
         _require_class_level(player_class, player_level, "Monk", 2, "Step of the Wind")
-        _require_bonus_action(turn_state)
+        _require_bonus_action(player, turn_state)
         class_resources["ki_remaining"] = _spend_ki(class_resources)
         player.class_resources = class_resources
         turn_state["bonus_action_used"] = True
@@ -319,7 +322,7 @@ def resolve_combat_class_feature(
     elif feature == "lay_on_hands":
         if player_class != "Paladin":
             _fail("Only paladins can use Lay on Hands.")
-        _require_action(turn_state)
+        _require_action(player, turn_state)
         pool = class_resources.get("lay_on_hands_remaining", 0)
         if pool <= 0:
             _fail("No Lay on Hands pool remaining.")
@@ -341,7 +344,7 @@ def resolve_combat_class_feature(
     elif feature in {"lay_on_hands_cure_poison", "lay_on_hands_cure_disease"}:
         if player_class != "Paladin":
             _fail("Only paladins can use Lay on Hands.")
-        _require_action(turn_state)
+        _require_action(player, turn_state)
         pool = class_resources.get("lay_on_hands_remaining", 0)
         if pool < 5:
             _fail("Lay on Hands requires 5 pool points to cure a condition.")
@@ -363,7 +366,7 @@ def resolve_combat_class_feature(
         remaining = class_resources.get("war_priest_remaining", 0)
         if remaining <= 0:
             _fail("No War Priest uses remaining.")
-        _require_bonus_action(turn_state)
+        _require_bonus_action(player, turn_state)
         class_resources["war_priest_remaining"] = remaining - 1
         turn_state["bonus_action_used"] = True
         save_turn_state(combat, player_id, turn_state)
@@ -386,9 +389,9 @@ def resolve_combat_class_feature(
         from services.wild_shape_service import FORMS, form_options, end_form
         _require_class_level(player_class, player_level, 'Druid', 2, '野性变身')
         bonus = feature == 'wild_shape_end' or bool(derived.get('subclass_effects',{}).get('combat_wild_shape'))
-        if bonus: _require_bonus_action(turn_state)
+        if bonus: _require_bonus_action(player, turn_state)
         else:
-            _require_action(turn_state)
+            _require_action(player, turn_state)
             if turn_state.get('attacks_made',0): _fail('本回合已开始攻击动作')
         if feature == 'wild_shape_end':
             if not class_resources.get('wild_shape_active'): _fail('当前未处于野性变身')
@@ -475,12 +478,18 @@ def _require_class_level(player_class: str, level: int, required_class: str, req
         _fail(f"{name} requires {required_class} level {required_level} or higher.")
 
 
-def _require_action(turn_state: dict[str, Any]) -> None:
+def _require_action(player, turn_state: dict[str, Any]) -> None:
+    from services.combat_action_rules_service import slow_action_error
+    if error := slow_action_error(player, turn_state, 'action'):
+        _fail(error)
     if turn_state["action_used"]:
         _fail("Action already used")
 
 
-def _require_bonus_action(turn_state: dict[str, Any]) -> None:
+def _require_bonus_action(player, turn_state: dict[str, Any]) -> None:
+    from services.combat_action_rules_service import slow_action_error
+    if error := slow_action_error(player, turn_state, 'bonus'):
+        _fail(error)
     if turn_state["bonus_action_used"]:
         _fail("Bonus action already used")
 

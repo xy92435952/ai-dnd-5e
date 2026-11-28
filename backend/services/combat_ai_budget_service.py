@@ -23,19 +23,21 @@ def initialize_ai_budget(combat, actor_id, *, attacks_max, movement_max, token):
     return first
 
 
-def action_allowed(state, action, spell=None):
+def action_allowed(state, action, spell=None, *, actor=None):
+    from services.combat_action_rules_service import slow_action_error
     if action == 'end_turn':
         return True
     if action == 'spell':
         if spell is None:
             return False
-        from services.combat_spell_roll_service import spell_action_cost, spell_timing_error
+        from services.combat_spell_roll_service import spell_action_cost, spell_requires_attack_roll, spell_timing_error
         cost = spell_action_cost(spell)
-        if cost == 'reaction' or spell_timing_error(state, is_cantrip=not spell.get('level'), action_cost=cost):
+        if cost == 'reaction' or spell_timing_error(state, is_cantrip=not spell.get('level'), action_cost=cost,
+                actor=actor, makes_attack=spell_requires_attack_roll(spell.get('name'), spell)):
             return False
         if cost == 'bonus':
             return not state.get('bonus_action_used')
-    if state.get('action_used'):
+    if state.get('action_used') or slow_action_error(actor, state, 'action', makes_attack=action == 'attack'):
         return False
     made = int(state.get('attacks_made', 0))
     if action == 'attack':
@@ -45,15 +47,20 @@ def action_allowed(state, action, spell=None):
 
 
 def decision_allowed(state, decision, *, actor=None):
+    from services.combat_action_rules_service import is_slowed
+    if is_slowed(actor) and (decision.get('bonus_maneuver') or decision.get('attack_maneuver') == 'commanders'):
+        return False
     if decision.get('action_type') == 'war_magic':
         from services.eldritch_knight_ai_service import available_war_magic
-        return available_war_magic(actor, state)
+        from services.combat_action_rules_service import slow_action_error
+        return (not slow_action_error(actor, state, 'bonus', makes_attack=True)
+            and available_war_magic(actor, state))
     spell = None
     if decision.get('action_type') == 'spell':
         from services.combat_ai_role_decision_service import _resolve_spell_name
         resolved = _resolve_spell_name(decision.get('action_name') or '', actor)
         spell = resolved[1] if resolved else None
-    return action_allowed(state, decision.get('action_type', 'attack'), spell)
+    return action_allowed(state, decision.get('action_type', 'attack'), spell, actor=actor)
 
 
 def begin_ai_action(combat, actor_id, *, kind=None):
@@ -76,14 +83,15 @@ def finish_ai_action(combat, actor):
     if before is None:
         return False
     save_turn_state(combat, actor_id, state)
-    from services.combat_action_rules_service import action_blocking_reasons
+    from services.combat_action_rules_service import action_blocking_reasons, slow_action_error
     hp = actor.get('hp_current', 0) if isinstance(actor, dict) else actor.hp_current
     promoted = int(state.get('actions_completed', 0)) > before['actions_completed']
     bonus_spent = not before['bonus_action_used'] and state.get('bonus_action_used')
     from services.eldritch_knight_ai_service import available_war_magic
-    bonus_attack = before.get('kind') not in {'end_turn', 'war_magic'} and available_war_magic(actor, state)
+    bonus_attack = (before.get('kind') not in {'end_turn', 'war_magic'}
+        and not slow_action_error(actor, state, 'bonus', makes_attack=True) and available_war_magic(actor, state))
     again = bool(hp > 0 and not action_blocking_reasons(actor) and (bonus_attack
-        or (not state.get('action_used') and (promoted or bonus_spent))))
+        or (not state.get('action_used') and not slow_action_error(actor, state, 'action') and (promoted or bonus_spent))))
     if again:
         state['ai_continue_turn'] = True
         save_turn_state(combat, actor_id, state)

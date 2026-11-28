@@ -34,6 +34,9 @@ def can_perceive_rally(actor, target, combat):
 
 async def resolve_rally(db, *, session, combat, actor, target_id):
     state = get_turn_state(combat, actor.id)
+    from services.combat_action_rules_service import slow_action_error
+    if error := slow_action_error(actor, state, 'bonus'):
+        raise CombatManeuverError(400, error)
     if state.get('bonus_action_used'):
         raise CombatManeuverError(400, '本回合的附赠动作已经使用。')
     party = await CharacterRoster(db, session).party()

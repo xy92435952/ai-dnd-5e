@@ -190,6 +190,8 @@ async def prepare_spell_roll(
             spell_turn_state,
             is_cantrip=is_cantrip,
             action_cost=action_cost,
+            actor=caster,
+            makes_attack=spell_requires_attack_roll(spell_name, spell),
         )
 
     magic_initiate_resource = None
@@ -574,6 +576,8 @@ async def roll_spell_attack(db, *, combat_obj, session, caster, caster_id, spell
         ],
     })
 
+    from services.combat_turn_state_service import record_other_turn_attack
+    record_other_turn_attack(combat_obj, caster_id)
     return attack_roll_result
 
 

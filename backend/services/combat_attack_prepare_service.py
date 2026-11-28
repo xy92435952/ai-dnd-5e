@@ -116,7 +116,8 @@ async def prepare_attack_roll(
     except CombatActionRuleError as exc:
         raise CombatAttackRollError(exc.status_code, exc.detail) from exc
 
-    max_attacks = combat_service.get_attack_count(player_derived, player_level, player_class)
+    from services.combat_action_rules_service import is_slowed
+    max_attacks = 1 if is_slowed(player) else combat_service.get_attack_count(player_derived, player_level, player_class)
     is_martial_arts = is_martial_arts_attack(action_type)
     is_bonus_action_attack = bool(is_offhand or is_martial_arts or use_war_magic)
     if use_war_magic:
@@ -130,6 +131,7 @@ async def prepare_attack_roll(
         is_offhand=is_offhand,
         is_bonus_action_attack=is_martial_arts or use_war_magic,
         requires_attack_history=not use_war_magic,
+        actor=player,
     )
     from services.wild_shape_service import active_form, natural_weapon
     form = active_form(player)
@@ -208,7 +210,7 @@ async def prepare_attack_roll(
         turn_state = get_turn_state_func(combat, player_id)
         turn_state = validate_attack_turn_state(turn_state, max_attacks=max_attacks,
             is_offhand=is_offhand, is_bonus_action_attack=is_martial_arts or use_war_magic,
-            requires_attack_history=not use_war_magic)
+            requires_attack_history=not use_war_magic, actor=player)
     if form:
         natural = natural_weapon(player, int(turn_state.get('attacks_made',0)))
         weapon_resource_use = WeaponResourceUse(weapon=natural, weapon_name=natural['name'])

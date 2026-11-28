@@ -259,6 +259,8 @@ const CONDITION_IMPACTS = {
     impact('ac_penalty', '护甲 −2', '护甲等级受到 −2 减值。'),
     impact('dex_save_penalty', '敏捷豁免 −2', '敏捷豁免结果受到 −2 减值。'),
     impact('reaction_block', '不能反应', '迟缓期间不能采取反应。'),
+    impact('slow_action_choice', '动作与附赠二选一', '当前回合只能使用动作或附赠动作中的一种。'),
+    impact('slow_attacks', '一次攻击', '当前回合最多进行一次近战或远程攻击。'),
   ],
   confused: [
     impact('random_action', '\u968f\u673a\u884c\u52a8', '\u56de\u5408\u5f00\u59cb\u65f6\u53ef\u80fd\u968f\u673a\u51b3\u5b9a\u884c\u52a8\u7ed3\u679c\u3002'),

@@ -149,6 +149,8 @@ async def grapple_escape(
     if "grappled" not in [normalize_condition(item) for item in conditions]:
         raise HTTPException(400, "Character is not grappled")
     turn_state = get_turn_state(combat, actor_id)
+    from services.combat_action_rules_service import require_slow_action
+    require_slow_action(actor, turn_state, 'action')
     if turn_state.get("action_used") or turn_state.get("attacks_made", 0):
         raise HTTPException(400, "Escaping a grapple requires an unused action")
     if req.use_cutting_words and turn_state.get("reaction_used"):

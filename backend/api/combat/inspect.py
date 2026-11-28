@@ -54,6 +54,8 @@ async def inspect_enemy(
         raise HTTPException(404, "Enemy not found")
 
     turn_state = _get_ts(combat, req.character_id)
+    from services.combat_action_rules_service import require_slow_action
+    require_slow_action(character, turn_state, 'action')
     if turn_state.get("action_used") or turn_state.get("attacks_made", 0):
         raise HTTPException(400, "Action already used")
 

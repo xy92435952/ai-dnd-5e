@@ -147,7 +147,10 @@ async def handle_ai_attack_action(
         ai_level = achar.level
         ai_class_res = dict(achar.class_resources or {})
 
-    if achar and ai_class == "Barbarian" and not ai_class_res.get("raging", False) and not _get_ts(combat, actor_id).get("bonus_action_used"):
+    from services.combat_action_rules_service import is_slowed
+    slowed = is_slowed(achar or e)
+    if (achar and not slowed and ai_class == "Barbarian" and not ai_class_res.get("raging", False)
+            and not _get_ts(combat, actor_id).get("bonus_action_used")):
         rage_rem = ai_class_res.get("rage_remaining", svc.get_rage_uses(ai_level))
         if rage_rem > 0:
             ai_class_res["raging"] = True
@@ -164,10 +167,12 @@ async def handle_ai_attack_action(
     elif is_enemy and e:
         actor_ts = _get_ts(combat, actor_id)
         num_attacks = max(1, int(actor_ts.get("attacks_max") or e.get("multiattack") or e.get("attacks_max") or 1))
-    if bonus_attack:
+    if bonus_attack or slowed:
         num_attacks = 1
     if resume_attack:
         num_attacks = int(resume_attack["total_attacks"])
+        if slowed and not attack_offset:
+            num_attacks = 1
         if attack_offset >= num_attacks:
             target_data = None
             target_id = resume_attack.get("target_id")

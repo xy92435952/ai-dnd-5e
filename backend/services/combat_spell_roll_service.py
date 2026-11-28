@@ -26,7 +26,11 @@ def spell_action_cost(spell: dict | None) -> str:
     return "action"
 
 
-def spell_timing_error(turn_state: dict, *, is_cantrip: bool = False, action_cost: str = 'action'):
+def spell_timing_error(turn_state: dict, *, is_cantrip: bool = False, action_cost: str = 'action',
+                       actor=None, makes_attack=False):
+    from services.combat_action_rules_service import slow_action_error
+    if error := slow_action_error(actor, turn_state, action_cost, makes_attack=makes_attack):
+        return error
     if action_cost == 'bonus' and turn_state.get('long_spell_cast'):
         return '本回合已开始或继续长时间施法，不能再施放附赠动作法术。'
     if action_cost == 'bonus' and turn_state.get('own_turn_reaction_spell_cast'):
@@ -43,8 +47,11 @@ def validate_spell_turn_state(
     *,
     is_cantrip: bool = False,
     action_cost: str = "action",
+    actor=None,
+    makes_attack=False,
 ) -> dict:
-    if error := spell_timing_error(turn_state, is_cantrip=is_cantrip, action_cost=action_cost):
+    if error := spell_timing_error(turn_state, is_cantrip=is_cantrip, action_cost=action_cost,
+                                  actor=actor, makes_attack=makes_attack):
         raise CombatSpellRollError(400, error)
     if action_cost == "reaction":
         raise CombatSpellRollError(400, "反应法术必须由反应触发")

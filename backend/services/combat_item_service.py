@@ -57,6 +57,9 @@ async def prepare_combat_item_action(
         character_id=character_id,
         get_turn_state=get_turn_state,
     )
+    from services.combat_action_rules_service import slow_action_error
+    if error := slow_action_error(character, turn_state, 'action'):
+        raise CombatItemActionError(400, error)
     return CombatItemAction(combat=combat, turn_state=turn_state)
 
 

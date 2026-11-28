@@ -200,6 +200,9 @@ async def recall_bound_weapon(db, *, session, character, weapon_id, combat=None,
     require_weapon_bond(character)
     if not any(b.get('weapon_id') == weapon_id for b in (character.class_resources or {}).get(BONDS, [])):
         raise HTTPException(400, '请选择与你绑定的武器。')
+    if turn_state:
+        from services.combat_action_rules_service import require_slow_action
+        require_slow_action(character, turn_state, 'bonus')
     if turn_state and turn_state.get('bonus_action_used'):
         raise HTTPException(400, '本回合附赠动作已使用。')
     party = list((await db.scalars(select(Character).where(Character.session_id == session.id))).all()) if session else [character]

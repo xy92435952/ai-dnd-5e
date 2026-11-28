@@ -190,10 +190,12 @@ async def confirm_pending_spell(
     resolved_core_targets = pending.get('target_ids', [])
     core_error = None
     if not support_error and not resolution and not pending.get('slot_already_consumed'):
-        from services.combat_spell_roll_service import spell_timing_error
+        from services.combat_spell_roll_service import spell_requires_attack_roll, spell_timing_error
         from services.combat_turn_state_service import get_turn_state
         core_error = spell_timing_error(get_turn_state(combat_obj, caster_entity_id),
-            is_cantrip=pending.get('is_cantrip', False), action_cost=pending.get('action_cost', 'action'))
+            is_cantrip=pending.get('is_cantrip', False), action_cost=pending.get('action_cost', 'action'),
+            actor=caster, makes_attack=spell_requires_attack_roll(runtime_spell_name, spell)
+                and not (pending.get('ray_sequence') or {}).get('index'))
         support_error = core_error
     from services.combat_spell_target_service import single_target_damage_error
     if not support_error:

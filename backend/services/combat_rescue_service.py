@@ -77,6 +77,8 @@ async def resolve_rescue(db, *, session, combat, player, target_id, turn_state, 
         release_rescue(player,target)
         narration=f'{player.name}放下了救援中的同伴。'
     else:
+        from services.combat_action_rules_service import require_slow_action
+        require_slow_action(player, turn_state, 'action')
         if turn_state.get('action_used') or turn_state.get('attacks_made',0):
             raise HTTPException(400,'救援拖拽需要一个完整动作。')
         party=await CharacterRoster(db,session).party()

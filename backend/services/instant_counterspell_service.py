@@ -815,9 +815,12 @@ async def advance(db, session, combat, window):
     from services.combat_enemy_boss_shield_service import KIND as ENEMY_BOSS_SHIELD, participants_present
     boss_shield_absent = (window.cast_state.get('parent_kind') == ENEMY_BOSS_SHIELD
         and not participants_present(session, combat, window))
+    from services.combat_action_rules_service import action_blocking_reasons
+    root_blocked = (bool(action_blocking_reasons(root)) if window.engine in {'player', 'ai', 'ready'}
+        else not can_take_reaction(root))
     if (not matches(session,combat,window) or root is None or not present_in_scene(root, session)
             or boss_shield_absent or active_absorb_absent or absent_ai_rebuke or weapon_hit_absent or enemy_weapon_absent or spell_shield_absent
-            or ready_enemy_absent or ready_spell_absent or ai_shield_absent or not can_take_reaction(root)
+            or ready_enemy_absent or ready_spell_absent or ai_shield_absent or root_blocked
             or window.engine == 'ready' and not hold_matches(root, window)):
         clear_prompt(combat,window)
         window.outcome='cancelled'

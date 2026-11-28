@@ -42,6 +42,15 @@ def attacks_this_turn(turn_state: dict[str, Any]) -> int:
         int(turn_state.get("attacks_made", 0)) - int(turn_state.get('attacks_forgone', 0)))
 
 
+def record_other_turn_attack(combat, entity_id):
+    from services.combat_reaction_spell_timing_service import is_own_turn
+    if is_own_turn(combat, entity_id):
+        state = get_turn_state(combat, entity_id)
+        if not state.get('other_attack_made'):
+            state['other_attack_made'] = True
+            save_turn_state(combat, entity_id, state)
+
+
 def add_dash_movement(turn_state: dict[str, Any]) -> None:
     turn_state['movement_max'] += turn_state.get('base_movement_max', turn_state['movement_max'])
     # Do not retrofit an unknown pre-upgrade Dash history from a numeric ratio.

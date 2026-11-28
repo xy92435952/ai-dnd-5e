@@ -12,19 +12,20 @@ svc = CombatService()
 
 async def calculate_entity_turn_limits(db, session, entity_id: str) -> tuple[int, int]:
     """计算实体的每回合攻击次数和移动格数。返回 (attacks_max, movement_max)。"""
+    from services.combat_action_rules_service import is_slowed
     char = await db.get(Character, entity_id)
     if char:
         derived = get_effective_derived(char)
         normalized_class = _normalize_class(char.char_class)
         level = char.level or 1
         attacks_max = svc.get_attack_count(derived, level, normalized_class)
-        return attacks_max, entity_movement_squares(char)
+        return 1 if is_slowed(char) else attacks_max, entity_movement_squares(char)
 
     state = session.game_state or {}
     for enemy in state.get("enemies", []):
         if str(enemy.get("id")) == str(entity_id):
             attacks_max = _parse_attacks_max(enemy)
-            return attacks_max, entity_movement_squares(enemy)
+            return 1 if is_slowed(enemy) else attacks_max, entity_movement_squares(enemy)
 
     return 1, 6
 

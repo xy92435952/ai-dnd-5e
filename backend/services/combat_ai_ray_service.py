@@ -94,7 +94,8 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
     while seq['index'] < len(seq['targets']):
         if is_enemy:
             caster = next(e for e in enemies if str(e.get('id')) == caster_id)
-        if ray_interrupted(caster, seq, context.get('ray_damage') or {}, (resume_hit or {}).get('attack_roll')):
+        if ray_interrupted(caster, seq, context.get('ray_damage') or {}, (resume_hit or {}).get('attack_roll'),
+                combat=combat, caster_id=caster_id):
             break
         # A creature knocked unconscious by the previous ray no longer imposes
         # the adjacent-hostile penalty. Observations at turn start are stale.
@@ -224,8 +225,8 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
     from services.combat_ray_absence_service import ray_summary
     summary = '；'.join(ray_summary(r) for r in results)
     if seq.get('interrupted'):
-        reason = '已离场' if seq['interrupted']['reason'] == 'caster_absent' else '失去行动能力'
-        summary += f"；施法者{reason}，剩余{seq['interrupted']['remaining_rays']}束停止。"
+        from services.combat_ray_spell_service import ray_interruption_summary
+        summary += ray_interruption_summary(seq['interrupted'])
     return AiSpellResolution(spell_name=context['spell_name'], spell_level=context['spell_level'],
         spell_target=results[-1]['target_id'], spell_data=spell, is_cantrip=False,
         attack_roll=deepcopy(results[-1]['attack_roll']), spell_attack_required=True,

@@ -44,7 +44,7 @@ async def maybe_handle_pre_attack_action(
         from services.combat_core_spell_service import resolve_target, field, wake_magical_sleep
         target = await resolve_target(db, enemies, target_id)
         if target and (field(target, 'condition_durations', {}) or {}).get('magical_sleep'):
-            _assert_player_can_take_basic_action(player)
+            _assert_player_can_take_basic_action(player, ts)
             if ts['action_used'] or int(ts.get('attacks_made') or 0) > 0:
                 raise HTTPException(400, '本回合行动已用尽')
             if isinstance(target, Character):
@@ -69,7 +69,7 @@ async def maybe_handle_pre_attack_action(
 
     # ── 冲刺 ────────────────────────────────────────────
     if "冲刺" in action_text or "dash" in action_text.lower():
-        _assert_player_can_take_basic_action(player)
+        _assert_player_can_take_basic_action(player, ts)
         if ts["action_used"] or int(ts.get("attacks_made") or 0) > 0:
             raise HTTPException(400, "本回合行动已用尽")
         ts["action_used"] = True
@@ -92,7 +92,7 @@ async def maybe_handle_pre_attack_action(
 
     # ── 脱离接战 ────────────────────────────────────────
     if "脱离" in action_text or "disengage" in action_text.lower():
-        _assert_player_can_take_basic_action(player)
+        _assert_player_can_take_basic_action(player, ts)
         if ts["action_used"] or int(ts.get("attacks_made") or 0) > 0:
             raise HTTPException(400, "本回合行动已用尽")
         ts["action_used"] = True
@@ -111,7 +111,7 @@ async def maybe_handle_pre_attack_action(
 
     # ── 协助 ────────────────────────────────────────────
     if "协助" in action_text or "help" in action_text.lower():
-        _assert_player_can_take_basic_action(player)
+        _assert_player_can_take_basic_action(player, ts)
         if ts["action_used"] or int(ts.get("attacks_made") or 0) > 0:
             raise HTTPException(400, "本回合行动已用尽")
         ts["action_used"] = True
@@ -154,7 +154,7 @@ async def maybe_handle_pre_attack_action(
     # ── 闪避 ────────────────────────────────────────────
     is_dodge = "闪避" in action_text or "dodge" in action_text.lower()
     if is_dodge:
-        _assert_player_can_take_basic_action(player)
+        _assert_player_can_take_basic_action(player, ts)
         if ts["action_used"] or int(ts.get("attacks_made") or 0) > 0:
             raise HTTPException(400, "本回合行动已用尽")
         ts["action_used"] = True
@@ -171,7 +171,9 @@ async def maybe_handle_pre_attack_action(
     return None
 
 
-def _assert_player_can_take_basic_action(player: Character | None) -> None:
+def _assert_player_can_take_basic_action(player: Character | None, state) -> None:
+    from services.combat_action_rules_service import require_slow_action
+    require_slow_action(player, state, 'action')
     try:
         validate_can_take_action(player)
     except CombatActionRuleError as exc:

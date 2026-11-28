@@ -17,7 +17,12 @@ def validate_attack_turn_state(
     is_offhand: bool,
     is_bonus_action_attack: bool = False,
     requires_attack_history: bool = True,
+    actor=None,
 ) -> dict:
+    from services.combat_action_rules_service import slow_action_error
+    cost = 'bonus' if is_offhand or is_bonus_action_attack else 'action'
+    if error := slow_action_error(actor, turn_state, cost, makes_attack=True):
+        raise CombatAttackRollError(400, error)
     turn_state.setdefault("attacks_made", 0)
     turn_state["attacks_max"] = max_attacks
 
@@ -160,6 +165,7 @@ def consume_attack_turn_state(
 ) -> dict:
     if is_offhand or is_bonus_action_attack:
         turn_state["bonus_action_used"] = True
+        turn_state['other_attack_made'] = True
     else:
         turn_state["attacks_made"] = turn_state.get("attacks_made", 0) + 1
         if turn_state["attacks_made"] >= max_attacks:

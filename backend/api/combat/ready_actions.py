@@ -100,6 +100,8 @@ async def ready_action(
         raise HTTPException(404, "准备动作目标不存在")
 
     turn_state = _get_ts(combat, req.entity_id)
+    from services.combat_action_rules_service import require_slow_action
+    require_slow_action(actor, turn_state, 'action')
     if turn_state.get("action_used"):
         raise HTTPException(400, "本回合动作已使用")
     if turn_state.get("reaction_used"):

@@ -958,7 +958,12 @@ async def _ai_combat_turn_locked(
         legal = build_decision_options(actor=actor_full, actor_is_enemy=is_enemy,
             all_characters=all_characters, all_enemies=enemies_alive,
             positions=dict(combat.entity_positions or {}), grid_data=dict(combat.grid_data or {}))
-        decision = select_decision(legal, fallback=True)
+        from services.combat_action_rules_service import is_slowed
+        if is_slowed(achar or e):
+            state = _get_ts(combat, actor_id)
+            legal = [candidate for candidate in legal if decision_allowed(state, candidate, actor=achar or e)]
+        decision = (select_decision(legal, fallback=True) if legal else
+            {'action_type': 'end_turn', '_planned': True, 'reason': '没有可继续使用的动作。'})
     begin_ai_action(combat, actor_id, kind=decision.get('action_type'))
 
     from services.combat_ai_bonus_maneuver_service import apply_ai_bonus_plan

@@ -34,6 +34,7 @@ def record_ai_attack_budget(state, decision, completed):
     if decision.get('action_type') == 'war_magic':
         if completed:
             state['bonus_action_used'] = True
+            state['other_attack_made'] = True
             state['war_magic_ready'] = False
     else:
         state.update(action_used=True, attacks_made=completed)

@@ -53,6 +53,9 @@ async def resolve_feint(db, *, session, combat, actor, target_id):
     from models import Character
     from services.dnd_rules import is_dead
     state = get_turn_state(combat, actor.id)
+    from services.combat_action_rules_service import slow_action_error
+    if error := slow_action_error(actor, state, 'bonus'):
+        raise CombatManeuverError(400, error)
     if state.get('bonus_action_used'):
         raise CombatManeuverError(400, '本回合的附赠动作已经使用。')
     positions = combat.entity_positions or {}

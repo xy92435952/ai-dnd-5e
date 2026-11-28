@@ -131,7 +131,8 @@ def spell_support(name, spell):
         return support_entry('simplified', '在120尺内放置40尺立方，最多选择六个生物分别作感知豁免。', combat_mode='action',
             limitations=[
                 '普通与AI施法的专注、回合末感知豁免、速度减半、护甲和敏捷豁免减2、禁止反应已接入。',
-                '战棋可选立方原点与出发面，再逐个勾选受术者。动作与附赠动作互斥、攻击次数限制、施法延后和准备释放仍待完成。'])
+                '战棋可选立方原点与出发面，再逐个勾选受术者。迟缓中的动作与附赠动作互斥，整回合武器和法术攻击合计至多一次。',
+                '动作法术的延后与准备释放仍待完成。'])
     if canonical == 'Confusion':
         return support_entry('complete', '用一个动作选择90尺内一点。球形范围内的生物分别作感知豁免。失败者不能反应，在回合开始掷d10，并可在回合末再次豁免。', combat_mode='action',
             limitations=[

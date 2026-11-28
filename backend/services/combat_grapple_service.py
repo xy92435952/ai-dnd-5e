@@ -79,7 +79,10 @@ async def resolve_grapple_shove(
     except CombatActionRuleError as exc:
         raise CombatGrappleError(exc.status_code, exc.detail) from exc
 
+    from services.combat_action_rules_service import is_slowed, slow_action_error
     turn_state = get_turn_state(combat, player_id)
+    if error := slow_action_error(player, turn_state, 'action', makes_attack=True):
+        raise CombatGrappleError(400, error)
     if turn_state.get("action_used"):
         raise CombatGrappleError(400, "本回合行动已用尽")
     max_attacks = combat_service.get_attack_count(
@@ -88,6 +91,8 @@ async def resolve_grapple_shove(
         _normalize_class(player.char_class),
     )
     turn_state.setdefault("attacks_made", 0)
+    if is_slowed(player):
+        max_attacks = 1
     turn_state["attacks_max"] = max_attacks
     if turn_state["attacks_made"] >= max_attacks:
         if turn_state.get("action_used"):

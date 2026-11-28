@@ -73,11 +73,11 @@ def remember_ray_choice(sequence, receipt):
     return False
 
 
-def ray_interrupted(caster, sequence, checkpoint, attack_roll=None):
+def ray_interrupted(caster, sequence, checkpoint, attack_roll=None, *, combat=None, caster_id=None):
     # A previously applied ray finishes its reactions even if the source falls.
     if checkpoint.get('application') or not sequence['results']:
         return False
-    from services.combat_action_rules_service import action_blocking_reasons
+    from services.combat_action_rules_service import action_blocking_reasons, is_slowed, slow_attack_spent
     from services.combat_banishment_service import is_banished
     if is_banished(caster) and attack_roll:
         return False  # Preserve this saved attack as a cancelled ray before stopping.
@@ -86,7 +86,20 @@ def ray_interrupted(caster, sequence, checkpoint, attack_roll=None):
         sequence['interrupted'] = {'reason': 'caster_absent' if is_banished(caster) else 'caster_incapacitated',
             'remaining_rays': len(sequence['targets']) - sequence['index']}
         return True
+    from services.combat_reaction_spell_timing_service import is_own_turn
+    from services.combat_turn_state_service import get_turn_state
+    if (not attack_roll and is_slowed(caster) and is_own_turn(combat, caster_id)
+            and slow_attack_spent(get_turn_state(combat, caster_id))):
+        sequence['interrupted'] = {'reason': 'slow_attack_limit',
+            'remaining_rays': len(sequence['targets']) - sequence['index']}
+        return True
     return False
+
+
+def ray_interruption_summary(interruption):
+    reasons = {'caster_absent': '施法者已离场', 'caster_incapacitated': '施法者失去行动能力',
+        'slow_attack_limit': '迟缓限制本回合只能攻击一次'}
+    return f"；{reasons[interruption['reason']]}，剩余{interruption['remaining_rays']}束停止。"
 
 
 def ray_target_results(results):
@@ -179,7 +192,8 @@ async def confirm_ray_spell(db, **kwargs):
     kwargs['save_origin'] = origin
     targets, results = seq['targets'], seq['results']
     while seq['index'] < len(targets) and not seq.get('stopped'):
-        if ray_interrupted(caster, seq, pending.get('ray_damage') or {}, pending.get('attack_roll')):
+        if ray_interrupted(caster, seq, pending.get('ray_damage') or {}, pending.get('attack_roll'),
+                combat=combat, caster_id=kwargs['caster_entity_id']):
             break
         index = seq['index']
         from services.combat_ray_target_service import stage_ray_target_choice
@@ -251,8 +265,7 @@ async def confirm_ray_spell(db, **kwargs):
     from services.combat_ray_absence_service import ray_summary
     summary = '；'.join(ray_summary(r) for r in results)
     if seq.get('interrupted'):
-        reason = '已离场' if seq['interrupted']['reason'] == 'caster_absent' else '失去行动能力'
-        summary += f"；施法者{reason}，剩余{seq['interrupted']['remaining_rays']}束停止。"
+        summary += ray_interruption_summary(seq['interrupted'])
     elif seq.get('stopped'):
         summary += f"；主动停止剩余{len(targets) - seq['index']}束射线，法术位不返还。"
     application = SpellApplicationResult(result_damage=sum(r['raw_damage'] for r in results),

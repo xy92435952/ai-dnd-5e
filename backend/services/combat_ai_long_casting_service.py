@@ -107,7 +107,9 @@ async def continue_ai_long_casting(db, session, combat, character, user_id):
     paid = False
     if record.phase in ACTIVE and interval not in record.action_credits:
         state = get_turn_state(combat, character.id)
-        if state.get('action_used') or state.get('attacks_made', 0) or state.get('bonus_spell_cast'):
+        from services.combat_action_rules_service import slow_action_error
+        if (state.get('action_used') or state.get('attacks_made', 0) or state.get('bonus_spell_cast')
+                or slow_action_error(character, state, 'action')):
             record = cancel_long_casting(session, character, record.id, reason='missed_casting_turn')
         else:
             request_id = 'ai-cast-' + sha256(f'{combat.id}:{token}:{record.id}'.encode()).hexdigest()

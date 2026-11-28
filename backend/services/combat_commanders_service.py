@@ -89,8 +89,11 @@ def _save_commanded_pause(db, session, combat, character, frame, req, *, prompt=
 
 
 async def offer_commanders_strike(db, *, session, combat, actor, target_id):
+    from services.combat_action_rules_service import is_slowed
     from services.combat_banishment_service import is_banished
     state = get_turn_state(combat, actor.id)
+    if is_slowed(actor):
+        raise CombatManeuverError(400, '迟缓限制：指挥官突击需要同时使用动作和附赠动作。')
     if state.get('bonus_action_used'):
         raise CombatManeuverError(400, '指挥官突击需要一个未使用的附赠动作。')
     maximum = CombatService().get_attack_count(get_effective_derived(actor), actor.level, 'Fighter')
