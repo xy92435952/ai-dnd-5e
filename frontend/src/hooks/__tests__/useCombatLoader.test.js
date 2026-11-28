@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { act, renderHook } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { getCombatMock, getSessionMock } = vi.hoisted(() => ({
   getCombatMock: vi.fn(),
@@ -27,6 +27,8 @@ describe('useCombatLoader', () => {
     vi.clearAllMocks()
     vi.useFakeTimers()
   })
+
+  afterEach(() => { localStorage.removeItem('token') })
 
   function renderLoader(overrides = {}) {
     const aiTimer = { current: null }
@@ -273,6 +275,56 @@ describe('useCombatLoader', () => {
       turn_order: [expect.objectContaining({ character_id: 'char-1' })],
     }))
   })
+
+
+  it('does not share a pending snapshot with an immediate remount using a different credential', async () => {
+    const prior = deferred()
+    const oldBoard = { combat_id: 'same-battle', combat_revision: 10, round_number: 2, reaction_pending: true }
+    const newBoard = { combat_id: 'same-battle', combat_revision: 11, round_number: 2 }
+    getCombatMock.mockReturnValueOnce(prior.promise).mockResolvedValueOnce(newBoard)
+    getSessionMock.mockResolvedValue({ player: { id: 'current-player' }, logs: [] })
+
+    localStorage.setItem('token', 'previous-account-fixture')
+    const first = renderStrictLoader()
+    first.unmount()
+    localStorage.setItem('token', 'current-account-fixture')
+    const current = renderStrictLoader()
+    await act(async () => { prior.resolve(oldBoard) })
+
+    expect(getCombatMock).toHaveBeenCalledTimes(2)
+    expect(getSessionMock).toHaveBeenCalledTimes(1)
+    expect(first.deps.setCombat).not.toHaveBeenCalled()
+    expect(current.deps.setCombat).toHaveBeenCalledExactlyOnceWith(newBoard)
+  })
+
+  it.each(['before-session-request', 'after-session-request'])(
+    'ignores a stale snapshot during the storage-event gap (%s)', async phase => {
+      const prior = deferred()
+      const board = { combat_id: 'same-battle', round_number: 2, reaction_pending: true }
+      const session = { player: { id: 'previous-player' }, logs: [] }
+      if (phase === 'before-session-request') {
+        getCombatMock.mockReturnValueOnce(prior.promise)
+        getSessionMock.mockResolvedValue(session)
+      } else {
+        getCombatMock.mockResolvedValueOnce(board)
+        getSessionMock.mockReturnValueOnce(prior.promise)
+      }
+
+      localStorage.setItem('token', 'previous-account-fixture')
+      const current = renderLoader()
+      await act(async () => {})
+      localStorage.setItem('token', 'current-account-fixture')
+      if (phase === 'after-session-request') act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { key: 'token' }))
+      })
+      await act(async () => { prior.resolve(phase === 'before-session-request' ? board : session) })
+
+      expect(getSessionMock).toHaveBeenCalledTimes(phase === 'before-session-request' ? 0 : 1)
+      expect(current.deps.setCombat).not.toHaveBeenCalled()
+      expect(current.deps.setSession).not.toHaveBeenCalled()
+      expect(current.deps.setReactionPrompt).not.toHaveBeenCalled()
+      expect(current.deps.triggerAiTurn).not.toHaveBeenCalled()
+    })
 
   it('routes a standalone post-combat session snapshot through revision acceptance', async () => {
     const combatResponse = deferred()

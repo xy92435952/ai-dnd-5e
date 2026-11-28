@@ -191,6 +191,90 @@ describe('useWebSocket reconnect behavior', () => {
     })
   })
 
+
+  it('retires the previous credential before a cross-tab replacement notification reaches React', () => {
+    const onEvent = vi.fn()
+    const { result } = renderHook(() => useWebSocket('session-1', onEvent))
+    const old = sockets[0]
+    act(() => {
+      old.readyState = MockWebSocket.OPEN
+      old.onopen()
+    })
+    const oldSend = result.current.send
+    let sentWithOldCredential
+    act(() => {
+      localStorage.setItem('token', 'replacement fixture')
+      old.onmessage({ data: JSON.stringify({ type: 'old_private_prompt' }) })
+      sentWithOldCredential = oldSend({ type: 'old_action' })
+      window.dispatchEvent(new StorageEvent('storage', { key: 'token' }))
+    })
+
+    expect(onEvent).not.toHaveBeenCalled()
+    expect(sentWithOldCredential).toBe(false)
+    expect(old.send).not.toHaveBeenCalled()
+    expect(old.close).toHaveBeenCalledOnce()
+    expect(sockets).toHaveLength(2)
+    const current = sockets[1]
+    expect(current.url).toContain('/session-1?token=replacement%20fixture')
+
+    const newMessage = { type: 'new_private_prompt' }
+    act(() => {
+      current.readyState = MockWebSocket.OPEN
+      current.onopen()
+      old.onmessage({ data: JSON.stringify({ type: 'late_old_prompt' }) })
+      old.onclose({ code: 4401 })
+      current.onmessage({ data: JSON.stringify(newMessage) })
+    })
+    expect(onEvent).toHaveBeenCalledExactlyOnceWith(newMessage)
+    expect(result.current.connected).toBe(true)
+    expect(oldSend({ type: 'old_action' })).toBe(false)
+    expect(result.current.send({ type: 'new_action' })).toBe(true)
+    expect(current.send).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ type: 'new_action' }))
+  })
+
+  it('discards old messages and heartbeats when another tab logs out', () => {
+    const onEvent = vi.fn()
+    const { result } = renderHook(() => useWebSocket('session-1', onEvent))
+    const old = sockets[0]
+    act(() => {
+      old.readyState = MockWebSocket.OPEN
+      old.onopen()
+      localStorage.removeItem('token')
+      old.onmessage({ data: JSON.stringify({ type: 'old_private_prompt' }) })
+      vi.advanceTimersByTime(15000)
+      window.dispatchEvent(new StorageEvent('storage', { key: 'token' }))
+    })
+    act(() => {
+      old.onclose({ code: 1006 })
+      window.dispatchEvent(new Event('online'))
+      vi.advanceTimersByTime(60000)
+    })
+
+    expect(onEvent).not.toHaveBeenCalled()
+    expect(old.send).not.toHaveBeenCalled()
+    expect(old.close).toHaveBeenCalledOnce()
+    expect(sockets).toHaveLength(1)
+    expect(result.current.connected).toBe(false)
+    expect(result.current.status.state).toBe('missing_token')
+    expect(result.current.send({ type: 'old_action' })).toBe(false)
+  })
+
+  it('prevents a former credential retry from starting a replacement connection', () => {
+    renderHook(() => useWebSocket('session-1', vi.fn()))
+    const old = sockets[0]
+    act(() => old.onclose({ code: 1006 }))
+    act(() => {
+      localStorage.setItem('token', 'replacement fixture')
+      vi.advanceTimersByTime(1000)
+    })
+    expect(sockets).toHaveLength(1)
+    act(() => window.dispatchEvent(new StorageEvent('storage', { key: 'token' })))
+    expect(sockets).toHaveLength(2)
+    expect(sockets[1].url).toContain('/session-1?token=replacement%20fixture')
+    act(() => vi.advanceTimersByTime(1000))
+    expect(sockets).toHaveLength(2)
+  })
+
   it('ignores late events from the StrictMode socket and keeps one live heartbeat', () => {
     const onEvent = vi.fn()
     const { result, unmount } = renderHook(() => useWebSocket('session-1', onEvent), { reactStrictMode: true })

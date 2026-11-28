@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { gameApi } from '../api/client'
 import { applyCombatSessionSnapshot } from '../utils/combatSession'
 import { isCombatEndedError } from '../utils/combatEnded'
+import { getAuthToken } from './useAuthToken'
 
 const inFlightCombatSnapshots = new Map()
 
-function acquireCombatSnapshot(sessionId, fresh) {
-  // A command confirmation must start after its POST, even if a refresh is in flight.
+function acquireCombatSnapshot(sessionId, token, fresh) {
+  // A command confirmation starts after its POST. A new credential gets its own reads.
   let entry = fresh ? null : inFlightCombatSnapshots.get(sessionId)
-  if (!entry) {
-    entry = { consumers: 0, promise: null }
+  if (!entry || entry.token !== token) {
+    entry = { token, consumers: 0, promise: null }
     entry.promise = (async () => {
       try {
         let combat
@@ -18,6 +19,7 @@ function acquireCombatSnapshot(sessionId, fresh) {
           if (!isCombatEndedError(error)) throw error
           combat = null
         }
+        if (token !== getAuthToken()) return null
         const session = await gameApi.getSession(sessionId)
         if (combat && session.combat_active === false) combat = null
         if (!combat && session.combat_active === true) throw new Error('战斗状态正在更新，正在重新同步。')
@@ -87,6 +89,8 @@ export function useCombatLoader({
   isSyncBlocked = () => false,
   canDriveAiTurnsNow = () => canDriveAiTurns,
 }) {
+  // The protected route remounts when the credential and profile agree.
+  const [token] = useState(getAuthToken)
   const beginSnapshot = revisionSync?.beginSnapshot
   const cancelSnapshot = revisionSync?.cancelSnapshot
   const acceptSnapshot = revisionSync?.acceptSnapshot
@@ -98,12 +102,13 @@ export function useCombatLoader({
   const activeRequestReleasesRef = useRef(new Set())
 
   const loadSessionSnapshot = useCallback(async ({ throwOnError = false } = {}) => {
+    if (token !== getAuthToken()) return null
     const lifecycle = lifecycleRef.current
     const resource = 'post-combat-session'
     const requestToken = beginSnapshot?.(resource)
     try {
       const data = await gameApi.getSession(sessionId)
-      if (lifecycle !== lifecycleRef.current) {
+      if (lifecycle !== lifecycleRef.current || token !== getAuthToken()) {
         cancelSnapshot?.(requestToken)
         return null
       }
@@ -118,10 +123,10 @@ export function useCombatLoader({
       return data
     } catch (error) {
       cancelSnapshot?.(requestToken)
-      if (throwOnError) throw error
+      if (throwOnError && lifecycle === lifecycleRef.current && token === getAuthToken()) throw error
       return null
     }
-  }, [acceptSnapshot, beginSnapshot, cancelSnapshot, sessionId, setSession])
+  }, [acceptSnapshot, beginSnapshot, cancelSnapshot, sessionId, setSession, token])
 
   const loadCombat = useCallback(async ({
     throwOnError = false,
@@ -129,18 +134,20 @@ export function useCombatLoader({
     fresh = false,
     snapshotRetry = 0,
   } = {}) => {
+    if (token !== getAuthToken()) return null
     const lifecycle = lifecycleRef.current
     const combatToken = beginSnapshot?.('combat')
     const sessionToken = beginSnapshot?.('session')
-    const request = acquireCombatSnapshot(sessionId, fresh)
+    const request = acquireCombatSnapshot(sessionId, token, fresh)
     activeRequestReleasesRef.current.add(request.release)
     try {
-      const { combat: data, session: sessionData } = await request.promise
-      if (lifecycle !== lifecycleRef.current) {
+      const snapshot = await request.promise
+      if (!snapshot || lifecycle !== lifecycleRef.current || token !== getAuthToken()) {
         cancelSnapshot?.(combatToken)
         cancelSnapshot?.(sessionToken)
         return null
       }
+      const { combat: data, session: sessionData } = snapshot
       const accepted = acceptSnapshotBatch?.([
         {
           domain: 'combat',
@@ -239,14 +246,14 @@ export function useCombatLoader({
       ) {
         aiTimer.current = setTimeout(() => {
           aiTimer.current = null
-          if (!isSyncBlocked() && canDriveAiTurnsNow()) triggerAiTurn()
+          if (token === getAuthToken() && !isSyncBlocked() && canDriveAiTurnsNow()) triggerAiTurn()
         }, 1000)
       }
       return { combat: data, session: sessionData }
     } catch (e) {
       cancelSnapshot?.(combatToken)
       cancelSnapshot?.(sessionToken)
-      if (lifecycle !== lifecycleRef.current) return null
+      if (lifecycle !== lifecycleRef.current || token !== getAuthToken()) return null
       if (isCombatEndedError(e)) {
         clearTimeout(retryTimerRef.current)
         retryTimerRef.current = null
@@ -306,6 +313,7 @@ export function useCombatLoader({
     setTurnState,
     onCombatEnded,
     showDice,
+    token,
     triggerAiTurn,
   ])
 

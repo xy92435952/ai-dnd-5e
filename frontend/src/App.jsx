@@ -1,6 +1,8 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import Login from './pages/Login'
+import { useAuthToken } from './hooks/useAuthToken'
+import { useUser } from './hooks/useUser'
 const Home = lazy(() => import('./pages/Home'))
 const CharacterCreate = lazy(() => import('./pages/CharacterCreate'))
 const Adventure = lazy(() => import('./pages/Adventure'))
@@ -32,11 +34,33 @@ import './styles/ui-completion.css'
 // 方便 DiceRollerOverlay 等非 React 组件直接调用
 import './juice'
 
-// 路由守卫
+function readTokenOwner(token) {
+  if (!token) return null
+  const [header, payload, signature, extra] = token.split('.')
+  if (!header || !payload || !signature || extra !== undefined) return null
+
+  try {
+    const owner = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))?.user_id
+    return typeof owner === 'string' && owner ? owner : null
+  } catch {
+    return null
+  }
+}
+
 function ProtectedRoute({ children }) {
-  const token = localStorage.getItem('token')
-  if (!token) return <Navigate to="/login" replace />
-  return children
+  const token = useAuthToken()
+  const { userId } = useUser()
+  const [scope, setScope] = useState({ token, generation: 0 })
+  const owner = readTokenOwner(token)
+  if (!owner) return <Navigate to="/login" replace />
+
+  // Storage changes can arrive separately. The API still validates the credential.
+  if (owner !== userId) return <main className="route-loading" role="status">正在同步登录账号…</main>
+  if (scope.token !== token) {
+    setScope({ token, generation: scope.generation + 1 })
+    return null
+  }
+  return <Fragment key={scope.generation}>{children}</Fragment>
 }
 
 /**

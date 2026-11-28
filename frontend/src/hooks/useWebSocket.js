@@ -21,6 +21,7 @@
  * @returns {{ connected: boolean, status: object, send: (event: object) => boolean }}
  */
 import { useEffect, useRef, useState, useCallback } from 'react'
+import { getAuthToken, useAuthToken } from './useAuthToken'
 
 const HEARTBEAT_MS = 15000
 const CONNECTION_TIMEOUT_MS = 15000
@@ -80,6 +81,7 @@ function buildClosedStatus(event) {
 }
 
 export function useWebSocket(sessionId, onEvent) {
+  const token = useAuthToken()
   const wsRef = useRef(null)
   const heartbeatRef = useRef(null)
   const connectionTimerRef = useRef(null)
@@ -100,7 +102,6 @@ export function useWebSocket(sessionId, onEvent) {
     if (!sessionId) {
       return { url: null, status: STATUS_IDLE }
     }
-    const token = localStorage.getItem('token')
     if (!token) {
       return {
         url: null,
@@ -120,7 +121,7 @@ export function useWebSocket(sessionId, onEvent) {
       url: `${proto}//${host}/api/ws/sessions/${sessionId}?token=${encodeURIComponent(token)}`,
       status: null,
     }
-  }, [sessionId])
+  }, [sessionId, token])
 
   const cleanup = useCallback(() => {
     clearTimeout(connectionTimerRef.current)
@@ -149,27 +150,28 @@ export function useWebSocket(sessionId, onEvent) {
       retryInMs: delay,
       closeCode: reason.closeCode || null,
     })
-    reconnectRef.current = setTimeout(() => {
-      connectRef.current?.()
+    const retry = setTimeout(() => {
+      if (reconnectRef.current !== retry) return
+      reconnectRef.current = null
+      if (token === getAuthToken() && !closedByUserRef.current) connectRef.current?.()
     }, delay)
-  }, [])
+    reconnectRef.current = retry
+  }, [token])
 
   const connect = useCallback(() => {
+    if (token !== getAuthToken()) return
     const target = buildUrl()
-    if (!target.url) {
-      cleanup()
-      setConnected(false)
-      setStatus(target.status || STATUS_IDLE)
-      return
-    }
-
     cleanup()
     const previous = wsRef.current
     wsRef.current = null
-    if (previous) { try { previous.close() } catch {} }
+    if (previous) { try { previous.ws.close() } catch {} }
     closedByUserRef.current = false
     terminalRef.current = false
     setConnected(false)
+    if (!target.url) {
+      setStatus(target.status || STATUS_IDLE)
+      return
+    }
     setStatus({
       state: 'connecting',
       label: '正在连接',
@@ -188,11 +190,11 @@ export function useWebSocket(sessionId, onEvent) {
       return
     }
 
-    wsRef.current = ws
-    // A closed socket can deliver queued events after StrictMode remounts or a
-    // room switch. Those events must not tear down the replacement's heartbeat
-    // or schedule another connection using the new room's connect callback.
-    const isCurrentSocket = () => wsRef.current === ws && !closedByUserRef.current
+    const binding = { ws, token, sessionId }
+    wsRef.current = binding
+    // A credential update can arrive before React runs the old socket's cleanup.
+    const isCurrentSocket = () => wsRef.current === binding && !closedByUserRef.current
+      && token === getAuthToken()
 
     const reconnectStalled = () => {
       if (!isCurrentSocket()) return
@@ -214,6 +216,7 @@ export function useWebSocket(sessionId, onEvent) {
       retryCountRef.current = 0
       // 启动心跳
       heartbeatRef.current = setInterval(() => {
+        if (!isCurrentSocket()) return
         if (Date.now() - lastResponseRef.current >= SILENCE_TIMEOUT_MS) {
           reconnectStalled()
           return
@@ -270,7 +273,7 @@ export function useWebSocket(sessionId, onEvent) {
         closeCode: prev.closeCode || null,
       })
     }
-  }, [buildUrl, cleanup, scheduleReconnect])
+  }, [buildUrl, cleanup, scheduleReconnect, sessionId, token])
 
   useEffect(() => {
     connectRef.current = connect
@@ -283,24 +286,24 @@ export function useWebSocket(sessionId, onEvent) {
       setStatus(STATUS_IDLE)
       return
     }
+    retryCountRef.current = 0
     connect()
     return () => {
       closedByUserRef.current = true
       cleanup()
-      if (wsRef.current) {
-        try { wsRef.current.close() } catch {}
-        wsRef.current = null
-      }
+      const previous = wsRef.current
+      wsRef.current = null
+      if (previous) { try { previous.ws.close() } catch {} }
       setConnected(false)
       setStatus(STATUS_IDLE)
     }
   }, [sessionId, connect, cleanup])
 
   useEffect(() => {
-    if (!sessionId) return
+    if (!sessionId || !token) return
     const resume = () => {
-      if (terminalRef.current || closedByUserRef.current) return
-      const socket = wsRef.current
+      if (token !== getAuthToken() || terminalRef.current || closedByUserRef.current) return
+      const socket = wsRef.current?.ws
       if (!socket || socket.readyState !== WebSocket.OPEN
         || Date.now() - lastResponseRef.current >= SILENCE_TIMEOUT_MS) connectRef.current?.()
     }
@@ -313,15 +316,16 @@ export function useWebSocket(sessionId, onEvent) {
       window.removeEventListener('pageshow', resume)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [sessionId])
+  }, [sessionId, token])
 
   const send = useCallback((event) => {
-    const ws = wsRef.current
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      try { ws.send(JSON.stringify(event)); return true } catch { return false }
+    const binding = wsRef.current
+    if (binding && binding.sessionId === sessionId && binding.token === token
+        && token === getAuthToken() && binding.ws.readyState === WebSocket.OPEN) {
+      try { binding.ws.send(JSON.stringify(event)); return true } catch { return false }
     }
     return false
-  }, [])
+  }, [sessionId, token])
 
   return { connected, status, send }
 }
