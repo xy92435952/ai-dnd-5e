@@ -72,7 +72,7 @@ Ice Knife|L|先攻击后爆炸的两个阶段及友军目标
 Aganazzar's Scorcher|M|直线区域与豁免半伤
 Snilloc's Snowball Swarm|M|半径区域、目标收集与升环
 Erupting Earth|L|区域伤害、困难地形与升环
-Life Transference|L|施法者实际自伤与目标治疗，不能用免伤无限治疗
+Life Transference|L|自伤不可减免，按所受伤害的两倍治疗另一生物
 Thunder Step|L|施法者/同伴传送与原地伤害分阶段
 Tidal Wave|L|长宽高区域、倒地、区域内外熄灭无保护火焰及水消失
 Vitriolic Sphere|L|20尺球形、首次与回合末酸伤、成功半伤和独立结束
@@ -166,7 +166,7 @@ Phantasmal Killer|L|首次/后续豁免、恐惧与持续伤害的顺序
 Resilient Sphere|XL|体型/豁免、隔绝伤害/穿透、球体移动和结束
 Cause Fear|M|目标限制、升环、来源恐惧与重复豁免
 Enemies Abound|L|敌友识别改变、目标随机选择/借机与受伤再豁免
-Charm Monster|L|生物目标、交战优势、伤害解除及结束知情
+Charm Monster|L|生物目标、交战豁免优势、施法方有害行为解除及结束知情
 Tasha's Mind Whip|L|智力豁免、禁反应和下回合行动/附赠/移动择一
 ''',
     'E07': '''
@@ -206,8 +206,8 @@ Sending|L|字数、目标熟悉/回应、跨位面失败与私有记录
 Tongues|M|理解/被理解与语言不等于心灵阅读
 Arcane Eye|XL|独立传感器、移动/狭缝、视觉来源与私有地图
 Locate Creature|L|熟悉/类别目标、方向、流水/形态等阻挡
-Mind Spike|L|豁免伤害、专注追踪与位面/隐形交互
-Catnap|L|愿意目标、睡眠/打断、真实短休收益与每日限制
+Mind Spike|L|豁免伤害、升环每环增1d8、同位面追踪及对施法者的隐形交互
+Catnap|L|自愿目标、失去意识与打断、完整短休收益及长休恢复资格
 ''',
     'E09': '''
 Alarm|L|长施法/仪式、区域/指定豁免者、私有/声音警报和世界时钟
@@ -236,8 +236,8 @@ Animate Dead|XL|3环/分钟修正、尸骨合法性、召唤和24小时控制/�
 Conjure Minor Elementals|XL|召唤数量/CR选择、实体先攻/命令、专注结束与死亡
 Faithful Hound|L|守卫实体、感知警报/近距攻击、范围/时钟与解除
 Summon Lesser Demons|XL|召唤骰/数量、敌我无控制、保护圈和结束
-Summon Greater Demon|XL|指定召唤/指挥、失控豁免、真名与专注结束残留
-Tiny Servant|XL|物体转换实体、命令/默认行为、数量升环和到期返物
+Summon Greater Demon|XL|指定召唤/指挥、真名豁免与失控、提前断专注后的1d6轮残留
+Tiny Servant|XL|物体转换实体与原数据块、命令和升环、0HP返物及伤害溢出
 Summon Fey|XL|材料/stat block版本、形态特性、先攻/命令与结束
 Summon Shadowspawn|XL|材料/stat block、情绪形态/能力和独立实体控制
 Summon Undead|XL|材料/stat block、形态条件/攻击和独立实体控制

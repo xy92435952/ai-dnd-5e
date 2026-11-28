@@ -244,6 +244,35 @@ def test_eepc_body_review_records_the_xge_reprint_without_promoting_expansion_ru
         line for line in audit.markdown_table(report).splitlines() if line.startswith('| 4 · Watery Sphere |'))
 
 
+def test_remaining_xge_rows_record_original_pages_and_rule_changing_errata():
+    report = audit.enrich_inventory(audit.inventory())
+    xge = [row for row in report['rows'] if row['books'] == ['XGE']]
+    verified = {row['name_en']: row for row in xge if row.get('rule_text_evidence', {}).get('verification_report')
+                == 'docs/eldritch-xge-original-sources-348.md'}
+    assert len(verified) == 14
+    assert not any(row['rule_text_review'].endswith('_pending') for row in xge)
+    for row in verified.values():
+        assert row['rule_text_review'] == 'third_party_hosted_original_2014_book_verified'
+        evidence = row['rule_text_evidence']
+        assert evidence['official_body_verified'] is True and evidence['official_hosted'] is False
+        assert evidence['url'].endswith(f"#page={evidence['printed_page'] + 1}")
+        assert row['catalog_state'] == 'missing' and row['runtime_support'] is None
+        assert row['review_status'] == 'not_implemented'
+        plan = row['implementation_plan']
+        assert plan['phase'] == 'Goal12' and plan['estimate_confidence'] == 'medium_dependency_sensitive'
+        assert f"XGE原书第{evidence['printed_page']}页" in plan['source_gate']
+        assert plan['depends_on'] == [*BATCHES[plan['batch']]['depends_on'], plan['batch'] + '-shared']
+    life = verified['Life Transference']
+    mind = verified['Mind Spike']
+    servant = verified['Tiny Servant']['rule_text_evidence']
+    assert life['rule_text_evidence']['errata_review'] == 'caster_damage_cannot_be_reduced'
+    assert '自伤不可减免' in life['implementation_plan']['acceptance_focus']
+    assert mind['rule_text_evidence']['errata_review'] == 'upcast_increase_is_1d8_per_slot'
+    assert '每环增1d8' in mind['implementation_plan']['acceptance_focus']
+    assert (servant['printed_page'], servant['xge_continuation_printed_page'],
+            servant['stat_block_printed_page']) == (168, 169, 169)
+
+
 def test_every_spell_has_work_source_gate_and_lifecycle_acceptance_without_promoting_support():
     report = audit.enrich_inventory(audit.inventory())
     for row in report['rows']:

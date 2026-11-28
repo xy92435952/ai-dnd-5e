@@ -64,6 +64,28 @@ EEPC_XGE_PAGES = {
     "Watery Sphere": (23, 170, 171),
 }
 
+# Printed pagination in the XGE first printing.
+XGE_ORIGINAL_PAGES = {
+    "Catnap": (151, 151),
+    "Cause Fear": (151, 151),
+    "Charm Monster": (151, 152),
+    "Dragon's Breath": (154, 154),
+    "Enemies Abound": (155, 155),
+    "Infestation": (158, 158),
+    "Life Transference": (160, 160),
+    "Mind Spike": (162, 162),
+    "Sickening Radiance": (164, 165),
+    "Snare": (165, 165),
+    "Summon Greater Demon": (166, 167),
+    "Summon Lesser Demons": (167, 167),
+    "Thunder Step": (168, 168),
+    "Tiny Servant": (168, 169),
+}
+XGE_SPELL_ERRATA = {
+    'Life Transference': 'caster_damage_cannot_be_reduced',
+    'Mind Spike': 'upcast_increase_is_1d8_per_slot',
+}
+
 
 def rule_text_source(name, official):
     if name == 'Blade Ward':
@@ -171,6 +193,28 @@ def rule_text_source(name, official):
             evidence['xge_continuation_printed_page'] = xge_last_page
         return {
             'rule_text_review': 'official_eepc_body_and_xge_reprint_verified',
+            'rule_text_evidence': evidence,
+        }
+    if name in XGE_ORIGINAL_PAGES:
+        page, last_page = XGE_ORIGINAL_PAGES[name]
+        original = 'https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf'
+        evidence = {
+            'official_body_verified': True,
+            'official_hosted': False,
+            'book': "Xanathar's Guide to Everything",
+            'printing': 'First Printing, November 2017',
+            'printed_page': page,
+            'url': f'{original}#page={page + 1}',
+            'errata_url': 'https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything',
+            'errata_review': XGE_SPELL_ERRATA.get(name, 'no_spell_entry'),
+            'verification_report': 'docs/eldritch-xge-original-sources-348.md',
+        }
+        if last_page != page:
+            evidence['xge_continuation_printed_page'] = last_page
+        if name == 'Tiny Servant':
+            evidence['stat_block_printed_page'] = last_page
+        return {
+            'rule_text_review': 'third_party_hosted_original_2014_book_verified',
             'rule_text_evidence': evidence,
         }
     tce_original = {

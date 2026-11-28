@@ -1209,7 +1209,18 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 158,
+        "url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=159",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything",
+        "errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-xge-original-sources-348.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -1244,13 +1255,13 @@
           1
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第158页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -3472,7 +3483,18 @@
       "school": "死灵",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 151,
+        "url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=152",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything",
+        "errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-xge-original-sources-348.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -3507,7 +3529,7 @@
           1
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E03",
           "E04",
@@ -3515,7 +3537,7 @@
           "E06-shared"
         ],
         "risk": "高：强制行动与角色控制者分离，来源/豁免/解除动作必须可中断续算。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第151页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -6261,7 +6283,18 @@
       "school": "防护",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 165,
+        "url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=166",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything",
+        "errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-xge-original-sources-348.md"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -6296,7 +6329,7 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E05",
@@ -6304,7 +6337,7 @@
           "E07-shared"
         ],
         "risk": "高：每回合首次进入、来源回合时钟、友军/物体、移动区域及危险叠加。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第165页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -7840,7 +7873,18 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 154,
+        "url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=155",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything",
+        "errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-xge-original-sources-348.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -7875,7 +7919,7 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E03",
@@ -7883,7 +7927,7 @@
           "E12-shared"
         ],
         "risk": "高：初次施法只付一次位，后续动作/召回要绑定原实例与原环级。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第154页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -9096,7 +9140,18 @@
       "school": "占卜",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 162,
+        "url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=163",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything",
+        "errata_review": "upcast_increase_is_1d8_per_slot",
+        "verification_report": "docs/eldritch-xge-original-sources-348.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -9124,21 +9179,21 @@
       "implementation_plan": {
         "batch": "E08",
         "size": "L",
-        "acceptance_focus": "豁免伤害、专注追踪与位面/隐形交互",
+        "acceptance_focus": "豁免伤害、升环每环增1d8、同位面追踪及对施法者的隐形交互",
         "phase": "Goal12",
         "estimate_days": [
           1,
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E04",
           "E08-shared"
         ],
         "risk": "高：世界事实不能由模型凭空补齐，秘密/距离/阻挡与多人投影需权威处理。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第162页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -11079,7 +11134,18 @@
       "school": "惑控",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 151,
+        "url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=152",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything",
+        "errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-xge-original-sources-348.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -11107,21 +11173,21 @@
       "implementation_plan": {
         "batch": "E08",
         "size": "L",
-        "acceptance_focus": "愿意目标、睡眠/打断、真实短休收益与每日限制",
+        "acceptance_focus": "自愿目标、失去意识与打断、完整短休收益及长休恢复资格",
         "phase": "Goal12",
         "estimate_days": [
           1,
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E04",
           "E08-shared"
         ],
         "risk": "高：世界事实不能由模型凭空补齐，秘密/距离/阻挡与多人投影需权威处理。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第151页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -11469,7 +11535,18 @@
       "school": "惑控",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 155,
+        "url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=156",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything",
+        "errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-xge-original-sources-348.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -11504,7 +11581,7 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E03",
           "E04",
@@ -11512,7 +11589,7 @@
           "E06-shared"
         ],
         "risk": "高：强制行动与角色控制者分离，来源/豁免/解除动作必须可中断续算。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第155页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -12551,7 +12628,18 @@
       "school": "死灵",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 160,
+        "url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=161",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything",
+        "errata_review": "caster_damage_cannot_be_reduced",
+        "verification_report": "docs/eldritch-xge-original-sources-348.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -12579,20 +12667,20 @@
       "implementation_plan": {
         "batch": "E01",
         "size": "L",
-        "acceptance_focus": "施法者实际自伤与目标治疗，不能用免伤无限治疗",
+        "acceptance_focus": "自伤不可减免，按所受伤害的两倍治疗另一生物",
         "phase": "Goal12",
         "estimate_days": [
           1,
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第160页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -13823,7 +13911,18 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 167,
+        "url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=168",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything",
+        "errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-xge-original-sources-348.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -13858,7 +13957,7 @@
           4
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E05",
           "E06",
@@ -13866,7 +13965,7 @@
           "E10-shared"
         ],
         "risk": "高：独立实体/先攻/动作归属、控制到期、驱散/死亡与跨战斗保留。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第167页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -14060,7 +14159,18 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 168,
+        "url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=169",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything",
+        "errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-xge-original-sources-348.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -14095,13 +14205,13 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E01-shared"
         ],
         "risk": "高：全体实际目标、同时/逐次事件、禁疗/禁反应/减速要跨主动/AI/准备一致。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第168页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -14321,7 +14431,20 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 168,
+        "url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=169",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything",
+        "errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-xge-original-sources-348.md",
+        "xge_continuation_printed_page": 169,
+        "stat_block_printed_page": 169
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -14349,14 +14472,14 @@
       "implementation_plan": {
         "batch": "E10",
         "size": "XL",
-        "acceptance_focus": "物体转换实体、命令/默认行为、数量升环和到期返物",
+        "acceptance_focus": "物体转换实体与原数据块、命令和升环、0HP返物及伤害溢出",
         "phase": "Goal12",
         "estimate_days": [
           2,
           4
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E05",
           "E06",
@@ -14364,7 +14487,7 @@
           "E10-shared"
         ],
         "risk": "高：独立实体/先攻/动作归属、控制到期、驱散/死亡与跨战斗保留。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第168页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -15255,7 +15378,19 @@
       "school": "惑控",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 151,
+        "url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=152",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything",
+        "errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-xge-original-sources-348.md",
+        "xge_continuation_printed_page": 152
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -15283,14 +15418,14 @@
       "implementation_plan": {
         "batch": "E06",
         "size": "L",
-        "acceptance_focus": "生物目标、交战优势、伤害解除及结束知情",
+        "acceptance_focus": "生物目标、交战豁免优势、施法方有害行为解除及结束知情",
         "phase": "Goal12",
         "estimate_days": [
           1,
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E03",
           "E04",
@@ -15298,7 +15433,7 @@
           "E06-shared"
         ],
         "risk": "高：强制行动与角色控制者分离，来源/豁免/解除动作必须可中断续算。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第151页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -16859,7 +16994,19 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 164,
+        "url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=165",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything",
+        "errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-xge-original-sources-348.md",
+        "xge_continuation_printed_page": 165
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -16894,7 +17041,7 @@
           4
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E05",
@@ -16902,7 +17049,7 @@
           "E07-shared"
         ],
         "risk": "高：每回合首次进入、来源回合时钟、友军/物体、移动区域及危险叠加。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第164页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -17450,7 +17597,19 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 166,
+        "url": "https://www.gallifreyanfarm.com/wp-content/uploads/2025/08/Xanthars-Guide-to-Everything.pdf#page=167",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/xanathars-guide-to-everything",
+        "errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-xge-original-sources-348.md",
+        "xge_continuation_printed_page": 167
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -17478,14 +17637,14 @@
       "implementation_plan": {
         "batch": "E10",
         "size": "XL",
-        "acceptance_focus": "指定召唤/指挥、失控豁免、真名与专注结束残留",
+        "acceptance_focus": "指定召唤/指挥、真名豁免与失控、提前断专注后的1d6轮残留",
         "phase": "Goal12",
         "estimate_days": [
           2,
           4
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E05",
           "E06",
@@ -17493,7 +17652,7 @@
           "E10-shared"
         ],
         "risk": "高：独立实体/先攻/动作归属、控制到期、驱散/死亡与跨战斗保留。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第166页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -18688,9 +18847,9 @@
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
-    "backend/scripts/audit_eldritch_spell_catalog.py": "48e5fcd7f2ee8c8215988312a3fa6e16c40ce327701b55dff6a882beb783b4ff",
+    "backend/scripts/audit_eldritch_spell_catalog.py": "d685e22c3688c304c321f157bd0a5a9feef0f4e4262a30898c1a8d77e1140632",
     "backend/scripts/eldritch_spell_audit_reviews.py": "c05a72c2d6022addc868cd39191e38c776c041c302f9f3a304c74946663a2d63",
-    "backend/scripts/eldritch_spell_audit_plan.py": "d5bf9c3cabb0fbc77e4531035042d482856820bfffcab06e5ad315f66ab9ed5f",
+    "backend/scripts/eldritch_spell_audit_plan.py": "bc29810b822ffdcf52af4015da99b2a7dea6559cfda4e988f0c28c9ae6fd0413",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
   }
