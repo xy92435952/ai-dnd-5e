@@ -14,7 +14,7 @@ from services.move_feather_fall_counterspell_service import (
     begin_nested_fall_spell, counter_prompt as project_counter_prompt, finish_window, group_feather_selection,
     nested_feather_payment_identity, require_waiting_receipt,
 )
-from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
+from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch, combat_revision_after_commit
 
 
 KIND = 'reaction_move_feather_fall'
@@ -146,6 +146,74 @@ async def require_origin_receipt(db, session, window, *, combat):
         raise HTTPException(409, '原羽落术费用已结算，请刷新。')
 
 
+async def _close_parent_movement(db, session, combat, window, response):
+    from services.combat_movement_frame_service import take_movement_frame
+    from services.combat_reaction_move_continuation_service import close_maneuver_fall_effect
+    from services.combat_ready_move_continuation_service import close_paid_ready_fall_movement, parent_frames
+    from services.enemy_ready_drag_feather_fall_service import ready_parent_frame
+    from services.ready_weapon_shield_counterspell_service import _maneuver_parent_receipts
+
+    parent = _parent(combat, window)
+    if parent is None:
+        return response
+    _, child = parent
+    owner = window.cast_state['movement_owner_id']
+    if ready_parent_frame(combat, child) is not None:
+        return await close_paid_ready_fall_movement(db, session, combat, window, owner, child, response)
+    try:
+        chain = await parent_frames(db, session, combat, owner, child)
+        root_owner, frame = chain[-1]
+        source = frame.get('source') or {}
+        if source.get('kind') != 'maneuver' or source['prompt'].get('movement_owner_id') is not None:
+            return response
+        ai = bool(source['prompt'].get('ai_attack_followup'))
+        attack, move = _maneuver_parent_receipts(combat, root_owner, frame, ai=ai)
+    except HTTPException as exc:
+        if exc.status_code != 409:
+            raise
+        return response
+
+    narration = '战斗已结束，保留已完成的机动移动。'
+    movement = {**frame['result'], 'pending_movement': False, 'reaction_prompt': None,
+        'stop_reason': 'combat_ended'}
+    end = {key: response[key] for key in ('reaction_prompt', 'pending_movement', 'pending_counterspell',
+        'pending_defense', 'pending_damage', 'pending_save', 'pending_concentration', 'combat',
+        'combat_over', 'cancelled', 'combat_revision', 'entity_positions')}
+    end['reaction_movement_result'] = movement
+    origins = [attack, move]
+    for identity, saved in chain:
+        take_movement_frame(combat, identity, saved.get('depth', 0))
+        for field in ('child_receipts', 'protection_receipts', 'bound_parent_receipts'):
+            origins.extend(saved.get(field, []))
+
+    maneuver_effect = None
+    for key, origin in {item['key']: item for item in origins}.items():
+        if key == window.cast_state['origin']['receipt_key']:
+            continue
+        row = combat_receipt(session, key)
+        if (not row or not row.response or row.combat_id != window.combat_id
+                or row.actor_character_id != origin['actor_id']
+                or row.fingerprint != combat_command_fingerprint(origin['payload'])):
+            continue
+        updated = {**row.response, **end}
+        if key in {move['key'], attack['key']}:
+            updated = close_maneuver_fall_effect(updated, movement, narration)
+        if key == attack['key']:
+            updated['can_smite'] = False
+            maneuver_effect = updated.get('maneuver_effect')
+        remember_combat_response(session, key=key, combat_id=window.combat_id,
+            actor_id=origin['actor_id'], payload=origin['payload'], response=updated,
+            follow_spell_receipt=row.follow_spell_receipt)
+    if ai:
+        from services.combat_ai_maneuver_turn_service import sync_maneuver_turn
+
+        result = {**end, 'ai_turn_resumable': False}
+        if maneuver_effect is not None:
+            result['maneuver_effect'] = maneuver_effect
+        sync_maneuver_turn(session, combat, source['prompt'], result, closed=True)
+    return {**response, **end}
+
+
 async def continue_cast(db, session, combat, window):
     if window.cast_state.get('automatic_enemy'):
         from services.enemy_reaction_move_feather_fall_service import continue_enemy_cast
@@ -161,7 +229,8 @@ async def continue_cast(db, session, combat, window):
     cast = window.cast_state
     origin = cast['origin']
     caster = await db.get(Character, window.caster_id)
-    if not caster or not matches(session, combat, window) or cast.get('closing_combat'):
+    closing = bool(cast.get('closing_combat') or not session.combat_active)
+    if closing or not caster or not matches(session, combat, window):
         snapshot, payment = cast['fall_snapshot'], cast['payment']
         window.outcome = 'cancelled'
         try:
@@ -178,9 +247,15 @@ async def continue_cast(db, session, combat, window):
             'reaction_prompt': None, 'pending_counterspell': False, 'pending_defense': False,
             'pending_damage': False, 'pending_movement': False, 'cancelled': True,
             'narration': '原反应移动的羽落术已失效，保留已支付的法术位和反应。'}
-        if snapshot['version'] == 2:
-            response['reaction_effect'] = feather_fall_payment_summary(payment, 'target_ids', 'target_names')
+        if closing or snapshot['version'] == 2:
+            fields = ('target_ids', 'target_names') if snapshot['version'] == 2 else ()
+            response['reaction_effect'] = feather_fall_payment_summary(payment, *fields)
             response['reaction_effect'].update(outcome='cancelled', feather_fall_descents=[])
+        if closing and combat is not None:
+            response.update(combat=None, combat_over=True, pending_save=False, pending_concentration=False,
+                combat_revision=combat_revision_after_commit(db, session),
+                entity_positions=deepcopy(combat.entity_positions or {}))
+            response = await _close_parent_movement(db, session, combat, window, response)
     elif window.reactor_id:
         refresh_waiting_receipts(session, window, await counter_prompt(db, session, combat, window))
         response = deepcopy(combat_receipt(session, origin['receipt_key']).response)

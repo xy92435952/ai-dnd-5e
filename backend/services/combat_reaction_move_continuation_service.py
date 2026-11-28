@@ -21,6 +21,21 @@ from services.combat_ready_move_continuation_service import (
 from services.state_revision_service import atomic_combat_batch, combat_revision_after_commit, commit_revisioned
 
 
+def close_maneuver_fall_effect(response, movement, narration):
+    result = {**response}
+    if response.get('reaction_type') == 'maneuver_move':
+        result.update(reaction_effect=movement, reaction_resolved=True, narration=narration)
+        if 'movement' in (response.get('dice_result') or {}):
+            result['dice_result'] = {**response['dice_result'], 'movement': movement}
+    if effect := response.get('maneuver_effect'):
+        result['maneuver_effect'] = {**effect, 'pending_movement': False, 'movement': movement,
+            'narration': narration}
+        suffix = f" {effect.get('narration')}"
+        if result.get('narration', '').endswith(suffix):
+            result['narration'] = result['narration'].removesuffix(suffix) + f' {narration}'
+    return result
+
+
 def bind_maneuver_shield_after_choices(session, combat, prompt, choices):
     from services.combat_maneuvering_service import maneuver_shield_binder
     from services.combat_reaction_movement_service import is_active_maneuver_move

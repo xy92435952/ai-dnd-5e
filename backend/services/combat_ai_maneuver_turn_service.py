@@ -256,6 +256,14 @@ def sync_maneuver_turn(session, combat, prompt, response, *, closed=False):
     root = replay_combat_response(record, origin['payload'])
     if root.get('pending_attack_id') != prompt['pending_attack_id'] or root.get(_PHASE) != 'waiting':
         raise HTTPException(409, _STALE)
+    if closed and 'reaction_movement_result' in response:
+        from services.combat_reaction_move_continuation_service import close_maneuver_fall_effect
+
+        movement = deepcopy(response['reaction_movement_result'])
+        root['reaction_movement_result'] = movement
+        narration = (response.get('maneuver_effect') or {}).get('narration')
+        if narration:
+            root = close_maneuver_fall_effect(root, movement, narration)
     root.update({key: deepcopy(response[key]) for key in ('reaction_prompt', 'pending_movement', 'pending_counterspell',
         'pending_damage', 'pending_defense', 'pending_save', 'ai_turn_resumable', 'combat_over', 'outcome',
         'target_state', 'target_new_hp', 'target_results', 'entity_positions', 'maneuver_effect') if key in response})
