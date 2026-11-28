@@ -25,7 +25,7 @@
 | 1 · 灼热之手 / Burning Hands | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-burning-hands-147.md) |
 | 1 · 繁彩球 / Chromatic Orb | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |
 | 1 · 侦测魔法 / Detect Magic | PHB2014 | narrative | 10分钟专注、30尺感知/动作查看可见灵光、穿透材料限制、仪式及私有发现未执行。 |
-| 1 · 跌落之羽 / Feather Fall | PHB2014 | simplified | 可信坠落可选择60尺内至多5名坠落者，含可信拆除失败。探索中其余合资格施法者可保护原事件的剩余坠落者。高环羽落与反制按已付环级结算，已核实机恢复。一般到期的落地伤害仍待项目裁定。 |
+| 1 · 跌落之羽 / Feather Fall | PHB2014 | simplified | 可信坠落可选择60尺内至多5名坠落者，含可信拆除失败和战外放逐返场的作者落差。探索中其余合资格施法者可保护原事件的剩余坠落者。高环羽落与反制按已付环级结算，已核实机恢复。一般到期的落地伤害仍待项目裁定。 |
 | 1 · 魔法护甲 / Mage Armor | PHB2014 | simplified | 已有队伍生物战内/外8小时效果、穿甲结束和施法者动作解除；非队伍目标、愿意接受、成分和重复施法独立来源仍有限制。 |
 | 1 · 魔法飞弹 / Magic Missile | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
 | 1 · 致病射线 / Ray of Sickness | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |

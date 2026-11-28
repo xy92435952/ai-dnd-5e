@@ -223,6 +223,21 @@ def _geometry(session, row, *, ledger=None, actors=None):
     return geometry, None
 
 
+def _physical_drop_scene(session, geometry, ledger):
+    from schemas.physical_damage import PhysicalScene, TouchPosition
+    from services.banishment_return_geometry_service import blocked_cell
+    from services.combat_tactical_service import terrain_kind
+
+    positions = {}
+    for identity, point in geometry['positions'].items():
+        world_id = (ledger['actors'].get(identity) or {}).get('world_entity_id') or identity
+        positions[world_id] = TouchPosition.model_validate(point)
+    terrain = {tile: 'wall' if blocked_cell(cell) else terrain_kind(cell)
+        for tile, cell in geometry['grid_data'].items() if tile != '_authored_fall_cells'}
+    return PhysicalScene(**scope(session), width=geometry['width'], height=geometry['height'],
+        positions=positions, grid_data=terrain)
+
+
 def _finish_world_target(session, ledger, row, actors, target_id, target, *, mature, allow_hazard=False):
     from services.combat_concentration_effect_service import clear_concentration_sources_from_target
     from services.banishment_world_service import sync_presence, archive_departed_marker
@@ -241,7 +256,7 @@ def _finish_world_target(session, ledger, row, actors, target_id, target, *, mat
         archive_departed_marker(actor, source, cast_id)
         return
     geometry, physical = _geometry(session, row, ledger=ledger, actors=actors)
-    point = None
+    point, drop = None, None
     reason = 'unknown_geometry'
     if geometry.get('valid'):
         if target_id in geometry['positions']:
@@ -251,10 +266,14 @@ def _finish_world_target(session, ledger, row, actors, target_id, target, *, mat
         reason = 'no_space'
         if point is not None:
             from services.combat_hazard_service import describe_movement_hazard
-            from services.banishment_return_geometry_service import complete_scene_occupancy
-            if same_scope(row['scope'], scope(session)) and not complete_scene_occupancy(session, row, geometry, ledger, actors):
+            from services.banishment_return_geometry_service import authored_return_drop, complete_scene_occupancy
+            local = same_scope(row['scope'], scope(session))
+            drop = authored_return_drop(geometry['grid_data'], point)
+            if local and not complete_scene_occupancy(session, row, geometry, ledger, actors):
                 reason, point = 'unknown_geometry', None
-            elif not allow_hazard and describe_movement_hazard(geometry['grid_data'], point):
+            elif point.get('z', 0) > 0 and (drop is None or not local):
+                reason, point = 'unknown_geometry', None
+            elif not allow_hazard and (drop or describe_movement_hazard(geometry['grid_data'], point)):
                 # The next integration layer must drain the original hazard via
                 # a durable command; never silently waive it in a clock helper.
                 reason, point = 'return_consequences', None
@@ -278,10 +297,12 @@ def _finish_world_target(session, ledger, row, actors, target_id, target, *, mat
         for other in ledger['casts'].values():
             if other is not row and same_scope(other['scope'], row['scope']) and other['arena'].get('valid'):
                 other['arena']['positions'][target_id] = deepcopy(point)
-        if physical:
+        if physical or drop:
             from schemas.physical_damage import TouchPosition
             from services.gameplay_domain import read_gameplay_state, write_gameplay_state
             state = read_gameplay_state(session)
+            if physical is None:
+                state.world.physical_scene = _physical_drop_scene(session, geometry, ledger)
             world_id = (ledger['actors'].get(target_id) or {}).get('world_entity_id') or target_id
             state.world.physical_scene.positions[world_id] = TouchPosition.model_validate(point)
             write_gameplay_state(session, state)

@@ -14,6 +14,8 @@ def merge_return_terrain(original, current):
     from services.combat_hazard_service import describe_movement_hazard
     merged = deepcopy(original)
     for tile, value in current.items():
+        if tile == '_authored_fall_cells':
+            continue
         old = merged.get(tile)
         parts = tile.split('_')
         hazard = len(parts) == 2 and all(part.isdigit() for part in parts) and describe_movement_hazard(
@@ -22,7 +24,33 @@ def merge_return_terrain(original, current):
             merged[tile] = {**(old if isinstance(old, dict) else {'terrain': old}), 'blocks_movement': True}
         elif not blocked_cell(old) and not hazard:
             merged[tile] = deepcopy(value)
+    drops = current.get('_authored_fall_cells')
+    if isinstance(drops, dict) and drops:
+        remembered = merged.get('_authored_fall_cells')
+        merged['_authored_fall_cells'] = {**deepcopy(drops), **(remembered if isinstance(remembered, dict) else {})}
     return merged
+
+
+def authored_return_drop(grid, position):
+    """Read a drop that starts at the exact saved return height."""
+    if not occupancy_position(position):
+        return None
+    cells = (grid or {}).get('_authored_fall_cells')
+    if not isinstance(cells, dict):
+        return None
+    cell = cells.get(f'{position["x"]}_{position["y"]}')
+    if not isinstance(cell, dict) or cell.get('terrain') != 'drop':
+        return None
+    start, landing, label = cell.get('fall_from_z_ft'), cell.get('landing_z_ft'), cell.get('label')
+    if (type(start) not in (int, float) or type(landing) not in (int, float)
+            or start != position.get('z', 0) or not 0 <= landing < start
+            or not isinstance(label, str) or not label.strip()):
+        return None
+    return {'position': deepcopy(position), 'landing_z_ft': landing, 'label': label}
+
+
+def supported_return_origin(point, grid):
+    return planar_origin(point) or authored_return_drop(grid, point) is not None
 
 
 def planar_origin(point):
@@ -34,11 +62,7 @@ def planar_origin(point):
 
 
 def occupancy_position(point):
-    """Trusted occupants reserve XY while retaining their actual height.
-
-    This finite house rule does not authorize elevated return origins or
-    convert coordinates from another frame into the original battlefield.
-    """
+    """Trusted occupants reserve a board column while retaining height."""
     return (isinstance(point, dict) and type(point.get('x')) is int and type(point.get('y')) is int
         and type(point.get('z', 0)) in (int, float) and 0 <= point.get('z', 0) <= 10000
         and isfinite(point.get('z', 0)))
@@ -58,7 +82,8 @@ def planar_frame(geometry, row):
     def point_valid(point):
         return occupancy_position(point) and 0 <= point['x'] < width and 0 <= point['y'] < height
     return (all(point_valid(point) for point in geometry.get('positions', {}).values())
-        and all(planar_origin(target.get('origin')) for target in row['cast']['targets'].values()
+        and all(supported_return_origin(target.get('origin'), (row.get('arena') or {}).get('grid_data'))
+            for target in row['cast']['targets'].values()
             if target['status'] in {'active', 'return_pending'}))
 
 

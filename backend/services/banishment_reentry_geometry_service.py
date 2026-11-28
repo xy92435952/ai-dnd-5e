@@ -4,7 +4,9 @@ import re
 
 from fastapi import HTTPException
 
-from services.banishment_return_geometry_service import merge_return_terrain, planar_origin
+from services.banishment_return_geometry_service import (
+    authored_return_drop, merge_return_terrain, supported_return_origin,
+)
 
 
 def original_frame(row):
@@ -12,7 +14,8 @@ def original_frame(row):
     width, height = arena.get('width'), arena.get('height')
     if (type(width) is not int or type(height) is not int or not (1 <= width <= 20 and 1 <= height <= 12)
             or not isinstance(arena.get('grid_data'), dict)
-            or any(not planar_origin(target.get('origin')) for target in row['cast']['targets'].values()
+            or any(not supported_return_origin(target.get('origin'), arena['grid_data'])
+                for target in row['cast']['targets'].values()
                 if target['status'] in {'active', 'return_pending'})):
         raise HTTPException(409, '原返场场地无法对应当前战场，请先在原地点处理返场；原记录已保留。')
     return arena
@@ -44,6 +47,18 @@ def handoff_arena(combat, previous, *, session, actors, key):
     arena = previous['arena'] if previous else {'width': 20, 'height': 12, 'grid_data': {}}
     grid = {tile: deepcopy(value) for tile, value in (combat.grid_data or {}).items()
         if re.fullmatch(r'\d+_\d+', tile)}
+    authored = (combat.grid_data or {}).get('_authored_fall_cells')
+    if isinstance(authored, dict):
+        drops = {}
+        for tile, cell in authored.items():
+            if not re.fullmatch(r'\d+_\d+', tile) or not isinstance(cell, dict):
+                continue
+            x, y = map(int, tile.split('_'))
+            if (x < arena['width'] and y < arena['height']
+                    and authored_return_drop(combat.grid_data, {'x': x, 'y': y, 'z': cell.get('fall_from_z_ft')})):
+                drops[tile] = deepcopy(cell)
+        if drops:
+            grid['_authored_fall_cells'] = drops
     positions = deepcopy(combat.entity_positions or {})
     valid = True
     if previous:

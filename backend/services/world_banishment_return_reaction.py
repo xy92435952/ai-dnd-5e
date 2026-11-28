@@ -71,6 +71,15 @@ async def _apply(db, session, event, target):
         result = apply_hazard_damage_to_enemy(target, event['hazard'])
     else:
         result = apply_hazard_damage_to_character(target, event['hazard'], saving_throw=event.get('save'), session=session)
+    if event.get('landed_position') and result['final_damage'] and not result.get('dead'):
+        conditions = list(target.get('conditions') or []) if isinstance(target, dict) else list(target.conditions or [])
+        if 'prone' not in conditions:
+            conditions.append('prone')
+        if isinstance(target, dict):
+            target['conditions'] = conditions
+        else:
+            target.conditions = conditions
+        result['conditions'] = conditions
     if event.get('absorb_elements'):
         result['absorb_elements'] = deepcopy(event['absorb_elements'])
     event['result'] = public_return_hazard(result)
@@ -115,9 +124,11 @@ def _response(session, event, target, *, kind, action):
     response = {'type': 'exploration_reaction',
         'narrative': '原返场后果已保存。' if prompt else '原返场后果已结算。',
         'reaction_type': kind, 'action': action, 'exploration_reaction_prompt': prompt,
-        'target_state': char_brief(target), 'player_choices': [], 'needs_check': {'required': False},
+        'target_state': None if isinstance(target, dict) else char_brief(target),
+        'player_choices': [], 'needs_check': {'required': False},
         'pending_damage': bool(prompt and not event.get('result')),
-        'pending_counterspell': bool(prompt and prompt.get('_world_absorb_counterspell')),
+        'pending_counterspell': bool(prompt and (prompt.get('_world_absorb_counterspell')
+            or prompt.get('_exploration_feather_fall_counterspell'))),
         'pending_concentration': bool(prompt and prompt.get('save_kind') == 'concentration')}
     if kind == 'absorb_elements':
         response['reaction_effect'] = deepcopy(event.get('absorb_elements') or {})
@@ -135,6 +146,8 @@ def _sync_receipts(session, event, response):
                 receipt['response'][field] = deepcopy(response[field])
             if receipt.get('reaction_type') == 'absorb_elements':
                 receipt['response']['reaction_effect'] = deepcopy(event.get('absorb_elements') or {})
+            if effect := (event.get('fall_effects') or {}).get(identity):
+                receipt['response']['reaction_effect'] = deepcopy(effect)
     for takeover in state.adjudication.takeovers.values():
         if takeover.get('pending_reaction_id') in (event.get('reaction_ids') or []):
             prompt = response['exploration_reaction_prompt']
@@ -157,7 +170,16 @@ async def finish_world_return_absorption(db, session, event, target, *, outcome,
     return response
 
 
-async def resolve_world_return_reaction(db, session, target, pending, req, user_id, *, before_commit=None):
+async def resolve_world_return_reaction(db, session, target, pending, req, user_id, *,
+                                        before_commit=None, reactor=None, automatic=False):
+    from services.world_banishment_return_fall import FALL_PARENT, advance_world_return_fall_choice
+    if pending.get(FALL_PARENT):
+        if reactor is None:
+            raise HTTPException(409, '原返场羽落窗缺少实际施法者。')
+        event, kind = await advance_world_return_fall_choice(
+            db, session, target, reactor, pending, req, automatic=automatic)
+        return await _finish_world_return_receipt(db, session, event, target, reactor, pending, req,
+            user_id, kind=kind, before_commit=before_commit, world_fall=True, automatic=automatic)
     event = journal(session)['events'].get(pending[PARENT])
     is_absorption = pending.get('type') == 'absorb_elements'
     choices = {'absorb_elements', 'decline'} if is_absorption else {'indomitable', 'decline'}
@@ -197,27 +219,39 @@ async def resolve_world_return_reaction(db, session, target, pending, req, user_
             event['save'] = reroll_failed_save(target, event['save'], reroll_die=req.indomitable_die)
         clear_pending_exploration_reaction(session)
         await _apply(db, session, event, target)
-    # Keep canonical child ancestry in private receipts. A later controller must
-    # still be able to follow the next choice; only the HTTP projection filters it.
+    return await _finish_world_return_receipt(db, session, event, target, target, pending, req,
+        user_id, kind='absorb_elements' if is_absorption else 'indomitable', before_commit=before_commit)
+
+
+async def _finish_world_return_receipt(db, session, event, target, reactor, pending, req, user_id,
+                                       *, kind, before_commit, world_fall=False, automatic=False):
+    # The private receipt stores canonical ancestry before viewer projection.
     from api.deps import broadcast_to_session
-    response = _response(session, event, target,
-        kind='absorb_elements' if is_absorption else 'indomitable', action=req.reaction_type)
+    response = _response(session, event, target, kind=kind, action=req.reaction_type)
+    if effect := (event.get('fall_effects') or {}).get(pending['id']):
+        response['reaction_effect'] = deepcopy(effect)
     previous_choices = list(event.get('reaction_ids') or [])
     event['reaction_ids'] = [*previous_choices, pending['id']]
     save_event(session, event)
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
     state = read_gameplay_state(session)
-    state.adjudication.reactions[pending['id']] = {'character_id': str(target.id),
+    state.adjudication.reactions[pending['id']] = {'character_id': str(reactor.id),
         'reaction_type': req.reaction_type, 'indomitable_die': req.indomitable_die,
         'spell_slot_level': getattr(req, 'spell_slot_level', None), 'response': deepcopy(response),
-        **({'choice_payload': req.model_dump()} if getattr(req, 'metamagic', None)
-            or getattr(req, 'absorb_elements_source', None) else {})}
+        **({'choice_payload': req.model_dump()} if world_fall or getattr(req, 'metamagic', None)
+            or getattr(req, 'absorb_elements_source', None) else {}),
+        **({'target_ids': deepcopy(req.target_ids)} if world_fall else {}),
+        **({'automatic_counterspell': True} if automatic
+            and pending.get('_exploration_feather_fall_counterspell') else {})}
     write_gameplay_state(session, state)
     _sync_receipts(session, event, response)
+    projected = project_saved_exploration_response(session, response, viewer_user_id=user_id)
     if before_commit:
-        await before_commit(project_saved_exploration_response(session, response, viewer_user_id=user_id))
+        await before_commit(projected)
+    if automatic:
+        return projected
     await commit_revisioned(db, session, session_changed=True, combat_changed=False)
     from schemas.ws_events import GameplayUpdated
     await broadcast_to_session(session, GameplayUpdated(reason='world_banishment_return').with_revisions(
         session_revision=session.session_revision, combat_revision=session.combat_revision))
-    return project_saved_exploration_response(session, response, viewer_user_id=user_id)
+    return projected

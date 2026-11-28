@@ -95,7 +95,12 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         raise HTTPException(400, "Reaction character does not match the pending prompt")
 
     reactor = await db.get(Character, reactor_id)
-    target = await db.get(Character, str(pending.get("target_character_id") or ""))
+    if pending.get('_world_return_feather_fall'):
+        from services.world_banishment_return_fall import load_world_return_fall_target
+
+        target = await load_world_return_fall_target(db, session, pending)
+    else:
+        target = await db.get(Character, str(pending.get("target_character_id") or ""))
     if not reactor or not target:
         raise HTTPException(404, "Pending reaction character no longer exists")
 
@@ -126,6 +131,18 @@ async def resolve_pending_exploration_choice(db, session, reactor, target, pendi
         try:
             return await resolve_feather_fall_group_reaction(db, session, reactor, pending, req, user_id,
                 before_commit=before_commit, automatic=automatic)
+        except FeatherFallError as exc:
+            raise HTTPException(409, str(exc)) from exc
+    if pending.get('_world_return_feather_fall'):
+        from services.world_banishment_return_fall import load_world_return_fall_target
+        from services.world_banishment_return_reaction import resolve_world_return_reaction
+        from services.feather_fall_service import FeatherFallError
+
+        try:
+            if automatic:
+                target = await load_world_return_fall_target(db, session, pending)
+            return await resolve_world_return_reaction(db, session, target, pending, req, user_id,
+                before_commit=before_commit, reactor=reactor, automatic=automatic)
         except FeatherFallError as exc:
             raise HTTPException(409, str(exc)) from exc
     if req.target_ids is not None:

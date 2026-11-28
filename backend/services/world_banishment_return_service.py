@@ -198,12 +198,24 @@ async def execute_return(db, session, request, *, user_id):
     save_target(session, key, target_id, actor)
     if target['status'] != 'returned':
         return result_for(session, request.return_id)
+    from services.banishment_return_geometry_service import authored_return_drop
     from services.combat_hazard_service import describe_movement_hazard, resolve_described_hazard
-    hazard = describe_movement_hazard(geometry['grid_data'], target['returned_position'])
+
+    position = deepcopy(target['returned_position'])
+    fall = authored_return_drop(geometry['grid_data'], position)
+    if fall and not same_scope(row['scope'], scope(session)):
+        raise HTTPException(409, '请先到原场景，再确认高处返场。')
     event = {'id': request.return_id, 'key': key, 'target_id': target_id, 'phase': 'applying',
         'actor_id': request.character_id, 'trigger_user_id': user_id,
-        'position': deepcopy(target['returned_position']), 'hazard': resolve_described_hazard(hazard), 'result': {}}
+        'position': position, 'hazard': None, 'result': {}}
+    if fall:
+        from services.world_banishment_return_fall import start_world_return_fall as start_consequence
+
+        event.update(fall=fall, request_id=request.request_id)
+    else:
+        from services.world_banishment_return_reaction import start_return_hazard as start_consequence
+
+        event['hazard'] = resolve_described_hazard(describe_movement_hazard(geometry['grid_data'], position))
     save_event(session, event)
-    from services.world_banishment_return_reaction import start_return_hazard
-    await start_return_hazard(db, session, event, actor)
+    await start_consequence(db, session, event, actor)
     return result_for(session, request.return_id)

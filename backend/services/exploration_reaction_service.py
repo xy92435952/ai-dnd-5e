@@ -171,6 +171,7 @@ def project_exploration_reaction_prompt(
     private = {'_concentration_check', '_world_banishment_return', '_world_absorb_counterspell', '_exploration_trap_absorb',
                '_exploration_feather_fall_counterspell', '_exploration_mage_armor_counterspell',
                '_feather_fall_group', '_feather_fall_expiration', '_exploration_trap_absorb_counterspell',
+               '_world_return_feather_fall',
                '_exploration_trap_shield', '_exploration_trap_shield_counterspell'}
     if prompt.get('_exploration_trap_absorb') or prompt.get('_exploration_trap_shield'):
         private.add('trap')
@@ -221,6 +222,10 @@ async def refresh_exploration_spell_prompt(db, session, projected):
         actor = await db.get(Character, pending['reactor_character_id'])
         if actor is None:
             return {**projected, 'options': [], 'available_reactions': []}
+        if pending.get('_world_return_feather_fall'):
+            from services.world_banishment_return_fall import project_world_return_fall
+
+            return {**projected, **await project_world_return_fall(db, session, actor, pending)}
         return await _refresh_feather_fall_choices(db, session, actor, pending, projected)
     if not any(pending.get(marker) for marker in ('_world_absorb_counterspell',
             '_exploration_trap_absorb_counterspell', '_exploration_trap_shield_counterspell',
