@@ -15,12 +15,14 @@ class AttackResult:
         damage_roll: Optional[dict],
         narration: str,
         damage_type: str | None = None,
+        damage_profile: tuple[dict, dict] | None = None,
     ):
         self.attack_roll = attack_roll
         self.damage = damage
         self.damage_roll = damage_roll
         self.narration = narration
         self.damage_type = damage_type
+        self.damage_profile = damage_profile
 
     def to_dict(self) -> dict:
         return {
@@ -129,7 +131,8 @@ def resolve_melee_attack(
     if forced_crit:
         attack_roll['critical_on_hit'] = 'incapacitated_target'
     if defer_damage:
-        return AttackResult(attack_roll, 0, None, '', attacker_derived.get('damage_type'))
+        return AttackResult(attack_roll, 0, None, '', attacker_derived.get('damage_type'),
+            damage_profile=(attacker_derived, target_derived))
     return resolve_rolled_attack_damage(attacker_derived, target_derived, attack_roll,
         is_ranged=is_ranged, is_offhand=is_offhand)
 

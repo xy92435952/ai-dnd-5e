@@ -751,29 +751,42 @@ def calculate_shield_prevention(pending_reaction: dict[str, Any] | None) -> dict
 
 def available_shield_slots(character):
     """Shield may spend any available slot of level one or higher (2014)."""
+    from services.dnd_rules import _normalize_class
+
     if not character_knows_shield(character):
-        return []
+        # Sorcerer Spellcasting uses known Sorcerer spells, including the feat's
+        # spell. Wizards still use the ordinary preparation check.
+        if _normalize_class(getattr(character, 'char_class', '')) != 'Sorcerer':
+            return []
+        origin, resource = _shield_initiate_resource(character)
+        if origin != 'Sorcerer' or resource is None:
+            return []
     slots = dict(character.spell_slots or {})
     return [(key, level) for key, level in sorted(SLOT_LEVELS.items(), key=lambda item: item[1])
         if level >= 1 and int(slots.get(key) or 0) > 0]
 
 
-def available_shield_feat(character):
-    """Return the saved Magic Initiate use when Shield was learned from a valid list."""
+def _shield_initiate_resource(character):
     from services.character_feat_service import magic_initiate_learning
     from services.magic_initiate_spell_service import magic_initiate_spell_resource
     from services.spell_reference_service import canonical_spell_name
     from services.spell_service import spell_service
 
-    if (getattr(character, 'class_resources', None) or {}).get('wild_shape_active'):
-        return None  # Beast Spells applies to the druid's own spells.
     learning = magic_initiate_learning(getattr(character, 'feats', None))
     if not learning:
-        return None
+        return None, None
+    origin = learning[0]['spellcasting_class']
     spell = spell_service.get(canonical_spell_name('Shield')) or {}
-    if learning[0]['spellcasting_class'] not in spell.get('classes', []):
-        return None
-    resource = magic_initiate_spell_resource(character, spell_name='Shield', spell=spell, spell_level=1)
+    if origin not in spell.get('classes', []):
+        return None, None
+    return origin, magic_initiate_spell_resource(character, spell_name='Shield', spell=spell, spell_level=1)
+
+
+def available_shield_feat(character):
+    """Return the saved Magic Initiate use when Shield was learned from a valid list."""
+    if (getattr(character, 'class_resources', None) or {}).get('wild_shape_active'):
+        return None  # Beast Spells applies to the druid's own spells.
+    _, resource = _shield_initiate_resource(character)
     return resource if resource and resource['uses_remaining'] > 0 else None
 
 

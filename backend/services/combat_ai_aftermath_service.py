@@ -33,14 +33,21 @@ def settled_weapon_reaction(combat, character, pending, settled):
     summary['damage'] += damage
     summary['target_new_hp'] = character.hp_current
     summary['target_state'] = deepcopy(settled['target_state'])
+    attack = None
+    if summary.get('attack_result') and settled.get('attack_result'):
+        attack = {**summary['attack_result'], **settled['attack_result']}
+        summary['attack_result'] = deepcopy(attack)
     if settled.get('cancelled'):
         summary['narrations'].append(f"{summary['actor_name']} 的原攻击已因参与者离场取消。")
+    elif attack and settled.get('hit_blocked'):
+        summary['narrations'].append(f"{character.name}的护盾术挡下原攻击（{attack['attack_total']} 对 AC {attack['target_ac']}）。")
     else:
         summary['narrations'].append(f"{summary['actor_name']} 对 {character.name} 造成 {damage} 点伤害。")
     if settled.get('concentration_check'):
         summary['concentration_checks'].append(deepcopy(settled['concentration_check']))
     state['_ai_weapon_reaction_turn'] = token
     save_turn_state(combat, actor_id, state)
+    return attack
 
 
 def remember_weapon_reaction_exit(session, combat, outcome):

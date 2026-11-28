@@ -159,6 +159,13 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         "damage_basis": pending.get("damage_basis", "defended_legacy"),
         "hit_blocked": bool(hit_blocked), "damage_application": damage_result}
 
+    if (reaction_type == 'shield' and pending.get('ai_weapon_origin')
+            and 'shield_spell' in (character.conditions or [])):
+        previous_shield = 'shield_spell' in (pending.get('target_conditions_before_damage') or [])
+        settled['attack_result'] = {'target_ac': event['target_ac'] + (0 if previous_shield else 5)}
+        if hit_blocked:
+            settled['attack_result'].update(hit=False, is_crit=False, forced_crit=None)
+
     retaliation = None
     retaliation_prompt = None
     if retaliation_amount and attacker:
@@ -242,8 +249,10 @@ async def finish_incoming_hit(db, session, combat, character, pending, settled, 
 
     check = concentration_log.dice_result if concentration_log else None
     if continuation_origin:
-        settled_weapon_reaction(combat, character, pending,
+        attack = settled_weapon_reaction(combat, character, pending,
             {**settled, 'target_state': target, 'concentration_check': check})
+        if attack is not None:
+            settled['attack_result'] = attack
 
     # Hellish Rebuke is a distinct, post-damage trigger. A prevented hit, zero
     # damage, an unconscious reactor or a dead attacker cannot trigger it.

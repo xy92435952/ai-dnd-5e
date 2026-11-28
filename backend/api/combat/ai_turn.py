@@ -558,7 +558,10 @@ async def ai_combat_turn(
                 if area_fall_wait:
                     await require_ai_area_fall_wait(db, session, combat, original_actor, original_token, prompt)
                 defense_wait = not AI_SHIELD_FLAGS.isdisjoint(prompt)
-                hazard_wait = bool(prompt.get('enemy_hazard_absorb_counterspell'))
+                from services.combat_turn_start_effect_service import waiting_confusion_hit
+
+                hazard_wait = bool(prompt.get('enemy_hazard_absorb_counterspell')
+                    or (combat and waiting_confusion_hit(combat, prompt)))
                 return_fall_wait = bool(prompt.get('return_feather_fall_counterspell') and prompt.get('hazard_target_id'))
                 agathys_wait = bool(prompt.get('enemy_agathys_absorb_counterspell'))
                 weapon_defense_wait = any(prompt.get(flag) for flag in ALLIED_WEAPON_FLAGS.values())

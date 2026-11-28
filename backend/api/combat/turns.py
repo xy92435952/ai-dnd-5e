@@ -383,7 +383,9 @@ async def _end_player_turn_locked(
     enemies = list(state.get("enemies", []))
     combat_over, outcome = False, None
     has_expiration = has_feather_expiration({'turn_start_hazard': turn_start_hazard})
-    if not (has_expiration and hazard_prompt):
+    from services.combat_turn_start_effect_service import waiting_confusion_hit
+
+    if not (hazard_prompt and (has_expiration or waiting_confusion_hit(combat, hazard_prompt))):
         combat_over, outcome = await check_and_cleanup_combat_outcome(
             db,
             session=session,

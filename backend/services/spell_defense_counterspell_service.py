@@ -25,6 +25,10 @@ FRAME = 'pending_spell_hit'
 
 def parent_matches(combat, window):
     context = window.cast_state
+    if context.get('parent_kind') == 'confusion_hit':
+        from services.combat_confusion_shield_service import parent_matches as confusion_matches
+
+        return confusion_matches(combat, window)
     from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS, parent_matches as weapon_matches
     if context.get('parent_kind') in WEAPON_SHIELD_PARENTS:
         return weapon_matches(combat, window)
@@ -87,6 +91,10 @@ def remember_parent(session, window, response):
 
 
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('parent_kind') == 'confusion_hit':
+        from services.combat_confusion_shield_service import continue_cast as continue_confusion
+
+        return await continue_confusion(db, session, combat, window)
     from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS, continue_cast as continue_weapon
     if window.cast_state.get('parent_kind') in WEAPON_SHIELD_PARENTS:
         return await continue_weapon(db, session, combat, window)

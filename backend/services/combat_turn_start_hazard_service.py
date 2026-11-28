@@ -17,8 +17,9 @@ FEATHER_RESULTS = 'feather_fall_expiration_results'
 
 def turn_start_wait_fields(prompt):
     counter = bool(prompt and (prompt.get('hazard_absorb_counterspell') or prompt.get('enemy_hazard_absorb_counterspell')
-        or prompt.get('return_feather_fall_counterspell')))
-    waiting_damage = counter or bool(prompt and prompt.get('trigger') in {'hazard_absorb', 'fall_damage'})
+        or prompt.get('return_feather_fall_counterspell') or prompt.get('confusion_shield_counterspell')))
+    waiting_damage = counter or bool(prompt and (prompt.get('trigger') in {'hazard_absorb', 'fall_damage'}
+        or prompt.get('resolution_stage') == 'before_hit_confirmation'))
     return {'pending_save': bool(prompt) and prompt.get('trigger') in {
         'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw'},
         'pending_damage': waiting_damage, 'pending_defense': waiting_damage,
@@ -102,7 +103,10 @@ async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
     prompt = await _begin_return_consequences(db, session=session, combat=combat, owner_id=entity_id, after=after)
     if prompt:
         return _return_wait(combat, prompt)
-    await resolve_turn_start_confusion(db, session=session, combat=combat, entity_id=entity_id)
+    confusion_prompt = await resolve_turn_start_confusion(db, session=session, combat=combat,
+        entity_id=entity_id, after=after)
+    if confusion_prompt:
+        return _ordinary_wait(combat, entity_id, confusion_prompt, return_hazard_results(combat))
     # A forced attack can end Banishment concentration and create more arrivals.
     prompt = await _begin_return_consequences(db, session=session, combat=combat, owner_id=entity_id, after=after)
     if prompt:

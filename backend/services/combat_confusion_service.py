@@ -124,6 +124,7 @@ async def resolve_confusion_random_melee_attack(
     confusion_turn: dict[str, Any],
     rng: random.Random | None = None,
     combat_service: CombatService = svc,
+    shield_parent: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Resolve the Confusion roll 7-8 random melee attack, if applicable."""
     if not confusion_turn or confusion_turn.get("outcome") != "random_melee_attack":
@@ -176,9 +177,27 @@ async def resolve_confusion_random_melee_attack(
         target_conditions=target["conditions"],
         distance=1,
         is_ranged=False,
+        **({'defer_damage': True} if shield_parent is not None else {}),
         **attack_kwargs,
     )
+    if shield_parent is not None:
+        from services.combat_attack_service import resolve_rolled_attack_damage
+        from services.combat_confusion_shield_service import offer_confusion_shield
 
+        if attack_result.attack_roll.get('hit') and not target['is_enemy']:
+            prompt = await offer_confusion_shield(db, session, combat, entity_id, target, actor_name,
+                attack_result, after=shield_parent)
+            if prompt:
+                return {'reaction_prompt': prompt}
+        attack_result = resolve_rolled_attack_damage(*attack_result.damage_profile, attack_result.attack_roll)
+    return await settle_confusion_attack(db, session=session, combat=combat, entity_id=entity_id,
+        actor=actor, actor_name=actor_name, target=target, enemies=enemies,
+        confusion_turn=confusion_turn, attack_result=attack_result)
+
+
+async def settle_confusion_attack(db, *, session, combat, entity_id, actor, actor_name,
+        target, enemies, confusion_turn, attack_result):
+    target_name = target['name']
     target_new_hp = target.get("hp_current")
     target_state = None
     concentration_log = None

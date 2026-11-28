@@ -1040,7 +1040,7 @@ async def stage_choice(db, session, combat, actor, req):
     from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS
     from services.combat_active_damage_service import ABSORB_PARENT
     saved_parent = window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS | WEAPON_DEFENSE_KINDS | {
-        ENEMY_SHIELD, READY_SPELL_SHIELD, ABSORB_PARENT,
+        ENEMY_SHIELD, READY_SPELL_SHIELD, ABSORB_PARENT, 'confusion_hit',
         'incoming_rebuke_absorb', 'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_active_weapon_absorb',
         'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield',
         'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield',
@@ -1055,6 +1055,11 @@ async def stage_choice(db, session, combat, actor, req):
 
 async def _apply_saved_choice(db, session, combat, actor, req, incoming, window):
     from services.combat_reaction_command_service import reaction_command_payload
+
+    if window.cast_state.get('parent_kind') == 'confusion_hit':
+        from services.combat_confusion_shield_service import require_counter_receipts
+
+        await require_counter_receipts(db, session, combat, window, paying=req.reaction_type != 'decline')
     if window.engine == 'ready':
         from services.ready_counterspell_service import require_subtle_ready_receipt
 
@@ -1231,6 +1236,7 @@ async def remember_choices(db, session, combat, window, response):
         key = f"reaction:{choice['event_id']}"
         if window.cast_state.get('automatic_enemy') or parent_kind in {
                 'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield',
+                'confusion_hit',
                 'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield',
                 'enemy_riposte_weapon_absorb', 'enemy_riposte_weapon_shield', 'enemy_active_sweep_absorb'}:
             follow = None  # Each stack choice is refreshed from the paid parent on every decision.
