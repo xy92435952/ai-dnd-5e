@@ -42,7 +42,7 @@ from services.dnd_character_rules import (  # noqa: F401
     proficiency_bonus,
     grant_temporary_hp,
     set_wild_shape_hp,
-    should_auto_crit_melee_target,
+    should_auto_crit_adjacent_target,
     stabilize_character,
 )
 from services.dnd_derived import calc_derived  # noqa: F401

@@ -11194,7 +11194,7 @@ async def test_multiplayer_bardic_spell_save_decline_resolves_without_spending_d
 
 
 async def test_spell_attack_roll_critical_hit_doubles_damage_dice(
-    combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, combat_state, sample_user, monkeypatch,
+    combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, combat_state, sample_user,
 ):
     from sqlalchemy.orm.attributes import flag_modified
 
@@ -11216,19 +11216,8 @@ async def test_spell_attack_roll_critical_hit_doubles_damage_dice(
     }
     await db_session.commit()
 
-    base_rolls = iter([{"notation": "1d10", "rolls": [8], "total": 8}])
-    crit_rolls = iter([{"notation": "1d10", "rolls": [6], "total": 6}])
-    monkeypatch.setattr(
-        "services.spell_service.roll_dice",
-        lambda _expr: next(base_rolls),
-    )
-    monkeypatch.setattr(
-        "services.dnd_rules.roll_dice",
-        lambda _expr: next(crit_rolls),
-    )
-
     headers = await _auth_headers(client, sample_user)
-    combat_server_dice(d20=[20])
+    combat_server_dice(d20=[20], damage=[8, 6])
     spell_roll = await client.post(
         f"/game/combat/{sample_session.id}/spell-roll",
         headers=headers,

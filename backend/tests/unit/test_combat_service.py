@@ -273,7 +273,7 @@ class TestResolveMeleeAttack:
         assert result.attack_roll["forced_crit"] == "incapacitated_target"
         assert result.damage == 12
 
-    def test_ranged_hit_against_unconscious_target_does_not_auto_crit(self, monkeypatch):
+    def test_distant_ranged_hit_against_unconscious_target_does_not_auto_crit(self, monkeypatch):
         import services.combat_attack_service as attack_service
 
         monkeypatch.setattr(attack_service, "roll_attack", lambda *args, **kwargs: {
@@ -292,7 +292,7 @@ class TestResolveMeleeAttack:
             {"ac": 12},
             is_ranged=True,
             target_conditions=["unconscious"],
-            distance=1,
+            distance=2,
         )
 
         assert result.attack_roll["is_crit"] is False

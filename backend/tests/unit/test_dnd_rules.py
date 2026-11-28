@@ -28,7 +28,7 @@ from services.dnd_rules import (
     is_dying,
     is_incapacitated,
     ordinary_healing_block_reason,
-    should_auto_crit_melee_target,
+    should_auto_crit_adjacent_target,
     stabilize_character,
     _normalize_class,
 )
@@ -799,11 +799,11 @@ class TestCharacterLifeState:
         assert condition in get_incapacitating_reasons(char)
 
     def test_unconscious_target_auto_crits_only_close_melee_hits(self):
-        assert should_auto_crit_melee_target(["unconscious"], distance=1, is_ranged=False) is True
-        assert should_auto_crit_melee_target(["paralyzed"], distance=1, is_ranged=False) is True
-        assert should_auto_crit_melee_target(["stunned"], distance=1, is_ranged=False) is False
-        assert should_auto_crit_melee_target(["unconscious"], distance=2, is_ranged=False) is False
-        assert should_auto_crit_melee_target(["unconscious"], distance=1, is_ranged=True) is False
+        assert should_auto_crit_adjacent_target(["unconscious"], distance=1) is True
+        assert should_auto_crit_adjacent_target(["paralyzed"], distance=1) is True
+        assert should_auto_crit_adjacent_target(["stunned"], distance=1) is False
+        assert should_auto_crit_adjacent_target(["unconscious"], distance=2) is False
+        assert should_auto_crit_adjacent_target(["unconscious"], distance=None) is False
 
 
 class TestCalcDerived:

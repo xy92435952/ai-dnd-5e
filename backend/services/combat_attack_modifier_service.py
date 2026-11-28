@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from services.combat_ammunition_service import choose_attack_weapon
-from services.combat_grid_service import has_adjacent_enemy
+from services.combat_grid_service import chebyshev_distance, distance_with_elevation
 from services.combat_service import CombatService
 from services.feat_effect_service import has_feat_effect
 
@@ -49,20 +49,14 @@ def apply_ranged_close_penalty(
     enemies: list[dict[str, Any]],
     positions: dict[str, Any],
     attacker_derived: dict[str, Any],
+    caster=None,
+    grid=None,
+    session=None,
 ) -> tuple[bool, bool]:
-    """Apply close-quarters ranged disadvantage unless Crossbow Expert negates it."""
-    if not is_ranged:
-        return atk_dis, False
-
-    has_crossbow_expert = has_feat_effect(
-        attacker_derived,
-        "Crossbow Expert",
-        "crossbow_expert",
-    )
-    if has_adjacent_enemy(attacker_id, enemies, positions) and not has_crossbow_expert:
-        return True, True
-
-    return atk_dis, False
+    """Apply the shared close-quarters rule to a ranged weapon attack."""
+    close_penalty = is_ranged and ranged_close_penalty(
+        caster if caster is not None else {'id': attacker_id}, enemies, positions, grid, attacker_derived, session)
+    return atk_dis or close_penalty, close_penalty
 
 
 def calculate_cover_bonus(
@@ -134,7 +128,7 @@ def choose_feat_power_attack(
 
     return FeatPowerAttack()
 
-def ranged_spell_close_penalty(caster, opponents, positions, grid, derived, session=None):
+def ranged_close_penalty(caster, opponents, positions, grid, derived, session=None):
     """Only a nearby, aware, capable hostile creature interferes with a ranged roll."""
     from services.combat_source_maneuver_service import _get
     from services.combat_fear_service import can_see_fear_source
@@ -152,8 +146,8 @@ def ranged_spell_close_penalty(caster, opponents, positions, grid, derived, sess
                 or conditions & {'incapacitated', 'unconscious', 'paralyzed', 'stunned', 'petrified'}
                 or plane_of(opponent, session) != plane_of(caster, session)):
             continue
-        if (max(abs(origin['x'] - destination['x']), abs(origin['y'] - destination['y'])) <= 1
-                and can_see_fear_source(opponent, caster, destination, origin, grid or {})):
+        distance = distance_with_elevation(chebyshev_distance(origin, destination), origin, destination)
+        if (distance <= 1 and can_see_fear_source(opponent, caster, destination, origin, grid or {})):
             return True
     return False
 

@@ -21,6 +21,7 @@ from api.deps import (
 )
 from services.combat_prediction_service import build_combat_prediction
 from services.combat_ammunition_service import choose_attack_weapon
+from services.combat_grid_service import distance_with_elevation
 from services.combat_skill_bar_service import build_skill_bar
 from services.dnd_rules import get_effective_hp_max
 from services.combat_attack_modifier_service import apply_ranged_close_penalty, calculate_cover_info
@@ -212,6 +213,9 @@ async def predict_action_endpoint(
         enemies=list(enemies or []),
         positions=dict(combat.entity_positions or {}) if combat else {},
         attacker_derived=a_derived,
+        caster=attacker,
+        grid=combat.grid_data if combat else None,
+        session=session,
     )
     if ranged_penalty and "attacker ranged close" not in attack_disadvantage_sources:
         attack_disadvantage_sources = [*attack_disadvantage_sources, "attacker ranged close"]
@@ -261,7 +265,7 @@ async def predict_action_endpoint(
         if origin is not None and destination is not None:
             in_range, distance, _ = check_weapon_range(origin, destination, req.is_ranged, weapon=weapon, melee_reach=reach)
             reach_preview.update(in_range=in_range, distance_ft=distance * 5)
-            if distance > 1 and 'target prone' in defense_sources[0]:
+            if distance_with_elevation(distance, origin, destination) > 1 and 'target prone' in defense_sources[0]:
                 defense_sources = ([source for source in defense_sources[0] if source != 'target prone'],
                     [*defense_sources[1], 'target prone at range'])
                 defense_modifiers = (bool(defense_sources[0]), bool(defense_sources[1]))

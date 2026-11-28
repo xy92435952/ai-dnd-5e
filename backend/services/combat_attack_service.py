@@ -3,7 +3,8 @@ from __future__ import annotations
 from typing import Optional
 
 from services.combat_damage_origin_service import magical_origin
-from services.dnd_rules import roll_attack, roll_dice, should_auto_crit_melee_target
+from services.combat_grid_service import distance_with_elevation
+from services.dnd_rules import normalize_conditions, roll_attack, roll_dice, should_auto_crit_adjacent_target
 
 
 class AttackResult:
@@ -55,7 +56,11 @@ def resolve_melee_attack(
     d20_roller=None,
     defer_damage=False,
     enemy_action=None,
+    attack_positions=None,
 ) -> AttackResult:
+    positions = attack_positions if attack_positions is not None else getattr(combat, 'entity_positions', None) or {}
+    attacker_id = attacker_entity.get('id') if isinstance(attacker_entity, dict) else getattr(attacker_entity, 'id', None)
+    proximity = distance_with_elevation(distance, positions.get(str(attacker_id)), positions.get(str(target_id)))
     if isinstance(attacker_entity, dict) and (enemy_action is not None or '_weapon_profile' not in attacker_derived):
         from services.combat_enemy_weapon_service import choose_enemy_action, enemy_action_derived
         if enemy_action is None:
@@ -68,7 +73,6 @@ def resolve_melee_attack(
             is_ranged=is_ranged, is_offhand=is_offhand)
     from services.combat_source_maneuver_service import goading_disadvantage
     goaded = goading_disadvantage(attacker_entity, target_id)
-    from services.dnd_rules import normalize_conditions
     feared = 'frightened' in normalize_conditions(attacker_conditions or []) and fear_visible is not False
     disadvantage = disadvantage or goaded or feared
     from services.combat_feinting_service import consume_feint, attach_feint
@@ -90,7 +94,7 @@ def resolve_melee_attack(
         if weapon_range['disadvantage']:
             own_dis.append('long range')
     # Prone grants advantage only within 5 feet, regardless of weapon type.
-    if distance > 1 and 'target prone' in target_adv:
+    if proximity > 1 and 'target prone' in target_adv:
         target_adv.remove('target prone')
         target_dis.append('target prone at range')
     advantage_sources = list(dict.fromkeys([*own_adv, *target_adv,
@@ -114,11 +118,7 @@ def resolve_melee_attack(
     if enemy_action:
         attack_roll['enemy_action'] = {key: enemy_action[key] for key in
             ('name', 'type', 'attack_bonus', 'damage_dice', 'damage_type') if key in enemy_action}
-    forced_crit = should_auto_crit_melee_target(
-        target_conditions or [],
-        distance=distance,
-        is_ranged=is_ranged,
-    )
+    forced_crit = should_auto_crit_adjacent_target(target_conditions or [], distance=proximity)
     attack_roll.update(advantage=advantage and not disadvantage, disadvantage=disadvantage and not advantage,
         advantage_sources=advantage_sources, disadvantage_sources=disadvantage_sources)
     if weapon_range:

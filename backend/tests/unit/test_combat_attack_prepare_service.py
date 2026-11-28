@@ -751,7 +751,7 @@ async def test_prepare_attack_roll_forces_close_unconscious_target_crit():
 
 
 @pytest.mark.asyncio
-async def test_prepare_attack_roll_does_not_force_ranged_unconscious_target_crit():
+async def test_prepare_attack_roll_forces_close_ranged_unconscious_target_crit():
     from services.combat_attack_prepare_service import prepare_attack_roll
 
     combat = FakeCombat()
@@ -779,4 +779,4 @@ async def test_prepare_attack_roll_does_not_force_ranged_unconscious_target_crit
     )
 
     assert prepared.attack_roll_result["hit"] is True
-    assert prepared.attack_roll_result["is_crit"] is False
+    assert prepared.attack_roll_result["is_crit"] is True

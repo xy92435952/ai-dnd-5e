@@ -470,12 +470,14 @@ async def roll_spell_attack(db, *, combat_obj, session, caster, caster_id, spell
         raise CombatSpellRollError(400, "Target does not exist")
 
     target_conditions = list(target.get("conditions") or [])
-    from services.combat_grid_service import chebyshev_distance
+    from services.combat_grid_service import chebyshev_distance, distance_with_elevation
+    from services.dnd_rules import normalize_conditions, should_auto_crit_adjacent_target
+    target_conditions = normalize_conditions(target_conditions)
     positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
     if object_attack:
         positions[str(target_id)] = target['position']
     origin, point = positions.get(str(caster_id)), positions.get(str(target_id))
-    distance = chebyshev_distance(origin, point) if origin and point else None
+    distance = distance_with_elevation(chebyshev_distance(origin, point), origin, point) if origin and point else None
     target_turn_state = get_turn_state(combat_obj, target_id) if combat_obj else {}
     if target_turn_state.get("dodging") and "dodging" not in target_conditions:
         target_conditions.append("dodging")
@@ -520,8 +522,8 @@ async def roll_spell_attack(db, *, combat_obj, session, caster, caster_id, spell
     positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
     if object_attack:
         positions[str(target_id)] = target['position']
-    from services.combat_attack_modifier_service import ranged_spell_close_penalty
-    if is_ranged_spell_attack and ranged_spell_close_penalty(caster, enemies, positions,
+    from services.combat_attack_modifier_service import ranged_close_penalty
+    if is_ranged_spell_attack and ranged_close_penalty(caster, enemies, positions,
             getattr(combat_obj, 'grid_data', None), get_effective_derived(caster), session):
         attacker_disadvantage = True
         attacker_disadvantage_sources.append('close range')
@@ -564,7 +566,7 @@ async def roll_spell_attack(db, *, combat_obj, session, caster, caster_id, spell
             disadvantage=attacker_disadvantage or defense_disadvantage,
             crit_threshold=20,
         )
-    if distance is not None and distance <= 1 and {'unconscious', 'paralyzed'} & set(target_conditions):
+    if should_auto_crit_adjacent_target(target_conditions, distance=distance):
         attack_roll_result['critical_on_hit'] = 'incapacitated_target'
         if attack_roll_result.get('hit') and not attack_roll_result.get('is_crit'):
             attack_roll_result.update(is_crit=True, forced_crit='incapacitated_target')

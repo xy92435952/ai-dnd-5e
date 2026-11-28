@@ -12,7 +12,7 @@ from services.combat_attack_modifier_service import (
 )
 from services.combat_action_rules_service import CombatActionRuleError, validate_can_take_action
 from services.combat_ammunition_service import consume_attack_weapon_resource, character_melee_reach
-from services.combat_grid_service import check_attack_range
+from services.combat_grid_service import check_attack_range, distance_with_elevation
 from services.combat_attack_roll_service import CombatAttackRollError
 from services.combat_attack_targeting_service import get_target_conditions, resolve_attack_target
 from services.combat_charmed_service import CHARMED_ATTACK_ERROR, is_charmed_by_target
@@ -26,7 +26,7 @@ from services.combat_service import CombatService
 from services.combat_temporary_hp_service import apply_generic_temporary_hp_to_character
 from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
 from services.combat_turn_state_service import get_turn_state, save_turn_state
-from services.dnd_rules import _normalize_class, roll_dice
+from services.dnd_rules import _normalize_class, normalize_conditions, roll_dice
 
 svc = CombatService()
 
@@ -190,8 +190,10 @@ async def prepare_direct_attack(
         abs((attacker_pos.get("x", 0) or 0) - (target_pos.get("x", 0) or 0)),
         abs((attacker_pos.get("y", 0) or 0) - (target_pos.get("y", 0) or 0)),
     )
-    if "prone" in target_conditions and target_distance > 1:
-        non_prone_conditions = [condition for condition in target_conditions if condition != "prone"]
+    proximity = distance_with_elevation(target_distance, attacker_pos, target_pos)
+    normalized_target = normalize_conditions(target_conditions)
+    if "prone" in normalized_target and proximity > 1:
+        non_prone_conditions = [condition for condition in normalized_target if condition != "prone"]
         defense_advantage, defense_disadvantage = combat_service.get_defense_modifiers(non_prone_conditions)
         defense_disadvantage = True
 
@@ -202,6 +204,9 @@ async def prepare_direct_attack(
         enemies=enemies,
         positions=positions,
         attacker_derived=player_derived,
+        caster=player,
+        grid=getattr(combat, "grid_data", None),
+        session=session,
     )
 
     range_details = weapon_range_details(player, *weapon_ranges(range_weapon), target_distance, derived=player_derived) if is_ranged else None
@@ -284,6 +289,7 @@ async def prepare_direct_attack(
         attacker_conditions=player_conditions,
         target_conditions=target_conditions,
         distance=target_distance,
+        attack_positions=positions,
         **({'defer_damage': True} if confirm_hit is not None else {}),
         **({'precision_attack': precision} if precision else {}),
     )

@@ -190,7 +190,9 @@ def wake_magical_sleep(entity, damage=1):
         clear_sleep_clock_bookmark(entity)
     put(entity, 'condition_durations', durations)
     if not other_sources and alive:
-        put(entity, 'conditions', [c for c in field(entity, 'conditions', []) or [] if c != 'unconscious'])
+        from services.dnd_rules import normalize_condition
+        put(entity, 'conditions', [c for c in field(entity, 'conditions', []) or []
+            if normalize_condition(c) != 'unconscious'])
     return True
 
 
@@ -292,7 +294,7 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
     offboard = exploration_sleep_npcs or {}
     targets = [offboard.get(tid) or await resolve_target(db, enemies, tid) for tid in dict.fromkeys(target_ids)]
     from services.combat_held_item_service import drop_unconscious_held_items, held_items
-    from services.dnd_rules import get_wild_shape_hp
+    from services.dnd_rules import get_wild_shape_hp, normalize_conditions
     from services.wild_shape_service import active_form, end_form
     def current_hp(t): return get_wild_shape_hp(t) or int(field(t,'hp_current',0) or 0)
     targets = sorted([t for t in targets if t is not None], key=lambda t:(current_hp(t),str(field(t,'id'))))
@@ -300,8 +302,9 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
     for target in targets:
         hp = current_hp(target)
         conditions = list(field(target, 'conditions', []) or [])
+        normalized = normalize_conditions(conditions)
         reason = sleep_immunity(target)
-        if hp <= 0 or 'unconscious' in conditions:
+        if hp <= 0 or 'unconscious' in normalized:
             reason = 'already_unconscious'
         if not reason and hp > remaining:
             reason = 'insufficient_pool'
@@ -309,7 +312,7 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
         if applied:
             remaining -= hp
             conditions.append('unconscious')
-            if 'prone' not in conditions:
+            if 'prone' not in normalized:
                 conditions.append('prone')
             put(target, 'conditions', conditions)
             if session is not None and not active_form(target) and held_items(target):

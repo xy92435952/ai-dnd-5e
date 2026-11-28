@@ -25,7 +25,7 @@ from services.combat_ai_spell_models import (
     spell_modifier as _spell_modifier,
 )
 from services.combat_condition_service import get_attack_modifiers, get_defense_modifiers
-from services.combat_grid_service import chebyshev_distance
+from services.combat_grid_service import chebyshev_distance, distance_with_elevation
 from services.combat_service import CombatService
 from services.combat_spell_roll_service import (
     build_spell_ability_context,
@@ -33,7 +33,10 @@ from services.combat_spell_roll_service import (
     spell_requires_attack_roll,
 )
 from services.combat_spell_target_service import parse_spell_range_tiles
-from services.dnd_rules import can_receive_ordinary_healing, get_life_state, roll_attack, roll_dice
+from services.dnd_rules import (
+    can_receive_ordinary_healing, get_life_state, normalize_conditions, roll_attack, roll_dice,
+    should_auto_crit_adjacent_target,
+)
 from services.enemy_reaction_slot_service import record_enemy_spell_slot
 from services.spell_service import spell_service
 
@@ -242,7 +245,7 @@ async def _roll_ai_spell_attack(
     if target is None:
         return None, ""
 
-    target_conditions = _entity_conditions(target)
+    target_conditions = normalize_conditions(_entity_conditions(target))
     target_turn_state = (turn_states or {}).get(str(spell_target)) or {}
     if target_turn_state.get("dodging") and "dodging" not in target_conditions:
         target_conditions.append("dodging")
@@ -252,7 +255,7 @@ async def _roll_ai_spell_attack(
     attacker_advantage, attacker_disadvantage = get_attack_modifiers(caster_conditions, caster,
         target_id=spell_target, fear_visible=await fear_in_sight(db, caster, positions=positions, grid=grid_data, enemies=enemies))
     origin, point = (positions or {}).get(_caster_id(caster)), (positions or {}).get(str(spell_target))
-    distance = chebyshev_distance(origin, point) if origin and point else None
+    distance = distance_with_elevation(chebyshev_distance(origin, point), origin, point) if origin and point else None
     defense_advantage, defense_disadvantage = get_defense_modifiers(
         [c for c in target_conditions if c != 'prone'] if distance is not None and distance > 1 else target_conditions)
     defense_disadvantage = defense_disadvantage or ('prone' in target_conditions and distance is not None and distance > 1)
@@ -276,8 +279,8 @@ async def _roll_ai_spell_attack(
 
     cover_bonus = 0
     caster_id = _caster_id(caster)
-    from services.combat_attack_modifier_service import ranged_spell_close_penalty
-    close_penalty = is_ranged_spell_attack and ranged_spell_close_penalty(caster,
+    from services.combat_attack_modifier_service import ranged_close_penalty
+    close_penalty = is_ranged_spell_attack and ranged_close_penalty(caster,
         all_characters if is_enemy else enemies, positions, grid_data, actor_derived, session)
     attacker_disadvantage = attacker_disadvantage or close_penalty
     if is_ranged_spell_attack and caster_id and positions and grid_data:
@@ -314,7 +317,7 @@ async def _roll_ai_spell_attack(
         crit_threshold=crit_threshold,
         d20_roller=roll_dice_func,
     )
-    if distance is not None and distance <= 1 and {'unconscious', 'paralyzed'} & set(target_conditions):
+    if should_auto_crit_adjacent_target(target_conditions, distance=distance):
         attack_roll['critical_on_hit'] = 'incapacitated_target'
         if attack_roll.get('hit') and not attack_roll.get('is_crit'):
             attack_roll.update(is_crit=True, forced_crit='incapacitated_target')

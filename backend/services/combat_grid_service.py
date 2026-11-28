@@ -1,3 +1,4 @@
+from math import inf, isfinite
 from typing import Any
 
 
@@ -8,6 +9,16 @@ def chebyshev_distance(pos_a: dict[str, Any], pos_b: dict[str, Any]) -> int:
         abs(pos_a.get("x", 0) - pos_b.get("x", 0)),
         abs(pos_a.get("y", 0) - pos_b.get("y", 0)),
     )
+
+
+def distance_with_elevation(distance: int, start: dict[str, Any] | None, end: dict[str, Any] | None) -> float:
+    """Combine a horizontal grid distance with the vertical separation in five-foot units."""
+    if not start or not end:
+        return distance
+    start_height, end_height = start.get('z', 0), end.get('z', 0)
+    if any(type(z) not in (int, float) or not isfinite(z) for z in (start_height, end_height)):
+        return inf
+    return max(distance, abs(start_height - end_height) / 5)
 
 
 def check_attack_range(

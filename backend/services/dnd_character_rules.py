@@ -312,7 +312,7 @@ INCAPACITATING_CONDITIONS = frozenset({
     "petrified",
 })
 
-AUTO_CRIT_MELEE_CONDITIONS = frozenset({
+AUTO_CRIT_ADJACENT_CONDITIONS = frozenset({
     "paralyzed",
     "unconscious",
 })
@@ -532,13 +532,10 @@ def is_incapacitated(character: dict | object | None) -> bool:
     return bool(get_incapacitating_reasons(character))
 
 
-def should_auto_crit_melee_target(conditions: list[str], *, distance: int, is_ranged: bool = False) -> bool:
-    """Return whether a hit should become a crit under 5e close-range incapacitating rules."""
-    normalized = normalize_conditions(conditions)
-    return (not is_ranged) and distance <= 1 and any(
-        condition in AUTO_CRIT_MELEE_CONDITIONS
-        for condition in normalized
-    )
+def should_auto_crit_adjacent_target(conditions: list[str], *, distance: float | None) -> bool:
+    """A hit within five feet of a paralyzed or unconscious creature is critical."""
+    return (distance is not None and distance <= 1
+        and bool(AUTO_CRIT_ADJACENT_CONDITIONS.intersection(normalize_conditions(conditions))))
 
 
 def get_ability_check_disadvantage_reasons(character: dict | object | None, ability: str | None = None) -> list[str]:

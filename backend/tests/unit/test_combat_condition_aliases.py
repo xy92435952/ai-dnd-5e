@@ -13,7 +13,7 @@ from services.dnd_rules import (
     normalize_conditions,
     roll_attack,
     roll_saving_throw,
-    should_auto_crit_melee_target,
+    should_auto_crit_adjacent_target,
 )
 
 
@@ -77,5 +77,5 @@ def test_chinese_bless_and_resistance_apply_roll_modifiers():
 
 
 def test_chinese_unconscious_forces_close_melee_crit():
-    assert should_auto_crit_melee_target(["昏迷"], distance=1, is_ranged=False) is True
-    assert should_auto_crit_melee_target(["昏迷"], distance=1, is_ranged=True) is False
+    assert should_auto_crit_adjacent_target(["昏迷"], distance=1) is True
+    assert should_auto_crit_adjacent_target(["昏迷"], distance=1.2) is False

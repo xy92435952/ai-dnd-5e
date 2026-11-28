@@ -28,7 +28,7 @@ from services.combat_condition_service import (
 )
 from services.combat_attack_targeting_service import get_target_conditions, resolve_attack_target
 from services.combat_defender_reaction_service import apply_defender_interception
-from services.combat_grid_service import check_attack_range
+from services.combat_grid_service import check_attack_range, distance_with_elevation
 from services.combat_guiding_bolt_service import consume_guiding_bolt_condition
 from services.combat_monk_martial_arts_service import (
     build_martial_arts_attack_derived,
@@ -47,7 +47,7 @@ from services.bardic_inspiration_service import (
     apply_bardic_inspiration_to_attack_roll,
     spend_bardic_inspiration,
 )
-from services.dnd_rules import _normalize_class, roll_attack, should_auto_crit_melee_target
+from services.dnd_rules import _normalize_class, normalize_conditions, roll_attack, should_auto_crit_adjacent_target
 from services.lucky_feat_service import (
     LuckyFeatError,
     apply_lucky_to_attack_roll,
@@ -263,8 +263,10 @@ async def prepare_attack_roll(
     if assassinate and combat.round_number == 1 and target_index is not None and target_index >= combat.current_turn_index:
         attacker_advantage = True
         attacker_advantage_sources = _append_unique(attacker_advantage_sources, "assassinate before target's first turn")
-    if "prone" in target_conditions and distance > 1:
-        non_prone_conditions = [condition for condition in target_conditions if condition != "prone"]
+    proximity = distance_with_elevation(distance, attacker_position, target_position)
+    normalized_target = normalize_conditions(target_conditions)
+    if "prone" in normalized_target and proximity > 1:
+        non_prone_conditions = [condition for condition in normalized_target if condition != "prone"]
         defense_advantage_sources, defense_disadvantage_sources = get_defense_modifier_sources(
             non_prone_conditions,
         )
@@ -297,6 +299,9 @@ async def prepare_attack_roll(
         enemies=enemies,
         positions=positions,
         attacker_derived=player_derived,
+        caster=player,
+        grid=getattr(combat, "grid_data", None),
+        session=session,
     )
     if ranged_penalty:
         attacker_disadvantage_sources = _append_unique(
@@ -448,8 +453,8 @@ async def prepare_attack_roll(
         attack_roll_result['protection'] = deepcopy(protection)
     if defender_interception:
         attack_roll_result = {**attack_roll_result, "defender_interception": defender_interception}
-    critical_on_hit = 'incapacitated_target' if should_auto_crit_melee_target(
-        target_conditions, distance=distance, is_ranged=is_ranged) else None
+    critical_on_hit = 'incapacitated_target' if should_auto_crit_adjacent_target(
+        target_conditions, distance=proximity) else None
     if assassinate and "surprised" in target_conditions:
         critical_on_hit = 'assassinate'
     if critical_on_hit:

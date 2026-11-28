@@ -196,3 +196,76 @@ async def test_waking_a_sleeping_opponent_has_its_own_replayable_action(client, 
     assert not get_turn_state(combat, 'target').get('being_helped')
     stale = await client.post(url+'/action', headers=headers, json={**intent, 'request_id': str(uuid4())})
     assert stale.status_code == 409
+
+@pytest.mark.parametrize(('point','critical','roll_state'), [
+    ({'x':6,'y':5}, True, 'advantage'),
+    ({'x':6,'y':5,'z':5}, True, 'advantage'),
+    ({'x':6,'y':5,'z':6}, False, 'cancelled'),
+    ({'x':7,'y':5}, False, 'cancelled'),
+])
+async def test_ranged_weapon_hit_on_still_sleeping_target(
+        client, db_session, spell_battle, combat_server_dice, monkeypatch, point, critical, roll_state):
+    session, caster, combat, headers, body = spell_battle
+    caster.known_spells = caster.prepared_spells = ['Sleep']
+    caster.equipment = {**caster.equipment, 'weapons': [
+        {'name':'Shortbow', 'equipped':True, 'ammo':2},
+    ]}
+    enemy = {**session.game_state['enemies'][0], 'hp_current':18}
+    session.game_state = {**session.game_state, 'enemies':[enemy]}
+    combat.entity_positions = {**combat.entity_positions, 'target':point}
+    await db_session.commit()
+    monkeypatch.setattr('api.combat.spell_rolls.narrate_action', AsyncMock(return_value=None))
+    monkeypatch.setattr('services.ai_combat_agent.get_ai_decision', AsyncMock(return_value={
+        'action_type':'end_turn', '_planned':True}))
+    center = f"{point['x']+4}_{point['y']}_{point.get('z',0)}"
+    url = f'/game/combat/{session.id}'
+    combat_server_dice(damage=[4])
+    await post(client, url, headers, 'spell', {**body, 'spell_name':'Sleep', 'aoe_center':center})
+    await post(client, url, headers, 'end-turn', {**turn(combat), 'request_id':str(uuid4())})
+    await db_session.refresh(combat)
+    if combat.current_turn_index:
+        await post(client, url, headers, 'ai-turn', turn(combat))
+        await db_session.refresh(combat)
+    assert combat.current_turn_index==0 and combat.round_number==2
+    await db_session.refresh(session)
+    assert 'magical_sleep' in session.game_state['enemies'][0]['condition_durations']
+
+    combat_server_dice(d20=[15,16],damage=[4])
+    envelope = {**turn(combat), 'request_id':str(uuid4()), 'entity_id':caster.id, 'target_id':'target',
+        'action_type':'ranged'}
+    attack = await post(client,url,headers,'attack-roll',envelope)
+    assert attack['hit'] and attack['is_crit'] is critical
+    assert attack['roll_state']==roll_state
+    assert (attack.get('forced_crit')=='incapacitated_target') is critical
+    assert await post(client,url,headers,'attack-roll',envelope)==attack
+
+    request = {'pending_attack_id':attack['pending_attack_id']}
+    damage = await post(client,url,headers,'damage-roll',request)
+    assert damage['is_crit'] is critical and damage['crit_extra']==(4 if critical else 0)
+    assert await post(client,url,headers,'damage-roll',request)==damage
+    await db_session.refresh(session)
+    await db_session.refresh(caster)
+    saved = session.game_state['enemies'][0]
+    assert saved['hp_current']==18-damage['total_damage']>0 and saved['conditions']==['prone']
+    assert 'magical_sleep' not in saved['condition_durations']
+    assert caster.spell_slots=={'1st':2}
+    assert caster.equipment['weapons'][0]['ammo']==1
+
+
+async def test_existing_localized_unconscious_does_not_consume_sleep_pool(
+        client, db_session, sleep_targets, combat_server_dice, monkeypatch):
+    session, caster, _, headers, body, ward = sleep_targets
+    already_asleep, immune = session.game_state['enemies']
+    original = {**already_asleep, 'conditions':['昏迷','倒地'], 'condition_durations':{}}
+    ward.hp_current = 10
+    session.game_state = {**session.game_state, 'enemies':[original, immune]}
+    await db_session.commit()
+    combat_server_dice(damage=[2])
+    monkeypatch.setattr('api.combat.spell_rolls.narrate_action', AsyncMock(return_value=None))
+    result = await post(client, f'/game/combat/{session.id}', headers, 'spell',
+        {**body,'spell_name':'Sleep','aoe_center':'6_5'})
+    assert [row['target_id'] for row in result['aoe_results'] if row['sleep_applied']]==[ward.id]
+    assert result['dice_detail']['pool_remaining']==0
+    await db_session.refresh(session)
+    assert session.game_state['enemies'][0]==original
+    assert {row['item']['name'] for row in session.game_state['ground_items']}=={'Torch'}

@@ -626,7 +626,7 @@ REVIEWS = {
             'docs/eldritch-e06-sleep-exit-contact-404.md', 'backend/tests/integration/test_exploration_sleep_aim_405.py',
             'docs/eldritch-e06-sleep-exploration-cast-405.md', 'backend/tests/integration/test_exploration_ground_pickup_406.py',
             'docs/eldritch-e06-sleep-ground-pickup-406.md', 'backend/tests/integration/test_authored_npc_sleep_407.py',
-            'docs/eldritch-e06-sleep-authored-npc-407.md'],
+            'docs/eldritch-e06-sleep-authored-npc-407.md', 'docs/eldritch-e06-sleep-attack-408.md'],
         target_cost='按实际球心20尺三维范围收集当时同位面生物，完全掩护阻断。生命池5d8、每升一环加2d8。准备时支付动作和环位，释放时支付反应。',
         duration_end='睡眠期限随战斗和探索共用的十个六秒时段推进，受伤、接触唤醒和驱散提前结束。正常到期保留倒地和独立的零生命值昏迷。'),
     'Thunderwave': review('area', [], full_acceptance='docs/eldritch-e01-thunderwave-148.md',
