@@ -42,4 +42,4 @@ async def use_mage_armor(character_id: str, req: MageArmorCommand,
     session = await db.get(Session, caster.session_id) if caster.session_id else None
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session.id)
         .order_by(CombatState.created_at.desc())) if session and session.combat_active else None
-    return await resolve_armor_command(db, session, caster, req, combat=combat)
+    return await resolve_armor_command(db, session, caster, req, combat=combat, user_id=user_id)

@@ -90,7 +90,27 @@ async def advance_exploration_action(db, session, source_id):
     return await advance_exploration_interval(db, session, source_id)
 
 
-async def resolve_armor_command(db, session, caster, req, *, combat=None):
+async def finish_armor_cast(db, session, caster, target, *, request_id, spell_level, outcome):
+    await advance_exploration_action(db, session, f'armor:{request_id}')
+    if outcome not in {'countered', 'cancelled'}:
+        party = await CharacterRoster(db, session).party()
+        if not any(member.id == target.id for member in party) or target_error(session, caster, target):
+            outcome = 'cancelled'
+    if outcome in {'countered', 'cancelled'}:
+        target_state = mage_armor_target_state(target)
+        narration = f'{caster.name}的魔法护甲未生效，保留已付的施法资源。'
+    else:
+        target_state = apply_mage_armor(target, caster.id, spell_level=spell_level)
+        narration = f'{caster.name}触及{target.name}并施放魔法护甲，当前 AC {target_state["ac"]}；持续8小时，无需专注。'
+    db.add(GameLog(session_id=session.id, role='system', content=narration, log_type='system'))
+    result = {'operation': 'cast', 'narration': narration, 'target_state': target_state, 'turn_state': None,
+              'remaining_slots': dict(caster.spell_slots or {}), 'elapsed_seconds': 6}
+    if outcome is not None:
+        result.update(pending_counterspell=False, counterspell_outcome=outcome)
+    return result
+
+
+async def resolve_armor_command(db, session, caster, req, *, user_id, combat=None):
     from services.combat_action_rules_service import validate_can_take_action, CombatActionRuleError
     from services.combat_turn_state_service import get_turn_state, save_turn_state
     if not session:
@@ -129,9 +149,15 @@ async def resolve_armor_command(db, session, caster, req, *, combat=None):
                 raise HTTPException(400, error)
             caster.spell_slots = slots
         pay_spell_material(caster, material_plan, session=session)
-        await advance_exploration_action(db, session, f'armor:{req.request_id}')
-        target_state = apply_mage_armor(target, caster.id, spell_level=req.spell_level)
-        narration = f'{caster.name}触及{target.name}并施放魔法护甲，当前 AC {target_state["ac"]}；持续8小时，无需专注。'
+        from services.exploration_mage_armor_counterspell import begin_armor_counterspell
+        outcome = await begin_armor_counterspell(db, session, caster, target, req, user_id)
+        if outcome == 'waiting':
+            return {'operation': 'cast', 'narration': '魔法护甲已支付施法资源，等待反制选择。',
+                    'target_state': mage_armor_target_state(target), 'turn_state': None,
+                    'remaining_slots': dict(caster.spell_slots or {}), 'elapsed_seconds': 0,
+                    'pending_counterspell': True}
+        return await finish_armor_cast(db, session, caster, target,
+            request_id=req.request_id, spell_level=req.spell_level, outcome=outcome)
     else:
         effect = active_mage_armor(target)
         if not effect or str(effect.get('source_id')) != str(caster.id):

@@ -31,7 +31,6 @@ from services.combat_reaction_service import (
     calculate_cutting_words_prevention,
     calculate_shield_prevention,
     calculate_uncanny_dodge_prevention,
-    character_knows_counterspell,
     choose_counterspell_slot,
     CuttingWordsError,
     resolve_counterspell_eligibility,
@@ -739,6 +738,7 @@ async def _use_reaction(
     )
     if req.pending_spell_id and not (is_bardic_spell_save or is_bardic_spell_save_decline):
         raise HTTPException(409, "未找到该法术的待处理豁免选择")
+    is_legacy_counterspell_decline = False
     if not (is_bardic_spell_save or is_bardic_spell_save_decline):
         if not ray_after_damage and not area_push_child:
             assert_no_pending_spell(combat)
@@ -748,8 +748,14 @@ async def _use_reaction(
                     else _actor_snapshot_for_attack_reaction(player, pending_reaction))
             except CombatActionRuleError as exc:
                 raise HTTPException(exc.status_code, exc.detail) from exc
-        _, bound_target_id = require_reaction_trigger(combat, player_id, req, ts)
+        bound_reaction, bound_target_id = require_reaction_trigger(combat, player_id, req, ts)
         req.target_id = bound_target_id
+        is_legacy_counterspell_decline = (
+            req.reaction_type == 'decline'
+            and bound_reaction is pending_spell_reaction
+            and pending_spell_reaction.get('trigger') == 'spell_cast'
+            and not pending_reaction
+        )
         if cancel_incoming and req.reaction_type not in {'decline', 'shield', 'parry', 'uncanny_dodge',
                 'absorb_elements', 'cutting_words', 'cutting_words_damage'}:
             raise HTTPException(409, '所选反应不属于当前已中断的攻击。')
@@ -757,7 +763,10 @@ async def _use_reaction(
                 and req.reaction_type not in {'decline', 'absorb_elements', 'cutting_words_damage'}):
             raise HTTPException(409, '所选反应不属于当前已中断的斥责伤害。')
 
-    if ts.get("reaction_used") and not (cancel_reaction or is_bardic_spell_save or is_bardic_spell_save_decline or ((active_after_damage or ray_after_damage) and req.reaction_type == 'decline')):
+    if ts.get("reaction_used") and not (
+        cancel_reaction or is_bardic_spell_save or is_bardic_spell_save_decline or is_legacy_counterspell_decline
+        or ((active_after_damage or ray_after_damage) and req.reaction_type == 'decline')
+    ):
         raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
 
     p_class = _normalize_class(player.char_class)
@@ -1168,9 +1177,11 @@ async def _use_reaction(
             raise HTTPException(409, "此旧反制窗口没有精妙选项，请按当前窗口选择。")
         if pending_spell_reaction.get("trigger") != "spell_cast":
             raise HTTPException(400, "No spell is pending Counterspell")
-        if not character_knows_counterspell(player):
-            raise HTTPException(400, "You have not learned Counterspell")
+        from services.combat_reaction_command_service import legacy_counterspell_choices
 
+        _, eligibility_error = await legacy_counterspell_choices(db, session, combat, player, pending_spell_reaction)
+        if eligibility_error:
+            raise HTTPException(400, eligibility_error)
         spell_level = int(pending_spell_reaction.get("spell_level") or 0)
         slot_choice = choose_counterspell_slot(player.spell_slots or {}, spell_level)
         if req.spell_slot_level is not None:
@@ -1182,27 +1193,6 @@ async def _use_reaction(
         slot_key, slot_level = slot_choice
 
         caster_id = pending_spell_reaction.get("caster_id")
-        caster_conditions = []
-        for enemy in enemies:
-            if str(enemy.get("id")) == str(caster_id):
-                caster_conditions = enemy.get("conditions", [])
-                break
-        eligibility = resolve_counterspell_eligibility(
-            reactor=player,
-            caster_id=caster_id,
-            combat=combat,
-            caster_conditions=caster_conditions,
-        )
-        if not eligibility["can_counterspell"]:
-            reason = eligibility.get("reason") or "not_eligible"
-            if reason == "out_of_range":
-                raise HTTPException(
-                    400,
-                    f"Counterspell target is out of range ({eligibility.get('distance_ft')}ft > {eligibility.get('range_ft')}ft)",
-                )
-            if reason in {"caster_not_visible", "reactor_blinded"}:
-                raise HTTPException(400, "Counterspell requires seeing the spellcaster")
-            raise HTTPException(400, "Counterspell cannot be used right now")
 
         counter_result = await resolve_counterspell_result(
             db, session, combat, caster=player,

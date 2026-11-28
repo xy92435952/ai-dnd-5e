@@ -36,6 +36,7 @@ EXPLORATION_COUNTERSPELL_MARKERS = {
     'exploration_trap_absorb': '_exploration_trap_absorb_counterspell',
     'exploration_trap_shield': '_exploration_trap_shield_counterspell',
     'exploration_feather_fall': '_exploration_feather_fall_counterspell',
+    'exploration_mage_armor': '_exploration_mage_armor_counterspell',
 }
 EXPLORATION_SPELL_ENGINES = frozenset(EXPLORATION_COUNTERSPELL_MARKERS)
 
@@ -58,6 +59,9 @@ def save(session, window, *, remove=False):
 
 
 def root_pending(combat, window):
+    if window.engine == 'exploration_mage_armor':
+        from services.exploration_mage_armor_counterspell import root_pending as armor_root
+        return armor_root(window)
     if window.engine == 'exploration_trap_shield':
         from services.exploration_trap_shield_counterspell import root_pending as shield_root
         return shield_root(combat.session, window)
@@ -732,8 +736,8 @@ def record_resolution(db, session, window):
     if not window.events:
         return
     if window.mode == 'exploration':
-        name = {'exploration_feather_fall': '羽落术', 'exploration_trap_shield': '护盾术'}.get(
-            window.engine, '吸收元素')
+        name = {'exploration_feather_fall': '羽落术', 'exploration_trap_shield': '护盾术',
+                'exploration_mage_armor': '魔法护甲'}.get(window.engine, '吸收元素')
         db.add(GameLog(session_id=session.id, role='system', log_type='system',
             content=f'探索{name}的反制结算完成。' + ('原法术生效。' if window.outcome == 'resolved' else '原法术未生效。'),
             dice_result={'type': 'instant_counterspell', 'outcome': window.outcome,

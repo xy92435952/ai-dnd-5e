@@ -8,7 +8,6 @@ from fastapi import HTTPException
 from models import Character
 from services.combat_action_rules_service import can_take_reaction
 from services.combat_reaction_prompt_service import build_reaction_prompt
-from services.combat_reaction_service import character_knows_counterspell, choose_counterspell_slot
 
 REACTION_KEYS = ("pending_attack_reaction", "pending_spell_reaction")
 
@@ -63,8 +62,26 @@ def strip_nested_ready_prompts(entry):
             if key not in {'pending_attack_reaction', 'pending_spell_reaction'} or not is_owned_prompt(value)}
 
 
+async def legacy_counterspell_choices(db, session, combat, actor, pending):
+    """Recover ordinary Counterspell choices from the current state of an old reaction."""
+    from schemas.long_casting_reaction import LongCounterFrame
+    from services.long_casting_counterspell_service import _actors, counterspell_cast_modes, counterspell_options
+
+    caster_id = pending.get('caster_id')
+    if not session or not actor or not caster_id or str(caster_id) == str(actor.id):
+        return [], '原反制法术的参与者已改变。'
+    try:
+        frame = LongCounterFrame(id=reaction_identity(combat, actor.id, pending), side='enemy',
+            caster_id=str(caster_id), spell_name=str(pending.get('spell_name') or ''),
+            spell_level=int(pending.get('spell_level') or 0))
+    except (TypeError, ValueError):
+        return [], '原反制法术的环级已失效。'
+    actors = await _actors(db, session)
+    _, error = counterspell_cast_modes(session, combat, actor, frame, actors)
+    return (counterspell_options(actor, frame) if not error else []), error
+
+
 async def project_pending_reactions(db, combat, turn_states=None):
-    from services.combat_reaction_spell_timing_service import reaction_spell_error
     states = deepcopy(turn_states if turn_states is not None else combat.turn_states or {})
     component_session = None
     component_others = ()
@@ -287,16 +304,11 @@ async def project_pending_reactions(db, combat, turn_states=None):
                         pending.get("attacker_name", "Enemy"), pending.get("attacker_id"),
                         pending.get("incoming_damage", 0), SimpleNamespace(attack_roll=event), combat=combat,
                         session=component_session, component_others=component_others, include_empty=True)
-                elif not reaction_spell_error(combat, actor_id, state) and can_take_reaction(actor) and character_knows_counterspell(actor) and choose_counterspell_slot(
-                    actor.spell_slots, pending.get("spell_level", 0)
-                ):
-                    prompt = {"can_react": True, "target_id": pending.get("caster_id"),
-                        "options": [{"type": "counterspell", "label": "Counterspell",
-                            "target_id": pending.get("caster_id"), "character_id": actor_id}]}
-            if prompt and key == 'pending_spell_reaction':
-                from services.combat_reaction_component_service import reaction_component_error
-                if reaction_component_error(actor, 'counterspell', others=component_others):
-                    prompt = None
+                elif pending.get('trigger') == 'spell_cast':
+                    options, error = await legacy_counterspell_choices(db, component_session, combat, actor, pending)
+                    prompt = {'can_react': True, 'target_id': pending.get('caster_id'), 'options': options}
+                    if error:
+                        prompt['context'] = error + ' 可放弃反应继续结算。'
             # An unapplied hit must always expose a decline path even if its
             # optional resources disappeared through an older save/update path.
             fallback = {"can_react": pending.get("resolution_stage") in {"before_damage", "before_hit_confirmation"}
