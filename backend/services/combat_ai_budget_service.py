@@ -103,9 +103,10 @@ def merge_action_results(results):
             result[key] = deepcopy(value)
     for key in ('concentration_checks', 'maneuver_results', 'ready_action_results', 'opportunity_attacks'):
         result[key] = [deepcopy(item) for row in results for item in row.get(key, []) or []]
-    absorptions = [deepcopy(item) for row in results for item in row.get('enemy_weapon_absorptions') or []]
-    if absorptions:
-        result['enemy_weapon_absorptions'] = absorptions
+    for key in ('enemy_weapon_absorptions', 'enemy_weapon_shields'):
+        effects = [deepcopy(item) for row in results for item in row.get(key) or []]
+        if effects:
+            result[key] = effects
     # Keep the newest snapshot of each affected entity, including an earlier action's target.
     targets = {}
     for row in results:

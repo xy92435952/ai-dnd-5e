@@ -82,6 +82,7 @@ async def handle_ai_attack_action(
     decision = deepcopy(decision)
     from services.eldritch_knight_ai_service import record_ai_attack_budget, war_magic_summary
     from services.combat_reaction_service import ABSORB_ELEMENTS_DAMAGE_TYPES
+    from services.enemy_allied_ai_weapon_absorb_service import SHIELD_HIT
     bonus_attack = decision.get('action_type') == 'war_magic'
     maneuver_results = []
     inventory_changed = False
@@ -120,6 +121,8 @@ async def handle_ai_attack_action(
     paid_armor_retaliation = None
     total_damage = 0
     enemy_weapon_absorptions = []
+    enemy_weapon_shields = []
+    saved_weapon_hit = (resume_attack or {}).get(SHIELD_HIT)
     all_narrations = []
     saved_movement = ((resume_attack or {}).get('movement') or {}).get('result') or {}
     ready_action_results = deepcopy(saved_movement.get('ready_action_results') or [])
@@ -199,6 +202,7 @@ async def handle_ai_attack_action(
         all_narrations = [resolved_attacks['narration']]
         maneuver_results = resolved_attacks['maneuver_results']
         enemy_weapon_absorptions = resolved_attacks.get('enemy_weapon_absorptions', [])
+        enemy_weapon_shields = deepcopy(resolved_attacks.get('enemy_weapon_shields', []))
         ready_action_results = resolved_attacks.get('ready_action_results', [])
         opportunity_attacks = resolved_attacks.get('opportunities', [])
         concentration_checks = resolved_attacks.get('concentration_checks', [])
@@ -209,6 +213,7 @@ async def handle_ai_attack_action(
         target_new_hp, target_state = post_attack['target_new_hp'], post_attack['target_state']
         total_damage = post_attack['damage']
         enemy_weapon_absorptions = post_attack.get('enemy_weapon_absorptions', [])
+        enemy_weapon_shields = deepcopy(post_attack.get('enemy_weapon_shields', []))
         all_narrations = list(post_attack['narrations'])
         concentration_checks = post_attack['concentration_checks']
         ready_action_results = [*post_attack['ready_results'], *ready_action_results]
@@ -224,6 +229,7 @@ async def handle_ai_attack_action(
             paid_armor_retaliation = deepcopy(retaliation)
         total_damage, all_narrations = returned_attack['damage'], list(returned_attack['narrations'])
         enemy_weapon_absorptions = deepcopy(returned_attack.get('enemy_weapon_absorptions', []))
+        enemy_weapon_shields = deepcopy(returned_attack.get('enemy_weapon_shields', []))
         maneuver_results = deepcopy(returned_attack['maneuver_results'])
         concentration_checks = deepcopy(returned_attack['concentration_checks'])
         ready_action_results = deepcopy(returned_attack['ready_action_results'])
@@ -242,6 +248,7 @@ async def handle_ai_attack_action(
             'target_id': target_id, 'target_name': target_name, 'target_new_hp': target_new_hp,
             'target_state': deepcopy(target_state), 'damage': total_damage,
             **({'enemy_weapon_absorptions': deepcopy(enemy_weapon_absorptions)} if enemy_weapon_absorptions else {}),
+            **({'enemy_weapon_shields': deepcopy(enemy_weapon_shields)} if enemy_weapon_shields else {}),
             'attack_result': deepcopy(first_attack_roll.attack_roll) if first_attack_roll else {},
             'narration': ' | '.join(all_narrations), 'narrations': list(all_narrations),
             'maneuver_results': deepcopy(maneuver_results),
@@ -546,148 +553,219 @@ async def handle_ai_attack_action(
                     break
             if enemy_action and not enemy_weapon_ready:
                 break
-            attack_derived = actor_derived
-            weapon_resource = None
-            paid_maneuver = None
-            maneuver_pending = None
-            if achar:
-                character_range = character_attack_range(achar, ai_dist,
-                    prefer_melee=decision.get('attack_maneuver') == 'lunging')
-                ai_is_ranged, ai_reach = character_range['is_ranged'], character_range['reach']
-                if not character_range['in_range'] and not lunge_available(achar, combat, decision, target_id,
-                        is_ranged=ai_is_ranged, distance=ai_dist, reach=ai_reach):
-                    break
-                current_target = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
-                    if str(enemy.get('id')) == str(target_id)), None)
-                if current_target:
-                    ai_target_conditions = target_conditions(target_data=current_target, target_character=None)
-                needs_lunge = not ai_is_ranged and ai_dist * 5 > ai_reach
-                if needs_lunge and not lunge_available(achar, combat, decision, target_id,
-                        is_ranged=ai_is_ranged, distance=ai_dist, reach=ai_reach):
-                    break
-            if is_enemy and e:
-                enemy_action = choose_enemy_action(e, is_ranged=ai_is_ranged, distance=ai_dist,
-                    include_stowed=True, index=atk_idx, count=num_attacks, others=[*enemies, *all_characters])
-                if enemy_action.get('_unavailable_multiattack'):
-                    all_narrations.append(f'{actor_name} 的这一次多重攻击所需武器不可用。')
-                    continue
-                if enemy_action.get('_unarmed_fallback') and atk_idx > 0:
-                    break  # Losing a weapon does not grant extra unarmed attacks.
-                enemy_weapon_ready, equipment_notes = ready_enemy_weapon(session, combat, e, enemy_action,
-                    others=[*enemies, *all_characters])
-                inventory_changed = inventory_changed or bool(equipment_notes)
-                all_narrations.extend(f'{actor_name}：{note}' for note in equipment_notes)
-                if not enemy_weapon_ready or not enemy_action_in_range(enemy_action, ai_dist):
-                    break
-                ai_is_ranged = _action_is_ranged(enemy_action)
-                try:
-                    attack_derived = enemy_action_derived(e, enemy_action)
-                except CombatAttackRollError as exc:
-                    all_narrations.append(f'{actor_name}：{exc.detail}')
-                    break
-                inventory_changed = True
-            # Continuations resume an authored sequence slot, including slots
-            # skipped because their weapon was lost. Never repeat a later hit.
-            if achar:
-                from services.wild_shape_service import natural_weapon
-                natural = natural_weapon(achar, atk_idx)
-                if natural: attack_derived = {**actor_derived, 'natural_weapon_damage':natural['damage'],'damage_type':natural['damage_type']}
-                else:
-                    from services.combat_weapon_profile_service import character_attack_profile
-                    from services.weapon_grip_service import attack_hand_extras
-                    attack_derived = {**attack_derived, '_attack_extra_hands': await attack_hand_extras(db, session, combat, achar)}
+            shield = None
+            if saved_weapon_hit and saved_weapon_hit['attack_index'] == atk_idx:
+                from services.combat_attack_service import AttackResult
+
+                attacks_attempted = atk_idx + 1
+                attack_derived = saved_weapon_hit['attack_derived']
+                rolled_target_derived = saved_weapon_hit['target_derived']
+                ai_is_ranged = saved_weapon_hit['is_ranged']
+                weapon_resource = saved_weapon_hit['weapon_resource']
+                paid_maneuver = saved_weapon_hit['paid_maneuver']
+                defender_interception = saved_weapon_hit['defender_interception']
+                protection = {}
+                shield = saved_weapon_hit['effect']
+                result_obj = AttackResult(deepcopy(saved_weapon_hit['attack_roll']), 0, None, '',
+                    attack_derived.get('damage_type'))
+            else:
+                attack_derived = actor_derived
+                weapon_resource = None
+                paid_maneuver = None
+                if achar:
+                    character_range = character_attack_range(achar, ai_dist,
+                        prefer_melee=decision.get('attack_maneuver') == 'lunging')
+                    ai_is_ranged, ai_reach = character_range['is_ranged'], character_range['reach']
+                    if not character_range['in_range'] and not lunge_available(achar, combat, decision, target_id,
+                            is_ranged=ai_is_ranged, distance=ai_dist, reach=ai_reach):
+                        break
+                    current_target = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
+                        if str(enemy.get('id')) == str(target_id)), None)
+                    if current_target:
+                        ai_target_conditions = target_conditions(target_data=current_target, target_character=None)
+                    needs_lunge = not ai_is_ranged and ai_dist * 5 > ai_reach
+                    if needs_lunge and not lunge_available(achar, combat, decision, target_id,
+                            is_ranged=ai_is_ranged, distance=ai_dist, reach=ai_reach):
+                        break
+                if is_enemy and e:
+                    enemy_action = choose_enemy_action(e, is_ranged=ai_is_ranged, distance=ai_dist,
+                        include_stowed=True, index=atk_idx, count=num_attacks, others=[*enemies, *all_characters])
+                    if enemy_action.get('_unavailable_multiattack'):
+                        all_narrations.append(f'{actor_name} 的这一次多重攻击所需武器不可用。')
+                        continue
+                    if enemy_action.get('_unarmed_fallback') and atk_idx > 0:
+                        break  # Losing a weapon does not grant extra unarmed attacks.
+                    enemy_weapon_ready, equipment_notes = ready_enemy_weapon(session, combat, e, enemy_action,
+                        others=[*enemies, *all_characters])
+                    inventory_changed = inventory_changed or bool(equipment_notes)
+                    all_narrations.extend(f'{actor_name}：{note}' for note in equipment_notes)
+                    if not enemy_weapon_ready or not enemy_action_in_range(enemy_action, ai_dist):
+                        break
+                    ai_is_ranged = _action_is_ranged(enemy_action)
                     try:
-                        attack_derived = character_attack_profile(achar, attack_derived, is_ranged=ai_is_ranged)
+                        attack_derived = enemy_action_derived(e, enemy_action)
                     except CombatAttackRollError as exc:
                         all_narrations.append(f'{actor_name}：{exc.detail}')
                         break
-            protection = {}
-            if is_enemy and target_char_for_shield:
-                from services.combat_protection_service import offer_protection
-                saved = (resume_attack or {}).get('protection') or {}
-                protection = deepcopy(saved) if saved.get('attack_index') == atk_idx else {'attack_index': atk_idx}
-                prompt = await offer_protection(db, session, combat, e, target_char_for_shield, protection)
-                if prompt:
-                    return await _pause_ai_protection(db, session, combat, actor_id, actor_name,
-                        target_char_for_shield, prompt, protection, atk_idx, num_attacks, decision,
-                        decided_reason, total_damage, all_narrations, ready_action_results,
-                        opportunity_attacks, concentration_checks, preserved_ready_states)
-            if is_enemy and e:
-                try:
-                    weapon_resource = consume_enemy_weapon(session, e, enemy_action)
-                except CombatAttackRollError as exc:
-                    all_narrations.append(f'{actor_name}：{exc.detail}')
-                    break
-            elif achar:
-                from services.combat_ammunition_service import consume_attack_weapon_resource
-                from services.combat_thrown_recovery_service import record_recoverable_thrown_weapon
-                try:
-                    use = consume_attack_weapon_resource(achar, is_ranged=ai_is_ranged, session=session)
-                except CombatAttackRollError as exc:
-                    all_narrations.append(f'{actor_name}：{exc.detail}')
-                    break
-                weapon_resource = use.to_dict() or None
-                if use.consumed:
-                    flag_modified(achar, 'equipment')
                     inventory_changed = True
-                recovery = record_recoverable_thrown_weapon(session.game_state, character_id=str(achar.id),
-                    character_name=actor_name, weapon_resource=weapon_resource, source='ai_attack')
-                if recovery is not None:
-                    session.game_state = recovery
-                    flag_modified(session, 'game_state')
-            from services.combat_ai_maneuver_service import prepare_ai_feint
-            feint = await prepare_ai_feint(db, session=session, combat=combat, actor=achar,
-                decision=decision, target_id=target_id)
-            if feint:
-                paid_maneuver = feint
-                decision['_maneuver_spent'] = True
-                actor_ts = _get_ts(combat, actor_id)
-            if attacks_attempted == attack_offset:
-                if actor_ts.get('being_helped'):
-                    actor_ts['being_helped'] = False
-                    _save_ts(combat, actor_id, actor_ts)
-                if target_is_enemy and not target_dodging:
-                    defender_interception = apply_defender_interception(
-                        combat=combat, attacker_id=actor_id, target_id=target_id,
-                        enemies=enemies, positions=positions,
-                        get_turn_state_func=_get_ts, save_turn_state_func=_save_ts)
-            attacks_attempted = atk_idx + 1
-            if bonus_attack:
-                budget = _get_ts(combat, actor_id)
-                record_ai_attack_budget(budget, decision, attacks_attempted)
-                _save_ts(combat, actor_id, budget)
-                all_narrations.append('战争魔法：支付附赠动作进行一次武器攻击。')
-            from services.combat_fear_service import fear_in_sight
-            from services.combat_distracting_service import consume_distracting
-            distracted = await consume_distracting(db, session=session, combat=combat, target_id=target_id, attacker_id=actor_id, enemies=enemies)
-            if achar and needs_lunge:
-                from services.combat_attack_maneuver_service import spend_declared_maneuver
-                paid_maneuver = spend_declared_maneuver(achar, 'lunging')
-                decision['_maneuver_spent'] = True
-            other_disadvantage = target_dodging or bool(protection.get('effect')) or (bool(defender_interception) and atk_idx == 0)
-            result_obj = svc.resolve_melee_attack(
-                combat=combat,
-                attacker_derived=attack_derived,
-                attacker_entity=e if is_enemy else achar,
-                fear_visible=await fear_in_sight(db, e if is_enemy else achar, combat=combat, session=session),
-                target_id=target_id,
-                target_derived=ai_target_derived,
-                advantage=distracted or (extra_adv if atk_idx == 0 else False),
-                disadvantage=other_disadvantage,
-                is_ranged=ai_is_ranged,
-                attacker_conditions=(
-                    list(e.get("conditions", []))
-                    if is_enemy and e
-                    else list(getattr(achar, "conditions", None) or [])
-                ),
-                target_conditions=ai_target_conditions,
-                distance=ai_dist,
-            )
-            result_obj, precision = improve_ai_miss(achar, decision, result_obj,
-                attack_derived=attack_derived, target_derived=ai_target_derived, is_ranged=ai_is_ranged)
-            if precision:
-                paid_maneuver = precision
-                decision['_maneuver_spent'] = True
+                # Continuations resume an authored sequence slot, including slots
+                # skipped because their weapon was lost. Never repeat a later hit.
+                if achar:
+                    from services.wild_shape_service import natural_weapon
+                    natural = natural_weapon(achar, atk_idx)
+                    if natural: attack_derived = {**actor_derived, 'natural_weapon_damage':natural['damage'],'damage_type':natural['damage_type']}
+                    else:
+                        from services.combat_weapon_profile_service import character_attack_profile
+                        from services.weapon_grip_service import attack_hand_extras
+                        attack_derived = {**attack_derived, '_attack_extra_hands': await attack_hand_extras(db, session, combat, achar)}
+                        try:
+                            attack_derived = character_attack_profile(achar, attack_derived, is_ranged=ai_is_ranged)
+                        except CombatAttackRollError as exc:
+                            all_narrations.append(f'{actor_name}：{exc.detail}')
+                            break
+                protection = {}
+                if is_enemy and target_char_for_shield:
+                    from services.combat_protection_service import offer_protection
+                    saved = (resume_attack or {}).get('protection') or {}
+                    protection = deepcopy(saved) if saved.get('attack_index') == atk_idx else {'attack_index': atk_idx}
+                    prompt = await offer_protection(db, session, combat, e, target_char_for_shield, protection)
+                    if prompt:
+                        return await _pause_ai_protection(db, session, combat, actor_id, actor_name,
+                            target_char_for_shield, prompt, protection, atk_idx, num_attacks, decision,
+                            decided_reason, total_damage, all_narrations, ready_action_results,
+                            opportunity_attacks, concentration_checks, preserved_ready_states)
+                if is_enemy and e:
+                    try:
+                        weapon_resource = consume_enemy_weapon(session, e, enemy_action)
+                    except CombatAttackRollError as exc:
+                        all_narrations.append(f'{actor_name}：{exc.detail}')
+                        break
+                elif achar:
+                    from services.combat_ammunition_service import consume_attack_weapon_resource
+                    from services.combat_thrown_recovery_service import record_recoverable_thrown_weapon
+                    try:
+                        use = consume_attack_weapon_resource(achar, is_ranged=ai_is_ranged, session=session)
+                    except CombatAttackRollError as exc:
+                        all_narrations.append(f'{actor_name}：{exc.detail}')
+                        break
+                    weapon_resource = use.to_dict() or None
+                    if use.consumed:
+                        flag_modified(achar, 'equipment')
+                        inventory_changed = True
+                    recovery = record_recoverable_thrown_weapon(session.game_state, character_id=str(achar.id),
+                        character_name=actor_name, weapon_resource=weapon_resource, source='ai_attack')
+                    if recovery is not None:
+                        session.game_state = recovery
+                        flag_modified(session, 'game_state')
+                from services.combat_ai_maneuver_service import prepare_ai_feint
+                feint = await prepare_ai_feint(db, session=session, combat=combat, actor=achar,
+                    decision=decision, target_id=target_id)
+                if feint:
+                    paid_maneuver = feint
+                    decision['_maneuver_spent'] = True
+                    actor_ts = _get_ts(combat, actor_id)
+                if attacks_attempted == attack_offset:
+                    if actor_ts.get('being_helped'):
+                        actor_ts['being_helped'] = False
+                        _save_ts(combat, actor_id, actor_ts)
+                    if atk_idx == 0 and target_is_enemy and not target_dodging:
+                        defender_interception = apply_defender_interception(
+                            combat=combat, attacker_id=actor_id, target_id=target_id,
+                            enemies=enemies, positions=positions,
+                            get_turn_state_func=_get_ts, save_turn_state_func=_save_ts)
+                attacks_attempted = atk_idx + 1
+                if bonus_attack:
+                    budget = _get_ts(combat, actor_id)
+                    record_ai_attack_budget(budget, decision, attacks_attempted)
+                    _save_ts(combat, actor_id, budget)
+                    all_narrations.append('战争魔法：支付附赠动作进行一次武器攻击。')
+                from services.combat_fear_service import fear_in_sight
+                from services.combat_distracting_service import consume_distracting
+                distracted = await consume_distracting(db, session=session, combat=combat, target_id=target_id, attacker_id=actor_id, enemies=enemies)
+                if achar and needs_lunge:
+                    from services.combat_attack_maneuver_service import spend_declared_maneuver
+                    paid_maneuver = spend_declared_maneuver(achar, 'lunging')
+                    decision['_maneuver_spent'] = True
+                other_disadvantage = target_dodging or bool(protection.get('effect')) or (bool(defender_interception) and atk_idx == 0)
+                result_obj = svc.resolve_melee_attack(
+                    combat=combat,
+                    attacker_derived=attack_derived,
+                    attacker_entity=e if is_enemy else achar,
+                    fear_visible=await fear_in_sight(db, e if is_enemy else achar, combat=combat, session=session),
+                    target_id=target_id,
+                    target_derived=ai_target_derived,
+                    advantage=distracted or (extra_adv if atk_idx == 0 else False),
+                    disadvantage=other_disadvantage,
+                    is_ranged=ai_is_ranged,
+                    attacker_conditions=(
+                        list(e.get("conditions", []))
+                        if is_enemy and e
+                        else list(getattr(achar, "conditions", None) or [])
+                    ),
+                    target_conditions=ai_target_conditions,
+                    distance=ai_dist,
+                    defer_damage=bool(achar),
+                )
+                result_obj, precision = improve_ai_miss(achar, decision, result_obj,
+                    attack_derived=attack_derived, target_derived=ai_target_derived, is_ranged=ai_is_ranged,
+                    defer_damage=bool(achar))
+                if precision:
+                    paid_maneuver = precision
+                    decision['_maneuver_spent'] = True
+                if atk_idx == 0 and "guiding_bolt" in ai_target_conditions:
+                    await consume_guiding_bolt_condition(
+                        db,
+                        target_id=target_id,
+                        target_is_enemy=not bool(target_char_for_shield),
+                        enemies=enemies,
+                        session=session,
+                    )
+                    ai_target_conditions = [
+                        condition for condition in ai_target_conditions
+                        if condition != "guiding_bolt"
+                    ]
+                rolled_target_derived = ai_target_derived
+                if achar and target_is_enemy and result_obj.attack_roll.get('hit'):
+                    from services.enemy_allied_ai_weapon_absorb_service import stage_allied_weapon_shield, apply_shielded_roll
+                    from services.enemy_shield_counterspell_service import _enemy
+
+                    enemy = _enemy(session, target_id)
+                    if weapon_resource:
+                        result_obj.attack_roll['weapon_resource'] = deepcopy(weapon_resource)
+                    if defender_interception:
+                        result_obj.attack_roll['defender_interception'] = deepcopy(defender_interception)
+                    waiting, shield = await stage_allied_weapon_shield(db, session=session, combat=combat,
+                        attacker=achar, enemy=enemy, continuation=return_continuation(atk_idx, paid_summary()),
+                        shot={'attack_index': atk_idx, 'attack_roll': deepcopy(result_obj.attack_roll),
+                            'attack_derived': attack_derived, 'target_derived': rolled_target_derived,
+                            'is_ranged': ai_is_ranged, 'weapon_resource': weapon_resource, 'paid_maneuver': paid_maneuver,
+                            'defender_interception': defender_interception})
+                    if waiting:
+                        return waiting
+                    if shield:
+                        apply_shielded_roll(result_obj.attack_roll, shield)
+            if shield:
+                from services.combat_enemy_damage_service import enemy_target_state
+                from services.enemy_shield_counterspell_service import _enemy
+
+                enemy_weapon_shields.append(deepcopy(shield))
+                enemies = list((session.game_state or {}).get('enemies', enemies))
+                live_defender = _enemy(session, target_id)
+                if live_defender is not None:
+                    target_state = enemy_target_state(live_defender)
+                    target_name, target_new_hp = target_state['target_name'], target_state['hp_current']
+                    if shield['hit_blocked']:
+                        all_narrations.append(f'{target_name}的护盾术挡下了原攻击。')
+                    elif shield['counterspelled']:
+                        all_narrations.append(f'{target_name}的护盾术被反制，恢复原攻击。')
+                if shield['cancelled']:
+                    # This was the paid strike. No later attack may use a replacement target.
+                    num_attacks = attacks_attempted
+            if achar:
+                from services.combat_attack_service import resolve_rolled_attack_damage
+
+                result_obj = resolve_rolled_attack_damage(attack_derived, rolled_target_derived, result_obj.attack_roll,
+                    is_ranged=ai_is_ranged)
             maneuver_pending = await prepare_ai_hit(db, session=session, combat=combat, actor=achar,
                 decision={**decision, '_last_attack': atk_idx == num_attacks - 1},
                 target_id=target_id, result=result_obj, is_ranged=ai_is_ranged, paid=paid_maneuver)
@@ -719,18 +797,6 @@ async def handle_ai_attack_action(
                 spent = _get_ts(combat, actor_id)
                 spent.update(attacks_made=attacks_attempted, action_used=True)
                 _save_ts(combat, actor_id, spent)
-            if atk_idx == 0 and "guiding_bolt" in ai_target_conditions:
-                await consume_guiding_bolt_condition(
-                    db,
-                    target_id=target_id,
-                    target_is_enemy=not bool(target_char_for_shield),
-                    enemies=enemies,
-                    session=session,
-                )
-                ai_target_conditions = [
-                    condition for condition in ai_target_conditions
-                    if condition != "guiding_bolt"
-                ]
             if first_attack_roll is None:
                 if defender_interception:
                     result_obj.attack_roll = {
@@ -948,6 +1014,7 @@ async def handle_ai_attack_action(
                         'attack_result': deepcopy(first_attack_roll.attack_roll),
                         'maneuver_results': deepcopy(maneuver_results),
                         **({'enemy_weapon_absorptions': deepcopy(enemy_weapon_absorptions)} if enemy_weapon_absorptions else {}),
+                        **({'enemy_weapon_shields': deepcopy(enemy_weapon_shields)} if enemy_weapon_shields else {}),
                         'narration': ' | '.join(text for text in all_narrations if text != effect.get('narration')),
                         'ready_action_results': ready_action_results,
                         'opportunities': [{key: value for key, value in item.items() if key != 'log'}
@@ -990,7 +1057,7 @@ async def handle_ai_attack_action(
 
             if (target_new_hp is not None and target_new_hp <= 0) or (is_enemy and e and int(e.get("hp_current", 0)) <= 0):
                 break
-            if enemy_action and enemy_action.get('_unarmed_fallback'):
+            if (shield and shield['cancelled']) or (enemy_action and enemy_action.get('_unarmed_fallback')):
                 break
 
         if attacks_attempted:
@@ -1019,6 +1086,7 @@ async def handle_ai_attack_action(
                         'target_new_hp': target_new_hp, 'target_state': target_state, 'damage': total_damage,
                         'attack_result': first_attack_roll.attack_roll if first_attack_roll else {},
                         **({'enemy_weapon_absorptions': deepcopy(enemy_weapon_absorptions)} if enemy_weapon_absorptions else {}),
+                        **({'enemy_weapon_shields': deepcopy(enemy_weapon_shields)} if enemy_weapon_shields else {}),
                         'narrations': all_narrations, 'concentration_checks': concentration_checks,
                         'ready_results': ready_action_results,
                         'opportunities': [{key: value for key, value in item.items() if key != 'log'}
@@ -1096,6 +1164,7 @@ async def handle_ai_attack_action(
         log_type="combat",
         dice_result={"attack": result_obj.attack_roll, "damage": total_damage,
             **({'enemy_weapon_absorptions': deepcopy(enemy_weapon_absorptions)} if enemy_weapon_absorptions else {}),
+            **({'enemy_weapon_shields': deepcopy(enemy_weapon_shields)} if enemy_weapon_shields else {}),
             **({'commanders_result': commanded} if commanded else {}),
             **({'war_magic_attack': war_magic} if war_magic else {}),
             **({'sweeping_attack': sweeping_attack} if sweeping_attack else {}),
@@ -1182,6 +1251,7 @@ async def handle_ai_attack_action(
         "target_results": [*swept_target_states(session, maneuver_results), *(movement_attack or {}).get('target_results', [])],
         "damage": total_damage,
         **({'enemy_weapon_absorptions': deepcopy(enemy_weapon_absorptions)} if enemy_weapon_absorptions else {}),
+        **({'enemy_weapon_shields': deepcopy(enemy_weapon_shields)} if enemy_weapon_shields else {}),
         "target_id": target_id,
         "target_new_hp": target_new_hp,
         "target_state": target_state,

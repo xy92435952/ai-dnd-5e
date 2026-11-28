@@ -72,7 +72,7 @@ def lunge_available(actor, combat, decision, target_id, *, is_ranged, distance, 
     return not lunging_unavailable(actor, combat, target_id, is_ranged=is_ranged)
 
 
-def improve_ai_miss(actor, decision, result, *, attack_derived, target_derived, is_ranged):
+def improve_ai_miss(actor, decision, result, *, attack_derived, target_derived, is_ranged, defer_damage=False):
     """Keep the actual d20; roll weapon damage only if Precision creates a hit."""
     roll = result.attack_roll
     if (actor is None or decision.get('_maneuver_spent') or decision.get('attack_maneuver') != 'precision'
@@ -87,6 +87,9 @@ def improve_ai_miss(actor, decision, result, *, attack_derived, target_derived, 
     adjusted = add_precision_bonus(roll, paid)
     if adjusted['hit'] and adjusted.get('critical_on_hit'):
         adjusted.update(is_crit=True, forced_crit=adjusted['critical_on_hit'])
+    if defer_damage:
+        result.attack_roll = adjusted
+        return result, paid
     from services.combat_attack_service import resolve_rolled_attack_damage
     return resolve_rolled_attack_damage(attack_derived, target_derived, adjusted, is_ranged=is_ranged), paid
 

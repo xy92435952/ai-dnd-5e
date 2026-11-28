@@ -47,6 +47,7 @@ def resolve_melee_attack(
     combat=None,
     precision_attack=None,
     d20_roller=None,
+    defer_damage=False,
 ) -> AttackResult:
     enemy_action = None
     if isinstance(attacker_entity, dict) and '_weapon_profile' not in attacker_derived:
@@ -127,6 +128,8 @@ def resolve_melee_attack(
     attach_feint(attack_roll, feint)
     if forced_crit:
         attack_roll['critical_on_hit'] = 'incapacitated_target'
+    if defer_damage:
+        return AttackResult(attack_roll, 0, None, '', attacker_derived.get('damage_type'))
     return resolve_rolled_attack_damage(attacker_derived, target_derived, attack_roll,
         is_ranged=is_ranged, is_offhand=is_offhand)
 
