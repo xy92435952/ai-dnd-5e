@@ -46,6 +46,7 @@ def apply_confusion_turn_start(
     d10_value: int | None = None,
     direction_index: int | None = None,
     rng: random.Random | None = None,
+    defer_movement: bool = False,
 ) -> dict[str, Any] | None:
     """Roll and apply the start-of-turn Confusion table to a combat actor."""
     from services.combat_banishment_service import is_banished
@@ -80,7 +81,11 @@ def apply_confusion_turn_start(
     turn_state["reaction_blocked_reason"] = "confused"
     turn_state["confusion_turn"] = result
 
-    if outcome == "random_move":
+    if outcome == "random_move" and defer_movement:
+        result["movement"] = {"direction_index": _direction_index(direction_index, rng)}
+        turn_state["action_used"] = True
+        turn_state["bonus_action_used"] = True
+    elif outcome == "random_move":
         movement = _apply_random_movement(
             combat,
             entity_id,
@@ -631,8 +636,7 @@ def _apply_random_movement(
     return movement
 
 
-def _plan_random_movement(combat, entity_id, actor, positions, state, *, direction_index):
-    from services.combat_movement_cost_service import build_movement_cost_breakdown
+def _plan_random_movement(combat, entity_id, actor, positions, state, *, direction_index, step_limit=None):
     from services.combat_reaction_movement_service import _terrain_error
     from services.dnd_rules import has_speed_zero_condition
 
@@ -647,8 +651,6 @@ def _plan_random_movement(combat, entity_id, actor, positions, state, *, directi
     remaining = max(0, _read_int(state.get("movement_max"), 0) - _read_int(state.get("movement_used"), 0))
     if has_speed_zero_condition(actor) or state.get("sentinel_stop_turn_token") == _turn_token(combat, entity_id):
         remaining = 0
-    crawling = "prone" in _actor_conditions(actor)
-    ignores_difficult = bool(state.get("mobile_ignores_difficult_terrain"))
     grid = getattr(combat, "grid_data", None) or {}
     occupied = {
         (_read_int(pos.get("x"), -1), _read_int(pos.get("y"), -1))
@@ -657,14 +659,12 @@ def _plan_random_movement(combat, entity_id, actor, positions, state, *, directi
     }
     destination = origin
     path, spent = [], 0
-    while remaining:
+    while remaining and (step_limit is None or len(path) < step_limit):
         next_point = {**destination, "x": destination["x"] + dx, "y": destination["y"] + dy}
         if ((next_point["x"], next_point["y"]) in occupied
                 or _terrain_error(grid, destination, next_point)):
             break
-        step = build_movement_cost_breakdown(grid, destination, next_point,
-            ignore_difficult_terrain=ignores_difficult)
-        cost = step["movement_cost"] + int(crawling)
+        cost = _confusion_step_cost(grid, actor, state, destination, next_point)
         if cost > remaining:
             break
         remaining -= cost
@@ -677,6 +677,14 @@ def _plan_random_movement(combat, entity_id, actor, positions, state, *, directi
         "from": origin, "to": destination, "steps": len(path), "path": path,
         "movement_cost": spent,
     }
+
+
+def _confusion_step_cost(grid, actor, state, origin, destination):
+    from services.combat_movement_cost_service import build_movement_cost_breakdown
+
+    step = build_movement_cost_breakdown(grid, origin, destination,
+        ignore_difficult_terrain=bool(state.get("mobile_ignores_difficult_terrain")))
+    return step["movement_cost"] + int("prone" in _actor_conditions(actor))
 
 
 def _direction_index(direction_index: int | None, rng: random.Random) -> int:

@@ -79,7 +79,9 @@ def _expiration_wait(results, prompt):
 
 def turn_start_hazard_narration(result):
     # Completed expired falls each have their own durable log and original dice.
-    return '' if (result or {}).get('trigger') == FEATHER_EXPIRATION else hazard_result_to_log_text(result)
+    if (result or {}).get('trigger') == FEATHER_EXPIRATION or (result or {}).get('confusion_contact'):
+        return ''
+    return hazard_result_to_log_text(result)
 
 
 def has_feather_expiration(result):
@@ -104,14 +106,19 @@ async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
     prompt = await _begin_return_consequences(db, session=session, combat=combat, owner_id=entity_id, after=after)
     if prompt:
         return _return_wait(combat, prompt)
-    confusion_prompt = await resolve_turn_start_confusion(db, session=session, combat=combat,
-        entity_id=entity_id, after=after)
-    if confusion_prompt:
-        return _ordinary_wait(combat, entity_id, confusion_prompt, return_hazard_results(combat))
-    # A forced attack can end Banishment concentration and create more arrivals.
-    prompt = await _begin_return_consequences(db, session=session, combat=combat, owner_id=entity_id, after=after)
-    if prompt:
-        return _return_wait(combat, prompt)
+    from services.combat_confusion_contact_service import CONTACT
+
+    while True:
+        confusion_prompt = await resolve_turn_start_confusion(db, session=session, combat=combat,
+            entity_id=entity_id, after=after)
+        if confusion_prompt:
+            return _ordinary_wait(combat, entity_id, confusion_prompt, return_hazard_results(combat))
+        # An attack or an entered hazard can break concentration and return creatures.
+        prompt = await _begin_return_consequences(db, session=session, combat=combat, owner_id=entity_id, after=after)
+        if prompt:
+            return _return_wait(combat, prompt)
+        if not turn_start_effects(combat).get(CONTACT):
+            break
     returned = return_hazard_results(combat)
     saved = turn_start_effects(combat)
     # The same return/start boundary is one contact with this ordinary grid hazard.
@@ -161,6 +168,10 @@ def enemy_hazard_parent_matches(combat, window):
     continuation = window.cast_state['continuation']
     if continuation.get('return_event_id'):
         return enemy_hazard_return_matches(combat, window)
+    if 'confusion_step' in continuation:
+        from services.combat_confusion_contact_service import confusion_contact_matches
+
+        return confusion_contact_matches(combat, window.caster_id, continuation, window.pending_spell_id)
     saved = turn_start_effects(combat)
     return (_current_turn(combat)['actor_id'] == window.caster_id
         and saved.get('ordinary_hazard_wait') == window.pending_spell_id
@@ -216,6 +227,11 @@ async def resume_enemy_hazard(db, *, session, combat, window, result, prompt):
         if event_id:
             result = {**result, 'trigger': 'banishment_return'}
             save_return_hazard(db, session, combat, event_id, result=result)
+        elif 'confusion_step' in continuation:
+            from services.combat_confusion_contact_service import resolve_saved_confusion_contact
+
+            resolve_saved_confusion_contact(db, session, combat, window.caster_id,
+                continuation, window.pending_spell_id, result, prompt)
         else:
             save_turn_start_effects(combat, ordinary_hazard_wait=None, ordinary_hazard_complete=True, ordinary_hazard=result)
 
@@ -232,8 +248,9 @@ async def resume_enemy_hazard(db, *, session, combat, window, result, prompt):
     ordinary_log = ''
     if not already_completed and (ordinary := turn_start_effects(combat).get('ordinary_hazard')):
         ordinary_log = turn_start_hazard_narration(ordinary)
-        db.add(GameLog(session_id=session.id, role='system', content=ordinary_log,
-            log_type='combat', dice_result={'hazard': ordinary}))
+        if ordinary_log:
+            db.add(GameLog(session_id=session.id, role='system', content=ordinary_log,
+                log_type='combat', dice_result={'hazard': ordinary}))
 
     over, outcome = closing, None
     windows = {'lair_action_prompt': None, 'legendary_action_prompt': None}
@@ -421,6 +438,12 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         raise HTTPException(409, '回合开始危险豁免的角色或位置已经改变，请刷新。')
     clear_absent_hazard_position(combat, character, session=session)
     paid_identity = continuation.get('hazard_absorption_paid')
+    moving_confusion = 'confusion_step' in continuation
+    if moving_confusion:
+        from services.combat_confusion_contact_service import confusion_contact_matches, resolve_saved_confusion_contact
+
+        if not confusion_contact_matches(combat, owner_id, continuation, paid_identity or req.pending_reaction_id):
+            raise HTTPException(409, '原混乱术移动格或回执已经改变，请刷新。')
     from services.combat_hazard_concentration_service import apply_hazard_with_concentration
     result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
         character=character, continuation=continuation, save=save, req=req)
@@ -432,6 +455,9 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
     if returning:
         save_return_hazard(db, session, combat, continuation['return_event_id'], result=result, prompt=prompt,
             return_fall=bool(continuation.get('return_fall')))
+    elif moving_confusion:
+        resolve_saved_confusion_contact(db, session, combat, owner_id, continuation,
+            paid_identity or req.pending_reaction_id, result, prompt)
     elif not prompt:
         save_turn_start_effects(combat, ordinary_hazard_complete=True, ordinary_hazard=result)
     if not prompt:
@@ -451,7 +477,7 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         turn_hazard = {**turn_hazard, 'return_hazards': return_hazard_results(combat)}
     turn_hazard = _with_expirations(combat, turn_hazard)
     over, outcome = False, None
-    if not prompt and not returning:
+    if not prompt and not returning and not moving_confusion:
         db.add(GameLog(session_id=session.id, role='system', content=narration,
             log_type='combat', dice_result={'hazard': result}))
     if not prompt:

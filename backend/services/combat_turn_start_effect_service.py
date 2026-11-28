@@ -41,16 +41,22 @@ async def resolve_turn_start_confusion(db, *, session, combat, entity_id, after)
         from services.combat_confusion_shield_service import current_confusion_prompt
 
         return await current_confusion_prompt(db, session, combat, started['confusion_hit'])
+    from services.combat_confusion_contact_service import CONTACT, advance_confusion_contacts
+
     actor = await db.get(Character, entity_id)
     if actor is None:
         actor = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
             if str(enemy.get('id')) == entity_id), None)
+    if started.get(CONTACT):
+        return await advance_confusion_contacts(db, session, combat, entity_id, actor, after)
     # Arrivals can kill, incapacitate or remove the actor before its forced action.
     if actor is None or field(actor, 'hp_current', 0) <= 0 or action_blocking_reasons(actor):
         save_turn_start_effects(combat, confusion_complete=True)
         return None
     previous = get_turn_state(combat, entity_id).get('confusion_turn')
-    result = apply_confusion_turn_start(combat, entity_id, actor, session=session)
+    result = apply_confusion_turn_start(combat, entity_id, actor, session=session, defer_movement=True)
+    if result and result['outcome'] == 'random_move':
+        return await advance_confusion_contacts(db, session, combat, entity_id, actor, after)
     if result:
         name = field(actor, 'name', entity_id)
         if not previous or previous.get('turn_token') != result['turn_token']:
