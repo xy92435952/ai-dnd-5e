@@ -20,8 +20,6 @@ from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.dnd_rules import normalize_conditions, roll_saving_throw
 
 
-GRID_WIDTH = 20
-GRID_HEIGHT = 12
 svc = CombatService()
 CONFUSION_DIRECTIONS: tuple[tuple[int, int, str], ...] = (
     (0, -1, "north"),
@@ -86,6 +84,7 @@ def apply_confusion_turn_start(
         movement = _apply_random_movement(
             combat,
             entity_id,
+            actor,
             turn_state,
             session=session,
             direction_index=direction_index,
@@ -612,6 +611,7 @@ def _spend_turn_control(turn_state: dict[str, Any]) -> None:
 def _apply_random_movement(
     combat,
     entity_id: str,
+    actor,
     turn_state: dict[str, Any],
     *,
     session=None,
@@ -619,46 +619,63 @@ def _apply_random_movement(
     rng: random.Random,
 ) -> dict[str, Any]:
     positions = dict(getattr(combat, "entity_positions", None) or {})
-    start = positions.get(entity_id)
-    if not isinstance(start, dict):
-        return {"applied": False, "reason": "missing_position", "steps": 0}
+    movement = _plan_random_movement(combat, entity_id, actor, positions, turn_state,
+        direction_index=_direction_index(direction_index, rng))
+    if movement["applied"]:
+        old = combat.entity_positions
+        positions[entity_id] = movement["to"]
+        from services.mending_contact_events_service import forget_displaced_contacts
+        forget_displaced_contacts(session, old, positions)
+        combat.entity_positions = positions
+        _flag_modified(combat, "entity_positions")
+    return movement
 
-    index = _direction_index(direction_index, rng)
-    dx, dy, label = CONFUSION_DIRECTIONS[index]
-    movement_max = _read_int(turn_state.get("movement_max"), 0)
+
+def _plan_random_movement(combat, entity_id, actor, positions, state, *, direction_index):
+    from services.combat_movement_cost_service import build_movement_cost_breakdown
+    from services.combat_reaction_movement_service import _terrain_error
+    from services.dnd_rules import has_speed_zero_condition
+
+    start = positions.get(entity_id)
+    try:
+        parsed = TouchPosition.model_validate(start).model_dump()
+    except ValidationError:
+        return {"applied": False, "reason": "missing_position", "steps": 0, "movement_cost": 0}
+
+    origin = parsed if "z" in start else {"x": parsed["x"], "y": parsed["y"]}
+    dx, dy, label = CONFUSION_DIRECTIONS[direction_index]
+    remaining = max(0, _read_int(state.get("movement_max"), 0) - _read_int(state.get("movement_used"), 0))
+    if has_speed_zero_condition(actor) or state.get("sentinel_stop_turn_token") == _turn_token(combat, entity_id):
+        remaining = 0
+    crawling = "prone" in _actor_conditions(actor)
+    ignores_difficult = bool(state.get("mobile_ignores_difficult_terrain"))
+    grid = getattr(combat, "grid_data", None) or {}
     occupied = {
-        (int(pos.get("x", -999)), int(pos.get("y", -999)))
+        (_read_int(pos.get("x"), -1), _read_int(pos.get("y"), -1))
         for other_id, pos in positions.items()
         if str(other_id) != entity_id and isinstance(pos, dict)
     }
-    x = _read_int(start.get("x"), 0)
-    y = _read_int(start.get("y"), 0)
-    path: list[dict[str, int]] = []
-
-    for _step in range(max(0, movement_max)):
-        nx = x + dx
-        ny = y + dy
-        if not (0 <= nx < GRID_WIDTH and 0 <= ny < GRID_HEIGHT):
+    destination = origin
+    path, spent = [], 0
+    while remaining:
+        next_point = {**destination, "x": destination["x"] + dx, "y": destination["y"] + dy}
+        if ((next_point["x"], next_point["y"]) in occupied
+                or _terrain_error(grid, destination, next_point)):
             break
-        if (nx, ny) in occupied:
+        step = build_movement_cost_breakdown(grid, destination, next_point,
+            ignore_difficult_terrain=ignores_difficult)
+        cost = step["movement_cost"] + int(crawling)
+        if cost > remaining:
             break
-        x, y = nx, ny
-        path.append({"x": x, "y": y})
+        remaining -= cost
+        spent += cost
+        path.append(next_point)
+        destination = next_point
 
-    destination = {"x": x, "y": y}
-    positions[entity_id] = destination
-    from services.mending_contact_events_service import forget_displaced_contacts
-    forget_displaced_contacts(session, combat.entity_positions, positions)
-    combat.entity_positions = positions
-    _flag_modified(combat, "entity_positions")
     return {
-        "applied": bool(path),
-        "direction_index": index,
-        "direction_label": label,
-        "from": {"x": _read_int(start.get("x"), 0), "y": _read_int(start.get("y"), 0)},
-        "to": destination,
-        "steps": len(path),
-        "path": path,
+        "applied": bool(path), "direction_index": direction_index, "direction_label": label,
+        "from": origin, "to": destination, "steps": len(path), "path": path,
+        "movement_cost": spent,
     }
 
 
