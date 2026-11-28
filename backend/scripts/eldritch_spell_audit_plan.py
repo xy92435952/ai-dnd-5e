@@ -97,7 +97,7 @@ Enlarge/Reduce|L|体型/力量检定/武器伤害和物品变化，不能只改�
 Magic Weapon|M|合法非魔法武器身份、攻击/伤害加值及升环档位
 Protection from Evil and Good|L|限定类型攻击与魅惑/恐惧/附身防护及材料
 Protection from Energy|M|元素选择、抗性来源和专注结束
-Stoneskin|M|学派修正、材料消耗、非魔法物理抗性和结束
+Stoneskin|M|核触及和自愿、100金币钻石粉、非魔法物理抗性来源及持续效果结束
 Fire Shield|L|冷热分支、抗性与近距受击反伤的恢复顺序
 Feign Death|L|愿意生物、外观与失能/感官/伤害/毒病计时
 Water Breathing|M|多目标、仪式、世界持续时间与呼吸能力
@@ -311,7 +311,9 @@ def implementation_plan(row):
     reviewed_official_legacy = row['rule_text_review'] == 'official_legacy_body_and_original_book_verified'
     reviewed_eepc_xge = row['rule_text_review'] == 'official_eepc_body_and_xge_reprint_verified'
     reviewed_official_reprint = row['rule_text_review'] == 'official_2014_rules_reprint_verified'
+    reviewed_srd_body = row['rule_text_review'] == 'official_SRD_5_1_body_verified'
     source = row.get('rule_text_evidence', {})
+    srd_pages = '、'.join(map(str, source.get('srd_5_1_body_pages', [])))
     return {**item, 'phase': phase, 'estimate_days': [minimum, maximum],
         'estimate_status': 'engineering_range_not_elapsed_time',
         'estimate_confidence': 'low_source_text_pending' if source_pending else 'medium_dependency_sensitive',
@@ -326,6 +328,7 @@ def implementation_plan(row):
                        (f"已核对官方EEPC第{source['eepc_printed_page']}页和XGE首印第{source['xge_printed_page']}页。"
                         "按XGE重印及勘误验收。") if reviewed_eepc_xge else
                        '已核对官方冒险附录重印的旧版正文及PHB2014勘误；遵循现有批次依赖。' if reviewed_official_reprint else
+                       f'已核对官方SRD5.1第{srd_pages}页正文和PHB2014勘误；遵循现有批次依赖。' if reviewed_srd_body else
                        '取得/核对官方2014正文与勘误后才实现本行；公开索引不够。' if source_pending else
                        '实施前逐项读取官方SRD5.1对应正文并核对PHB2014勘误；不得使用5.2规则。',
         'acceptance_required': ['合法/非法目标及不扣费失败', '动作/法术位/材料只消费一次',

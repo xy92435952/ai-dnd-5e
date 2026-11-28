@@ -106,7 +106,35 @@ TCE_ORIGINAL_PAGES = {
 TCE_SCAG_REPRINTS = {'Booming Blade', 'Green-Flame Blade', 'Lightning Lure', 'Sword Burst'}
 
 
+# Official SRD 5.1 pages of the individually reviewed spell descriptions.
+E03_SRD_BODY_PAGES = {
+    'Enlarge/Reduce': (140,),
+    'False Life': (142,),
+    'Fire Shield': (144,),
+    'Mage Armor': (160,),
+    'Magic Weapon': (161, 162),
+    'Protection from Energy': (173,),
+    'Protection from Evil and Good': (173,),
+    'Stoneskin': (183,),
+    'True Strike': (189,),
+    'Water Breathing': (191,),
+}
+
+
 def rule_text_source(name, official):
+    if official.get('srd_5_1') and name in E03_SRD_BODY_PAGES:
+        pages = E03_SRD_BODY_PAGES[name]
+        return {
+            'rule_text_review': 'official_SRD_5_1_body_verified',
+            'rule_text_evidence': {
+                'official_body_verified': True,
+                'srd_5_1_body_pages': list(pages),
+                'srd_5_1_body_url': f'https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page={pages[0]}',
+                'srd_5_1_body_sha256': '2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0',
+                'phb2014_errata_url': 'https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014',
+                'phb2014_errata_review': 'no_named_spell_amendment',
+            },
+        }
     if name == 'Blade Ward':
         return {
             'rule_text_review': 'official_2014_rules_reprint_verified',
@@ -594,6 +622,8 @@ def markdown_table(report):
                 row['rule_text_review'] == 'official_eepc_body_and_xge_reprint_verified' else
                 '官方旧版重印正文及PHB2014勘误已核' if
                 row['rule_text_review'] == 'official_2014_rules_reprint_verified' else
+                f"官方SRD5.1正文及PHB2014勘误已核，[正文]({row['rule_text_evidence']['srd_5_1_body_url']})" if
+                row['rule_text_review'] == 'official_SRD_5_1_body_verified' else
                 '官方2014全文待取得/核实' if row['rule_text_review'].endswith('_pending') else
                 'SRD5.1可读，实施前逐项复核')
         lines.append(f"| {row['level']} · {row['name_en']} | {plan['phase']}/{plan['batch']} | {span(row['estimate_days'])} | {plan['acceptance_focus']} | {gate} |")

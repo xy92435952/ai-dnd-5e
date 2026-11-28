@@ -2926,7 +2926,17 @@
       "school": "占卜",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "official_SRD_5_1_available",
+      "rule_text_review": "official_SRD_5_1_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "srd_5_1_body_pages": [
+          189
+        ],
+        "srd_5_1_body_url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=189",
+        "srd_5_1_body_sha256": "2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0",
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_named_spell_amendment"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -2968,7 +2978,7 @@
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "实施前逐项读取官方SRD5.1对应正文并核对PHB2014勘误；不得使用5.2规则。",
+        "source_gate": "已核对官方SRD5.1第189页正文和PHB2014勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -4350,7 +4360,17 @@
       "school": "死灵",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "official_SRD_5_1_available",
+      "rule_text_review": "official_SRD_5_1_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "srd_5_1_body_pages": [
+          142
+        ],
+        "srd_5_1_body_url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=142",
+        "srd_5_1_body_sha256": "2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0",
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_named_spell_amendment"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -4392,7 +4412,7 @@
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "实施前逐项读取官方SRD5.1对应正文并核对PHB2014勘误；不得使用5.2规则。",
+        "source_gate": "已核对官方SRD5.1第142页正文和PHB2014勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -5508,7 +5528,17 @@
       "school": "防护",
       "catalog_state": "wizard_entry",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "official_SRD_5_1_available",
+      "rule_text_review": "official_SRD_5_1_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "srd_5_1_body_pages": [
+          160
+        ],
+        "srd_5_1_body_url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=160",
+        "srd_5_1_body_sha256": "2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0",
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_named_spell_amendment"
+      },
       "official_restricted_candidate": true,
       "catalog": {
         "name": "魔法护甲",
@@ -5545,12 +5575,14 @@
         "backend/tests/unit/test_rule_support.py",
         "backend/tests/unit/test_mage_armor.py",
         "backend/tests/integration/test_mage_armor.py",
-        "backend/tests/integration/test_mage_armor_commands.py"
+        "backend/tests/integration/test_mage_armor_commands.py",
+        "backend/tests/integration/test_exploration_mage_armor_counterspell_316.py",
+        "docs/eldritch-e03-srd-baseline-362.md"
       ],
       "behavior_review": {
         "target_cost": "专用执行器校验触及未穿甲队伍角色；动作+1环位，愿意接受目前默认成立。",
         "duration_end": "8小时世界时间、战斗折算、穿甲结束和原施法者解除；重复施放刷新一个效果。",
-        "persistence_replay": "独立角色效果与战外命令回执；K28b/c已有回归记录，扩大目标/多来源须新增验收。",
+        "persistence_replay": "独立角色效果与战外命令回执，可见施法的反制窗口保留原付款与角色归属。扩大目标和多来源仍待验。",
         "multiplayer": "队伍目标/原施法者与控制者校验已有，非队伍接受选择未实现。",
         "ui": "角色卡战外施放/解除、战斗SpellModal触及队友与AC显示。"
       },
@@ -5579,7 +5611,7 @@
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "实施前逐项读取官方SRD5.1对应正文并核对PHB2014勘误；不得使用5.2规则。",
+        "source_gate": "已核对官方SRD5.1第160页正文和PHB2014勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -5743,7 +5775,17 @@
       "school": "防护",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "official_SRD_5_1_available",
+      "rule_text_review": "official_SRD_5_1_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "srd_5_1_body_pages": [
+          173
+        ],
+        "srd_5_1_body_url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=173",
+        "srd_5_1_body_sha256": "2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0",
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_named_spell_amendment"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -5785,7 +5827,7 @@
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "实施前逐项读取官方SRD5.1对应正文并核对PHB2014勘误；不得使用5.2规则。",
+        "source_gate": "已核对官方SRD5.1第173页正文和PHB2014勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -8210,7 +8252,17 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "official_SRD_5_1_available",
+      "rule_text_review": "official_SRD_5_1_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "srd_5_1_body_pages": [
+          140
+        ],
+        "srd_5_1_body_url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=140",
+        "srd_5_1_body_sha256": "2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0",
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_named_spell_amendment"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -8252,7 +8304,7 @@
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "实施前逐项读取官方SRD5.1对应正文并核对PHB2014勘误；不得使用5.2规则。",
+        "source_gate": "已核对官方SRD5.1第140页正文和PHB2014勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -9032,7 +9084,18 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "official_SRD_5_1_available",
+      "rule_text_review": "official_SRD_5_1_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "srd_5_1_body_pages": [
+          161,
+          162
+        ],
+        "srd_5_1_body_url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=161",
+        "srd_5_1_body_sha256": "2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0",
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_named_spell_amendment"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -9074,7 +9137,7 @@
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "实施前逐项读取官方SRD5.1对应正文并核对PHB2014勘误；不得使用5.2规则。",
+        "source_gate": "已核对官方SRD5.1第161、162页正文和PHB2014勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -13315,7 +13378,17 @@
       "school": "防护",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "official_SRD_5_1_available",
+      "rule_text_review": "official_SRD_5_1_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "srd_5_1_body_pages": [
+          173
+        ],
+        "srd_5_1_body_url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=173",
+        "srd_5_1_body_sha256": "2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0",
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_named_spell_amendment"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -13357,7 +13430,7 @@
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "实施前逐项读取官方SRD5.1对应正文并核对PHB2014勘误；不得使用5.2规则。",
+        "source_gate": "已核对官方SRD5.1第173页正文和PHB2014勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -14996,7 +15069,17 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "official_SRD_5_1_available",
+      "rule_text_review": "official_SRD_5_1_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "srd_5_1_body_pages": [
+          191
+        ],
+        "srd_5_1_body_url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=191",
+        "srd_5_1_body_sha256": "2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0",
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_named_spell_amendment"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -15038,7 +15121,7 @@
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "实施前逐项读取官方SRD5.1对应正文并核对PHB2014勘误；不得使用5.2规则。",
+        "source_gate": "已核对官方SRD5.1第191页正文和PHB2014勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -16181,7 +16264,17 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "official_SRD_5_1_available",
+      "rule_text_review": "official_SRD_5_1_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "srd_5_1_body_pages": [
+          144
+        ],
+        "srd_5_1_body_url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=144",
+        "srd_5_1_body_sha256": "2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0",
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_named_spell_amendment"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -16223,7 +16316,7 @@
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "实施前逐项读取官方SRD5.1对应正文并核对PHB2014勘误；不得使用5.2规则。",
+        "source_gate": "已核对官方SRD5.1第144页正文和PHB2014勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -17269,7 +17362,17 @@
       "school": "防护",
       "catalog_state": "wizard_entry",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "official_SRD_5_1_available",
+      "rule_text_review": "official_SRD_5_1_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "srd_5_1_body_pages": [
+          183
+        ],
+        "srd_5_1_body_url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=183",
+        "srd_5_1_body_sha256": "2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0",
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_named_spell_amendment"
+      },
       "official_restricted_candidate": true,
       "catalog": {
         "name": "石皮",
@@ -17297,20 +17400,27 @@
       "review_status": "code_review_requires_work",
       "bounded_acceptance": null,
       "executor": [
-        "backend/services/rule_support_service.py"
+        "backend/services/rule_support_service.py",
+        "backend/services/stoneskin_service.py",
+        "backend/services/stoneskin_presence_service.py",
+        "backend/services/spell_consent_service.py"
       ],
       "evidence": [
-        "backend/tests/unit/test_rule_support.py"
+        "backend/tests/unit/test_rule_support.py",
+        "backend/tests/integration/test_stoneskin.py",
+        "backend/tests/integration/test_stoneskin_presence.py",
+        "backend/tests/integration/test_stoneskin_encounter_clock.py",
+        "docs/eldritch-e03-srd-baseline-362.md"
       ],
       "behavior_review": {
-        "target_cost": "目录存在但战斗准入拒绝，未消耗资源；无可达的本法术执行链。",
-        "duration_end": "未接入该法术的生命周期；即使有通用条件帮助器也不算接通。",
-        "persistence_replay": "无该法术可恢复的成功施法事务。",
-        "multiplayer": "无该法术合法玩家流程；权限/交接验收待实现后进行。",
-        "ui": "目录说明/不可施放提示；尚无完整可执行交互。"
+        "target_cost": "内部验收启用后校验触及和战内同意，按实物价值消耗一份钻石粉及一次环位。公开默认拒绝施放。",
+        "duration_end": "内部验收覆盖专注、施法者时钟和探索时钟、驱散及跨遭遇保留原来源。",
+        "persistence_replay": "内部实际施法及原回合回执覆盖正常重试、扣费故障和遭遇名册切换。",
+        "multiplayer": "战内意愿按操作者授权或作者NPC策略，未签收所有来源及战外目标。",
+        "ui": "生产目录保持未支持，尚待真实桌面及390像素宽的施法、同意和恢复验收。"
       },
       "gaps": [
-        "学派写为变化，官方2014为防护，影响受限名额；描述免疫应为抗性，材料也错写红宝石。禁止将未执行的免材料描述当已批准规则。"
+        "目录已设防护学派和非魔法物理抗性，成分为价值100金币且消耗的钻石粉。生产施放仍拒绝。内部验收覆盖部分同意、材料、伤害与结束路径，待核验各实际入口及玩家界面。"
       ],
       "estimate_days": [
         0.5,
@@ -17320,7 +17430,7 @@
       "implementation_plan": {
         "batch": "E03",
         "size": "M",
-        "acceptance_focus": "学派修正、材料消耗、非魔法物理抗性和结束",
+        "acceptance_focus": "核触及和自愿、100金币钻石粉、非魔法物理抗性来源及持续效果结束",
         "phase": "Goal3.1-E",
         "estimate_days": [
           0.5,
@@ -17334,7 +17444,7 @@
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "实施前逐项读取官方SRD5.1对应正文并核对PHB2014勘误；不得使用5.2规则。",
+        "source_gate": "已核对官方SRD5.1第183页正文和PHB2014勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -20721,9 +20831,9 @@
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
-    "backend/scripts/audit_eldritch_spell_catalog.py": "a00a6391daf10fba5a548b5c83939f8cb501953b3a76d3774245067a5ce32896",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "c05a72c2d6022addc868cd39191e38c776c041c302f9f3a304c74946663a2d63",
-    "backend/scripts/eldritch_spell_audit_plan.py": "0cae53de88294ecc9b8ee6906a06b80462e5d38c4be0f155b24f609cd9728e44",
+    "backend/scripts/audit_eldritch_spell_catalog.py": "8f802a9d9fde51ab47d42e568eb157a06d1ad10d9fb57038cf90f8d718672f74",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "ec80c188564a78c561d7a91c6ffc5f641e1571a4efa430aa0c6f0474fe126e45",
+    "backend/scripts/eldritch_spell_audit_plan.py": "776fc97186713cf8d7bf6b1e77802f55083c7a79594070a9d832d46f1b76a32a",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "57be604a2f9bca4f5aed65bf0ce4cf91a901f249c203b85faa9acaea7a7fe600"
   }

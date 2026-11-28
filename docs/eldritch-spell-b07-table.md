@@ -56,7 +56,7 @@
 | 4 · 高等隐形 / Greater Invisibility | PHB2014 | unsupported | 通用invisible不等于本法术；须接愿意触及目标、1分钟专注、不会因攻击/施法结束及感官差异。 |
 | 4 · 冰风暴 / Ice Storm | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-ice-storm-152.md) |
 | 4 · 变形术 / Polymorph | PHB2014 | unsupported | 兽类CR、愿意/不愿意/变形生物、替换统计、独立HP池/溢出/死亡、装备/动作和解除未接通。 |
-| 4 · 石皮 / Stoneskin | PHB2014 | unsupported | 学派写为变化，官方2014为防护，影响受限名额；描述免疫应为抗性，材料也错写红宝石。禁止将未执行的免材料描述当已批准规则。 |
+| 4 · 石皮 / Stoneskin | PHB2014 | unsupported | 目录已设防护学派和非魔法物理抗性，成分为价值100金币且消耗的钻石粉。生产施放仍拒绝。内部验收覆盖部分同意、材料、伤害与结束路径，待核验各实际入口及玩家界面。 |
 
 ## PHB2014 缺项
 
@@ -281,7 +281,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 0 · Sword Burst | Goal12/E01 | 0.5–1 | 5尺内除施法者外所有生物的敏捷豁免与成长 | TCE原书及勘误已核（第三方托管） |
 | 0 · Thunderclap | Goal12/E01 | 0.5–1 | 5尺内除施法者外生物的体质豁免，100尺可闻 | 官方EEPC正文与XGE重印、勘误已核 |
 | 0 · Toll the Dead | Goal3.1-E/E01 | 0.25–0.5 | 受伤目标骰型与原目标HP快照，正文与勘误已单项核实 | 原书2014正文及勘误已核（第三方托管） |
-| 0 · True Strike | Goal3.1-E/E03 | 0.5–1 | 指定目标、下一回合首攻击优势与专注 | SRD5.1可读，实施前逐项复核 |
+| 0 · True Strike | Goal3.1-E/E03 | 0.5–1 | 指定目标、下一回合首攻击优势与专注 | 官方SRD5.1正文及PHB2014勘误已核，[正文](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=189) |
 | 1 · Absorb Elements | Goal3.1-E/E02 | 0.5–1 | 所有元素受伤入口、可选环级和下回合首近战附伤 | 官方旧版正文及XGE原书、勘误已核 |
 | 1 · Alarm | Goal3.1-E/E09 | 1–2 | 长施法/仪式、区域/指定豁免者、私有/声音警报和世界时钟 | SRD5.1可读，实施前逐项复核 |
 | 1 · Burning Hands | Goal3.1-E/E01 | 0.25–0.5 | 锥形全体目标、半伤、可燃物与成分 | SRD5.1可读，实施前逐项复核 |
@@ -295,7 +295,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 1 · Disguise Self | Goal3.1-E/E04 | 1–2 | 外观与实际体型分离、调查识破和物理接触 | SRD5.1可读，实施前逐项复核 |
 | 1 · Earth Tremor | Goal12/E01 | 1–2 | 10尺内除施法者外生物的豁免与倒地，松土和岩石困难地形及逐片清理 | 官方EEPC正文与XGE重印、勘误已核 |
 | 1 · Expeditious Retreat | Goal3.1-E/E05 | 0.5–1 | 初次与后续附赠疾走、专注/行动经济 | SRD5.1可读，实施前逐项复核 |
-| 1 · False Life | Goal3.1-E/E03 | 0.25–0.5 | 自用临时HP池选择、时长与升环 | SRD5.1可读，实施前逐项复核 |
+| 1 · False Life | Goal3.1-E/E03 | 0.25–0.5 | 自用临时HP池选择、时长与升环 | 官方SRD5.1正文及PHB2014勘误已核，[正文](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=142) |
 | 1 · Feather Fall | Goal3.1-E/E02 | 0.5–1 | 第三施法者已学准入、五目标范围与下降状态/落地 | SRD5.1可读，实施前逐项复核 |
 | 1 · Find Familiar | Goal3.1-E/E10 | 2–4 | 材料/长施法、伙伴实体/感官/传递触摸法术与消散召回 | SRD5.1可读，实施前逐项复核 |
 | 1 · Floating Disk | Goal3.1-E/E05 | 1–2 | 跟随/承重/高度限制和地形不能通过时的状态 | SRD5.1可读，实施前逐项复核 |
@@ -307,9 +307,9 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 1 · Illusory Script | Goal3.1-E/E09 | 1–2 | 材料、两类观察者文本、到期/驱散与隐藏原文 | SRD5.1可读，实施前逐项复核 |
 | 1 · Jump | Goal3.1-E/E05 | 0.5–1 | 跳距倍率与移动预算、助跑和危险触发一致 | SRD5.1可读，实施前逐项复核 |
 | 1 · Longstrider | Goal3.1-E/E05 | 0.25–0.5 | 移动速度增加、升环多目标与世界到期 | SRD5.1可读，实施前逐项复核 |
-| 1 · Mage Armor | Goal3.1-E/E03 | 0.25–0.5 | 补目标接受/非队伍目标和新来源模型兼容，保留8小时/穿甲结束 | SRD5.1可读，实施前逐项复核 |
+| 1 · Mage Armor | Goal3.1-E/E03 | 0.25–0.5 | 补目标接受/非队伍目标和新来源模型兼容，保留8小时/穿甲结束 | 官方SRD5.1正文及PHB2014勘误已核，[正文](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=160) |
 | 1 · Magic Missile | Goal3.1-E/E01 | 0.5–1 | 逐弹目标、护盾免疫、同时伤害/专注事件裁定 | SRD5.1可读，实施前逐项复核 |
-| 1 · Protection from Evil and Good | Goal3.1-E/E03 | 1–2 | 限定类型攻击与魅惑/恐惧/附身防护及材料 | SRD5.1可读，实施前逐项复核 |
+| 1 · Protection from Evil and Good | Goal3.1-E/E03 | 1–2 | 限定类型攻击与魅惑/恐惧/附身防护及材料 | 官方SRD5.1正文及PHB2014勘误已核，[正文](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=173) |
 | 1 · Ray of Sickness | Goal3.1-E/E01 | 0.25–0.5 | 攻击命中后独立毒性豁免与短时状态 | 用户授权PHB社区中译已核；非官方英文原页 |
 | 1 · Shield | Goal3.1-E/E02 | 0.25–0.5 | 按命中窗口自主选环、下一回合开始结束和飞弹免疫 | SRD5.1可读，实施前逐项复核 |
 | 1 · Silent Image | Goal3.1-E/E04 | 1–2 | 可移动影像、调查/接触识破与专注 | SRD5.1可读，实施前逐项复核 |
@@ -335,7 +335,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 2 · Dragon's Breath | Goal12/E12 | 1–2 | 目标获得可重复吐息动作、类型/区域与专注结束 | 原书2014正文及勘误已核（第三方托管） |
 | 2 · Dust Devil | Goal12/E07 | 1–2 | 区域移动/推离、风沙与回合触发 | 官方EEPC正文与XGE重印、勘误已核 |
 | 2 · Earthbind | Goal12/E05 | 1–2 | 飞行速度归零、每轮安全下降60尺及结束与落地 | 官方EEPC正文与XGE重印、勘误已核 |
-| 2 · Enlarge/Reduce | Goal3.1-E/E03 | 1–2 | 体型/力量检定/武器伤害和物品变化，不能只改图标 | SRD5.1可读，实施前逐项复核 |
+| 2 · Enlarge/Reduce | Goal3.1-E/E03 | 1–2 | 体型/力量检定/武器伤害和物品变化，不能只改图标 | 官方SRD5.1正文及PHB2014勘误已核，[正文](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=140) |
 | 2 · Flaming Sphere | Goal3.1-E/E07 | 1–2 | 球体附赠移动/碰撞、回合末伤害与燃烧 | SRD5.1可读，实施前逐项复核 |
 | 2 · Gentle Repose | Goal3.1-E/E09 | 1–2 | 尸体目标、腐败/不死保护与复活期限时钟 | SRD5.1可读，实施前逐项复核 |
 | 2 · Gust of Wind | Goal3.1-E/E07 | 1–2 | 风线、进入移动成本、推移和方向变化 | SRD5.1可读，实施前逐项复核 |
@@ -345,7 +345,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 2 · Levitate | Goal3.1-E/E05 | 2–4 | 体重/豁免、垂直运动控制、接触借力与结束降落 | SRD5.1可读，实施前逐项复核 |
 | 2 · Locate Object | Goal3.1-E/E08 | 1–2 | 熟悉目标/类别/距离、阻挡与方向报告 | SRD5.1可读，实施前逐项复核 |
 | 2 · Magic Mouth | Goal3.1-E/E09 | 2–4 | 物体/材料、触发条件和长期消息/世界事件 | SRD5.1可读，实施前逐项复核 |
-| 2 · Magic Weapon | Goal3.1-E/E03 | 0.5–1 | 合法非魔法武器身份、攻击/伤害加值及升环档位 | SRD5.1可读，实施前逐项复核 |
+| 2 · Magic Weapon | Goal3.1-E/E03 | 0.5–1 | 合法非魔法武器身份、攻击/伤害加值及升环档位 | 官方SRD5.1正文及PHB2014勘误已核，[正文](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=161) |
 | 2 · Maximilian's Earthen Grasp | Goal12/E07 | 1–2 | 土手实体位置、抓握/挤压/换目标与动作挣脱 | 官方EEPC正文与XGE重印、勘误已核 |
 | 2 · Mind Spike | Goal12/E08 | 1–2 | 豁免伤害、升环每环增1d8、同位面追踪及对施法者的隐形交互 | 原书2014正文及勘误已核（第三方托管） |
 | 2 · Mirror Image | Goal3.1-E/E04 | 1–2 | 分身转移阈值、10+DEX的AC和感官例外 | SRD5.1可读，实施前逐项复核 |
@@ -391,7 +391,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 3 · Melf's Minute Meteors | Goal12/E12 | 1–2 | 有限实体数量、初次/附赠发射与逐次区域伤害 | 官方EEPC正文与XGE重印、勘误已核 |
 | 3 · Nondetection | Goal3.1-E/E08 | 1–2 | 生物/地点/物体、材料与侦察法术拦截 | SRD5.1可读，实施前逐项复核 |
 | 3 · Phantom Steed | Goal3.1-E/E05 | 1–2 | 坐骑实体、骑乘/速度、受伤消散与结束卸载 | SRD5.1可读，实施前逐项复核 |
-| 3 · Protection from Energy | Goal3.1-E/E03 | 0.5–1 | 元素选择、抗性来源和专注结束 | SRD5.1可读，实施前逐项复核 |
+| 3 · Protection from Energy | Goal3.1-E/E03 | 0.5–1 | 元素选择、抗性来源和专注结束 | 官方SRD5.1正文及PHB2014勘误已核，[正文](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=173) |
 | 3 · Remove Curse | Goal3.1-E/E09 | 1–2 | 触及生物/物体的诅咒来源、魔法物品诅咒与解除同调边界，不能作通用驱散 | SRD5.1可读，实施前逐项复核 |
 | 3 · Sending | Goal3.1-E/E08 | 1–2 | 字数、目标熟悉/回应、跨位面失败与私有记录 | SRD5.1可读，实施前逐项复核 |
 | 3 · Sleet Storm | Goal3.1-E/E07 | 2–4 | 区域遮蔽、滑倒、专注检定和火焰熄灭 | SRD5.1可读，实施前逐项复核 |
@@ -410,7 +410,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 3 · Vampiric Touch | Goal3.1-E/E12 | 0.5–1 | 按实际伤害自疗、后续动作攻击不重复扣位和结束 | SRD5.1可读，实施前逐项复核 |
 | 3 · Wall of Sand | Goal12/E07 | 1–2 | 墙体遮蔽、移动成本与结束 | 官方EEPC正文与XGE重印、勘误已核 |
 | 3 · Wall of Water | Goal12/E07 | 1–2 | 墙体火焰/远程攻击/冰冻分段与结束 | 官方EEPC正文与XGE重印、勘误已核 |
-| 3 · Water Breathing | Goal3.1-E/E03 | 0.5–1 | 多目标、仪式、世界持续时间与呼吸能力 | SRD5.1可读，实施前逐项复核 |
+| 3 · Water Breathing | Goal3.1-E/E03 | 0.5–1 | 多目标、仪式、世界持续时间与呼吸能力 | 官方SRD5.1正文及PHB2014勘误已核，[正文](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=191) |
 | 4 · Arcane Eye | Goal3.1-E/E08 | 2–4 | 独立传感器、移动/狭缝、视觉来源与私有地图 | SRD5.1可读，实施前逐项复核 |
 | 4 · Banishment | Goal3.1-E/E13 | 0.25–0.5 | 对新增状态/实体复验放逐期间/返场/离场及原命令恢复，保持C已声明位面边界 | SRD5.1可读，实施前逐项复核 |
 | 4 · Black Tentacles | Goal3.1-E/E07 | 2–4 | 地形、触发伤害/束缚、动作挣脱与不重复触发 | SRD5.1可读，实施前逐项复核 |
@@ -423,7 +423,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 4 · Elemental Bane | Goal12/E03 | 1–2 | 伤害类型选择、抗性与每回合首次额外伤害 | 官方旧版正文及XGE原书、勘误已核 |
 | 4 · Fabricate | Goal3.1-E/E09 | 2–4 | 原料体积/材料、工具熟练和成品身份，不能凭叙事增资产 | SRD5.1可读，实施前逐项复核 |
 | 4 · Faithful Hound | Goal3.1-E/E10 | 1–2 | 守卫实体、感知警报/近距攻击、范围/时钟与解除 | SRD5.1可读，实施前逐项复核 |
-| 4 · Fire Shield | Goal3.1-E/E03 | 1–2 | 冷热分支、抗性与近距受击反伤的恢复顺序 | SRD5.1可读，实施前逐项复核 |
+| 4 · Fire Shield | Goal3.1-E/E03 | 1–2 | 冷热分支、抗性与近距受击反伤的恢复顺序 | 官方SRD5.1正文及PHB2014勘误已核，[正文](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=144) |
 | 4 · Greater Invisibility | Goal3.1-E/E04 | 1–2 | 目标与装备、攻击/施法不结束、感官例外 | SRD5.1可读，实施前逐项复核 |
 | 4 · Hallucinatory Terrain | Goal3.1-E/E04 | 2–4 | 大范围环境外观、物理地形不变、接触识破 | SRD5.1可读，实施前逐项复核 |
 | 4 · Ice Storm | Goal3.1-E/E01 | 0.5–1 | 300尺射程、混合伤害及到下回合结束的地形 | SRD5.1可读，实施前逐项复核 |
@@ -435,7 +435,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 4 · Secret Chest | Goal3.1-E/E09 | 2–4 | 昂贵大小箱绑定、跨位面库存、召回/遗失时钟 | SRD5.1可读，实施前逐项复核 |
 | 4 · Sickening Radiance | Goal12/E07 | 2–4 | 进入/回合伤害、力竭来源、显形及结束清除 | 原书2014正文及勘误已核（第三方托管） |
 | 4 · Stone Shape | Goal3.1-E/E09 | 1–2 | 触及石材体积、简单形状、孔洞/通道与地图变化 | SRD5.1可读，实施前逐项复核 |
-| 4 · Stoneskin | Goal3.1-E/E03 | 0.5–1 | 学派修正、材料消耗、非魔法物理抗性和结束 | SRD5.1可读，实施前逐项复核 |
+| 4 · Stoneskin | Goal3.1-E/E03 | 0.5–1 | 核触及和自愿、100金币钻石粉、非魔法物理抗性来源及持续效果结束 | 官方SRD5.1正文及PHB2014勘误已核，[正文](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=183) |
 | 4 · Storm Sphere | Goal12/E07 | 2–4 | 持续球区伤害/地形与附赠远程攻击 | 官方EEPC正文与XGE重印、勘误已核 |
 | 4 · Summon Aberration | Goal12/E10 | 2–4 | 材料/stat block、形态能力和独立实体控制 | TCE原书及勘误已核（第三方托管） |
 | 4 · Summon Construct | Goal12/E10 | 2–4 | 构装形态与命令，勘误四环40HP、五环起每高一环加15HP | TCE原书及勘误已核（第三方托管） |

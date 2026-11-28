@@ -302,6 +302,35 @@ def test_remaining_tce_rows_record_reprints_and_summoned_spirit_stat_blocks():
     assert (shadow['tce_printed_page'], shadow['tce_continuation_printed_page']) == (113, 114)
 
 
+def test_e03_srd_bodies_are_page_bound_without_changing_runtime_or_dependencies():
+    report = audit.enrich_inventory(audit.inventory())
+    rows = {row['name_en']: row for row in report['rows'] if row['implementation_plan']['batch'] == 'E03'}
+    expected = {
+        'True Strike': [189], 'False Life': [142], 'Mage Armor': [160],
+        'Protection from Evil and Good': [173], 'Enlarge/Reduce': [140], 'Magic Weapon': [161, 162],
+        'Protection from Energy': [173], 'Stoneskin': [183], 'Fire Shield': [144], 'Water Breathing': [191],
+    }
+    assert len(rows) == 15
+    assert set(expected) == {name for name, row in rows.items()
+                             if row['rule_text_review'] == 'official_SRD_5_1_body_verified'}
+    for name, pages in expected.items():
+        row = rows[name]
+        source = row['rule_text_evidence']
+        assert source['official_body_verified'] and source['srd_5_1_body_pages'] == pages
+        assert source['srd_5_1_body_url'].endswith(f'#page={pages[0]}')
+        assert source['srd_5_1_body_sha256'] == '2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0'
+        assert source['phb2014_errata_review'] == 'no_named_spell_amendment'
+        assert row['implementation_plan']['depends_on'] == ['E00', 'E02', 'E03-shared']
+    assert rows['Mage Armor']['runtime_support']['status'] == 'simplified'
+    stone = rows['Stoneskin']
+    assert stone['runtime_support']['status'] == 'unsupported'
+    assert stone['review_status'] == 'code_review_requires_work'
+    assert stone['catalog']['school'] == '防护' and not stone['metadata_mismatches']
+    assert 'backend/tests/integration/test_stoneskin.py' in stone['evidence']
+    assert sum(row['review_status'] == 'complete_acceptance' for row in report['rows']) == 20
+    assert '官方SRD5.1正文及PHB2014勘误已核' in audit.markdown_table(report)
+
+
 def test_every_spell_has_work_source_gate_and_lifecycle_acceptance_without_promoting_support():
     report = audit.enrich_inventory(audit.inventory())
     for row in report['rows']:
