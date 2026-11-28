@@ -14,14 +14,15 @@ function readChoice(key) {
 export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPrompt,
   isProcessing, processingRef, setIsProcessing, setError, setReactionPrompt,
   setPlayerSpellSlots, setTurnState, setClassResources, setCombat, setCombatOver,
-  setLairActionPrompt, setLegendaryActionPrompt, loadCombatSnapshot, showDice, addLog, onAttackManeuverResolved, onSpellResolved }) {
+  setLairActionPrompt, setLegendaryActionPrompt, loadCombatSnapshot, currentRevision, showDice, addLog,
+  onAttackManeuverResolved, onSpellResolved }) {
   const reactorId = reactionPrompt?.reactor_character_id || playerId
   const key = `combat-reaction:${sessionId}:${combat?.combat_id}`
   const [retry, setRetry] = useState(null)
   const choice = retry?.key === key ? retry.choice : readChoice(key)
   const contextKey = `${key}:${reactorId}`
-  const activeKey = useRef(contextKey)
-  activeKey.current = contextKey
+  const activeContext = useRef(null)
+  activeContext.current = { key: contextKey, revision: combat?.combat_revision }
   const handleReaction = useCallback(async (type, targetId = null, characterId = null, option = {}) => {
     if (isProcessing || processingRef.current) return
     let current = choice
@@ -82,7 +83,10 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
       remember(null)
       succeeded = true
       onSpellResolved?.(result)
-      if (activeKey.current !== contextKey) return
+      // A snapshot or socket update can already show a later reaction to the same actor.
+      const latestRevision = Math.max(activeContext.current.revision ?? 0, currentRevision?.('combat') ?? 0)
+      if (Number.isInteger(result.combat_revision) && result.combat_revision < latestRevision) return
+      if (activeContext.current.key !== contextKey) return
       if (result.attack_maneuver_resolved || (result.weapon_dice_choice && !result.pending_save && !result.pending_damage)) {
         onAttackManeuverResolved?.(result)
       }
@@ -130,11 +134,11 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
     } catch (error) {
       const status = error.response?.status ?? error.status
       if (status >= 400 && status < 500 && status !== 408 && status !== 429) remember(null)
-      if (activeKey.current === contextKey) setError(formatCombatError(error))
+      if (activeContext.current.key === contextKey) setError(formatCombatError(error))
     } finally {
       processingRef.current = false
       setIsProcessing(false)
-      if (activeKey.current === contextKey) {
+      if (activeContext.current.key === contextKey) {
         try { await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: succeeded && allowAi }) }
         catch (error) { setError(formatCombatError(error)) }
       }
@@ -142,7 +146,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
   }, [key, contextKey, choice, reactionPrompt, sessionId, playerId, combat, isProcessing, processingRef,
     setIsProcessing, setError, setReactionPrompt, setPlayerSpellSlots, setTurnState,
     setClassResources, setCombat, setCombatOver, setLairActionPrompt, setLegendaryActionPrompt,
-    loadCombatSnapshot, showDice, addLog, onAttackManeuverResolved, onSpellResolved])
+    loadCombatSnapshot, currentRevision, showDice, addLog, onAttackManeuverResolved, onSpellResolved])
   const handleCancelReaction = useCallback(prompt => handleReaction('decline',
     resolveReactionPromptTargetId(prompt), prompt?.reactor_character_id, { ...prompt, prompt }), [handleReaction])
   useAutomaticCombatReaction({ sessionId, combatId: combat?.combat_id, reactionPrompt,

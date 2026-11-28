@@ -844,6 +844,48 @@ describe('reaction command lifecycle', () => {
     expect(hook.result.current.reactionRetryPending).toBe(false)
   })
 
+
+  it.each([
+    ['shield', 'rendered snapshot'],
+    ['counterspell', 'accepted WebSocket revision'],
+  ])('keeps the newer same-character window when the %s receipt arrives after the %s', async (type, source) => {
+    let resolve
+    useReaction.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+    const prior = { trigger: type === 'shield' ? 'incoming_attack' : 'spell_cast',
+      pending_reaction_id: 'original-defence', reactor_character_id: 'hero', combat_id: 'battle' }
+    const next = { trigger: 'spell_cast', pending_reaction_id: 'current-counter',
+      reactor_character_id: 'hero', combat_id: 'battle' }
+    const acceptedRevision = vi.fn().mockReturnValue(10)
+    const deps = props({ combat: { combat_id: 'battle', combat_revision: 10 }, reactionPrompt: prior,
+      onSpellResolved: vi.fn(), onAttackManeuverResolved: vi.fn(), currentRevision: acceptedRevision })
+    const hook = renderHook(value => useCombatReactionFlow(value), { initialProps: deps })
+    let request
+    act(() => { request = hook.result.current.handleReaction(type, 'enemy', 'hero', { spell_slot_level: 3 }) })
+    if (source === 'rendered snapshot') {
+      hook.rerender({ ...deps, combat: { ...deps.combat, combat_revision: 12 }, reactionPrompt: next })
+    } else {
+      // The session can accept a socket event before React commits its next render.
+      acceptedRevision.mockReturnValue(12)
+    }
+    await act(async () => {
+      resolve({ combat_revision: 11, reaction_prompt: null, remaining_slots: { '3rd': 1 },
+        turn_state: { reaction_used: true }, attack_maneuver_resolved: true,
+        dice_roll: { faces: 20, result: 11, rolls: [11] } })
+      await request
+    })
+    expect(useReaction).toHaveBeenCalledOnce()
+    expect(useReaction).toHaveBeenCalledWith('session', type, 'enemy', 'hero', {
+      combatId: 'battle', pendingReactionId: 'original-defence', spellSlotLevel: 3 })
+    expect(deps.setReactionPrompt).not.toHaveBeenCalled()
+    expect(deps.setPlayerSpellSlots).not.toHaveBeenCalled()
+    expect(deps.setTurnState).not.toHaveBeenCalled()
+    expect(deps.showDice).not.toHaveBeenCalled()
+    expect(deps.onSpellResolved).toHaveBeenCalledWith(expect.objectContaining({ combat_revision: 11 }))
+    expect(deps.onAttackManeuverResolved).not.toHaveBeenCalled()
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(hook.result.current.reactionRetryPending).toBe(false)
+  })
+
   it('does not submit an unbound reaction', async () => {
     const deps = props({ reactionPrompt: null })
     const hook = renderHook(() => useCombatReactionFlow(deps))

@@ -297,7 +297,10 @@ export function useRevisionedSync(sessionId) {
     DOMAINS.includes(domain) && syncStatus[domain].state !== 'ready'
   ), [syncStatus])
 
+  const currentRevision = useCallback(domain => orderingRef.current.currentRevision(domain), [])
+
   return useMemo(() => ({
+    currentRevision,
     beginSnapshot,
     cancelSnapshot,
     acceptSnapshot,
@@ -310,6 +313,7 @@ export function useRevisionedSync(sessionId) {
     acceptSnapshotBatch,
     beginSnapshot,
     cancelSnapshot,
+    currentRevision,
     dispatchEvent,
     isDomainBlocked,
     syncStatus,

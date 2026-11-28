@@ -15,6 +15,7 @@ from tests.integration.test_authoritative_combat_attacks import battle  # noqa: 
 from tests.integration.test_battle_master_trip import trip_battle  # noqa: F401
 from tests.integration.test_battle_master_maneuvering import maneuver_battle  # noqa: F401
 from tests.integration.test_reaction_move_defenses import prepare as prepare_move, arm_passenger_ready_weapon
+from tests.integration.test_weapon_shield_counterspell_186 import recorded_dice  # noqa: F401
 
 pytestmark = pytest.mark.integration
 
@@ -69,6 +70,50 @@ async def test_active_weapon_shield_slot(client, db_session, hit_battle, combat_
     assert done['reaction_effect']['hit_blocked']
     replay = (await client.post(url + '/attack-roll', headers=headers, json=body)).json()
     assert not replay['pending_defense'] and not replay['hit']
+
+
+async def test_active_weapon_replay_uses_current_shield_slots(client, db_session, hit_battle, recorded_dice):
+    session, _, combat, headers, ward, attacker, request = hit_battle
+    await set_slots(db_session, ward, 'explicit')
+    queue, rolls = recorded_dice
+    queue(d20=[10])
+    original = await attack(client, hit_battle)
+    prompt = original['reaction_prompt']
+    assert original['pending_defense']
+    assert [option['spell_slot_level'] for option in prompt['options']] == [1, 4]
+    assert rolls == [(20, 10)]
+
+    # Restore current resource values while retaining the original attack.
+    await db_session.refresh(ward)
+    ward.spell_slots = {'1st': 3, '4th': 0}
+    await db_session.commit()
+    url = f'/game/combat/{session.id}'
+    board = (await client.get(url, headers=headers)).json()
+    current = board['turn_states'][ward.id]['pending_attack_reaction']
+    assert current['pending_reaction_id'] == prompt['pending_reaction_id']
+    assert [option['spell_slot_level'] for option in current['options']] == [1]
+    replay = await client.post(url + '/attack-roll', headers=headers, json=request)
+    assert replay.status_code == 200, replay.text
+    replay = replay.json()
+    assert replay['pending_attack_id'] == original['pending_attack_id']
+    assert replay['d20'] == original['d20'] and replay['pending_defense']
+    assert replay['reaction_prompt']['pending_reaction_id'] == current['pending_reaction_id']
+    assert replay['reaction_prompt']['options'] == current['options']
+
+    choice = {'character_id': ward.id, 'combat_id': combat.id, 'reaction_type': 'shield',
+        'pending_reaction_id': current['pending_reaction_id']}
+    refused = await client.post(url + '/reaction', headers=headers, json={**choice, 'spell_slot_level': 4})
+    assert refused.status_code == 409, refused.text
+    accepted = await client.post(url + '/reaction', headers=headers, json={**choice, 'spell_slot_level': 1})
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()['reaction_effect']['hit_blocked']
+    done = (await client.post(url + '/attack-roll', headers=headers, json=request)).json()
+    assert not done['hit'] and not done['pending_defense'] and not done['reaction_prompt']
+    assert done['d20'] == original['d20'] and rolls == [(20, 10)]
+    await db_session.refresh(ward)
+    await db_session.refresh(combat)
+    assert ward.spell_slots == {'1st': 2, '4th': 0}
+    assert combat.turn_states[attacker.id]['attacks_made'] == 1
 
 
 @pytest.mark.parametrize('mode', ['explicit', 'fallback', 'legacy'])

@@ -134,7 +134,7 @@ export default function Combat() {
     smiteRecoveryPrompt,
     smiteRetryPending,
   } = runtime
-  const displayedReaction = reactionPrompt || reactionRecoveryPrompt
+  const displayedReaction = reactionRecoveryPrompt || reactionPrompt
   useGameMusic(combatOver ? 'explore' : combat ? 'combat' : null)
   const {
     entityPositions,

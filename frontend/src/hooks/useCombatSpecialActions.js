@@ -24,6 +24,7 @@ export function useCombatSpecialActions({
   setLegendaryActionPrompt,
   setCombatOver,
   loadCombatSnapshot,
+  currentRevision,
   showDice,
   addLog,
   onAttackManeuverResolved,
@@ -38,7 +39,7 @@ export function useCombatSpecialActions({
     onAttackManeuverResolved, onSpellResolved,
     isProcessing, processingRef, setIsProcessing, setError, setReactionPrompt,
     setPlayerSpellSlots, setTurnState, setClassResources, setCombat, setCombatOver,
-    setLairActionPrompt, setLegendaryActionPrompt, loadCombatSnapshot, showDice, addLog })
+    setLairActionPrompt, setLegendaryActionPrompt, loadCombatSnapshot, currentRevision, showDice, addLog })
 
   const maneuverFlow = useCombatManeuverFlow({ sessionId, playerId, combat, selectedTarget,
     isProcessing, canActThisTurn, processingRef, setIsProcessing, setError,

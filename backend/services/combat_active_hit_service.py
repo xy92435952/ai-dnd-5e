@@ -21,6 +21,38 @@ FRAME = 'pending_active_hit'
 STAGE = 'before_hit_confirmation'
 
 
+async def refresh_active_hit_replay(db, session, record, response):
+    '''Rebuild Shield choices for the same attack, without replaying the hit.'''
+    saved = response.get('reaction_prompt') or {}
+    if not response.get('pending_defense') or saved.get('resolution_stage') != STAGE:
+        return response
+
+    from models import CombatState
+    from services.combat_reaction_command_service import project_pending_reactions
+
+    combat = await db.get(CombatState, record.combat_id)
+    if not combat or str(combat.session_id) != str(session.id):
+        return response
+    frame = get_turn_state(combat, record.actor_character_id).get(FRAME) or {}
+    reactor_id = frame.get('reactor_id')
+    reaction_id = frame.get('pending_reaction_id')
+    if (not reaction_id or reactor_id != saved.get('reactor_character_id')
+            or reaction_id != saved.get('pending_reaction_id')
+            or frame.get('pending_attack_id') != response.get('pending_attack_id')):
+        return response
+
+    states = await project_pending_reactions(db, combat)
+    current = states.get(reactor_id, {}).get('pending_attack_reaction') or {}
+    if current.get('pending_reaction_id') != reaction_id:
+        return response
+    prompt = {**saved, 'options': current.get('options', []),
+        'available_reactions': current.get('available_reactions', []),
+        'spell_slots': current.get('spell_slots', {}),
+        **{key: current[key] for key in ('can_react', 'reaction_used', 'context',
+            'spell_casting_block_reason', 'cancellation_reason', 'cancelled_action') if key in current}}
+    return {**response, 'reaction_prompt': prompt}
+
+
 async def confirm_active_hit(db, *, session, combat, character, pending, origin):
     if not pending.get('hit'):
         return None

@@ -346,6 +346,7 @@ export function useCombatFlowHandlers({
   } = useCombatSpecialActions({
     onAttackManeuverResolved,
     onSpellResolved,
+    currentRevision: revisionSync?.currentRevision,
     sessionId,
     combat,
     playerId: actorId,

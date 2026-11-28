@@ -79,7 +79,10 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
     if record and continuation is None:
         await assert_can_act(session, user_id, record.actor_character_id, db,
                              require_current_turn=False, allow_incapacitated=True)
-        return replay_combat_response(record, payload)
+        from services.combat_active_hit_service import refresh_active_hit_replay
+
+        response = replay_combat_response(record, payload)
+        return await refresh_active_hit_replay(db, session, record, response)
     from services.combat_boss_command_service import assert_no_pending_boss_window
     assert_no_pending_boss_window(session)
     if not session.combat_active:

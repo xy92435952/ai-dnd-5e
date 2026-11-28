@@ -632,6 +632,64 @@ describe('Combat render smoke', () => {
     expect(useReactionMock).not.toHaveBeenCalled()
   })
 
+
+  it('confirms the original Feather Fall before offering the next owned Counterspell', async () => {
+    const fall = { pending_reaction_id: 'fall-choice', combat_id: 'battle-1', trigger: 'fall_damage',
+      reactor_character_id: 'char-1', target_id: 'char-1',
+      falling_targets: [{ id: 'char-1', name: 'Tester' }, { id: 'passenger', name: '同坠乘客' }],
+      options: [{ type: 'feather_fall', target_id: 'char-1', spell_slot_level: 1 }] }
+    const counter = { pending_reaction_id: 'counter-choice', combat_id: 'battle-1', trigger: 'spell_cast',
+      reactor_character_id: 'helper', caster_id: 'enemy-1', spell_name: '反制法术', spell_level: 3,
+      options: [{ type: 'counterspell', label: '反制法术（3环）', target_id: 'enemy-1', spell_slot_level: 3 }] }
+    const helper = { ...sessionFixture.player, id: 'helper', name: '反制法师', spell_slots: { '3rd': 1 } }
+    const baseline = {
+      ...combatFixture,
+      reaction_pending: true,
+      entities: { ...combatFixture.entities, helper },
+      entity_positions: { ...combatFixture.entity_positions, helper: { x: 5, y: 6 } },
+      turn_states: { ...combatFixture.turn_states, helper: { reaction_used: false } },
+    }
+    getSessionMock.mockResolvedValue({ ...sessionFixture, companions: [helper],
+      controlled_character_ids: ['char-1', 'helper'] })
+    getCombatMock.mockResolvedValue({ ...baseline, turn_states: { ...baseline.turn_states,
+      'char-1': { ...baseline.turn_states['char-1'], pending_attack_reaction: fall } } })
+    useReactionMock.mockImplementationOnce(async () => {
+      getCombatMock.mockResolvedValue({ ...baseline, turn_states: { ...baseline.turn_states,
+        'char-1': { ...baseline.turn_states['char-1'], reaction_used: true },
+        helper: { ...baseline.turn_states.helper, pending_spell_reaction: counter } } })
+      throw Object.assign(new Error('response lost after commit'), { status: 503 })
+    }).mockResolvedValueOnce({ reaction_prompt: counter, pending_counterspell: true })
+      .mockImplementationOnce(async () => {
+        getCombatMock.mockResolvedValue({ ...baseline, reaction_pending: false })
+        return { reaction_resolved: true, reaction_prompt: null }
+      })
+
+    const { container } = render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+
+    const first = await screen.findByRole('dialog', { name: '坠落时的羽落术' })
+    fireEvent.click(within(first).getByRole('checkbox', { name: '同坠乘客' }))
+    fireEvent.click(within(first).getByRole('button', { name: '施放羽落术 · 1环（1 名）' }))
+    await waitFor(() => expect(container.querySelector('.hud-portrait')).toHaveTextContent('反制法师'))
+
+    const retry = await screen.findByRole('button', { name: '重试上次反应' })
+    expect(retry.closest('[role="dialog"]')).toHaveAccessibleName('坠落时的羽落术')
+    expect(screen.queryByRole('dialog', { name: '反应触发' })).not.toBeInTheDocument()
+    fireEvent.click(retry)
+
+    const second = await screen.findByRole('dialog', { name: '反应触发' })
+    const originalArgs = ['sess-1', 'feather_fall', 'char-1', 'char-1', {
+      pendingReactionId: 'fall-choice', combatId: 'battle-1', spellSlotLevel: 1,
+      featherFallTargetIds: ['passenger'],
+    }]
+    expect(useReactionMock.mock.calls).toEqual([originalArgs, originalArgs])
+    fireEvent.click(within(second).getByRole('button', { name: '反制法术（3环）' }))
+    await waitFor(() => expect(useReactionMock).toHaveBeenNthCalledWith(3, 'sess-1', 'counterspell', 'enemy-1',
+      'helper', { pendingReactionId: 'counter-choice', combatId: 'battle-1', spellSlotLevel: 3 }))
+    await waitFor(() => expect(second).not.toBeInTheDocument())
+  })
+
   it('recovers the original shove before showing Counterspell against the target’s Feather Fall', async () => {
     const body = { action_type: 'shove', shove_type: 'push', target_id: 'enemy-1', combat_id: 'battle-1',
       request_id: 'lost-shove', expected_turn_token: '2:0:char-1' }
