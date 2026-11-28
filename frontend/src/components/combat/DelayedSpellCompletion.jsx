@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { collectSpellCastTargetIds, slowCubeAim } from '../../utils/combat'
+import { buildSpellAoePreview, collectSpellCastTargetIds, confusionAim, confusionCenter, slowCubeAim } from '../../utils/combat'
 import { fireBoltObjectError, isFireBolt } from '../../utils/fireBolt'
 import { blightPlantError, isBlight } from '../../utils/blightPlants'
 import BlightPlantTargetPicker from './BlightPlantTargetPicker'
@@ -10,6 +10,8 @@ import SlowCubePlacementFields from './SlowCubePlacementFields'
 import SpellRayPicker from './SpellRayPicker'
 import SpellConsentRequest from './SpellConsentRequest'
 import { requiresSpellConsent, spellConsentReason } from '../../utils/spellConsent'
+
+const confusionSpell = { name_en: 'Confusion', level: 4, type: 'control', aoe: true }
 
 const areaDirections = {
   '0_-1': '北', '1_-1': '东北', '1_0': '东', '1_1': '东南',
@@ -32,10 +34,12 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
   const directional = Boolean(shape?.direction)
   const thunderwave = shape?.kind === 'thunderwave'
   const cylinder = shape?.kind === 'ice_storm'
+  const sphere = shape?.kind === 'confusion'
   const [direction, setDirection] = useState(shape?.direction)
   const [faceOffset, setFaceOffset] = useState(String(shape?.face_offset_ft ?? 0))
   const [includeOrigin, setIncludeOrigin] = useState(shape?.include_origin)
   const [height, setHeight] = useState(shape?.origin_height ?? 0)
+  const [sphereHeight, setSphereHeight] = useState(String(shape?.origin_height ?? 0))
   const offset = Number(faceOffset)
   const offsetValid = faceOffset.trim() !== '' && Number.isFinite(offset) && Math.abs(offset) <= 7.5
   const [point, setPoint] = useState('')
@@ -56,10 +60,17 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
     includeOrigin: slow?.include_origin ?? false }
   const [cube, setCube] = useState(originalCube)
   const suffix = cylinder ? (height === 40 ? '_40' : '') : origin?.slice(originalCell?.length)
-  const completionPoint = slow ? slowCubeAim(cell, cube) : cell ? cell + suffix : null
-  const moved = Boolean(completionPoint && (cylinder
+  const completionPoint = slow ? slowCubeAim(cell, cube) : sphere ? confusionAim(cell, sphereHeight)
+    : cell ? cell + suffix : null
+  const originalPoint = slow ? slowCubeAim(originalCell, originalCube) : sphere
+    ? confusionAim(originalCell, shape.origin_height) : origin
+  const sphereCenter = sphere && confusionCenter(combat?.entity_positions?.[playerId], completionPoint, combat?.grid_data)
+  const moved = Boolean(completionPoint && (!sphere || sphereCenter) && (cylinder
     ? (cell !== originalCell || height !== shape.origin_height)
-    : completionPoint !== (slow ? slowCubeAim(originalCell, originalCube) : origin)))
+    : completionPoint !== originalPoint))
+  const sphereTargets = sphereCenter ? collectSpellCastTargetIds({
+    spell: confusionSpell, level: shape.spell_level, playerId, combat, aoeHover: completionPoint,
+  }).map(id => combat.entities[id].name || id) : []
   const complete = aim => onComplete({ delayedSpellId: choice.pending_spell_id, ...aim })
   const changeAllocation = (index, target) => setAllocatedIds(previous =>
     previous.map((id, candidate) => candidate === index ? target : id))
@@ -130,6 +141,18 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
           <option value={0}>底面 · 0 尺</option>
           <option value={40}>顶面 · 40 尺</option>
         </select></label>}
+        {sphere && <>
+          <div className="spell-target-options">
+            <label>混乱术球心高度（尺）
+              <input type="number" min={0} max={10000} step={1} value={sphereHeight}
+                onChange={event => setSphereHeight(event.target.value)} />
+            </label>
+          </div>
+          <small role="status">{sphereCenter
+            ? '范围预览 · 半径 ' + buildSpellAoePreview(confusionSpell, shape.spell_level).radius * 5
+              + ' 尺 · ' + (sphereTargets.join('、') || '没有生物')
+            : '请选择 90 尺内的有效球心'}</small>
+        </>}
         {slow && <fieldset className="banishment-target-picker" disabled={disabled}>
           <legend>缓慢术受术者 · 已选 {eligibleSlowIds.length} / 6</legend>
           <SlowCubePlacementFields placement={cube} onChange={setCube} />
@@ -148,7 +171,7 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
           onClick={() => complete(slow ? { ...areaAim, completionTargetIds: eligibleSlowIds,
             ...(changedCubeOrigin ? { completionAreaIncludeOrigin: cube.includeOrigin } : {}),
           } : areaAim)}>
-          {slow ? '按所选落点和目标完成' : cylinder ? '按新范围完成' : '在新落点完成'}
+          {slow ? '按所选落点和目标完成' : (cylinder || sphere) ? '按新范围完成' : '在新落点完成'}
         </button>
       </details>}
     </>}

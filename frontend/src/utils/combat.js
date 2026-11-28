@@ -471,7 +471,8 @@ export function collectSpellCastTargetIds({
     .filter(([, pos]) => !thunderwave || (pos.z ?? 0) === (playerPos?.z ?? 0))
     .filter(([entityId]) => {
       const entity = entities[entityId]
-      if (!entity || isCombatEntityDead(entity) || (cells.slowCube && (isBanished(entity) || entity.present === false))) return false
+      if (!entity || isCombatEntityDead(entity)) return false
+      if ((cells.slowCube || cells.confusionSphere) && (isBanished(entity) || entity.present === false)) return false
       if (spell.type === 'heal') return !entity.is_enemy
       return true
     })
@@ -987,7 +988,14 @@ export function confusionPoint(centerKey) {
   return x < 20 && y < 12 && z <= 10000 ? { x, y, z } : null
 }
 
-function confusionCenter(origin, centerKey, gridData, range = 90) {
+export function confusionAim(point, height) {
+  if (!point || !/^\d+$/.test(height)) return null
+  const planar = point.split('_').slice(0, 2).join('_')
+  const aim = Number(height) ? planar + '_' + Number(height) : planar
+  return confusionPoint(aim) ? aim : null
+}
+
+export function confusionCenter(origin, centerKey, gridData, range = 90) {
   const center = confusionPoint(centerKey)
   if (!center || !origin || !confusionPoint(`${origin.x}_${origin.y}`)) return null
   const elevation = origin.z ?? 0

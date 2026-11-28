@@ -226,3 +226,89 @@ async def test_delayed_slow_cube_changes_face_height_and_origin_permission(
     assert conflict.status_code == 409
     await db_session.refresh(session)
     assert session.game_state == state
+
+
+
+@pytest.mark.parametrize(('handoff', 'level', 'slot', 'radius'), [
+    (False, 4, '4th', 10), (True, 5, '5th', 15),
+])
+async def test_delayed_confusion_rebuilds_sphere_at_requested_height(
+        client, db_session, slowed_fighter, combat_server_dice, monkeypatch, handoff, level, slot, radius):
+    session, caster, combat, headers, url, _ = slowed_fighter
+    caster.char_class, caster.subclass, caster.level = 'Wizard', None, 9
+    caster.derived = calc_derived('Wizard', 9, caster.ability_scores)
+    save_dc = caster.derived['spell_save_dc']
+    caster.known_spells = caster.prepared_spells = ['Confusion']
+    caster.spell_slots = {slot: 2}
+    caster.equipment = {'gear': ['Component Pouch']}
+    positions = {
+        'high': {'x': 7, 'y': 5, 'z': 25},
+        'upcast-only': {'x': 7, 'y': 5, 'z': 30},
+        'outside': {'x': 7, 'y': 5, 'z': 31},
+        'behind-wall': {'x': 9, 'y': 5, 'z': 15},
+    }
+    added = [{'id': identity, 'name': identity, 'hp_current': 100, 'ability_scores': {'wis': 10},
+        'derived': {'hp_max': 100, 'ac': 10}} for identity in positions]
+    session.game_state = {**session.game_state, 'enemies': [*session.game_state['enemies'], *added]}
+    combat.entity_positions = {caster.id: {'x': 5, 'y': 5}, 'target': {'x': 8, 'y': 5}}
+    await db_session.commit()
+    decision = AsyncMock(return_value={'action_type': 'spell', 'action_name': 'Confusion',
+        'spell_level': level, 'aoe_center': '8_5', 'target_id': 'target', '_planned': True})
+    monkeypatch.setattr('services.ai_combat_agent.get_ai_decision', decision)
+    monkeypatch.setattr('api.combat.ai_turn_spell.narrate_action', AsyncMock(return_value=None))
+    monkeypatch.setattr('api.combat.spell_rolls.narrate_action', AsyncMock(return_value=None))
+    control = f'/game/sessions/{session.id}/characters/{caster.id}'
+    combat_server_dice(d20=[11, 20])
+    if handoff:
+        await post(client, control, headers, 'controller', {'kind': 'ai', 'policy': 'automatic'})
+        route, declaration = 'ai-turn', turn(combat)
+    else:
+        proposed = await post(client, url, headers, 'spell-roll', {**turn(combat), 'request_id': str(uuid4()),
+            'caster_id': caster.id, 'spell_name': 'Confusion', 'spell_level': level, 'aoe_center': '8_5'})
+        route, declaration = 'spell-confirm', {'pending_spell_id': proposed['pending_spell_id']}
+    paid = await post(client, url, headers, route, declaration)
+    assert (paid.get('dice_detail') or paid['spell_result']['dice'])['slow_spell_delayed']
+    if handoff:
+        await post(client, control, headers, 'controller', {'kind': 'human'})
+    else:
+        await db_session.refresh(combat)
+        await post(client, url, headers, 'end-turn', {**turn(combat), 'request_id': str(uuid4())})
+    decision.return_value = {'action_type': 'end_turn', '_planned': True}
+    await db_session.refresh(combat)
+    await post(client, url, headers, 'ai-turn', turn(combat))
+    await db_session.refresh(combat)
+    await db_session.refresh(caster)
+    combat.entity_positions = {**combat.entity_positions, 'target': {'x': 12, 'y': 9}, **positions}
+    combat.grid_data = {'8_5': 'wall'}
+    caster.derived = {**caster.derived, 'spell_save_dc': 99}
+    await db_session.commit()
+    board = (await client.get(url, headers=headers)).json()
+    choice, = board['turn_states'][caster.id]['slow_spell_completions']
+    assert choice['aoe_center'] == '8_5'
+    assert choice.get('area_selection') == {'kind': 'confusion', 'origin_height': 0, 'spell_level': level}
+    command = {'pending_spell_id': choice['pending_spell_id']}
+    combat_server_dice(d20=[1, 1])
+    rolls = spy_dice(monkeypatch)
+    invalid = await client.post(url+'/spell-confirm', headers=headers,
+        json={**command, 'completion_aoe_center': '9_5_91'})
+    assert invalid.status_code == 400 and '90尺' in invalid.json()['detail']
+    await db_session.refresh(combat)
+    assert not get_turn_state(combat, caster.id)['action_used'] and rolls.call_count == 0
+    command['completion_aoe_center'] = '9_5_15'
+    done = await post(client, url, headers, 'spell-confirm', command)
+    targets = ['high', 'upcast-only'] if radius == 15 else ['high']
+    assert [row['target_id'] for row in done['target_results']] == targets
+    assert [(row['save']['ability'], row['save']['dc'], row['save']['success']) for row in done['target_results']] == [
+        ('wis', save_dc, False) for _ in targets]
+    await db_session.refresh(session)
+    await db_session.refresh(caster)
+    assert caster.spell_slots == {slot: 1} and caster.concentration == '混乱术'
+    assert [enemy['id'] for enemy in session.game_state['enemies'] if 'confused' in enemy.get('conditions', [])] == targets
+    count, state = rolls.call_count, deepcopy(session.game_state)
+    assert await post(client, url, headers, 'spell-confirm', command) == done
+    assert await post(client, url, headers, route, declaration) == paid
+    different = await client.post(url+'/spell-confirm', headers=headers,
+        json={**command, 'completion_aoe_center': '9_5_16'})
+    assert different.status_code == 409
+    await db_session.refresh(session)
+    assert rolls.call_count == count and session.game_state == state

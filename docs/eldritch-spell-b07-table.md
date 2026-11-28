@@ -48,11 +48,11 @@
 | 3 · 火球术 / Fireball | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-fireball-149.md) |
 | 3 · 飞行术 / Fly | PHB2014 | unsupported | 60尺飞行、立体位置/坠落、升环多人及专注断开后的降落没有可达完整施法流程。 |
 | 3 · 闪电箭 / Lightning Bolt | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-lightning-bolt-150.md) |
-| 3 · 缓慢术 / Slow | PHB2014 | simplified | 普通延后施法可在完成时重选，覆盖玩家、自动AI和AI转玩家。延后的新专注法术声明时结束旧专注，完成时生效。AI转玩家的飞弹改分配、护盾反制、碎裂术改点、火焰射线和枯萎术的场景目标，雷鸣波改方向与偏移、冰风暴改圆心与高度，以及缓慢术立方改出发面、高度与原点纳入均有浏览器验收。石皮术的目标同意已在内部准入实测。跨回合中断和受迟缓时准备施法仍待完成。 |
+| 3 · 缓慢术 / Slow | PHB2014 | simplified | 普通延后施法可在完成时重选，覆盖玩家、自动AI和AI转玩家。延后的新专注法术声明时结束旧专注，完成时生效。AI转玩家的飞弹改分配、护盾反制、碎裂术改点、火焰射线和枯萎术的场景目标，雷鸣波改方向与偏移、冰风暴改圆心与高度，缓慢术立方改出发面、高度与原点纳入，以及混乱术球心改高度均有浏览器验收。石皮术的目标同意已在内部准入实测。跨回合中断和受迟缓时准备施法仍待完成。 |
 | 3 · 吸血鬼之触 / Vampiric Touch | PHB2014 | simplified | 只结算初次伤害；按实际伤害一半自疗、专注期间动作续击不重复扣位及失效后的禁止续击均未接入。 |
 | 4 · 驱逐术 / Banishment | PHB2014 | simplified | C已验公开入口及重连/返场/离场；限定二维20×12、十轮、未知原生位面视为本位面，战外/跨位面寻回未实现。 |
 | 4 · 枯萎 / Blight | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-blight-151.md) |
-| 4 · 混乱术 / Confusion | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e06-confusion-378.md) |
+| 4 · 混乱术 / Confusion | PHB2014 | complete | [适用范围与五维证据](eldritch-e06-confusion-378.md)，[延后施法改球心高度](eldritch-e06-slow-confusion-height-396.md) |
 | 4 · 高等隐形 / Greater Invisibility | PHB2014 | unsupported | 通用invisible不等于本法术；须接愿意触及目标、1分钟专注、不会因攻击/施法结束及感官差异。 |
 | 4 · 冰风暴 / Ice Storm | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-ice-storm-152.md) |
 | 4 · 变形术 / Polymorph | PHB2014 | unsupported | 兽类CR、愿意/不愿意/变形生物、替换统计、独立HP池/溢出/死亡、装备/动作和解除未接通。 |

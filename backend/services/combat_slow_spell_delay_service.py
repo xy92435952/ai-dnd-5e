@@ -316,9 +316,11 @@ def delayed_spell_choices(frames, *, caster_id=None):
                 'include_origin': area['include_origin']}
             if shape == 'thunderwave':
                 choice['area_selection']['face_offset_ft'] = area['face_offset_ft']
-        if shape == 'ice_storm' and 'aoe_center' in choice:
+        if shape in {'ice_storm', 'confusion'} and 'aoe_center' in choice:
             start = area.get('requested_center') or area.get('center') or {}
             choice['area_selection'] = {'kind': shape, 'origin_height': start.get('z', 0)}
+            if shape == 'confusion':
+                choice['area_selection']['spell_level'] = pending['spell_level']
         if shape == 'slow' and 'aoe_center' in choice:
             choice['slow_selection'] = {'targets': list(area['creature_ids']), 'include_origin': area['include_origin']}
         choices.append(choice)

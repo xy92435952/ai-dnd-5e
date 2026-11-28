@@ -1419,6 +1419,32 @@ describe('Combat render smoke', () => {
     expect(spellRollMock).not.toHaveBeenCalled()
   })
 
+  it('resets a delayed five-slot Confusion sphere to the ground and previews its current occupants', async () => {
+    const choice = { available: true, pending_spell_id: 'confusion-height', spell_name: '混乱术', aoe_center: '7_5_30',
+      area_selection: { kind: 'confusion', origin_height: 30, spell_level: 5 } }
+    getCombatMock.mockResolvedValueOnce({ ...combatFixture,
+      entity_positions: { ...combatFixture.entity_positions, 'enemy-1': { x: 10, y: 5 } },
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], slow_spell_completions: [choice] } } })
+    spellConfirmMock.mockResolvedValue({ action: 'spell', log_id: 'lowered-confusion' })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    fireEvent.click(await screen.findByText('改选落点'))
+    const height = screen.getByRole('spinbutton', { name: '混乱术球心高度（尺）' })
+    const finish = screen.getByRole('button', { name: '按新范围完成' })
+    expect(height).toHaveValue(30)
+    expect(finish).toBeDisabled()
+    fireEvent.change(height, { target: { value: '91' } })
+    expect(finish).toBeDisabled()
+    fireEvent.change(height, { target: { value: '0' } })
+    expect(screen.getByText(/15 尺.*训练假人/)).toBeInTheDocument()
+    expect(spellConfirmMock).not.toHaveBeenCalled()
+    fireEvent.click(finish)
+    await waitFor(() => expect(spellConfirmMock).toHaveBeenCalledExactlyOnceWith('sess-1',
+      choice.pending_spell_id, { completionAoeCenter: '7_5' }))
+    expect(spellRollMock).not.toHaveBeenCalled()
+  })
+
   it('lets the active multiplayer owner end their combat turn', async () => {
     wsConnectedMock.mockReturnValue(true)
     const ownerCombat = {

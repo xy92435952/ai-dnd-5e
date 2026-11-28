@@ -38,6 +38,7 @@ import SlowCubePlacementFields from './SlowCubePlacementFields'
 import { hasIceStormCylinder, previewIceStormShape } from '../../utils/iceStorm'
 import {
   collectSpellCastTargetIds,
+  confusionAim,
   fireballSpreadRule,
   getMagicInitiateSpellCastInfo,
   getSpellCastDisabledReason,
@@ -145,11 +146,6 @@ export default function SpellModal({
     : iceStorm || confusion || slow ? (lockedCenter || aoeHover)
     : needsPoint ? (selectedPoint || aoeHover) : aoeHover
   const iceStormTop = iceStorm && iceStormOriginChoice === selectedSpell?.name
-  const confusionKey = (point, height = confusionHeight) => {
-    if (!point) return null
-    const planar = point.split('_').slice(0, 2).join('_')
-    return height === '0' ? planar : `${planar}_${height}`
-  }
   const slowAim = slow ? slowCubeAim(lockedCenter || planarAoe, slowPlacement) : null
   const slowOptions = useMemo(() => slow && slowAim ? collectSpellCastTargetIds({
     spell: effectiveSpell, playerId, combat, aoeHover: slowAim, ignoreTargetCap: true,
@@ -157,7 +153,7 @@ export default function SpellModal({
   const slowIds = useMemo(() => slowChoice?.aim === slowAim
     ? slowChoice.ids.filter(id => slowOptions.includes(id)) : [], [slowChoice, slowAim, slowOptions])
   const effectiveAoe = slow ? slowAim : iceStormTop && planarAoe ? `${planarAoe}_40`
-    : confusion ? confusionKey(planarAoe) : planarAoe
+    : confusion ? confusionAim(planarAoe, confusionHeight) : planarAoe
   const iceStormShape = iceStorm ? previewIceStormShape(effectiveAoe, combat?.entity_positions?.[playerId], combat?.grid_data) : null
   const shatter = spellNameMatches(selectedSpell, 'Shatter')
   const fireball = spellNameMatches(selectedSpell, 'Fireball')
@@ -231,7 +227,7 @@ export default function SpellModal({
 
   const previewLockedPoint = (center, top = iceStormTop) => {
     const preview = iceStorm ? { ...effectiveSpell, ice_storm_origin_height: top ? 40 : 0 } : effectiveSpell
-    if (confusion) onSpellHover?.(preview, confusionKey(center), level)
+    if (confusion) onSpellHover?.(preview, confusionAim(center, confusionHeight), level)
     else if (slow) onSpellHover?.(preview, slowCubeAim(center, slowPlacement), level)
     else onSpellHover?.(preview, center)
   }
@@ -336,7 +332,7 @@ export default function SpellModal({
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
           directional={thunderwave || lightningBolt} allowBlockedDirection={lightningBolt}
           allowBlockedCenter={iceStorm || confusion || slow} fireball={candidateFireball}
-          teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : confusion || slow ? confusionKey(planarAoe, '0') : planarAoe}
+          teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : confusion || slow ? confusionAim(planarAoe, '0') : planarAoe}
           onChange={key => {
             setPointChoice({ spell: selectedSpell.name, key })
             if (usesLockedPreview) previewLockedPoint(key)
@@ -355,7 +351,7 @@ export default function SpellModal({
           <input type="number" min={0} max={10000} step={1} value={confusionHeight} onChange={event => {
             const height = event.target.value
             setConfusionHeight(height)
-            if (lockedCenter) onSpellHover?.(effectiveSpell, confusionKey(lockedCenter, height), level)
+            if (lockedCenter) onSpellHover?.(effectiveSpell, confusionAim(lockedCenter, height), level)
           }} />
         </label>}
         {shatter && <p role="status">碎裂术按格子中心计算 10 尺圆形范围，墙体阻断；也可能影响友军和自己。范围内的全体生物及非魔法、未穿戴携带的合格物体均会结算。</p>}
