@@ -56,7 +56,8 @@ async def advance_world_condition_time(db, session, *, elapsed_rounds, period=No
 def advance_ordinary_condition_time(target, *, elapsed_rounds, period=None, combat_boundary=False, legacy=False):
     if elapsed_rounds <= 0:
         return []
-    from services.combat_condition_duration_service import _cleanup_duration_metadata, tick_enemy_world_shield
+    from services.combat_condition_duration_service import (
+        _cleanup_duration_metadata, advance_magical_sleep_time, tick_enemy_world_shield)
     before = _conditions(target)
     if combat_boundary or isinstance(target, dict):
         from services.poison_save_advantage_service import advance_antitoxin_boundary
@@ -65,6 +66,9 @@ def advance_ordinary_condition_time(target, *, elapsed_rounds, period=None, comb
     asleep_at_zero = bool(_durations(target).get('magical_sleep')) and int(hp) <= 0
     handled = tick_source_clocks(target, elapsed_rounds=elapsed_rounds,
         turn_end=combat_boundary, period=period, adopt_legacy_period=legacy, shared_time=True)
+    if 'unconscious' not in handled and advance_magical_sleep_time(target,
+            elapsed_rounds=elapsed_rounds, period=period, shared_time=True):
+        handled.add('unconscious')
     if isinstance(target, dict) and not combat_boundary and 'shield_spell' not in handled:
         tick_enemy_world_shield(target, elapsed_rounds=elapsed_rounds)
     conditions = _conditions(target)

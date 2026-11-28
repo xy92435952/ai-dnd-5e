@@ -146,15 +146,37 @@ def sleep_immunity(entity):
     return None
 
 
+def clear_sleep_clock_bookmark(entity):
+    from services.condition_period_service import KEY, remember_period
+    if (field(entity, 'class_resources', {}) or {}).get(KEY, {}).get('unconscious'):
+        remember_period(entity, 'unconscious', None, None)
+
+
 def wake_magical_sleep(entity, damage=1):
-    """Remove only our sleep source, preserving unconsciousness caused by 0 HP."""
+    """Remove only our sleep source, preserving independent unconsciousness."""
     durations = dict(field(entity, 'condition_durations', {}) or {})
     if damage <= 0 or not durations.get('magical_sleep'):
         return False
+    from services.combat_concentration_effect_service import _source_map, _set_source_map
+
+    sources = _source_map(entity)
+    other_sources = sources.get('unconscious', [])
+    alive = int(field(entity, 'hp_current', 0) or 0) > 0
     durations.pop('magical_sleep', None)
-    durations.pop('unconscious', None)
+    if other_sources:
+        # Another clock can restore the original numeric Sleep timer when it ends.
+        for source in other_sources:
+            if (not source.get('previous_condition_instance_id') and source.get('had_previous_duration')
+                    and type(source.get('previous_duration')) is int):
+                source.update(had_previous_duration=False, previous_duration=None, previous_clock_period=None)
+                if alive:
+                    source['added_condition'] = True
+        _set_source_map(entity, sources)
+    else:
+        durations.pop('unconscious', None)
+        clear_sleep_clock_bookmark(entity)
     put(entity, 'condition_durations', durations)
-    if int(field(entity, 'hp_current', 0) or 0) > 0:
+    if not other_sources and alive:
         put(entity, 'conditions', [c for c in field(entity, 'conditions', []) or [] if c != 'unconscious'])
     return True
 
@@ -279,6 +301,7 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
                 drop_unconscious_held_items(session=session, combat=combat, entity=target)
             if get_wild_shape_hp(target): end_form(target)
             durations = dict(field(target, 'condition_durations', {}) or {})
+            clear_sleep_clock_bookmark(target)
             durations.update({'unconscious': 10, 'magical_sleep': {'source_id': str(caster_id),
                 'spell_name': 'Sleep', 'spell_level': spell_level}})
             put(target, 'condition_durations', durations)

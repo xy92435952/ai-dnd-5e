@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from services.combat_core_spell_service import apply_core_spell, validate_core_spell, validate_teleport, wake_magical_sleep
 from services.combat_condition_duration_service import tick_enemy_conditions, tick_character_conditions
 from services.dnd_rules import apply_character_damage
+from services.condition_time_service import advance_ordinary_condition_time
 
 
 def creature(id, hp, **extra):
@@ -24,7 +25,9 @@ async def test_sleep_pool_orders_skips_immune_and_preserves_hp_and_upcasts():
     assert result.dice_detail['pool_remaining']==0
     assert targets[0]['hp_current']==20 and 'unconscious' not in targets[0]['conditions']
     assert 'prone' in targets[2]['conditions']
-    for _ in range(10): tick_enemy_conditions(targets[2])
+    tick_enemy_conditions(targets[2])
+    assert targets[2]['condition_durations']['unconscious'] == 10
+    assert advance_ordinary_condition_time(targets[2], elapsed_rounds=10) == ['unconscious']
     assert 'unconscious' not in targets[2]['conditions'] and 'magical_sleep' not in targets[2]['condition_durations']
     assert not wake_magical_sleep(targets[3],0)
     assert wake_magical_sleep(targets[3],1) and 'prone' in targets[3]['conditions']

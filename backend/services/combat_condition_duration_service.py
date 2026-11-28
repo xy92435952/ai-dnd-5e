@@ -9,6 +9,31 @@ from services.combat_concentration_effect_service import (
 SHIELD_POST_COMBAT_POLICY = None
 
 
+def advance_magical_sleep_time(target, *, elapsed_rounds, period, shared_time):
+    durations = _durations(target)
+    sleep = durations.get('magical_sleep')
+    remaining = durations.get('unconscious')
+    if not isinstance(sleep, dict) or not sleep or type(remaining) is not int or 'unconscious' not in _conditions(target):
+        return False
+    if not shared_time:
+        # Older saves without a named source used the creature's turn counter.
+        # Their existing period bookmark still prevents a second decrement.
+        return bool(sleep.get('spell_name'))
+
+    from services.condition_period_service import previous_period, remember_period
+    if period and previous_period(target, 'unconscious', remaining, []) == period:
+        return True
+    if remaining <= elapsed_rounds:
+        from services.combat_core_spell_service import wake_magical_sleep
+        wake_magical_sleep(target)
+    else:
+        durations['unconscious'] = remaining - elapsed_rounds
+        _set_durations(target, durations)
+        if period:
+            remember_period(target, 'unconscious', durations['unconscious'], period)
+    return True
+
+
 def tick_character_conditions(char, *, elapsed_rounds: int = 1, turn_end: bool = True, period=None, shared_time=False) -> list[str]:
     """Decrease active character condition durations and remove expired conditions."""
     if elapsed_rounds <= 0:
@@ -17,6 +42,9 @@ def tick_character_conditions(char, *, elapsed_rounds: int = 1, turn_end: bool =
     sleep_at_zero = bool((char.condition_durations or {}).get('magical_sleep')) and int(getattr(char, 'hp_current', 1)) <= 0
     from services.condition_source_clock_service import tick_source_clocks
     handled = tick_source_clocks(char, elapsed_rounds=elapsed_rounds, turn_end=turn_end, period=period, shared_time=shared_time)
+    if 'unconscious' not in handled and advance_magical_sleep_time(char,
+            elapsed_rounds=elapsed_rounds, period=period, shared_time=shared_time):
+        handled.add('unconscious')
     if sleep_at_zero and 'unconscious' in before and 'unconscious' not in (char.conditions or []):
         char.conditions = [*(char.conditions or []), 'unconscious']
     if elapsed_rounds >= 2 or not turn_end:
@@ -105,6 +133,9 @@ def tick_enemy_conditions(enemy: dict[str, Any], *, period=None) -> list[str]:
     sleep_at_zero = bool((enemy.get('condition_durations') or {}).get('magical_sleep')) and int(enemy.get('hp_current', 1)) <= 0
     from services.condition_source_clock_service import tick_source_clocks
     handled = tick_source_clocks(enemy, elapsed_rounds=1, turn_end=False, period=period)
+    if 'unconscious' not in handled and advance_magical_sleep_time(enemy,
+            elapsed_rounds=1, period=period, shared_time=False):
+        handled.add('unconscious')
     if sleep_at_zero and 'unconscious' in before and 'unconscious' not in enemy.get('conditions', []):
         enemy['conditions'] = [*enemy.get('conditions', []), 'unconscious']
     durations = dict(enemy.get("condition_durations", {}))
