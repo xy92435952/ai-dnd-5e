@@ -610,6 +610,41 @@ async def refresh_area_ready_spell_shield_wait(db, session, combat, window, wait
     return {**response, 'reaction_effect': effect}, CombatUpdate(**response)
 
 
+def remember_nested_ready_fall_wait(session, combat, req, root, response):
+    from services.combat_command_service import remember_combat_response
+    from services.combat_reaction_command_service import reaction_command_payload
+    from services.combat_ready_move_continuation_service import ready_fall_receipt, require_direct_area_ready_origin
+    from services.instant_counterspell_service import windows
+    from services.reaction_move_feather_fall_counterspell_service import KIND, parent_matches
+
+    prompt = response['reaction_prompt']
+    window = windows(session).get(prompt['instant_spell_id'])
+    key = f'reaction:{req.pending_reaction_id}'
+    payload = reaction_command_payload(req)
+    saved = window.cast_state.get('origin') if window else None
+    if (not saved or window.cast_state.get('parent_kind') != KIND or not parent_matches(combat, window)
+            or saved['receipt_key'] != key or saved['payload'] != payload):
+        raise HTTPException(409, '准备移动的原羽落术反制窗口已改变，请刷新。')
+    origin, original = require_direct_area_ready_origin(session, combat, root)
+    fields = {'pending_movement': True, 'pending_counterspell': True, 'pending_damage': True,
+        'pending_defense': True, 'pending_save': False, 'player_can_react': True, 'reaction_prompt': prompt}
+    combat_id = str(combat.id)
+    remember_combat_response(session, combat_id=combat_id, response={**original.response, **fields},
+        follow_spell_receipt=original.follow_spell_receipt, **origin)
+    for choice in root['pending']['area_sequence']['reactions']:
+        if not choice.get('key'):
+            continue
+        previous = ready_fall_receipt(session, combat_id, choice)
+        if previous is not None and previous.response.get('pending_movement'):
+            remember_combat_response(session, key=choice['key'], combat_id=combat_id, actor_id=choice['actor_id'],
+                payload=choice['payload'], response={**previous.response, **fields},
+                follow_spell_receipt=previous.follow_spell_receipt)
+    response = {**response, **fields, 'actor_id': window.caster_id, 'combat_id': combat_id}
+    remember_combat_response(session, key=key, combat_id=combat_id, actor_id=window.caster_id,
+        payload=payload, response=response)
+    return response
+
+
 async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, user_id,
         resolve_reaction, riposte_origin=None, protection_trigger=None):
     from models import Character
@@ -664,9 +699,12 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
             # The exact counter window owns this still-waiting child. Do not
             # normalize or advance the parent behind its saved identity.
             response = child
-            if (child.get('reaction_prompt') or {}).get('area_push_feather_fall_counterspell'):
+            prompt = child.get('reaction_prompt') or {}
+            if prompt.get('area_push_feather_fall_counterspell'):
                 from services.area_push_feather_fall_counterspell_service import remember_waiting_cast
                 remember_waiting_cast(session, combat, req, child)
+            elif source['family'] == 'area' and prompt.get('reaction_move_feather_fall_counterspell'):
+                response = remember_nested_ready_fall_wait(session, combat, req, root, child)
         else:
             from services.combat_move_continuation_service import record_settled_movement_hit
             settled = (child.get('reaction_effect') or {}).get('incoming_attack')
@@ -749,12 +787,14 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
             combat_over=response.get('combat_over'), outcome=response.get('outcome'), log_id=response.get('log_id'),
             log_role=response.get('log_role'), dice_result=response.get('dice_result'))
         await _broadcast_combat(session, None if response.get('combat_over') else combat, event, db=db)
-    if fall:
+    active = response.get('reaction_prompt') or {}
+    nested_fall_wait = bool(source['family'] == 'area' and active.get('reaction_move_feather_fall_counterspell'))
+    if nested_fall_wait or (fall and active.get('area_push_feather_fall_counterspell')):
         from api.combat._shared import _broadcast_combat
-        if (response.get('reaction_prompt') or {}).get('area_push_feather_fall_counterspell'):
-            from schemas.ws_events import CombatUpdate
-            await _broadcast_combat(session, combat, CombatUpdate(**response), db=db)
-    if fall or area_weapon:
+        from schemas.ws_events import CombatUpdate
+
+        await _broadcast_combat(session, combat, CombatUpdate(**response), db=db)
+    if fall or area_weapon or nested_fall_wait:
         from api.combat._shared import _project_combat_event_for_user
         if shield_prompt or ray_prompt:
             response = {**response, 'reaction_prompt': shield_prompt or ray_prompt, 'player_can_react': True}

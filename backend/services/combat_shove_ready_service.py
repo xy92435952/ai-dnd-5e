@@ -104,17 +104,18 @@ async def publish_shove_ready_result(db, session, combat, owner_id, frame, promp
     latest = ready[-1] if prompt and ready else {}
     trigger = (prompt or {}).get('trigger')
     shield_wait = any((prompt or {}).get(flag) for flag in (SPELL_SHIELD, ENEMY_WEAPON_SHIELD, WEAPON_SHIELD))
+    fall_counter = bool((prompt or {}).get('reaction_move_feather_fall_counterspell'))
     request = frame['source']['request']
     result.update(ready_action_results=ready, entity_positions=positions, turn_state=public_state(combat, owner),
         combat_id=str(combat.id), request_id=request['request_id'],
         pending_movement=bool(prompt), reaction_prompt=prompt,
-        pending_counterspell=shield_wait or bool(latest.get('pending_counterspell')),
-        pending_defense=shield_wait or bool(latest.get('pending_defense')),
+        pending_counterspell=fall_counter or shield_wait or bool(latest.get('pending_counterspell')),
+        pending_defense=fall_counter or shield_wait or bool(latest.get('pending_defense')),
         pending_save=shield_wait or bool(latest.get('pending_save')) or trigger in {
             'spell_save', 'failed_saving_throw', 'reaction_saving_throw', 'maneuver_saving_throw'},
         pending_concentration=bool(latest.get('pending_concentration')),
         pending_after_damage=bool(latest.get('pending_after_damage')),
-        pending_damage=bool(latest.get('pending_damage')))
+        pending_damage=fall_counter or bool(latest.get('pending_damage')))
     if prompt:
         frame.update(prompt=prompt, wait_id=prompt['pending_reaction_id'])
         save_movement_frame(combat, owner_id, frame)

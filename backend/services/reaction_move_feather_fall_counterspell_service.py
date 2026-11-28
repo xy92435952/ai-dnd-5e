@@ -131,6 +131,12 @@ async def require_origin_receipt(db, session, window, *, combat):
         if combat_receipt(session, f'damage:{attack}'):
             require_waiting_receipt(session, window, f'damage:{attack}', source['prompt']['source_id'],
                 {'pending_attack_id': attack})
+    elif root.get('kind') == 'area_push' and source.get('family') == 'area':
+        from services.combat_area_push_continuation_service import require_area_push_parent
+        from services.combat_ready_move_continuation_service import require_direct_area_ready_origin
+
+        await require_area_push_parent(db, session, combat, root_owner, root)
+        require_direct_area_ready_origin(session, combat, root)
     elif root.get('kind') == 'normal':
         request = MoveRequest(**root['request'])
         if request.request_id:
@@ -164,6 +170,11 @@ async def _close_parent_movement(db, session, combat, window, response):
         chain = await parent_frames(db, session, combat, owner, child)
         root_owner, frame = chain[-1]
         source = frame.get('source') or {}
+        if child['source']['kind'] == 'ready' and (frame.get('kind') == 'shove'
+                or frame.get('kind') == 'area_push' and source.get('family') == 'area'):
+            from services.combat_ready_move_continuation_service import close_forced_ready_fall
+
+            return await close_forced_ready_fall(db, session, combat, window, chain, response)
         if source.get('kind') != 'maneuver' or source['prompt'].get('movement_owner_id') is not None:
             return response
         ai = bool(source['prompt'].get('ai_attack_followup'))

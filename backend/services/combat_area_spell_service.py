@@ -271,6 +271,17 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
         pending.pop('pending_movement', None)
     rows = area_results(pending) if thunderwave else deepcopy(sequence['results'])
     caller_enemies[:] = list((session.game_state or {}).get('enemies', kwargs['enemies']))
+    return summarize_area_application(pending, rows)
+
+
+def summarize_area_application(pending, rows, *, mechanical_summary=None):
+    """Project already applied results and their original shared damage roll."""
+    from services.combat_spell_application_service import SpellApplicationResult
+
+    plan, sequence = pending['area_plan'], pending['area_sequence']
+    kind = plan.get('kind')
+    thunderwave, lightning = kind == 'thunderwave', kind == 'lightning_bolt'
+    fireball, ice_storm = kind == 'fireball', kind == 'ice_storm'
     damage = sum(row.get('damage', 0) for row in rows)
     objects = public_area_objects(pending)
     from services.combat_area_cutting_words_service import public_area_cutting_words
@@ -288,10 +299,10 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
                 if sequence['shared_damage'].get('reduction') else {}),
             **({'cutting_words_choices': words, 'cutting_words_aggregation': 'max',
                 'shared_damage_reduction': sequence['shared_damage'].get('reduction', 0)} if words else {}),
-            'mechanical_summary': ('区域雷鸣波已结算，产生300尺内可闻的雷鸣声。' if thunderwave else
+            'mechanical_summary': (mechanical_summary or ('区域雷鸣波已结算，产生300尺内可闻的雷鸣声。' if thunderwave else
                 '冰雹形成困难地形，持续至原施法者下回合结束。' if ice_storm else
                 '区域点燃已结算。' if sequence['shared_damage'].get('damage_event') is False
-                else '区域伤害已结算。')},
+                else '区域伤害已结算。'))},
         enemies_changed=any(row.get('is_enemy') for row in rows))
     result.object_results = objects
     return result

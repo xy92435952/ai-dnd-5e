@@ -188,10 +188,46 @@ async def finish_normal_root(db, *, session, combat, owner_id, frame, movement):
     return movement
 
 
+READY_MOVE_ENDED = '战斗已结束，保留已完成的准备移动。'
+
+
+def _closed_ready_move_entry(entry, owner, target):
+    if (entry.get('actor_id') != owner or entry.get('action_type') != 'move'
+            or entry.get('target_id') != target or not entry.get('pending_movement')):
+        return entry
+    return {**entry, 'pending_movement': False, 'reaction_prompt': None,
+        'movement_stop': {'reason': 'combat_ended', 'to': entry.get('to')}}
+
+
+def closed_ready_move_state(state, owner, target):
+    resolved = (state or {}).get('ready_action_resolved')
+    if not resolved:
+        return state
+    closed = _closed_ready_move_entry(resolved, owner, target)
+    return {**state, 'ready_action_resolved': closed} if closed is not resolved else state
+
+
+def close_ready_move_progress(combat, owner, target, entries):
+    from services.combat_turn_state_service import save_turn_state
+
+    state = get_turn_state(combat, owner)
+    closed_state = closed_ready_move_state(state, owner, target)
+    if closed_state is not state:
+        save_turn_state(combat, owner, closed_state)
+    results = []
+    for entry in entries:
+        closed = _closed_ready_move_entry(entry, owner, target)
+        if closed is not entry:
+            closed['narration'] = READY_MOVE_ENDED
+            if 'turn_state' in closed:
+                closed['turn_state'] = closed_ready_move_state(closed['turn_state'], owner, target)
+        results.append(closed)
+    return results
+
+
 async def close_paid_ready_fall_movement(db, session, combat, window, owner, child, response):
     from api.combat.schemas import MoveRequest
     from services.combat_ai_move_continuation_service import remember_ai_move_fall_progress
-    from services.combat_turn_state_service import save_turn_state
 
     saved = child['source']['ready_move_origin']
     root = saved['root']
@@ -211,43 +247,18 @@ async def close_paid_ready_fall_movement(db, session, combat, window, owner, chi
         return {**response, **end}
 
     target = child['source']['summary']['target_id']
-    narration = '战斗已结束，保留已完成的准备移动。'
+    narration = READY_MOVE_ENDED
 
-    def close_ready_entry(entry):
-        if (entry.get('actor_id') != owner or entry.get('action_type') != 'move'
-                or entry.get('target_id') != target or not entry.get('pending_movement')):
-            return entry
-        return {**entry, 'pending_movement': False, 'reaction_prompt': None,
-            'movement_stop': {'reason': 'combat_ended', 'to': entry.get('to')}}
-
-    def close_ready_state(state):
-        resolved = (state or {}).get('ready_action_resolved')
-        if not resolved:
-            return state
-        finished = close_ready_entry(resolved)
-        return {**state, 'ready_action_resolved': finished} if finished is not resolved else state
-
-    state = get_turn_state(combat, owner)
-    closed_state = close_ready_state(state)
-    if closed_state is not state:
-        save_turn_state(combat, owner, closed_state)
     stop = {'reason': 'combat_ended', 'to': parent['origin']}
     movement = {**root_receipt.response, **end, 'movement_stop': stop, 'narration': narration}
     if 'turn_state' in movement:
-        movement['turn_state'] = close_ready_state(movement['turn_state'])
+        movement['turn_state'] = closed_ready_move_state(movement['turn_state'], owner, target)
     for key in ('movement', 'dice_result', 'special_action'):
         detail = movement.get(key) or {}
         if detail.get('type') == 'movement' and detail.get('pending'):
             movement[key] = {**detail, 'pending': False, 'movement_stop': stop}
-    ready_results = []
-    for entry in movement.get('ready_action_results') or []:
-        closed = close_ready_entry(entry)
-        if closed is not entry:
-            closed['narration'] = narration
-            if 'turn_state' in closed:
-                closed['turn_state'] = close_ready_state(closed['turn_state'])
-        ready_results.append(closed)
-    movement['ready_action_results'] = ready_results
+    movement['ready_action_results'] = close_ready_move_progress(
+        combat, owner, target, movement.get('ready_action_results') or [])
 
     origins = list({origin['key']: origin for origin in [root, saved['release'],
         *parent.get('child_receipts', []), *child.get('child_receipts', [])]}.values())
@@ -263,7 +274,7 @@ async def close_paid_ready_fall_movement(db, session, combat, window, owner, chi
         else:
             updated = {**row.response, **end, 'movement_result': movement}
             if 'turn_state' in updated:
-                updated['turn_state'] = close_ready_state(updated['turn_state'])
+                updated['turn_state'] = closed_ready_move_state(updated['turn_state'], owner, target)
             if origin['key'] == saved['release']['key']:
                 updated['narration'] = narration
             elif (origin['key'] in earlier_choices
@@ -275,3 +286,118 @@ async def close_paid_ready_fall_movement(db, session, combat, window, owner, chi
     request = MoveRequest.model_validate(parent['request'])
     await remember_ai_move_fall_progress(db, session, combat, root['actor_id'], request, movement)
     return {**response, **end, 'movement_result': movement}
+
+
+def _force_ready_terminal_area(combat, frame, root_owner, results):
+    from services.combat_area_spell_service import area_results, summarize_area_application
+    from services.combat_turn_state_service import save_turn_state
+
+    pending = frame['pending']
+    rows = area_results(pending)
+    for row in rows:
+        if row['target_id'] == root_owner:
+            movement = row['forced_movement']
+            movement.update(pending_movement=False, blocked_by='combat_ended', reaction_prompt=None,
+                ready_action_results=results)
+    summary = summarize_area_application(pending, rows, mechanical_summary=READY_MOVE_ENDED)
+    detail = summary.dice_detail
+    dice = {'dice': detail, 'total': summary.result_damage, 'damage': summary.result_damage,
+        'aoe': rows, 'target_results': rows, 'target_state': summary.target_state,
+        'save_result': (summary.target_state or {}).get('save')}
+    caster = frame['source']['caster_id']
+    state = get_turn_state(combat, caster)
+    state.pop('pending_spell_hit', None)
+    state.pop('pending_spell', None)
+    save_turn_state(combat, caster, state)
+    return {'target_results': rows, 'aoe_results': rows, 'damage': summary.result_damage,
+        'dice_detail': detail, 'dice_result': dice, 'log_dice_result': dice,
+        'turn_state': public_move_state(state)}
+
+
+def ready_fall_receipt(session, combat_id, origin):
+    row = combat_receipt(session, origin['key'])
+    if (row and row.response is not None and row.combat_id == combat_id
+            and row.actor_character_id == str(origin['actor_id'])
+            and row.fingerprint == combat_command_fingerprint(origin['payload'])):
+        return row
+    return None
+
+
+def require_direct_area_ready_origin(session, combat, frame):
+    from services.combat_area_spell_continuation_service import require_area_ready_confirmed_receipts
+
+    pending, saved = frame['pending'], frame['cast_state']['origin']
+    caster = frame['source']['caster_id']
+    key = f"spell-confirm:{pending['pending_spell_id']}"
+    if (saved.get('source') != 'spell_confirm' or saved.get('receipt_key') != key
+            or (saved.get('payload') or {}).get('pending_spell_id') != pending['pending_spell_id']):
+        raise HTTPException(409, '准备移动的原区域施法请求已改变，请刷新。')
+    require_area_ready_confirmed_receipts(session, combat, caster, pending, saved)
+    origin = {'key': key, 'actor_id': caster, 'payload': saved['payload']}
+    receipt = ready_fall_receipt(session, str(combat.id), origin)
+    if not receipt or not receipt.response.get('pending_movement'):
+        raise HTTPException(409, '准备移动的原区域施法回执已改变，请刷新。')
+    return origin, receipt
+
+
+async def close_forced_ready_fall(db, session, combat, window, chain, response):
+    """Close a paid Ready fall without executing the suspended displacement."""
+    owner, child = chain[0]
+    root_owner, frame = chain[-1]
+    area = frame['kind'] == 'area_push'
+    if area:
+        from services.combat_area_push_continuation_service import require_area_push_parent
+
+        await require_area_push_parent(db, session, combat, root_owner, frame)
+        root, original = require_direct_area_ready_origin(session, combat, frame)
+        choices = frame['pending']['area_sequence'].get('reactions', [])
+    else:
+        from services.combat_shove_ready_service import shove_ready_origin
+
+        root = shove_ready_origin(session, combat, frame)
+        original = ready_fall_receipt(session, window.combat_id, root)
+        choices = ()
+    if not original or not original.response.get('pending_movement'):
+        return response
+
+    target = child['source']['summary']['target_id']
+    # Clear the exact movement frames first so the terminal public turn states
+    # cannot carry a saved continuation back into a finished receipt.
+    origins = [*choices]
+    for actor, saved in chain:
+        take_movement_frame(combat, actor, saved.get('depth', 0))
+        for field in ('child_receipts', 'protection_receipts', 'bound_parent_receipts'):
+            origins.extend(saved.get(field, []))
+
+    results = close_ready_move_progress(combat, owner, target, frame['ready_actions'])
+    end = {**dict.fromkeys(('pending_movement', 'pending_damage', 'pending_defense', 'pending_counterspell',
+        'pending_save', 'pending_concentration', 'pending_after_damage', 'awaiting_attack', 'player_can_react'), False),
+        'reaction_prompt': None, 'combat': None, 'combat_over': True, 'cancelled': True,
+        'combat_revision': response['combat_revision'], 'entity_positions': response['entity_positions']}
+    if area:
+        resolved = _force_ready_terminal_area(combat, frame, root_owner, results)
+        root_response = {**original.response, **end, **resolved, 'action': 'spell', 'narration': READY_MOVE_ENDED}
+        child_fields = {key: value for key, value in resolved.items() if key != 'turn_state'}
+    else:
+        root_response = {**original.response, **end, 'ready_action_results': results,
+            'turn_state': closed_ready_move_state(original.response.get('turn_state'), owner, target)}
+        child_fields = {'shove_result': root_response, 'ready_action_results': results}
+    remember_combat_response(session, combat_id=window.combat_id, response=root_response,
+        follow_spell_receipt=original.follow_spell_receipt, **root)
+    shared = {**end, **child_fields}
+    for key, origin in {item['key']: item for item in origins if item.get('key')}.items():
+        if key == window.cast_state['origin']['receipt_key']:
+            continue
+        previous = ready_fall_receipt(session, window.combat_id, origin)
+        if previous is None:
+            continue
+        updated = {**previous.response, **shared}
+        for field in ('turn_state', 'caster_turn_state'):
+            if field in updated:
+                updated[field] = closed_ready_move_state(updated[field], owner, target)
+        if updated.get('reaction_type') == 'ready_move':
+            updated['reaction_resolved'] = True
+            updated['narration'] = READY_MOVE_ENDED
+        remember_combat_response(session, key=key, combat_id=window.combat_id, actor_id=origin['actor_id'],
+            payload=origin['payload'], response=updated, follow_spell_receipt=previous.follow_spell_receipt)
+    return {**response, **shared}
