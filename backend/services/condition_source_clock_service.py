@@ -183,6 +183,7 @@ def tick_source_clocks(target, *, elapsed_rounds, turn_end, period=None, adopt_l
     from services.combat_concentration_effect_service import (
         _source_map, _set_source_map, _conditions, _durations,
         clear_concentration_sources_from_target)
+    from services.dnd_character_rules import normalize_condition
 
     def advance(condition, value):
         if turn_end and elapsed_rounds == 1 and _expires_at_turn_start(condition, value):
@@ -191,7 +192,10 @@ def tick_source_clocks(target, *, elapsed_rounds, turn_end, period=None, adopt_l
         return deepcopy(value) if updated is None else updated
 
     handled = set()
-    for condition in _conditions(target):
+    active_conditions = {normalize_condition(condition) for condition in _conditions(target)}
+    for condition in _source_map(target):
+        if normalize_condition(condition) not in active_conditions:
+            continue
         sources = _source_map(target)
         records = sources.get(condition, [])
         special = [row for row in records if row.get('clock') == 'caster_turn']

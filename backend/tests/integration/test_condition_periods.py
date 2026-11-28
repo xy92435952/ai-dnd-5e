@@ -106,6 +106,72 @@ async def test_full_round_enemy_ai_and_repeat_do_not_double_age(client,db_sessio
     assert await snapshot(db_session,s,c)==before
 
 
+@pytest.mark.parametrize('label', ['blinded', '目盲'])
+@pytest.mark.parametrize('boundary', ['round', 'exit'])
+async def test_localized_condition_keeps_paid_source_clocks_at_combat_boundary(
+        client, db_session, fighter_battle, combat_server_dice, monkeypatch, label, boundary):
+    from unittest.mock import Mock
+
+    from services import combat_repeat_save_service
+    from services.combat_concentration_effect_service import _source_map
+
+    session, hero, combat, headers = fighter_battle
+    enter_combat_clock(session, combat)
+    enemies = deepcopy(session.game_state['enemies'])
+    enemy = enemies[0]
+    for target, apply in [(hero, _apply_condition_to_character), (enemy, _apply_condition_to_enemy)]:
+        for caster, rounds, dc in [('strong', 1, 20), ('weak', 3, 12)]:
+            apply(target, 'blinded', rounds, caster_id=caster, spell_name='Blindness/Deafness',
+                  spell_level=2, condition_metadata={'save_dc': dc, 'save_ability': 'con', 'repeat_save': 'end_of_turn'})
+    hero.conditions = [label]
+    enemy['conditions'] = [label]
+    session.game_state = {**session.game_state, 'enemies': enemies}
+    await db_session.commit()
+
+    roller = Mock(wraps=combat_repeat_save_service.roll_saving_throw)
+    monkeypatch.setattr(combat_repeat_save_service, 'roll_saving_throw', roller)
+    monkeypatch.setattr('services.ai_combat_agent.get_ai_decision',
+                        AsyncMock(return_value={'action_type': 'dodge', '_planned': True}))
+    combat_server_dice(d20=[1, 1])
+    url = f'/game/combat/{session.id}'
+    await end_turn(client, session, hero, combat, headers, url)
+    await db_session.refresh(combat)
+    if boundary == 'round':
+        route = '/ai-turn'
+        command = {'combat_id': combat.id, 'expected_turn_token': turn_token(combat)}
+    else:
+        route = '/end'
+        command = {'combat_id': combat.id, 'request_id': str(uuid4())}
+    completed = await client.post(url + route, headers=headers, json=command)
+    assert completed.status_code == 200, completed.text
+    after = await snapshot(db_session, session, hero)
+    assert world_tick(session) == 1
+    assert [call.args[2] for call in roller.call_args_list] == [20] * (2 if boundary == 'round' else 1)
+    for affected in (hero, session.game_state['enemies'][0]):
+        durations = affected['condition_durations'] if isinstance(affected, dict) else affected.condition_durations
+        assert (durations['blinded']['source_id'], durations['blinded']['save_dc'],
+                durations['blinded']['duration_rounds']) == ('weak', 12, 2)
+        assert [row['caster_id'] for row in _source_map(affected)['blinded']] == ['weak']
+    public_path = url if boundary == 'round' else f'/game/sessions/{session.id}'
+    public = await client.get(public_path, headers=headers)
+    assert public.status_code == 200
+    assert 'condition_instance_id' not in public.text and 'condition_clock' not in public.text
+    repeated = await client.post(url + route, headers=headers, json=command)
+    if boundary == 'exit':
+        assert repeated.status_code == 200 and repeated.json() == completed.json()
+    else:
+        assert repeated.status_code == 409
+    assert await snapshot(db_session, session, hero) == after
+    if boundary == 'exit':
+        for index in range(2):
+            await advance_exploration_interval(db_session, session, f'alias-final-{index}')
+            await db_session.commit()
+        await snapshot(db_session, session, hero)
+        assert world_tick(session) == 3 and not hero.conditions
+        assert not session.game_state['enemies'][0]['conditions']
+        assert not _source_map(hero) and not _source_map(session.game_state['enemies'][0])
+
+
 async def test_direct_replacement_captures_final_round_before_retaining_old_npc(client,db_session,fighter_battle):
     from services.stoneskin_presence_service import LEDGER
     from tests.integration.test_stoneskin_presence import next_encounter
