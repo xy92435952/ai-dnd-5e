@@ -124,7 +124,9 @@ async def ready_action(
         lightning_bolt = spell.get('name_en') == 'Lightning Bolt'
         directional_area = is_burning_hands(spell) or is_thunderwave(spell) or lightning_bolt
         ice_storm = is_ice_storm(spell) and is_supported_area_spell(spell)
-        if req.aoe_center is not None and not (is_shatter(spell) or is_fireball(spell) or ice_storm):
+        from services.combat_confusion_cast_service import is_confusion, confusion_point
+        confusion = is_confusion(spell)
+        if req.aoe_center is not None and not (is_shatter(spell) or is_fireball(spell) or ice_storm or confusion):
             raise HTTPException(400, '该准备法术不支持固定区域中心。')
         if (req.aoe_direction is not None or req.area_include_origin is not None) and not directional_area:
             raise HTTPException(400, '该准备法术不支持范围朝向及原点选择。')
@@ -148,6 +150,8 @@ async def ready_action(
         if ice_storm:
             from services.combat_ice_storm_target_service import ice_storm_point
             ice_storm_point(req.aoe_center)
+        if confusion:
+            confusion_point(req.aoe_center)
         if is_fireball(spell):
             from services.combat_fireball_target_service import fireball_point
             fireball_point(req.aoe_center)

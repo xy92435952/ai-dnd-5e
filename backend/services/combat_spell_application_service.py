@@ -305,7 +305,10 @@ async def apply_confirmed_spell_effects(
                 if result.save_detail is None and control_result.get("save_detail"):
                     result.save_detail = control_result["save_detail"]
                 if control_result.get("target_state"):
-                    result.aoe_results.append(control_result["target_state"])
+                    target_state = control_result["target_state"]
+                    if spell.get('name_en') == 'Confusion':
+                        target_state = {**target_state, 'save': control_result['save_detail']}
+                    result.aoe_results.append(target_state)
                 if control_result.get("concentration_log"):
                     result.concentration_logs.append(control_result["concentration_log"])
 

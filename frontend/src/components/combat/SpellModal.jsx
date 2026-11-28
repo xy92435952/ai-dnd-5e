@@ -128,13 +128,21 @@ export default function SpellModal({
   const needsPoint = teleport || Boolean(selectedSpell?.aoe || selectedSpell?.hp_pool_dice)
   const selectedPoint = pointChoice && pointChoice.spell === selectedSpell?.name ? pointChoice.key : null
   const candidateFireball = Boolean(fireballSpreadRule(selectedSpell))
-  const usesLockedPreview = candidateFireball || iceStorm
+  const confusion = spellNameMatches(selectedSpell, 'Confusion')
+  const [confusionHeight, setConfusionHeight] = useState('0')
+  const usesLockedPreview = candidateFireball || iceStorm || confusion
   const lockedCenter = selectedPoint || aoeLockedCenter || null
   const planarAoe = candidateFireball ? lockedCenter
-    : iceStorm ? (lockedCenter || aoeHover)
+    : iceStorm || confusion ? (lockedCenter || aoeHover)
     : needsPoint ? (selectedPoint || aoeHover) : aoeHover
   const iceStormTop = iceStorm && iceStormOriginChoice === selectedSpell?.name
-  const effectiveAoe = iceStormTop && planarAoe ? `${planarAoe}_40` : planarAoe
+  const confusionKey = (point, height = confusionHeight) => {
+    if (!point) return null
+    const planar = point.split('_').slice(0, 2).join('_')
+    return height === '0' ? planar : `${planar}_${height}`
+  }
+  const effectiveAoe = iceStormTop && planarAoe ? `${planarAoe}_40`
+    : confusion ? confusionKey(planarAoe) : planarAoe
   const iceStormShape = iceStorm ? previewIceStormShape(effectiveAoe, combat?.entity_positions?.[playerId], combat?.grid_data) : null
   const shatter = spellNameMatches(selectedSpell, 'Shatter')
   const fireball = spellNameMatches(selectedSpell, 'Fireball')
@@ -207,7 +215,8 @@ export default function SpellModal({
 
   const previewLockedPoint = (center, top = iceStormTop) => {
     const preview = iceStorm ? { ...effectiveSpell, ice_storm_origin_height: top ? 40 : 0 } : effectiveSpell
-    onSpellHover?.(preview, center)
+    if (confusion) onSpellHover?.(preview, confusionKey(center), level)
+    else onSpellHover?.(preview, center)
   }
   const selectSpell = spell => {
     if (usesLockedPreview && lockedCenter && spell?.name !== selectedSpell.name) {
@@ -265,7 +274,10 @@ export default function SpellModal({
           selectedSpell={selectedSpell}
           metamagic={metamagic}
           setSelectedSpell={selectSpell}
-          onSpellHover={usesLockedPreview && lockedCenter ? undefined : onSpellHover}
+          onSpellHover={usesLockedPreview && lockedCenter ? undefined : spell => {
+            if (spellNameMatches(spell, 'Confusion')) onSpellHover?.(spell, null, level)
+            else onSpellHover?.(spell)
+          }}
         />
 
         {fireBolt && <FireBoltTargetPicker combat={combat} creatureId={selectedTarget} objectId={fireBoltObjectId}
@@ -301,12 +313,19 @@ export default function SpellModal({
           onChange={ids => setAcidChoice({ key: acidKey, ids })} />}
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
           directional={thunderwave || lightningBolt} allowBlockedDirection={lightningBolt}
-          allowBlockedCenter={iceStorm} fireball={candidateFireball}
-          teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : planarAoe}
+          allowBlockedCenter={iceStorm || confusion} fireball={candidateFireball}
+          teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : confusion ? confusionKey(planarAoe, '0') : planarAoe}
           onChange={key => {
             setPointChoice({ spell: selectedSpell.name, key })
             if (usesLockedPreview) previewLockedPoint(key)
           }} />}
+        {confusion && <label>混乱术球心高度（尺）
+          <input type="number" min={0} max={10000} step={1} value={confusionHeight} onChange={event => {
+            const height = event.target.value
+            setConfusionHeight(height)
+            if (lockedCenter) onSpellHover?.(effectiveSpell, confusionKey(lockedCenter, height), level)
+          }} />
+        </label>}
         {shatter && <p role="status">碎裂术按格子中心计算 10 尺圆形范围，墙体阻断；也可能影响友军和自己。范围内的全体生物及非魔法、未穿戴携带的合格物体均会结算。</p>}
         {iceStorm && <div>
           <label>冰风暴圆心高度

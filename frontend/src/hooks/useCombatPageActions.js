@@ -853,9 +853,9 @@ export function useCombatPageActions({
     return handleCheckAction({ kind: 'inspect', targetId: selectedTarget, skill })
   }, [canActThisTurn, entities, handleCheckAction, isProcessing, playerId, selectedTarget, setError])
 
-  const handleSpellHover = useCallback((spell, lockedCenter = null) => {
+  const handleSpellHover = useCallback((spell, lockedCenter = null, castLevel = spell?.level) => {
     if (spell && spell.aoe) {
-      const preview = buildSpellAoePreview(spell)
+      const preview = buildSpellAoePreview(spell, castLevel)
       setAoePreview(preview)
       const centerKey = lockedCenter || getAoePreviewCenterKey({
         selectedTarget: preview?.template === 'aura' ? null : selectedTarget,

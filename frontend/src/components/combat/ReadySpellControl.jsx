@@ -7,7 +7,7 @@ import { spellConsentReason } from '../../utils/spellConsent'
 import { chromaticOrbChoiceError } from '../../utils/chromaticOrb'
 import { isFireBolt, fireBoltObject, fireBoltObjectError } from '../../utils/fireBolt'
 import { isBlight, blightPlant, blightPlantError } from '../../utils/blightPlants'
-import { burningHandsDirection, fireballSpreadRule, spellNameMatches, thunderwaveAimIssue, thunderwaveDirection } from '../../utils/combat'
+import { burningHandsDirection, confusionPoint, fireballSpreadRule, spellNameMatches, thunderwaveAimIssue, thunderwaveDirection } from '../../utils/combat'
 import { hasIceStormCylinder, parseIceStormCenter } from '../../utils/iceStorm'
 import { subtleMetamagicReason } from '../../utils/metamagic'
 
@@ -23,6 +23,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const target = combat?.entities?.[targetId]
   const rays = spellRayCount(spell, level)
   const shatter = spellNameMatches(spell, 'Shatter')
+  const confusion = spellNameMatches(spell, 'Confusion')
   const fireball = spellNameMatches(spell, 'Fireball')
   const burningHands = spellNameMatches(spell, 'Burning Hands')
   const thunderwave = spellNameMatches(spell, 'Thunderwave')
@@ -47,9 +48,10 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : isBanished(actor) || isBanished(target) ? '离场生物不能准备或成为触发目标'
     : spell.support?.combat_mode === 'unavailable' ? '此法术尚未接入战斗效果'
     : fireball && !fireballSpreadRule(spell) ? '当前尚未开放火球术准备'
-    : (spell.aoe && !shatter && !fireball && !burningHands && !thunderwave && !lightningBolt && !iceStorm) || spell.teleport_range || spell.hp_pool_dice || (/self|自身/i.test(String(spell.range)) && !isArmorOfAgathys(spell) && !burningHands && !thunderwave && !lightningBolt) ? '当前准备法术使用单个触发目标'
+    : (spell.aoe && !shatter && !fireball && !burningHands && !thunderwave && !lightningBolt && !iceStorm && !confusion) || spell.teleport_range || spell.hp_pool_dice || (/self|自身/i.test(String(spell.range)) && !isArmorOfAgathys(spell) && !burningHands && !thunderwave && !lightningBolt) ? '当前准备法术使用单个触发目标'
     : /bonus|reaction|附赠|反应/i.test(spell.casting_time || '') ? '准备法术的施法时间必须为一个动作'
     : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
+    : confusion && !confusionPoint(aoeCenter) ? '先选择混乱术的固定球心'
     : shatter && !validCenter ? '先选择碎裂术的固定范围中心'
     : fireball && !validFireballCenter ? '先选择棋盘内的火球术爆点'
     : iceStorm && !iceStormCenter ? '先选择冰风暴的固定圆心'
@@ -68,7 +70,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const declare = () => {
     const castLevel = spell.level === 0 ? 0 : level
     const placement = plantId || objectId ? { spell_target_id: plantId || objectId }
-      : shatter || fireball || iceStorm ? { aoe_center: aoeCenter }
+      : shatter || fireball || iceStorm || confusion ? { aoe_center: aoeCenter }
       : burningHands || thunderwave || lightningBolt ? { aoe_direction: direction, area_include_origin: areaIncludeOrigin,
         ...(thunderwave ? { area_face_offset_ft: areaFaceOffsetFt } : {}) }
       : spellDamageType ? { spell_damage_type: spellDamageType }

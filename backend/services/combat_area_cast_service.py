@@ -26,6 +26,9 @@ def is_fireball(spell):
 
 
 def is_supported_area_spell(spell):
+    from services.combat_confusion_cast_service import is_confusion
+    if is_confusion(spell):
+        return True
     if is_fireball(spell):
         from services.combat_fireball_target_service import FIREBALL_SPREAD_RULE, FIREBALL_SPREAD_LIMITS
         return FIREBALL_SPREAD_RULE in FIREBALL_SPREAD_LIMITS
@@ -53,6 +56,19 @@ def require_area_cast(snapshot):
     from services.combat_ice_storm_cast_service import is_ice_storm, require_ice_storm_cast
     if is_ice_storm(spell) or 'damage_schema' in value:
         return require_ice_storm_cast(snapshot)
+    from services.combat_confusion_cast_service import is_confusion
+    if is_confusion(spell):
+        from services.combat_spell_resolution_service import build_spell_resolution_context
+        if (value.get('version') != 1 or type(value.get('spell_level')) is not int
+                or not 4 <= value['spell_level'] <= 9 or spell.get('level') != 4
+                or spell.get('type') != 'control' or spell.get('save') != 'wis'
+                or spell.get('condition') != 'confused' or spell.get('concentration') is not True
+                or spell.get('aoe') is not True or not isinstance(derived, dict)
+                or not isinstance(context, dict) or type(context.get('spell_save_dc')) is not int
+                or context['spell_save_dc'] <= 0 or context['spell_save_dc'] != derived.get('spell_save_dc')
+                or context != build_spell_resolution_context(derived)):
+            raise HTTPException(409, '混乱术缺少完整的原施法快照，请刷新。')
+        return deepcopy(value)
     base_level, save, damage_type = ((3, 'dex', 'fire') if is_fireball(spell)
         else (1, 'dex', 'fire') if is_burning_hands(spell)
         else (1, 'con', 'thunder') if is_thunderwave(spell)

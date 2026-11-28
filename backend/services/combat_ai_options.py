@@ -288,8 +288,8 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                     friend.get('hp_current', 0) > 0 and not sleep_immunity(friend)
                     and chebyshev_distance(pos, positions.get(str(friend['id']))) <= 4 for friend in friends)):
                 continue
-            if spell.get('aoe') and kind == 'damage' and not planned_area_targets(
-                    spell, actor['id'], target['id'], targets, friends, positions, grid_data):
+            if spell.get('aoe') and (kind == 'damage' or spell.get('name_en') == 'Confusion') and not planned_area_targets(
+                    spell, actor['id'], target['id'], targets, friends, positions, grid_data, spell_level=level):
                 continue
             if kind == 'heal':
                 maximum = target.get('hp_max') or (target.get('derived') or {}).get('hp_max') or 1

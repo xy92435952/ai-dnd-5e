@@ -127,6 +127,9 @@ def spell_support(name, spell):
                     '需要言语、姿势和材料。选点受完全掩护阻挡时取近侧实际爆点。采用当前二维5尺方格，按格中心距爆点的直线距离判定半径。火焰可沿开放路径绕角，完全封闭区域被阻隔。',
                     '生物共享一次伤害骰。未穿戴或携带且有可信场景资料的可燃物点燃，后续按场景规则或主持裁定处理。',
                     '普通、AI、玩家及敌方既存准备释放可恢复原记录。准备保存选点，释放时重新检查路径。狂野魔法产生的自身火球也使用此范围结算。'])
+    if canonical == 'Confusion':
+        return support_entry('simplified', '选择90尺内一点，球形范围内的生物分别作感知豁免。失败者不能反应，在回合开始掷d10，并可在回合末再次豁免。', combat_mode='action',
+            limitations=['需要言语、姿势和材料，专注最多一分钟。四环半径10尺，每升一环增加5尺。采用格中心及高度的直线半径。选点被墙阻挡时球心落在墙近侧，完全掩护也阻断球心向外的效果。'])
     if canonical == 'Ice Storm':
         from services.combat_ice_storm_rules import (
             ICE_STORM_CUTTING_WORDS_ORDER, ICE_STORM_POST_COMBAT_POLICY, ice_storm_area_enabled,

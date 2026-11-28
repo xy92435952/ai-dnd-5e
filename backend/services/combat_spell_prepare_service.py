@@ -228,7 +228,7 @@ async def prepare_spell_roll(
     if is_supported_area_spell(spell) and (not release_readied_spell or area_spell_policy == 1):
         from services.combat_area_target_service import prepare_area_spell
         area_plan = await prepare_area_spell(db, spell=spell, session=session, combat=combat_obj, caster=caster,
-            caster_id=caster_id, center=aoe_center, enemies=enemies, direction=aoe_direction,
+            caster_id=caster_id, center=aoe_center, enemies=enemies, direction=aoe_direction, spell_level=spell_level,
             include_origin=bool(area_include_origin), face_offset_ft=area_face_offset_ft)
         raw_ids = list(area_plan['creature_ids'])
     from services.combat_magic_missile_service import is_magic_missile, prepare_magic_missile_plan

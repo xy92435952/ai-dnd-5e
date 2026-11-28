@@ -826,6 +826,7 @@ export function buildSpellCastPlan({
     rows.push({ label: '移动', value: '不消耗移动力，不触发借机攻击' })
   } else if (spell.aoe) {
     const shatter = spellNameMatches(spell, 'Shatter')
+    const confusion = spellNameMatches(spell, 'Confusion')
     const fireball = spellNameMatches(spell, 'Fireball')
     const burningHands = spellNameMatches(spell, 'Burning Hands')
     const thunderwave = spellNameMatches(spell, 'Thunderwave')
@@ -863,7 +864,7 @@ export function buildSpellCastPlan({
     }
     placementPreflight = aoePlacementPreflight({ aoePlacement, hasPlacement })
     aoeBreakdown = buildAoeBreakdown({ spell, combat, targetIds, playerId })
-    targetPreflight = aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement, visibleOnly: shatter || fireball || burningHands || thunderwave || lightningBolt || iceStorm, directional: thunderwave || lightningBolt })
+    targetPreflight = aoePreflightTarget({ aoeBreakdown, maxTargets, hasPlacement, visibleOnly: shatter || confusion || fireball || burningHands || thunderwave || lightningBolt || iceStorm, directional: thunderwave || lightningBolt })
     const saveDefenseSummary = buildSpellSaveDefenseGroupSummary({ spell, combat, playerId, targetIds })
     rulePreflight = spellRulePreflight({
       spell,
@@ -890,6 +891,7 @@ export function buildSpellCastPlan({
       value: lightningBolt ? '100 尺长、5 尺宽直线 · 从施法者所在格向所选方向延伸'
         : thunderwave ? `15 尺立方 · 从施法者所在格向所选方向延伸 · 侧向偏移 ${spell.area_face_offset_ft ?? 0} 尺`
         : iceStorm ? `半径 20 尺、高 40 尺圆柱 · ${areaAnchorLabel(aoeHover, template)}`
+        : confusion ? `球形 · 半径 ${10 + 5 * Math.max(0, (castLevel || baseLevel) - 4)} 尺 · ${areaAnchorLabel(aoeHover, template)}`
         : `${templateLabel(template)} · ${aoeRadiusCells(spell) * 5} 尺 · ${areaAnchorLabel(aoeHover, template)}`,
     })
     rows.push({
@@ -903,6 +905,13 @@ export function buildSpellCastPlan({
       rows.push({ label: '预计爆点', value: actual
         ? `(${actual.replace('_', ', ')}) · 实际以服务器结算为准` : '缺少可用的二维战场位置' })
     }
+    if (confusion && aoeHover) {
+      const { center } = buildAoeCells({ aoePreview: buildSpellAoePreview(spell, castLevel || baseLevel), aoeHover,
+        origin: combat?.entity_positions?.[playerId], gridData: combat?.grid_data })
+      if (center && center !== aoeHover.split('_').slice(0, 2).join('_')) {
+        rows.push({ label: '预计球心', value: `(${center.replace('_', ', ')}) · 完全掩护挡住所选点` })
+      }
+    }
     if (direction) {
       rows.push({
         label: '方向',
@@ -910,7 +919,7 @@ export function buildSpellCastPlan({
       })
     }
     rows.push({
-      label: fireball ? '预估生物' : shatter || burningHands || thunderwave || lightningBolt ? '可见生物' : '命中单位',
+      label: fireball ? '预估生物' : shatter || confusion || burningHands || thunderwave || lightningBolt ? '可见生物' : '命中单位',
       value: targetIds.length
         ? `${targetIds.length}${maxTargets ? `/${maxTargets}` : ''} 个：${names.join('、')}`
         : (aoeHover ? '0 个' : '待确认'),

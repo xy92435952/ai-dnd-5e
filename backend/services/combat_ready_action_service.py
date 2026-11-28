@@ -1810,7 +1810,7 @@ async def _resolve_ready_spell(
         from services.combat_temporary_hp_service import is_armor_of_agathys
         self_ward = is_armor_of_agathys(spell_name, spell)
         if (spell.get('type') == 'damage' or spell_requires_attack_roll(spell_name, spell) or is_magic_missile(spell_name, spell)
-                or core_spell_kind(spell_name, spell) == 'banishment' or self_ward):
+                or core_spell_kind(spell_name, spell) == 'banishment' or self_ward or saved_area):
             result = await _resolve_ready_spell_attack(
                 db=db,
                 session=session,

@@ -12,7 +12,7 @@ from services.combat_movement_cost_service import build_movement_path_cells
 SOLID_AREA_TERRAIN = {'wall', 'blocking', 'blocker', 'opaque', 'total_cover'}
 
 
-async def prepare_area_spell(db, *, spell, direction=None, include_origin=False, face_offset_ft=None, **kwargs):
+async def prepare_area_spell(db, *, spell, direction=None, include_origin=False, face_offset_ft=None, spell_level=None, **kwargs):
     if spell.get('name_en') == 'Thunderwave':
         from services.combat_thunderwave_target_service import prepare_thunderwave_area
         return await prepare_thunderwave_area(db, direction=direction, include_origin=include_origin,
@@ -25,6 +25,11 @@ async def prepare_area_spell(db, *, spell, direction=None, include_origin=False,
     if spell.get('name_en') == 'Lightning Bolt':
         from services.combat_lightning_bolt_target_service import prepare_lightning_bolt_area
         return await prepare_lightning_bolt_area(db, direction=direction, include_origin=include_origin, **kwargs)
+    from services.combat_confusion_cast_service import is_confusion, prepare_confusion_area
+    if is_confusion(spell):
+        if direction is not None or include_origin:
+            raise HTTPException(400, '混乱术只接受一个范围中心。')
+        return await prepare_confusion_area(db, spell_level=spell_level, **kwargs)
     if spell.get('name_en') == 'Ice Storm':
         if direction is not None or include_origin:
             raise HTTPException(400, '冰风暴使用圆心，原点包含在范围内。')
@@ -68,6 +73,18 @@ def shatter_path_blocked(grid, origin, point):
     # area instead needs a clear path from its origin; sight alone is irrelevant.
     return any(terrain_kind((grid or {}).get(cell['cell'])) in SOLID_AREA_TERRAIN
         for cell in build_movement_path_cells(origin, point))
+
+
+def last_clear_area_center(start, chosen, grid):
+    grid = grid or {}
+    if terrain_kind(grid.get(f"{start['x']}_{start['y']}")) in SOLID_AREA_TERRAIN:
+        return None
+    previous = {'x': start['x'], 'y': start['y'], 'z': chosen['z']}
+    for cell in build_movement_path_cells(start, chosen):
+        if terrain_kind(grid.get(cell['cell'])) in SOLID_AREA_TERRAIN:
+            return previous
+        previous = {'x': cell['x'], 'y': cell['y'], 'z': chosen['z']}
+    return previous
 
 
 def shatter_center(origin, center, grid):

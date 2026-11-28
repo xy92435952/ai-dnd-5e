@@ -595,7 +595,7 @@ async def resolve_ai_spell_action(
                     center = {'x': center.get('x'), 'y': center.get('y')}
             try:
                 area_plan = await prepare_area_spell(db, spell=spell_data, session=session, combat=combat, caster=caster,
-                    caster_id=_caster_id(caster), center=center, enemies=enemies,
+                    caster_id=_caster_id(caster), center=center, enemies=enemies, spell_level=spell_level,
                     direction=(ready_cast or decision).get('aoe_direction'),
                     include_origin=(ready_cast or decision).get('area_include_origin', False),
                     face_offset_ft=(ready_cast or decision).get('area_face_offset_ft'))
@@ -845,7 +845,7 @@ async def resolve_ai_spell_action(
         original_save_fields['toll_target_facts'] = deepcopy(toll_facts)
     saved_single_save = bool(blight_cast or toll_cast)
     blight_has_save = not blight_facts or blight_facts['branch'] != 'unaffected'
-    if combat is not None and blight_has_save and not ((area_plan or saved_single_save or is_acid_splash(spell_data)) and resolved_saves is not None) and not ((resume_hit or {}).get('ready_damage') or {}).get('rolled') and (not ready_cast or core_kind == 'banishment' or spell_type == 'damage') and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
+    if combat is not None and blight_has_save and not ((area_plan or saved_single_save or is_acid_splash(spell_data)) and resolved_saves is not None) and not ((resume_hit or {}).get('ready_damage') or {}).get('rolled') and (not ready_cast or area_plan or core_kind == 'banishment' or spell_type == 'damage') and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
@@ -892,7 +892,7 @@ async def resolve_ai_spell_action(
                 raise SpellSavePending(prompt, saved)
             resolved_saves = phase['results']
 
-    if area_plan:
+    if area_plan and spell_type == 'damage':
         from services.combat_ai_area_spell_service import resolve_ai_area_spell
         context = resume_hit if resume_hit is not None else {
             'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
@@ -1049,6 +1049,7 @@ async def resolve_ai_spell_action(
             state=state,
             caster_id=caster_id,
             combat=combat, resolved_saves=resolved_saves,
+            area_targets=list(core_targets) if area_plan else None,
             flag_modified_func=flag_modified_func,
             roll_dice_func=roll_dice_func,
         )

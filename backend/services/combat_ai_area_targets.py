@@ -7,7 +7,7 @@ from services.combat_spell_cover_service import parse_grid_position
 from services.combat_tactical_service import get_cover_analysis
 
 
-def planned_area_targets(spell, actor_id, target_id, hostiles, friends, positions, grid_data):
+def planned_area_targets(spell, actor_id, target_id, hostiles, friends, positions, grid_data, *, spell_level=None):
     from services.combat_banishment_service import is_banished
     if any(str(e['id']) == str(actor_id) and is_banished(e) for e in hostiles + friends):
         return []
@@ -37,7 +37,18 @@ def planned_area_targets(spell, actor_id, target_id, hostiles, friends, position
             return _hostile_area_targets(affected, hostiles, friends)
 
     from services.combat_area_cast_service import is_supported_area_spell
-    if is_shatter(spell):
+    from services.combat_confusion_cast_service import (
+        confusion_affects, confusion_center, confusion_radius, is_confusion,
+    )
+    if is_confusion(spell):
+        try:
+            center = confusion_center(origin, center, grid_data)
+        except HTTPException:
+            return []
+        radius = confusion_radius(spell_level or spell['level'])
+        affected = {str(row['id']) for row in all_entities
+            if confusion_affects(center, positions.get(str(row['id'])), grid_data, radius)}
+    elif is_shatter(spell):
         from services.combat_area_target_service import area_point, shatter_affects, shatter_center
 
         try:

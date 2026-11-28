@@ -8,7 +8,7 @@ import { createSpellReferences } from './spellReferences'
 import { spellMaterialReason } from './spellMaterials'
 import { subtleMetamagicReason } from './metamagic'
 import { requiresSpellConsent, spellConsentReason } from './spellConsent'
-import { getTerrainOverlayDetails } from './movementCost'
+import { buildMovementPathCells, getTerrainOverlayDetails } from './movementCost'
 import { hasIceStormCylinder, isWithinIceStormHeight, previewIceStormShape } from './iceStorm'
 
 /**
@@ -160,7 +160,7 @@ export function getAoeTemplateType(spell = {}) {
   return 'sphere'
 }
 
-export function buildSpellAoePreview(spell) {
+export function buildSpellAoePreview(spell, castLevel = spell?.level) {
   if (!spell?.aoe) return null
   const template = getAoeTemplateType(spell)
   const radius = aoeRadiusCells(spell)
@@ -173,6 +173,11 @@ export function buildSpellAoePreview(spell) {
     preview.radius = 4
     preview.template = 'sphere'
     preview.fireballSpreadRule = fireballSpreadRule(spell)
+  }
+  if (spellNameMatches(spell, 'Confusion')) {
+    preview.template = 'sphere'
+    preview.confusion = true
+    preview.radius = 2 + Math.max(0, Number(castLevel || 4) - 4)
   }
   if (spellNameMatches(spell, 'Shatter')) {
     preview.radius = 2
@@ -375,6 +380,10 @@ export function getSpellCastDisabledReason({
         origin: combat.entity_positions?.[playerId], gridData: combat.grid_data })
       return cells.center ? '' : '缺少可用的二维战场位置，请重新选择火球术爆点'
     }
+    if (spellNameMatches(spell, 'Confusion')) {
+      return confusionCenter(combat.entity_positions?.[playerId], aoeHover, combat.grid_data)
+        ? '' : '请选择 90 尺内的混乱术中心，并确认施法位置'
+    }
     if (spellNameMatches(spell, 'Shatter')) {
       return shatterCenterIssue(combat, playerId, aoeHover)
     }
@@ -421,7 +430,7 @@ export function collectSpellCastTargetIds({
     playerPos,
   })
   const cells = buildAoeCells({
-    aoePreview: buildSpellAoePreview(spell),
+    aoePreview: buildSpellAoePreview(spell, level),
     aoeHover: centerKey,
     origin: playerPos,
     gridData: combat?.grid_data,
@@ -431,6 +440,7 @@ export function collectSpellCastTargetIds({
   const thunderwave = spellNameMatches(spell, 'Thunderwave')
   const targetIds = Object.entries(entityPositions)
     .filter(([, pos]) => pos && cells.ring.has(`${pos.x}_${pos.y}`))
+    .filter(([, pos]) => !cells.confusionSphere || confusionSphereContains(pos, cells.confusionSphere))
     .filter(([, pos]) => !hasIceStormCylinder(spell) || isWithinIceStormHeight(pos))
     .filter(([, pos]) => !thunderwave || (pos.z ?? 0) === (playerPos?.z ?? 0))
     .filter(([entityId]) => {
@@ -774,7 +784,9 @@ export function buildAoeCells({ aoePreview, aoeHover, origin = null, gridData = 
   const originPos = origin && Number.isFinite(origin.x) && Number.isFinite(origin.y)
     ? { x: Number(origin.x), y: Number(origin.y) }
     : null
-  const center = template === 'aura' && originPos ? originPos : { x: hx, y: hy }
+  const sphereCenter = aoePreview.confusion ? confusionCenter(origin, aoeHover, gridData) : null
+  if (aoePreview.confusion && !sphereCenter) return out
+  const center = sphereCenter || (template === 'aura' && originPos ? originPos : { x: hx, y: hy })
   const cx = center.x
   const cy = center.y
   const radius = aoePreview.radius || 1
@@ -839,14 +851,15 @@ export function buildAoeCells({ aoePreview, aoeHover, origin = null, gridData = 
     }
     return out
   }
-  if (aoePreview.shatter) {
+  if (sphereCenter) out.confusionSphere = { point: sphereCenter, radiusFt: radius * 5 }
+  if (aoePreview.shatter || aoePreview.confusion) {
     if (!Number.isInteger(cx) || !Number.isInteger(cy) || cx < 0 || cx >= 20 || cy < 0 || cy >= 12
       || shatterBlockingTerrain(gridData?.[out.center])) return out
     // Project ruling: 5-ft cell centers within 10 ft; no half-cell allowance.
-    for (let dy = -2; dy <= 2; dy++) {
-      for (let dx = -2; dx <= 2; dx++) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
         const x = cx + dx, y = cy + dy
-        if (dx * dx + dy * dy > 4 || x < 0 || x >= 20 || y < 0 || y >= 12) continue
+        if (dx * dx + dy * dy > radius * radius || x < 0 || x >= 20 || y < 0 || y >= 12) continue
         if (!shatterPathBlocked(gridData, center, { x, y })) out.ring.add(`${x}_${y}`)
       }
     }
@@ -929,6 +942,34 @@ function fireballPreviewCells({ origin, point, gridData, rule }) {
     }
   }
   return out
+}
+
+export function confusionPoint(centerKey) {
+  if (typeof centerKey !== 'string' || !/^\d+_\d+(?:_\d+)?$/.test(centerKey)) return null
+  const [x, y, z = 0] = centerKey.split('_').map(Number)
+  return x < 20 && y < 12 && z <= 10000 ? { x, y, z } : null
+}
+
+function confusionCenter(origin, centerKey, gridData) {
+  const center = confusionPoint(centerKey)
+  if (!center || !origin || !confusionPoint(`${origin.x}_${origin.y}`)) return null
+  const elevation = origin.z ?? 0
+  if (!Number.isFinite(elevation) || elevation < 0 || elevation > 10000) return null
+  const distance = Math.max(5 * Math.abs(center.x - origin.x), 5 * Math.abs(center.y - origin.y),
+    Math.abs(center.z - elevation))
+  if (distance > 90 || shatterBlockingTerrain(gridData?.[`${origin.x}_${origin.y}`])) return null
+  let lastClear = { x: origin.x, y: origin.y, z: center.z }
+  for (const { x, y } of buildMovementPathCells(origin, center)) {
+    if (shatterBlockingTerrain(gridData?.[`${x}_${y}`])) break
+    lastClear = { x, y, z: center.z }
+  }
+  return lastClear
+}
+
+export function confusionSphereContains(position, sphere) {
+  const { point, radiusFt } = sphere
+  return (5 * (position.x - point.x)) ** 2 + (5 * (position.y - point.y)) ** 2
+    + ((position.z ?? 0) - point.z) ** 2 <= radiusFt ** 2
 }
 
 function shatterCenterIssue(combat, playerId, centerKey) {

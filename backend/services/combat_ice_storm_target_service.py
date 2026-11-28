@@ -2,10 +2,8 @@
 from fastapi import HTTPException
 
 from services.banishment_return_geometry_service import occupancy_position
-from services.combat_area_target_service import SOLID_AREA_TERRAIN, shatter_path_blocked
+from services.combat_area_target_service import last_clear_area_center, shatter_path_blocked
 from services.combat_grid_service import chebyshev_distance
-from services.combat_movement_cost_service import build_movement_path_cells
-from services.combat_tactical_service import terrain_kind
 
 RADIUS_CELLS = 4
 HEIGHT_FEET = 40
@@ -54,14 +52,10 @@ def resolve_ice_storm_center(start, requested, grid):
         raise HTTPException(400, '冰风暴圆心必须在300尺内。')
     # The horizontal map stores walls as solid columns. If the selected
     # circle is behind one, form it at the last unobstructed cell on this path.
-    previous = {'x': start['x'], 'y': start['y'], 'z': center['z']}
-    if terrain_kind(grid.get(f"{start['x']}_{start['y']}")) in SOLID_AREA_TERRAIN:
+    actual = last_clear_area_center(start, center, grid)
+    if actual is None:
         raise HTTPException(400, '冰风暴需要无完全掩护阻断的圆心。')
-    for cell in build_movement_path_cells(start, center):
-        if terrain_kind(grid.get(cell['cell'])) in SOLID_AREA_TERRAIN:
-            return previous
-        previous = {'x': cell['x'], 'y': cell['y'], 'z': center['z']}
-    return center
+    return actual
 
 
 def ice_storm_terrain_cells(center, grid):

@@ -4,7 +4,7 @@ import TerrainMark from './TerrainMark'
 import IsoUnit from './IsoUnit'
 import { buildLongJumpPreview } from '../../utils/jumpRules'
 import { difficultTerrainDetail } from '../../utils/movementCost'
-import { isCombatEntityDead } from '../../utils/combat'
+import { confusionSphereContains, isCombatEntityDead } from '../../utils/combat'
 import { isWithinIceStormHeight } from '../../utils/iceStorm'
 import { buildCombatRuleTags } from '../../utils/combatRuleTags'
 import {
@@ -478,6 +478,7 @@ function formatPercent(value) {
 
 function isUnitInAoe(position, aoeCells) {
   if (!position || (aoeCells?.template === 'cylinder' && !isWithinIceStormHeight(position))) return false
+  if (aoeCells?.confusionSphere && !confusionSphereContains(position, aoeCells.confusionSphere)) return false
   const key = `${position.x}_${position.y}`
   return aoeCells?.center === key || Boolean(aoeCells?.ring?.has(key))
 }
