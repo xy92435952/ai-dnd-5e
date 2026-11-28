@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from models import Character, CombatState
 from schemas.ws_events import CombatUpdate
 from services.combat_banishment_service import is_banished
-from services.combat_command_service import combat_receipt, remember_combat_response
+from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.combat_death_save_service import turn_token
 from services.combat_feather_fall_service import (
     cancel_combat_feather_fall_payment, require_combat_feather_fall_payment,
@@ -216,6 +216,37 @@ async def resolve_boss_fall(db, session, combat, caster, req, pending):
     return await _finish_paid(db, session, combat, caster, window, parent)
 
 
+def _closed_boss_response(combat, response, effect, narration):
+    closed = {**deepcopy(response or {}), 'combat': None, 'combat_over': True,
+        'cancelled': True, 'reaction_prompt': None, 'pending_counterspell': False,
+        'pending_save': False, 'pending_concentration': False, 'pending_defense': False,
+        'pending_damage': False, 'awaiting_reaction': False, 'player_can_react': False,
+        'entity_positions': deepcopy(combat.entity_positions or {}),
+        'reaction_effect': {**effect, 'feather_fall_descents': []}, 'narration': narration}
+    for key in ('dice_result', 'special_action', 'legendary_action', 'lair_action'):
+        if isinstance(closed.get(key), dict):
+            closed[key]['awaiting_reaction'] = False
+    return closed
+
+
+def _close_original_boss_receipt(session, combat, frame, window, effect, narration):
+    from services.combat_boss_save_damage_service import receipt_key, save_boss_frame
+
+    save_boss_frame(combat, frame, remove=True)
+    key = receipt_key(frame)
+    payload = {'kind': frame['kind'], 'skip': False, **frame['request']}
+    root = combat_receipt(session, key)
+    if (not root or not root.response or root.combat_id != window.combat_id
+            or root.actor_character_id != frame['source_id']
+            or root.fingerprint != combat_command_fingerprint(payload)
+            or (root.response.get('reaction_prompt') or {}).get('instant_spell_id') != window.pending_spell_id):
+        return None
+    response = _closed_boss_response(combat, root.response, effect, narration)
+    remember_combat_response(session, key=key, combat_id=window.combat_id, actor_id=frame['source_id'],
+        payload=payload, response=response)
+    return response
+
+
 async def continue_cast(db, session, combat, window):
     from services.combat_boss_fall_service import cancel_boss_fall
     from services.combat_boss_save_damage_service import get_boss_frame, remember_boss_choice, resume
@@ -226,7 +257,8 @@ async def continue_cast(db, session, combat, window):
     origin = window.cast_state['origin']
     caster = await db.get(Character, window.caster_id)
     parent = _parent(combat, window)
-    if not caster or not parent or window.cast_state.get('closing_combat'):
+    closing = bool(window.cast_state.get('closing_combat') or not session.combat_active)
+    if not caster or not parent or closing:
         cast = window.cast_state
         snapshot = cast['fall_snapshot']
         fall = snapshot['event']
@@ -238,17 +270,24 @@ async def continue_cast(db, session, combat, window):
         frame = get_boss_frame(combat)
         marker = window.pending_snapshot.get('boss_fall') or {}
         index = marker.get('index')
-        if (frame and frame.get('id') == marker.get('id') and frame.get('fingerprint') == cast.get('boss_stamp')
-                and type(index) is int and 0 <= index < len(frame['targets'])
-                and frame['targets'][index]['target_id'] == fall['target_id']):
+        intact = (frame and frame.get('id') == marker.get('id') and frame.get('fingerprint') == cast.get('boss_stamp')
+            and type(index) is int and 0 <= index < len(frame['targets'])
+            and frame['targets'][index]['target_id'] == fall['target_id'])
+        if intact:
             cancel_boss_fall(combat, frame, frame['targets'][index], wait_id=window.pending_spell_id)
         row = combat_receipt(session, origin['receipt_key'])
+        narration = '原传奇或巢穴坠落的羽落术已失效，保留已支付的法术位和反应。'
         response = {**deepcopy(row.response if row and row.response else {}),
             'action': 'reaction', 'reaction_type': 'feather_fall', 'reaction_resolved': True,
             'pending_reaction_id': window.pending_snapshot['pending_reaction_id'], 'actor_id': window.caster_id,
             'reaction_prompt': None, 'pending_counterspell': False, 'pending_defense': False,
-            'pending_damage': False, 'cancelled': True,
-            'narration': '原传奇或巢穴坠落的羽落术已失效，保留已支付的法术位和反应。'}
+            'pending_damage': False, 'cancelled': True, 'narration': narration}
+        if closing:
+            effect = {**_waiting_effect(window), 'outcome': 'cancelled',
+                'counterspell_events': deepcopy(window.events)}
+            response = _closed_boss_response(combat, response, effect, narration)
+            if intact:
+                _close_original_boss_receipt(session, combat, frame, window, effect, narration)
         remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
             actor_id=window.caster_id, payload=origin['payload'], response=response)
         return response, CombatUpdate(**response)
@@ -267,31 +306,26 @@ async def continue_cast(db, session, combat, window):
 
 async def _continue_enemy_cast(db, session, combat, window):
     from services.combat_boss_fall_service import cancel_boss_fall, settle_boss_fall
-    from services.combat_boss_save_damage_service import get_boss_frame, resume, save_boss_frame
+    from services.combat_boss_save_damage_service import get_boss_frame, receipt_key, resume
     from services.enemy_feather_fall_counterspell_service import enemy_fall_caster, finish_enemy_fall_spell
 
     parent = _enemy_parent(combat, window)
-    if window.cast_state.get('closing_combat'):
+    if window.cast_state.get('closing_combat') or not session.combat_active:
         cast = window.cast_state
         window.outcome = 'cancelled'
         effect = finish_enemy_fall_spell(db, session, combat, window, None)
-        key = cast['boss_receipt_key']
-        root = combat_receipt(session, key)
-        response = {**deepcopy(root.response if root and root.response else {}),
-            'reaction_prompt': None, 'pending_counterspell': False, 'pending_save': False,
-            'pending_defense': False, 'pending_damage': False, 'awaiting_reaction': False,
-            'player_can_react': False, 'combat_over': True, 'reaction_effect': effect,
-            'narration': '原传奇或巢穴坠落的羽落术已失效，保留已支付的法术位和反应。'}
+        narration = '原传奇或巢穴坠落的羽落术已失效，保留已支付的法术位和反应。'
+        response = None
         frame = get_boss_frame(combat)
         marker = window.pending_snapshot.get('boss_fall') or {}
-        if frame and frame.get('id') == cast['boss_action_id'] and frame.get('fingerprint') == cast['boss_stamp']:
+        if (frame and frame.get('id') == cast['boss_action_id'] and frame.get('fingerprint') == cast['boss_stamp']
+                and receipt_key(frame) == cast['boss_receipt_key']):
             index = marker.get('index', frame['target_index'])
             if type(index) is int and 0 <= index < len(frame['targets']):
                 cancel_boss_fall(combat, frame, frame['targets'][index], wait_id=window.pending_spell_id)
-            save_boss_frame(combat, frame, remove=True)
-            if root and root.response:
-                remember_combat_response(session, key=key, combat_id=window.combat_id, actor_id=frame['source_id'],
-                    payload={'kind': frame['kind'], 'skip': False, **frame['request']}, response=response)
+            response = _close_original_boss_receipt(session, combat, frame, window, effect, narration)
+        if response is None:
+            response = _closed_boss_response(combat, None, effect, narration)
         return response, CombatUpdate(**response)
 
     if parent is None:

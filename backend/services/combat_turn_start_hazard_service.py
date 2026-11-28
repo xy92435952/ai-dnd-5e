@@ -289,14 +289,27 @@ def _refresh_origin_receipts(session, event_id, response, *, combat_id=None):
         'awaiting_attack', 'pending_movement', 'combat_over', 'outcome', 'lair_action_prompt', 'legendary_action_prompt', 'combat_revision', 'combat')
     for record in state.adjudication.combat_commands.values():
         previous = record.response
-        if (not previous or (combat_id is not None and record.combat_id != combat_id)
-                or (previous.get('turn_start_hazard') or {}).get('pending_reaction_id') != event_id):
+        if not previous or (combat_id is not None and record.combat_id != combat_id):
+            continue
+        saved_hazard_id = (previous.get('turn_start_hazard') or {}).get('pending_reaction_id')
+        saved_prompt = previous.get('reaction_prompt') or {}
+        # Older boss child receipts saved the same private prompt but no hazard summary.
+        legacy_boss_wait = (combat_id is not None and not saved_hazard_id
+            and previous.get('return_boss') in {'legendary', 'lair'}
+            and event_id in (saved_prompt.get('pending_reaction_id'), saved_prompt.get('instant_spell_id')))
+        if saved_hazard_id != event_id and not legacy_boss_wait:
             continue
         record.response = {**previous, **{key: deepcopy(response.get(key)) for key in fields}}
         if (combat_id is not None or (previous.get('turn_start_hazard') or {}).get(FEATHER_RESULTS)) and 'entity_positions' in previous:
             record.response['entity_positions'] = deepcopy(response.get('entity_positions', previous['entity_positions']))
         if 'pending_counterspell' in previous or response.get('pending_counterspell'):
             record.response['pending_counterspell'] = bool(response.get('pending_counterspell'))
+        if previous.get('return_boss'):
+            from services.combat_banishment_return_boss_service import refresh_boss_return_prompt
+
+            if 'pending_concentration' in previous or response.get('pending_concentration'):
+                record.response['pending_concentration'] = bool(response.get('pending_concentration'))
+            refresh_boss_return_prompt(record.response)
         for key in ('actor_state', 'target_state'):
             if response.get('target_id') and (previous.get(key) or {}).get('target_id') == response['target_id']:
                 record.response[key] = {**previous[key], **deepcopy(response['target_state'])}
@@ -458,8 +471,8 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         response['narration'] = narration + ' 等待返场或回合开始的后续选择。'
     if paid_identity:
         response.setdefault('pending_counterspell', False)
-        _refresh_origin_receipts(session, paid_identity, response)
-    _refresh_origin_receipts(session, req.pending_reaction_id, response)
+        _refresh_origin_receipts(session, paid_identity, response, combat_id=str(combat.id))
+    _refresh_origin_receipts(session, req.pending_reaction_id, response, combat_id=str(combat.id))
     from services.combat_hazard_concentration_service import refresh_hazard_receipts
     refresh_hazard_receipts(session, combat, continuation, response)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),

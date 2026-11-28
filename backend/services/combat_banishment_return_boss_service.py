@@ -42,11 +42,14 @@ def boss_return_fields(root):
         'player_can_react', 'combat_over', 'outcome', 'combat', 'combat_revision', 'entity_positions')
     flags = {'pending_return_placement', 'pending_save', 'pending_counterspell', 'pending_movement', 'awaiting_attack',
         'awaiting_reaction', 'player_can_react', 'combat_over'}
+    turn_start = ('turn_start_hazard', 'turn_start_hazard_log', 'pending_damage', 'pending_defense',
+        'pending_concentration') if root.get('turn_start_hazard') else ()
     return {**{name: bool(root.get(name)) if name in flags else deepcopy(root.get(name)) for name in fields},
+        **{name: deepcopy(root[name]) for name in turn_start if name in root},
         f'{kind}_action': deepcopy(root.get(f'{kind}_action'))}
 
 
-async def refresh_boss_return_state(db, session, response):
+def refresh_boss_return_prompt(response):
     kind = response['return_boss']
     pending = bool(response.get('reaction_prompt'))
     response['awaiting_reaction'] = pending
@@ -54,10 +57,20 @@ async def refresh_boss_return_state(db, session, response):
     summary = deepcopy(response.get(f'{kind}_action') or {})
     summary['awaiting_reaction'] = pending
     response[f'{kind}_action'] = summary
-    if response.get('action') != f'{kind}_action':
+    if response.get('action') == f'{kind}_action' and not response.get('reaction_type'):
+        response['dice_result'] = deepcopy(summary)
+        response['special_action'] = deepcopy(summary)
+    else:
+        for field in ('dice_result', 'special_action'):
+            card = response.get(field)
+            if isinstance(card, dict) and card.get('type') == f'{kind}_action':
+                response[field] = {**card, 'awaiting_reaction': pending}
+
+
+async def refresh_boss_return_state(db, session, response):
+    refresh_boss_return_prompt(response)
+    if response.get('action') != f"{response['return_boss']}_action":
         return  # A child owns its own dice and target; only its boss summary advances.
-    response['dice_result'] = deepcopy(summary)
-    response['special_action'] = deepcopy(summary)
     target = await db.get(Character, response.get('target_id')) if response.get('target_id') else None
     if target and str(target.session_id) == str(session.id):
         response['target_state'] = {**(response.get('target_state') or {}), **build_character_target_state(target)}
