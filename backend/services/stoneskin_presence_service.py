@@ -20,6 +20,7 @@ def needed_entities(actors, session=None):
     from services.combat_concentration_effect_service import _source_map, _conditions
     from services.condition_source_clock_service import ordinary
     from services.combat_condition_duration_service import shield_handoff_deadline
+    from services.combat_sleep_wake_service import has_magical_sleep
     from services.ray_of_frost_service import needed_ray_of_frost_entities
     actors = list(actors)
     needed = needed_ray_of_frost_entities(actors)
@@ -37,7 +38,7 @@ def needed_entities(actors, session=None):
             needed.update((row['cast']['caster_id'], *row['cast']['targets']))
     for actor in actors:
         if isinstance(actor, dict) and (shield_handoff_deadline(actor) is not None
-                or concentration_expiration_tick(actor) is not None):
+                or concentration_expiration_tick(actor) is not None or has_magical_sleep(actor)):
             needed.add(str(actor['id']))
         if timer := timer_for(actor):
             needed.update((str(field(actor, 'id')), str(timer['target_id'])))
@@ -79,6 +80,10 @@ def save_retained(session, ledger=None):
         flag_modified(session, 'game_state')
 
 
+def _keep_retained(key, row, needed):
+    return key in needed or bool(row.get('world_entity_id') and 'prone' in (row['actor'].get('conditions') or []))
+
+
 async def prune_retained(db, session, *, enemies=None):
     ledger = (session.game_state or {}).get(LEDGER) or {}
     if not ledger:
@@ -87,7 +92,7 @@ async def prune_retained(db, session, *, enemies=None):
     enemies = (session.game_state or {}).get('enemies', []) if enemies is None else enemies
     actors = [*await CharacterRoster(db, session).party(), *enemies, *retained_entities(session, enemies)]
     needed = needed_entities(actors, session)
-    save_retained(session, {key: row for key, row in ledger.items() if key in needed})
+    save_retained(session, {key: row for key, row in ledger.items() if _keep_retained(key, row, needed)})
 
 
 async def resolve_stoneskin_entity(db, session, enemies, entity_id):
@@ -104,11 +109,14 @@ def explicit_world_npc_id(world, actor, roster):
     return source if npc and npc.kind == 'npc' else None
 
 
-def sync_explicit_npc_health(actor, npc):
+def sync_explicit_npc_health(actor, npc, *, authored_statistics=False):
     """Use saved health only for a resolved individual, never a shared template."""
     state = npc.state
-    if 'hp_current' in state or 'hp' in state:
-        actor['hp_current'] = state.get('hp_current', state.get('hp'))
+    live_hp = state.get('hp_current', state.get('hp'))
+    if type(live_hp) is int and live_hp >= 0:
+        actor['hp_current'] = live_hp
+    elif authored_statistics and npc.statistics and npc.statistics.hp_current is not None:
+        actor['hp_current'] = npc.statistics.hp_current
     if state.get('dead') is True or state.get('life_state') == 'dead':
         actor['dead'] = True
     if state.get('life_state') in {'unconscious', 'stable'}:
@@ -126,9 +134,10 @@ async def retain_encounter_stoneskin(db, session, new_enemies):
               *(row['actor'] for row in ledger.values())]
     needed = needed_entities(actors, session)
     for actor in old_enemies:
-        if str(actor['id']) in needed:
-            ledger[str(actor['id'])] = {'actor': deepcopy(actor),
-                'world_entity_id': explicit_world_npc_id(world, actor, old_enemies)}
+        key = str(actor['id'])
+        row = {'actor':actor, 'world_entity_id':explicit_world_npc_id(world, actor, old_enemies)}
+        if _keep_retained(key, row, needed):
+            ledger[key] = deepcopy(row)
     # An authored monster template is not an individual; never match names or a
     # shared monster ID without a unique world NPC on both sides.
     for index, enemy in enumerate(new_enemies):
@@ -136,9 +145,20 @@ async def retain_encounter_stoneskin(db, session, new_enemies):
         matches = [key for key, row in ledger.items() if world_id and row.get('world_entity_id') == world_id]
         if len(matches) == 1:
             row = ledger.pop(matches[0])
-            new_enemies[index] = row['actor']
-            sync_explicit_npc_health(new_enemies[index], world.world.entities[world_id])
-    save_retained(session, {key: row for key, row in ledger.items() if key in needed})
+            previous = row['actor']
+            if row.get('authored_only'):
+                # A first encounter supplies the full stat block. The world
+                # record supplies the individual and its ongoing conditions.
+                enemy.update(id=previous['id'], conditions=previous['conditions'],
+                    condition_durations=previous.get('condition_durations') or {})
+                if 'equipment' in previous:
+                    enemy['equipment'] = previous['equipment']
+                new_enemies[index] = enemy
+            else:
+                new_enemies[index] = previous
+            sync_explicit_npc_health(new_enemies[index], world.world.entities[world_id],
+                authored_statistics=row.get('authored_only', False))
+    save_retained(session, {key: row for key, row in ledger.items() if _keep_retained(key, row, needed)})
 
 
 async def reconcile_retained_stoneskin(db, session, *, enemies=None):
@@ -153,7 +173,12 @@ async def reconcile_retained_stoneskin(db, session, *, enemies=None):
         actor = row['actor']
         npc = world.world.entities.get(row.get('world_entity_id'))
         if npc:
-            sync_explicit_npc_health(actor, npc)
+            authored_only = row.get('authored_only', False)
+            sync_explicit_npc_health(actor, npc, authored_statistics=authored_only)
+            if authored_only:
+                resources = actor['class_resources']
+                resources['current_location_id'] = npc.location_id
+                resources['current_plane'] = npc.state.get('current_plane') or resources['current_plane']
         from services.dnd_rules import get_incapacitating_reasons
         if field(actor, 'concentration') and (field(actor, 'dead', False) or get_incapacitating_reasons(actor)):
             from services.combat_concentration_effect_service import set_concentration_with_cleanup

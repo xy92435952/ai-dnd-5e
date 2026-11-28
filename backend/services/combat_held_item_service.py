@@ -168,7 +168,8 @@ def _drop_at(session, entity, item_id, position, *, combat_id, source):
     _write_equipment(entity, equipment)
     session.game_state = state
     flag_modified(session, 'game_state')
-    _persist_enemy(session, entity)
+    if combat_id is not None:
+        _persist_enemy(session, entity)
     from services.mending_contact_events_service import forget_item_contacts, item_identities
     forget_item_contacts(session, item_identities(item))
     return {'dropped': True, 'item_id': item_id, 'ground_item_id': entry['id'],

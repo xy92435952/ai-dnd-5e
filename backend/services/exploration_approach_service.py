@@ -3,6 +3,7 @@
 Current private geometry is authoritative; paths, actor speed and clock come
 from the server. Continuing casting spends the actor's action alongside movement.
 """
+from collections import Counter
 from copy import deepcopy
 from heapq import heappop, heappush
 
@@ -146,6 +147,7 @@ async def _context(db, session, actor, mode, *, check_pending=True):
                     reason = reason or '恐惧来源位置尚未确认，无法自动规划靠近路线。'
             elif isinstance(entry, str) and entry not in positions:
                 reason = reason or '恐惧来源位置尚未确认，无法自动规划靠近路线。'
+    sleepers = _sleepers(session, party, scene)
     targets, occupied = [], {}
     for member in party:
         identity = str(member.id)
@@ -164,7 +166,7 @@ async def _context(db, session, actor, mode, *, check_pending=True):
             size = entity_size({'size': entity.state.get('size')})
             passable = entity.state.get('hostile') is False or abs(size - entity_size(actor)) >= 2
             occupied.setdefault((point['x'], point['y']), []).append(passable)
-            if entity.state.get('hostile') is True:
+            if entity.state.get('hostile') is True and ('world', entity.id) not in sleepers:
                 reason = reason or '当前场景需要先完成遭遇裁定，再处理移动与反应。'
         if _visible(entity, actor):
             targets.append((ApproachTarget(kind='world', id=entity.id), entity.name, point))
@@ -193,7 +195,7 @@ async def _context(db, session, actor, mode, *, check_pending=True):
             if new_cost < distances.get((nx, ny), float('inf')):
                 distances[(nx, ny)], previous[(nx, ny)] = new_cost, (x, y)
                 heappush(queue, (new_cost, nx, ny))
-    return {'scene': scene, 'start': start, 'targets': targets, 'party': party, 'ground': ground,
+    return {'scene': scene, 'start': start, 'targets': targets, 'party': party, 'ground': ground, 'sleepers': sleepers,
         'occupied': occupied, 'speed': speed,
         'stand_cost': stand_cost, 'stands': stands, 'crawl': crawl, 'reason': reason,
         'distances': distances, 'previous': previous, 'continuing': any(row.caster_id == str(actor.id)
@@ -259,7 +261,7 @@ async def approach_view(db, session, actor, *, mode='walk', offset=0, limit=50):
             for row in candidates[offset:offset + limit]],
         next_offset=offset + limit if len(candidates) > offset + limit else None)
     from services.mending_part_service import pickup_error
-    sleepers = _sleepers(session, context['party'])
+    sleepers = context['sleepers']
     wake_reason = _wake_guard_error(session, actor) if sleepers else None
     for candidate in result['targets']:
         target = candidate['target']
@@ -375,26 +377,29 @@ async def execute_approach(db, session, actor, request, *, user_id):
     return result
 
 
-def _sleepers(session, party):
+def _sleepers(session, party, scene):
     from services.combat_sleep_wake_service import has_magical_sleep
     from services.dnd_character_rules import is_dead
     from services.world_entity_reconciliation import enemy_life_state
 
     targets = {('character', str(member.id)): member for member in party
         if has_magical_sleep(member) and 'unconscious' in (member.conditions or ()) and not is_dead(member)}
-    actors = (session.game_state or {}).get('enemies') or []
-    sleeping_actors = [actor for actor in actors if has_magical_sleep(actor)
-        and 'unconscious' in (actor.get('conditions') or ()) and enemy_life_state(actor) != 'dead'
-        and present_in_scene(actor, session)]
-    if sleeping_actors:
-        from services.exploration_counter_context import ExplorationCounterContext
-
-        mapped = ExplorationCounterContext(session).world_actors
-        for actor in sleeping_actors:
-            actor_id = str(actor.get('id'))
-            entity = mapped.get(actor_id)
-            if entity is not None and sum(str(row.get('id')) == actor_id for row in actors) == 1:
-                targets['world', entity.id] = actor
+    from services.exploration_world_npc_service import npc_matches_scene, positioned_npc, world_npc_bindings
+    groups = world_npc_bindings(session)
+    world = read_gameplay_state(session).world
+    counts = Counter(str(actor.get('id')) for actor in (session.game_state or {}).get('enemies') or [])
+    counts.update(str(candidate.actor.get('id')) for group in groups.values() for candidate in group if candidate.offboard)
+    for identity, candidates in groups.items():
+        entity = world.entities.get(identity)
+        if len(candidates) != 1 or entity is None or not positioned_npc(entity, scene):
+            continue
+        candidate, = candidates
+        actor = candidate.actor
+        conditions = set(normalize_conditions(actor.get('conditions') or []))
+        if (counts[str(actor.get('id'))] == 1 and npc_matches_scene(candidate, entity, session)
+                and has_magical_sleep(actor) and 'unconscious' in conditions
+                and not conditions & {'hidden', 'invisible'} and enemy_life_state(actor) != 'dead'):
+            targets['world', identity] = actor
     return targets
 
 
@@ -420,7 +425,7 @@ async def _execute_wake(db, session, actor, request, key):
             raise HTTPException(409, reason)
         context = await _context(db, session, actor, request.mode, check_pending=False)
         entry = next((row for row in context['targets'] if row[0] == request.target), None)
-        target = _sleepers(session, context['party']).get((request.target.kind, request.target.id))
+        target = context['sleepers'].get((request.target.kind, request.target.id))
         if entry is None or target is None:
             raise HTTPException(409, '当前没有可确认的魔法睡眠目标。')
         _, name, position = entry

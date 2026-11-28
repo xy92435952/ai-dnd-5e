@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from schemas.physical_damage import PhysicalScene, TouchPosition
 from schemas.physical_space import AuthoredPhysicalSpace
 from services.banishment_continuation_service import scope
-from services.banishment_world_service import AWAY, present_in_scene
+from services.banishment_world_service import present_in_scene
 from services.character_roster import CharacterRoster
 from services.combat_action_rules_service import action_blocking_reasons
 from services.combat_area_target_service import spell_sphere_center, sphere_affects
@@ -20,7 +20,9 @@ from services.spell_reference_service import character_spell_index
 from services.spell_service import spell_service
 from services.third_caster_learning_service import third_caster_spell_access_error
 from services.third_caster_service import is_third_caster
-from services.world_entity_reconciliation import unique_enemy_source_id
+from services.exploration_world_npc_service import (
+    WorldSceneNpc, authored_world_npc, authored_world_profiles, npc_matches_scene, positioned_npc, world_npc_bindings,
+)
 
 
 SPELL_NAME = '睡眠'
@@ -33,6 +35,7 @@ class SleepAim:
     center: dict
     positions: dict[str, dict]
     visible_names: dict[str, str]
+    offboard_npcs: dict[str, tuple[str, WorldSceneNpc]]
 
 
 def _geometry_error():
@@ -80,13 +83,6 @@ def slot_access(caster, level):
     return learned, bool(free and free['uses_remaining'] > 0)
 
 
-def _present_world_npc(entity, scene):
-    return (entity.kind == 'npc' and entity.location_id == scene.location_id
-        and entity.state.get('current_plane', scene.plane) == scene.plane
-        and entity.state.get('present') is not False and entity.state.get('departed') is not True
-        and entity.state.get('banishment_status') not in AWAY)
-
-
 def _world_visible(entity, caster):
     return (not any(entity.state.get(key) for key in ('hidden', 'invisible', 'inaccessible'))
         and entity.state.get('visible') is not False
@@ -100,17 +96,13 @@ async def sleep_aim(db, session, caster, chosen: TouchPosition, *, layout=None):
     origin = scene.positions[str(caster.id)].model_dump()
     center = spell_sphere_center(origin, chosen.model_dump(), scene.grid_data, '睡眠术', bounds=bounds)
     enemies = (session.game_state or {}).get('enemies') or []
-    groups = {}
-    raw_ids = {str(member.id) for member in party}
-    for actor in enemies:
-        identity = str(actor.get('id', ''))
-        if not identity or identity in raw_ids:
-            raise _geometry_error()
-        raw_ids.add(identity)
-        source = actor.get('physical_entity_id') or unique_enemy_source_id(actor, enemies)
-        groups.setdefault(source, []).append(actor)
-
-    positions, names = {}, {}
+    current_ids = [str(member.id) for member in party] + [str(actor.get('id') or '') for actor in enemies]
+    if '' in current_ids or len(set(current_ids)) != len(current_ids):
+        raise _geometry_error()
+    current_ids = set(current_ids)
+    groups = world_npc_bindings(session)
+    published = None
+    positions, names, offboard_npcs = {}, {}, {}
     def consider(actor, actor_id, point, *, visible=True):
         if not sphere_affects(center, point, scene.grid_data, 20, bounds=bounds):
             return
@@ -122,21 +114,30 @@ async def sleep_aim(db, session, caster, chosen: TouchPosition, *, layout=None):
         identity = str(member.id)
         consider(member, identity, scene.positions[identity].model_dump())
     for identity, entity in state.world.entities.items():
-        if identity not in scene.positions or not _present_world_npc(entity, scene):
+        if not positioned_npc(entity, scene):
             continue
         point = scene.positions[identity].model_dump()
         if not sphere_affects(center, point, scene.grid_data, 20, bounds=bounds):
             continue
         candidates = groups.get(identity, [])
-        if len(candidates) != 1:
+        if len(candidates) > 1:
             raise HTTPException(409, '范围内的场景生物缺少唯一的可结算记录。')
-        actor, = candidates
-        if (not present_in_scene(actor, session) or actor.get('present') is False
-                or type(actor.get('hp_current')) is not int
-                or entity.physical_creature and entity.physical_creature.actor_id != str(actor['id'])):
+        if candidates:
+            candidate, = candidates
+        else:
+            if published is None:
+                published = await authored_world_profiles(db, session)
+            candidate = authored_world_npc(session, entity, published.get(identity), scene)
+        if candidate is None or not npc_matches_scene(candidate, entity, session):
             raise HTTPException(409, '范围内的场景生物缺少可信的生命值或位置。')
-        consider(actor, str(actor['id']), point, visible=_world_visible(entity, caster))
-    return SleepAim(origin=origin, center=center, positions=positions, visible_names=names)
+        actor = candidate.actor
+        actor_id = str(actor['id'])
+        if candidate.offboard:
+            if actor_id in current_ids or actor_id in offboard_npcs:
+                raise _geometry_error()
+            offboard_npcs[actor_id] = identity, candidate
+        consider(actor, actor_id, point, visible=_world_visible(entity, caster))
+    return SleepAim(origin=origin, center=center, positions=positions, visible_names=names, offboard_npcs=offboard_npcs)
 
 
 async def sleep_view(db, session, caster, chosen=None):

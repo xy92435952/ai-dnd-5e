@@ -235,7 +235,7 @@ async def apply_combat_teleport(db, *, caster_id, point, enemies, session, comba
 async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_ids,
                            session=None, combat=None, destination=None, roller=None, caster=None, spell_mod=0, spell_save_dc=13, resolved_saves=None,
                            use_bardic_inspiration=False, bardic_inspiration_roll=None, bardic_target_id=None,
-                           exploration_sleep_positions=None):
+                           exploration_sleep_positions=None, exploration_sleep_npcs=None):
     from services.combat_spell_application_service import SpellApplicationResult
     from services.dnd_rules import roll_dice, default_death_saves
     if kind == 'teleport':
@@ -289,7 +289,8 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
         return None
     dice = (roller or roll_dice)(f'{5 + 2 * max(0, spell_level - 1)}d8')
     remaining = int(dice['total'])
-    targets = [await resolve_target(db, enemies, tid) for tid in dict.fromkeys(target_ids)]
+    offboard = exploration_sleep_npcs or {}
+    targets = [offboard.get(tid) or await resolve_target(db, enemies, tid) for tid in dict.fromkeys(target_ids)]
     from services.combat_held_item_service import drop_unconscious_held_items, held_items
     from services.dnd_rules import get_wild_shape_hp
     from services.wild_shape_service import active_form, end_form

@@ -78,9 +78,14 @@ async def finish_sleep_cast(db, session, caster, req, saved, outcome):
         enemies = deepcopy((session.game_state or {}).get('enemies') or [])
         effect = await apply_core_spell(db, kind='sleep', caster_id=str(caster.id), spell_level=req.spell_level,
             enemies=enemies, target_ids=list(plan.positions), session=session, caster=caster,
-            exploration_sleep_positions=plan.positions)
+            exploration_sleep_positions=plan.positions,
+            exploration_sleep_npcs={key:candidate.actor for key, (_, candidate) in plan.offboard_npcs.items()})
         if enemies:
             session.game_state = {**(session.game_state or {}), 'enemies':enemies}
+        if plan.offboard_npcs:
+            from services.exploration_world_npc_service import save_world_npc_sleep
+            save_world_npc_sleep(session, plan.offboard_npcs,
+                {row['target_id'] for row in effect.aoe_results if row['sleep_applied']})
         names = [plan.visible_names[row['target_id']] for row in effect.aoe_results
             if row['sleep_applied'] and row['target_id'] in plan.visible_names]
         raw = effect.dice_detail['base_roll']
