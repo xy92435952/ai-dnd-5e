@@ -133,9 +133,24 @@ def remember_manual_ai_completion(db, session, combat, actor_id, saved, result):
     if not waiting:
         # The owner can clear the original local wait using the terminal reaction receipt.
         result['_manual_completion_spell_id'] = origin['payload']['pending_spell_id']
+        result['_manual_completion_spell_owner_id'] = str(actor_id)
     remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
         actor_id=actor_id, payload=origin['payload'], response=result)
     return result
+
+
+def completed_manual_ai_spell_ids(session, combat_id, viewer_ids):
+    if not viewer_ids:
+        return {}
+    from services.gameplay_domain import read_gameplay_state
+
+    completed = {}
+    for key, receipt in read_gameplay_state(session).adjudication.combat_commands.items():
+        if not key.startswith('spell-confirm:') or receipt.combat_id != str(combat_id):
+            continue
+        if receipt.actor_character_id in viewer_ids and (spell_id := (receipt.response or {}).get('_manual_completion_spell_id')):
+            completed.setdefault(receipt.actor_character_id, []).append(spell_id)
+    return completed
 
 
 def player_spell_is_waiting(result):

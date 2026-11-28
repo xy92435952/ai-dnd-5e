@@ -251,6 +251,15 @@ async def _build_combat_snapshot(
     if state.get('_feather_fall_motion') and viewer_ids:
         from services.feather_fall_motion_service import public_feather_fall_descents
         combat_view['feather_fall_descents'] = public_feather_fall_descents(session, viewer_ids, combat=combat)
+    from services.combat_slow_spell_delay_service import completed_manual_ai_spell_ids
+    turn_states = _project_turn_states_for_viewer(
+        projected_states,
+        viewer_character_id=viewer_character_id,
+        public_ready_action_actor_ids={str(enemy.get("id")) for enemy in enemies if enemy.get("id")},
+    )
+    for actor_id, spell_ids in completed_manual_ai_spell_ids(session, combat.id, viewer_ids).items():
+        if actor_id in turn_states:
+            turn_states[actor_id]['completed_slow_spell_ids'] = spell_ids
     return {
         **combat_view,
         'objective_progress': objective_progress(combat, entities),
@@ -266,11 +275,7 @@ async def _build_combat_snapshot(
         "plants": public_combat_plants(session, combat, viewer_character_id=viewer_character_id),
         "ground_items": list(ground.values()),
         "spell_consents": await public_consents(db, session, combat, await roster.party(), viewer_ids),
-        "turn_states": _project_turn_states_for_viewer(
-            projected_states,
-            viewer_character_id=viewer_character_id,
-            public_ready_action_actor_ids={str(enemy.get("id")) for enemy in enemies if enemy.get("id")},
-        ),
+        "turn_states": turn_states,
     }
 
 
@@ -397,6 +402,7 @@ def _project_turn_states_for_viewer(
     turn_states = _public_spell_save_prompt(public_hazard_choices(turn_states))
     private_keys = {
         "slow_spell_completions",
+        "completed_slow_spell_ids",
         "pending_attack",
         "pending_attack_intent",
         "pending_spell",
@@ -485,11 +491,20 @@ def _project_receipt_turn_states(value, *, viewer_character_id: CharacterView, s
     projected = {
         key: _project_receipt_turn_states(item, viewer_character_id=viewer_character_id, single_player=single_player)
         for key, item in value.items()
-        if key not in _RECEIPT_TURN_STATE_OWNERS.values() and key != '_manual_completion_spell_id'
+        if key not in _RECEIPT_TURN_STATE_OWNERS.values()
+        and key not in {'_manual_completion_spell_id', '_manual_completion_spell_owner_id'}
     }
-    if value.get('_manual_completion_spell_id') and (single_player
-            or _viewer_matches_character(viewer_character_id, value.get('_turn_state_owner_id'))):
-        projected['pending_spell_id'] = value['_manual_completion_spell_id']
+    if completion_id := value.get('_manual_completion_spell_id'):
+        # A reaction receipt replaces the turn-state owner with the defender.
+        caster = value.get('caster_state') or {}
+        owner = (value.get('_manual_completion_spell_owner_id') or caster.get('entity_id')
+            or caster.get('target_id') or value.get('_caster_turn_state_owner_id'))
+        if owner is None and not value.get('reaction_resolved'):
+            owner = value.get('_turn_state_owner_id')
+        if single_player or _viewer_matches_character(viewer_character_id, owner):
+            projected['pending_spell_id'] = completion_id
+        elif projected.get('pending_spell_id') == completion_id:
+            projected.pop('pending_spell_id')
     if single_player:
         return projected
     for field, marker in _RECEIPT_TURN_STATE_OWNERS.items():

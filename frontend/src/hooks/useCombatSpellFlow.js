@@ -5,7 +5,7 @@ import { isBlight } from '../utils/blightPlants'
 import { spellRayCount, spellRayTargets, spellRayDisabledReason } from '../utils/spellRays'
 import { spellMissileCount, spellMissileTargets, spellMissileDisabledReason } from '../utils/spellMissiles'
 import { useCombatAudio } from '../audio/useCombatAudio'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { chromaticOrbChoiceError } from '../utils/chromaticOrb'
 import { gameApi } from '../api/client'
 import {
@@ -46,8 +46,22 @@ export function useCombatSpellFlow({
   const playResult = useCombatAudio(sessionId, isMultiplayer)
   const key = `combat-spell:${sessionId}:${playerId}:${combat?.combat_id}`
   const [retry, setRetry] = useState(null)
-  const command = retry?.key === key ? retry.command : readCommand(key)
-  const pending = combat?.turn_states?.[playerId]?.pending_spell || command?.pending
+  const savedCommand = retry?.key === key ? retry.command : readCommand(key)
+  const turnState = combat?.turn_states?.[playerId]
+  const completedIds = turnState?.completed_slow_spell_ids
+  const savedId = savedCommand?.pending?.pending_spell_id
+  const completedLocally = completedIds?.includes(savedId)
+    && savedCommand?.intent?.caster_id === playerId && savedCommand.intent.combat_id === combat?.combat_id
+  const command = completedLocally ? null : savedCommand
+  const serverPending = turnState?.pending_spell
+  const pending = (completedIds?.includes(serverPending?.pending_spell_id) ? null : serverPending) || command?.pending
+  useEffect(() => {
+    if (!completedLocally) return
+    if (readCommand(key)?.pending?.pending_spell_id === savedId) saveCommand(key, null)
+    if (retry?.key === key && retry.command?.pending?.pending_spell_id === savedId) {
+      setRetry({ key, command: null })
+    }
+  }, [completedLocally, key, retry, savedId])
   const activeKey = useRef(key)
   const flight = useRef(null)
   activeKey.current = key

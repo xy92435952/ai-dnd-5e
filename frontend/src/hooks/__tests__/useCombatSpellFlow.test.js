@@ -83,6 +83,44 @@ describe('authoritative spell flow', () => {
     expect(second.result.current.spellNeedsRecovery).toBe(false)
   })
 
+  it.each([false, true])('clears only the matching delayed completion from realtime or a reload (%s)', async reload => {
+    const initial = props()
+    const choice = { pending_spell_id: 'ally-countered', spell_name: spell.name, available: true }
+    const waiting = { ...initial.combat, combat_revision: 5, turn_states: {
+      p: { slow_spell_completions: [choice] },
+    } }
+    const create = combat => renderHook(({ snapshot }) => useCombatSpellFlow({ ...initial, combat: snapshot }),
+      { initialProps: { snapshot: combat } })
+    let view = create(waiting)
+    spellConfirm.mockResolvedValueOnce({ action: 'reaction_prompt', pending_counterspell: true })
+    await act(() => view.result.current.handleCastSpell(undefined, undefined, { delayedSpellId: choice.pending_spell_id }))
+    const key = 'combat-spell:s:p:b'
+    expect(view.result.current.spellWaiting).toBe(true)
+    expect(sessionStorage.getItem(key)).not.toBeNull()
+    const unrelated = { ...waiting, combat_revision: 6, turn_states: {
+      p: { action_used: true, completed_slow_spell_ids: ['different'] },
+      ally: { completed_slow_spell_ids: [choice.pending_spell_id] },
+    } }
+    view.rerender({ snapshot: unrelated })
+    expect(view.result.current.spellWaiting).toBe(true)
+    const settled = { ...waiting, combat_revision: 7, turn_states: {
+      p: { action_used: true, completed_slow_spell_ids: [choice.pending_spell_id] },
+    } }
+    if (reload) {
+      view.unmount()
+      view = create(settled)
+    } else {
+      view.rerender({ snapshot: settled })
+    }
+    expect(view.result.current.spellWaiting).toBe(false)
+    expect(view.result.current.spellNeedsRecovery).toBe(false)
+    expect(sessionStorage.getItem(key)).toBeNull()
+    view.rerender({ snapshot: { ...settled, combat_revision: 8, turn_states: {} } })
+    expect(view.result.current.spellNeedsRecovery).toBe(false)
+    expect(spellConfirm).toHaveBeenCalledExactlyOnceWith('s', choice.pending_spell_id, {})
+    expect(spellRoll).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['ordinary components', {}, {}, '言语成分', false],
     ['authoritative Subtle material check', { spell_subtle_material_status: {
