@@ -1445,6 +1445,30 @@ describe('Combat render smoke', () => {
     expect(spellRollMock).not.toHaveBeenCalled()
   })
 
+  it('previews a delayed Sleep sphere and submits its new height with the original receipt', async () => {
+    const choice = { available: true, pending_spell_id: 'sleep-height', spell_name: '睡眠', aoe_center: '7_5_5',
+      area_selection: { kind: 'sleep', origin_height: 5, spell_level: 4 } }
+    getCombatMock.mockResolvedValueOnce({ ...combatFixture,
+      entity_positions: { ...combatFixture.entity_positions, 'enemy-1': { x: 7, y: 5, z: 30 } },
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], slow_spell_completions: [choice] } } })
+    spellConfirmMock.mockResolvedValue({ action: 'spell', log_id: 'raised-sleep' })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    fireEvent.click(await screen.findByText('改选落点'))
+    const height = screen.getByRole('spinbutton', { name: '睡眠术球心高度（尺）' })
+    const finish = screen.getByRole('button', { name: '按新范围完成' })
+    expect(height).toHaveValue(5)
+    expect(finish).toBeDisabled()
+    expect(screen.getByText(/范围预览.*20 尺/)).not.toHaveTextContent('训练假人')
+    fireEvent.change(height, { target: { value: '10' } })
+    expect(screen.getByText(/范围预览.*20 尺/)).toHaveTextContent('训练假人')
+    fireEvent.click(finish)
+    await waitFor(() => expect(spellConfirmMock).toHaveBeenCalledExactlyOnceWith('sess-1',
+      choice.pending_spell_id, { completionAoeCenter: '7_5_10' }))
+    expect(spellRollMock).not.toHaveBeenCalled()
+  })
+
   it('lets the active multiplayer owner end their combat turn', async () => {
     wsConnectedMock.mockReturnValue(true)
     const ownerCombat = {

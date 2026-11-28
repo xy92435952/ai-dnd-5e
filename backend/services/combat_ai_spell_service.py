@@ -382,6 +382,7 @@ async def resolve_ai_spell_action(
     from services.cantrip_scaling_service import spell_damage_level
     from services.combat_ray_spell_service import is_ray_spell
     from services.combat_acid_splash_service import is_acid_splash, validate_first_cantrip_targets
+    from services.combat_core_spell_service import core_spell_kind, is_sleep, validate_core_spell
     from services.combat_spell_reference_service import execution_identity_fields, saved_spell_name
     from services.combat_slow_spell_delay_service import delay_paid_ai_spell, requires_slow_spell_roll, roll_slow_spell
     from services.combat_spell_roll_service import spell_action_cost
@@ -459,7 +460,6 @@ async def resolve_ai_spell_action(
         spell_type = spell_data.get('type', 'damage')
         planned_area = resumed['planned_area']
         caster_id = _caster_id(caster)
-        from services.combat_core_spell_service import core_spell_kind
         core_kind = core_spell_kind(spell_name, spell_data)
         core_targets = resumed.get('target_ids', [])
         if resume_counter and is_acid_splash(spell_data) and not core_targets:
@@ -575,7 +575,6 @@ async def resolve_ai_spell_action(
                     makes_attack=spell_requires_attack_roll(spell_name, spell_data))
             except CombatSpellRollError:
                 return None
-        from services.combat_core_spell_service import validate_core_spell, core_spell_kind
         from services.spell_consent_service import SpellConsentRequired
         from fastapi import HTTPException
         core_kind = core_spell_kind(spell_name, spell_data)
@@ -806,6 +805,7 @@ async def resolve_ai_spell_action(
             'target_ids': list(core_targets), 'actor_derived': deepcopy(actor_derived),
             'allow_hit_reactions': allow_hit_reactions,
             **({'_slow_spell_roll': slow_roll} if slow_roll else {}),
+            **({'_sleep_center': deepcopy(center)} if is_sleep(spell_data) else {}),
             **({'_slow_area_aim': deepcopy(center)} if slow_roll >= 11 and (area_plan or core_kind == 'sleep') else {}),
             **original_save_fields,
             **({'chromatic_orb_plan': deepcopy(orb_plan)} if orb_plan else {}),
@@ -964,6 +964,17 @@ async def resolve_ai_spell_action(
         is_cantrip=is_cantrip,
     )
 
+    if resume_counter and not slow_completion and '_sleep_center' in resume_counter and is_sleep(spell_data):
+        try:
+            core_targets = await validate_core_spell(db, session=session, name=spell_name, spell=spell_data,
+                caster=caster, caster_id=caster_id, positions=positions or {}, grid=grid_data or {}, enemies=enemies,
+                target_ids=[], aoe_center=resume_counter['_sleep_center'], spell_level=spell_level, check_casting=False)
+        except HTTPException as exc:
+            if exc.status_code != 400:
+                raise
+            resolution.dice_detail = {'cancelled': True}
+            resolution.narration_parts.append(f'{actor_name}的{spell_name}未生效。{exc.detail}')
+            return resolution
     if core_kind:
         from services.combat_core_spell_service import apply_core_spell
         applied = await apply_core_spell(db, kind=core_kind, caster_id=caster_id, spell_level=spell_level,

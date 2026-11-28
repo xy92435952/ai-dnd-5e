@@ -11,7 +11,10 @@ import SpellRayPicker from './SpellRayPicker'
 import SpellConsentRequest from './SpellConsentRequest'
 import { requiresSpellConsent, spellConsentReason } from '../../utils/spellConsent'
 
-const confusionSpell = { name_en: 'Confusion', level: 4, type: 'control', aoe: true }
+const sphereSpells = {
+  confusion: { name_en: 'Confusion', level: 4, type: 'control', aoe: true },
+  sleep: { name_en: 'Sleep', level: 1, type: 'utility', aoe: true },
+}
 
 const areaDirections = {
   '0_-1': '北', '1_-1': '东北', '1_0': '东', '1_1': '东南',
@@ -34,7 +37,8 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
   const directional = Boolean(shape?.direction)
   const thunderwave = shape?.kind === 'thunderwave'
   const cylinder = shape?.kind === 'ice_storm'
-  const sphere = shape?.kind === 'confusion'
+  const sphere = sphereSpells[shape?.kind]
+  const sleep = shape?.kind === 'sleep'
   const [direction, setDirection] = useState(shape?.direction)
   const [faceOffset, setFaceOffset] = useState(String(shape?.face_offset_ft ?? 0))
   const [includeOrigin, setIncludeOrigin] = useState(shape?.include_origin)
@@ -69,7 +73,7 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
     ? (cell !== originalCell || height !== shape.origin_height)
     : completionPoint !== originalPoint))
   const sphereTargets = sphereCenter ? collectSpellCastTargetIds({
-    spell: confusionSpell, level: shape.spell_level, playerId, combat, aoeHover: completionPoint,
+    spell: sphere, level: shape.spell_level, playerId, combat, aoeHover: completionPoint,
   }).map(id => combat.entities[id].name || id) : []
   const complete = aim => onComplete({ delayedSpellId: choice.pending_spell_id, ...aim })
   const changeAllocation = (index, target) => setAllocatedIds(previous =>
@@ -136,20 +140,20 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
       {!directional && originalCell && <details>
         <summary>{slow ? '改选落点或受术者' : '改选落点'}</summary>
         <SpellPointPicker combat={combat} playerId={playerId} teleport={Boolean(choice.destination)}
-          allowBlockedCenter={!choice.destination} value={cell} onChange={setPoint} />
+          allowBlockedCenter={!choice.destination} sleep={sleep} value={cell} onChange={setPoint} />
         {cylinder && <label>冰风暴圆心高度<select value={height} onChange={event => setHeight(Number(event.target.value))}>
           <option value={0}>底面 · 0 尺</option>
           <option value={40}>顶面 · 40 尺</option>
         </select></label>}
         {sphere && <>
           <div className="spell-target-options">
-            <label>混乱术球心高度（尺）
+            <label>{sleep ? '睡眠术' : '混乱术'}球心高度（尺）
               <input type="number" min={0} max={10000} step={1} value={sphereHeight}
                 onChange={event => setSphereHeight(event.target.value)} />
             </label>
           </div>
           <small role="status">{sphereCenter
-            ? '范围预览 · 半径 ' + buildSpellAoePreview(confusionSpell, shape.spell_level).radius * 5
+            ? '范围预览 · 半径 ' + buildSpellAoePreview(sphere, shape.spell_level).radius * 5
               + ' 尺 · ' + (sphereTargets.join('、') || '没有生物')
             : '请选择 90 尺内的有效球心'}</small>
         </>}

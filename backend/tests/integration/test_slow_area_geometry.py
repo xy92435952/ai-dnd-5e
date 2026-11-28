@@ -312,3 +312,74 @@ async def test_delayed_confusion_rebuilds_sphere_at_requested_height(
     assert different.status_code == 409
     await db_session.refresh(session)
     assert rolls.call_count == count and session.game_state == state
+
+
+@pytest.mark.parametrize('handoff', [False, True])
+async def test_delayed_sleep_uses_paid_ring_and_public_height_without_target_overrides(
+        client, db_session, slowed_fighter, combat_server_dice, monkeypatch, handoff):
+    session, caster, combat, headers, url, _ = slowed_fighter
+    caster.char_class, caster.subclass, caster.level = 'Wizard', None, 9
+    caster.derived = calc_derived('Wizard', 9, caster.ability_scores)
+    caster.known_spells = caster.prepared_spells = ['Sleep']
+    caster.spell_slots = {'4th': 2}
+    caster.equipment = {'gear': ['Component Pouch']}
+    caster.hp_current = 50
+    enemies = deepcopy(session.game_state['enemies'])
+    enemies += [{'id': name, 'name': name, 'hp_current': 30, 'derived': {'hp_max': 30}}
+        for name in ('edge', 'above', 'behind')]
+    session.game_state = {**session.game_state, 'enemies': enemies}
+    combat.entity_positions = {caster.id:{'x': 5, 'y': 5}, 'target':{'x': 8, 'y': 5}}
+    await db_session.commit()
+    decision = AsyncMock(return_value={'action_type': 'spell', 'action_name': 'Sleep',
+        'spell_level': 4, 'aoe_center': '8_5_5', 'target_id': 'target', '_planned': True})
+    monkeypatch.setattr('services.ai_combat_agent.get_ai_decision', decision)
+    monkeypatch.setattr('api.combat.ai_turn_spell.narrate_action', AsyncMock(return_value=None))
+    monkeypatch.setattr('api.combat.spell_rolls.narrate_action', AsyncMock(return_value=None))
+    control = f'/game/sessions/{session.id}/characters/{caster.id}'
+    combat_server_dice(d20=[11, 20], damage=[3])
+    if handoff:
+        await post(client, control, headers, 'controller', {'kind': 'ai', 'policy': 'automatic'})
+        route, declaration = 'ai-turn', turn(combat)
+    else:
+        proposed = await post(client, url, headers, 'spell-roll', {**turn(combat), 'request_id': str(uuid4()),
+            'caster_id': caster.id, 'spell_name': 'Sleep', 'spell_level': 4, 'aoe_center': '8_5_5'})
+        route, declaration = 'spell-confirm', {'pending_spell_id': proposed['pending_spell_id']}
+    paid = await post(client, url, headers, route, declaration)
+    assert (paid.get('dice_detail') or paid['spell_result']['dice'])['slow_spell_delayed']
+    if handoff:
+        await post(client, control, headers, 'controller', {'kind': 'human'})
+    else:
+        await db_session.refresh(combat)
+        await post(client, url, headers, 'end-turn', {**turn(combat), 'request_id': str(uuid4())})
+    decision.return_value = {'action_type': 'end_turn', '_planned': True}
+    await db_session.refresh(combat)
+    await post(client, url, headers, 'ai-turn', turn(combat))
+    await db_session.refresh(combat)
+    combat.entity_positions = {caster.id: {'x': 5, 'y': 5}, 'target': {'x': 12, 'y': 9},
+        'edge': {'x': 7, 'y': 5, 'z': 30}, 'above': {'x': 7, 'y': 5, 'z': 31},
+        'behind': {'x': 9, 'y': 5, 'z': 10}}
+    combat.grid_data = {'8_5': 'wall'}
+    await db_session.commit()
+    board = (await client.get(url, headers=headers)).json()
+    [held] = board['turn_states'][caster.id]['slow_spell_completions']
+    assert held['aoe_center'] == '8_5_5'
+    assert held.get('area_selection') == {'kind': 'sleep', 'origin_height': 5, 'spell_level': 4}
+    assert not held.get('target_ids')
+    command = {'pending_spell_id': held['pending_spell_id'], 'completion_aoe_center': '9_5_10'}
+    rolls = spy_dice(monkeypatch)
+    for changed in ({'completion_aoe_center': '9_5_91'}, {'completion_target_ids': ['behind']}):
+        invalid = await client.post(url+'/spell-confirm', headers=headers, json={**command, **changed})
+        assert invalid.status_code == 400, invalid.text
+    await db_session.refresh(combat)
+    assert not get_turn_state(combat, caster.id)['action_used'] and rolls.call_count == 0
+    done = await post(client, url, headers, 'spell-confirm', command)
+    dice = done.get('dice_detail') or done['spell_result']['dice']
+    assert dice['sleep_pool'] == 33 and dice['pool_remaining'] == 3
+    assert await post(client, url, headers, 'spell-confirm', command) == done
+    assert await post(client, url, headers, route, declaration) == paid
+    assert [draw.args for draw in rolls.call_args_list] == [(1, 8)] * 11
+    for obj in (session, caster, combat):
+        await db_session.refresh(obj)
+    assert caster.spell_slots == {'4th': 1} and get_turn_state(combat, caster.id)['action_used']
+    assert {actor['id'] for actor in session.game_state['enemies']
+        if 'unconscious' in actor.get('conditions', [])} == {'edge'}

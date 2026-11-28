@@ -203,7 +203,7 @@ async def activate_delayed_spell(db, session, combat, caster, frame, **aim):
 
 async def rebuild_delayed_spell_aim(db, session, combat, caster, frame, *, targets=None, center=None, destination=None,
         direction=None, include_origin=None, face_offset_ft=None):
-    from services.combat_core_spell_service import core_spell_kind
+    from services.combat_core_spell_service import core_spell_kind, is_sleep
     from services.combat_slow_cast_service import is_slow
     from services.combat_spell_prepare_service import prepare_spell_roll
     from services.combat_toll_cast_service import saved_toll_cast
@@ -227,7 +227,7 @@ async def rebuild_delayed_spell_aim(db, session, combat, caster, frame, *, targe
         raise HTTPException(400, '这个延后法术没有范围落点。')
     if destination is not None and kind != 'teleport':
         raise HTTPException(400, '这个延后法术没有传送落点。')
-    if targets is not None and area and not is_slow(spell):
+    if targets is not None and (is_sleep(spell) or (area and not is_slow(spell))):
         raise HTTPException(400, '范围内的受术者会按完成时的位置计算。')
     if (targets is not None and not stored['is_aoe'] and kind != 'banishment' and not (rays or missiles)
             and spell.get('name_en') != 'Acid Splash' and len(targets) > max(1, len(stored.get('target_ids') or []))):
@@ -286,6 +286,8 @@ def expire_delayed_spell(db, session, combat, caster_id):
 
 
 def delayed_spell_choices(frames, *, caster_id=None):
+    from services.combat_area_target_service import sphere_point
+    from services.combat_core_spell_service import is_sleep
     from services.combat_slow_ai_area_aim_service import area_cell_choice
     from services.combat_slow_ai_target_service import manual_ai_spell_proposal
 
@@ -298,6 +300,16 @@ def delayed_spell_choices(frames, *, caster_id=None):
                 and pending['target_ids'] != [caster_id or pending.get('caster_id')]):
             choice['target_ids'] = list(pending['target_ids'])
         center = pending.get('aoe_center')
+        if center is not None and is_sleep(frame['cast']['spell']):
+            try:
+                point = sphere_point(center, '睡眠术')
+            except HTTPException:
+                pass  # Older invalid aims can still be discarded through the existing completion flow.
+            else:
+                choice['area_selection'] = {'kind': 'sleep', 'origin_height': point['z'],
+                    'spell_level': pending['spell_level']}
+                if isinstance(center, dict):
+                    center = f"{point['x']}_{point['y']}_{point['z']}"
         if isinstance(center, dict):
             center = area_cell_choice(center, pending.get('area_plan') or {})
         if isinstance(center, str) and pending.get('is_aoe'):
