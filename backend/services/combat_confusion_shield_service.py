@@ -202,18 +202,23 @@ async def require_counter_receipts(db, session, combat, window, *, paying):
 
 
 async def _participants(db, session, combat, frame, defender):
+    from services.combat_core_spell_service import sight_blocked
+    from services.dnd_rules import get_life_state
+
     attacker = await incoming_damage_source(db, session, frame['actor_id'])
     positions = combat.entity_positions or {}
     if frame['target']['is_enemy']:
         defender_available = (isinstance(defender, dict) and str(defender.get('id')) == frame['target']['id']
             and int(defender.get('hp_current') or 0) > 0)
     else:
-        defender_available = isinstance(defender, Character) and str(defender.session_id) == str(session.id)
+        defender_available = (isinstance(defender, Character) and str(defender.session_id) == str(session.id)
+            and get_life_state(defender) != 'dead')
     present = (
         attacker is not None and defender_available
         and present_in_scene(attacker, session) and present_in_scene(defender, session)
         and positions.get(frame['actor_id']) == frame['actor_pos']
         and positions.get(frame['target']['id']) == frame['target_pos']
+        and not sight_blocked(combat.grid_data or {}, frame['actor_pos'], frame['target_pos'])
     )
     return attacker, present
 

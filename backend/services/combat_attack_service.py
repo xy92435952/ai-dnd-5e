@@ -54,11 +54,12 @@ def resolve_melee_attack(
     precision_attack=None,
     d20_roller=None,
     defer_damage=False,
+    enemy_action=None,
 ) -> AttackResult:
-    enemy_action = None
-    if isinstance(attacker_entity, dict) and '_weapon_profile' not in attacker_derived:
+    if isinstance(attacker_entity, dict) and (enemy_action is not None or '_weapon_profile' not in attacker_derived):
         from services.combat_enemy_weapon_service import choose_enemy_action, enemy_action_derived
-        enemy_action = choose_enemy_action(attacker_entity, is_ranged=is_ranged, distance=distance, melee_only=not is_ranged)
+        if enemy_action is None:
+            enemy_action = choose_enemy_action(attacker_entity, is_ranged=is_ranged, distance=distance, melee_only=not is_ranged)
         attacker_derived = enemy_action_derived({**attacker_entity, 'derived': attacker_derived}, enemy_action)
     if (attacker_entity is not None and not isinstance(attacker_entity, dict)
             and '_weapon_profile' not in attacker_derived and not attacker_derived.get('natural_weapon_damage')):

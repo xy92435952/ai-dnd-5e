@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import random
+from math import ceil
 from typing import Any
 
+from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character
+from schemas.physical_damage import TouchPosition
 from services.armor_proficiency_service import armor_roll_context
 from services.combat_attack_damage_service import apply_attack_damage_to_target
 from services.combat_concentration_effect_service import discard_condition_sources
@@ -97,7 +101,6 @@ def apply_confusion_turn_start(
         result["action_blocked"] = True
         result["movement_blocked"] = True
         result["forced_action"] = "random_melee_attack"
-        result["adjacent_target_ids"] = _adjacent_entity_ids(combat, entity_id)
         forced_target_id = metadata.get("target_id")
         if forced_target_id:
             result["forced_target_id"] = str(forced_target_id)
@@ -135,12 +138,11 @@ async def resolve_confusion_random_melee_attack(
 
     rng = rng or random
     entity_id = str(entity_id)
-    candidates = await _adjacent_target_candidates(
-        db,
-        combat=combat,
-        entity_id=entity_id,
-        enemies=enemies,
-    )
+    candidates = await _reachable_target_candidates(db, session, combat, entity_id, actor, enemies)
+    confusion_turn['adjacent_target_ids'] = [candidate['id'] for candidate in candidates]
+    state = get_turn_state(combat, entity_id)
+    state['confusion_turn'] = confusion_turn
+    save_turn_state(combat, entity_id, state)
     if not candidates:
         attack_summary = {
             "type": "confusion_random_melee_attack",
@@ -160,10 +162,14 @@ async def resolve_confusion_random_melee_attack(
     target_name = target["name"]
     actor_derived.setdefault("name", actor_name)
     target_derived.setdefault("name", target_name)
+    if target['cover_bonus']:
+        target_derived['ac'] = target_derived.get('ac', 10) + target['cover_bonus']
     d20_roller = _fixed_d20_roller(metadata.get("attack_d20"))
     attack_kwargs = {
         "d20_roller": d20_roller,
     } if d20_roller else {}
+    if target['enemy_action'] is not None:
+        attack_kwargs['enemy_action'] = target['enemy_action']
     from services.combat_fear_service import fear_in_sight
     from services.combat_distracting_service import consume_distracting
     if await consume_distracting(db, session=session, combat=combat, target_id=target['id'], attacker_id=entity_id, enemies=enemies):
@@ -176,7 +182,7 @@ async def resolve_confusion_random_melee_attack(
         target_derived=target_derived,
         attacker_conditions=_actor_conditions(actor),
         target_conditions=target["conditions"],
-        distance=1,
+        distance=target['distance'],
         is_ranged=False,
         **({'defer_damage': True} if shield_parent is not None else {}),
         **attack_kwargs,
@@ -398,10 +404,9 @@ def build_confusion_turn_log(actor_name: str, result: dict[str, Any] | None) -> 
     if outcome == "no_action":
         return f"{actor_name} is confused (d10={roll}) and cannot move or act this turn."
     if outcome == "random_melee_attack":
-        targets = result.get("adjacent_target_ids") or []
-        if targets:
-            return f"{actor_name} is confused (d10={roll}) and loses control to a random melee impulse."
-        return f"{actor_name} is confused (d10={roll}) but has no adjacent creature to attack."
+        if (result.get('attack') or {}).get('applied') is False:
+            return f"{actor_name} is confused (d10={roll}) but has no legal creature within melee reach."
+        return f"{actor_name} is confused (d10={roll}) and loses control to a random melee impulse."
     return f"{actor_name} is confused (d10={roll}) but can act normally this turn."
 
 
@@ -409,7 +414,7 @@ def build_confusion_attack_log(actor_name: str, result: dict[str, Any] | None) -
     if not result:
         return ""
     if not result.get("applied"):
-        return f"{actor_name}'s confused melee impulse has no adjacent target."
+        return f"{actor_name}'s confused melee impulse has no legal target within reach."
     target_name = result.get("target_name") or "target"
     attack = result.get("attack") or {}
     if result.get("hit"):
@@ -666,74 +671,73 @@ def _direction_index(direction_index: int | None, rng: random.Random) -> int:
         return rng.randrange(len(CONFUSION_DIRECTIONS))
 
 
-def _adjacent_entity_ids(combat, entity_id: str) -> list[str]:
-    positions = dict(getattr(combat, "entity_positions", None) or {})
-    actor_pos = positions.get(entity_id)
-    if not isinstance(actor_pos, dict):
+async def _reachable_target_candidates(db, session, combat, entity_id, actor, enemies):
+    from services.banishment_world_service import present_in_scene
+    from services.combat_ammunition_service import character_melee_reach
+    from services.combat_charmed_service import is_charmed_by_target
+    from services.combat_core_spell_service import field, sight_blocked
+    from services.combat_enemy_weapon_service import choose_enemy_action, enemy_action_reach
+    from services.combat_tactical_service import get_cover_bonus
+    from services.dnd_rules import get_life_state
+    from services.session_access_service import assert_character_in_session
+
+    positions = combat.entity_positions or {}
+    grid = getattr(combat, 'grid_data', None) or {}
+    try:
+        origin = TouchPosition.model_validate(positions.get(entity_id)).model_dump()
+    except ValidationError:
         return []
-    ax = _read_int(actor_pos.get("x"), 0)
-    ay = _read_int(actor_pos.get("y"), 0)
-    adjacent: list[str] = []
-    for other_id, pos in positions.items():
-        if str(other_id) == entity_id or not isinstance(pos, dict):
-            continue
-        distance = max(
-            abs(ax - _read_int(pos.get("x"), 0)),
-            abs(ay - _read_int(pos.get("y"), 0)),
-        )
-        if distance <= 1:
-            adjacent.append(str(other_id))
-    return adjacent
-
-
-async def _adjacent_target_candidates(
-    db,
-    *,
-    combat,
-    entity_id: str,
-    enemies: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    positions = dict(getattr(combat, "entity_positions", None) or {})
-    actor_pos = positions.get(str(entity_id))
-    if not isinstance(actor_pos, dict):
+    if actor is None or not present_in_scene(actor, session):
         return []
 
-    enemy_by_id = {str(enemy.get("id")): enemy for enemy in enemies if enemy.get("id")}
-    candidates: list[dict[str, Any]] = []
-    for other_id, pos in positions.items():
+    enemies_by_id = {str(enemy['id']): enemy for enemy in enemies if enemy.get('id')}
+    actor_conditions, actor_durations = _actor_conditions(actor), _condition_durations(actor)
+    character_reach = None if isinstance(actor, dict) else character_melee_reach(actor)
+    candidates = []
+    for other_id, position in positions.items():
         other_id = str(other_id)
-        if other_id == str(entity_id) or not isinstance(pos, dict):
+        if other_id == entity_id or is_charmed_by_target(actor_conditions, actor_durations, other_id):
             continue
-        if chebyshev_distance(actor_pos, pos) > 1:
+        try:
+            destination = TouchPosition.model_validate(position).model_dump()
+        except ValidationError:
+            continue
+        feet = max(chebyshev_distance(origin, destination) * 5, abs(origin['z'] - destination['z']))
+        distance = ceil(feet / 5)
+        enemy_action = None
+        if character_reach is None:
+            enemy_action = choose_enemy_action(actor, distance=distance, melee_only=True)
+            reach = enemy_action_reach(enemy_action)
+        else:
+            reach = character_reach
+        if feet > reach or sight_blocked(grid, origin, destination):
             continue
 
-        enemy = enemy_by_id.get(other_id)
-        if enemy is not None:
-            if int(enemy.get("hp_current", 0) or 0) <= 0:
+        target = enemies_by_id.get(other_id)
+        is_enemy = target is not None
+        if is_enemy:
+            if int(target.get('hp_current') or 0) <= 0:
                 continue
-            candidates.append({
-                "id": other_id,
-                "name": enemy.get("name") or other_id,
-                "is_enemy": True,
-                "hp_current": enemy.get("hp_current"),
-                "derived": dict(enemy.get("derived") or {}),
-                "conditions": normalize_conditions(enemy.get("conditions") or []),
-            })
-            continue
-
-        character = await db.get(Character, other_id)
-        if not character or int(getattr(character, "hp_current", 0) or 0) <= 0:
+        else:
+            target = await db.get(Character, other_id)
+            if target is None or get_life_state(target) == 'dead':
+                continue
+            try:
+                await assert_character_in_session(target, session, db)
+            except HTTPException as exc:
+                if exc.status_code != 403:
+                    raise
+                continue
+        if not present_in_scene(target, session):
             continue
         candidates.append({
-            "id": other_id,
-            "name": character.name,
-            "is_enemy": False,
-            "hp_current": character.hp_current,
-            "derived": dict(character.derived or {}),
-            "conditions": normalize_conditions(character.conditions or []),
+            'id': other_id, 'name': field(target, 'name') or other_id, 'is_enemy': is_enemy,
+            'hp_current': field(target, 'hp_current'), 'derived': dict(field(target, 'derived') or {}),
+            'conditions': _actor_conditions(target), 'distance': distance,
+            'enemy_action': enemy_action, 'cover_bonus': get_cover_bonus(grid, origin, destination),
         })
 
-    candidates.sort(key=lambda item: (item["name"], item["id"]))
+    candidates.sort(key=lambda item: (item['name'], item['id']))
     return candidates
 
 
