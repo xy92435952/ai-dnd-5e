@@ -12127,7 +12127,18 @@
       "school": "防护",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "official_index_url": "https://www.dndbeyond.com/spells/718549-intellect-fortress",
+        "official_body_access": "spell_url_redirected_to_storefront",
+        "tce_page_url": "https://fliphtml5.com/uliml/idtc/Tasha%E2%80%99s_Cauldron_of_Everything/108/",
+        "tce_printed_page": 107,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-e03-expansion-sources-345.md"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -12162,14 +12173,14 @@
           1
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E02",
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第107页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -13216,7 +13227,18 @@
       "school": "死灵",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_tce_2020_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "official_index_url": "https://www.dndbeyond.com/spells/718581-spirit-shroud",
+        "official_body_access": "spell_url_redirected_to_storefront",
+        "tce_page_url": "https://fliphtml5.com/uliml/idtc/Tasha%E2%80%99s_Cauldron_of_Everything/109/",
+        "tce_printed_page": 108,
+        "tce_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "tce_errata_review": "no_spell_entry",
+        "verification_report": "docs/eldritch-e03-expansion-sources-345.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -13251,14 +13273,14 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E02",
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2020年TCE原书第108页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -15268,7 +15290,21 @@
       "school": "变化",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_legacy_body_and_original_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": true,
+        "official_body_url": "https://www.dndbeyond.com/spells/2379-elemental-bane",
+        "eepc_url": "https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf",
+        "eepc_printed_page": 17,
+        "xge_original_page_url": "https://fliphtml5.com/fqnlh/lnee/D%26amp%3BD_5E_-_Xanathar%26%2339%3Bs_Guide_to_Everything/156/",
+        "xge_printed_page": 155,
+        "xge_online_page": 156,
+        "xge_hosted_by_publisher": false,
+        "xge_errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "xge_errata_review": "no_elemental_bane_entry",
+        "verification_report": "docs/eldritch-e03-expansion-sources-345.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -15303,14 +15339,14 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E02",
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方旧版正文、官方EEPC第17页、2017年XGE原书第155页及官方勘误。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -18225,9 +18261,9 @@
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
-    "backend/scripts/audit_eldritch_spell_catalog.py": "a660a56cf6d7a76ee0d779c58a59d4da5ae1cafc43fc1455630d91bea94d287e",
+    "backend/scripts/audit_eldritch_spell_catalog.py": "a88d2733f8a8b6a42fe565da55969f14cc4f7106783544ac4c266577dc22f95d",
     "backend/scripts/eldritch_spell_audit_reviews.py": "c05a72c2d6022addc868cd39191e38c776c041c302f9f3a304c74946663a2d63",
-    "backend/scripts/eldritch_spell_audit_plan.py": "85eb53c79c95404649f66dcbe99f8023bdf4414bbf12a2883df5366d318c3a74",
+    "backend/scripts/eldritch_spell_audit_plan.py": "5574772af42394d38cef708f16e3fe7f5489e6c467c37263288a91b388520da7",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
   }

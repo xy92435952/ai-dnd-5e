@@ -150,6 +150,35 @@ def test_2014_original_and_reprint_close_only_their_spell_text_gates():
         line for line in lines if line.startswith('| 3 · Feign Death |'))
 
 
+@pytest.mark.parametrize('name,review,book_page,hosted,gate,table_gate', [
+    ('Elemental Bane', 'official_legacy_body_and_original_book_verified',
+     ('xge_printed_page', 155), True, 'EEPC第17页、2017年XGE原书第155页',
+     '官方旧版正文及XGE原书、勘误已核'),
+    ('Intellect Fortress', 'third_party_hosted_tce_2020_body_verified',
+     ('tce_printed_page', 107), False, 'TCE原书第107页',
+     'TCE原书及勘误已核（第三方托管）'),
+    ('Spirit Shroud', 'third_party_hosted_tce_2020_body_verified',
+     ('tce_printed_page', 108), False, 'TCE原书第108页',
+     'TCE原书及勘误已核（第三方托管）'),
+])
+def test_e03_expansion_sources_preserve_runtime_and_phase_gates(name, review, book_page, hosted, gate, table_gate):
+    report = audit.enrich_inventory(audit.inventory())
+    spell = next(row for row in report['rows'] if row['name_en'] == name)
+    assert spell['rule_text_review'] == review
+    evidence = spell['rule_text_evidence']
+    assert evidence[book_page[0]] == book_page[1]
+    assert evidence['official_body_verified'] is True and evidence['official_hosted'] is hosted
+    assert spell['catalog_state'] == 'missing' and spell['runtime_support'] is None
+    assert spell['review_status'] == 'not_implemented'
+    plan = spell['implementation_plan']
+    assert plan['phase'] == 'Goal12'
+    assert plan['depends_on'] == ['E00', 'E02', 'E03-shared']
+    assert plan['estimate_confidence'] == 'medium_dependency_sensitive'
+    assert gate in plan['source_gate']
+    assert table_gate in next(line for line in audit.markdown_table(report).splitlines()
+                              if line.startswith(f"| {spell['level']} · {name} |"))
+
+
 def test_every_spell_has_work_source_gate_and_lifecycle_acceptance_without_promoting_support():
     report = audit.enrich_inventory(audit.inventory())
     for row in report['rows']:

@@ -82,6 +82,44 @@ def rule_text_source(name, official):
                 'verification_report_sha256': 'ce782926426da5487b6346df85c614bd038dba721ecf69c33378a7f8b84ab049',
             },
         }
+    if name == 'Elemental Bane':
+        return {
+            'rule_text_review': 'official_legacy_body_and_original_book_verified',
+            'rule_text_evidence': {
+                'official_body_verified': True,
+                'official_hosted': True,
+                'official_body_url': 'https://www.dndbeyond.com/spells/2379-elemental-bane',
+                'eepc_url': 'https://media.wizards.com/2016/downloads/DND/EE-Players-Companion.pdf',
+                'eepc_printed_page': 17,
+                'xge_original_page_url': 'https://fliphtml5.com/fqnlh/lnee/D%26amp%3BD_5E_-_Xanathar%26%2339%3Bs_Guide_to_Everything/156/',
+                'xge_printed_page': 155,
+                'xge_online_page': 156,
+                'xge_hosted_by_publisher': False,
+                'xge_errata_url': 'https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf',
+                'xge_errata_review': 'no_elemental_bane_entry',
+                'verification_report': 'docs/eldritch-e03-expansion-sources-345.md',
+            },
+        }
+    tce_original = {
+        'Intellect Fortress': (107, '718549-intellect-fortress'),
+        'Spirit Shroud': (108, '718581-spirit-shroud'),
+    }.get(name)
+    if tce_original:
+        printed_page, slug = tce_original
+        return {
+            'rule_text_review': 'third_party_hosted_tce_2020_body_verified',
+            'rule_text_evidence': {
+                'official_body_verified': True,
+                'official_hosted': False,
+                'official_index_url': f'https://www.dndbeyond.com/spells/{slug}',
+                'official_body_access': 'spell_url_redirected_to_storefront',
+                'tce_page_url': f'https://fliphtml5.com/uliml/idtc/Tasha%E2%80%99s_Cauldron_of_Everything/{printed_page + 1}/',
+                'tce_printed_page': printed_page,
+                'tce_errata_url': 'https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything',
+                'tce_errata_review': 'no_spell_entry',
+                'verification_report': 'docs/eldritch-e03-expansion-sources-345.md',
+            },
+        }
     if name == 'Toll the Dead':
         from services.spell_source_evidence_service import XGE_ORIGINAL_BOOK_153
         return {'rule_text_review': 'third_party_hosted_original_2014_book_verified',
@@ -299,6 +337,8 @@ def markdown_table(report):
                 row['rule_text_review'] == 'third_party_hosted_original_2014_book_verified' else
                 'PHB2014原书及勘误已核（第三方托管）' if
                 row['rule_text_review'] == 'third_party_hosted_phb_2014_body_verified' else
+                'TCE原书及勘误已核（第三方托管）' if
+                row['rule_text_review'] == 'third_party_hosted_tce_2020_body_verified' else
                 '官方旧版正文及XGE原书、勘误已核' if
                 row['rule_text_review'] == 'official_legacy_body_and_original_book_verified' else
                 '官方旧版重印正文及PHB2014勘误已核' if
