@@ -69,3 +69,14 @@ it('keeps original ordinary direction point and include choice through spell-flo
   expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('area_include_origin')
   expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('area_face_offset_ft')
 })
+
+it('sends an explicit zero offset and omission of the caster when completing', async () => {
+  post.mockResolvedValueOnce({ action: 'spell' })
+  await gameApi.spellConfirm('thunderwave-session', 'delayed-wave', {
+    completionAoeDirection: '-1_0', completionAreaIncludeOrigin: false, completionAreaFaceOffsetFt: 0,
+  })
+  expect(post).toHaveBeenCalledExactlyOnceWith('/game/combat/thunderwave-session/spell-confirm', {
+    pending_spell_id: 'delayed-wave', completion_aoe_direction: '-1_0',
+    completion_area_include_origin: false, completion_area_face_offset_ft: 0,
+  })
+})

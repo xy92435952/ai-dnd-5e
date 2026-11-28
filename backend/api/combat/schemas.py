@@ -403,6 +403,9 @@ class SpellConfirmRequest(BaseModel):
     completion_target_ids: Optional[list[str]] = Field(default=None, min_length=1, max_length=11)
     completion_aoe_center: Optional[str] = Field(default=None, min_length=3, max_length=40)
     completion_destination: Optional[str] = Field(default=None, min_length=3, max_length=40)
+    completion_aoe_direction: Optional[str] = Field(default=None, pattern=r'^-?[01]_-?[01]$')
+    completion_area_include_origin: Optional[bool] = Field(default=None, strict=True)
+    completion_area_face_offset_ft: Optional[float] = Field(default=None, strict=True, ge=-7.5, le=7.5, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def server_dice_only(self):

@@ -41,13 +41,13 @@ def manual_ai_spell_proposal(frame):
         'destination': cast['ai_intent']['decision'].get('_spell_destination')}
 
 
-async def rebuild_manual_ai_spell(db, session, combat, caster, frame, *, targets, center, destination):
+async def rebuild_manual_ai_spell(db, session, combat, caster, frame, **aim):
     from services.combat_slow_spell_delay_service import rebuild_delayed_spell_aim
     from services.combat_spell_target_service import validate_ordinary_healing_targets
 
     stored = manual_ai_spell_proposal(frame)
     rebuilt = await rebuild_delayed_spell_aim(db, session, combat, caster,
-        {**frame, 'pending': stored}, targets=targets, center=center, destination=destination)
+        {**frame, 'pending': stored}, **aim)
 
     aimed = deepcopy(frame['cast']['ai_context'])
     rays = rebuilt.get('ray_sequence')

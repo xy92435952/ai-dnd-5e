@@ -10938,6 +10938,42 @@
             ],
             "title": "Completion Aoe Center"
           },
+          "completion_aoe_direction": {
+            "anyOf": [
+              {
+                "pattern": "^-?[01]_-?[01]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Aoe Direction"
+          },
+          "completion_area_face_offset_ft": {
+            "anyOf": [
+              {
+                "maximum": 7.5,
+                "minimum": -7.5,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Area Face Offset Ft"
+          },
+          "completion_area_include_origin": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Area Include Origin"
+          },
           "completion_destination": {
             "anyOf": [
               {

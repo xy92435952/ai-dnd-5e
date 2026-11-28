@@ -10,6 +10,11 @@ import SpellRayPicker from './SpellRayPicker'
 import SpellConsentRequest from './SpellConsentRequest'
 import { requiresSpellConsent, spellConsentReason } from '../../utils/spellConsent'
 
+const areaDirections = {
+  '0_-1': '北', '1_-1': '东北', '1_0': '东', '1_1': '东南',
+  '0_1': '南', '-1_1': '西南', '-1_0': '西', '-1_-1': '西北',
+}
+
 export default function DelayedSpellCompletion({ choice, combat, playerId, selectedTarget, disabled, onComplete,
   consentCommand, consentDisabled }) {
   const spell = { name: choice.spell_name }
@@ -22,6 +27,16 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
   const waitingForSelectedConsent = Boolean(spellConsentReason(spell, combat, playerId, selectedTarget))
   const allocation = choice.target_allocation
   const slow = choice.slow_selection
+  const shape = choice.area_selection
+  const directional = Boolean(shape?.direction)
+  const thunderwave = shape?.kind === 'thunderwave'
+  const cylinder = shape?.kind === 'ice_storm'
+  const [direction, setDirection] = useState(shape?.direction)
+  const [faceOffset, setFaceOffset] = useState(String(shape?.face_offset_ft ?? 0))
+  const [includeOrigin, setIncludeOrigin] = useState(shape?.include_origin)
+  const [height, setHeight] = useState(shape?.origin_height ?? 0)
+  const offset = Number(faceOffset)
+  const offsetValid = faceOffset.trim() !== '' && Number.isFinite(offset) && Math.abs(offset) <= 7.5
   const [point, setPoint] = useState('')
   const [sceneTarget, setSceneTarget] = useState('')
   const fireBolt = isFireBolt({ name: choice.spell_name })
@@ -34,8 +49,11 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
   const [slowIds, setSlowIds] = useState(slow?.targets || [])
   const origin = choice.destination || choice.aoe_center
   const originalCell = origin?.split('_').slice(0, 2).join('_').split(':')[0]
-  const completionPoint = originalCell ? (point || originalCell) + origin.slice(originalCell.length) : null
-  const moved = Boolean(completionPoint && completionPoint !== origin)
+  const cell = point || originalCell
+  const suffix = cylinder ? (height === 40 ? '_40' : '') : origin?.slice(originalCell?.length)
+  const completionPoint = cell ? cell + suffix : null
+  const moved = Boolean(completionPoint && (cylinder
+    ? (cell !== originalCell || height !== shape.origin_height) : completionPoint !== origin))
   const complete = aim => onComplete({ delayedSpellId: choice.pending_spell_id, ...aim })
   const changeAllocation = (index, target) => setAllocatedIds(previous =>
     previous.map((id, candidate) => candidate === index ? target : id))
@@ -47,6 +65,11 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
   const eligibleSlowIds = slowIds.filter(id => slowOptions.includes(id))
   const areaAim = moved ? (choice.destination ? { completionDestination: completionPoint }
     : { completionAoeCenter: completionPoint }) : {}
+  const directionAim = directional ? {
+    ...(direction !== shape.direction ? { completionAoeDirection: direction } : {}),
+    ...(includeOrigin !== shape.include_origin ? { completionAreaIncludeOrigin: includeOrigin } : {}),
+    ...(thunderwave && offset !== shape.face_offset_ft ? { completionAreaFaceOffsetFt: offset } : {}),
+  } : {}
   const changedSlowSelection = slow && (eligibleSlowIds.length !== slow.targets.length ||
     eligibleSlowIds.some(id => !slow.targets.includes(id)))
 
@@ -77,10 +100,29 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
         <button type="button" className="btn-fantasy" disabled={disabled || allocatedIds.some(id => !combat?.entities?.[id])}
           onClick={() => complete({ completionTargetIds: allocatedIds })}>按所选分配完成</button>
       </details>}
-      {originalCell && <details>
+      {directional && <details>
+        <summary>改选范围</summary>
+        <label>法术方向<select value={direction} onChange={event => setDirection(event.target.value)}>
+          {Object.entries(areaDirections).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+        {thunderwave && <label>范围侧向偏移（尺）
+          <input type="number" min="-7.5" max="7.5" step="any" value={faceOffset}
+            onChange={event => setFaceOffset(event.target.value)} />
+        </label>}
+        <label><input type="checkbox" checked={includeOrigin}
+          onChange={event => setIncludeOrigin(event.target.checked)} />包含施法者所在格</label>
+        <button type="button" className="btn-fantasy"
+          disabled={disabled || !Object.keys(directionAim).length || (thunderwave && !offsetValid)}
+          onClick={() => complete(directionAim)}>按新范围完成</button>
+      </details>}
+      {!directional && originalCell && <details>
         <summary>{slow ? '改选落点或受术者' : '改选落点'}</summary>
         <SpellPointPicker combat={combat} playerId={playerId} teleport={Boolean(choice.destination)}
-          allowBlockedCenter={!choice.destination} value={point || originalCell} onChange={setPoint} />
+          allowBlockedCenter={!choice.destination} value={cell} onChange={setPoint} />
+        {cylinder && <label>冰风暴圆心高度<select value={height} onChange={event => setHeight(Number(event.target.value))}>
+          <option value={0}>底面 · 0 尺</option>
+          <option value={40}>顶面 · 40 尺</option>
+        </select></label>}
         {slow && <fieldset className="banishment-target-picker" disabled={disabled}>
           <legend>缓慢术受术者 · 已选 {eligibleSlowIds.length} / 6</legend>
           <div className="banishment-target-options">
@@ -96,7 +138,7 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
         <button type="button" className="btn-fantasy"
           disabled={disabled || (slow ? !eligibleSlowIds.length || (!moved && !changedSlowSelection) : !moved)}
           onClick={() => complete(slow ? { ...areaAim, completionTargetIds: eligibleSlowIds } : areaAim)}>
-          {slow ? '按所选落点和目标完成' : '在新落点完成'}
+          {slow ? '按所选落点和目标完成' : cylinder ? '按新范围完成' : '在新落点完成'}
         </button>
       </details>}
     </>}

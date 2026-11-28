@@ -102,6 +102,9 @@ export function useCombatSpellFlow({
           ...(placement.completionTargetIds ? { completionTargetIds: [...placement.completionTargetIds] } : {}),
           ...(placement.completionAoeCenter ? { completionAoeCenter: placement.completionAoeCenter } : {}),
           ...(placement.completionDestination ? { completionDestination: placement.completionDestination } : {}),
+          ...(placement.completionAoeDirection ? { completionAoeDirection: placement.completionAoeDirection } : {}),
+          ...(typeof placement.completionAreaIncludeOrigin === 'boolean' ? { completionAreaIncludeOrigin: placement.completionAreaIncludeOrigin } : {}),
+          ...(typeof placement.completionAreaFaceOffsetFt === 'number' ? { completionAreaFaceOffsetFt: placement.completionAreaFaceOffsetFt } : {}),
         } }
       remember(saved)
     }

@@ -290,11 +290,12 @@ async def confirm_spell_command(session_id, req, db, user_id, *, project_respons
     await assert_session_access(session, user_id, db)
     receipt_key = f"spell-confirm:{req.pending_spell_id}"
     # Keep preexisting receipt fingerprints when no completion aim was supplied.
-    aim = {'targets': req.completion_target_ids, 'center': req.completion_aoe_center,
-        'destination': req.completion_destination}
-    aim_fields = ('completion_target_ids', 'completion_aoe_center', 'completion_destination')
+    aim_fields = {'targets': 'completion_target_ids', 'center': 'completion_aoe_center',
+        'destination': 'completion_destination', 'direction': 'completion_aoe_direction',
+        'include_origin': 'completion_area_include_origin', 'face_offset_ft': 'completion_area_face_offset_ft'}
+    aim = {key: getattr(req, field) for key, field in aim_fields.items()}
     payload = req.model_dump(exclude={"damage_values", "bardic_inspiration_roll",
-        *(key for key in aim_fields if getattr(req, key) is None)})
+        *(field for key, field in aim_fields.items() if aim[key] is None)})
     replay = await replay_for_current_operator(db, session, user_id, receipt_key, payload)
     if replay is not None:
         from services.enemy_area_push_feather_fall_service import require_waiting_direct_ally_origin

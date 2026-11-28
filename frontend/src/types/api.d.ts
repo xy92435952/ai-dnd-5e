@@ -6548,6 +6548,12 @@ export interface components {
             bardic_target_id?: string | null;
             /** Completion Aoe Center */
             completion_aoe_center?: string | null;
+            /** Completion Aoe Direction */
+            completion_aoe_direction?: string | null;
+            /** Completion Area Face Offset Ft */
+            completion_area_face_offset_ft?: number | null;
+            /** Completion Area Include Origin */
+            completion_area_include_origin?: boolean | null;
             /** Completion Destination */
             completion_destination?: string | null;
             /** Completion Target Ids */

@@ -1302,6 +1302,33 @@ describe('Combat render smoke', () => {
     expect(spellRollMock).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['thunderwave', '雷鸣波', '8_5', { direction: '1_0', include_origin: true, face_offset_ft: 5 },
+      { completionAoeDirection: '-1_0', completionAreaIncludeOrigin: false, completionAreaFaceOffsetFt: 0 }],
+    ['ice_storm', '冰风暴', '6_5_40', { origin_height: 40 }, { completionAoeCenter: '6_5' }],
+  ])('finishes delayed %s with a new geometry choice', async (kind, name, center, settings, options) => {
+    const choice = { available: true, pending_spell_id: 'delayed-area-geometry', spell_name: name,
+      aoe_center: center, area_selection: { kind, ...settings } }
+    getCombatMock.mockResolvedValueOnce({ ...combatFixture,
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], slow_spell_completions: [choice] } } })
+    spellConfirmMock.mockResolvedValue({ action: 'spell', log_id: 'new-delayed-geometry' })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    if (kind === 'thunderwave') {
+      fireEvent.click(await screen.findByText('改选范围'))
+      fireEvent.change(screen.getByLabelText('法术方向'), { target: { value: '-1_0' } })
+      fireEvent.change(screen.getByLabelText('范围侧向偏移（尺）'), { target: { value: '0' } })
+      fireEvent.click(screen.getByLabelText('包含施法者所在格'))
+    } else {
+      fireEvent.click(await screen.findByText('改选落点'))
+      fireEvent.change(screen.getByLabelText('冰风暴圆心高度'), { target: { value: '0' } })
+    }
+    fireEvent.click(screen.getByRole('button', { name: '按新范围完成' }))
+    await waitFor(() => expect(spellConfirmMock).toHaveBeenCalledExactlyOnceWith('sess-1', choice.pending_spell_id, options))
+    expect(spellRollMock).not.toHaveBeenCalled()
+  })
+
   it('finishes a Slow-delayed area spell at a different cell at the saved height', async () => {
     const choice = { available: true, pending_spell_id: 'delayed-area', spell_name: '冰风暴', aoe_center: '6_5_40:top' }
     getCombatMock.mockResolvedValueOnce({ ...combatFixture,

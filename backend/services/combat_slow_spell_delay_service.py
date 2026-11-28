@@ -14,6 +14,7 @@ from services.dnd_rules import roll_dice
 DELAYED_SPELL = '_slow_delayed_spell'
 AI_PLAYER_COMPLETION = '_slow_ai_player_completion'
 MANUAL_AI_COMPLETION = '_slow_manual_ai_completion'
+DIRECTIONAL_AREAS = {'burning_hands', 'lightning_bolt', 'thunderwave'}
 
 
 def requires_slow_spell_roll(actor, pending, spell):
@@ -185,10 +186,9 @@ def require_delayed_spell_action(combat, caster, frame):
     return state, token
 
 
-async def activate_delayed_spell(db, session, combat, caster, frame, *, targets=None, center=None, destination=None):
+async def activate_delayed_spell(db, session, combat, caster, frame, **aim):
     state, token = require_delayed_spell_action(combat, caster, frame)
-    pending = await rebuild_delayed_spell_aim(db, session, combat, caster, frame,
-        targets=targets, center=center, destination=destination)
+    pending = await rebuild_delayed_spell_aim(db, session, combat, caster, frame, **aim)
     saved = frame['cast']
     pending['_slow_spell_proposal'] = {'id': pending['pending_spell_id'], 'turn_token': pending['turn_token']}
     pending['_slow_spell_resume'] = deepcopy(saved)
@@ -201,7 +201,8 @@ async def activate_delayed_spell(db, session, combat, caster, frame, *, targets=
     return pending
 
 
-async def rebuild_delayed_spell_aim(db, session, combat, caster, frame, *, targets, center, destination):
+async def rebuild_delayed_spell_aim(db, session, combat, caster, frame, *, targets=None, center=None, destination=None,
+        direction=None, include_origin=None, face_offset_ft=None):
     from services.combat_core_spell_service import core_spell_kind
     from services.combat_slow_cast_service import is_slow
     from services.combat_spell_prepare_service import prepare_spell_roll
@@ -215,6 +216,12 @@ async def rebuild_delayed_spell_aim(db, session, combat, caster, frame, *, targe
     rays = stored.get('ray_sequence') or {}
     missiles = stored.get('magic_missile_plan') or {}
     kind = core_spell_kind(stored['spell_name'], spell)
+    if direction is not None and center is not None:
+        raise HTTPException(400, '请选择范围朝向或落点，不能同时指定。')
+    if (direction is not None or include_origin is not None) and area.get('kind') not in DIRECTIONAL_AREAS:
+        raise HTTPException(400, '这个延后法术不支持独立选择朝向或施法者原点。')
+    if face_offset_ft is not None and area.get('kind') != 'thunderwave':
+        raise HTTPException(400, '只有雷鸣波可指定出发面偏移。')
     if center is not None and not stored['is_aoe']:
         raise HTTPException(400, '这个延后法术没有范围落点。')
     if destination is not None and kind != 'teleport':
@@ -245,8 +252,9 @@ async def rebuild_delayed_spell_aim(db, session, combat, caster, frame, *, targe
             single_spell_policy=1 if stored.get('single_cast_snapshot') else None,
             single_cast_snapshot=stored.get('single_cast_snapshot'),
             area_spell_policy=stored.get('area_spell_policy'), area_cast_snapshot=stored.get('area_cast_snapshot'),
-            area_include_origin=area.get('include_origin') if 'include_origin' in area else None,
-            aoe_direction=area.get('direction') if center is None else None, area_face_offset_ft=area.get('face_offset_ft'),
+            area_include_origin=area.get('include_origin') if include_origin is None else include_origin,
+            aoe_direction=(direction or area.get('direction')) if center is None else None,
+            area_face_offset_ft=area.get('face_offset_ft') if face_offset_ft is None else face_offset_ft,
             blight_spell_policy=stored.get('blight_spell_policy'), blight_cast_snapshot=stored.get('blight_cast_snapshot'),
             saved_toll=saved_toll_cast(stored))
     except CombatSpellRollError as exc:
@@ -301,7 +309,16 @@ def delayed_spell_choices(frames, *, caster_id=None):
         elif rays.get('targets') and rays.get('targeting') != 'sequential':
             choice['target_allocation'] = {'kind': 'ray', 'targets': list(rays['targets'])}
         area = pending.get('area_plan') or {}
-        if area.get('kind') == 'slow' and 'aoe_center' in choice:
+        shape = area.get('kind')
+        if shape in DIRECTIONAL_AREAS and isinstance(direction := area.get('direction'), dict):
+            choice['area_selection'] = {'kind': shape, 'direction': f"{direction['x']}_{direction['y']}",
+                'include_origin': area['include_origin']}
+            if shape == 'thunderwave':
+                choice['area_selection']['face_offset_ft'] = area['face_offset_ft']
+        if shape == 'ice_storm' and 'aoe_center' in choice:
+            start = area.get('requested_center') or area.get('center') or {}
+            choice['area_selection'] = {'kind': shape, 'origin_height': start.get('z', 0)}
+        if shape == 'slow' and 'aoe_center' in choice:
             choice['slow_selection'] = {'targets': list(area['creature_ids']), 'include_origin': area['include_origin']}
         choices.append(choice)
     return choices

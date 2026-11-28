@@ -325,6 +325,9 @@ export const gameApi = {
       ...(options.completionTargetIds ? { completion_target_ids: [...options.completionTargetIds] } : {}),
       ...(options.completionAoeCenter ? { completion_aoe_center: options.completionAoeCenter } : {}),
       ...(options.completionDestination ? { completion_destination: options.completionDestination } : {}),
+      ...(options.completionAoeDirection ? { completion_aoe_direction: options.completionAoeDirection } : {}),
+      ...(typeof options.completionAreaIncludeOrigin === 'boolean' ? { completion_area_include_origin: options.completionAreaIncludeOrigin } : {}),
+      ...(typeof options.completionAreaFaceOffsetFt === 'number' ? { completion_area_face_offset_ft: options.completionAreaFaceOffsetFt } : {}),
     }),
   endConcentration: (sessionId, characterId, intent = {}) =>
     api.post(`/game/combat/${sessionId}/concentration/end`, {
