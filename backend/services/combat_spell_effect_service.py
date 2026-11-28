@@ -205,6 +205,7 @@ def _apply_condition_to_enemy(
     spell_identity=None,
     condition_metadata: dict[str, Any] | None = None,
     source_control_save: dict[str, Any] | None = None,
+    shared_time: bool = False,
 ) -> None:
     conditions = list(enemy.get("conditions", []))
     condition_preexisting = any(normalize_condition(value) == normalize_condition(condition_name) for value in conditions)
@@ -236,6 +237,7 @@ def _apply_condition_to_enemy(
             spell_identity=spell_identity,
             duration_value=durations.get(condition_name) if duration_rounds is not None or condition_metadata else None,
             source_control_save=source_control_save,
+            shared_time=shared_time,
         )
 
 
@@ -251,6 +253,7 @@ def _apply_condition_to_character(
     spell_identity=None,
     condition_metadata: dict[str, Any] | None = None,
     source_control_save: dict[str, Any] | None = None,
+    shared_time: bool = False,
 ) -> None:
     conditions = list(character.conditions or [])
     condition_preexisting = any(normalize_condition(value) == normalize_condition(condition_name) for value in conditions)
@@ -282,6 +285,7 @@ def _apply_condition_to_character(
             spell_identity=spell_identity,
             duration_value=durations.get(condition_name) if duration_rounds is not None or condition_metadata else None,
             source_control_save=source_control_save,
+            shared_time=shared_time,
         )
 
 
@@ -754,6 +758,7 @@ async def apply_control_spell_to_target(
     combat=None,
     resolved_saves=None,
     spell_identity=None,
+    shared_time: bool = False,
 ):
     """Resolve a control spell save and apply its condition if the target fails."""
     saved = False
@@ -823,6 +828,7 @@ async def apply_control_spell_to_target(
                     spell_identity=spell_identity,
                     condition_metadata=condition_metadata,
                     source_control_save=source_control_save,
+                    shared_time=shared_time,
                 )
         elif target_character:
             if is_condition_immune(target_character, condition_name):
@@ -839,6 +845,7 @@ async def apply_control_spell_to_target(
                     spell_identity=spell_identity,
                     condition_metadata=condition_metadata,
                     source_control_save=source_control_save,
+                    shared_time=shared_time,
                 )
                 concentration_log = break_concentration_if_incapacitated(target_character, session_id)
 

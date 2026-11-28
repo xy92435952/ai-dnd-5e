@@ -13,15 +13,18 @@ def _field(entity, key):
 
 
 def _identity(entity):
-    record = (_field(entity, 'class_resources') or {}).get(INSTANCE_KEY) or {}
-    return record if record.get('spell_name') == _field(entity, 'concentration') and record.get('id') else {}
+    resources = _field(entity, 'class_resources')
+    record = resources.get(INSTANCE_KEY) if isinstance(resources, dict) else None
+    return record if (isinstance(record, dict) and record.get('id')
+        and record.get('spell_name') == _field(entity, 'concentration')) else {}
 
 
-def _write(entity, spell_name, *, legacy, spell=None, ended_spell=None):
+def _write(entity, spell_name, *, legacy, spell=None, ended_spell=None, expires_at_tick=None):
     resources = dict(_field(entity, 'class_resources') or {})
     resources[INSTANCE_KEY] = {'id': uuid4().hex, 'spell_name': spell_name, 'legacy': legacy,
         **(effect_identity_fields(spell_name, spell=spell) if spell_name else {}),
-        **({'ended_spell': ended_spell} if ended_spell else {})}
+        **({'ended_spell': ended_spell} if ended_spell else {}),
+        **({'expires_at_tick': expires_at_tick} if expires_at_tick is not None else {})}
     if isinstance(entity, dict):
         entity['class_resources'] = resources
     else:
@@ -57,11 +60,16 @@ def bind_concentration_check(entity, check):
     check[CHECK_KEY] = record.get('id') or _write(entity, _field(entity, 'concentration'), legacy=True)
 
 
-def record_concentration_transition(entity, spell_name, *, spell=None):
+def record_concentration_transition(entity, spell_name, *, spell=None, expires_at_tick=None):
     # Retain a tombstone when an actual concentration ends. A bare resource
     # reset or old save without an ID is not evidence of a replacement cast.
     if spell_name or (_field(entity, 'class_resources') or {}).get(INSTANCE_KEY):
-        _write(entity, spell_name, legacy=False, spell=spell)
+        _write(entity, spell_name, legacy=False, spell=spell, expires_at_tick=expires_at_tick)
+
+
+def concentration_expiration_tick(entity):
+    deadline = _identity(entity).get('expires_at_tick')
+    return deadline if type(deadline) is int and deadline >= 0 else None
 
 
 def saved_concentration_replaced(entity, check):

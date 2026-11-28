@@ -6,6 +6,10 @@ from services.combat_area_target_service import last_clear_area_center, shatter_
 from services.combat_grid_service import chebyshev_distance
 
 
+CONFUSION_LEVEL = 4
+CONFUSION_DURATION_ROUNDS = 10
+
+
 def is_confusion(spell):
     return (isinstance(spell, dict) and spell.get('name_en') == 'Confusion'
         and spell.get('rules_version', '5e_2014') == '5e_2014')
@@ -41,7 +45,7 @@ def confusion_center(start, chosen, grid):
 
 
 def confusion_radius(spell_level):
-    return 10 + 5 * (spell_level - 4)
+    return 10 + 5 * (spell_level - CONFUSION_LEVEL)
 
 
 def confusion_affects(center, point, grid, radius):
@@ -64,7 +68,7 @@ async def prepare_confusion_area(db, *, session, combat, caster, caster_id, cent
     require_present(caster, status_code=400)
     if combat is None:
         raise HTTPException(400, '混乱术需要当前战场。')
-    if type(spell_level) is not int or not 4 <= spell_level <= 9:
+    if type(spell_level) is not int or not CONFUSION_LEVEL <= spell_level <= 9:
         raise HTTPException(400, '混乱术需要四环或更高法术位。')
     grid, positions = combat.grid_data or {}, combat.entity_positions or {}
     requested = confusion_point(center)
@@ -91,7 +95,7 @@ async def prepare_confusion_area(db, *, session, combat, caster, caster_id, cent
 def require_confusion_area(plan, snapshot):
     level = snapshot.get('spell_level')
     if (plan.get('version') != 7 or plan.get('kind') != 'confusion'
-            or not is_confusion(snapshot.get('spell')) or type(level) is not int or not 4 <= level <= 9
+            or not is_confusion(snapshot.get('spell')) or type(level) is not int or not CONFUSION_LEVEL <= level <= 9
             or not _board_position(plan.get('center')) or not _board_position(plan.get('requested_center'))
             or plan['center'].get('z', 0) != plan['requested_center'].get('z', 0)
             or plan.get('radius_ft') != confusion_radius(level)

@@ -56,11 +56,12 @@ def require_area_cast(snapshot):
     from services.combat_ice_storm_cast_service import is_ice_storm, require_ice_storm_cast
     if is_ice_storm(spell) or 'damage_schema' in value:
         return require_ice_storm_cast(snapshot)
-    from services.combat_confusion_cast_service import is_confusion
+    from services.combat_confusion_cast_service import CONFUSION_DURATION_ROUNDS, CONFUSION_LEVEL, is_confusion
     if is_confusion(spell):
         from services.combat_spell_resolution_service import build_spell_resolution_context
         if (value.get('version') != 1 or type(value.get('spell_level')) is not int
-                or not 4 <= value['spell_level'] <= 9 or spell.get('level') != 4
+                or not CONFUSION_LEVEL <= value['spell_level'] <= 9 or spell.get('level') != CONFUSION_LEVEL
+                or spell.get('duration_rounds') != CONFUSION_DURATION_ROUNDS
                 or spell.get('type') != 'control' or spell.get('save') != 'wis'
                 or spell.get('condition') != 'confused' or spell.get('concentration') is not True
                 or spell.get('aoe') is not True or not isinstance(derived, dict)

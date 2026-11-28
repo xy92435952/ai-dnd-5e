@@ -174,7 +174,7 @@ def project_source_clock(target, condition):
     _set_durations(target, durations)
 
 
-def tick_source_clocks(target, *, elapsed_rounds, turn_end, period=None, adopt_legacy_period=False):
+def tick_source_clocks(target, *, elapsed_rounds, turn_end, period=None, adopt_legacy_period=False, shared_time=False):
     """Return handled conditions so their public projection is not ticked twice."""
     if elapsed_rounds <= 0:
         return set()
@@ -208,6 +208,8 @@ def tick_source_clocks(target, *, elapsed_rounds, turn_end, period=None, adopt_l
         handled.add(condition)
         for row in timed:
             clock = row['condition_clock']
+            if clock.get('shared_time') and not shared_time:
+                continue  # This source expires on elapsed world time, not its target's turn.
             if adopt_legacy_period and period and not clock.get('period_tracking'):
                 # A pre-upgrade active round has no evidence of which old turns
                 # already aged this source. Preserve it once, never reconstruct history.

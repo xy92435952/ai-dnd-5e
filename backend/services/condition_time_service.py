@@ -26,7 +26,7 @@ async def advance_world_condition_time(db, session, *, elapsed_rounds, period=No
         elapsed_rounds=elapsed_rounds, period=period)
     for member in await CharacterRoster(db, session).party():
         removed = tick_character_conditions(member, elapsed_rounds=elapsed_rounds,
-            turn_end=False, period=period)
+            turn_end=False, period=period, shared_time=True)
         if removed:
             changes.append({'target_id': str(member.id), 'removed_conditions': removed})
         changes.extend(await advance_stoneskin_clock(db, session, member,
@@ -64,7 +64,7 @@ def advance_ordinary_condition_time(target, *, elapsed_rounds, period=None, comb
     hp = target.get('hp_current', 1) if isinstance(target, dict) else target.hp_current
     asleep_at_zero = bool(_durations(target).get('magical_sleep')) and int(hp) <= 0
     handled = tick_source_clocks(target, elapsed_rounds=elapsed_rounds,
-        turn_end=combat_boundary, period=period, adopt_legacy_period=legacy)
+        turn_end=combat_boundary, period=period, adopt_legacy_period=legacy, shared_time=True)
     if isinstance(target, dict) and not combat_boundary and 'shield_spell' not in handled:
         tick_enemy_world_shield(target, elapsed_rounds=elapsed_rounds)
     conditions = _conditions(target)
@@ -89,13 +89,20 @@ async def advance_ordinary_sources(db, session, *, elapsed_rounds, period=None, 
     # Read after any world events/other source clocks, then persist our own copy.
     enemies = deepcopy((session.game_state or {}).get('enemies') or [])
     retained = retained_entities(session, enemies)
-    actors = [*(await CharacterRoster(db, session).party() if party else []), *enemies, *retained]
+    members = await CharacterRoster(db, session).party()
+    actors = [*(members if party else []), *enemies, *retained]
+    now = world_tick(session)
+    from services.concentration_identity_service import concentration_expiration_tick
+    from services.combat_concentration_effect_service import set_concentration_with_cleanup
     changes = []
-    now = world_tick(session) if combat_boundary else None
+    for caster in [*members, *enemies, *retained]:
+        deadline = concentration_expiration_tick(caster)
+        if deadline is not None and deadline <= now:
+            changes.extend(await set_concentration_with_cleanup(db, session, caster, None, enemies=enemies))
     for target in actors:
         removed = advance_ordinary_condition_time(target, elapsed_rounds=elapsed_rounds,
             period=period, combat_boundary=combat_boundary, legacy=legacy)
-        deadline = shield_handoff_deadline(target) if now is not None else None
+        deadline = shield_handoff_deadline(target) if combat_boundary else None
         if deadline is not None and deadline <= now:
             handoff_combat_shield(target, expire=True, current_tick=now)
             if 'shield_spell' not in _conditions(target):

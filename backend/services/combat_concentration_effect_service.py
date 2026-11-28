@@ -142,6 +142,7 @@ def track_concentration_condition(
     spell_identity=None,
     duration_value=_UNSPECIFIED_DURATION,
     source_control_save: dict[str, Any] | None = None,
+    shared_time: bool = False,
 ) -> None:
     """Track a condition source; the default keeps existing spell callers stable."""
     if not caster_id or not spell_name or not condition:
@@ -186,7 +187,8 @@ def track_concentration_condition(
         **({'previous_condition_instance_id': previous_instance} if previous_instance else {}),
         "previous_clock_period": previous.get('previous_clock_period') if previous else
             inherited_period,
-        **({'condition_clock': {'version': 1, 'duration': deepcopy(duration_value), 'period_tracking': 1}}
+        **({'condition_clock': {'version': 1, 'duration': deepcopy(duration_value), 'period_tracking': 1,
+            **({'shared_time': True} if shared_time else {})}}
            if duration_value is not _UNSPECIFIED_DURATION and source_type in {'spell', 'concentration'} else {}),
         **({'source_control_save': deepcopy(source_control_save)}
            if source_control_save is not None and source_type in {'spell', 'concentration'} else {}),
@@ -478,7 +480,12 @@ async def set_concentration_with_cleanup(
             caster["concentration"] = spell_name
         else:
             caster.concentration = spell_name
-        record_concentration_transition(caster, spell_name, spell=spell)
+        from services.combat_confusion_cast_service import CONFUSION_DURATION_ROUNDS, is_confusion
+        expires_at_tick = None
+        if session is not None and is_confusion(spell):
+            from services.long_casting_clock_service import world_tick
+            expires_at_tick = world_tick(session) + CONFUSION_DURATION_ROUNDS
+        record_concentration_transition(caster, spell_name, spell=spell, expires_at_tick=expires_at_tick)
     if session is not None:
         from services.stoneskin_presence_service import prune_retained
         await prune_retained(db, session, enemies=enemies)

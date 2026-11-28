@@ -8,7 +8,7 @@ from copy import deepcopy
 from sqlalchemy.orm.attributes import flag_modified
 
 from services.combat_core_spell_service import field
-from services.concentration_identity_service import INSTANCE_KEY
+from services.concentration_identity_service import INSTANCE_KEY, concentration_expiration_tick
 from services.spell_effect_identity_service import same_effect_spell
 
 LEDGER = '_stoneskin_entities'
@@ -36,7 +36,8 @@ def needed_entities(actors, session=None):
         if row['phase'] != 'finished':
             needed.update((row['cast']['caster_id'], *row['cast']['targets']))
     for actor in actors:
-        if isinstance(actor, dict) and shield_handoff_deadline(actor) is not None:
+        if isinstance(actor, dict) and (shield_handoff_deadline(actor) is not None
+                or concentration_expiration_tick(actor) is not None):
             needed.add(str(actor['id']))
         if timer := timer_for(actor):
             needed.update((str(field(actor, 'id')), str(timer['target_id'])))

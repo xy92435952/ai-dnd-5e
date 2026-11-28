@@ -275,6 +275,8 @@ async def apply_confirmed_spell_effects(
             result.enemies_changed = True
 
         elif spell_applies_condition(spell_type, spell_name, spell):
+            from services.combat_confusion_cast_service import is_confusion
+            shared_time = is_confusion(spell)
             result.condition_name, save_ability = resolve_spell_condition(spell_name, spell)
             duration_rounds = resolve_spell_condition_duration(spell_name, spell)
 
@@ -301,12 +303,13 @@ async def apply_confirmed_spell_effects(
                     bardic_target_id=bardic_target_id,
                     bardic_spend_state=bardic_spend_state,
                     resolved_saves=resolved_saves,
+                    shared_time=shared_time,
                 )
                 if result.save_detail is None and control_result.get("save_detail"):
                     result.save_detail = control_result["save_detail"]
                 if control_result.get("target_state"):
                     target_state = control_result["target_state"]
-                    if spell.get('name_en') == 'Confusion':
+                    if shared_time:
                         target_state = {**target_state, 'save': control_result['save_detail']}
                     result.aoe_results.append(target_state)
                 if control_result.get("concentration_log"):

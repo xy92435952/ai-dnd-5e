@@ -9,14 +9,14 @@ from services.combat_concentration_effect_service import (
 SHIELD_POST_COMBAT_POLICY = None
 
 
-def tick_character_conditions(char, *, elapsed_rounds: int = 1, turn_end: bool = True, period=None) -> list[str]:
+def tick_character_conditions(char, *, elapsed_rounds: int = 1, turn_end: bool = True, period=None, shared_time=False) -> list[str]:
     """Decrease active character condition durations and remove expired conditions."""
     if elapsed_rounds <= 0:
         return []
     before = list(char.conditions or [])
     sleep_at_zero = bool((char.condition_durations or {}).get('magical_sleep')) and int(getattr(char, 'hp_current', 1)) <= 0
     from services.condition_source_clock_service import tick_source_clocks
-    handled = tick_source_clocks(char, elapsed_rounds=elapsed_rounds, turn_end=turn_end, period=period)
+    handled = tick_source_clocks(char, elapsed_rounds=elapsed_rounds, turn_end=turn_end, period=period, shared_time=shared_time)
     if sleep_at_zero and 'unconscious' in before and 'unconscious' not in (char.conditions or []):
         char.conditions = [*(char.conditions or []), 'unconscious']
     if elapsed_rounds >= 2 or not turn_end:
