@@ -20050,8 +20050,558 @@
         "shortfall": 1
       }
     },
+    "restricted_learning_gaps": {
+      "Fighter": {
+        "default": {
+          "levels": [
+            {
+              "level": 3,
+              "max_spell_rank": 1,
+              "required": 2,
+              "eligible": 7,
+              "shortfall": 0
+            },
+            {
+              "level": 4,
+              "max_spell_rank": 1,
+              "required": 3,
+              "eligible": 7,
+              "shortfall": 0
+            },
+            {
+              "level": 5,
+              "max_spell_rank": 1,
+              "required": 3,
+              "eligible": 7,
+              "shortfall": 0
+            },
+            {
+              "level": 6,
+              "max_spell_rank": 1,
+              "required": 3,
+              "eligible": 7,
+              "shortfall": 0
+            },
+            {
+              "level": 7,
+              "max_spell_rank": 2,
+              "required": 4,
+              "eligible": 9,
+              "shortfall": 0
+            },
+            {
+              "level": 8,
+              "max_spell_rank": 2,
+              "required": 4,
+              "eligible": 9,
+              "shortfall": 0
+            },
+            {
+              "level": 9,
+              "max_spell_rank": 2,
+              "required": 4,
+              "eligible": 9,
+              "shortfall": 0
+            },
+            {
+              "level": 10,
+              "max_spell_rank": 2,
+              "required": 5,
+              "eligible": 9,
+              "shortfall": 0
+            },
+            {
+              "level": 11,
+              "max_spell_rank": 2,
+              "required": 6,
+              "eligible": 9,
+              "shortfall": 0
+            },
+            {
+              "level": 12,
+              "max_spell_rank": 2,
+              "required": 6,
+              "eligible": 9,
+              "shortfall": 0
+            },
+            {
+              "level": 13,
+              "max_spell_rank": 3,
+              "required": 7,
+              "eligible": 13,
+              "shortfall": 0
+            },
+            {
+              "level": 14,
+              "max_spell_rank": 3,
+              "required": 7,
+              "eligible": 13,
+              "shortfall": 0
+            },
+            {
+              "level": 15,
+              "max_spell_rank": 3,
+              "required": 7,
+              "eligible": 13,
+              "shortfall": 0
+            },
+            {
+              "level": 16,
+              "max_spell_rank": 3,
+              "required": 8,
+              "eligible": 13,
+              "shortfall": 0
+            },
+            {
+              "level": 17,
+              "max_spell_rank": 3,
+              "required": 8,
+              "eligible": 13,
+              "shortfall": 0
+            },
+            {
+              "level": 18,
+              "max_spell_rank": 3,
+              "required": 8,
+              "eligible": 13,
+              "shortfall": 0
+            },
+            {
+              "level": 19,
+              "max_spell_rank": 4,
+              "required": 9,
+              "eligible": 16,
+              "shortfall": 0
+            },
+            {
+              "level": 20,
+              "max_spell_rank": 4,
+              "required": 9,
+              "eligible": 16,
+              "shortfall": 0
+            }
+          ],
+          "minimum_additions_by_spell_rank": {
+            "1": 0,
+            "2": 0,
+            "3": 0,
+            "4": 0
+          }
+        },
+        "phb_only": {
+          "levels": [
+            {
+              "level": 3,
+              "max_spell_rank": 1,
+              "required": 2,
+              "eligible": 6,
+              "shortfall": 0
+            },
+            {
+              "level": 4,
+              "max_spell_rank": 1,
+              "required": 3,
+              "eligible": 6,
+              "shortfall": 0
+            },
+            {
+              "level": 5,
+              "max_spell_rank": 1,
+              "required": 3,
+              "eligible": 6,
+              "shortfall": 0
+            },
+            {
+              "level": 6,
+              "max_spell_rank": 1,
+              "required": 3,
+              "eligible": 6,
+              "shortfall": 0
+            },
+            {
+              "level": 7,
+              "max_spell_rank": 2,
+              "required": 4,
+              "eligible": 8,
+              "shortfall": 0
+            },
+            {
+              "level": 8,
+              "max_spell_rank": 2,
+              "required": 4,
+              "eligible": 8,
+              "shortfall": 0
+            },
+            {
+              "level": 9,
+              "max_spell_rank": 2,
+              "required": 4,
+              "eligible": 8,
+              "shortfall": 0
+            },
+            {
+              "level": 10,
+              "max_spell_rank": 2,
+              "required": 5,
+              "eligible": 8,
+              "shortfall": 0
+            },
+            {
+              "level": 11,
+              "max_spell_rank": 2,
+              "required": 6,
+              "eligible": 8,
+              "shortfall": 0
+            },
+            {
+              "level": 12,
+              "max_spell_rank": 2,
+              "required": 6,
+              "eligible": 8,
+              "shortfall": 0
+            },
+            {
+              "level": 13,
+              "max_spell_rank": 3,
+              "required": 7,
+              "eligible": 12,
+              "shortfall": 0
+            },
+            {
+              "level": 14,
+              "max_spell_rank": 3,
+              "required": 7,
+              "eligible": 12,
+              "shortfall": 0
+            },
+            {
+              "level": 15,
+              "max_spell_rank": 3,
+              "required": 7,
+              "eligible": 12,
+              "shortfall": 0
+            },
+            {
+              "level": 16,
+              "max_spell_rank": 3,
+              "required": 8,
+              "eligible": 12,
+              "shortfall": 0
+            },
+            {
+              "level": 17,
+              "max_spell_rank": 3,
+              "required": 8,
+              "eligible": 12,
+              "shortfall": 0
+            },
+            {
+              "level": 18,
+              "max_spell_rank": 3,
+              "required": 8,
+              "eligible": 12,
+              "shortfall": 0
+            },
+            {
+              "level": 19,
+              "max_spell_rank": 4,
+              "required": 9,
+              "eligible": 15,
+              "shortfall": 0
+            },
+            {
+              "level": 20,
+              "max_spell_rank": 4,
+              "required": 9,
+              "eligible": 15,
+              "shortfall": 0
+            }
+          ],
+          "minimum_additions_by_spell_rank": {
+            "1": 0,
+            "2": 0,
+            "3": 0,
+            "4": 0
+          }
+        }
+      },
+      "Rogue": {
+        "default": {
+          "levels": [
+            {
+              "level": 3,
+              "max_spell_rank": 1,
+              "required": 2,
+              "eligible": 1,
+              "shortfall": 1
+            },
+            {
+              "level": 4,
+              "max_spell_rank": 1,
+              "required": 3,
+              "eligible": 1,
+              "shortfall": 2
+            },
+            {
+              "level": 5,
+              "max_spell_rank": 1,
+              "required": 3,
+              "eligible": 1,
+              "shortfall": 2
+            },
+            {
+              "level": 6,
+              "max_spell_rank": 1,
+              "required": 3,
+              "eligible": 1,
+              "shortfall": 2
+            },
+            {
+              "level": 7,
+              "max_spell_rank": 2,
+              "required": 4,
+              "eligible": 4,
+              "shortfall": 0
+            },
+            {
+              "level": 8,
+              "max_spell_rank": 2,
+              "required": 4,
+              "eligible": 4,
+              "shortfall": 0
+            },
+            {
+              "level": 9,
+              "max_spell_rank": 2,
+              "required": 4,
+              "eligible": 4,
+              "shortfall": 0
+            },
+            {
+              "level": 10,
+              "max_spell_rank": 2,
+              "required": 5,
+              "eligible": 4,
+              "shortfall": 1
+            },
+            {
+              "level": 11,
+              "max_spell_rank": 2,
+              "required": 6,
+              "eligible": 4,
+              "shortfall": 2
+            },
+            {
+              "level": 12,
+              "max_spell_rank": 2,
+              "required": 6,
+              "eligible": 4,
+              "shortfall": 2
+            },
+            {
+              "level": 13,
+              "max_spell_rank": 3,
+              "required": 7,
+              "eligible": 5,
+              "shortfall": 2
+            },
+            {
+              "level": 14,
+              "max_spell_rank": 3,
+              "required": 7,
+              "eligible": 5,
+              "shortfall": 2
+            },
+            {
+              "level": 15,
+              "max_spell_rank": 3,
+              "required": 7,
+              "eligible": 5,
+              "shortfall": 2
+            },
+            {
+              "level": 16,
+              "max_spell_rank": 3,
+              "required": 8,
+              "eligible": 5,
+              "shortfall": 3
+            },
+            {
+              "level": 17,
+              "max_spell_rank": 3,
+              "required": 8,
+              "eligible": 5,
+              "shortfall": 3
+            },
+            {
+              "level": 18,
+              "max_spell_rank": 3,
+              "required": 8,
+              "eligible": 5,
+              "shortfall": 3
+            },
+            {
+              "level": 19,
+              "max_spell_rank": 4,
+              "required": 9,
+              "eligible": 7,
+              "shortfall": 2
+            },
+            {
+              "level": 20,
+              "max_spell_rank": 4,
+              "required": 9,
+              "eligible": 7,
+              "shortfall": 2
+            }
+          ],
+          "minimum_additions_by_spell_rank": {
+            "1": 2,
+            "2": 2,
+            "3": 3,
+            "4": 3
+          }
+        },
+        "phb_only": {
+          "levels": [
+            {
+              "level": 3,
+              "max_spell_rank": 1,
+              "required": 2,
+              "eligible": 1,
+              "shortfall": 1
+            },
+            {
+              "level": 4,
+              "max_spell_rank": 1,
+              "required": 3,
+              "eligible": 1,
+              "shortfall": 2
+            },
+            {
+              "level": 5,
+              "max_spell_rank": 1,
+              "required": 3,
+              "eligible": 1,
+              "shortfall": 2
+            },
+            {
+              "level": 6,
+              "max_spell_rank": 1,
+              "required": 3,
+              "eligible": 1,
+              "shortfall": 2
+            },
+            {
+              "level": 7,
+              "max_spell_rank": 2,
+              "required": 4,
+              "eligible": 3,
+              "shortfall": 1
+            },
+            {
+              "level": 8,
+              "max_spell_rank": 2,
+              "required": 4,
+              "eligible": 3,
+              "shortfall": 1
+            },
+            {
+              "level": 9,
+              "max_spell_rank": 2,
+              "required": 4,
+              "eligible": 3,
+              "shortfall": 1
+            },
+            {
+              "level": 10,
+              "max_spell_rank": 2,
+              "required": 5,
+              "eligible": 3,
+              "shortfall": 2
+            },
+            {
+              "level": 11,
+              "max_spell_rank": 2,
+              "required": 6,
+              "eligible": 3,
+              "shortfall": 3
+            },
+            {
+              "level": 12,
+              "max_spell_rank": 2,
+              "required": 6,
+              "eligible": 3,
+              "shortfall": 3
+            },
+            {
+              "level": 13,
+              "max_spell_rank": 3,
+              "required": 7,
+              "eligible": 4,
+              "shortfall": 3
+            },
+            {
+              "level": 14,
+              "max_spell_rank": 3,
+              "required": 7,
+              "eligible": 4,
+              "shortfall": 3
+            },
+            {
+              "level": 15,
+              "max_spell_rank": 3,
+              "required": 7,
+              "eligible": 4,
+              "shortfall": 3
+            },
+            {
+              "level": 16,
+              "max_spell_rank": 3,
+              "required": 8,
+              "eligible": 4,
+              "shortfall": 4
+            },
+            {
+              "level": 17,
+              "max_spell_rank": 3,
+              "required": 8,
+              "eligible": 4,
+              "shortfall": 4
+            },
+            {
+              "level": 18,
+              "max_spell_rank": 3,
+              "required": 8,
+              "eligible": 4,
+              "shortfall": 4
+            },
+            {
+              "level": 19,
+              "max_spell_rank": 4,
+              "required": 9,
+              "eligible": 6,
+              "shortfall": 3
+            },
+            {
+              "level": 20,
+              "max_spell_rank": 4,
+              "required": 9,
+              "eligible": 6,
+              "shortfall": 3
+            }
+          ],
+          "minimum_additions_by_spell_rank": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 4
+          }
+        }
+      }
+    },
     "limits": [
-      "The school-pool count is a necessary starting-choice check against the default campaign books.",
+      "Restricted-spell availability is a necessary check by level and book policy.",
       "The table comparison does not by itself verify create, upgrade, restore or browser behavior."
     ],
     "tce_additional_wizard_comparison": {
@@ -20171,7 +20721,7 @@
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
-    "backend/scripts/audit_eldritch_spell_catalog.py": "a26d020431eb42fd722c662bf508e5f8a1d1ca7b37b1f41656b73512fd842ece",
+    "backend/scripts/audit_eldritch_spell_catalog.py": "a00a6391daf10fba5a548b5c83939f8cb501953b3a76d3774245067a5ce32896",
     "backend/scripts/eldritch_spell_audit_reviews.py": "c05a72c2d6022addc868cd39191e38c776c041c302f9f3a304c74946663a2d63",
     "backend/scripts/eldritch_spell_audit_plan.py": "0cae53de88294ecc9b8ee6906a06b80462e5d38c4be0f155b24f609cd9728e44",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",

@@ -378,3 +378,15 @@ def test_tce_optional_wizard_feature_audits_identity_overlap_without_expanding_t
         'Blade of Disaster': 9}
     undead = next(row for row in feature['spells'] if row['name_en'] == 'Summon Undead')
     assert undead['printed_list_school_en'] == 'conjuration' and undead['school_en'] == 'necromancy'
+
+
+def test_restricted_learning_gaps_follow_ring_unlock_and_original_free_slots():
+    source = audit.learning_audit()['sources']
+    progression = source['phb_2014_spellcasting_tables']['Rogue']['progression']
+    eligible = [{'name_en': name, 'level': level} for name, level in
+                [('Sleep', 1), ('Mirror Image', 2), ('Invisibility', 2), ('Fear', 3), ('Confusion', 4)]]
+    gaps = audit.restricted_learning_gaps(progression, (3, 8, 14, 20), eligible)
+    levels = {row['level']: row for row in gaps['levels']}
+    assert (levels[3]['eligible'], levels[4]['shortfall'], levels[7]['shortfall']) == (1, 2, 1)
+    assert (levels[8]['required'], levels[14]['required'], levels[20]['required']) == (4, 7, 9)
+    assert gaps['minimum_additions_by_spell_rank'] == {1: 2, 2: 3, 3: 4, 4: 4}

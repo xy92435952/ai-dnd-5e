@@ -15,7 +15,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 from services.spell_service import SPELL_REGISTRY, spell_service  # noqa: E402
 from services.rule_support_service import spell_support  # noqa: E402
-from services.spell_source_policy_service import learning_source_error  # noqa: E402
+from services.spell_source_policy_service import learning_source_error, source_policy  # noqa: E402
 from services.third_caster_learning_service import school_is_allowed  # noqa: E402
 from services.third_caster_service import (third_caster_catalog, third_caster_cantrips, third_caster_known,
     third_caster_slots, third_caster_unrestricted_count, UNRESTRICTED_LEVELS)  # noqa: E402
@@ -368,6 +368,19 @@ def canonical_name(name):
     return ALIASES.get(name, name)
 
 
+def restricted_learning_gaps(progression, unrestricted_levels, eligible_spells):
+    levels = []
+    for row in progression:
+        level, max_rank = row['level'], len(row['slots'])
+        required = row['known_spells'] - sum(origin <= level for origin in unrestricted_levels)
+        eligible = len({canonical_name(spell['name_en']) for spell in eligible_spells if 0 < spell['level'] <= max_rank})
+        levels.append({'level': level, 'max_spell_rank': max_rank, 'required': required, 'eligible': eligible,
+                       'shortfall': max(0, required - eligible)})
+    additions = {rank: max(row['shortfall'] for row in levels if row['max_spell_rank'] <= rank)
+                 for rank in sorted({row['max_spell_rank'] for row in levels})}
+    return {'levels': levels, 'minimum_additions_by_spell_rank': additions}
+
+
 def learning_audit():
     source = json.loads((ROOT / 'docs/eldritch-spell-learning-sources.json').read_text(encoding='utf-8'))
     published = source['phb_2014_spellcasting_tables']
@@ -376,7 +389,9 @@ def learning_audit():
                   'Rogue': errata['rogue_original_unrestricted_levels']}
     catalog = third_caster_catalog()
     wizard_spells = {row['name']: row for row in spell_service.get_for_class('Wizard')}
-    levels, constraints, starting = {}, {}, {}
+    source_profiles = {'default': source_policy(),
+                       'phb_only': source_policy({'allowed_books': ['PHB2014']})}
+    levels, constraints, starting, gaps = {}, {}, {}, {}
     for cls in ('Fighter', 'Rogue'):
         printed = published[cls]
         expected = {row['level']: row for row in printed['progression']}
@@ -397,16 +412,21 @@ def learning_audit():
             and rule['ability'] == printed['ability'] and rule['schools'] == [SCHOOLS[s] for s in printed['school_en']]
             and required == printed['required_cantrip'])
         minimum = expected[3]['known_spells'] - sum(level <= 3 for level in thresholds[cls])
-        eligible = sorted(row['name_en'] for row in wizard_spells.values()
-                          if row['level'] == 1 and school_is_allowed(cls, row)
-                          and not learning_source_error([row['name']], catalog=wizard_spells))
+        restricted_spells = [row for row in wizard_spells.values() if row['level'] > 0 and school_is_allowed(cls, row)]
+        legal_pools = {key: [row for row in restricted_spells
+                            if not learning_source_error([row['name']], policy, catalog=wizard_spells)]
+                       for key, policy in source_profiles.items()}
+        eligible = sorted({canonical_name(row['name_en']) for row in legal_pools['default'] if row['level'] == 1})
         starting[cls] = {'minimum_restricted_spells': minimum, 'eligible_restricted_spells': eligible,
                          'shortfall': max(0, minimum - len(eligible))}
+        gaps[cls] = {key: restricted_learning_gaps(printed['progression'], thresholds[cls], pool)
+                     for key, pool in legal_pools.items()}
     return {'sources': source, 'levels': levels['Fighter'], 'arcane_trickster_levels': levels['Rogue'],
             'eldritch_knight_essentials_crosscheck': published['Fighter']['progression'][:4] == source['essentials']['progression'],
             'unrestricted_thresholds_match_errata': all(list(UNRESTRICTED_LEVELS) == values for values in thresholds.values()),
             'casting_constraints_match_sources': constraints, 'starting_restricted_spell_pool': starting,
-            'limits': ['The school-pool count is a necessary starting-choice check against the default campaign books.',
+            'restricted_learning_gaps': gaps,
+            'limits': ['Restricted-spell availability is a necessary check by level and book policy.',
                        'The table comparison does not by itself verify create, upgrade, restore or browser behavior.']}
 
 

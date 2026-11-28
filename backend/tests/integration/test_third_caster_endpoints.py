@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from api.auth import create_token
 from models import Character, CombatState, SessionMember
+from services.spell_service import SPELL_REGISTRY
 
 pytestmark = pytest.mark.integration
 SCORES = dict(str=14, dex=14, con=14, int=16, wis=10, cha=10)
@@ -43,6 +44,45 @@ async def test_arcane_trickster_cannot_start_with_two_out_of_school_spells(clien
     saved = await db_session.scalar(select(Character.id).where(Character.user_id == knight.user_id,
                                                                Character.name == payload['name']))
     assert saved is None
+
+
+async def test_knight_http_learning_reaches_twenty_and_replays_unrestricted_replacement(client, db_session,
+                                                                                       created_knight):
+    hero, headers, _ = created_knight
+    names = {spell['name_en']: name for name, spell in SPELL_REGISTRY.items()}
+    learned = {
+        4: 'Mage Armor', 7: 'Shatter', 8: 'Invisibility', 10: 'Chromatic Orb', 11: 'Scorching Ray',
+        13: 'Fireball', 14: 'Fear', 16: 'Lightning Bolt', 19: 'Ice Storm', 20: 'Greater Invisibility',
+    }
+    slot_checks = {
+        7: {'1st': 2, '2nd': 2}, 10: {'1st': 2, '2nd': 3}, 13: {'1st': 2, '2nd': 3, '3rd': 2},
+        19: {'1st': 2, '2nd': 3, '3rd': 3, '4th': 1}, 20: {'1st': 2, '2nd': 3, '3rd': 3, '4th': 1},
+    }
+    hero.spell_slots = {'1st': 0}
+    await db_session.commit()
+    url = f'/characters/{hero.id}/level-up'
+    for target in range(4, 21):
+        choices = {'learned_spells': [names[learned[target]]]} if target in learned else {}
+        if target == 10:
+            choices['learned_cantrips'] = [names['Acid Splash']]
+        if target == 20:
+            choices['spell_replacements'] = [{'old_spell': names['Shield'], 'new_spell': names['Sleep']}]
+        request = level_up_intent(hero, choices)
+        result = await client.post(url, headers=headers, json=request)
+        assert result.status_code == 200, (target, result.text)
+        await db_session.refresh(hero)
+        assert hero.level == target
+        if target in slot_checks:
+            assert hero.spell_slots == slot_checks[target]
+    assert len(hero.known_spells) == 13 and len(hero.cantrips) == 3
+    assert names['Shield'] not in hero.known_spells
+    assert set(hero.class_resources['third_caster_unrestricted_spells']) == {
+        names[name] for name in ('Sleep', 'Invisibility', 'Fear', 'Greater Invisibility')
+    }
+    replay = await client.post(url, headers=headers, json=request)
+    assert replay.status_code == 200 and replay.json() == result.json()
+    await db_session.refresh(hero)
+    assert hero.level == 20 and hero.spell_slots == slot_checks[20] and len(hero.known_spells) == 13
 
 
 async def test_creation_learning_replacement_and_no_free_rest(client, db_session, created_knight):
