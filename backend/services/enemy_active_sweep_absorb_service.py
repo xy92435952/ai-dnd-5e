@@ -18,6 +18,7 @@ from services.enemy_absorb_elements_service import (
     enemy_absorb_payment_choice, pay_enemy_absorb, reaction_weapon_absorb_effect, settle_reaction_weapon_absorb,
 )
 from services.enemy_shield_counterspell_service import _enemy, participants
+from services.enemy_sweep_shield_service import choose_sweep_shield, describe_sweep_shield, settle_sweep_shield, sweep_shield_effect
 from services.state_revision_service import mark_session_revision_changed
 
 KIND = 'enemy_active_sweep_absorb'
@@ -130,10 +131,7 @@ async def require_waiting_replay(db, session, key, response):
 
 def _sweep_effect(window):
     if window.cast_state['parent_kind'] == SHIELD_KIND:
-        from services.enemy_shield_counterspell_service import _effect as shield_effect
-
-        return {**shield_effect(window, outcome=window.outcome), 'reaction_spent': True,
-            'outcome': window.outcome, 'source': SHIELD_KIND}
+        return sweep_shield_effect(window)
     return reaction_weapon_absorb_effect(window)
 
 
@@ -144,33 +142,13 @@ def _waiting_summary(summary, window):
         'narration': f"横扫攻击等待{window.cast_state['actor_name']}的{spell}结算。"}
 
 
-def _settle_shield(db, session, combat, enemy, window, summary):
-    from services.enemy_shield_counterspell_service import _clear_defense
-    from services.enemy_shield_service import apply_enemy_shield
-    from services.instant_counterspell_service import record_resolution, save
-
-    save(session, window, remove=True)
-    _clear_defense(combat, window)
-    record_resolution(db, session, window)
-    effect = _sweep_effect(window)
-    final = {**summary, **window.pending_snapshot['unblocked'], 'awaiting_damage': False, 'enemy_shield': effect}
-    if window.outcome == 'resolved':
-        apply_enemy_shield(session, combat, enemy, window.cast_state['payment']['slot_level'])
-        final.update(target_ac=summary['target_ac'] + 5, hit=False, damage_before_resistance=0,
-            total_damage=0, resistance_applied=False)
-        effect['new_ac'] = final['target_ac']
-    elif window.outcome == 'cancelled':
-        final.update(hit=False, damage_before_resistance=0, total_damage=0, resistance_applied=False)
-    return final, effect
-
-
 async def _settle(db, session, combat, actor, enemy, frame, window):
-    from services.combat_enemy_damage_service import enemy_target_state
     from services.combat_hit_maneuver_service import apply_sweeping_damage
 
     summary = frame['sweeping']
     if window.cast_state['parent_kind'] == SHIELD_KIND:
-        final, effect = _settle_shield(db, session, combat, enemy, window, summary)
+        final = settle_sweep_shield(db, session, combat, enemy, window, summary)
+        effect = final['enemy_shield']
     else:
         hit = {'damage_components': window.pending_snapshot['damage_components']}
         settle_reaction_weapon_absorb(db, session, combat, window, enemy, hit)
@@ -187,11 +165,7 @@ async def _settle(db, session, combat, actor, enemy, frame, window):
         final = await apply_sweeping_damage(db, session=session, combat=combat, character=actor,
             pending=frame['pending'], enemies=deepcopy((session.game_state or {}).get('enemies', [])), prepared=final)
         if window.cast_state['parent_kind'] == SHIELD_KIND:
-            if effect['hit_blocked']:
-                final.update(target_state=enemy_target_state(enemy),
-                    narration=f"{summary['target_name']}施放护盾术，挡下横扫攻击。")
-            else:
-                final['narration'] = f"{summary['target_name']}的护盾术被反制。{final['narration']}"
+            describe_sweep_shield(final, enemy)
     db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=final['narration'],
         dice_result={'type': 'sweeping_attack_resolution', 'sweeping_attack': deepcopy(final)}))
     frame['sweeping'] = final
@@ -203,7 +177,7 @@ async def stage_sweep_defense(db, *, session, combat, actor, frame):
     from services.combat_damage_service import normalize_damage_type
     from services.combat_enemy_damage_service import enemy_target_state
     from services.combat_hit_maneuver_service import ENEMY_SWEEP_SHIELD_POLICY
-    from services.enemy_shield_service import enemy_shield_payment_choice, pay_enemy_shield
+    from services.enemy_shield_service import pay_enemy_shield
     from services.instant_counterspell_service import advance, project, prompt, save
     from services.spell_component_service import session_component_others
 
@@ -224,8 +198,7 @@ async def stage_sweep_defense(db, *, session, combat, actor, frame):
     choice = None
     kind, spell, pay = KIND, '吸收元素', pay_enemy_absorb
     if ENEMY_SWEEP_SHIELD_POLICY is True:
-        roll = {**pending['attack_roll'], 'target_ac': summary['target_ac'], 'hit': summary['hit']}
-        choice = enemy_shield_payment_choice(session, combat, enemy, roll, component_others=others)
+        choice = choose_sweep_shield(session, combat, enemy, pending['attack_roll'], summary, component_others=others)
         if choice is not None:
             kind, spell, pay = SHIELD_KIND, '护盾术', pay_enemy_shield
     if choice is None and can_absorb:

@@ -20,7 +20,11 @@ from services.enemy_absorb_elements_service import (
 )
 from services.enemy_shield_counterspell_service import _clear_defense, _enemy
 from services.instant_counterspell_service import advance, matches, prompt, save, windows
-from services.ready_enemy_weapon_shield_service import SWEEP_ABSORB_KIND, matches_ready_movement, participants
+from services.enemy_sweep_shield_service import choose_sweep_shield, describe_sweep_shield, settle_sweep_shield, sweep_shield_effect
+from services.ready_enemy_weapon_shield_service import (
+    SWEEP_ABSORB_KIND, SWEEP_DEFENSE_KINDS, SWEEP_SHIELD_KIND, matches_ready_movement, participants,
+    pending_weapon_defense_damage,
+)
 from services.ready_weapon_shield_counterspell_service import (
     _require_movement_receipts, capture_parent, movement_matches,
     require_area_weapon_parent_receipts, require_opportunity_ai_receipt, require_parent_receipts,
@@ -40,6 +44,7 @@ def _marker(window):
         'combat_id': window.combat_id, 'turn_token': window.turn_token, 'caster_id': window.caster_id,
         'attack': window.cast_state['parent_frame'], 'payment': window.cast_state['payment'],
         'snapshot': window.pending_snapshot, 'root': (root.id, root.caster_id, root.spell_name, root.spell_level),
+        **({'kind': SWEEP_SHIELD_KIND} if window.cast_state['parent_kind'] == SWEEP_SHIELD_KIND else {}),
     })}
 
 
@@ -116,22 +121,27 @@ def require_origin_receipt(session, combat, window, absent):
         require_area_weapon_parent_receipts(session, combat, root['owner_id'], frame)
 
 
+def paid_movement_sweep(summary):
+    return ((summary.get('enemy_absorption') or {}).get('source') == SWEEP_ABSORB_KIND
+        or (summary.get('enemy_shield') or {}).get('source') == SWEEP_SHIELD_KIND)
+
+
 async def require_waiting_replay(db, session, key, response):
-    from services.ready_enemy_weapon_shield_service import ABSORB_FLAG, require_origin_receipt as require_origin
+    from services.ready_enemy_weapon_shield_service import require_origin_receipt as require_origin
 
     move = response.get('movement_result') or response
     current_prompt = response.get('reaction_prompt') or move.get('reaction_prompt') or {}
     pending_sweep = any((row.get('sweeping_attack') or {}).get('awaiting_damage')
-        and ((row.get('sweeping_attack') or {}).get('enemy_absorption') or {}).get('source') == SWEEP_ABSORB_KIND
+        and paid_movement_sweep(row.get('sweeping_attack') or {})
         for row in [*(move.get('ready_action_results') or []), *(move.get('opportunity_attacks') or [])])
-    if not pending_sweep and not current_prompt.get(ABSORB_FLAG):
+    if not pending_sweep and not pending_weapon_defense_damage(current_prompt):
         return
     saved = windows(session)
     window = saved.get(current_prompt.get('instant_spell_id'))
     if window is None and pending_sweep:
-        window = next((item for item in saved.values() if item.cast_state.get('parent_kind') == SWEEP_ABSORB_KIND
+        window = next((item for item in saved.values() if item.cast_state.get('parent_kind') in SWEEP_DEFENSE_KINDS
             and any(origin['key'] == key for origin in item.cast_state.get('movement_receipts', []))), None)
-    if window and window.cast_state.get('parent_kind') == SWEEP_ABSORB_KIND:
+    if window and window.cast_state.get('parent_kind') in SWEEP_DEFENSE_KINDS:
         cast = window.cast_state
         known_keys = {origin['key'] for origin in cast.get('movement_receipts', [])}
         choice = (cast['parent_frame']['pending']['attack_origin']).get('_movement_sweep_choice')
@@ -151,32 +161,43 @@ async def require_waiting_replay(db, session, key, response):
 async def _settle(db, session, combat, actor, enemy, frame, window):
     from services.combat_hit_maneuver_service import apply_sweeping_damage
 
-    hit = {'damage_components': window.pending_snapshot['damage_components']}
-    settle_reaction_weapon_absorb(db, session, combat, window, enemy, hit)
-    summary = {**frame['summary'], 'total_damage': hit['damage'], 'awaiting_damage': False,
-        'enemy_absorption': hit['enemy_absorption']}
+    shield = window.cast_state['parent_kind'] == SWEEP_SHIELD_KIND
+    if shield:
+        summary = settle_sweep_shield(db, session, combat, enemy, window, frame['summary'])
+    else:
+        hit = {'damage_components': window.pending_snapshot['damage_components']}
+        settle_reaction_weapon_absorb(db, session, combat, window, enemy, hit)
+        summary = {**frame['summary'], 'total_damage': hit['damage'], 'awaiting_damage': False,
+            'enemy_absorption': hit['enemy_absorption']}
+        if window.outcome != 'cancelled':
+            summary.update(resistance_applied=any(part.get('resistance_applied')
+                for part in hit['damage_resolution_components']),
+                damage_resolution_components=hit['damage_resolution_components'])
     if window.outcome == 'cancelled':
         summary.update(cancelled=True, resolution='interrupted', target_state=None,
             narration='横扫次目标伤害已取消，保留原攻击及已付费用。')
     else:
-        summary.update(resistance_applied=any(part.get('resistance_applied')
-            for part in hit['damage_resolution_components']),
-            damage_resolution_components=hit['damage_resolution_components'])
         summary = await apply_sweeping_damage(db, session=session, combat=combat, character=actor,
             pending=frame['pending'], enemies=list((session.game_state or {}).get('enemies', [])), prepared=summary)
+        if shield:
+            describe_sweep_shield(summary, enemy)
     frame.update(phase='effects', summary=summary)
     db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=summary['narration'],
         dice_result={'type': 'sweeping_attack_resolution', 'sweeping_attack': deepcopy(summary)}))
     return summary
 
 
-async def stage_sweep_absorb(db, session, combat, actor, frame, summary):
+async def stage_sweep_defense(db, session, combat, actor, frame, summary):
     from services.combat_damage_service import normalize_damage_type
     from services.combat_enemy_damage_service import enemy_target_state
     from services.spell_component_service import session_component_others
 
+    from services.combat_hit_maneuver_service import ENEMY_SWEEP_SHIELD_POLICY
+    from services.enemy_shield_service import pay_enemy_shield
+
     damage_type = normalize_damage_type(summary['damage_type'])
-    if not summary['hit'] or damage_type not in ABSORB_ELEMENTS_DAMAGE_TYPES or summary['damage_before_resistance'] <= 0:
+    can_absorb = damage_type in ABSORB_ELEMENTS_DAMAGE_TYPES and summary['damage_before_resistance'] > 0
+    if not summary['hit'] or (ENEMY_SWEEP_SHIELD_POLICY is not True and not can_absorb):
         return None
     owner, depth, actor_id = frame['owner_id'], frame['depth'], str(actor.id)
     origin = frame['pending']['attack_origin']
@@ -191,29 +212,40 @@ async def stage_sweep_absorb(db, session, combat, actor, frame, summary):
     components = [{'damage': summary['damage_before_resistance'], 'damage_type': damage_type,
         'magical': summary.get('magical')}]
     others = await session_component_others(db, session)
-    choice = enemy_absorb_payment_choice(session, combat, enemy, components, component_others=others)
+    choice = None
+    kind, spell, pay = SWEEP_ABSORB_KIND, '吸收元素', pay_enemy_absorb
+    if ENEMY_SWEEP_SHIELD_POLICY is True:
+        choice = choose_sweep_shield(session, combat, enemy, frame['pending']['attack_roll'], summary, component_others=others)
+        if choice is not None:
+            kind, spell, pay = SWEEP_SHIELD_KIND, '护盾术', pay_enemy_shield
+    if choice is None and can_absorb:
+        choice = enemy_absorb_payment_choice(session, combat, enemy, components, component_others=others)
     if choice is None:
         return None
     defender = get_turn_state(combat, target)
     if defender.get('pending_defense_cast'):
         raise HTTPException(409, _STALE)
-    payment = pay_enemy_absorb(session, combat, enemy, choice, component_others=others)
+    payment = pay(session, combat, enemy, choice, component_others=others)
+    shield = kind == SWEEP_SHIELD_KIND
     mark_session_revision_changed(session)
     identity = str(uuid4())
     window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=turn_token(combat),
         caster_id=target, pending_spell_id=identity,
         pending_snapshot={'movement_hit_confirmation': actor_id, 'movement_owner_id': owner,
             'damage_components': deepcopy(components), 'positions': {
-                identity: deepcopy((combat.entity_positions or {}).get(identity)) for identity in (actor_id, target)}},
-        cast_state={'parent_kind': SWEEP_ABSORB_KIND, 'parent_id': actor_id, 'movement_owner_id': owner,
+                identity: deepcopy((combat.entity_positions or {}).get(identity)) for identity in (actor_id, target)},
+            **({'unblocked': {'total_damage': summary['total_damage'],
+                'resistance_applied': summary['resistance_applied']}} if shield else {})},
+        cast_state={'parent_kind': kind, 'parent_id': actor_id, 'movement_owner_id': owner,
             'movement_depth': depth, 'actor_name': enemy['name'], 'payment': payment,
             'slot_remaining': enemy['spell_slots'][payment['slot_used']]},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=target, side='enemy',
-            spell_name='吸收元素', spell_level=payment['slot_level'])])
+            spell_name=spell, spell_level=payment['slot_level'])])
+    effect_key = 'enemy_shield' if shield else 'enemy_absorption'
+    effect = sweep_shield_effect(window) if shield else reaction_weapon_absorb_effect(window)
     waiting = {**summary, 'total_damage': None, 'awaiting_damage': True, 'target_state': enemy_target_state(enemy),
-        'enemy_absorption': reaction_weapon_absorb_effect(window),
-        'narration': f"横扫攻击等待{enemy['name']}的吸收元素结算。"}
-    frame.update(phase='enemy_absorb', summary=jsonable_encoder(waiting))
+        effect_key: effect, 'narration': f"横扫攻击等待{enemy['name']}的{spell}结算。"}
+    frame.update(phase='enemy_shield' if shield else 'enemy_absorb', summary=jsonable_encoder(waiting))
     window.cast_state['parent_frame'] = jsonable_encoder(frame)
     _store(combat, actor_id, window.cast_state['parent_frame'])
     defender = get_turn_state(combat, target)
@@ -233,12 +265,13 @@ async def continue_cast(db, session, combat, window):
     from services.combat_move_continuation_service import finish_movement_reaction, public_move_state
 
     cast = window.cast_state
+    shield = cast['parent_kind'] == SWEEP_SHIELD_KIND
     actor, enemy, present = await participants(db, session, window)
     frame = deepcopy(_frame(combat, window))
     waiting = None
     if window.reactor_id:
         waiting = prompt(window, await db.get(Character, window.reactor_id))
-        effect = reaction_weapon_absorb_effect(window)
+        effect = sweep_shield_effect(window) if shield else reaction_weapon_absorb_effect(window)
         narration = frame['summary']['narration']
     else:
         closing = bool(cast.get('closing_combat') or not session.combat_active)
@@ -249,7 +282,8 @@ async def continue_cast(db, session, combat, window):
         if closing or not (present and matches(session, combat, window)):
             window.outcome = 'cancelled'
         summary = await _settle(db, session, combat, actor, enemy, frame, window)
-        effect, narration = summary['enemy_absorption'], summary['narration']
+        effect = summary['enemy_shield' if shield else 'enemy_absorption']
+        narration = summary['narration']
         if closing:
             from services.ready_weapon_shield_counterspell_service import _close_parent
             _store(combat, cast['parent_id'], None)

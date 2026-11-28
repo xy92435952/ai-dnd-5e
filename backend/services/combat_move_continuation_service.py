@@ -444,7 +444,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         FLAG as READY_WEAPON_SHIELD, owns_defense_request as owns_ready_weapon_shield,
     )
     from services.ready_enemy_weapon_shield_service import (
-        FLAG as ENEMY_READY_SHIELD, ABSORB_FLAG as ENEMY_WEAPON_ABSORB, bind_movement as bind_enemy_ready_shield,
+        FLAG as ENEMY_READY_SHIELD, bind_movement as bind_enemy_ready_shield, pending_weapon_defense_damage,
         owns_request as owns_enemy_ready_shield, resuming_ready_movement,
     )
     from services.ready_enemy_spell_shield_counterspell_service import (
@@ -645,7 +645,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 strip_nested_ready_prompts(entry)
         prompt = moved.get('reaction_prompt') or {}
         enemy_ready_wait = bool(prompt.get(ENEMY_READY_SHIELD))
-        enemy_weapon_absorb_wait = bool(prompt.get(ENEMY_WEAPON_ABSORB))
+        enemy_weapon_damage_wait = pending_weapon_defense_damage(prompt)
         enemy_ready_spell_wait = bool(prompt.get(ENEMY_READY_SPELL_SHIELD))
         current_frame = movement_frame(combat, owner_id, 0) or {}
         enemy_opportunity_wait = enemy_ready_wait and current_frame.get('phase') == 'opportunity'
@@ -656,7 +656,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             moved.update(pending_counterspell=True, pending_defense=True)
         if enemy_ready_spell_wait or enemy_opportunity_wait:
             moved.update(pending_save=True, pending_damage=False)
-        if enemy_weapon_absorb_wait:
+        if enemy_weapon_damage_wait:
             moved.update(pending_save=True, pending_damage=True)
             response.update(pending_damage=True)
         if enemy_ready_wait or (response.get('reaction_effect') or {}).get('source') == 'enemy_ready_weapon':

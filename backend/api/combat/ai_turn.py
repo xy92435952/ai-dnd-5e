@@ -140,7 +140,9 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
     )
     from services.combat_reaction_command_service import project_pending_reactions
     from services.instant_counterspell_service import project, windows
-    from services.ready_enemy_weapon_shield_service import FLAG, ABSORB_FLAG, WEAPON_DEFENSE_KINDS, require_origin_receipt
+    from services.ready_enemy_weapon_shield_service import (
+        FLAG, WEAPON_DEFENSE_KINDS, pending_weapon_defense_damage, require_origin_receipt,
+    )
     from services.ready_enemy_spell_shield_counterspell_service import (
         FLAG as SPELL_FLAG, KIND as SPELL_KIND, require_origin_receipt as require_spell_origin,
     )
@@ -255,9 +257,9 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
             origin = opportunity_ai_origin(combat, actor_id)
             ai_record = combat_receipt(session, origin['key'])
             result = replay_combat_response(ai_record, origin['payload'])
-            return {**result, 'reaction_prompt': prompt, **({'pending_damage': True} if prompt.get(ABSORB_FLAG) else {})}
+            return {**result, 'reaction_prompt': prompt, **({'pending_damage': True} if pending_weapon_defense_damage(prompt) else {})}
         result = paused_movement(prompt, counterspell=True)
-        if prompt.get(ABSORB_FLAG):
+        if pending_weapon_defense_damage(prompt):
             result['pending_damage'] = True
         return result
     if opportunity_marker and frame.get('phase') == 'opportunity':
@@ -310,7 +312,7 @@ def _remember_enemy_ready_shield_turn(session, combat, actor_id, token, result, 
     """Keep only the terminal turn response beside the original movement receipt."""
     from services.combat_command_service import remember_combat_response
     from services.combat_death_save_service import turn_token
-    from services.ready_enemy_weapon_shield_service import SWEEP_ABSORB_KIND
+    from services.enemy_movement_sweep_absorb_service import paid_movement_sweep
 
     if (result.get('reaction_prompt') or result.get('pending_movement')
             or (session.combat_active and turn_token(combat) == token)):
@@ -331,12 +333,12 @@ def _remember_enemy_ready_shield_turn(session, combat, actor_id, token, result, 
                 and bool(target.get('target_id')) for target in action.get('target_results') or []
                 for hazard in (target.get('forced_movement') or {}).get('hazards', []))
             absorbed_hazard = absorbed_hazard or absorbed_area_hazard
-            absorbed_sweep = ((action.get('sweeping_attack') or {}).get('enemy_absorption') or {}).get('source') == SWEEP_ABSORB_KIND
-            if (absorbed_hazard or absorbed_sweep or (kind == 'shield' and source in {'enemy_ready_weapon', 'enemy_ready_spell', 'enemy_opportunity'})
+            sweep_defense = paid_movement_sweep(action.get('sweeping_attack') or {})
+            if (absorbed_hazard or sweep_defense or (kind == 'shield' and source in {'enemy_ready_weapon', 'enemy_ready_spell', 'enemy_opportunity'})
                     or (kind == 'absorb_elements' and source in {'enemy_opportunity', 'enemy_ready_weapon', 'enemy_ready_spell'})):
-                if result.get('combat_over') and not (absorbed_hazard or absorbed_sweep or source == 'enemy_opportunity'):
+                if result.get('combat_over') and not (absorbed_hazard or sweep_defense or source == 'enemy_opportunity'):
                     continue
-                if absorbed_hazard or absorbed_sweep or source in {'enemy_ready_spell', 'enemy_opportunity'}:
+                if absorbed_hazard or sweep_defense or source in {'enemy_ready_spell', 'enemy_opportunity'}:
                     for flag in ('pending_movement', 'pending_counterspell', 'pending_defense', 'pending_damage',
                             'pending_concentration', 'pending_after_damage'):
                         result.setdefault(flag, False)

@@ -50,8 +50,8 @@ async def _advance(db, session, combat, actor, frame):
         pending=pending, enemies=enemies)
     prompt = None
     if summary['target_is_enemy']:
-        from services.enemy_movement_sweep_absorb_service import stage_sweep_absorb
-        defense = await stage_sweep_absorb(db, session, combat, actor, frame, summary)
+        from services.enemy_movement_sweep_absorb_service import stage_sweep_defense
+        defense = await stage_sweep_defense(db, session, combat, actor, frame, summary)
         if defense:
             return defense
         summary = await apply_sweeping_damage(db, session=session, combat=combat, character=actor,

@@ -22,12 +22,19 @@ from services.state_revision_service import mark_session_revision_changed
 KIND = 'ready_enemy_weapon_shield'
 ABSORB_KIND = 'enemy_movement_weapon_absorb'
 SWEEP_ABSORB_KIND = 'enemy_movement_sweep_absorb'
+SWEEP_SHIELD_KIND = 'enemy_movement_sweep_shield'
+SWEEP_DEFENSE_KINDS = {SWEEP_ABSORB_KIND, SWEEP_SHIELD_KIND}
 ABSORB_KINDS = {ABSORB_KIND, SWEEP_ABSORB_KIND}
-WEAPON_DEFENSE_KINDS = {KIND, *ABSORB_KINDS}
+WEAPON_DEFENSE_KINDS = {KIND, *ABSORB_KINDS, SWEEP_SHIELD_KIND}
 # Legacy transport used by saved movement consumers for an enemy weapon defense.
 FLAG = 'ready_enemy_weapon_shield_counterspell'
 ABSORB_FLAG = 'enemy_movement_weapon_absorb_counterspell'
+SWEEP_SHIELD_FLAG = 'enemy_movement_sweep_shield_counterspell'
 _move_parent = ContextVar('ready_enemy_shield_move_parent', default=None)
+
+
+def pending_weapon_defense_damage(prompt):
+    return bool(prompt.get(ABSORB_FLAG) or prompt.get(SWEEP_SHIELD_FLAG))
 
 
 @contextmanager
@@ -49,7 +56,7 @@ def parent_matches(combat, window, *, absent=()):
     from services.ready_weapon_shield_counterspell_service import _matches as saved_move_matches
 
     context = window.cast_state
-    if context.get('parent_kind') == SWEEP_ABSORB_KIND:
+    if context.get('parent_kind') in SWEEP_DEFENSE_KINDS:
         from services.enemy_movement_sweep_absorb_service import parent_matches as sweep_matches
         return sweep_matches(combat, window, absent=absent)
     if get_turn_state(combat, context['parent_id']).get(FRAME) != context['parent_frame']:
@@ -94,7 +101,7 @@ def bind_movement(session, combat, reaction_prompt):
             or window.reaction_id != reaction_prompt.get('pending_reaction_id')):
         raise HTTPException(409, '准备攻击的原护盾术窗口已改变，请刷新。')
     cast = window.cast_state
-    if cast['parent_kind'] == SWEEP_ABSORB_KIND:
+    if cast['parent_kind'] in SWEEP_DEFENSE_KINDS:
         from services.enemy_movement_sweep_absorb_service import bind_movement as bind_sweep
         bind_sweep(session, combat, window)
         return
@@ -117,7 +124,7 @@ def bind_opening_movement(session, combat, req, result):
         return
     if shield:
         result.update(pending_counterspell=True, pending_defense=True, pending_save=True)
-        if reaction_prompt.get(ABSORB_FLAG):
+        if pending_weapon_defense_damage(reaction_prompt):
             result['pending_damage'] = True
     remember_combat_response(session, key=f'move:{req.request_id}', combat_id=str(combat.id),
         actor_id=req.entity_id, payload=move_command_payload(req), response=result)
@@ -139,7 +146,7 @@ async def require_origin_receipt(db, session, combat, window):
     )
 
     absent = await _absent_participants(db, session, window)
-    if window.cast_state.get('parent_kind') == SWEEP_ABSORB_KIND:
+    if window.cast_state.get('parent_kind') in SWEEP_DEFENSE_KINDS:
         from services.enemy_movement_sweep_absorb_service import require_origin_receipt as require_sweep
         require_sweep(session, combat, window, absent)
         return
@@ -423,7 +430,7 @@ async def continue_cast(db, session, combat, window):
     from services.combat_move_continuation_service import finish_movement_reaction, public_move_state
 
     cast = window.cast_state
-    if cast.get('parent_kind') == SWEEP_ABSORB_KIND:
+    if cast.get('parent_kind') in SWEEP_DEFENSE_KINDS:
         from services.enemy_movement_sweep_absorb_service import continue_cast as continue_sweep
         return await continue_sweep(db, session, combat, window)
     label = '准备攻击' if cast['parent_frame']['source'] == 'ready' else '借机攻击'

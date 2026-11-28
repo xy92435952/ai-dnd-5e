@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from services import instant_counterspell_service
+from services import combat_hit_maneuver_service, instant_counterspell_service
 from services.combat_command_service import combat_receipt
 from services.combat_turn_state_service import get_turn_state
 from services.enemy_absorb_elements_service import enemy_absorb_payment_choice
@@ -25,17 +25,21 @@ from tests.integration.test_weapon_shield_counterspell_186 import recorded_dice 
 
 pytestmark = pytest.mark.integration
 ORIGINAL_ROLLS = [(20, 17), (8, 6), (8, 5)]
+ABSORB_MODES = ('empty-slot', 'automatic', 'decline', 'counterspell', 'counter-counter', 'stale-parents', 'child-receipt-fault')
 
 
 def enemy(session):
     return session.game_state['enemies'][0]
 
 
-@pytest.mark.parametrize('mode', [
-    'empty-slot', 'automatic', 'decline', 'counterspell', 'counter-counter', 'stale-parents', 'child-receipt-fault',
-])
+@pytest.mark.parametrize('mode', [*ABSORB_MODES, *(f'shield-{mode}' for mode in ABSORB_MODES),
+    'shield-unchanged'])
 async def test_readied_sweep_paid_enemy_defense_preserves_original_movement(client, db_session, incoming_battle,
         recorded_dice, monkeypatch, mode):
+    shield = mode.startswith('shield-')
+    mode = mode.removeprefix('shield-')
+    if shield:
+        monkeypatch.setattr(combat_hit_maneuver_service, 'ENEMY_SWEEP_SHIELD_POLICY', mode != 'unchanged')
     session, mover, combat, host, _ = incoming_battle
     url = f'/game/combat/{session.id}'
     attacker, declaration, move = await setup_ready(db_session, incoming_battle, level=5, human=True)
@@ -47,14 +51,19 @@ async def test_readied_sweep_paid_enemy_defense_preserves_original_movement(clie
         'equipped': True, 'damage': '1d8', 'damage_type': 'fire', 'magical': True}]}
     attacker.class_resources = {'maneuvers_known': ['sweeping'], 'superiority_dice_remaining': 3}
     attacker.fighting_style = 'Defense'
-    eligible = mode != 'empty-slot'
-    visible = mode not in {'empty-slot', 'automatic'}
+    eligible = mode not in {'empty-slot', 'unchanged'}
+    visible = eligible and mode != 'automatic'
+    starting_slots = int(mode != 'empty-slot')
+    slots = {'1st': starting_slots - int(eligible)}
+    defense_spell = 'Shield' if shield else 'Absorb Elements'
+    defense_condition = 'shield_spell' if shield else 'fire_resistance'
+    protected_hp = 100 if shield else 98
     if not visible:
         observer.spell_slots = {'3rd': 0}
     enemies = deepcopy(session.game_state['enemies'])
     secondary = enemies[0]
-    secondary.update(char_class='Wizard', level=5, known_spells=['Absorb Elements'], prepared_spells=['Absorb Elements'],
-        spell_slots={'1st': int(eligible)}, equipment={}, class_resources={}, conditions=[])
+    secondary.update(char_class='Wizard', level=5, known_spells=[defense_spell], prepared_spells=[defense_spell],
+        spell_slots={'1st': starting_slots}, equipment={}, class_resources={}, conditions=[])
     secondary['derived']['ac'] = 20
     if mode == 'counter-counter':
         enemies.append({'id': 'backup', 'name': 'Enemy counter wizard', 'hp_current': 30, 'char_class': 'Wizard', 'level': 5,
@@ -64,8 +73,9 @@ async def test_readied_sweep_paid_enemy_defense_preserves_original_movement(clie
         combat.entity_positions = {**combat.entity_positions, 'backup': {'x': 8, 'y': 7}}
     session.game_state = {**session.game_state, 'enemies': enemies}
     await db_session.commit()
-    assert bool(enemy_absorb_payment_choice(session, combat, secondary,
-        [{'damage_type': 'fire', 'damage': 5, 'magical': True}])) is eligible
+    if not shield:
+        assert bool(enemy_absorb_payment_choice(session, combat, secondary,
+            [{'damage_type': 'fire', 'damage': 5, 'magical': True}])) is eligible
 
     prepared = await request(client, 'ready-sweep-absorb-declare', url + '/ready-action', host, declaration)
     assert prepared['turn_state']['action_used'] and not prepared['turn_state'].get('reaction_used')
@@ -104,9 +114,11 @@ async def test_readied_sweep_paid_enemy_defense_preserves_original_movement(clie
         assert observed == (100, {'1st': 0}, True, True), (
             'Eligible enemy did not suspend secondary Ready sweep damage', mode, observed, rolls)
         assert staged['pending_movement'] and not staged.get('reaction_prompt')
-        assert observer.spell_slots == {'3rd': 1} and 'fire_resistance' not in raw['conditions']
+        assert observer.spell_slots == {'3rd': 1} and defense_condition not in raw['conditions']
         waiting_move = await request(client, 'ready-sweep-absorb-move-waits', url + '/move', moving_user, move)
-        assert waiting_move['pending_movement'] and waiting_move['pending_counterspell']
+        assert waiting_move['pending_movement'] and waiting_move['pending_counterspell'] and waiting_move['pending_damage']
+        assert combat.entity_positions[mover.id] == {'x': 6, 'y': 5}
+        assert get_turn_state(combat, mover.id)['movement_used'] == 1
         waiting_release = await request(client, 'ready-sweep-absorb-release-waits', url + '/reaction', host, release)
         assert waiting_release['pending_movement']
         assert await request(client, 'ready-sweep-absorb-unchanged-waiting-move', url + '/move', moving_user, move) == waiting_move
@@ -158,21 +170,28 @@ async def test_readied_sweep_paid_enemy_defense_preserves_original_movement(clie
         answer = await request(client, 'ready-sweep-absorb-legal-choice', url + '/reaction', observer_user, child)
         assert not answer.get('pending_counterspell') and not answer.get('pending_movement')
     else:
-        assert observed == (98 if eligible else 95, {'1st': 0}, eligible, False), (
-            'Eligible enemy did not automatically absorb secondary Ready sweep damage', observed, rolls)
+        assert observed == (protected_hp if eligible else 95, slots, eligible, False), (
+            'Eligible enemy did not defend against the secondary Ready sweep', observed, rolls)
 
     final = await request(client, 'ready-sweep-absorb-terminal-move', url + '/move', moving_user, move)
     end = await snapshot(db_session, session, combat, mover, attacker, observer)
-    resisted = mode in {'automatic', 'decline', 'counter-counter'}
-    damage = 2 if resisted else 5
+    protected = mode in {'automatic', 'decline', 'counter-counter'}
+    damage = 100 - protected_hp if protected else 5
     ready, = final['ready_action_results']
     summary = ready['sweeping_attack']
     assert ready['damage'] == 9 and ready['attack_result']['d20'] == 17
     assert summary['target_id'] == 'enemy' and summary['damage_type'] == 'fire' and summary['damage_roll']['rolls'] == [5]
     assert summary['total_damage'] == damage and not summary.get('awaiting_damage')
     raw = enemy(session)
-    assert mover.hp_current == 41 and raw['hp_current'] == 100 - damage and raw['spell_slots'] == {'1st': 0}
-    assert ('fire_resistance' in raw['conditions']) is resisted
+    assert mover.hp_current == 41 and raw['hp_current'] == 100 - damage and raw['spell_slots'] == slots
+    assert (defense_condition in raw['conditions']) is protected
+    if shield:
+        assert (summary['target_ac'], summary['hit']) == ((25, False) if protected else (20, True))
+        effect = summary.get('enemy_shield')
+        assert bool(effect) is eligible
+        if eligible:
+            assert effect['outcome'] == ('resolved' if protected else 'countered')
+            assert effect['caster_id'] == 'enemy' and effect['slot_level'] == 1 and effect['reaction_spent']
     assert bool(get_turn_state(combat, 'enemy').get('reaction_used')) is eligible
     assert attacker.class_resources['superiority_dice_remaining'] == 2 and get_turn_state(combat, attacker.id)['reaction_used']
     assert final['movement_used'] == 1 and final['x'] == 6 and not final['pending_movement']
@@ -196,12 +215,20 @@ async def test_readied_sweep_paid_enemy_defense_preserves_original_movement(clie
     assert mover.hp_current == 41 and rolls == ORIGINAL_ROLLS
 
 
+@pytest.mark.parametrize('mode', ['absorb', 'shield-decline', 'shield-counterspell', 'shield-automatic', 'shield-unchanged'])
 async def test_opportunity_sweep_paid_enemy_defense_preserves_original_ai_movement(client, db_session,
-        shield_battle, combat_turn_intent, recorded_dice, monkeypatch):
+        shield_battle, combat_turn_intent, recorded_dice, monkeypatch, mode):
+    shield = mode.startswith('shield-')
+    eligible = mode != 'shield-unchanged'
+    visible = mode not in {'shield-automatic', 'shield-unchanged'}
+    if shield:
+        monkeypatch.setattr(combat_hit_maneuver_service, 'ENEMY_SWEEP_SHIELD_POLICY', eligible)
     session, hero, _, _, _, _ = shield_battle
     session, attacker, combat, host, url, original, planner = await prepare_opportunity(
         client, db_session, shield_battle, combat_turn_intent, monkeypatch, level=5)
     observer, guest = await add_counter_guest(db_session, session, combat, hero, position=4)
+    if not visible:
+        observer.spell_slots = {'3rd': 0}
     session.game_state = {**session.game_state, 'companion_ids': [attacker.id, observer.id]}
     combat.entity_positions = {**combat.entity_positions, observer.id: {'x': 4, 'y': 4}, 'backup': {'x': 7, 'y': 6}}
     combat.turn_order = [*combat.turn_order, {'character_id': 'backup', 'name': 'Backup', 'is_enemy': True}]
@@ -210,7 +237,8 @@ async def test_opportunity_sweep_paid_enemy_defense_preserves_original_ai_moveme
     attacker.class_resources = {'maneuvers_known': ['sweeping'], 'superiority_dice_remaining': 3}
     attacker.fighting_style, attacker.feats = 'Defense', []
     enemies = deepcopy(session.game_state['enemies'])
-    enemies[1].update(char_class='Wizard', level=5, known_spells=['Absorb Elements'], prepared_spells=['Absorb Elements'],
+    spell = 'Shield' if shield else 'Absorb Elements'
+    enemies[1].update(char_class='Wizard', level=5, known_spells=[spell], prepared_spells=[spell],
         spell_slots={'1st': 1}, equipment={}, class_resources={}, conditions=[])
     enemies[1]['derived']['ac'] = 20
     session.game_state = {**session.game_state, 'enemies': enemies}
@@ -228,37 +256,65 @@ async def test_opportunity_sweep_paid_enemy_defense_preserves_original_ai_moveme
     pending = await snapshot(db_session, session, combat, attacker, observer)
     primary, secondary = session.game_state['enemies']
     assert primary['hp_current'] == 91 and attacker.class_resources['superiority_dice_remaining'] == 2
+    slots = {'1st': 0 if eligible else 1}
+    staged_hp = 95 if not eligible else 100
     assert (secondary['hp_current'], secondary['spell_slots'], bool(staged.get('pending_counterspell'))) == (
-        100, {'1st': 0}, True), (
-        'Eligible enemy did not suspend secondary opportunity sweep damage', secondary['hp_current'], secondary['spell_slots'], rolls)
-    assert get_turn_state(combat, 'backup')['reaction_used'] and get_turn_state(combat, attacker.id)['reaction_used']
-    assert combat.entity_positions['target'] == {'x': 7, 'y': 5}
-    assert get_turn_state(combat, 'target')['movement_used'] == 1 and planner.await_count == 1 and rolls == ORIGINAL_ROLLS
-    waiting = await request(client, 'oa-sweep-paid-root', url + '/ai-turn', host, original)
-    assert waiting['pending_movement'] and waiting['pending_counterspell'] and not waiting.get('reaction_prompt')
-    assert await request(client, 'oa-sweep-replayed-root', url + '/ai-turn', host, original) == waiting
-    assert await request(client, 'oa-sweep-replayed-paid-choice', url + '/reaction', host, sweep) == staged
-    board = await request(client, 'oa-sweep-wizard-board', url, guest)
-    prompt = board['turn_states'][observer.id]['pending_spell_reaction']
-    assert prompt['caster_id'] == 'backup' and prompt['spell_level'] == 1
-    assert prompt['pending_reaction_id'] not in json.dumps([waiting, staged])
-    decline = counter_choice(observer, combat, prompt, 'decline')
-    assert await snapshot(db_session, session, combat, attacker, observer) == pending
-    answer = await request(client, 'oa-sweep-counter-declined', url + '/reaction', guest, decline)
+        staged_hp, slots, visible), (
+        'Secondary opportunity sweep did not retain the original paid defense', mode, secondary['hp_current'],
+        secondary['spell_slots'], rolls)
+    assert bool(get_turn_state(combat, 'backup').get('reaction_used')) is eligible
+    assert get_turn_state(combat, attacker.id)['reaction_used']
+    assert planner.await_count == 1 and rolls == ORIGINAL_ROLLS
+    child = None
+    if visible:
+        assert combat.entity_positions['target'] == {'x': 7, 'y': 5}
+        assert get_turn_state(combat, 'target')['movement_used'] == 1
+        waiting = await request(client, 'oa-sweep-paid-root', url + '/ai-turn', host, original)
+        assert waiting['pending_movement'] and waiting['pending_counterspell'] and waiting['pending_damage']
+        assert not waiting.get('reaction_prompt')
+        assert await request(client, 'oa-sweep-replayed-root', url + '/ai-turn', host, original) == waiting
+        assert await request(client, 'oa-sweep-replayed-paid-choice', url + '/reaction', host, sweep) == staged
+        board = await request(client, 'oa-sweep-wizard-board', url, guest)
+        prompt = board['turn_states'][observer.id]['pending_spell_reaction']
+        assert prompt['caster_id'] == 'backup' and prompt['spell_level'] == 1
+        assert prompt['pending_reaction_id'] not in json.dumps([waiting, staged])
+        decline = mode != 'shield-counterspell'
+        child = counter_choice(observer, combat, prompt, 'decline' if decline else 'counterspell',
+            **({} if decline else {'spell_slot_level': 3}))
+        if shield:
+            await request(client, 'oa-sweep-wrong-operator', url + '/reaction', host, child, status=403)
+        assert await snapshot(db_session, session, combat, attacker, observer) == pending
+        answer = await request(client, 'oa-sweep-owned-choice', url + '/reaction', guest, child)
+    else:
+        assert not staged.get('pending_movement')
     final = await request(client, 'oa-sweep-terminal-dash', url + '/ai-turn', host, original)
     end = await snapshot(db_session, session, combat, attacker, observer)
     primary, secondary = session.game_state['enemies']
-    assert primary['hp_current'] == 91 and secondary['hp_current'] == 98 and secondary['spell_slots'] == {'1st': 0}
+    secondary_damage = 2 if not shield else 0 if mode in {'shield-automatic', 'shield-decline'} else 5
+    assert primary['hp_current'] == 91 and secondary['hp_current'] == 100 - secondary_damage
+    assert secondary['spell_slots'] == slots
     assert combat.entity_positions['target'] == {'x': 6, 'y': 5} and get_turn_state(combat, 'target')['movement_used'] == 2
     opportunity, = final['opportunity_attacks']
     assert opportunity['attack_result']['d20'] == 17 and opportunity['damage'] == 9
-    assert opportunity['sweeping_attack']['total_damage'] == 2
-    assert opportunity['sweeping_attack']['damage_roll']['rolls'] == [5]
-    assert await request(client, 'oa-sweep-terminal-dash-repeated', url + '/ai-turn', host, original) == final
+    summary = opportunity['sweeping_attack']
+    assert summary['total_damage'] == secondary_damage and summary['damage_roll']['rolls'] == [5]
+    if shield:
+        blocked = secondary_damage == 0
+        assert (summary['target_ac'], summary['hit']) == ((25, False) if blocked else (20, True))
+        assert ('shield_spell' in secondary['conditions']) is blocked
+        effect = summary.get('enemy_shield')
+        assert bool(effect) is eligible
+        if eligible:
+            assert effect['outcome'] == ('resolved' if blocked else 'countered')
+            assert effect['caster_id'] == 'backup' and effect['slot_level'] == 1 and effect['reaction_spent']
+    if eligible:
+        assert await request(client, 'oa-sweep-terminal-dash-repeated', url + '/ai-turn', host, original) == final
     for command in (release, sweep):
         settled = await request(client, 'oa-sweep-terminal-strike', url + '/reaction', host, command)
         assert not settled.get('pending_counterspell') and not settled.get('pending_movement')
         assert await request(client, 'oa-sweep-terminal-strike-repeat', url + '/reaction', host, command) == settled
-    assert await request(client, 'oa-sweep-terminal-decline-repeat', url + '/reaction', guest, decline) == answer
+    if child:
+        assert await request(client, 'oa-sweep-terminal-choice-repeat', url + '/reaction', guest, child) == answer
+        assert observer.spell_slots == {'3rd': int(decline)}
     assert await snapshot(db_session, session, combat, attacker, observer) == end
     assert planner.await_count == 1 and rolls == ORIGINAL_ROLLS
