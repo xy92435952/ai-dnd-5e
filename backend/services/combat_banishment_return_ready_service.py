@@ -175,10 +175,9 @@ async def finish_return_root(db, *, session, combat, frame, movement):
         from services.combat_banishment_return_command_service import finish_return_command
         return await finish_return_command(db, session=session, combat=combat, after=frame['after'],
             waiting=movement.get('reaction_prompt'))
-    from services.combat_turn_start_hazard_service import begin_turn_start_hazard, _finish_windows
-    from services.combat_outcome_service import check_and_cleanup_combat_outcome
-    from services.combat_service import CombatService
-    from services.combat_hazard_service import hazard_result_to_log_text
+    from services.combat_turn_start_hazard_service import (
+        begin_turn_start_hazard, finish_hazard_boundary, turn_start_hazard_narration,
+    )
     from models import GameLog
     # The root event is complete or still waiting; the stage ledger skips every
     # completed contact/confusion step when continuing the original turn.
@@ -188,19 +187,11 @@ async def finish_return_root(db, *, session, combat, frame, movement):
     else:
         result, prompt = await begin_turn_start_hazard(db, session=session, combat=combat,
             entity_id=frame['turn_start_owner_id'], after=frame['after'])
-    narration = '' if prompt else hazard_result_to_log_text(result)
+    narration = '' if prompt else turn_start_hazard_narration(result)
     if narration:
         db.add(GameLog(session_id=session.id, role='system', log_type='combat',
             content=narration, dice_result={'hazard': result}))
-    over, outcome = False, None
-    windows = {'lair_action_prompt': None, 'legendary_action_prompt': None}
-    if not prompt:
-        over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
-            enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
-        if not over:
-            windows = await _finish_windows(db, session, combat, frame['after'])
-    return {**windows, 'turn_start_hazard': result, 'turn_start_hazard_log': narration,
+    boundary = await finish_hazard_boundary(db, session, combat, frame['after'], result, prompt)
+    return {**boundary, 'turn_start_hazard_log': narration,
         'confusion_turn': get_turn_state(combat, frame['turn_start_owner_id']).get('confusion_turn'),
-        'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
-        'pending_movement': False, 'reaction_prompt': prompt, 'player_can_react': bool(prompt),
-        'combat_over': over, 'outcome': outcome}
+        'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number}

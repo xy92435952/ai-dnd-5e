@@ -562,8 +562,11 @@ async def ai_combat_turn(
                 defense_wait = not AI_SHIELD_FLAGS.isdisjoint(prompt)
                 from services.combat_turn_start_effect_service import waiting_confusion_hit
 
-                hazard_wait = bool(prompt.get('enemy_hazard_absorb_counterspell')
-                    or (combat and waiting_confusion_hit(combat, prompt)))
+                from services.combat_confusion_contact_service import waiting_confusion_contact
+
+                legacy_contact = result.pop('_legacy_confusion_contact', False)
+                hazard_wait = bool(legacy_contact or prompt.get('enemy_hazard_absorb_counterspell')
+                    or (combat and (waiting_confusion_hit(combat, prompt) or waiting_confusion_contact(combat, prompt))))
                 return_fall_wait = bool(prompt.get('return_feather_fall_counterspell') and prompt.get('hazard_target_id'))
                 agathys_wait = bool(prompt.get('enemy_agathys_absorb_counterspell'))
                 weapon_defense_wait = any(prompt.get(flag) for flag in ALLIED_WEAPON_FLAGS.values())
@@ -848,7 +851,7 @@ async def _ai_combat_turn_locked(
         return await _broadcast_ai_turn_result(session, combat, db, response, user_id, decision=resume_attack.get('decision'))
 
     confused_actor = e if is_enemy else achar
-    confusion_turn = apply_confusion_turn_start(combat, actor_id, confused_actor, session=session)
+    confusion_turn = apply_confusion_turn_start(combat, actor_id, confused_actor, session=session, defer_movement=True)
     if confusion_turn and confusion_turn.get("outcome") != "act_normally":
         from services.ai_counterspell_service import identity
         from services.combat_banishment_return_hazard_service import return_hazard_results
@@ -857,6 +860,21 @@ async def _ai_combat_turn_locked(
         combat_id = str(combat.id)
         after = {'ai_confusion_fallback': True, 'origin': {'key': identity(combat_id, current_token),
             'actor_id': str(actor_id), 'payload': {'combat_id': combat_id, 'expected_turn_token': current_token}}}
+        if confusion_turn['outcome'] == 'random_move' and 'steps' not in confusion_turn['movement']:
+            from services.combat_turn_start_hazard_service import begin_turn_start_hazard, finish_hazard_boundary
+
+            contact_after = {'finish_confusion_ai': True, 'origin': after['origin']}
+            hazard, prompt = await begin_turn_start_hazard(db, session=session, combat=combat,
+                entity_id=actor_id, after=contact_after)
+            confusion_turn = _get_ts(combat, actor_id)['confusion_turn']
+            if hazard or prompt:
+                boundary = await finish_hazard_boundary(db, session, combat, contact_after, hazard, prompt)
+                return {'_legacy_confusion_contact': True, 'actor_id': actor_id, 'actor_name': actor_name,
+                    'narration': build_confusion_turn_log(actor_name, confusion_turn), 'attack_result': {},
+                    'damage': 0, 'target_id': None, 'target_new_hp': None,
+                    'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
+                    'entity_positions': dict(combat.entity_positions or {}), 'confusion_turn': confusion_turn, **boundary}
+            return await finish_ai_confusion_turn(db, session, combat, confused_actor, confusion_turn)
         had_confusion_attack = bool(confusion_turn.get("attack"))
         confusion_attack = await resolve_confusion_random_melee_attack(
             db, session=session, combat=combat, entity_id=actor_id, actor=confused_actor,

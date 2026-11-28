@@ -19,6 +19,23 @@ from services.combat_turn_state_service import get_turn_state, save_turn_state
 CONTACT = 'confusion_contacts'
 
 
+def waiting_confusion_contact(combat, prompt):
+    frame = turn_start_effects(combat).get(CONTACT)
+    return bool(frame and frame['wait'] and prompt and frame['wait'] == hazard_wait_identity(prompt))
+
+
+def require_ai_confusion_contact_receipt(session, combat, after, wait_id):
+    from services.combat_command_service import combat_receipt, replay_combat_response
+
+    origin = after['origin']
+    receipt = combat_receipt(session, origin['key'])
+    hazard = ((receipt.response or {}).get('turn_start_hazard') or {}) if receipt else {}
+    if (not receipt or receipt.combat_id != str(combat.id) or receipt.actor_character_id != origin['actor_id']
+            or hazard.get('pending_reaction_id') != wait_id):
+        raise HTTPException(409, '原混乱术移动的AI回合回执已经改变，请刷新。')
+    replay_combat_response(receipt, origin['payload'])
+
+
 def confusion_contact_matches(combat, entity_id, continuation, wait_id):
     frame = turn_start_effects(combat).get(CONTACT) or {}
     return (frame.get('owner') == str(entity_id) and frame.get('cursor') == continuation['confusion_step']
@@ -31,7 +48,9 @@ def complete_confusion_contact(db, session, combat, frame, result):
         final = {**deepcopy(result), 'trigger': 'movement', 'confusion_contact': True}
         db.add(GameLog(session_id=session.id, role='system', log_type='combat',
             content=hazard_result_to_log_text(final), dice_result={'hazard': final}))
-    frame.update(prompt=None, wait=None, last_contact=final)
+    frame.update(prompt=None, wait=None)
+    if final:
+        frame['last_contact'] = final
     save_turn_start_effects(combat, **{CONTACT: frame})
 
 

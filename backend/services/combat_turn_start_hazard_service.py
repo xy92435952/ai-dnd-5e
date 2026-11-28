@@ -94,15 +94,17 @@ async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
     from services.combat_banishment_return_hazard_service import return_hazard_results
     from services.combat_feather_fall_expiration_service import begin_battle_feather_expirations
     from services.enemy_shield_service import expire_enemy_shield_at_turn_start
-    expire_enemy_shield_at_turn_start(session, combat, entity_id)
-    advance_enemy_absorb_elements(session, combat, entity_id, phase='start')
-    if FEATHER_RESULTS not in turn_start_effects(combat):
-        expired, fall_prompt = await begin_battle_feather_expirations(
-            db, session=session, combat=combat, entity_id=entity_id, after=after)
-        if fall_prompt:
-            return _expiration_wait(expired, fall_prompt)
-        if expired:
-            save_turn_start_effects(combat, **{FEATHER_RESULTS: expired})
+    legacy_confusion = after.get('finish_confusion_ai')
+    if not legacy_confusion:
+        expire_enemy_shield_at_turn_start(session, combat, entity_id)
+        advance_enemy_absorb_elements(session, combat, entity_id, phase='start')
+        if FEATHER_RESULTS not in turn_start_effects(combat):
+            expired, fall_prompt = await begin_battle_feather_expirations(
+                db, session=session, combat=combat, entity_id=entity_id, after=after)
+            if fall_prompt:
+                return _expiration_wait(expired, fall_prompt)
+            if expired:
+                save_turn_start_effects(combat, **{FEATHER_RESULTS: expired})
     prompt = await _begin_return_consequences(db, session=session, combat=combat, owner_id=entity_id, after=after)
     if prompt:
         return _return_wait(combat, prompt)
@@ -123,7 +125,7 @@ async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
     saved = turn_start_effects(combat)
     # The same return/start boundary is one contact with this ordinary grid hazard.
     # This does not define the timing rules of unrelated spell areas.
-    if not saved.get('ordinary_hazard_complete'):
+    if not legacy_confusion and not saved.get('ordinary_hazard_complete'):
         same_contact = any(result.get('applied') and result.get('trigger') != 'fall_damage'
             and result.get('target_id') == entity_id
             and result.get('position') == (combat.entity_positions or {}).get(entity_id) for result in returned)
@@ -212,8 +214,6 @@ def enemy_hazard_choice_fields(window, result, prompt):
 async def resume_enemy_hazard(db, *, session, combat, window, result, prompt):
     from api.combat._shared import _build_combat_snapshot
     from services.combat_banishment_return_hazard_service import _current_turn, return_hazard_results, save_return_hazard
-    from services.combat_outcome_service import check_and_cleanup_combat_outcome
-    from services.combat_service import CombatService
     from services.combat_turn_state_service import get_turn_state
     from services.state_revision_service import combat_revision_after_commit
 
@@ -252,24 +252,55 @@ async def resume_enemy_hazard(db, *, session, combat, window, result, prompt):
             db.add(GameLog(session_id=session.id, role='system', content=ordinary_log,
                 log_type='combat', dice_result={'hazard': ordinary}))
 
-    over, outcome = closing, None
-    windows = {'lair_action_prompt': None, 'legendary_action_prompt': None}
-    if not closing and not prompt:
-        over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
-            enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
-        if not over:
-            windows = await _finish_windows(db, session, combat, after)
-
-    response = {**enemy_hazard_choice_fields(window, result, prompt), **windows,
+    boundary = await finish_hazard_boundary(db, session, combat, after, hazard, prompt, closing=closing)
+    response = {**enemy_hazard_choice_fields(window, result, boundary['reaction_prompt']), **boundary,
         'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
-        'confusion_turn': get_turn_state(combat, owner).get('confusion_turn'), 'turn_start_hazard': hazard,
-        'turn_start_hazard_log': ordinary_log, 'combat_over': over, 'outcome': outcome,
+        'confusion_turn': get_turn_state(combat, owner).get('confusion_turn'),
+        'turn_start_hazard_log': ordinary_log,
         'entity_positions': deepcopy(combat.entity_positions or {}),
         'combat_revision': combat_revision_after_commit(db, session),
-        'combat': None if over else await _build_combat_snapshot(db, session, combat,
+        'combat': None if boundary['combat_over'] else await _build_combat_snapshot(db, session, combat,
             viewer_character_id=after['origin']['actor_id'])}
     _refresh_origin_receipts(session, window.pending_spell_id, response, combat_id=str(combat.id))
     return response
+
+
+async def finish_hazard_boundary(db, session, combat, after, hazard, prompt, *, closing=False):
+    from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    from services.combat_service import CombatService
+
+    result = {**turn_start_wait_fields(prompt), 'turn_start_hazard': hazard,
+        'lair_action_prompt': None, 'legendary_action_prompt': None, 'combat_over': closing, 'outcome': None}
+    if closing or prompt:
+        return result
+    over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
+        enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
+    result.update(combat_over=over, outcome=outcome)
+    if not after.get('finish_confusion_ai'):
+        if not over:
+            result.update(await _finish_windows(db, session, combat, after))
+        return result
+
+    result['ai_counter_complete'] = over
+    if over:
+        return result
+    from api.combat.ai_turn import finish_ai_confusion_turn
+    from services.combat_death_save_service import turn_token
+    from services.combat_movement_actor_service import load_movement_actor
+    from services.combat_turn_state_service import get_turn_state
+
+    origin = after['origin']
+    actor_id = origin['actor_id']
+    actor = await load_movement_actor(db, session, actor_id)
+    finished = await finish_ai_confusion_turn(db, session, combat, actor,
+        get_turn_state(combat, actor_id)['confusion_turn'])
+    result.update(turn_start_wait_fields(finished.get('reaction_prompt')))
+    result.update({key: finished[key] for key in ('lair_action_prompt', 'legendary_action_prompt',
+        'confusion_end_save', 'condition_end_saves', 'turn_start_recovery', 'expired_ready_action',
+        'ready_action_expired_log') if key in finished})
+    result['turn_start_hazard'] = finished.get('turn_start_hazard') or hazard
+    result['ai_counter_complete'] = turn_token(combat) != origin['payload']['expected_turn_token']
+    return result
 
 
 async def _finish_windows(db, session, combat, after):
@@ -305,7 +336,7 @@ def _refresh_origin_receipts(session, event_id, response, *, combat_id=None, ext
     changed = False
     fields = ('pending_save', 'pending_damage', 'pending_defense', 'reaction_prompt', 'player_can_react', 'turn_start_hazard', 'turn_start_hazard_log', 'confusion_turn',
         'awaiting_attack', 'pending_movement', 'combat_over', 'outcome', 'lair_action_prompt', 'legendary_action_prompt', 'combat_revision', 'combat')
-    for record in state.adjudication.combat_commands.values():
+    for key, record in state.adjudication.combat_commands.items():
         previous = record.response
         if not previous or (combat_id is not None and record.combat_id != combat_id):
             continue
@@ -318,7 +349,18 @@ def _refresh_origin_receipts(session, event_id, response, *, combat_id=None, ext
         if saved_hazard_id != event_id and not legacy_boss_wait:
             continue
         record.response = {**previous, **{key: deepcopy(response.get(key)) for key in fields + extra_fields}}
-        if (combat_id is not None or (previous.get('turn_start_hazard') or {}).get(FEATHER_RESULTS)) and 'entity_positions' in previous:
+        if key.startswith('ai-counterspell:'):
+            if 'ai_counter_complete' in response:
+                record.response.update({name: deepcopy(response[name]) for name in (
+                    'next_turn_index', 'round_number', 'ai_counter_complete', 'confusion_end_save',
+                    'condition_end_saves', 'turn_start_recovery', 'expired_ready_action', 'ready_action_expired_log')
+                    if name in response})
+            saved_confusion = previous.get('confusion_turn') or {}
+            if previous.get('ai_counter_complete') and key.endswith(f':{saved_confusion.get("turn_token")}'):
+                # The next actor can resolve their own hazard after this AI turn ended.
+                record.response['confusion_turn'] = deepcopy(saved_confusion)
+        if (combat_id is not None or 'ai_counter_complete' in response
+                or (previous.get('turn_start_hazard') or {}).get(FEATHER_RESULTS)) and 'entity_positions' in previous:
             record.response['entity_positions'] = deepcopy(response.get('entity_positions', previous['entity_positions']))
         if 'pending_counterspell' in previous or response.get('pending_counterspell'):
             record.response['pending_counterspell'] = bool(response.get('pending_counterspell'))
@@ -418,8 +460,6 @@ async def resume_turn_start_feather_expiration(db, *, session, combat, character
 async def resume_turn_start_hazard(db, *, session, combat, character, req, continuation, save):
     from services.combat_command_service import remember_combat_response
     from services.combat_reaction_command_service import reaction_command_payload
-    from services.combat_outcome_service import check_and_cleanup_combat_outcome
-    from services.combat_service import CombatService
     from services.combat_turn_state_service import get_turn_state
     from services.state_revision_service import commit_revisioned, combat_revision_after_commit
     from api.combat._shared import _build_combat_snapshot, _broadcast_combat
@@ -439,6 +479,11 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
     clear_absent_hazard_position(combat, character, session=session)
     paid_identity = continuation.get('hazard_absorption_paid')
     moving_confusion = 'confusion_step' in continuation
+    after = continuation['after']
+    if after.get('finish_confusion_ai'):
+        from services.combat_confusion_contact_service import require_ai_confusion_contact_receipt
+
+        require_ai_confusion_contact_receipt(session, combat, after, paid_identity or req.pending_reaction_id)
     if moving_confusion:
         from services.combat_confusion_contact_service import confusion_contact_matches, resolve_saved_confusion_contact
 
@@ -462,7 +507,7 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         save_turn_start_effects(combat, ordinary_hazard_complete=True, ordinary_hazard=result)
     if not prompt:
         turn_hazard, prompt = await begin_turn_start_hazard(db, session=session, combat=combat,
-            entity_id=owner_id, after=continuation['after'])
+            entity_id=owner_id, after=after)
         if returning:
             # Return contacts log themselves. A different current actor's ordinary
             # hazard may finish synchronously here and still needs its own log.
@@ -476,22 +521,18 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
     elif return_hazard_results(combat):
         turn_hazard = {**turn_hazard, 'return_hazards': return_hazard_results(combat)}
     turn_hazard = _with_expirations(combat, turn_hazard)
-    over, outcome = False, None
     if not prompt and not returning and not moving_confusion:
         db.add(GameLog(session_id=session.id, role='system', content=narration,
             log_type='combat', dice_result={'hazard': result}))
-    if not prompt:
-        over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
-            enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
-    windows = {'lair_action_prompt': None, 'legendary_action_prompt': None}
-    if not over and not prompt:
-        windows = await _finish_windows(db, session, combat, continuation['after'])
+    boundary = await finish_hazard_boundary(db, session, combat, after, turn_hazard, prompt)
+    over, outcome = boundary['combat_over'], boundary['outcome']
+    turn_hazard, prompt = boundary['turn_start_hazard'], boundary['reaction_prompt']
     response = {**hazard_choice_response(character, req, result, save, narration, prompt=prompt,
-        concentration=bool(continuation.get('completed_hazard'))), **windows,
-        **turn_start_wait_fields(prompt), 'turn_state': get_turn_state(combat, character.id),
+        concentration=bool(continuation.get('completed_hazard'))), **boundary,
+        'turn_state': get_turn_state(combat, character.id), 'entity_positions': deepcopy(combat.entity_positions or {}),
         'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
         'confusion_turn': get_turn_state(combat, owner_id).get('confusion_turn'),
-        'turn_start_hazard': turn_hazard, 'turn_start_hazard_log': narration, 'combat_over': over, 'outcome': outcome,
+        'turn_start_hazard_log': narration,
         'combat_revision': combat_revision_after_commit(db, session),
         'combat': None if over else await _build_combat_snapshot(db, session, combat, viewer_character_id=str(character.id))}
     if effect_completed and prompt:
@@ -511,5 +552,7 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         turn_start_hazard=turn_hazard, turn_start_hazard_log=narration, round_number=combat.round_number,
         reaction_prompt=prompt, pending_save=turn_start_wait_fields(prompt)['pending_save'], concentration_check=result.get('concentration_check'),
         confusion_turn=response['confusion_turn'],
-        next_turn_index=combat.current_turn_index, combat_over=over, outcome=outcome, **windows), db=db)
+        next_turn_index=combat.current_turn_index, combat_over=over, outcome=outcome,
+        confusion_end_save=response.get('confusion_end_save'), condition_end_saves=response.get('condition_end_saves') or [],
+        lair_action_prompt=boundary['lair_action_prompt'], legendary_action_prompt=boundary['legendary_action_prompt']), db=db)
     return response
