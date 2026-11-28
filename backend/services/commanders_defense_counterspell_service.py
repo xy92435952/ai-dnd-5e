@@ -65,11 +65,12 @@ async def owns_defense_request(db, session, combat, state, req):
         from services.combat_incoming_attack_service import incoming_attack_absent
         defender = await db.get(Character, req.character_id)
         return bool(defender and not await incoming_attack_absent(db, session, defender, incoming, combat=combat))
+    from services.enemy_commanders_weapon_absorb_service import KINDS as COMMANDERS_WEAPON_DEFENSES
     from services.instant_counterspell_service import windows
     pending = state.get('pending_spell_reaction') or {}
     window = windows(session).get(pending.get('instant_spell_id'))
     return bool(window and pending.get('pending_reaction_id') == req.pending_reaction_id
-        and window.cast_state.get('parent_kind') in {'commanders_hit', 'commanders_rebuke', 'enemy_commanders_weapon_absorb'})
+        and window.cast_state.get('parent_kind') in {'commanders_hit', 'commanders_rebuke', *COMMANDERS_WEAPON_DEFENSES})
 
 
 async def continue_cast(db, session, combat, window):

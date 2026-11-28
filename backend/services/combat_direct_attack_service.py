@@ -81,6 +81,7 @@ async def prepare_direct_attack(
     defer_hit_effects: bool = False,
     attack_maneuver: dict[str, Any] | None = None,
     before_roll: Callable | None = None,
+    confirm_hit: Callable | None = None,
     after_roll: Callable | None = None,
     allow_auto_enemy: bool = True,
     declared_precision: bool = False,
@@ -283,6 +284,7 @@ async def prepare_direct_attack(
         attacker_conditions=player_conditions,
         target_conditions=target_conditions,
         distance=target_distance,
+        **({'defer_damage': True} if confirm_hit is not None else {}),
         **({'precision_attack': precision} if precision else {}),
     )
     if "guiding_bolt" in target_conditions:
@@ -312,12 +314,31 @@ async def prepare_direct_attack(
         defender_interception=defender_interception, attacks_max=max_attacks, positions=positions,
         defer_hit_effects=defer_hit_effects, attack_maneuver=attack_maneuver))
     save_turn_state_func(combat, player_id, turn_state)
+    if confirm_hit is not None:
+        await confirm_hit(context, attack_result)
+        return await finish_confirmed_direct_attack(db, combat=combat, player=player, player_id=player_id,
+            enemies=enemies, session=session, context=context, attack_result=attack_result, after_roll=after_roll,
+            combat_service=combat_service, get_turn_state_func=get_turn_state_func,
+            save_turn_state_func=save_turn_state_func)
     if after_roll is not None:
         await after_roll(context, attack_result_obj)
     return await finish_direct_attack(db, combat=combat, player=player, player_id=player_id,
         enemies=enemies, session=session, context=context, attack_result_obj=attack_result_obj,
         combat_service=combat_service, get_turn_state_func=get_turn_state_func,
         save_turn_state_func=save_turn_state_func)
+
+
+async def finish_confirmed_direct_attack(db, *, combat, player, player_id, enemies, context, attack_result,
+        after_roll, session=None, combat_service=svc, get_turn_state_func=get_turn_state, save_turn_state_func=save_turn_state):
+    from services.combat_attack_service import resolve_rolled_attack_damage
+
+    rolled = resolve_rolled_attack_damage(context['attack_attacker_derived'], context['attack_target_derived'],
+        attack_result, is_ranged=context['is_ranged'])
+    if after_roll is not None:
+        await after_roll(context, rolled)
+    return await finish_direct_attack(db, combat=combat, player=player, player_id=player_id, enemies=enemies,
+        session=session, context=context, attack_result_obj=rolled, combat_service=combat_service,
+        get_turn_state_func=get_turn_state_func, save_turn_state_func=save_turn_state_func)
 
 
 async def finish_direct_attack(db, *, combat, player, player_id, enemies, context, attack_result_obj,

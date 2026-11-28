@@ -125,9 +125,10 @@ async def continue_cast(db, session, combat, window):
     if window.cast_state.get('parent_kind') == 'enemy_riposte_weapon_absorb':
         from services.enemy_riposte_weapon_absorb_service import continue_cast as continue_riposte_absorb
         return await continue_riposte_absorb(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'enemy_commanders_weapon_absorb':
-        from services.enemy_commanders_weapon_absorb_service import continue_cast as continue_commanded_absorb
-        return await continue_commanded_absorb(db, session, combat, window)
+    from services.enemy_commanders_weapon_absorb_service import KINDS as COMMANDERS_WEAPON_DEFENSES
+    if window.cast_state.get('parent_kind') in COMMANDERS_WEAPON_DEFENSES:
+        from services.enemy_commanders_weapon_absorb_service import continue_cast as continue_commanded_defense
+        return await continue_commanded_defense(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'enemy_active_weapon_absorb':
         from services.enemy_active_weapon_absorb_service import continue_cast as continue_weapon_absorb
         return await continue_weapon_absorb(db, session, combat, window)

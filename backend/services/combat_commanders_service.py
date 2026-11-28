@@ -15,7 +15,7 @@ from services.combat_attack_maneuver_service import spend_declared_maneuver
 from services.combat_attack_roll_service import CombatAttackRollError, validate_attack_turn_state
 from services.combat_command_service import combat_receipt, remember_combat_response, replay_for_current_operator
 from services.combat_death_save_service import turn_token
-from services.combat_direct_attack_service import prepare_direct_attack
+from services.combat_direct_attack_service import finish_confirmed_direct_attack, prepare_direct_attack
 from services.combat_maneuver_service import CombatManeuverError, ManeuverResolution
 from services.combat_rally_service import can_perceive_rally
 from services.combat_reaction_command_service import reaction_command_payload, project_pending_reactions
@@ -192,17 +192,31 @@ async def resolve_commanders_attack(db, *, session, combat, character, req, cont
         save_turn_state(combat, character.id, state)
         enemies = deepcopy((session.game_state or {}).get('enemies', []))
         ranged = req.reaction_type == 'commanders_ranged'
+        from services.enemy_commanders_weapon_absorb_service import CommandedShieldPending, confirm_commanded_hit
+
+        async def offer_weapon_dice(context, rolled):
+            await offer_reaction_weapon_dice(session, combat, character, context, rolled, kind='commanders',
+                frame=frame, req=req)
+
         try:
             if continuation and frame.get('phase') == 'weapon_dice_resolved':
                 attack = await finish_saved_weapon_attack(db, session, combat, character, enemies, frame)
+            elif continuation and frame.get('phase') == 'enemy_shield_resolved':
+                attack = await finish_confirmed_direct_attack(db, combat=combat, player=character,
+                    player_id=str(character.id), enemies=enemies, session=session, context=frame.pop('shield_attack_context'),
+                    attack_result=frame.pop('shield_attack_roll'), after_roll=offer_weapon_dice)
             else:
                 attack = await prepare_direct_attack(db, combat=combat, player=character, player_id=str(character.id),
                     target_id=req.target_id, enemies=enemies, is_ranged=ranged, session=session,
                     reaction_attack=True, attack_maneuver=frame['maneuver'], defer_hit_effects=True,
                     allow_auto_enemy=False,
                     before_roll=lambda target: _before_commanded_attack(db, session, combat, character, target, frame, req),
-                    after_roll=lambda context, rolled: offer_reaction_weapon_dice(session, combat, character,
-                        context, rolled, kind='commanders', frame=frame, req=req))
+                    confirm_hit=lambda context, rolled: confirm_commanded_hit(db, session, combat, character, frame,
+                        req, context, rolled),
+                    after_roll=offer_weapon_dice)
+        except CommandedShieldPending as waiting:
+            return record_commanded_attack(db, session, combat, character, frame, req, waiting.effect, waiting.prompt,
+                waiting.target_state, str(waiting))
         except ReactionWeaponDicePending as waiting:
             return await pause_reaction_weapon_dice(db, session, combat, character, req, waiting.prompt)
         except CommandersProtectionPending as waiting:
@@ -217,6 +231,13 @@ async def resolve_commanders_attack(db, *, session, combat, character, req, cont
             sneak_attack_damage=attack.sneak_attack_damage, weapon_resource=attack.weapon_resource)
         if attack.target_is_enemy:
             effect.update(attack.damage_evidence)
+            defense = attack.attack_result.get('defender_reaction') or {}
+            if defense.get('source') == 'enemy_commanders_weapon_shield':
+                from services.combat_enemy_damage_service import enemy_target_state
+                from services.enemy_shield_counterspell_service import _enemy
+
+                effect['enemy_shield'] = defense
+                target_state = enemy_target_state(_enemy(session, attack.target_id))
             if attack.attack_result['hit']:
                 from services.enemy_commanders_weapon_absorb_service import stage_enemy_absorb
                 from services.combat_enemy_damage_service import enemy_target_state
@@ -280,7 +301,11 @@ async def settle_commanded_enemy_hit(db, session, combat, character, req, effect
 
 def record_commanded_attack(db, session, combat, character, frame, req, effect, next_prompt, target_state,
         narration, *, record_log=True):
-    phase = 'enemy_absorb' if next_prompt and effect.get('enemy_absorption') else 'effects'
+    phase = 'effects'
+    if next_prompt and effect.get('enemy_shield') and frame.get('phase') == 'enemy_shield':
+        phase = 'enemy_shield'
+    elif next_prompt and effect.get('enemy_absorption'):
+        phase = 'enemy_absorb'
     frame.update(phase=phase, reaction_key=f'reaction:{req.pending_reaction_id}',
         reaction_payload=reaction_command_payload(req))
     source_state = get_turn_state(combat, frame['source_id'])
@@ -373,9 +398,9 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
             'outcome': outcome, 'combat_id': str(combat.id), 'combat_revision': stamp,
             'awaiting_attack': frame['phase'] in {'before_attack', 'weapon_dice'} or
                 any(item.get('resolution_stage') == 'before_attack' for item in prompts)}
-        if frame.get('enemy_absorb_id'):
+        if frame.get('enemy_absorb_id') or frame.get('enemy_shield_id'):
             waiting.update(pending_damage=bool(prompt and frame['phase'] == 'enemy_absorb'),
-                pending_defense=bool(prompt and frame['phase'] == 'enemy_absorb'))
+                pending_defense=bool(prompt and frame['phase'] in {'enemy_absorb', 'enemy_shield'}))
         if frame.get('ai_turn'):
             waiting['ai_turn_resumable'] = not prompt
         reaction_record = combat_receipt(session, frame.get('reaction_key', ''))
