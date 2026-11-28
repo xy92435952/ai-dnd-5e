@@ -358,13 +358,14 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
     actor_id, target_id = str(actor.id), str(target['id'])
     hit_pending = None
     prompt = None
+    paid_enemy_damage = (frame or {}).get('paid_enemy_damage')
     if frame:
         context = deepcopy(frame['context'])
         if (not frame.get('decision') or frame['turn_token'] != turn_token(combat)
                 or context['target_id'] != target_id or context['old_pos'] != old_pos or context['new_pos'] != new_pos):
             raise HTTPException(409, '已掷骰的借机攻击与当前移动不一致，请刷新。')
         from services.combat_attack_service import resolve_rolled_attack_damage, AttackResult
-        if frame.get('maneuver_stage') in {'hit', 'gwf'}:
+        if frame.get('maneuver_stage') in {'hit', 'gwf', 'paid_enemy_damage'}:
             result = AttackResult(**deepcopy(frame['rolled_attack']))
             hit_pending = deepcopy(frame.get('hit_pending'))
         else:
@@ -448,7 +449,7 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
         hit_pending = {**(hit_pending or {}), 'maneuver': paid, 'is_crit': bool(result.attack_roll.get('is_crit'))}
         if result.attack_roll['hit']:
             hit_pending['maneuver_damage'] = roll_attack_maneuver_damage(hit_pending)
-    if allow_incoming_reactions:
+    if allow_incoming_reactions and not paid_enemy_damage:
         from services.combat_weapon_dice_choice_service import offer_movement_choice
         prompt = offer_movement_choice(session, combat, actor, context, result, hit_pending=hit_pending)
         if prompt:
@@ -458,28 +459,60 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
     extra_damage_notes = []
     maneuver_effect = None
     damage_evidence = {}
+    absorb_effect = (frame or {}).get('enemy_absorb_effect')
+    target_state = None
     if result.attack_roll['hit']:
-        if hit_pending and hit_pending.get('maneuver_damage'):
-            dice = hit_pending['maneuver_damage']
-            result.damage += dice['total']
-            extra_damage_notes.append(f"{dice['label']}+{dice['total']}")
-        await _add_sneak_attack(db, session, combat, actor, target, enemies, context['positions'], result, extra_damage_notes)
-        record_eldritch_strike(actor, combat, target_id)
-        sustained = apply_sustained_damage_effects(damage=result.damage, extra_damage_notes=extra_damage_notes,
-            attacker_id=actor_id, sustained_context=context.get('_sustained_damage_context'),
-            attacker_concentration=getattr(actor, 'concentration', None), target_conditions=context['target_conditions'],
-            target_id=target_id, target_is_enemy=True, enemies=enemies,
-            weapon_damage_type=getattr(result, 'damage_type', None) or context['attack_attacker_derived'].get('damage_type', 'piercing'),
-            weapon_magical=(context['attack_attacker_derived'].get('_weapon_profile') or {}).get('magical'),
-            apply_damage_with_resistance=lambda amount, *_args: amount, is_crit=bool(result.attack_roll.get('is_crit')))
+        if paid_enemy_damage:
+            components = paid_enemy_damage['components']
+            extra_damage_notes = paid_enemy_damage['extra_damage_notes']
+        else:
+            if hit_pending and hit_pending.get('maneuver_damage'):
+                dice = hit_pending['maneuver_damage']
+                result.damage += dice['total']
+                extra_damage_notes.append(f"{dice['label']}+{dice['total']}")
+            await _add_sneak_attack(db, session, combat, actor, target, enemies, context['positions'], result, extra_damage_notes)
+            record_eldritch_strike(actor, combat, target_id)
+            sustained = apply_sustained_damage_effects(damage=result.damage, extra_damage_notes=extra_damage_notes,
+                attacker_id=actor_id, sustained_context=context.get('_sustained_damage_context'),
+                attacker_concentration=getattr(actor, 'concentration', None), target_conditions=context['target_conditions'],
+                target_id=target_id, target_is_enemy=True, enemies=enemies,
+                weapon_damage_type=getattr(result, 'damage_type', None) or context['attack_attacker_derived'].get('damage_type', 'piercing'),
+                weapon_magical=(context['attack_attacker_derived'].get('_weapon_profile') or {}).get('magical'),
+                apply_damage_with_resistance=lambda amount, *_args: amount, is_crit=bool(result.attack_roll.get('is_crit')))
+            components = sustained.damage_components
+            extra_damage_notes = sustained.extra_damage_notes
+            from services.combat_reaction_service import ABSORB_ELEMENTS_DAMAGE_TYPES
+            if allow_incoming_reactions and any(part['damage_type'] in ABSORB_ELEMENTS_DAMAGE_TYPES
+                    and part['damage'] > 0 for part in components):
+                from services.combat_movement_hit_maneuver_service import capture_opportunity_enemy_hit
+                from services.ready_enemy_weapon_shield_service import stage_enemy_weapon_absorb
+
+                paid_frame = capture_opportunity_enemy_hit(combat, actor, context, result)
+                if hit_pending:
+                    paid_frame['hit_pending'] = deepcopy(hit_pending)
+                paid_frame['paid_enemy_damage'] = {'extra_damage_notes': deepcopy(extra_damage_notes)}
+                waiting, absorb_effect = await stage_enemy_weapon_absorb(db, session, combat, actor,
+                    frame=paid_frame, damage_components=components)
+                if waiting:
+                    raw_damage = sum(part['damage'] for part in components)
+                    return {'attacker': actor.name, 'target': target['name'], 'reaction_prompt': waiting,
+                        'result': {'actor_id': actor_id, 'target_id': target_id, 'attack_result': deepcopy(result.attack_roll),
+                            'damage': 0, 'raw_damage': raw_damage, 'damage_roll': deepcopy(result.damage_roll),
+                            'awaiting_attack': True, 'pending_damage': True, 'pending_counterspell': True,
+                            'reaction_used': True,
+                            'narration': f'{target["name"]}施放吸收元素，原借机攻击等待反制。'}}
+                if absorb_effect:
+                    enemies[:] = (session.game_state or {}).get('enemies', enemies)
+                    target = next(enemy for enemy in enemies if str(enemy['id']) == target_id)
         from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
-        resolution = resolve_typed_damage_resistance(target, sustained.damage_components)
+        resolution = resolve_typed_damage_resistance(target, components)
         result.damage = resolution['damage']
-        damage_evidence = unknown_origin_fields(resolution)
-        extra_damage_notes = sustained.extra_damage_notes
-        from services.combat_core_spell_service import wake_magical_sleep
-        wake_magical_sleep(target, result.damage)
-        target['hp_current'] = svc.apply_damage(target.get('hp_current', 0), result.damage, target.get('derived', {}).get('hp_max', 10))
+        damage_evidence = {**unknown_origin_fields(resolution), 'raw_damage': resolution['raw_damage'],
+            'damage_components': list(components), 'damage_resolution_components': resolution['components']}
+        from services.combat_enemy_damage_service import apply_enemy_injury
+        injury = await apply_enemy_injury(db, session=session, enemy=target,
+            enemies=enemies, damage=result.damage, combat=combat)
+        target_state = injury['target_state']
         if hit_pending and hit_pending.get('maneuver'):
             from services.combat_maneuver_save_service import apply_maneuver_condition
             maneuver_effect = await apply_maneuver_condition(db, session=session, combat=combat,
@@ -513,6 +546,8 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
     maneuvering_prompt = await start_movement_maneuvering(db, session=session, combat=combat, actor=actor, pending=hit_pending)
     result_payload = {**result.to_dict(), **damage_evidence,
         'actor_id': actor_id, 'target_id': target_id, 'narration': narration}
+    if target_state:
+        result_payload['target_state'] = target_state
     if sweeping:
         result_payload['sweeping_attack'] = sweeping
     if hit_pending and hit_pending.get('maneuver'):
@@ -520,9 +555,9 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
             maneuver_damage=deepcopy(hit_pending.get('maneuver_damage')))
     if movement_stop:
         result_payload['movement_stop'] = movement_stop
-    shield_effect = context.get('opportunity_enemy_shield_effect')
-    if shield_effect:
-        result_payload['reaction_effect'] = deepcopy(shield_effect)
+    defense_effect = absorb_effect or context.get('opportunity_enemy_shield_effect')
+    if defense_effect:
+        result_payload['reaction_effect'] = deepcopy(defense_effect)
     return {'attacker': actor.name, 'target': target['name'], 'result': result_payload,
         'reaction_prompt': maneuvering_prompt or pushing_prompt or sweeping_prompt,
         'extra_damage_notes': extra_damage_notes,
@@ -530,7 +565,7 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
             content=f'⚔️ 借机攻击！{narration}', log_type='combat', dice_result={'attack': result.attack_roll,
                 'damage': result.damage, 'opportunity': True, 'movement_stop': movement_stop,
                 **damage_evidence,
-                **({'reaction_effect': deepcopy(shield_effect)} if shield_effect else {}),
+                **({'reaction_effect': deepcopy(defense_effect)} if defense_effect else {}),
                 'maneuver': deepcopy((hit_pending or {}).get('maneuver')), 'maneuver_effect': maneuver_effect,
                 'maneuver_damage': deepcopy((hit_pending or {}).get('maneuver_damage'))})}
 

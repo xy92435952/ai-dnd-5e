@@ -91,8 +91,8 @@ def root_pending(combat, window):
         from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, parent_matches as spell_shield_matches
         if window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS and not spell_shield_matches(combat, window):
             return None
-        from services.ready_enemy_weapon_shield_service import KIND as READY_ENEMY_SHIELD, parent_matches as ready_enemy_matches
-        if window.cast_state.get('parent_kind') == READY_ENEMY_SHIELD and not ready_enemy_matches(combat, window):
+        from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS, parent_matches as ready_enemy_matches
+        if window.cast_state.get('parent_kind') in WEAPON_DEFENSE_KINDS and not ready_enemy_matches(combat, window):
             return None
         from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD, parent_matches as ready_spell_matches
         if window.cast_state.get('parent_kind') == READY_SPELL_SHIELD and not ready_spell_matches(combat, window):
@@ -473,6 +473,7 @@ async def resolve_instant_cutting_words_check(db, session, combat, window, actor
 
 
 def prompt(window, actor, *, visible_caster_name=None, modes=None):
+    from services.ready_enemy_weapon_shield_service import ABSORB_KIND as MOVEMENT_WEAPON_ABSORB, ABSORB_FLAG, WEAPON_DEFENSE_KINDS
     from services.enemy_allied_ai_weapon_absorb_service import FLAG as ALLIED_WEAPON_ABSORB_FLAG
     from services.ai_spell_enemy_shield_service import ABSORB_FLAG as AI_ABSORB_FLAG, ABSORB_KIND as AI_ABSORB_KIND
     from services.ai_spell_enemy_shield_service import FLAG as AI_RAY_FLAG, KIND as AI_RAY_KIND, SPELL_FLAG as AI_SPELL_FLAG, SPELL_KIND as AI_SPELL_KIND
@@ -484,7 +485,8 @@ def prompt(window, actor, *, visible_caster_name=None, modes=None):
         and (window.cast_state.get('parent_frame') or {}).get('source') == 'opportunity')
     movement_family = window.cast_state.get('movement_family') if parent_kind == 'ready_enemy_spell_shield' else None
     named_absorb = (parent_kind in {ABSORB_KIND, AI_ABSORB_KIND, 'incoming_rebuke_absorb',
-            'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_active_weapon_absorb', 'enemy_allied_ai_weapon_absorb'}
+            'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_active_weapon_absorb', 'enemy_allied_ai_weapon_absorb',
+            MOVEMENT_WEAPON_ABSORB}
         or parent_kind == 'ready_enemy_spell_shield' and window.cast_state.get('defense') == 'absorb_elements')
     named_defense = (named_shield or named_absorb or window.cast_state.get('automatic_enemy')
         or movement_family in {'area', 'pushing', 'maneuver_drag', 'voluntary_drag', 'shove', 'linked_pushing'})
@@ -540,7 +542,8 @@ def prompt(window, actor, *, visible_caster_name=None, modes=None):
         **({'ready_weapon_shield_counterspell': True, 'movement_owner_id': window.cast_state['movement_owner_id']}
             if window.cast_state.get('parent_kind') == 'ready_weapon_hit' else {}),
         **({'ready_enemy_weapon_shield_counterspell': True, 'movement_owner_id': window.cast_state['movement_owner_id']}
-            if window.cast_state.get('parent_kind') == 'ready_enemy_weapon_shield' else {}),
+            if parent_kind in WEAPON_DEFENSE_KINDS else {}),
+        **({ABSORB_FLAG: True} if parent_kind == MOVEMENT_WEAPON_ABSORB else {}),
         **({'ready_enemy_spell_shield_counterspell': True, 'movement_owner_id': window.cast_state['movement_owner_id']}
             if window.cast_state.get('parent_kind') == 'ready_enemy_spell_shield' else {}),
         **({'area_push_pending': True} if movement_family == 'area' else {}),
@@ -596,8 +599,8 @@ async def project(db, session, combat, actor, pending):
     from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, participants as spell_shield_participants
     if window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS and not (await spell_shield_participants(db, session, window))[2]:
         return _unavailable_prompt(pending, '原法术参与者已离场，可结束本次反制。')
-    from services.ready_enemy_weapon_shield_service import KIND as READY_ENEMY_SHIELD, participants as ready_enemy_participants
-    if window.cast_state.get('parent_kind') == READY_ENEMY_SHIELD and not (await ready_enemy_participants(db, session, window))[2]:
+    from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS, participants as ready_enemy_participants
+    if window.cast_state.get('parent_kind') in WEAPON_DEFENSE_KINDS and not (await ready_enemy_participants(db, session, window))[2]:
         return _unavailable_prompt(pending, '原准备攻击参与者已离场，可结束本次反制。')
     from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD, participants as ready_spell_participants
     if window.cast_state.get('parent_kind') == READY_SPELL_SHIELD and not (await ready_spell_participants(db, session, window))[2]:
@@ -752,8 +755,8 @@ async def advance(db, session, combat, window):
     from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, participants as spell_shield_participants
     spell_shield_absent = (window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS
         and not (await spell_shield_participants(db, session, window))[2])
-    from services.ready_enemy_weapon_shield_service import KIND as READY_ENEMY_SHIELD, participants as ready_enemy_participants
-    ready_enemy_absent = (window.cast_state.get('parent_kind') == READY_ENEMY_SHIELD
+    from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS, participants as ready_enemy_participants
+    ready_enemy_absent = (window.cast_state.get('parent_kind') in WEAPON_DEFENSE_KINDS
         and not (await ready_enemy_participants(db, session, window))[2])
     from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD, participants as ready_spell_participants
     ready_spell_absent = (window.cast_state.get('parent_kind') == READY_SPELL_SHIELD
@@ -997,11 +1000,11 @@ async def stage_choice(db, session, combat, actor, req):
     from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS
     from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD
     from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS
-    from services.ready_enemy_weapon_shield_service import KIND as READY_ENEMY_SHIELD
+    from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS
     from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD
     from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS
-    saved_parent = window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS | {
-        ENEMY_SHIELD, READY_ENEMY_SHIELD, READY_SPELL_SHIELD,
+    saved_parent = window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS | WEAPON_DEFENSE_KINDS | {
+        ENEMY_SHIELD, READY_SPELL_SHIELD,
         'incoming_rebuke_absorb', 'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_active_weapon_absorb',
         'enemy_allied_ai_weapon_absorb'}
     from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
@@ -1035,8 +1038,8 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
     from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, require_origin_receipt as require_spell_shield
     if window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS:
         require_spell_shield(session, window)
-    from services.ready_enemy_weapon_shield_service import KIND as READY_ENEMY_SHIELD, require_origin_receipt as require_ready_enemy
-    if window.cast_state.get('parent_kind') == READY_ENEMY_SHIELD:
+    from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS, require_origin_receipt as require_ready_enemy
+    if window.cast_state.get('parent_kind') in WEAPON_DEFENSE_KINDS:
         await require_ready_enemy(db, session, combat, window)
     from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD, require_origin_receipt as require_ready_spell
     if window.cast_state.get('parent_kind') == READY_SPELL_SHIELD:
@@ -1148,11 +1151,11 @@ async def remember_choices(db, session, combat, window, response):
     from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS
     from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD
     from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS
-    from services.ready_enemy_weapon_shield_service import KIND as READY_ENEMY_SHIELD
+    from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS
     from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD
     from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS
     parent_kind = window.cast_state.get('parent_kind')
-    ready_enemy = parent_kind in {READY_ENEMY_SHIELD, READY_SPELL_SHIELD}
+    ready_enemy = parent_kind in WEAPON_DEFENSE_KINDS or parent_kind == READY_SPELL_SHIELD
     movement_receipt = (window.cast_state.get('area_spell_receipt') or window.cast_state.get('pushing_damage_receipt')
         or window.cast_state.get('maneuver_move_receipt') or window.cast_state.get('voluntary_move_receipt')
         or window.cast_state.get('shove_move_receipt') or window.cast_state.get('linked_pushing_move_receipt'))

@@ -20,7 +20,11 @@ from services.state_revision_service import mark_session_revision_changed
 
 
 KIND = 'ready_enemy_weapon_shield'
+ABSORB_KIND = 'enemy_movement_weapon_absorb'
+WEAPON_DEFENSE_KINDS = {KIND, ABSORB_KIND}
+# Legacy transport used by saved movement consumers for an enemy weapon defense.
 FLAG = 'ready_enemy_weapon_shield_counterspell'
+ABSORB_FLAG = 'enemy_movement_weapon_absorb_counterspell'
 _move_parent = ContextVar('ready_enemy_shield_move_parent', default=None)
 
 
@@ -62,7 +66,7 @@ def owns_request(session, state, req):
     if pending.get('pending_reaction_id') != req.pending_reaction_id:
         return False
     window = windows(session).get(pending.get('instant_spell_id'))
-    return bool(window and window.cast_state.get('parent_kind') == KIND)
+    return bool(window and window.cast_state.get('parent_kind') in WEAPON_DEFENSE_KINDS)
 
 
 async def participants(db, session, window):
@@ -81,7 +85,7 @@ def bind_movement(session, combat, reaction_prompt):
     if not (reaction_prompt or {}).get(FLAG):
         return
     window = windows(session).get(reaction_prompt.get('instant_spell_id'))
-    if (window is None or window.cast_state.get('parent_kind') != KIND
+    if (window is None or window.cast_state.get('parent_kind') not in WEAPON_DEFENSE_KINDS
             or window.reaction_id != reaction_prompt.get('pending_reaction_id')):
         raise HTTPException(409, '准备攻击的原护盾术窗口已改变，请刷新。')
     cast = window.cast_state
@@ -104,6 +108,8 @@ def bind_opening_movement(session, combat, req, result):
         return
     if shield:
         result.update(pending_counterspell=True, pending_defense=True, pending_save=True)
+        if reaction_prompt.get(ABSORB_FLAG):
+            result['pending_damage'] = True
     remember_combat_response(session, key=f'move:{req.request_id}', combat_id=str(combat.id),
         actor_id=req.entity_id, payload=move_command_payload(req), response=result)
     if shield:
@@ -141,6 +147,14 @@ def _block(roll):
 
 def _movement_effect(window, outcome):
     frame = window.cast_state['parent_frame']
+    if window.cast_state.get('parent_kind') == ABSORB_KIND:
+        return {**window.cast_state['payment'], 'type': 'absorb_elements',
+            'source': 'enemy_opportunity' if frame['source'] == 'opportunity' else 'enemy_ready_weapon',
+            'caster_id': window.caster_id, 'outcome': outcome, 'reaction_spent': True,
+            'counterspelled': outcome == 'countered', 'cancelled': outcome == 'cancelled',
+            'original_damage_roll': deepcopy(frame['rolled_attack']['damage_roll']),
+            'damage_components': deepcopy(frame['paid_enemy_damage']['components']),
+            'counterspell_events': deepcopy(window.events)}
     effect = _effect(window, outcome=outcome)
     if frame['source'] == 'opportunity':
         effect.update(source='enemy_opportunity', original_damage_roll=deepcopy(frame['rolled_attack']['damage_roll']))
@@ -156,6 +170,22 @@ def _settle(db, session, combat, window, enemy, outcome):
     _clear_defense(combat, window)
     window.outcome = outcome
     record_resolution(db, session, window)
+    if window.cast_state.get('parent_kind') == ABSORB_KIND:
+        from services.enemy_absorb_elements_service import apply_enemy_absorb
+        from services.combat_resistance_service import resolve_typed_damage_resistance
+
+        effect = _movement_effect(window, outcome)
+        mark_session_revision_changed(session)
+        if outcome == 'cancelled':
+            return {**effect, 'damage_prevented': 0, 'actual_damage': 0}
+        components = effect['damage_components']
+        original = resolve_typed_damage_resistance(enemy, components)['damage']
+        if outcome == 'resolved':
+            effect.update(apply_enemy_absorb(session, combat, enemy, window.cast_state['payment']))
+        actual = resolve_typed_damage_resistance(enemy, components)
+        return {**effect, 'original_damage': original, 'reduced_damage': actual['damage'],
+            'actual_damage': actual['damage'], 'damage_prevented': original - actual['damage'],
+            'damage_resolution_components': actual['components']}
     if outcome == 'resolved':
         apply_enemy_shield(session, combat, enemy, window.cast_state['payment']['slot_level'])
     mark_session_revision_changed(session)
@@ -170,6 +200,13 @@ async def stage_ready_enemy_shield(db, session, combat, actor, ready, context, a
 
 
 async def stage_opportunity_enemy_shield(db, session, combat, actor, context, attack):
+    if not _opportunity_can_pause(session, combat, context):
+        return None
+    return await _stage_enemy_shield(db, session, combat, actor, context, attack,
+        context['target_id'], context.get('movement_depth', 0))
+
+
+def _opportunity_can_pause(session, combat, context):
     from services.combat_command_service import combat_receipt
     from services.ready_weapon_shield_counterspell_service import opportunity_ai_origin
 
@@ -178,12 +215,75 @@ async def stage_opportunity_enemy_shield(db, session, combat, actor, context, at
     owner = order[combat.current_turn_index or 0] if order else {}
     if (depth != 0 or str(owner.get('character_id')) != owner_id or not owner.get('is_enemy')
             or not matches_ready_movement(combat, owner_id, depth, ordinary=True)):
-        return None
+        return False
     # A pre-upgrade manual offer has neither original AI receipt nor the new
     # authenticated parent. Let its existing move finish in the older form.
     if not context.get('opportunity_automatic') and combat_receipt(session, opportunity_ai_origin(combat, owner_id)['key']) is None:
-        return None
-    return await _stage_enemy_shield(db, session, combat, actor, context, attack, owner_id, depth)
+        return False
+    return True
+
+
+async def stage_enemy_weapon_absorb(db, session, combat, actor, *, frame, damage_components):
+    """Pay an enemy defense against fully rolled damage without applying injury."""
+    from fastapi.encoders import jsonable_encoder
+    from services.combat_reaction_service import ABSORB_ELEMENTS_DAMAGE_TYPES
+    from services.enemy_absorb_elements_service import enemy_absorb_payment_choice, pay_enemy_absorb
+    from services.spell_component_service import session_component_others
+
+    if not any(part['damage'] > 0 and part['damage_type'] in ABSORB_ELEMENTS_DAMAGE_TYPES
+            for part in damage_components):
+        return None, None
+    context = frame['context']
+    owner, depth = frame['movement_owner_id'], frame['movement_depth']
+    if not (context.get('target_is_enemy') and frame['attack_roll'].get('hit') and present_in_scene(actor, session)
+            and matches_ready_movement(combat, owner, depth)):
+        return None, None
+    if frame['source'] == 'opportunity' and not _opportunity_can_pause(session, combat, context):
+        return None, None
+    attacker_id, enemy_id = str(actor.id), str(context['target_id'])
+    enemy = _enemy(session, enemy_id)
+    if enemy is None:
+        return None, None
+    others = await session_component_others(db, session)
+    choice = enemy_absorb_payment_choice(session, combat, enemy, damage_components, component_others=others)
+    if choice is None:
+        return None, None
+    defender_state = get_turn_state(combat, enemy_id)
+    if defender_state.get('pending_defense_cast'):
+        raise HTTPException(409, '已有施放中的防御法术，请先完成原反制链。')
+    payment = pay_enemy_absorb(session, combat, enemy, choice, component_others=others)
+    mark_session_revision_changed(session)
+    identity = str(uuid4())
+    frame = deepcopy(frame)
+    frame.update(maneuver_stage='waiting_enemy_damage', pending_reaction_id=identity)
+    frame['paid_enemy_damage']['components'] = deepcopy(damage_components)
+    frame = jsonable_encoder(frame)
+    state = get_turn_state(combat, attacker_id)
+    previous = state.get(FRAME)
+    state.update({FRAME: frame, 'reaction_used': True})
+    save_turn_state(combat, attacker_id, state)
+    defender_state = get_turn_state(combat, enemy_id)
+    defender_state['pending_defense_cast'] = {'counterspell_id': identity}
+    save_turn_state(combat, enemy_id, defender_state)
+    window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=turn_token(combat),
+        caster_id=enemy_id, pending_spell_id=identity,
+        pending_snapshot={'movement_hit_confirmation': attacker_id, 'movement_owner_id': owner},
+        cast_state={'parent_kind': ABSORB_KIND, 'parent_id': attacker_id, 'parent_frame': deepcopy(frame),
+            'movement_owner_id': owner, 'movement_depth': depth, 'actor_name': enemy['name'], 'payment': payment},
+        stack=[LongCounterFrame(id=str(uuid4()), caster_id=enemy_id, side='enemy',
+            spell_name='吸收元素', spell_level=payment['slot_level'])])
+    save(session, window)
+    await advance(db, session, combat, window)
+    if window.reactor_id:
+        operator = await db.get(Character, window.reactor_id)
+        return prompt(window, operator), None
+    state = get_turn_state(combat, attacker_id)
+    if previous is None:
+        state.pop(FRAME, None)
+    else:
+        state[FRAME] = previous
+    save_turn_state(combat, attacker_id, state)
+    return None, _settle(db, session, combat, window, _enemy(session, enemy_id), window.outcome)
 
 
 async def _stage_enemy_shield(db, session, combat, actor, context, attack, owner_id, depth, *, ready=None):
@@ -255,6 +355,13 @@ async def _resume_attack(db, session, combat, window, attacker, effect):
 
     cast = window.cast_state
     frame = deepcopy(cast['parent_frame'])
+    if cast.get('parent_kind') == ABSORB_KIND:
+        frame.update(maneuver_stage='paid_enemy_damage', decision='continue', enemy_absorb_effect=deepcopy(effect))
+        state = get_turn_state(combat, cast['parent_id'])
+        state.pop(PROMPT, None)
+        state[FRAME] = frame
+        save_turn_state(combat, cast['parent_id'], state)
+        return None
     roll = frame['rolled_attack']['attack_roll']
     if effect['hit_blocked']:
         _block(roll)
@@ -304,19 +411,20 @@ async def continue_cast(db, session, combat, window):
 
     cast = window.cast_state
     label = '准备攻击' if cast['parent_frame']['source'] == 'ready' else '借机攻击'
+    spell = '吸收元素' if cast.get('parent_kind') == ABSORB_KIND else '护盾术'
     attacker, enemy, present = await participants(db, session, window)
     if window.reactor_id:
         operator = await db.get(Character, window.reactor_id)
         waiting = prompt(window, operator)
         effect = _movement_effect(window, None)
-        narration = f'{cast["actor_name"]}的护盾术等待反制。'
+        narration = f'{cast["actor_name"]}的{spell}等待反制。'
     else:
         valid = present and matches(session, combat, window) and not cast.get('closing_combat')
         outcome = window.outcome if valid else 'cancelled'
         effect = _settle(db, session, combat, window, enemy, outcome)
         if outcome == 'cancelled':
             closing = bool(cast.get('closing_combat') or not session.combat_active)
-            waiting, narration = None, f'{label}的原参与者或战斗已改变，本次护盾术等待结束。'
+            waiting, narration = None, f'{label}的原参与者或战斗已改变，本次{spell}等待结束。'
             if closing or not await _cancel_attack(db, session, combat, window, effect):
                 if closing and parent_matches(combat, window):
                     from services.ready_weapon_shield_counterspell_service import _close_parent
@@ -326,8 +434,11 @@ async def continue_cast(db, session, combat, window):
                 return response, CombatUpdate(**response)
         else:
             waiting = await _resume_attack(db, session, combat, window, attacker, effect)
-            narration = (f'{cast["actor_name"]}的护盾术挡下了{label}。' if effect['hit_blocked'] else
-                f'{cast["actor_name"]}的护盾术被反制，恢复原{label}。')
+            if effect.get('hit_blocked'):
+                narration = f'{cast["actor_name"]}的{spell}挡下了{label}。'
+            else:
+                outcome_text = '被反制' if effect['counterspelled'] else '生效'
+                narration = f'{cast["actor_name"]}的{spell}{outcome_text}，结算原{label}。'
 
     async def result(_session_id, request, _db, _user_id):
         return {'action': 'reaction', 'reaction_type': request.reaction_type, 'reaction_resolved': True,

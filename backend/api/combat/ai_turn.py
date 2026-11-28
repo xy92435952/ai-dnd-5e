@@ -140,7 +140,7 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
     )
     from services.combat_reaction_command_service import project_pending_reactions
     from services.instant_counterspell_service import project, windows
-    from services.ready_enemy_weapon_shield_service import FLAG, KIND, require_origin_receipt
+    from services.ready_enemy_weapon_shield_service import FLAG, ABSORB_FLAG, WEAPON_DEFENSE_KINDS, require_origin_receipt
     from services.ready_enemy_spell_shield_counterspell_service import (
         FLAG as SPELL_FLAG, KIND as SPELL_KIND, require_origin_receipt as require_spell_origin,
     )
@@ -224,7 +224,7 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
             prompt = await counter_prompt(db, session, combat, window)
             return {**paused_movement(prompt, counterspell=True), 'pending_save': False,
                 'pending_defense': True, 'pending_damage': True}
-        if parent_kind not in {KIND, SPELL_KIND}:
+        if parent_kind not in WEAPON_DEFENSE_KINDS and parent_kind != SPELL_KIND:
             continue
         if parent_kind == SPELL_KIND:
             parent_owner = cast.get('movement_owner_id')
@@ -250,13 +250,16 @@ async def _replay_enemy_ready_shield_turn(db, session, combat, req, user_id):
                 and original_prompt.get('pending_reaction_id') == window.reaction_id):
             result = replay_combat_response(spell_origin, {'combat_id': combat_id, 'expected_turn_token': token})
             return {**result, 'reaction_prompt': prompt}
-        if (parent_kind == KIND and (cast.get('parent_frame') or {}).get('source') == 'opportunity'
+        if (parent_kind in WEAPON_DEFENSE_KINDS and (cast.get('parent_frame') or {}).get('source') == 'opportunity'
                 and opportunity_marker.get('prompt_id') == window.reaction_id):
             origin = opportunity_ai_origin(combat, actor_id)
             ai_record = combat_receipt(session, origin['key'])
             result = replay_combat_response(ai_record, origin['payload'])
-            return {**result, 'reaction_prompt': prompt}
-        return paused_movement(prompt, counterspell=True)
+            return {**result, 'reaction_prompt': prompt, **({'pending_damage': True} if prompt.get(ABSORB_FLAG) else {})}
+        result = paused_movement(prompt, counterspell=True)
+        if prompt.get(ABSORB_FLAG):
+            result['pending_damage'] = True
+        return result
     if opportunity_marker and frame.get('phase') == 'opportunity':
         prompt = movement_waiting_prompt(await project_pending_reactions(db, combat), actor_id, combat=combat)
         if prompt and ordinary_enemy_opportunity_offer(session, combat, actor_id, prompt):
@@ -328,7 +331,7 @@ def _remember_enemy_ready_shield_turn(session, combat, actor_id, token, result, 
                 for hazard in (target.get('forced_movement') or {}).get('hazards', []))
             absorbed_hazard = absorbed_hazard or absorbed_area_hazard
             if (absorbed_hazard or (kind == 'shield' and source in {'enemy_ready_weapon', 'enemy_ready_spell', 'enemy_opportunity'})
-                    or (kind == 'absorb_elements' and source == 'enemy_ready_spell')):
+                    or (kind == 'absorb_elements' and source in {'enemy_opportunity', 'enemy_ready_weapon', 'enemy_ready_spell'})):
                 if result.get('combat_over') and not absorbed_hazard and source != 'enemy_opportunity':
                     continue
                 if absorbed_hazard or source in {'enemy_ready_spell', 'enemy_opportunity'}:

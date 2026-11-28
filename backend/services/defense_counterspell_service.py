@@ -127,8 +127,8 @@ async def continue_cast(db, session, combat, window):
     from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, continue_cast as continue_enemy_spell_defense
     if window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS:
         return await continue_enemy_spell_defense(db, session, combat, window)
-    from services.ready_enemy_weapon_shield_service import KIND as READY_ENEMY_SHIELD, continue_cast as continue_ready_enemy
-    if window.cast_state.get('parent_kind') == READY_ENEMY_SHIELD:
+    from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS, continue_cast as continue_ready_enemy
+    if window.cast_state.get('parent_kind') in WEAPON_DEFENSE_KINDS:
         return await continue_ready_enemy(db, session, combat, window)
     from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD, continue_cast as continue_ready_spell
     if window.cast_state.get('parent_kind') == READY_SPELL_SHIELD:

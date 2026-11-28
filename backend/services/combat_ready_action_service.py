@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import asdict
 from typing import Any
 
 from fastapi import HTTPException
@@ -11,9 +12,7 @@ from services.combat_attack_damage_service import apply_attack_damage_to_target
 from services.combat_attack_roll_service import CombatAttackRollError
 from services.combat_attack_targeting_service import get_target_conditions, resolve_attack_target
 from services.combat_ai_spell_service import resolve_ai_spell_action
-from services.combat_direct_attack_service import (
-    prepare_direct_attack,
-)
+from services.combat_direct_attack_service import PreparedDirectAttack, prepare_direct_attack
 from services.combat_direct_spell_service import CombatDirectSpellError, cast_direct_spell
 from services.combat_spell_confirm_service import confirm_pending_spell
 from services.combat_spell_prepare_service import prepare_spell_roll
@@ -279,7 +278,9 @@ async def resolve_ready_actions_for_movement(
         from services.combat_banishment_return_ready_spell_service import ready_return_frame
         released = ready_return_frame(combat, actor_id, {'_movement_owner_id': str(movement_owner_id or moving_id),
             '_movement_depth': movement_depth, 'target_id': moving_id})
-        if released_only and not released:
+        weapon_frame = _released_enemy_ready_weapon(combat, actor_id, str(movement_owner_id or moving_id),
+            movement_depth, moving_id)
+        if released_only and not (released or weapon_frame):
             continue
         from services.combat_core_spell_service import resolve_target
         from services.combat_banishment_service import is_banished
@@ -291,12 +292,13 @@ async def resolve_ready_actions_for_movement(
             continue
         # A nested reaction may already have consumed another actor's Ready.
         turn_state = get_turn_state(combat, actor_id)
-        ready = deepcopy(released['ready_action'] if released else turn_state.get("ready_action") or {})
+        ready = deepcopy((released or {}).get('ready_action') or (weapon_frame or {}).get('ready')
+            or turn_state.get('ready_action') or {})
         # A dragged target can defend while a different creature owns the route.
         # Keep this per-trigger context out of the held Ready declaration.
         ready['_movement_owner_id'] = str(movement_owner_id or moving_id)
         ready['_movement_depth'] = movement_depth
-        if not released and not _ready_action_matches_movement(
+        if not (released or weapon_frame) and not _ready_action_matches_movement(
             ready,
             actor_id,
             moving_id,
@@ -325,6 +327,19 @@ async def resolve_ready_actions_for_movement(
                 break
 
     return results
+
+
+def _released_enemy_ready_weapon(combat, actor_id, owner_id, depth, target_id):
+    from services.combat_death_save_service import turn_token
+    from services.combat_movement_precision_service import FRAME
+
+    frame = get_turn_state(combat, actor_id).get(FRAME)
+    if (frame and frame.get('source') == 'ready' and frame.get('maneuver_stage') == 'paid_enemy_damage'
+            and frame.get('decision') == 'continue' and frame.get('turn_token') == turn_token(combat)
+            and frame.get('movement_owner_id') == owner_id and frame.get('movement_depth') == depth
+            and (frame.get('context') or {}).get('target_id') == target_id):
+        return frame
+    return None
 
 
 async def resolve_ready_action(*, db, session, combat, actor_id, target_id, ready,
@@ -410,9 +425,10 @@ async def _resolve_ready_attack(
     allow_incoming_reactions: bool = False,
 ) -> dict[str, Any] | None:
     from services.combat_movement_precision_service import (
-        saved_ready_attack, resume_ready_attack, MovementPrecisionPending,
+        FRAME, saved_ready_attack, resume_ready_attack, MovementPrecisionPending,
     )
     saved_attack = saved_ready_attack(combat, actor_id, ready_action, moving_id)
+    paid_enemy_damage = bool(saved_attack and saved_attack.get('maneuver_stage') == 'paid_enemy_damage')
     if turn_state.get("reaction_used") and not saved_attack:
         return _ready_action_reaction_already_used_result(
             db=db,
@@ -474,9 +490,19 @@ async def _resolve_ready_attack(
     from services.combat_movement_protection_service import MovementProtectionPending
     from services.combat_ready_trigger_service import ready_attack_before_roll, ReadyTriggerPending, clear_ready_trigger
     from services.combat_ready_hit_maneuver_service import stage_ready_roll
+    enemy_absorb = None
     try:
         is_ranged = bool(ready_action.get("is_ranged"))
-        if saved_attack:
+        if paid_enemy_damage:
+            if saved_attack.get('decision') != 'continue':
+                raise HTTPException(409, '请先完成原准备攻击的吸收元素。')
+            prepared = PreparedDirectAttack(**saved_attack['paid_enemy_damage']['prepared'])
+            precision_unavailable = saved_attack.get('precision_unavailable')
+            enemy_absorb = saved_attack['enemy_absorb_effect']
+            source_state = get_turn_state(combat, actor_id)
+            source_state.pop(FRAME)
+            save_turn_state(combat, actor_id, source_state)
+        elif saved_attack:
             precision_unavailable = saved_attack.get('precision_unavailable')
             prepared = await resume_ready_attack(db, session=session, combat=combat, actor=actor,
                 enemies=enemies, frame=saved_attack, combat_service=combat_service)
@@ -537,17 +563,38 @@ async def _resolve_ready_attack(
             "reason": exc.detail,
         }
 
-    clear_ready_trigger(combat, actor_id)
+    if not paid_enemy_damage:
+        clear_ready_trigger(combat, actor_id)
+        # Ready paid an action at declaration. Release spends the reaction.
+        source_state = {**get_turn_state(combat, actor_id), 'reaction_used': True}
+        source_state.pop('ready_action', None)
+        save_turn_state(combat, actor_id, source_state)
+        if allow_incoming_reactions and prepared.target_is_enemy and prepared.attack_result['hit']:
+            waiting, enemy_absorb = await _stage_ready_enemy_absorb(
+                db, session, combat, actor, ready_action, prepared, precision_unavailable)
+            if waiting or enemy_absorb:
+                enemies[:] = (session.game_state or {}).get('enemies') or []
+            if waiting:
+                return {'type': 'ready_action', 'action_type': 'attack', 'applied': False,
+                    'actor_id': actor_id, 'actor_name': prepared.player_name, 'target_id': prepared.target_id,
+                    'target_name': prepared.target_name, 'target_is_enemy': True,
+                    'awaiting_attack': True, 'reaction_used': True, 'pending_counterspell': True,
+                    'attack_result': deepcopy(prepared.attack_result), 'reaction_prompt': waiting,
+                    'narration': f'{prepared.target_name}的吸收元素等待反制；准备攻击的原伤害已保存。'}
+    if enemy_absorb:
+        from services.combat_resistance_service import resolve_typed_damage_resistance
+
+        target = _ready_enemy_by_id(enemies, prepared.target_id)
+        if target is None:
+            raise HTTPException(409, '原准备攻击的吸收元素目标已改变，请刷新。')
+        defended = resolve_typed_damage_resistance(target, prepared.damage_components)
+        prepared.damage = defended['damage']
+        prepared.damage_evidence = {'damage_resolution_components': defended['components']}
     target_new_hp = None
     target_state = None
     concentration_log = None
     incoming_result = None
     reaction_prompt = None
-    # Pay before any retaliation: the readied attacker cannot spend this
-    # reaction again on its own incoming damage.
-    source_state = {**get_turn_state(combat, actor_id), 'reaction_used': True}
-    source_state.pop('ready_action', None)
-    save_turn_state(combat, actor_id, source_state)
     if allow_incoming_reactions and not prepared.target_is_enemy:
         from services.combat_move_continuation_service import resolve_movement_hit
         from services.combat_service import AttackResult
@@ -643,6 +690,7 @@ async def _resolve_ready_attack(
     if maneuver_effect:
         narration += ' ' + maneuver_effect['narration']
     enemy_shield = prepared.deferred_hit_effects.get('ready_enemy_shield_effect')
+    enemy_defense = enemy_absorb or enemy_shield
     if enemy_shield and enemy_shield.get('hit_blocked'):
         narration += f' {prepared.target_name}的护盾术挡下攻击。'
     elif enemy_shield and enemy_shield.get('counterspelled'):
@@ -672,7 +720,7 @@ async def _resolve_ready_attack(
         "damage_components": list(prepared.damage_components),
         **(prepared.damage_evidence if incoming_result is None else {}),
         **({'incoming_attack': incoming_result.get('incoming_attack')} if incoming_result else {}),
-        **({'reaction_effect': enemy_shield} if enemy_shield else {}),
+        **({'reaction_effect': enemy_defense} if enemy_defense else {}),
         "reaction_used": True,
         "actor_state": actor_state,
         **({'sweeping_attack': sweeping} if sweeping else {}),
@@ -720,11 +768,26 @@ async def _resolve_ready_attack(
         "target_is_enemy": prepared.target_is_enemy,
         "turn_state": public_move_state(updated_turn_state),
         "narration": narration,
-        **({'reaction_effect': enemy_shield} if enemy_shield else {}),
+        **({'reaction_effect': enemy_defense} if enemy_defense else {}),
         **({'awaiting_damage': incoming_result['awaiting_damage'],
             'incoming_attack': incoming_result.get('incoming_attack'), 'reaction_prompt': reaction_prompt} if incoming_result else {}),
         **({'reaction_prompt': reaction_prompt} if reaction_prompt else {}),
     }
+
+
+async def _stage_ready_enemy_absorb(db, session, combat, actor, ready, prepared, precision_unavailable):
+    from services.combat_attack_service import AttackResult
+    from services.combat_movement_hit_maneuver_service import capture_ready_enemy_hit
+    from services.ready_enemy_weapon_shield_service import stage_enemy_weapon_absorb
+
+    attack = AttackResult(prepared.attack_result, prepared.raw_damage, prepared.damage_roll, '', prepared.damage_type)
+    context = {'target_id': prepared.target_id, 'target_name': prepared.target_name, 'target_is_enemy': True,
+        'is_ranged': bool(ready.get('is_ranged')), 'positions': combat.entity_positions or {},
+        'ready_precision_unavailable': precision_unavailable}
+    frame = capture_ready_enemy_hit(combat, actor, context, attack, ready)
+    components = list(prepared.damage_components)
+    frame['paid_enemy_damage'] = {'prepared': {**asdict(prepared), 'damage_components': components}}
+    return await stage_enemy_weapon_absorb(db, session, combat, actor, frame=frame, damage_components=components)
 
 
 def _ready_enemy_by_id(enemies: list[dict[str, Any]], actor_id: str) -> dict[str, Any] | None:
