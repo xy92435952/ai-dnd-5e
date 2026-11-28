@@ -48,7 +48,7 @@
 | 3 · 火球术 / Fireball | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-fireball-149.md) |
 | 3 · 飞行术 / Fly | PHB2014 | unsupported | 60尺飞行、立体位置/坠落、升环多人及专注断开后的降落没有可达完整施法流程。 |
 | 3 · 闪电箭 / Lightning Bolt | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-lightning-bolt-150.md) |
-| 3 · 缓慢术 / Slow | PHB2014 | simplified | 受迟缓时的准备施法、延后期间的范围变化和独立桌面/窄屏验收仍待完成。 |
+| 3 · 缓慢术 / Slow | PHB2014 | simplified | 玩家声明的普通延后施法可按完成时战场重选目标和落点。AI重选、延后期间的专注切换、受迟缓时的准备施法及真实桌面/窄屏仍待完成。 |
 | 3 · 吸血鬼之触 / Vampiric Touch | PHB2014 | simplified | 只结算初次伤害；按实际伤害一半自疗、专注期间动作续击不重复扣位及失效后的禁止续击均未接入。 |
 | 4 · 驱逐术 / Banishment | PHB2014 | simplified | C已验公开入口及重连/返场/离场；限定二维20×12、十轮、未知原生位面视为本位面，战外/跨位面寻回未实现。 |
 | 4 · 枯萎 / Blight | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-blight-151.md) |

@@ -48,6 +48,21 @@ beforeEach(() => {
     dice_detail: { base_roll: { notation: '2d6', rolls: [3, 4], total: 7 } } })
 })
 describe('authoritative spell flow', () => {
+  it('preserves the newly selected delayed-spell target across retries', async () => {
+    const initial = props()
+    const choice = { pending_spell_id: 'late-cast', spell_name: spell.name, available: true, target_ids: ['old'] }
+    const p = { ...initial, combat: { ...initial.combat, turn_states: { p: { slow_spell_completions: [choice] } } } }
+    const view = renderHook(() => useCombatSpellFlow(p))
+    spellConfirm.mockRejectedValueOnce(new Error('lost response'))
+    await act(() => view.result.current.handleCastSpell(undefined, undefined, {
+      delayedSpellId: choice.pending_spell_id, completionTargetIds: ['replacement'],
+    }))
+    await act(() => view.result.current.handleCastSpell())
+    expect(spellConfirm.mock.calls).toEqual(Array(2).fill(['s', choice.pending_spell_id,
+      { completionTargetIds: ['replacement'] }]))
+    expect(spellRoll).not.toHaveBeenCalled()
+  })
+
   it('sends only the saved delayed-spell confirmation and can replay after a lost response', async () => {
     const initial = props()
     const choice = { pending_spell_id: 'complete-missile', spell_name: spell.name, available: true }

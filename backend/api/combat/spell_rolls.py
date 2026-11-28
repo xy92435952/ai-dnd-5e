@@ -289,7 +289,12 @@ async def confirm_spell_command(session_id, req, db, user_id, *, project_respons
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     receipt_key = f"spell-confirm:{req.pending_spell_id}"
-    payload = req.model_dump(exclude={"damage_values", "bardic_inspiration_roll"})
+    # Keep preexisting receipt fingerprints when no completion aim was supplied.
+    aim = {'targets': req.completion_target_ids, 'center': req.completion_aoe_center,
+        'destination': req.completion_destination}
+    aim_fields = ('completion_target_ids', 'completion_aoe_center', 'completion_destination')
+    payload = req.model_dump(exclude={"damage_values", "bardic_inspiration_roll",
+        *(key for key in aim_fields if getattr(req, key) is None)})
     replay = await replay_for_current_operator(db, session, user_id, receipt_key, payload)
     if replay is not None:
         from services.enemy_area_push_feather_fall_service import require_waiting_direct_ally_origin
@@ -327,6 +332,8 @@ async def confirm_spell_command(session_id, req, db, user_id, *, project_respons
     if not caster:
         raise HTTPException(404, "施法者不存在")
     await assert_character_in_session(caster, session, db)
+    if any(value is not None for value in aim.values()) and (not delayed or 'ai_context' in delayed['cast']):
+        raise HTTPException(400, '只有等待完成的玩家延后法术可在这里重选目标和落点。')
     if delayed:
         assert_no_pending_spell(combat_obj)
         if 'ai_context' in delayed['cast']:
@@ -339,7 +346,7 @@ async def confirm_spell_command(session_id, req, db, user_id, *, project_respons
                 raise HTTPException(400, '完成原施法时，目标可通过自己的豁免窗口选择。')
             return await project(await finish_ai_slow_spell_as_player(db, session, combat_obj, caster, delayed,
                 {'receipt_key': receipt_key, 'payload': payload}, user_id))
-        pending = activate_delayed_spell(combat_obj, caster, delayed)
+        pending = await activate_delayed_spell(db, session, combat_obj, caster, delayed, **aim)
     if pending.get("combat_id") and pending["combat_id"] != str(combat_obj.id):
         raise HTTPException(409, "待处理法术不属于当前战斗")
     _assert_expected_turn_token(combat_obj, pending.get("turn_token"), detail_prefix="Spell confirmation")

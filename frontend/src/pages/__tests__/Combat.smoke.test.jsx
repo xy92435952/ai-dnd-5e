@@ -1226,6 +1226,42 @@ describe('Combat render smoke', () => {
     expect(spellRollMock).not.toHaveBeenCalled()
   })
 
+  it('finishes a Slow-delayed spell against the newly selected battlefield target', async () => {
+    const choice = { available: true, pending_spell_id: 'delayed-missile', spell_name: '魔法飞弹',
+      target_ids: ['original-enemy'] }
+    getCombatMock.mockResolvedValueOnce({ ...combatFixture,
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], slow_spell_completions: [choice] } } })
+    spellConfirmMock.mockResolvedValue({ action: 'spell', log_id: 'retargeted-delayed',
+      remaining_slots: { '1st': 1 }, turn_state: { action_used: true } })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    const initiative = await screen.findByRole('region', { name: '先攻顺序' })
+    fireEvent.click(within(initiative).getByRole('button', { name: /训练假人，先攻/ }))
+    fireEvent.click(await screen.findByRole('button', { name: '改用所选目标完成' }))
+    await waitFor(() => expect(spellConfirmMock).toHaveBeenCalledWith('sess-1', choice.pending_spell_id,
+      { completionTargetIds: ['enemy-1'] }))
+    expect(spellRollMock).not.toHaveBeenCalled()
+  })
+
+  it('finishes a Slow-delayed area spell at a different cell at the saved height', async () => {
+    const choice = { available: true, pending_spell_id: 'delayed-area', spell_name: '冰风暴', aoe_center: '6_5_40:top' }
+    getCombatMock.mockResolvedValueOnce({ ...combatFixture,
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], slow_spell_completions: [choice] } } })
+    spellConfirmMock.mockResolvedValue({ action: 'spell', log_id: 'moved-delayed',
+      remaining_slots: { '4th': 1 }, turn_state: { action_used: true } })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    fireEvent.click(await screen.findByText('改选落点'))
+    const picker = screen.getByRole('region', { name: '选择法术中心' })
+    fireEvent.click(within(picker).getByRole('button', { name: /空格 3,3/ }))
+    fireEvent.click(screen.getByRole('button', { name: '在新落点完成' }))
+    await waitFor(() => expect(spellConfirmMock).toHaveBeenCalledWith('sess-1', choice.pending_spell_id,
+      { completionAoeCenter: '3_3_40:top' }))
+    expect(spellRollMock).not.toHaveBeenCalled()
+  })
+
   it('lets the active multiplayer owner end their combat turn', async () => {
     wsConnectedMock.mockReturnValue(true)
     const ownerCombat = {

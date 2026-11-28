@@ -84,7 +84,11 @@ export function useCombatSpellFlow({
         choice => choice.available && choice.pending_spell_id === placement.delayedSpellId)
       if (!delayed) return
       saved = { intent: { caster_id: playerId, combat_id: combat.combat_id },
-        pending: delayed, options: {} }
+        pending: delayed, options: {
+          ...(placement.completionTargetIds ? { completionTargetIds: [...placement.completionTargetIds] } : {}),
+          ...(placement.completionAoeCenter ? { completionAoeCenter: placement.completionAoeCenter } : {}),
+          ...(placement.completionDestination ? { completionDestination: placement.completionDestination } : {}),
+        } }
       remember(saved)
     }
     if (!pending && !saved) {

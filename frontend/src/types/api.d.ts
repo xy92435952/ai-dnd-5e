@@ -6546,6 +6546,12 @@ export interface components {
             bardic_inspiration_roll?: number | null;
             /** Bardic Target Id */
             bardic_target_id?: string | null;
+            /** Completion Aoe Center */
+            completion_aoe_center?: string | null;
+            /** Completion Destination */
+            completion_destination?: string | null;
+            /** Completion Target Ids */
+            completion_target_ids?: string[] | null;
             /** Damage Values */
             damage_values?: number[] | null;
             /** Pending Spell Id */

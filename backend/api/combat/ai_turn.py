@@ -903,10 +903,21 @@ async def _ai_combat_turn_locked(
             ))
         return await finish_ai_confusion_turn(db, session, combat, confused_actor, confusion_turn)
 
-    from services.combat_slow_spell_delay_service import AI_PLAYER_COMPLETION, ready_delayed_spell, take_ready_ai_spell
+    from services.combat_slow_spell_delay_service import (
+        AI_PLAYER_COMPLETION, ready_delayed_spell, rebuild_delayed_spell_aim, take_ready_ai_spell,
+    )
     player_completion = _get_ts(combat, actor_id).get(AI_PLAYER_COMPLETION) or {}
     active_completion = player_completion.get('turn_token') == current_token
     delayed = ready_delayed_spell(combat, e if is_enemy else achar, actor_id)
+    if delayed and not active_completion and 'ai_context' not in delayed['cast']:
+        try:
+            await rebuild_delayed_spell_aim(db, session, combat, achar, delayed,
+                targets=None, center=None, destination=None)
+        except HTTPException as exc:
+            if exc.status_code != 400:
+                raise
+            # An invalid original aim leaves the AI free to take another action.
+            delayed = None
     if active_completion or delayed:
         if not active_completion and 'ai_context' in delayed['cast']:
             saved_cast = take_ready_ai_spell(combat, actor_id, delayed)

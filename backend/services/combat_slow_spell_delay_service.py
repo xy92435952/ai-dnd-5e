@@ -161,9 +161,10 @@ def require_delayed_spell_action(combat, caster, frame):
     return state, token
 
 
-def activate_delayed_spell(combat, caster, frame):
+async def activate_delayed_spell(db, session, combat, caster, frame, *, targets=None, center=None, destination=None):
     state, token = require_delayed_spell_action(combat, caster, frame)
-    pending = deepcopy(frame['pending'])
+    pending = await rebuild_delayed_spell_aim(db, session, combat, caster, frame,
+        targets=targets, center=center, destination=destination)
     saved = frame['cast']
     pending['_slow_spell_proposal'] = {'id': pending['pending_spell_id'], 'turn_token': pending['turn_token']}
     pending['_slow_spell_resume'] = deepcopy(saved)
@@ -173,6 +174,68 @@ def activate_delayed_spell(combat, caster, frame):
     if not pending['is_cantrip']:
         state['leveled_action_spell_cast'] = True
     save_turn_state(combat, caster.id, state)
+    return pending
+
+
+async def rebuild_delayed_spell_aim(db, session, combat, caster, frame, *, targets, center, destination):
+    from services.combat_core_spell_service import core_spell_kind
+    from services.combat_slow_cast_service import is_slow
+    from services.combat_spell_prepare_service import prepare_spell_roll
+    from services.combat_toll_cast_service import saved_toll_cast
+    from services.combat_turn_state_service import DEFAULT_TURN_STATE
+    from services.spell_service import spell_service
+
+    stored = frame['pending']
+    spell = frame['cast']['spell']
+    area = stored.get('area_plan') or {}
+    rays = stored.get('ray_sequence') or {}
+    missiles = stored.get('magic_missile_plan') or {}
+    kind = core_spell_kind(stored['spell_name'], spell)
+    if center is not None and not stored['is_aoe']:
+        raise HTTPException(400, '这个延后法术没有范围落点。')
+    if destination is not None and kind != 'teleport':
+        raise HTTPException(400, '这个延后法术没有传送落点。')
+    if targets is not None and area and not is_slow(spell):
+        raise HTTPException(400, '范围内的受术者会按完成时的位置计算。')
+    if (targets is not None and not stored['is_aoe'] and kind != 'banishment' and not (rays or missiles)
+            and spell.get('name_en') != 'Acid Splash' and len(targets) > max(1, len(stored.get('target_ids') or []))):
+        raise HTTPException(400, '这个延后法术的目标数超过原施法允许的数量。')
+    original_targets = missiles.get('dart_target_ids') or rays.get('targets') or stored.get('target_ids') or []
+    if rays.get('targeting') == 'sequential':
+        original_targets = original_targets[:1]
+    chosen = targets if targets is not None else original_targets
+    try:
+        prepared = await prepare_spell_roll(db, session=session, combat_obj=combat, caster=caster,
+            caster_id=str(caster.id), spell_name=stored['spell_name'], spell=spell, spell_level=stored['spell_level'],
+            target_id=chosen[0] if chosen else None, target_ids=chosen,
+            aoe_center=center if center is not None else stored.get('aoe_center'),
+            destination=destination if destination is not None else stored.get('destination'),
+            enemies=list((session.game_state or {}).get('enemies', [])),
+            default_turn_state=DEFAULT_TURN_STATE, get_turn_state=get_turn_state,
+            consume_slot=spell_service.consume_slot, calc_upcast_dice=spell_service.calc_upcast_dice,
+            skip_turn_state_validation=True, skip_slot_validation=True, store_pending_spell_result=False,
+            completing_paid_spell=True, metamagic=stored.get('metamagic'),
+            ray_targeting=rays.get('targeting'), magic_missile_policy=(
+                {'version': 2, 'damage': 'shared_1d4_plus_1', 'events': 'each_dart'} if missiles.get('version') == 2 else None),
+            chromatic_orb_plan=stored.get('chromatic_orb_plan'),
+            single_spell_policy=1 if stored.get('single_cast_snapshot') else None,
+            single_cast_snapshot=stored.get('single_cast_snapshot'),
+            area_spell_policy=stored.get('area_spell_policy'), area_cast_snapshot=stored.get('area_cast_snapshot'),
+            area_include_origin=area.get('include_origin') if 'include_origin' in area else None,
+            aoe_direction=area.get('direction') if center is None else None, area_face_offset_ft=area.get('face_offset_ft'),
+            blight_spell_policy=stored.get('blight_spell_policy'), blight_cast_snapshot=stored.get('blight_cast_snapshot'),
+            saved_toll=saved_toll_cast(stored))
+    except CombatSpellRollError as exc:
+        raise HTTPException(exc.status_code, exc.detail) from exc
+    pending = deepcopy(stored)
+    # Only targeting facts are rebuilt. Payment, spell snapshots and provenance
+    # still belong to the original command, which has already passed Counterspell.
+    for key in ('target_ids', 'aoe_center', 'destination', 'area_plan', 'magic_missile_plan', 'ray_sequence',
+            'single_attack', 'fire_bolt_object_plan', 'blight_plant_snapshot', 'attack_roll_deferred',
+            'attack_roll', 'hit', 'is_crit'):
+        pending.pop(key, None)
+        if key in prepared.pending_spell:
+            pending[key] = prepared.pending_spell[key]
     return pending
 
 
@@ -190,5 +253,17 @@ def expire_delayed_spell(db, session, combat, caster_id):
 
 
 def delayed_spell_choices(frames):
-    return [{'pending_spell_id': frame['completion_id'], 'spell_name': frame['pending']['spell_name'],
-        'available': frame['ready']} for frame in frames or []]
+    choices = []
+    for frame in frames or []:
+        cast, pending = frame['cast'], frame['pending']
+        choice = {'pending_spell_id': frame['completion_id'], 'spell_name': pending['spell_name'],
+            'available': frame['ready']}
+        if ('ai_context' not in cast and not pending.get('is_aoe') and pending.get('target_ids')
+                and pending['target_ids'] != [pending.get('caster_id')]):
+            choice['target_ids'] = list(pending['target_ids'])
+        if 'ai_context' not in cast:
+            for field in ('aoe_center', 'destination'):
+                if isinstance(pending.get(field), str):
+                    choice[field] = pending[field]
+        choices.append(choice)
+    return choices

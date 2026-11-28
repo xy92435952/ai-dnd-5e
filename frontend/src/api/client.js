@@ -322,6 +322,9 @@ export const gameApi = {
       pending_spell_id: pendingSpellId,
       ...(options.useBardicInspiration ? { use_bardic_inspiration: true } : {}),
       ...(options.bardicTargetId != null ? { bardic_target_id: options.bardicTargetId } : {}),
+      ...(options.completionTargetIds ? { completion_target_ids: [...options.completionTargetIds] } : {}),
+      ...(options.completionAoeCenter ? { completion_aoe_center: options.completionAoeCenter } : {}),
+      ...(options.completionDestination ? { completion_destination: options.completionDestination } : {}),
     }),
   endConcentration: (sessionId, characterId, intent = {}) =>
     api.post(`/game/combat/${sessionId}/concentration/end`, {

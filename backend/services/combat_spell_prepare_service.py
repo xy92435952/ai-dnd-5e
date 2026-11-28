@@ -120,53 +120,55 @@ async def prepare_spell_roll(
     blight_cast_snapshot: dict | None = None,
     blight_plant_target: bool = False,
     saved_toll: dict | None = None,
+    completing_paid_spell: bool = False,
 ) -> PreparedSpellRoll:
+    paid_cast = release_readied_spell or completing_paid_spell
     from services.combat_blight_cast_service import saved_blight_cast, validate_blight_creature
     from services.combat_blight_service import is_blight, capture_blight_cast
     saved_blight = None
-    if release_readied_spell and (blight_spell_policy is not None or blight_cast_snapshot is not None):
+    if paid_cast and (blight_spell_policy is not None or blight_cast_snapshot is not None):
         saved_blight = saved_blight_cast({'blight_spell_policy': blight_spell_policy,
             'blight_cast_snapshot': blight_cast_snapshot, 'spell_level': spell_level})
         spell = deepcopy(saved_blight['spell'])
-    new_blight = bool(saved_blight or (not release_readied_spell and is_blight(spell)))
+    new_blight = bool(saved_blight or (not paid_cast and is_blight(spell)))
     from services.combat_toll_the_dead_service import is_toll, capture_toll_cast
     if saved_toll:
         spell = deepcopy(saved_toll['spell'])
-    new_toll = bool(saved_toll or (not release_readied_spell and is_toll(spell)))
+    new_toll = bool(saved_toll or (not paid_cast and is_toll(spell)))
     from services.combat_area_cast_service import is_supported_area_spell, require_area_cast, capture_area_cast
-    saved_area = require_area_cast(area_cast_snapshot) if release_readied_spell and area_spell_policy == 1 else None
+    saved_area = require_area_cast(area_cast_snapshot) if paid_cast and area_spell_policy == 1 else None
     if saved_area:
         spell = deepcopy(saved_area['spell'])
         if spell_level != saved_area['spell_level']:
             raise HTTPException(409, '原准备范围法术环位已改变。')
     saved_single = (require_single_cast_snapshot(single_cast_snapshot)
-        if release_readied_spell and single_spell_policy == 1 else None)
+        if paid_cast and single_spell_policy == 1 else None)
     ready_frost = bool(saved_single and saved_single['spell'].get('name_en') == 'Ray of Frost')
     if saved_single:
         spell = deepcopy(saved_single['spell'])
-    if release_readied_spell and is_supported_area_spell(spell) and not saved_area:
+    if paid_cast and is_supported_area_spell(spell) and not saved_area:
         raise HTTPException(409, '原准备范围法术缺少完整的施法快照。')
     from services.spell_reference_service import canonical_spell_name
     try:
-        spell_name = canonical_spell_name(spell_name, None if release_readied_spell else caster)
+        spell_name = canonical_spell_name(spell_name, None if paid_cast else caster)
     except ValueError as exc:
         raise CombatSpellRollError(409, str(exc)) from exc
     from services.rule_support_service import spell_admission_error
     support_error = spell_admission_error(spell_name, spell) or (
-        third_caster_spell_access_error(caster, spell_name, spell, spell_level) if not release_readied_spell else None)
+        third_caster_spell_access_error(caster, spell_name, spell, spell_level) if not paid_cast else None)
     if support_error:
         raise CombatSpellRollError(400, support_error)
     try:
-        if not release_readied_spell:
+        if not paid_cast:
             validate_can_take_action(caster)
     except CombatActionRuleError as exc:
         raise CombatSpellRollError(exc.status_code, exc.detail) from exc
 
     from services.metamagic_service import tune_spell
-    direct_frost = (not release_readied_spell and spell.get('name_en') == 'Ray of Frost'
+    direct_frost = (not paid_cast and spell.get('name_en') == 'Ray of Frost'
         and spell.get('rules_version', '5e_2014') == '5e_2014')
-    subtle = not release_readied_spell and metamagic == 'subtle'
-    if not release_readied_spell:
+    subtle = not paid_cast and metamagic == 'subtle'
+    if not paid_cast:
         spell = tune_spell(caster, spell, metamagic)
         if spell.get('name_en') == 'Fire Bolt':
             from services.combat_single_spell_service import bind_fire_bolt_damage
@@ -178,8 +180,8 @@ async def prepare_spell_roll(
             spell = bind_ai_frost_damage(spell, spell_damage_level(caster))
     is_cantrip = spell["level"] == 0
     from services.combat_chromatic_orb_service import prepare_chromatic_orb_plan, bind_chromatic_orb_plan
-    orb_plan = chromatic_orb_plan if release_readied_spell else prepare_chromatic_orb_plan(spell, spell_level, spell_damage_type)
-    if release_readied_spell and spell.get('name_en') == 'Chromatic Orb' and not orb_plan:
+    orb_plan = chromatic_orb_plan if paid_cast else prepare_chromatic_orb_plan(spell, spell_level, spell_damage_type)
+    if paid_cast and spell.get('name_en') == 'Chromatic Orb' and not orb_plan:
         raise HTTPException(409, '原准备繁彩球缺少已保存的元素，不能从当前目录补齐。')
     if orb_plan:
         spell = bind_chromatic_orb_plan(spell, orb_plan)
@@ -227,7 +229,7 @@ async def prepare_spell_roll(
     if (area_include_origin is not None or aoe_direction is not None) and spell.get('name_en') not in {
             'Burning Hands', 'Thunderwave', 'Lightning Bolt', 'Slow'}:
         raise HTTPException(400, '该法术不能指定范围原点或朝向。')
-    if is_supported_area_spell(spell) and (not release_readied_spell or area_spell_policy == 1):
+    if is_supported_area_spell(spell) and (not paid_cast or area_spell_policy == 1):
         from services.combat_area_target_service import prepare_area_spell
         area_plan = await prepare_area_spell(db, spell=spell, session=session, combat=combat_obj, caster=caster,
             caster_id=caster_id, center=aoe_center, enemies=enemies, direction=aoe_direction, spell_level=spell_level,
@@ -236,7 +238,7 @@ async def prepare_spell_roll(
         raw_ids = list(area_plan['creature_ids'])
     from services.combat_magic_missile_service import is_magic_missile, prepare_magic_missile_plan
     missile_plan = None
-    if is_magic_missile(spell_name, spell) and (not release_readied_spell or magic_missile_policy == {
+    if is_magic_missile(spell_name, spell) and (not paid_cast or magic_missile_policy == {
             'version': 2, 'damage': 'shared_1d4_plus_1', 'events': 'each_dart'}):
         missile_plan = await prepare_magic_missile_plan(db, session=session, caster=caster,
             caster_id=caster_id, spell_level=spell_level, target_ids=raw_ids, enemies=enemies,
@@ -280,12 +282,19 @@ async def prepare_spell_roll(
         caster_id=caster_id, positions=dict(combat_obj.entity_positions or {}) if combat_obj else {},
         grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
         target_ids=raw_ids, aoe_center=aoe_center, destination=destination, spell_level=spell_level,
-        check_casting=not release_readied_spell, omit_verbal_somatic=subtle)
+        check_casting=not paid_cast, omit_verbal_somatic=subtle)
     if spell.get("type") == "damage" and not is_aoe and not raw_ids:
         raise CombatSpellRollError(400, "请选择一个法术目标")
     from services.combat_spell_target_service import single_target_damage_error
     if target_error := single_target_damage_error(spell, raw_ids, magic_missile_plan=missile_plan):
         raise CombatSpellRollError(400, target_error)
+    if (completing_paid_spell and raw_ids and not is_aoe and not is_single_spell(spell)
+            and not object_plan and not plant_plan and not missile_plan and planned_rays is None
+            and not core_spell_kind(spell_name, spell)):
+        from services.combat_spell_target_service import validate_creature_spell_targets
+        await validate_creature_spell_targets(db, session=session, caster=caster, caster_id=caster_id,
+            target_ids=raw_ids, enemies=enemies, positions=combat_obj.entity_positions or {},
+            grid=combat_obj.grid_data or {}, spell_range=spell.get('range'), max_targets=len(raw_ids))
     blocked_charmer_id = charmed_harmful_spell_target_id(
         getattr(caster, "conditions", None) or [],
         getattr(caster, "condition_durations", None) or {},
@@ -297,7 +306,7 @@ async def prepare_spell_roll(
         raise CombatSpellRollError(400, CHARMED_HARMFUL_SPELL_ERROR)
     target_names = ([plant_plan['name']] if plant_plan else [object_plan['target_snapshot']['name']] if object_plan
         else await collect_spell_target_names(db, raw_ids, enemies, session=session))
-    if not release_readied_spell:
+    if not paid_cast:
         from services.spell_material_service import plan_session_spell_material
         await plan_session_spell_material(db, session, caster, spell, enemies=enemies, target_ids=raw_ids,
             omit_verbal_somatic=subtle)
@@ -305,7 +314,7 @@ async def prepare_spell_roll(
     if planned_rays is not None:
         from services.combat_ray_spell_service import validate_ray_targets
         await validate_ray_targets(db, caster=caster, caster_id=caster_id, session=session,
-            combat=combat_obj, enemies=enemies, targets=planned_rays, check_casting=not release_readied_spell,
+            combat=combat_obj, enemies=enemies, targets=planned_rays, check_casting=not paid_cast,
             omit_verbal_somatic=subtle)
 
     positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
@@ -322,7 +331,7 @@ async def prepare_spell_roll(
 
     from services.cantrip_source_service import bind_spell, spell_derived, CAST_KEY
     original_cast = saved_area or saved_single or saved_blight
-    spell = deepcopy(original_cast['spell']) if original_cast else bind_spell(caster, spell, spell_name=spell_name, paid=release_readied_spell)
+    spell = deepcopy(original_cast['spell']) if original_cast else bind_spell(caster, spell, spell_name=spell_name, paid=paid_cast)
     ability_context = build_spell_ability_context(original_cast['derived'] if original_cast else spell_derived(caster, spell))
     spell_attack_required = (
         bool(raw_ids)
@@ -400,7 +409,7 @@ async def prepare_spell_roll(
             toll_cast_snapshot=saved_toll or capture_toll_cast(caster, spell, spell_level),
             single_attack=new_single_attack(raw_ids[0]))
     if direct_frost or ready_frost or (is_single_spell(spell) and not object_plan
-            and (not release_readied_spell or single_spell_policy == 1)):
+            and (not paid_cast or single_spell_policy == 1)):
         from services.combat_single_spell_service import new_single_attack
         pending_spell['single_attack'] = new_single_attack(raw_ids[0])
     if orb_plan:

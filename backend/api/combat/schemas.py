@@ -400,6 +400,9 @@ class SpellConfirmRequest(BaseModel):
     use_bardic_inspiration: bool = False
     bardic_inspiration_roll: Optional[int] = None
     bardic_target_id: Optional[str] = None
+    completion_target_ids: Optional[list[str]] = Field(default=None, min_length=1, max_length=11)
+    completion_aoe_center: Optional[str] = Field(default=None, min_length=3, max_length=40)
+    completion_destination: Optional[str] = Field(default=None, min_length=3, max_length=40)
 
     @model_validator(mode="after")
     def server_dice_only(self):
