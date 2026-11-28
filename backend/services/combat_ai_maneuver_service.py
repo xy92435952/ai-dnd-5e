@@ -143,12 +143,6 @@ async def prepare_ai_hit(db, *, session, combat, actor, decision, target_id, res
 
 
 async def finish_ai_maneuver(db, *, session, combat, pending, enemies, target_state, result, actor=None):
-    if pending['maneuver']['name'] == 'sweeping':
-        from services.combat_ai_sweeping_service import finish_ai_sweep
-        info = await finish_ai_sweep(db, session=session, combat=combat, actor=actor,
-            pending=pending, enemies=enemies)
-        result.attack_roll['maneuver'] = info
-        return info
     if pending['maneuver']['name'] == 'maneuvering':
         from services.combat_maneuvering_service import offer_maneuver_movement
         prompt = await offer_maneuver_movement(db, session=session, combat=combat, character=actor, pending=pending)

@@ -2,6 +2,7 @@
 from copy import deepcopy
 
 from services.combat_grid_service import chebyshev_distance
+from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.combat_tactical_service import get_cover_analysis
 
 
@@ -41,12 +42,83 @@ async def choose_ai_sweep(db, *, session, combat, actor, pending, decision):
     return True
 
 
-async def finish_ai_sweep(db, *, session, combat, actor, pending, enemies):
+def attach_sweep(summary, index, sweep, *, waiting=False):
+    entry = next(move for move in summary['maneuver_results']
+        if move['name'] == 'sweeping' and move['attack_index'] == index)
+    effect = {'name': 'sweeping', **deepcopy(sweep)}
+    entry.update(damage_roll=deepcopy(sweep['damage_roll']), effect=effect)
+    summary['sweeping_attack'] = deepcopy(effect)
+    if waiting:
+        return
+    first = summary['attack_result'].get('maneuver') or {}
+    if first.get('name') == 'sweeping' and first.get('attack_index') == index:
+        summary['attack_result']['maneuver'] = deepcopy(entry)
+    if absorption := sweep.get('enemy_absorption'):
+        summary.setdefault('enemy_weapon_absorptions', []).append(deepcopy(absorption))
+    if check := (sweep.get('target_state') or {}).get('concentration_check'):
+        summary['concentration_checks'].append(deepcopy(check))
+    if sweep.get('narration'):
+        summary['narrations'].append(sweep['narration'])
+
+
+async def _settle_ai_sweep(db, session, combat, actor, pending, prepared, absorption):
     from services.combat_hit_maneuver_service import apply_sweeping_damage
-    summary = await apply_sweeping_damage(db, session=session, combat=combat,
-        character=actor, pending=pending, enemies=enemies)
-    return {'name': 'sweeping', 'die': pending['maneuver']['die'],
-        'damage_roll': deepcopy(summary['damage_roll']), 'effect': {'name': 'sweeping', **summary}}
+
+    if absorption and absorption['outcome'] == 'cancelled':
+        return {**prepared, 'total_damage': 0, 'awaiting_damage': False, 'cancelled': True,
+            'target_state': None, 'enemy_absorption': absorption, 'narration': '原横扫伤害已取消，保留已付资源。'}
+    if absorption:
+        resolved = absorption['damage_resolution_components']
+        prepared = {**prepared, 'total_damage': absorption['reduced_damage'], 'awaiting_damage': False,
+            'enemy_absorption': absorption, 'damage_resolution_components': resolved,
+            'resistance_applied': any(part['resistance_applied'] for part in resolved)}
+    return await apply_sweeping_damage(db, session=session, combat=combat, character=actor,
+        pending=pending, enemies=list((session.game_state or {}).get('enemies', [])), prepared=prepared)
+
+
+async def finish_ai_sweep(db, *, session, combat, actor, pending, continuation, previous_choices=()):
+    from services.combat_damage_service import normalize_damage_type
+    from services.combat_hit_maneuver_service import prepare_sweeping_damage
+    from services.enemy_allied_ai_weapon_absorb_service import stage_allied_weapon_absorb
+    from services.enemy_shield_counterspell_service import _enemy
+
+    enemies = list((session.game_state or {}).get('enemies', []))
+    sweep = await prepare_sweeping_damage(db, session=session, combat=combat, character=actor,
+        pending=pending, enemies=enemies)
+    enemy = _enemy(session, sweep['target_id']) if sweep['target_is_enemy'] else None
+    absorption = None
+    if enemy is not None and sweep['hit']:
+        components = [{'damage': sweep['damage_before_resistance'],
+            'damage_type': normalize_damage_type(sweep['damage_type']), 'magical': sweep.get('magical')}]
+        waiting, absorption = await stage_allied_weapon_absorb(db, session=session, combat=combat, attacker=actor,
+            enemy=enemy, continuation=continuation, subattack={'sweep': sweep, 'damage_roll': sweep['damage_roll'],
+                'components': components, 'maneuver_pending': deepcopy(pending)}, previous_choices=previous_choices)
+        if waiting:
+            return waiting
+    settled = await _settle_ai_sweep(db, session, combat, actor, pending, sweep, absorption)
+    attach_sweep(continuation['return_summary'], continuation['attacks_completed'] - 1, settled)
+    return None
+
+
+async def finish_saved_ai_sweep(db, *, session, combat, actor, continuation, subattack, effect):
+    from services.combat_movement_sweeping_service import FRAME  # Used by the shared reaction projection only.
+    del FRAME
+    from services.combat_enemy_damage_service import enemy_target_state
+    from services.enemy_shield_counterspell_service import _enemy
+
+    summary = continuation['return_summary']
+    settled = await _settle_ai_sweep(db, session, combat, actor, subattack['maneuver_pending'], subattack['sweep'], effect)
+    attach_sweep(summary, continuation['attacks_completed'] - 1, settled)
+    summary['narration'] = ' | '.join(summary['narrations'])
+    summary['entity_positions'] = deepcopy(combat.entity_positions)
+    if settled['target_state']:
+        summary['target_results'] = [deepcopy(settled['target_state'])]
+    state = get_turn_state(combat, actor.id)
+    state['ai_attack_continuation'] = continuation
+    save_turn_state(combat, actor.id, state)
+    return {**summary, 'pending_save': False, 'pending_damage': False, 'pending_defense': False,
+        'player_can_react': False, 'reaction_prompt': None,
+        'concentration_check': next(reversed(summary['concentration_checks']), None)}
 
 
 def swept_target_states(session, maneuvers):

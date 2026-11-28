@@ -243,6 +243,13 @@ describe('combatLog', () => {
     } })
     expect(view.sections.find(section => section.kind === 'dice').items).toEqual(['伤害 9', `横扫 Second：优势骰 3，${text}`])
   })
+  it('renders an absorption reaction whose sweep marker has no attack dice summary', () => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', content: '吸收元素生效。', dice_result: {
+      type: 'reaction', reaction_type: 'decline', sweeping_attack: true,
+      damage_roll: { total: 5, rolls: [5] }, original_damage: 5, reduced_damage: 2,
+    } })
+    expect(view.sections.flatMap(section => section.items || [])).not.toContain('横扫 undefined：优势骰 undefined，实际伤害 undefined')
+  })
   it('explains Precision and critical Lunging dice in persistent combat logs', () => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       attack: { d20: 5, attack_bonus: 5, attack_total: 16, hit: true, maneuver: { name: 'precision', roll: 6 } },

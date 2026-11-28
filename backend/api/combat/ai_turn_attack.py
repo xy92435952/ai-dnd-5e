@@ -919,6 +919,24 @@ async def handle_ai_attack_action(
                 attack_narration += f"（{defender_interception['defender_name']} 护卫干扰）"
             all_narrations.append(attack_narration)
 
+            if maneuver_pending and maneuver_pending['maneuver']['name'] == 'sweeping':
+                from services.combat_ai_sweeping_service import finish_ai_sweep
+
+                primary_down = target_new_hp is not None and target_new_hp <= 0
+                if primary_down:
+                    _grant_ai_dark_ones_blessing(achar, actor_derived, all_narrations)
+                continuation = return_continuation(attacks_attempted, paid_summary(), before_end=primary_down)
+                waiting = await finish_ai_sweep(db, session=session, combat=combat, actor=achar,
+                    pending=maneuver_pending, continuation=continuation)
+                if waiting:
+                    return waiting
+                summary = continuation['return_summary']
+                maneuver_results, all_narrations = summary['maneuver_results'], summary['narrations']
+                enemy_weapon_absorptions = summary.get('enemy_weapon_absorptions', [])
+                concentration_checks = summary['concentration_checks']
+                first_attack_roll.attack_roll = summary['attack_result']
+                enemies = list((session.game_state or {}).get('enemies', []))
+
             effect = (maneuver_results[-1].get('effect') or {}) if maneuver_pending else {}
             if effect.get('name') in {'pushing', 'maneuvering'} and (
                     effect.get('pending_movement') or (maneuver_pending or {}).get('_ai_pushing_fall')):
@@ -966,17 +984,9 @@ async def handle_ai_attack_action(
                         decision, decided_reason, total_damage, all_narrations, ready_action_results,
                         opportunity_attacks, concentration_checks, preserved_ready_states)
 
-            if target_new_hp is not None and target_new_hp <= 0 and not is_enemy and achar:
-                ai_sub_eff = actor_derived.get("subclass_effects", {})
-                if ai_sub_eff.get("dark_ones_blessing"):
-                    cha_val = actor_derived.get("ability_modifiers", {}).get("cha", 0)
-                    _temp_hp = max(1, cha_val + ai_level)
-                    apply_generic_temporary_hp_to_character(
-                        achar,
-                        amount=_temp_hp,
-                        source="dark_ones_blessing",
-                    )
-                    all_narrations.append(f"{actor_name} 获得 {_temp_hp} 临时HP（黑暗祝福）")
+            if (target_new_hp is not None and target_new_hp <= 0 and not is_enemy and achar
+                    and (not maneuver_pending or maneuver_pending['maneuver']['name'] != 'sweeping')):
+                _grant_ai_dark_ones_blessing(achar, actor_derived, all_narrations)
 
             if (target_new_hp is not None and target_new_hp <= 0) or (is_enemy and e and int(e.get("hp_current", 0)) <= 0):
                 break
@@ -1194,6 +1204,13 @@ async def handle_ai_attack_action(
     }
 
 
+def _grant_ai_dark_ones_blessing(attacker, derived, narrations):
+    if derived.get('subclass_effects', {}).get('dark_ones_blessing'):
+        temp_hp = max(1, derived.get('ability_modifiers', {}).get('cha', 0) + attacker.level)
+        apply_generic_temporary_hp_to_character(attacker, amount=temp_hp, source='dark_ones_blessing')
+        narrations.append(f'{attacker.name} 获得 {temp_hp} 临时HP（黑暗祝福）')
+
+
 async def _apply_allied_weapon_hit(db, *, session, combat, attacker, enemy, enemies, result, components, maneuver):
     from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
     from services.combat_enemy_damage_service import apply_enemy_injury
@@ -1209,7 +1226,7 @@ async def _apply_allied_weapon_hit(db, *, session, combat, attacker, enemy, enem
     injury = await apply_enemy_injury(db, session=session, enemy=enemy,
         enemies=enemies, damage=resolved['damage'], combat=combat)
     info = None
-    if maneuver:
+    if maneuver and maneuver['maneuver']['name'] != 'sweeping':
         info = await finish_ai_maneuver(db, session=session, combat=combat, pending=maneuver,
             enemies=enemies, target_state=injury['target_state'], result=result, actor=attacker)
     return resolved['damage'], injury, info
@@ -1225,7 +1242,8 @@ async def _pause_allied_weapon_movement(db, *, session, combat, actor, pending, 
         decision=decision, reason=reason, completed=completed, total=total, summary=summary)
 
 
-async def finish_saved_ai_weapon_hit(db, *, session, combat, attacker, enemy, continuation, subattack, effect):
+async def finish_saved_ai_weapon_hit(db, *, session, combat, attacker, enemy, continuation, subattack, effect,
+        previous_choices=()):
     """Settle the frozen hit before permitting the original AI turn to continue."""
     summary = continuation['return_summary']
     actor_id = summary['actor_id']
@@ -1263,11 +1281,14 @@ async def finish_saved_ai_weapon_hit(db, *, session, combat, attacker, enemy, co
         if summary['target_new_hp'] <= 0:
             continuation['return_stage'] = 'before_end'
             from services.dnd_rules import get_effective_derived
-            derived = get_effective_derived(attacker)
-            if derived.get('subclass_effects', {}).get('dark_ones_blessing'):
-                temp_hp = max(1, derived.get('ability_modifiers', {}).get('cha', 0) + attacker.level)
-                apply_generic_temporary_hp_to_character(attacker, amount=temp_hp, source='dark_ones_blessing')
-                summary['narrations'].append(f'{attacker.name} 获得 {temp_hp} 临时HP（黑暗祝福）')
+            _grant_ai_dark_ones_blessing(attacker, get_effective_derived(attacker), summary['narrations'])
+        if maneuver and maneuver['maneuver']['name'] == 'sweeping':
+            from services.combat_ai_sweeping_service import finish_ai_sweep
+
+            waiting = await finish_ai_sweep(db, session=session, combat=combat, actor=attacker,
+                pending=maneuver, continuation=continuation, previous_choices=previous_choices)
+            if waiting:
+                return waiting
     summary['narration'] = ' | '.join(summary['narrations'])
     summary['entity_positions'] = deepcopy(combat.entity_positions)
     state = _get_ts(combat, actor_id)

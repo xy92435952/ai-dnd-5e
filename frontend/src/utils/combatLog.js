@@ -710,8 +710,8 @@ function buildDiceSections(dice = null) {
     const label = { lunging: '突刺', trip: '绊摔', goading: '挑衅', menacing: '威吓', pushing: '推离', disarm: '缴械', distracting: '扰乱', maneuvering: '机动', feinting: '佯攻', commanders: '指挥官突击' }[maneuver.name]
     entries.push(`${label} ${maneuver.count}d${maneuver.faces} (${maneuver.rolls.join('+')}) = ${maneuver.total}`)
   }
-  if (displayDice.sweeping_attack) {
-    const sweeping = displayDice.sweeping_attack
+  const sweeping = displayDice.sweeping_attack
+  if (Number.isFinite(sweeping?.damage_roll?.total)) {
     const outcome = sweeping.awaiting_damage ? '次目标等待结算' : `实际伤害 ${sweeping.total_damage}`
     entries.push(`横扫 ${sweeping.target_name}：优势骰 ${sweeping.damage_roll.total}，${outcome}`)
   }
