@@ -43,7 +43,16 @@ def planned_area_targets(spell, actor_id, target_id, hostiles, friends, position
     from services.combat_slow_cast_service import is_slow
     if is_slow(spell):
         return planned_slow_targets(origin, center, target_id, hostiles, positions, grid_data)
-    if is_confusion(spell):
+    from services.combat_core_spell_service import is_sleep
+    if is_sleep(spell):
+        from services.combat_area_target_service import sphere_affects, spell_sphere_center
+        try:
+            center = spell_sphere_center(origin, center, grid_data, '睡眠术')
+        except HTTPException:
+            return []
+        affected = {str(row['id']) for row in all_entities
+            if sphere_affects(center, positions.get(str(row['id'])), grid_data, 20)}
+    elif is_confusion(spell):
         try:
             center = confusion_center(origin, center, grid_data)
         except HTTPException:

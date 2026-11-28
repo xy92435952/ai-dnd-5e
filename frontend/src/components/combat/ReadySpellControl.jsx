@@ -24,6 +24,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const rays = spellRayCount(spell, level)
   const shatter = spellNameMatches(spell, 'Shatter')
   const confusion = spellNameMatches(spell, 'Confusion')
+  const sleep = spellNameMatches(spell, 'Sleep')
   const slow = spellNameMatches(spell, 'Slow')
   const [cubePoint, cubeFace = 'bottom', extra] = String(aoeCenter || '').split(':')
   const validSlowAim = extra === undefined && Object.hasOwn(slowCubeFaces, cubeFace) && confusionPoint(cubePoint)
@@ -52,11 +53,11 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : isBanished(actor) || isBanished(target) ? '离场生物不能准备或成为触发目标'
     : spell.support?.combat_mode === 'unavailable' ? '此法术尚未接入战斗效果'
     : fireball && !fireballSpreadRule(spell) ? '当前尚未开放火球术准备'
-    : (spell.aoe && !shatter && !fireball && !burningHands && !thunderwave && !lightningBolt && !iceStorm && !confusion && !slow) || spell.teleport_range || spell.hp_pool_dice || (/self|自身/i.test(String(spell.range)) && !isArmorOfAgathys(spell) && !burningHands && !thunderwave && !lightningBolt) ? '当前准备法术使用单个触发目标'
+    : (spell.aoe && !shatter && !fireball && !burningHands && !thunderwave && !lightningBolt && !iceStorm && !confusion && !slow && !sleep) || spell.teleport_range || (/self|自身/i.test(String(spell.range)) && !isArmorOfAgathys(spell) && !burningHands && !thunderwave && !lightningBolt) ? '当前准备法术使用单个触发目标'
     : /bonus|reaction|附赠|反应/i.test(spell.casting_time || '') ? '准备法术的施法时间必须为一个动作'
     : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
     : slow && !validSlowAim ? '先选择缓慢术的立方原点和出发面'
-    : confusion && !confusionPoint(aoeCenter) ? '先选择混乱术的固定球心'
+    : (confusion || sleep) && !confusionPoint(aoeCenter) ? '先选择固定球心'
     : shatter && !validCenter ? '先选择碎裂术的固定范围中心'
     : fireball && !validFireballCenter ? '先选择棋盘内的火球术爆点'
     : iceStorm && !iceStormCenter ? '先选择冰风暴的固定圆心'
@@ -77,7 +78,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     const castLevel = spell.level === 0 ? 0 : level
     const placement = plantId || objectId ? { spell_target_id: plantId || objectId }
       : slow ? { aoe_center: aoeCenter, area_include_origin: areaIncludeOrigin }
-      : shatter || fireball || iceStorm || confusion ? { aoe_center: aoeCenter }
+      : shatter || fireball || iceStorm || confusion || sleep ? { aoe_center: aoeCenter }
       : burningHands || thunderwave || lightningBolt ? { aoe_direction: direction, area_include_origin: areaIncludeOrigin,
         ...(thunderwave ? { area_face_offset_ft: areaFaceOffsetFt } : {}) }
       : spellDamageType ? { spell_damage_type: spellDamageType }
@@ -93,6 +94,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       {reason || `等待${target.name || '目标'}移动时选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
       {isArmorOfAgathys(spell) && ' 释放时只为你自己提供临时生命，移动生物只是触发目标。'}
       {isAcidSplash(spell) && ' 释放时保留移动触发目标，可再选一个与其相距不超过 5 尺的可见生物。'}
+      {sleep && ' 保留所选球心，释放时按当时范围内生物的生命值结算。'}
       {slow && validSlowAim && ' 保留所选立方原点和出发面。释放时从范围内选择 1–6 名生物，移动生物只负责触发。'}
       {shatter && validCenter && ` 释放时以固定中心 (${aoeCenter.replace('_', ', ')}) 结算当时范围内的全体生物，以及非魔法且未穿戴、未携带的合格物体；移动生物只是触发者。`}
       {iceStormCenter && ` 释放时验证固定圆心 (${iceStormCenter.x}, ${iceStormCenter.y}，高度 ${iceStormCenter.z} 尺) 并结算当时范围；移动生物只是触发者。`}

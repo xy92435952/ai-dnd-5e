@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { buildSpellAoePreview, collectSpellCastTargetIds, confusionAim, confusionCenter, slowCubeAim } from '../../utils/combat'
+import { buildSpellAoePreview, collectSpellCastTargetIds, sphereAim, spellSphereCenter, slowCubeAim } from '../../utils/combat'
 import { fireBoltObjectError, isFireBolt } from '../../utils/fireBolt'
 import { blightPlantError, isBlight } from '../../utils/blightPlants'
 import BlightPlantTargetPicker from './BlightPlantTargetPicker'
@@ -60,11 +60,11 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
     includeOrigin: slow?.include_origin ?? false }
   const [cube, setCube] = useState(originalCube)
   const suffix = cylinder ? (height === 40 ? '_40' : '') : origin?.slice(originalCell?.length)
-  const completionPoint = slow ? slowCubeAim(cell, cube) : sphere ? confusionAim(cell, sphereHeight)
+  const completionPoint = slow ? slowCubeAim(cell, cube) : sphere ? sphereAim(cell, sphereHeight)
     : cell ? cell + suffix : null
   const originalPoint = slow ? slowCubeAim(originalCell, originalCube) : sphere
-    ? confusionAim(originalCell, shape.origin_height) : origin
-  const sphereCenter = sphere && confusionCenter(combat?.entity_positions?.[playerId], completionPoint, combat?.grid_data)
+    ? sphereAim(originalCell, shape.origin_height) : origin
+  const sphereCenter = sphere && spellSphereCenter(combat?.entity_positions?.[playerId], completionPoint, combat?.grid_data)
   const moved = Boolean(completionPoint && (!sphere || sphereCenter) && (cylinder
     ? (cell !== originalCell || height !== shape.origin_height)
     : completionPoint !== originalPoint))

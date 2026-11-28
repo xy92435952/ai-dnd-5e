@@ -93,6 +93,45 @@ def last_clear_area_center(start, chosen, grid):
     return previous
 
 
+def sphere_board_position(point):
+    from services.banishment_return_geometry_service import occupancy_position
+    return occupancy_position(point) and 0 <= point['x'] < 20 and 0 <= point['y'] < 12
+
+
+def sphere_point(value, name):
+    if isinstance(value, str):
+        try:
+            parts = [int(part) for part in value.split('_')]
+        except ValueError:
+            parts = []
+        value = dict(zip(('x', 'y', 'z'), parts)) if len(parts) in (2, 3) else None
+    if not sphere_board_position(value):
+        raise HTTPException(400, f'请选择战场内有效的{name}中心。')
+    return {'x': value['x'], 'y': value['y'], 'z': value.get('z', 0)}
+
+
+def spell_sphere_center(start, chosen, grid, name):
+    center = sphere_point(chosen, name)
+    if not sphere_board_position(start):
+        raise HTTPException(400, '施法者需要已知的战场位置。')
+    distance = max(5 * chebyshev_distance(start, center), abs(start.get('z', 0) - center['z']))
+    if distance > 90:
+        raise HTTPException(400, f'{name}中心必须在90尺内。')
+    actual = last_clear_area_center(start, center, grid)
+    if actual is None:
+        raise HTTPException(400, f'{name}施法起点被完全掩护阻断。')
+    return actual
+
+
+def sphere_affects(center, point, grid, radius):
+    if not sphere_board_position(point):
+        return False
+    dx = 5 * (point['x'] - center['x'])
+    dy = 5 * (point['y'] - center['y'])
+    dz = point.get('z', 0) - center['z']
+    return dx * dx + dy * dy + dz * dz <= radius * radius and not shatter_path_blocked(grid, center, point)
+
+
 def shatter_center(origin, center, grid):
     origin, center = area_point(origin), area_point(center)
     if (chebyshev_distance(origin, center) > 12

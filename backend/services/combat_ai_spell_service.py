@@ -404,7 +404,7 @@ async def resolve_ai_spell_action(
     from fastapi import HTTPException
     toll_cast = saved_toll_cast(resumed or ready_cast)
     toll_facts = (resumed or {}).get('toll_target_facts')
-    from services.combat_area_cast_service import is_supported_area_spell, require_area_cast, capture_area_cast
+    from services.combat_area_cast_service import is_supported_area_spell, require_area_cast, capture_area_cast, supports_ready_area_spell
     from services.combat_area_spell_service import require_area_plan
     area_plan = deepcopy(require_area_plan(resumed)) if resumed and any(key in resumed for key in ('area_spell_policy', 'area_plan', 'area_cast_snapshot')) else None
     area_snapshot = require_area_cast((resumed or {}).get('area_cast_snapshot')) if area_plan else None
@@ -510,7 +510,7 @@ async def resolve_ai_spell_action(
             raise HTTPException(409, '原准备枯萎术环位已改变。')
         if toll_cast and spell_level != toll_cast['spell_level']:
             raise HTTPException(409, '原准备亡者丧钟环级已改变。')
-        if ready_cast and is_supported_area_spell(spell_data) and not area_snapshot:
+        if ready_cast and supports_ready_area_spell(spell_data) and not area_snapshot:
             return None  # Legacy paid Ready records never gain new area facts.
 
         from services.combat_single_spell_service import is_single_spell, new_single_attack
@@ -583,7 +583,7 @@ async def resolve_ai_spell_action(
         if core_kind:
             if core_kind == 'teleport' and combat is None:
                 return None
-            center = decision.get('aoe_center') or (positions or {}).get(str(spell_target))
+            center = (ready_cast or decision).get('aoe_center') or (positions or {}).get(str(spell_target))
             try:
                 core_targets = await validate_core_spell(db, session=session, name=spell_name, spell=spell_data,
                     caster=caster, caster_id=_caster_id(caster), positions=positions or {}, grid=grid_data or {},
@@ -595,7 +595,7 @@ async def resolve_ai_spell_action(
             except HTTPException:
                 return None
         planned_area = None
-        if area_snapshot:
+        if area_snapshot and core_kind != 'sleep':
             from services.combat_area_target_service import prepare_area_spell
             center = (ready_cast or decision).get('aoe_center')
             if center is None and not ready_cast:

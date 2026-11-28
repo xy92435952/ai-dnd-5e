@@ -38,7 +38,7 @@ import SlowCubePlacementFields from './SlowCubePlacementFields'
 import { hasIceStormCylinder, previewIceStormShape } from '../../utils/iceStorm'
 import {
   collectSpellCastTargetIds,
-  confusionAim,
+  sphereAim,
   fireballSpreadRule,
   getMagicInitiateSpellCastInfo,
   getSpellCastDisabledReason,
@@ -139,11 +139,13 @@ export default function SpellModal({
   const selectedPoint = pointChoice && pointChoice.spell === selectedSpell?.name ? pointChoice.key : null
   const candidateFireball = Boolean(fireballSpreadRule(selectedSpell))
   const confusion = spellNameMatches(selectedSpell, 'Confusion')
-  const [confusionHeight, setConfusionHeight] = useState('0')
-  const usesLockedPreview = candidateFireball || iceStorm || confusion || slow
+  const sleep = spellNameMatches(selectedSpell, 'Sleep')
+  const sphere = confusion || sleep
+  const [sphereHeight, setSphereHeight] = useState('0')
+  const usesLockedPreview = candidateFireball || iceStorm || sphere || slow
   const lockedCenter = selectedPoint || aoeLockedCenter || null
   const planarAoe = candidateFireball ? lockedCenter
-    : iceStorm || confusion || slow ? (lockedCenter || aoeHover)
+    : iceStorm || sphere || slow ? (lockedCenter || aoeHover)
     : needsPoint ? (selectedPoint || aoeHover) : aoeHover
   const iceStormTop = iceStorm && iceStormOriginChoice === selectedSpell?.name
   const slowAim = slow ? slowCubeAim(lockedCenter || planarAoe, slowPlacement) : null
@@ -153,7 +155,7 @@ export default function SpellModal({
   const slowIds = useMemo(() => slowChoice?.aim === slowAim
     ? slowChoice.ids.filter(id => slowOptions.includes(id)) : [], [slowChoice, slowAim, slowOptions])
   const effectiveAoe = slow ? slowAim : iceStormTop && planarAoe ? `${planarAoe}_40`
-    : confusion ? confusionAim(planarAoe, confusionHeight) : planarAoe
+    : sphere ? sphereAim(planarAoe, sphereHeight) : planarAoe
   const iceStormShape = iceStorm ? previewIceStormShape(effectiveAoe, combat?.entity_positions?.[playerId], combat?.grid_data) : null
   const shatter = spellNameMatches(selectedSpell, 'Shatter')
   const fireball = spellNameMatches(selectedSpell, 'Fireball')
@@ -227,7 +229,7 @@ export default function SpellModal({
 
   const previewLockedPoint = (center, top = iceStormTop) => {
     const preview = iceStorm ? { ...effectiveSpell, ice_storm_origin_height: top ? 40 : 0 } : effectiveSpell
-    if (confusion) onSpellHover?.(preview, confusionAim(center, confusionHeight), level)
+    if (sphere) onSpellHover?.(preview, sphereAim(center, sphereHeight), level)
     else if (slow) onSpellHover?.(preview, slowCubeAim(center, slowPlacement), level)
     else onSpellHover?.(preview, center)
   }
@@ -293,7 +295,7 @@ export default function SpellModal({
           metamagic={metamagic}
           setSelectedSpell={selectSpell}
           onSpellHover={usesLockedPreview && lockedCenter ? undefined : spell => {
-            if (spellNameMatches(spell, 'Confusion')) onSpellHover?.(spell, null, level)
+            if (spellNameMatches(spell, 'Confusion') || spellNameMatches(spell, 'Sleep')) onSpellHover?.(spell, null, level)
             else onSpellHover?.(spell)
           }}
         />
@@ -331,8 +333,8 @@ export default function SpellModal({
           onChange={ids => setAcidChoice({ key: acidKey, ids })} />}
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
           directional={thunderwave || lightningBolt} allowBlockedDirection={lightningBolt}
-          allowBlockedCenter={iceStorm || confusion || slow} fireball={candidateFireball}
-          teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : confusion || slow ? confusionAim(planarAoe, '0') : planarAoe}
+          allowBlockedCenter={iceStorm || sphere || slow} fireball={candidateFireball}
+          teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : sphere || slow ? sphereAim(planarAoe, '0') : planarAoe}
           onChange={key => {
             setPointChoice({ spell: selectedSpell.name, key })
             if (usesLockedPreview) previewLockedPoint(key)
@@ -347,11 +349,11 @@ export default function SpellModal({
             {combat.entities[id].name || id}
           </label>)}</div>}
         </fieldset>}
-        {confusion && <label>混乱术球心高度（尺）
-          <input type="number" min={0} max={10000} step={1} value={confusionHeight} onChange={event => {
+        {sphere && <label>{sleep ? '睡眠术' : '混乱术'}球心高度（尺）
+          <input type="number" min={0} max={10000} step={1} value={sphereHeight} onChange={event => {
             const height = event.target.value
-            setConfusionHeight(height)
-            if (lockedCenter) onSpellHover?.(effectiveSpell, confusionAim(lockedCenter, height), level)
+            setSphereHeight(height)
+            if (lockedCenter) onSpellHover?.(effectiveSpell, sphereAim(lockedCenter, height), level)
           }} />
         </label>}
         {shatter && <p role="status">碎裂术按格子中心计算 10 尺圆形范围，墙体阻断；也可能影响友军和自己。范围内的全体生物及非魔法、未穿戴携带的合格物体均会结算。</p>}

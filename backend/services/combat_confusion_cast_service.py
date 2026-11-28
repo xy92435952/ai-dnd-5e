@@ -1,9 +1,9 @@
 """Authoritative sphere and membership for one 2014 Confusion cast."""
 from fastapi import HTTPException
 
-from services.banishment_return_geometry_service import occupancy_position
-from services.combat_area_target_service import last_clear_area_center, shatter_path_blocked
-from services.combat_grid_service import chebyshev_distance
+from services.combat_area_target_service import (
+    sphere_affects as confusion_affects, sphere_board_position, sphere_point, spell_sphere_center,
+)
 
 
 CONFUSION_LEVEL = 4
@@ -15,46 +15,16 @@ def is_confusion(spell):
         and spell.get('rules_version', '5e_2014') == '5e_2014')
 
 
-def _board_position(point):
-    return occupancy_position(point) and 0 <= point['x'] < 20 and 0 <= point['y'] < 12
-
-
 def confusion_point(value):
-    if isinstance(value, str):
-        try:
-            parts = [int(part) for part in value.split('_')]
-        except ValueError:
-            parts = []
-        value = dict(zip(('x', 'y', 'z'), parts)) if len(parts) in (2, 3) else None
-    if not _board_position(value):
-        raise HTTPException(400, '请选择战场内有效的混乱术中心。')
-    return {'x': value['x'], 'y': value['y'], 'z': value.get('z', 0)}
+    return sphere_point(value, '混乱术')
 
 
 def confusion_center(start, chosen, grid):
-    center = confusion_point(chosen)
-    if not _board_position(start):
-        raise HTTPException(400, '施法者需要已知的战场位置。')
-    distance = max(5 * chebyshev_distance(start, center), abs(start.get('z', 0) - center['z']))
-    if distance > 90:
-        raise HTTPException(400, '混乱术中心必须在90尺内。')
-    actual = last_clear_area_center(start, center, grid)
-    if actual is None:
-        raise HTTPException(400, '混乱术施法起点被完全掩护阻断。')
-    return actual
+    return spell_sphere_center(start, chosen, grid, '混乱术')
 
 
 def confusion_radius(spell_level):
     return 10 + 5 * (spell_level - CONFUSION_LEVEL)
-
-
-def confusion_affects(center, point, grid, radius):
-    if not _board_position(point):
-        return False
-    dx = 5 * (point['x'] - center['x'])
-    dy = 5 * (point['y'] - center['y'])
-    dz = point.get('z', 0) - center['z']
-    return dx * dx + dy * dy + dz * dz <= radius * radius and not shatter_path_blocked(grid, center, point)
 
 
 async def prepare_confusion_area(db, *, session, combat, caster, caster_id, center, enemies, spell_level):
@@ -96,7 +66,7 @@ def require_confusion_area(plan, snapshot):
     level = snapshot.get('spell_level')
     if (plan.get('version') != 7 or plan.get('kind') != 'confusion'
             or not is_confusion(snapshot.get('spell')) or type(level) is not int or not CONFUSION_LEVEL <= level <= 9
-            or not _board_position(plan.get('center')) or not _board_position(plan.get('requested_center'))
+            or not sphere_board_position(plan.get('center')) or not sphere_board_position(plan.get('requested_center'))
             or plan['center'].get('z', 0) != plan['requested_center'].get('z', 0)
             or plan.get('radius_ft') != confusion_radius(level)
             or plan.get('inorganic_ids') or plan.get('objects')):

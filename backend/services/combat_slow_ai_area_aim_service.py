@@ -15,7 +15,7 @@ def area_cell_choice(point, plan):
     height = (plan.get('requested_center') or plan.get('center') or {}).get('z', 0)
     if 'face' in plan:
         return f"{cell}_{height}:{plan['face']}"
-    if plan.get('kind') in {'ice_storm', 'confusion'}:
+    if plan.get('kind') in {'ice_storm', 'confusion', 'sleep'}:
         return f"{cell}_{height}"
     return cell
 
@@ -39,7 +39,8 @@ async def choose_live_area_aim(db, *, session, combat, caster, spell, spell_leve
 
     options = [(requested_center, area.get('direction'), primary, True)]
     for identity in live_hostiles:
-        center = area_cell_choice(positions.get(identity), area)
+        position = positions.get(identity)
+        center = area_cell_choice(position, {'kind':'sleep', 'requested_center':position} if sleep else area)
         if center is not None:
             options.append((center, None, identity, False))
 

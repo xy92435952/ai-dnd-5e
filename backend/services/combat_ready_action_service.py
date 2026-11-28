@@ -238,8 +238,8 @@ def validate_ready_spell(spell_name: str | None, spell_level: int) -> dict[str, 
         raise HTTPException(400, slot_error)
     if spell_action_cost(spell) != "action":
         raise HTTPException(400, "当前准备法术仅支持施法时间为动作的法术")
-    from services.combat_area_cast_service import is_supported_area_spell
-    if spell.get("aoe") and not is_supported_area_spell(spell):
+    from services.combat_area_cast_service import supports_ready_area_spell
+    if spell.get("aoe") and not supports_ready_area_spell(spell):
         raise HTTPException(400, "当前准备法术仅支持单体法术")
     return spell
 
@@ -1437,7 +1437,7 @@ async def _resolve_enemy_ready_spell(
     from services.combat_spell_prepare_service import require_single_cast_snapshot
     saved_single = (require_single_cast_snapshot(ready_action.get('single_cast_snapshot'))
         if ready_action.get('single_spell_policy') == 1 else None)
-    from services.combat_area_cast_service import is_supported_area_spell, require_area_cast
+    from services.combat_area_cast_service import supports_ready_area_spell, require_area_cast
     from services.combat_blight_cast_service import saved_blight_cast
     from services.combat_toll_cast_service import saved_toll_cast
     saved_blight = saved_blight_cast(ready_action)
@@ -1450,7 +1450,7 @@ async def _resolve_enemy_ready_spell(
     try:
         original_cast = saved_area or saved_single or saved_blight or saved_toll
         spell = original_cast['spell'] if original_cast else validate_ready_spell(spell_name, spell_level)
-        if is_supported_area_spell(spell) and not saved_area:
+        if supports_ready_area_spell(spell) and not saved_area:
             raise HTTPException(400, '旧准备范围法术没有完整原始快照，不能从当前目录补齐。')
     except HTTPException as exc:
         return fail_ready_spell(getattr(exc, "detail", str(exc)))
@@ -1778,7 +1778,7 @@ async def _resolve_ready_spell(
     from services.combat_spell_prepare_service import require_single_cast_snapshot
     saved_single = (require_single_cast_snapshot(ready_action.get('single_cast_snapshot'))
         if ready_action.get('single_spell_policy') == 1 else None)
-    from services.combat_area_cast_service import is_supported_area_spell, require_area_cast
+    from services.combat_area_cast_service import supports_ready_area_spell, require_area_cast
     from services.combat_blight_cast_service import saved_blight_cast
     from services.combat_toll_cast_service import saved_toll_cast
     saved_blight = saved_blight_cast(ready_action)
@@ -1791,7 +1791,7 @@ async def _resolve_ready_spell(
     try:
         original_cast = saved_area or saved_single or saved_blight or saved_toll
         spell = original_cast['spell'] if original_cast else validate_ready_spell(spell_name, spell_level)
-        if is_supported_area_spell(spell) and not saved_area:
+        if supports_ready_area_spell(spell) and not saved_area:
             raise HTTPException(400, '旧准备范围法术没有完整原始快照，不能从当前目录补齐。')
         if allow_incoming_reactions:
             await ready_action_before_release(db, session, combat, actor, moving_id, ready_action, old_pos)

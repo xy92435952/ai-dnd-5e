@@ -179,8 +179,13 @@ export function buildSpellAoePreview(spell, castLevel = spell?.level) {
   }
   if (spellNameMatches(spell, 'Confusion')) {
     preview.template = 'sphere'
-    preview.confusion = true
+    preview.sphere = true
     preview.radius = 2 + Math.max(0, Number(castLevel || 4) - 4)
+  }
+  if (spellNameMatches(spell, 'Sleep')) {
+    preview.template = 'sphere'
+    preview.sphere = true
+    preview.radius = 4
   }
   if (spellNameMatches(spell, 'Shatter')) {
     preview.radius = 2
@@ -405,9 +410,9 @@ export function getSpellCastDisabledReason({
       return slowCube(combat.entity_positions?.[playerId], aoeHover, combat.grid_data)
         ? '' : '请选择 120 尺内有效的缓慢术立方原点'
     }
-    if (spellNameMatches(spell, 'Confusion')) {
-      return confusionCenter(combat.entity_positions?.[playerId], aoeHover, combat.grid_data)
-        ? '' : '请选择 90 尺内的混乱术中心，并确认施法位置'
+    if (spellNameMatches(spell, 'Confusion') || spellNameMatches(spell, 'Sleep')) {
+      return spellSphereCenter(combat.entity_positions?.[playerId], aoeHover, combat.grid_data)
+        ? '' : '请选择 90 尺内的球心，并确认施法位置'
     }
     if (spellNameMatches(spell, 'Shatter')) {
       return shatterCenterIssue(combat, playerId, aoeHover)
@@ -465,14 +470,14 @@ export function collectSpellCastTargetIds({
   const thunderwave = spellNameMatches(spell, 'Thunderwave')
   const targetIds = Object.entries(entityPositions)
     .filter(([, pos]) => pos && cells.ring.has(`${pos.x}_${pos.y}`))
-    .filter(([, pos]) => !cells.confusionSphere || confusionSphereContains(pos, cells.confusionSphere))
+    .filter(([, pos]) => !cells.spellSphere || sphereContains(pos, cells.spellSphere))
     .filter(([, pos]) => !cells.slowCube || slowCubeContains(pos, cells.slowCube, spell.area_include_origin === true))
     .filter(([, pos]) => !hasIceStormCylinder(spell) || isWithinIceStormHeight(pos))
     .filter(([, pos]) => !thunderwave || (pos.z ?? 0) === (playerPos?.z ?? 0))
     .filter(([entityId]) => {
       const entity = entities[entityId]
       if (!entity || isCombatEntityDead(entity)) return false
-      if ((cells.slowCube || cells.confusionSphere) && (isBanished(entity) || entity.present === false)) return false
+      if ((cells.slowCube || cells.spellSphere) && (isBanished(entity) || entity.present === false)) return false
       if (spell.type === 'heal') return !entity.is_enemy
       return true
     })
@@ -822,8 +827,8 @@ export function buildAoeCells({ aoePreview, aoeHover, origin = null, gridData = 
   const originPos = origin && Number.isFinite(origin.x) && Number.isFinite(origin.y)
     ? { x: Number(origin.x), y: Number(origin.y) }
     : null
-  const sphereCenter = aoePreview.confusion ? confusionCenter(origin, aoeHover, gridData) : null
-  if (aoePreview.confusion && !sphereCenter) return out
+  const sphereCenter = aoePreview.sphere ? spellSphereCenter(origin, aoeHover, gridData) : null
+  if (aoePreview.sphere && !sphereCenter) return out
   const center = sphereCenter || (template === 'aura' && originPos ? originPos : { x: hx, y: hy })
   const cx = center.x
   const cy = center.y
@@ -889,11 +894,11 @@ export function buildAoeCells({ aoePreview, aoeHover, origin = null, gridData = 
     }
     return out
   }
-  if (sphereCenter) out.confusionSphere = { point: sphereCenter, radiusFt: radius * 5 }
-  if (aoePreview.shatter || aoePreview.confusion) {
+  if (sphereCenter) out.spellSphere = { point: sphereCenter, radiusFt: radius * 5 }
+  if (aoePreview.shatter || aoePreview.sphere) {
     if (!Number.isInteger(cx) || !Number.isInteger(cy) || cx < 0 || cx >= 20 || cy < 0 || cy >= 12
       || shatterBlockingTerrain(gridData?.[out.center])) return out
-    // Project ruling: 5-ft cell centers within 10 ft; no half-cell allowance.
+    // Sample cell centers at the sphere's elevation; occupants are checked in three dimensions.
     for (let dy = -radius; dy <= radius; dy++) {
       for (let dx = -radius; dx <= radius; dx++) {
         const x = cx + dx, y = cy + dy
@@ -988,14 +993,14 @@ export function confusionPoint(centerKey) {
   return x < 20 && y < 12 && z <= 10000 ? { x, y, z } : null
 }
 
-export function confusionAim(point, height) {
+export function sphereAim(point, height) {
   if (!point || !/^\d+$/.test(height)) return null
   const planar = point.split('_').slice(0, 2).join('_')
   const aim = Number(height) ? planar + '_' + Number(height) : planar
   return confusionPoint(aim) ? aim : null
 }
 
-export function confusionCenter(origin, centerKey, gridData, range = 90) {
+export function spellSphereCenter(origin, centerKey, gridData, range = 90) {
   const center = confusionPoint(centerKey)
   if (!center || !origin || !confusionPoint(`${origin.x}_${origin.y}`)) return null
   const elevation = origin.z ?? 0
@@ -1029,7 +1034,7 @@ export function slowCubeAim(point, { height, face }) {
 function slowCube(origin, placement, grid) {
   const [key, face = 'bottom', extra] = String(placement || '').split(':')
   if (extra !== undefined || !Object.hasOwn(slowCubeFaces, face)) return null
-  const point = confusionCenter(origin, key, grid, 120)
+  const point = spellSphereCenter(origin, key, grid, 120)
   return point ? { point, direction: slowCubeFaces[face].direction } : null
 }
 
@@ -1050,7 +1055,7 @@ export function slowTargetError({ spell, ids, playerId, combat, aoeHover }) {
   return ids.every(id => eligible.has(id)) ? '' : '所选生物须在缓慢术立方范围内，且未被完全掩护阻断'
 }
 
-export function confusionSphereContains(position, sphere) {
+export function sphereContains(position, sphere) {
   const { point, radiusFt } = sphere
   return (5 * (position.x - point.x)) ** 2 + (5 * (position.y - point.y)) ** 2
     + ((position.z ?? 0) - point.z) ** 2 <= radiusFt ** 2

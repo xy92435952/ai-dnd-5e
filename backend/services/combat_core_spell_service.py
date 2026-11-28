@@ -4,7 +4,6 @@ Positions use the game's five-foot square grid. Spell area membership is
 computed on the server, including allies, rather than trusted from the client.
 """
 from fastapi import HTTPException
-from math import hypot
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character
@@ -26,6 +25,11 @@ CORE_NAMES = {
 
 def core_spell_kind(name, spell=None):
     return CORE_NAMES.get(str((spell or {}).get('name_en') or name).strip().casefold())
+
+
+def is_sleep(spell):
+    return (isinstance(spell, dict) and core_spell_kind(spell.get('name'), spell) == 'sleep'
+        and spell.get('rules_version', '5e_2014') == '5e_2014')
 
 
 def field(entity, key, default=None):
@@ -106,15 +110,24 @@ async def validate_core_spell(db, *, name, spell, caster, caster_id, positions, 
         validate_teleport(caster=caster, caster_id=caster_id, positions=positions, grid=grid, destination=destination)
         return [str(caster_id)]
     if kind == 'sleep':
-        center = valid_point(aoe_center)
-        origin = positions.get(str(caster_id))
-        if not origin or chebyshev_distance(origin, center) > 18 or sight_blocked(grid, origin, center):
-            raise HTTPException(400, '睡眠术中心必须位于 90 尺内，且不能被实体障碍完全挡住。')
+        from services.combat_area_target_service import spell_sphere_center, sphere_affects
+        from services.combat_banishment_service import is_banished
+        from services.session_access_service import assert_character_in_session
+        from services.weapon_bond_service import plane_of
+
+        center = spell_sphere_center(positions.get(str(caster_id)), aoe_center, grid, '睡眠术')
+        plane = plane_of(caster, session)
         ids = []
         for target_id, position in positions.items():
-            if hypot(center['x']-position['x'], center['y']-position['y']) <= 4.5 and not sight_blocked(grid, center, position):
-                if await resolve_target(db, enemies, target_id) is not None:
-                    ids.append(str(target_id))
+            if not sphere_affects(center, position, grid, 20):
+                continue
+            target = await resolve_target(db, enemies, target_id)
+            if (target is None or is_banished(target) or field(target, 'present', True) is False
+                    or plane_of(target, session) != plane):
+                continue
+            if session is not None and isinstance(target, Character):
+                await assert_character_in_session(target, session, db)
+            ids.append(str(target_id))
         return ids
     if kind == 'stabilize':
         from services.dnd_rules import can_receive_ordinary_healing

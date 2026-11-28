@@ -121,7 +121,7 @@ async def ready_action(
         spell = validate_ready_spell(spell_name, req.spell_level)
         from services.combat_blight_service import is_blight, capture_blight_cast
         from services.combat_toll_the_dead_service import is_toll, capture_toll_cast
-        from services.combat_area_cast_service import is_shatter, is_burning_hands, is_thunderwave, is_fireball, is_supported_area_spell, capture_area_cast
+        from services.combat_area_cast_service import is_shatter, is_burning_hands, is_thunderwave, is_fireball, is_supported_area_spell, capture_area_cast, supports_ready_area_spell
         from services.combat_ice_storm_cast_service import is_ice_storm
         lightning_bolt = spell.get('name_en') == 'Lightning Bolt'
         directional_area = is_burning_hands(spell) or is_thunderwave(spell) or lightning_bolt
@@ -130,7 +130,9 @@ async def ready_action(
         from services.combat_slow_cast_service import is_slow, slow_placement
         confusion = is_confusion(spell)
         slow = is_slow(spell)
-        if req.aoe_center is not None and not (is_shatter(spell) or is_fireball(spell) or ice_storm or confusion or slow):
+        from services.combat_core_spell_service import is_sleep
+        sleep = is_sleep(spell)
+        if req.aoe_center is not None and not (is_shatter(spell) or is_fireball(spell) or ice_storm or confusion or slow or sleep):
             raise HTTPException(400, '该准备法术不支持固定区域中心。')
         if (req.aoe_direction is not None and not directional_area
                 or req.area_include_origin is not None and not (directional_area or slow)):
@@ -157,6 +159,9 @@ async def ready_action(
             ice_storm_point(req.aoe_center)
         if confusion:
             confusion_point(req.aoe_center)
+        if sleep:
+            from services.combat_area_target_service import sphere_point
+            sphere_point(req.aoe_center, '睡眠术')
         if slow:
             slow_placement(req.aoe_center)
         if is_fireball(spell):
@@ -215,7 +220,7 @@ async def ready_action(
             from services.combat_single_spell_service import bind_ai_frost_damage
             spell = bind_ai_frost_damage(spell, character_level)
         single_snapshot = None
-        area_snapshot = capture_area_cast(actor, spell, effective_spell_level) if is_supported_area_spell(spell) else None
+        area_snapshot = capture_area_cast(actor, spell, effective_spell_level) if supports_ready_area_spell(spell) else None
         blight_snapshot = capture_blight_cast(actor, spell, effective_spell_level) if is_blight(spell) else None
         toll_snapshot = capture_toll_cast(actor, spell, effective_spell_level) if is_toll(spell) else None
         if native_frost or spell.get('name_en') in {'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt'}:
@@ -306,6 +311,8 @@ async def ready_action(
                 narration += f"释放时从施法者当时位置向{req.aoe_direction}方向形成15尺立方范围，侧向偏移{ready_payload['area_face_offset_ft']}尺。"
             elif lightning_bolt:
                 narration += f"释放时从施法者当时位置向{req.aoe_direction}方向形成100尺直线，结算生物豁免与可燃物点燃。"
+            elif sleep:
+                narration += f'释放时验证固定球心{req.aoe_center}，按当时处于20尺内的生物结算生命池。'
             elif is_fireball(spell):
                 narration += f"释放时瞄准固定位置{req.aoe_center}，根据当时的爆点和地形结算范围。"
             else:

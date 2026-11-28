@@ -39,6 +39,11 @@ def is_supported_area_spell(spell):
         or is_ice_storm(spell) and ice_storm_area_enabled())
 
 
+def supports_ready_area_spell(spell):
+    from services.combat_core_spell_service import is_sleep
+    return is_supported_area_spell(spell) or is_sleep(spell)
+
+
 def capture_area_cast(caster, spell, spell_level, derived=None):
     from services.combat_ice_storm_cast_service import is_ice_storm, capture_ice_storm_cast
     if is_ice_storm(spell):
@@ -57,6 +62,16 @@ def require_area_cast(snapshot):
     from services.combat_ice_storm_cast_service import is_ice_storm, require_ice_storm_cast
     if is_ice_storm(spell) or 'damage_schema' in value:
         return require_ice_storm_cast(snapshot)
+    from services.combat_core_spell_service import is_sleep
+    if is_sleep(spell):
+        from services.combat_spell_resolution_service import build_spell_resolution_context
+        if (value.get('version') != 1 or type(value.get('spell_level')) is not int
+                or not 1 <= value['spell_level'] <= 9 or spell.get('level') != 1
+                or spell.get('aoe') is not True or spell.get('hp_pool_dice') != '5d8'
+                or spell.get('concentration') is not False or spell.get('duration_rounds') != 10
+                or not isinstance(derived, dict) or context != build_spell_resolution_context(derived)):
+            raise HTTPException(409, '原准备睡眠术缺少完整的原施法快照，请刷新。')
+        return deepcopy(value)
     from services.combat_confusion_cast_service import CONFUSION_DURATION_ROUNDS, CONFUSION_LEVEL, is_confusion
     from services.combat_slow_cast_service import is_slow, SLOW_LEVEL, SLOW_DURATION_ROUNDS
     if is_confusion(spell) or is_slow(spell):

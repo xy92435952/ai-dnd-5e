@@ -52,6 +52,12 @@ def validate_saved_area_aim(ready, snapshot, spell_level):
             ice_storm_point(ready.get('aoe_center'))
         except HTTPException:
             raise HTTPException(409, '原准备冰风暴缺少有效的圆心。') from None
+    elif snapshot['spell'].get('name_en') == 'Sleep':
+        from services.combat_area_target_service import sphere_point
+        try:
+            sphere_point(ready.get('aoe_center'), '睡眠术')
+        except HTTPException:
+            raise HTTPException(409, '原准备睡眠术缺少有效的球心。') from None
     elif snapshot['spell'].get('name_en') == 'Confusion':
         from services.combat_confusion_cast_service import confusion_point
         try:
