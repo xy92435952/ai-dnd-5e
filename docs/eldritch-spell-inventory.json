@@ -11424,13 +11424,19 @@
       "school": "死灵",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_phb_2014_body_verified",
       "rule_text_evidence": {
-        "official_body_verified": false,
+        "official_body_verified": true,
+        "official_hosted": false,
         "official_body_access": "legacy_spell_url_redirected_to_storefront",
+        "phb2014_page_url": "https://fliphtml5.com/vmzaj/knhj/242/",
+        "phb2014_printed_page": 240,
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_feign_death_entry",
+        "complete_pdf_hash_available": false,
         "official_ritual_index_url": "https://media.wizards.com/2015/downloads/dnd/DnD_SpellLists_1.01.pdf",
         "official_ritual_index_printed_page": 6,
-        "translation_comparison": "docs/eldritch-e02-exit-evidence-343.md"
+        "verification_report": "docs/eldritch-e03-feign-death-source-344.md"
       },
       "official_restricted_candidate": false,
       "catalog": null,
@@ -11466,14 +11472,14 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E02",
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的PHB2014原书第240页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -18219,9 +18225,9 @@
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
-    "backend/scripts/audit_eldritch_spell_catalog.py": "da1997dcbc87776548e40da1cef0916af44430b34651ae21862074490a834568",
+    "backend/scripts/audit_eldritch_spell_catalog.py": "a660a56cf6d7a76ee0d779c58a59d4da5ae1cafc43fc1455630d91bea94d287e",
     "backend/scripts/eldritch_spell_audit_reviews.py": "c05a72c2d6022addc868cd39191e38c776c041c302f9f3a304c74946663a2d63",
-    "backend/scripts/eldritch_spell_audit_plan.py": "6b656dd0f4bacabbf9e4c1cce93a7f32bd77047e861e5b0e0aaa67cbb03b5f37",
+    "backend/scripts/eldritch_spell_audit_plan.py": "85eb53c79c95404649f66dcbe99f8023bdf4414bbf12a2883df5366d318c3a74",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
   }

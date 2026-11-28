@@ -306,6 +306,7 @@ def implementation_plan(row):
     source_pending = row['rule_text_review'] == 'index_verified_full_2014_text_pending'
     authorized_translation = row['rule_text_review'] == 'user_authorized_phb_2014_translation_verified'
     reviewed_original_book = row['rule_text_review'] == 'third_party_hosted_original_2014_book_verified'
+    reviewed_phb_original = row['rule_text_review'] == 'third_party_hosted_phb_2014_body_verified'
     reviewed_official_legacy = row['rule_text_review'] == 'official_legacy_body_and_original_book_verified'
     reviewed_official_reprint = row['rule_text_review'] == 'official_2014_rules_reprint_verified'
     return {**item, 'phase': phase, 'estimate_days': [minimum, maximum],
@@ -315,6 +316,7 @@ def implementation_plan(row):
         'risk': BATCHES[item['batch']]['risk'],
         'source_gate': '已按本批用户授权核对所提供PHB2014社区中译对应页；来源不是官方英文原页，此授权不扩大到其他法术。' if authorized_translation else
                        '已核对第三方托管的2017年XGE原书第169页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。' if reviewed_original_book else
+                       '已核对第三方托管的PHB2014原书第240页及官方勘误；遵循现有批次依赖。' if reviewed_phb_original else
                        '已核对官方旧版正文、官方EEPC第15页、2017年XGE原书第150页及官方勘误。' if reviewed_official_legacy else
                        '已核对官方冒险附录重印的旧版正文及PHB2014勘误；遵循现有批次依赖。' if reviewed_official_reprint else
                        '取得/核对官方2014正文与勘误后才实现本行；公开索引不够。' if source_pending else

@@ -48,13 +48,19 @@ def rule_text_source(name, official):
         }
     if name == 'Feign Death':
         return {
-            'rule_text_review': 'index_verified_full_2014_text_pending',
+            'rule_text_review': 'third_party_hosted_phb_2014_body_verified',
             'rule_text_evidence': {
-                'official_body_verified': False,
+                'official_body_verified': True,
+                'official_hosted': False,
                 'official_body_access': 'legacy_spell_url_redirected_to_storefront',
+                'phb2014_page_url': 'https://fliphtml5.com/vmzaj/knhj/242/',
+                'phb2014_printed_page': 240,
+                'phb2014_errata_url': 'https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014',
+                'phb2014_errata_review': 'no_feign_death_entry',
+                'complete_pdf_hash_available': False,
                 'official_ritual_index_url': 'https://media.wizards.com/2015/downloads/dnd/DnD_SpellLists_1.01.pdf',
                 'official_ritual_index_printed_page': 6,
-                'translation_comparison': 'docs/eldritch-e02-exit-evidence-343.md',
+                'verification_report': 'docs/eldritch-e03-feign-death-source-344.md',
             },
         }
     if name == 'Absorb Elements':
@@ -291,6 +297,8 @@ def markdown_table(report):
                 row['rule_text_review'] == 'user_authorized_phb_2014_translation_verified' else
                 '原书2014正文及勘误已核（第三方托管）' if
                 row['rule_text_review'] == 'third_party_hosted_original_2014_book_verified' else
+                'PHB2014原书及勘误已核（第三方托管）' if
+                row['rule_text_review'] == 'third_party_hosted_phb_2014_body_verified' else
                 '官方旧版正文及XGE原书、勘误已核' if
                 row['rule_text_review'] == 'official_legacy_body_and_original_book_verified' else
                 '官方旧版重印正文及PHB2014勘误已核' if

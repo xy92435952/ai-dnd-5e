@@ -117,7 +117,7 @@ def test_scope_partition_and_estimates_do_not_double_count_shared_foundations():
 
 
 
-def test_2014_reprint_closes_only_the_verified_spell_text_gate():
+def test_2014_original_and_reprint_close_only_their_spell_text_gates():
     report = audit.enrich_inventory(audit.inventory())
     rows = {row['name_en']: row for row in report['rows']}
     blade = rows['Blade Ward']
@@ -130,15 +130,23 @@ def test_2014_reprint_closes_only_the_verified_spell_text_gate():
     assert blade['implementation_plan']['depends_on'] == ['E00', 'E02', 'E03-shared']
 
     feign = rows['Feign Death']
-    assert feign['rule_text_review'].endswith('_pending')
-    assert feign['rule_text_evidence']['official_body_verified'] is False
-    assert feign['implementation_plan']['estimate_confidence'] == 'low_source_text_pending'
+    assert feign['rule_text_review'] == 'third_party_hosted_phb_2014_body_verified'
+    evidence = feign['rule_text_evidence']
+    assert evidence['official_body_verified'] is True and evidence['official_hosted'] is False
+    assert evidence['phb2014_printed_page'] == 240
+    assert evidence['phb2014_errata_review'] == 'no_feign_death_entry'
+    plan = feign['implementation_plan']
+    assert plan['estimate_confidence'] == 'medium_dependency_sensitive'
+    assert plan['depends_on'] == ['E00', 'E02', 'E03-shared']
+    assert 'PHB2014原书第240页' in plan['source_gate']
+    assert feign['catalog_state'] == 'missing' and feign['runtime_support'] is None
     assert feign['review_status'] == 'not_implemented'
+    assert rows['Arcane Eye']['rule_text_review'] == 'official_SRD_5_1_available'
     assert {name for name, row in rows.items() if row.get('table_boundary')} == {'Feather Fall', 'Shield'}
     lines = audit.markdown_table(report).splitlines()
     assert '官方旧版重印正文及PHB2014勘误已核' in next(
         line for line in lines if line.startswith('| 0 · Blade Ward |'))
-    assert '官方2014全文待取得/核实' in next(
+    assert 'PHB2014原书及勘误已核（第三方托管）' in next(
         line for line in lines if line.startswith('| 3 · Feign Death |'))
 
 
