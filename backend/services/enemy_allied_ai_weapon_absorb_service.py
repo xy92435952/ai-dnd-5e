@@ -1,0 +1,304 @@
+"""Suspend a paid allied AI weapon hit while its enemy casts Absorb Elements."""
+from copy import deepcopy
+from uuid import uuid4
+
+from fastapi import HTTPException
+
+from models import Character
+from schemas.instant_counterspell import InstantCounterWindow
+from schemas.long_casting_reaction import LongCounterFrame
+from schemas.ws_events import CombatUpdate
+from services.banishment_world_service import present_in_scene
+from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
+from services.combat_death_save_service import turn_token
+from services.combat_enemy_damage_service import enemy_target_state
+from services.combat_move_continuation_service import public_move_state
+from services.combat_reaction_service import ABSORB_ELEMENTS_DAMAGE_TYPES
+from services.combat_resistance_service import resolve_typed_damage_resistance
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.enemy_absorb_elements_service import apply_enemy_absorb, enemy_absorb_payment_choice, pay_enemy_absorb
+from services.enemy_shield_counterspell_service import _clear_defense, _enemy
+from services.state_revision_service import combat_revision_after_commit, mark_session_revision_changed
+
+KIND = 'enemy_allied_ai_weapon_absorb'
+FLAG = 'enemy_allied_weapon_absorb_counterspell'
+_WAIT = 'enemy_weapon_absorb_wait'
+_STALE = '原托管武器命中、防御或回执已改变，请刷新。'
+
+
+def _origin(combat_id, token):
+    from services.ai_counterspell_service import identity
+
+    return {'receipt_key': identity(combat_id, token),
+        'payload': {'combat_id': combat_id, 'expected_turn_token': token}}
+
+
+def _marker(window):
+    context, root = window.cast_state, window.stack[0]
+    bound = {'combat_id': window.combat_id, 'turn_token': window.turn_token,
+        'attacker_id': context['attacker_id'], 'target_id': window.caster_id,
+        'origin': context['origin'], 'payment': context['payment'], 'slot_remaining': context['slot_remaining'],
+        'snapshot': window.pending_snapshot,
+        'root': (root.id, root.caster_id, root.side, root.spell_name, root.spell_level)}
+    return {'counterspell_id': window.pending_spell_id, 'fingerprint': combat_command_fingerprint(bound)}
+
+
+def parent_matches(combat, window):
+    try:
+        attacker_id = window.cast_state['attacker_id']
+        order, index = combat.turn_order or [], combat.current_turn_index or 0
+        if not 0 <= index < len(order):
+            return False
+        current = order[index]
+        state = get_turn_state(combat, attacker_id)
+        saved = state.get('ai_attack_continuation') or {}
+        continuation = window.pending_snapshot['continuation']
+        marker = _marker(window)
+        facts = {key: value for key, value in saved.items() if key not in {_WAIT, 'return_prefix'}}
+        return (str(combat.id) == window.combat_id and turn_token(combat) == window.turn_token
+            and str(current['character_id']) == attacker_id and not current.get('is_enemy')
+            and state.get('ai_start_token') == window.turn_token and saved.get(_WAIT) == marker
+            and get_turn_state(combat, window.caster_id).get('pending_defense_cast') == marker
+            and str(continuation['target_id']) == window.caster_id
+            and combat_command_fingerprint(facts) == combat_command_fingerprint(continuation))
+    except (AttributeError, IndexError, KeyError, TypeError):
+        return False
+
+
+async def participants(db, session, window):
+    attacker = await db.get(Character, window.cast_state['attacker_id'])
+    enemy = _enemy(session, window.caster_id)
+    present = (attacker is not None and str(attacker.session_id) == str(session.id)
+        and present_in_scene(attacker, session) and enemy is not None
+        and int(enemy.get('hp_current') or 0) > 0 and present_in_scene(enemy, session))
+    return attacker, enemy, present
+
+
+def require_origin_receipt(session, combat, window):
+    from services.instant_counterspell_service import matches
+
+    context, snapshot = window.cast_state, window.pending_snapshot
+    origin = _origin(window.combat_id, window.turn_token)
+    receipt = combat_receipt(session, origin['receipt_key'])
+    response = (receipt.response or {}) if receipt else {}
+    current = response.get('reaction_prompt') or {}
+    enemy = _enemy(session, window.caster_id)
+    ally = get_turn_state(combat, context['attacker_id'])
+    continuation = snapshot['continuation']
+    paid = get_turn_state(combat, window.caster_id)
+    if (not matches(session, combat, window) or origin != context['origin'] or receipt is None
+            or receipt.combat_id != window.combat_id or receipt.actor_character_id != context['attacker_id']
+            or receipt.fingerprint != combat_command_fingerprint(origin['payload'])
+            or response.get('actor_id') != context['attacker_id'] or response.get('target_id') != window.caster_id
+            or response.get('attack_result') != continuation['return_summary']['attack_result']
+            or response.get('damage_roll') != snapshot['subattack']['damage_roll']
+            or combat_command_fingerprint({'components': response.get('damage_components')})
+                != combat_command_fingerprint({'components': snapshot['subattack']['components']})
+            or not response.get('pending_counterspell') or not current.get(FLAG)
+            or current.get('instant_spell_id') != window.pending_spell_id
+            or current.get('pending_reaction_id') != window.reaction_id or not paid.get('reaction_used')
+            or (continuation['decision'].get('action_type') == 'attack'
+                and ally.get('attacks_made') != continuation['attacks_completed'])
+            or (enemy is not None and (enemy.get('spell_slots') or {}).get(context['payment']['slot_used'])
+                != context['slot_remaining'])):
+        raise HTTPException(409, _STALE)
+    for choice in window.choices:
+        child = combat_receipt(session, f"reaction:{choice['event_id']}")
+        if (child is None or child.combat_id != window.combat_id or child.actor_character_id != choice['actor_id']
+                or child.fingerprint != combat_command_fingerprint(choice['payload']) or child.response is None):
+            raise HTTPException(409, _STALE)
+    return response
+
+
+async def require_waiting_replay(db, session, combat, record, response):
+    from services.instant_counterspell_service import windows
+
+    current, effect = response.get('reaction_prompt') or {}, response.get('reaction_effect') or {}
+    state = (get_turn_state(combat, record.actor_character_id)
+        if combat is not None and str(combat.id) == record.combat_id else {})
+    continuation = state.get('ai_attack_continuation') or {}
+    marker = continuation.get(_WAIT) or {}
+    token = state.get('ai_start_token')
+    live_root = marker and token and record.fingerprint == combat_command_fingerprint(
+        _origin(record.combat_id, token)['payload'])
+    if not (current.get(FLAG) or (effect.get('source') == KIND and effect.get('outcome') is None)
+            or live_root):
+        return
+    window = windows(session).get(current.get('instant_spell_id'))
+    if (combat is None or window is None or window.cast_state.get('parent_kind') != KIND
+            or window.cast_state['attacker_id'] != record.actor_character_id or window.combat_id != record.combat_id):
+        raise HTTPException(409, _STALE)
+    require_origin_receipt(session, combat, window)
+
+
+def _remember(session, window, result):
+    origin = window.cast_state['origin']
+    remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
+        actor_id=window.cast_state['attacker_id'], payload=origin['payload'], response=result)
+
+
+def _public_summary(combat, window):
+    continuation = window.pending_snapshot['continuation']
+    result = _public_attack(deepcopy(continuation['return_summary']))
+    return {**result, 'combat_id': window.combat_id, 'next_turn_index': combat.current_turn_index,
+        'round_number': combat.round_number, 'entity_positions': deepcopy(combat.entity_positions or {})}
+
+
+def _public_attack(result):
+    from api.combat.ai_turn_attack import _flatten_opportunity_attacks
+
+    result.pop('narrations', None)
+    if 'opportunities' in result:
+        result['opportunity_attacks'] = _flatten_opportunity_attacks(result.pop('opportunities'))
+    return result
+
+
+def _effect(window):
+    snapshot = window.pending_snapshot
+    attack = snapshot['subattack']
+    return {**window.cast_state['payment'], 'type': 'absorb_elements', 'source': KIND,
+        'caster_id': window.caster_id, 'reaction_spent': True, 'outcome': window.outcome,
+        'attack_index': snapshot['continuation']['attacks_completed'] - 1,
+        'damage_roll': deepcopy(attack['damage_roll']), 'damage_components': deepcopy(list(attack['components'])),
+        'counterspelled': window.outcome == 'countered', 'cancelled': window.outcome == 'cancelled',
+        'counterspell_events': deepcopy(window.events)}
+
+
+async def _waiting(db, session, combat, window, enemy):
+    from services.instant_counterspell_service import project, prompt
+
+    reactor = await db.get(Character, window.reactor_id)
+    if reactor is None:
+        raise HTTPException(409, _STALE)
+    attacker_id = window.cast_state['attacker_id']
+    shot = window.pending_snapshot['subattack']
+    result = {**_public_summary(combat, window), 'action': 'reaction_prompt',
+        'combat_revision': combat_revision_after_commit(db, session),
+        'target_state': enemy_target_state(enemy) if enemy is not None else None,
+        'target_new_hp': enemy.get('hp_current') if enemy is not None else None,
+        'damage_roll': deepcopy(shot['damage_roll']), 'damage_components': deepcopy(shot['components']),
+        'pending_save': True, 'pending_counterspell': True, 'pending_defense': True, 'pending_damage': True,
+        'player_can_react': True, 'ai_counter_complete': False, 'ai_turn_continues': False,
+        'ai_turn_resumable': False, 'reaction_effect': _effect(window),
+        'reaction_prompt': await project(db, session, combat, reactor, prompt(window, reactor)),
+        'turn_state': public_move_state(get_turn_state(combat, attacker_id)), '_turn_state_owner_id': attacker_id,
+        'narration': f"{window.cast_state['actor_name']}已施放吸收元素，等待反制；原武器伤害尚未结算。"}
+    _remember(session, window, result)
+    return result
+
+
+def _settle(db, session, combat, window, enemy):
+    from services.instant_counterspell_service import record_resolution, save
+
+    save(session, window, remove=True)
+    _clear_defense(combat, window)
+    record_resolution(db, session, window)
+    effect = _effect(window)
+    if window.outcome == 'cancelled':
+        return {**effect, 'damage_prevented': 0, 'reduced_damage': effect['original_damage'],
+            'damage_resolution_components': []}
+    components = window.pending_snapshot['subattack']['components']
+    original = resolve_typed_damage_resistance(enemy, components)
+    settled = original
+    if window.outcome == 'resolved':
+        effect.update(apply_enemy_absorb(session, combat, enemy, window.cast_state['payment']))
+        settled = resolve_typed_damage_resistance(enemy, components)
+    return {**effect, 'original_damage': original['damage'], 'reduced_damage': settled['damage'],
+        'damage_prevented': original['damage'] - settled['damage'],
+        'damage_resolution_components': deepcopy(settled['components'])}
+
+
+async def stage_allied_weapon_absorb(db, *, session, combat, attacker, enemy, continuation, subattack):
+    from services.eldritch_knight_ai_service import record_ai_attack_budget
+    from services.instant_counterspell_service import advance, save
+    from services.spell_component_service import session_component_others
+
+    if not any(part['damage_type'] in ABSORB_ELEMENTS_DAMAGE_TYPES and part['damage'] > 0
+            for part in subattack['components']):
+        return None, None
+    others = await session_component_others(db, session)
+    choice = enemy_absorb_payment_choice(session, combat, enemy, subattack['components'], component_others=others)
+    if choice is None:
+        return None, None
+    attacker_id, target_id, token = str(attacker.id), str(enemy['id']), turn_token(combat)
+    state = get_turn_state(combat, attacker_id)
+    prior_continuation = state.get('ai_attack_continuation')
+    if prior_continuation or get_turn_state(combat, target_id).get('pending_defense_cast'):
+        raise HTTPException(409, _STALE)
+    mark_session_revision_changed(session)
+    payment = pay_enemy_absorb(session, combat, enemy, choice, component_others=others)
+    window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=token,
+        caster_id=target_id, pending_spell_id=str(uuid4()),
+        pending_snapshot={'continuation': deepcopy(continuation), 'subattack': deepcopy(subattack)},
+        cast_state={'parent_kind': KIND, 'attacker_id': attacker_id, 'actor_name': enemy['name'],
+            'origin': _origin(str(combat.id), token), 'payment': payment,
+            'slot_remaining': enemy['spell_slots'][payment['slot_used']]},
+        stack=[LongCounterFrame(id=str(uuid4()), caster_id=target_id, side='enemy',
+            spell_name='吸收元素', spell_level=payment['slot_level'])])
+    marker = _marker(window)
+    state['ai_attack_continuation'] = {**deepcopy(continuation), _WAIT: marker}
+    save_turn_state(combat, attacker_id, state)
+    defender = get_turn_state(combat, target_id)
+    defender['pending_defense_cast'] = marker
+    save_turn_state(combat, target_id, defender)
+    save(session, window)
+    await advance(db, session, combat, window)
+    state = get_turn_state(combat, attacker_id)
+    if window.reactor_id:
+        record_ai_attack_budget(state, continuation['decision'], continuation['attacks_completed'])
+        save_turn_state(combat, attacker_id, state)
+        return await _waiting(db, session, combat, window, enemy), None
+    state.pop('ai_attack_continuation', None)
+    save_turn_state(combat, attacker_id, state)
+    return None, _settle(db, session, combat, window, enemy)
+
+
+async def continue_cast(db, session, combat, window):
+    from api.combat.ai_turn_attack import finish_saved_ai_weapon_hit
+    from services.combat_ai_exit_receipt_service import remember_ai_exit
+    from services.instant_counterspell_service import matches
+
+    attacker, enemy, present = await participants(db, session, window)
+    if window.reactor_id:
+        result = await _waiting(db, session, combat, window, enemy)
+        return result, CombatUpdate(**result)
+
+    attacker_id = window.cast_state['attacker_id']
+    closing = bool(window.cast_state.get('closing_combat') or not session.combat_active)
+    intact = matches(session, combat, window)
+    if not intact or not present or closing:
+        window.outcome = 'cancelled'
+    effect = _settle(db, session, combat, window, enemy)
+    snapshot = window.pending_snapshot
+    continuation = deepcopy(snapshot['continuation'])
+    state = get_turn_state(combat, attacker_id)
+    saved = state.get('ai_attack_continuation') or {}
+    owns_wait = saved.get(_WAIT) == _marker(window)
+    if owns_wait:
+        state.pop('ai_attack_continuation', None)
+        if 'return_prefix' in saved:
+            continuation['return_prefix'] = deepcopy(saved['return_prefix'])
+        save_turn_state(combat, attacker_id, state)
+    settle_hit = not closing and intact and owns_wait and attacker is not None and str(attacker.session_id) == str(session.id)
+    if settle_hit:
+        live_enemy = _enemy(session, window.caster_id) if present else None
+        result = await finish_saved_ai_weapon_hit(db, session=session, combat=combat, attacker=attacker,
+            enemy=live_enemy, continuation=continuation,
+            subattack=deepcopy(snapshot['subattack']), effect=effect)
+        result = _public_attack(result)
+    else:
+        result = {**_public_summary(combat, window), 'cancelled': True, 'combat_over': closing,
+            'narration': '原托管武器命中已结束，保留已付反应和法术位。'}
+    over = bool(result.get('combat_over') or not session.combat_active)
+    finished = over or not settle_hit or turn_token(combat) != window.turn_token
+    waiting = bool(result.get('reaction_prompt') or result.get('pending_movement') or result.get('pending_save'))
+    resumable = not finished and not waiting
+    result.update(reaction_effect=effect, pending_counterspell=bool(
+        (result.get('reaction_prompt') or {}).get('instant_spell_id')), ai_counter_complete=finished,
+        ai_turn_continues=resumable, ai_turn_resumable=resumable, _turn_state_owner_id=attacker_id)
+    if over:
+        result.update(combat_over=True, combat=None)
+        remember_ai_exit(session, combat, attacker_id, window.turn_token, result)
+    if owns_wait:
+        _remember(session, window, result)
+    return result, CombatUpdate(**result)

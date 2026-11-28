@@ -358,6 +358,7 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
     from services.ready_enemy_weapon_shield_service import FLAG as WEAPON_FLAG
     from services.ai_spell_enemy_shield_service import FLAGS as AI_SHIELD_FLAGS
     from services.ai_counterspell_service import is_ai_area_fall_prompt
+    from services.enemy_allied_ai_weapon_absorb_service import FLAG as ALLIED_WEAPON_ABSORB_FLAG
     prompt = result.get('reaction_prompt') or {}
     opportunity_shield = any((attack.get('reaction_effect') or {}).get('source') == 'enemy_opportunity'
         for attack in result.get('opportunity_attacks') or [])
@@ -365,7 +366,8 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
         'pending_defense', 'pending_damage', 'pending_save', 'pending_concentration', 'pending_after_damage',
         'pending_pushing') if field in result}
         if any(prompt.get(flag) for flag in AI_SHIELD_FLAGS | {
-            SPELL_FLAG, WEAPON_FLAG, 'enemy_hazard_absorb_counterspell', 'enemy_agathys_absorb_counterspell'})
+            SPELL_FLAG, WEAPON_FLAG, 'enemy_hazard_absorb_counterspell', 'enemy_agathys_absorb_counterspell',
+            ALLIED_WEAPON_ABSORB_FLAG})
         or (result.get('pending_movement') and (prompt.get('trigger') == 'fall_damage'
             or prompt.get('move_feather_fall_counterspell')
             or prompt.get('reaction_move_feather_fall_counterspell')
@@ -400,6 +402,8 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
             enemy_actions=result.get("enemy_actions") or [],
             tactical_decision=result.get("tactical_decision"),
             dice_result=result.get("dice_result"),
+            **({key: result[key] for key in ('enemy_weapon_absorptions', 'reaction_effect') if key in result}
+                if result.get('enemy_weapon_absorptions') or prompt.get(ALLIED_WEAPON_ABSORB_FLAG) else {}),
             spell_result=result.get("spell_result"),
             special_action=result.get("special_action"),
             save=result.get("save"),
@@ -476,6 +480,7 @@ async def ai_combat_turn(
             current_ai_area_fall_prompt, replay_turn, remember_result, require_ai_area_fall_wait,
         )
         from services.ai_spell_enemy_shield_service import FLAGS as AI_SHIELD_FLAGS, KINDS as AI_SHIELDS, bind_ai_shield
+        from services.enemy_allied_ai_weapon_absorb_service import FLAG as ALLIED_WEAPON_ABSORB_FLAG
         replay = await replay_turn(db, session, combat, req, user_id)
         if replay is not None:
             prompt = replay.get('reaction_prompt') or {}
@@ -550,6 +555,8 @@ async def ai_combat_turn(
                 hazard_wait = bool(prompt.get('enemy_hazard_absorb_counterspell'))
                 return_fall_wait = bool(prompt.get('return_feather_fall_counterspell') and prompt.get('hazard_target_id'))
                 agathys_wait = bool(prompt.get('enemy_agathys_absorb_counterspell'))
+                weapon_absorb_wait = bool(prompt.get(ALLIED_WEAPON_ABSORB_FLAG))
+                weapon_absorb_effect = bool(result.get('enemy_weapon_absorptions'))
                 retaliation = (result.get('target_state') or {}).get('retaliation') or {}
                 agathys_effect = bool(retaliation.get('enemy_absorption') or result.get('paid_armor_retaliation'))
                 turn_hazard = result.get('turn_start_hazard') or {}
@@ -564,7 +571,7 @@ async def ai_combat_turn(
                 expiry = has_feather_expiration(result)
                 expiry_wait = expiry and bool(result.get('reaction_prompt'))
                 if not (over or expiry_wait or defense_wait or hazard_wait or agathys_wait or area_fall_wait
-                        or move_fall_wait or return_fall_wait) and automatic_objective(combat):
+                        or move_fall_wait or return_fall_wait or weapon_absorb_wait) and automatic_objective(combat):
                     over, outcome = await check_and_cleanup_combat_outcome(
                         db, session=session, session_id=session_id,
                         enemies=list((session.game_state or {}).get('enemies', [])),
@@ -597,9 +604,10 @@ async def ai_combat_turn(
                     special = result.get('special_action') or {}
                     recharge_displacement = isinstance(special, dict) and any(
                         special.get(field) for field in ('push_distance_ft', 'pull_distance_ft'))
-                    if defense_wait or defense_effect or hazard_wait or hazard_effect or agathys_wait or agathys_effect:
+                    if (defense_wait or defense_effect or hazard_wait or hazard_effect or agathys_wait or agathys_effect
+                            or weapon_absorb_wait or weapon_absorb_effect):
                         result['ai_counter_complete'] = not session.combat_active or turn_token(combat) != original_token
-                    if agathys_wait:
+                    if agathys_wait or weapon_absorb_wait:
                         result['ai_turn_continues'] = False
                     weapon_reaction_finished = weapon_reaction and (over or turn_token(combat) != original_token)
                     if weapon_reaction_finished:
@@ -610,7 +618,8 @@ async def ai_combat_turn(
                     remember_result(session, combat, original_actor, original_token, result,
                         allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement or expiry or area_fall_wait
                             or defense_wait or defense_effect or hazard_wait or hazard_effect or agathys_wait or agathys_effect
-                            or return_fall_wait or return_fall or weapon_reaction_finished))
+                            or return_fall_wait or return_fall or weapon_reaction_finished or weapon_absorb_wait
+                            or weapon_absorb_effect))
                     if agathys_wait:
                         from services.ai_agathys_absorb_parent_service import bind_paid_agathys_parent
 

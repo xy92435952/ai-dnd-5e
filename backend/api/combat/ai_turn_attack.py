@@ -78,9 +78,10 @@ async def handle_ai_attack_action(
     user_id: str | None = None,
 ):
     """Resolve the remaining AI turn as an attack/default action."""
-    from services.combat_ai_maneuver_service import lunge_available, improve_ai_miss, prepare_ai_hit, finish_ai_maneuver, LABELS
+    from services.combat_ai_maneuver_service import lunge_available, improve_ai_miss, prepare_ai_hit, LABELS
     decision = deepcopy(decision)
     from services.eldritch_knight_ai_service import record_ai_attack_budget, war_magic_summary
+    from services.combat_reaction_service import ABSORB_ELEMENTS_DAMAGE_TYPES
     bonus_attack = decision.get('action_type') == 'war_magic'
     maneuver_results = []
     inventory_changed = False
@@ -118,6 +119,7 @@ async def handle_ai_attack_action(
     target_state = None
     paid_armor_retaliation = None
     total_damage = 0
+    enemy_weapon_absorptions = []
     all_narrations = []
     saved_movement = ((resume_attack or {}).get('movement') or {}).get('result') or {}
     ready_action_results = deepcopy(saved_movement.get('ready_action_results') or [])
@@ -196,6 +198,7 @@ async def handle_ai_attack_action(
         total_damage = resolved_attacks['damage']
         all_narrations = [resolved_attacks['narration']]
         maneuver_results = resolved_attacks['maneuver_results']
+        enemy_weapon_absorptions = resolved_attacks.get('enemy_weapon_absorptions', [])
         ready_action_results = resolved_attacks.get('ready_action_results', [])
         opportunity_attacks = resolved_attacks.get('opportunities', [])
         concentration_checks = resolved_attacks.get('concentration_checks', [])
@@ -205,6 +208,7 @@ async def handle_ai_attack_action(
         target_id, target_name = post_attack['target_id'], post_attack['target_name']
         target_new_hp, target_state = post_attack['target_new_hp'], post_attack['target_state']
         total_damage = post_attack['damage']
+        enemy_weapon_absorptions = post_attack.get('enemy_weapon_absorptions', [])
         all_narrations = list(post_attack['narrations'])
         concentration_checks = post_attack['concentration_checks']
         ready_action_results = [*post_attack['ready_results'], *ready_action_results]
@@ -219,6 +223,7 @@ async def handle_ai_attack_action(
         if retaliation.get('enemy_absorption'):
             paid_armor_retaliation = deepcopy(retaliation)
         total_damage, all_narrations = returned_attack['damage'], list(returned_attack['narrations'])
+        enemy_weapon_absorptions = deepcopy(returned_attack.get('enemy_weapon_absorptions', []))
         maneuver_results = deepcopy(returned_attack['maneuver_results'])
         concentration_checks = deepcopy(returned_attack['concentration_checks'])
         ready_action_results = deepcopy(returned_attack['ready_action_results'])
@@ -236,6 +241,7 @@ async def handle_ai_attack_action(
         return {'actor_id': actor_id, 'actor_name': actor_name,
             'target_id': target_id, 'target_name': target_name, 'target_new_hp': target_new_hp,
             'target_state': deepcopy(target_state), 'damage': total_damage,
+            **({'enemy_weapon_absorptions': deepcopy(enemy_weapon_absorptions)} if enemy_weapon_absorptions else {}),
             'attack_result': deepcopy(first_attack_roll.attack_roll) if first_attack_roll else {},
             'narration': ' | '.join(all_narrations), 'narrations': list(all_narrations),
             'maneuver_results': deepcopy(maneuver_results),
@@ -795,25 +801,35 @@ async def handle_ai_attack_action(
                 if target_is_enemy:
                     for enemy in enemies:
                         if enemy["id"] == target_id:
-                            from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
-                            resolution = resolve_typed_damage_resistance(enemy, sustained.damage_components)
-                            atk_damage = resolution['damage']
-                            origin_fields = unknown_origin_fields(resolution)
-                            if origin_fields:
-                                db.add(GameLog(session_id=session.id, role='system', log_type='combat',
-                                    content=f'{actor_name} 对 {enemy["name"]} 的伤害来源说明。',
-                                    dice_result={'type': 'damage_origin', 'attacker_id': actor_id,
-                                        'target_id': enemy['id'], **origin_fields}))
-                            from services.combat_enemy_damage_service import apply_enemy_injury
-                            injury = await apply_enemy_injury(db, session=session, enemy=enemy,
-                                enemies=enemies, damage=atk_damage, combat=combat)
+                            if achar is not None and any(part['damage'] > 0
+                                    and part['damage_type'] in ABSORB_ELEMENTS_DAMAGE_TYPES
+                                    for part in sustained.damage_components):
+                                from services.combat_enemy_damage_service import enemy_target_state
+                                from services.enemy_allied_ai_weapon_absorb_service import stage_allied_weapon_absorb
+
+                                target_state = enemy_target_state(enemy)
+                                target_name, target_new_hp = target_state['target_name'], target_state['hp_current']
+                                waiting, effect = await stage_allied_weapon_absorb(db, session=session, combat=combat,
+                                    attacker=achar, enemy=enemy,
+                                    continuation=return_continuation(attacks_attempted, paid_summary()),
+                                    subattack={'attack_result': result_obj.attack_roll, 'damage_roll': result_obj.damage_roll,
+                                        'components': sustained.damage_components, 'maneuver_pending': maneuver_pending,
+                                        'extra_damage_notes': extra_damage_notes})
+                                if waiting:
+                                    return waiting
+                                if effect:
+                                    enemies = list((session.game_state or {}).get('enemies', []))
+                                    enemy = next(row for row in enemies if str(row.get('id')) == str(target_id))
+                                    enemy_weapon_absorptions.append(effect)
+                                    result_obj.attack_roll['defender_reaction'] = deepcopy(effect)
+                            atk_damage, injury, info = await _apply_allied_weapon_hit(db, session=session,
+                                combat=combat, attacker=achar, enemy=enemy, enemies=enemies, result=result_obj,
+                                components=sustained.damage_components, maneuver=maneuver_pending)
                             target_new_hp = enemy["hp_current"]
                             target_state = injury['target_state']
                             if injury['concentration_check']:
                                 concentration_checks.append(injury['concentration_check'])
-                            if maneuver_pending:
-                                info = await finish_ai_maneuver(db, session=session, combat=combat,
-                                    pending=maneuver_pending, enemies=enemies, target_state=target_state, result=result_obj, actor=achar)
+                            if info:
                                 maneuver_results[-1].update(info)
                                 if (info.get('effect') or {}).get('narration'):
                                     all_narrations.append(info['effect']['narration'])
@@ -906,16 +922,14 @@ async def handle_ai_attack_action(
             effect = (maneuver_results[-1].get('effect') or {}) if maneuver_pending else {}
             if effect.get('name') in {'pushing', 'maneuvering'} and (
                     effect.get('pending_movement') or (maneuver_pending or {}).get('_ai_pushing_fall')):
-                from services.combat_ai_pushing_service import pause_ai_push
-                from services.combat_ai_maneuvering_service import pause_ai_maneuvering
-                pause = pause_ai_push if effect['name'] == 'pushing' else pause_ai_maneuvering
-                followup = await pause(db, session=session, combat=combat, actor=achar,
+                followup = await _pause_allied_weapon_movement(db, session=session, combat=combat, actor=achar,
                     pending=maneuver_pending, effect=effect, decision=decision, reason=decided_reason,
                     completed=attacks_attempted, total=num_attacks, summary={
                         'damage': total_damage, 'target_id': target_id, 'target_name': target_data.get('name', ''),
                         'target_new_hp': target_new_hp, 'target_state': deepcopy(target_state),
                         'attack_result': deepcopy(first_attack_roll.attack_roll),
                         'maneuver_results': deepcopy(maneuver_results),
+                        **({'enemy_weapon_absorptions': deepcopy(enemy_weapon_absorptions)} if enemy_weapon_absorptions else {}),
                         'narration': ' | '.join(text for text in all_narrations if text != effect.get('narration')),
                         'ready_action_results': ready_action_results,
                         'opportunities': [{key: value for key, value in item.items() if key != 'log'}
@@ -994,6 +1008,7 @@ async def handle_ai_attack_action(
                     'post_attack': {'target_id': target_id, 'target_name': target_name,
                         'target_new_hp': target_new_hp, 'target_state': target_state, 'damage': total_damage,
                         'attack_result': first_attack_roll.attack_roll if first_attack_roll else {},
+                        **({'enemy_weapon_absorptions': deepcopy(enemy_weapon_absorptions)} if enemy_weapon_absorptions else {}),
                         'narrations': all_narrations, 'concentration_checks': concentration_checks,
                         'ready_results': ready_action_results,
                         'opportunities': [{key: value for key, value in item.items() if key != 'log'}
@@ -1070,6 +1085,7 @@ async def handle_ai_attack_action(
         content=narration,
         log_type="combat",
         dice_result={"attack": result_obj.attack_roll, "damage": total_damage,
+            **({'enemy_weapon_absorptions': deepcopy(enemy_weapon_absorptions)} if enemy_weapon_absorptions else {}),
             **({'commanders_result': commanded} if commanded else {}),
             **({'war_magic_attack': war_magic} if war_magic else {}),
             **({'sweeping_attack': sweeping_attack} if sweeping_attack else {}),
@@ -1155,6 +1171,7 @@ async def handle_ai_attack_action(
         **({'maneuver_effect': movement_attack} if movement_attack else {}),
         "target_results": [*swept_target_states(session, maneuver_results), *(movement_attack or {}).get('target_results', [])],
         "damage": total_damage,
+        **({'enemy_weapon_absorptions': deepcopy(enemy_weapon_absorptions)} if enemy_weapon_absorptions else {}),
         "target_id": target_id,
         "target_new_hp": target_new_hp,
         "target_state": target_state,
@@ -1175,6 +1192,101 @@ async def handle_ai_attack_action(
         "opportunity_attacks": _flatten_opportunity_attacks(opportunity_attacks),
         **response_advance_result,
     }
+
+
+async def _apply_allied_weapon_hit(db, *, session, combat, attacker, enemy, enemies, result, components, maneuver):
+    from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
+    from services.combat_enemy_damage_service import apply_enemy_injury
+    from services.combat_ai_maneuver_service import finish_ai_maneuver
+
+    resolved = resolve_typed_damage_resistance(enemy, components)
+    origin_fields = unknown_origin_fields(resolved)
+    if origin_fields:
+        db.add(GameLog(session_id=session.id, role='system', log_type='combat',
+            content=f'{attacker.name} 对 {enemy["name"]} 的伤害来源说明。',
+            dice_result={'type': 'damage_origin', 'attacker_id': str(attacker.id),
+                'target_id': enemy['id'], **origin_fields}))
+    injury = await apply_enemy_injury(db, session=session, enemy=enemy,
+        enemies=enemies, damage=resolved['damage'], combat=combat)
+    info = None
+    if maneuver:
+        info = await finish_ai_maneuver(db, session=session, combat=combat, pending=maneuver,
+            enemies=enemies, target_state=injury['target_state'], result=result, actor=attacker)
+    return resolved['damage'], injury, info
+
+
+async def _pause_allied_weapon_movement(db, *, session, combat, actor, pending, effect,
+        decision, reason, completed, total, summary):
+    from services.combat_ai_pushing_service import pause_ai_push
+    from services.combat_ai_maneuvering_service import pause_ai_maneuvering
+
+    pause = pause_ai_push if effect['name'] == 'pushing' else pause_ai_maneuvering
+    return await pause(db, session=session, combat=combat, actor=actor, pending=pending, effect=effect,
+        decision=decision, reason=reason, completed=completed, total=total, summary=summary)
+
+
+async def finish_saved_ai_weapon_hit(db, *, session, combat, attacker, enemy, continuation, subattack, effect):
+    """Settle the frozen hit before permitting the original AI turn to continue."""
+    summary = continuation['return_summary']
+    actor_id = summary['actor_id']
+    completed = continuation['attacks_completed']
+    current = subattack['attack_result']
+    summary.setdefault('enemy_weapon_absorptions', []).append(deepcopy(effect))
+    maneuver = subattack.get('maneuver_pending')
+    aftermath = {}
+    if enemy is None:
+        continuation['return_stage'] = 'before_end'
+        summary['narrations'].append('原武器伤害因参与者离场取消，已付资源保留。')
+    else:
+        targets = list((session.game_state or {}).get('enemies', []))
+        result = SimpleNamespace(attack_roll=deepcopy(current), damage_roll=deepcopy(subattack['damage_roll']))
+        result.attack_roll['defender_reaction'] = deepcopy(effect)
+        damage, injury, info = await _apply_allied_weapon_hit(db, session=session, combat=combat,
+            attacker=attacker, enemy=enemy, enemies=targets, result=result, components=subattack['components'],
+            maneuver=maneuver)
+        summary['damage'] += damage
+        summary['target_state'] = injury['target_state']
+        summary['target_new_hp'] = injury['target_state']['hp_current']
+        if injury['concentration_check']:
+            summary['concentration_checks'].append(injury['concentration_check'])
+        attack_line = svc._build_narration(attacker.name, summary['target_name'], result.attack_roll, damage)
+        if notes := subattack['extra_damage_notes']:
+            attack_line += f" ({', '.join(notes)})"
+        if info:
+            summary['maneuver_results'][-1].update(info)
+            aftermath = info.get('effect') or {}
+            if aftermath.get('narration'):
+                summary['narrations'].append(aftermath['narration'])
+        summary['narrations'].append(attack_line)
+        if summary.get('attack_result') == current:
+            summary['attack_result'] = deepcopy(result.attack_roll)
+        if summary['target_new_hp'] <= 0:
+            continuation['return_stage'] = 'before_end'
+            from services.dnd_rules import get_effective_derived
+            derived = get_effective_derived(attacker)
+            if derived.get('subclass_effects', {}).get('dark_ones_blessing'):
+                temp_hp = max(1, derived.get('ability_modifiers', {}).get('cha', 0) + attacker.level)
+                apply_generic_temporary_hp_to_character(attacker, amount=temp_hp, source='dark_ones_blessing')
+                summary['narrations'].append(f'{attacker.name} 获得 {temp_hp} 临时HP（黑暗祝福）')
+    summary['narration'] = ' | '.join(summary['narrations'])
+    summary['entity_positions'] = deepcopy(combat.entity_positions)
+    state = _get_ts(combat, actor_id)
+    state['ai_attack_continuation'] = continuation
+    _save_ts(combat, actor_id, state)
+    if aftermath.get('name') in {'pushing', 'maneuvering'} and (
+            aftermath.get('pending_movement') or (maneuver or {}).get('_ai_pushing_fall')):
+        movement_summary = {**summary, 'narration': ' | '.join(
+            row for row in summary['narrations'] if row != aftermath.get('narration'))}
+        waiting = await _pause_allied_weapon_movement(db, session=session, combat=combat,
+            actor=attacker, pending=maneuver, effect=aftermath, decision=continuation['decision'],
+            reason=continuation['reason'], completed=completed, total=continuation['total_attacks'],
+            summary=movement_summary)
+        if waiting:
+            from services.combat_ai_maneuver_turn_service import remember_maneuver_turn
+            remember_maneuver_turn(session, combat, actor_id, _get_ts(combat, actor_id)['ai_start_token'], waiting)
+            return waiting
+    return {**summary, 'pending_save': False, 'pending_damage': False, 'reaction_prompt': None,
+        'concentration_check': next(reversed(summary['concentration_checks']), None)}
 
 
 async def _pause_ai_protection(db, session, combat, actor_id, actor_name, target, prompt,

@@ -159,6 +159,8 @@ async def replay_turn(db, session, combat, req, user_id):
     if record.combat_id != combat_id:
         raise HTTPException(409, '原AI施法所属战斗已改变，请刷新。')
     response = replay_combat_response(record, {'combat_id': combat_id, 'expected_turn_token': token})
+    from services.enemy_allied_ai_weapon_absorb_service import require_waiting_replay
+    await require_waiting_replay(db, session, combat, record, response)
     current_prompt = response.get('reaction_prompt') or {}
     continuation = (get_turn_state(combat, record.actor_character_id).get('ai_spell_continuation') or {}) if combat else {}
     area_fall = (active_area_fall
