@@ -53,7 +53,7 @@ async def test_paid_ai_cast_nested_counter_and_parent_replay(client, db_session,
     ward.known_spells = ward.prepared_spells = ['Counterspell']
     if nested:
         s.game_state = {**s.game_state, 'enemies': [{**s.game_state['enemies'][0],
-            'known_spells': ['Magic Missile', 'Counterspell']}]}
+            'known_spells': ['Magic Missile', 'Counterspell'], 'prepared_spells': ['Counterspell']}]}
     await db_session.commit()
     first = await begin(client, counter_battle)
     for obj in (s, combat, ward): await db_session.refresh(obj)
@@ -142,7 +142,10 @@ async def test_changed_counter_eligibility_allows_free_decline(client, db_sessio
     for obj in (s, ward, combat): await db_session.refresh(obj)
     if lost == 'slot': ward.spell_slots = {'1st': 3}
     if lost == 'reaction': combat.turn_states = {**combat.turn_states, ward.id: {**combat.turn_states[ward.id], 'reaction_used': True}}
-    if lost == 'prepared': ward.prepared_spells = []
+    if lost == 'prepared':
+        from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED
+        ward.prepared_spells = []
+        ward.class_resources = {**(ward.class_resources or {}), PREPARED_SPELLS_CONFIRMED: True}
     if lost == 'distance': combat.entity_positions = {**combat.entity_positions, ward.id: {'x': 19, 'y': 11}}
     if lost == 'hands': ward.equipment = {'weapons': [{'name': 'Dagger', 'equipped': True}], 'shield': {'name': 'Shield'}}
     await db_session.commit()
@@ -251,7 +254,7 @@ async def test_third_human_counter_can_save_the_first_counter(client, db_session
     ally.known_spells = ally.prepared_spells = ['Counterspell']
     ally.spell_slots = {'4th': 1}
     s.game_state = {**s.game_state, 'enemies': [{**s.game_state['enemies'][0],
-        'known_spells': ['Magic Missile', 'Counterspell']}]}
+        'known_spells': ['Magic Missile', 'Counterspell'], 'prepared_spells': ['Counterspell']}]}
     combat.turn_order = [combat.turn_order[0], combat.turn_order[2], combat.turn_order[1]]
     await db_session.commit()
     first = await begin(client, counter_battle)
@@ -343,7 +346,7 @@ async def test_ai_companion_cast_can_be_defended_by_current_human(client, db_ses
     ward.known_spells = ward.prepared_spells = ['Magic Missile']
     decision.return_value['target_id'] = 'target'
     s.game_state = {**s.game_state, 'enemies': [{**s.game_state['enemies'][0],
-        'known_spells': ['Counterspell'], 'spell_slots': {'3rd': 1}}]}
+        'known_spells': ['Counterspell'], 'prepared_spells': ['Counterspell'], 'spell_slots': {'3rd': 1}}]}
     combat.turn_order = [combat.turn_order[2], combat.turn_order[0], combat.turn_order[1]]
     await db_session.commit()
     command = {'combat_id': combat.id, 'expected_turn_token': f'1:0:{ward.id}'}

@@ -32,6 +32,13 @@ class LongCounterCheck(BaseModel):
     inspiration: dict
 
 
+class LongCounterChoiceReceipt(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    key: str
+    actor_id: str
+    fingerprint: str
+
+
 class LongCounterWindow(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     version: Literal[1] = 1
@@ -42,6 +49,8 @@ class LongCounterWindow(BaseModel):
     step_request: dict
     stack: list[LongCounterFrame] = Field(min_length=1, max_length=100)
     events: list[dict] = Field(default_factory=list, max_length=300)
+    choice_receipts: list[LongCounterChoiceReceipt] = Field(
+        default_factory=list, max_length=300, exclude_if=lambda value: not value)
     reactor_id: str | None = None
     reaction_id: str | None = None
     check: LongCounterCheck | None = Field(default=None, exclude_if=lambda value: value is None)

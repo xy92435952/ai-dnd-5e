@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth import create_token
 from models import User, SessionMember, GameLog
 from services.gameplay_domain import read_gameplay_state, controller_for
+from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED
 from services.character_control_service import set_character_control
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from tests.integration.test_fighter_advanced_endpoints import fighter_battle  # noqa: F401
@@ -67,7 +68,9 @@ async def test_changed_conditions_decline_without_new_reaction_cost(client, db_s
     original, first = await start(client, s, c, headers)
     await reload(db_session, s, c, combat)
     if invalid == 'policy_never': c.class_resources = {'counterspell_policy': 'never'}
-    if invalid == 'unprepared': c.prepared_spells = []
+    if invalid == 'unprepared':
+        c.prepared_spells = []
+        c.class_resources = {**(c.class_resources or {}), PREPARED_SPELLS_CONFIRMED: True}
     if invalid == 'no_slots': c.spell_slots = {'3rd': 0, '4th': 0}
     if invalid == 'moved': combat.entity_positions = {**combat.entity_positions, 'target': {'x': 90, 'y': 90}}
     if invalid == 'lost_hold': c.concentration = None

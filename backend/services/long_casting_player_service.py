@@ -1,10 +1,9 @@
 """Operator-scoped previews and cancellation for registered long spell adapters."""
 from fastapi import HTTPException
 
-from schemas.long_casting_command import LongCastingStep
 from services.gameplay_domain import read_gameplay_state
 from services.long_casting_service import ACTIVE, _concentrating, _save, cancel_long_casting, reconcile_long_casting
-from services.long_casting_action_service import _remember, _response, combat_casting_interval
+from services.long_casting_action_service import combat_casting_interval, refresh_long_casting_step_receipt
 from services.mending_service import SPELL_ID, SPELL, _snapshot
 
 
@@ -170,8 +169,12 @@ async def cancel_casting_command(db, session, caster, combat, req):
         row = cancel_long_casting(session, caster, row.id)
         row.counter_window = None
         _save(session, row)
-    if window and window.step_request:
-        _remember(session, LongCastingStep.model_validate(window.step_request), row, _response(row))
+    if window:
+        from services.long_casting_counterspell_service import refresh_long_counterspell_receipts
+
+        if window.step_request:
+            refresh_long_casting_step_receipt(session, window.step_request, row)
+        refresh_long_counterspell_receipts(session, window, row)
     result = _snapshot(row)
     remember_combat_response(session, key=key, combat_id=str(combat.id) if combat else 'exploration',
         actor_id=str(caster.id), payload=req.model_dump(), response=result)

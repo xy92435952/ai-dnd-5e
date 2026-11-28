@@ -134,7 +134,10 @@ async def test_waiting_choice_revalidates_and_keeps_decline(client, db_session, 
     await begin(db, s, req)
     saved = await prompt(client, s, c, headers)
     if lost == 'slot': c.spell_slots = {}
-    if lost == 'prepared': c.prepared_spells = []
+    if lost == 'prepared':
+        from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED
+        c.prepared_spells = []
+        c.class_resources = {**(c.class_resources or {}), PREPARED_SPELLS_CONFIRMED: True}
     if lost == 'hands': c.equipment = {**c.equipment, 'weapons': [{'name': 'Dagger', 'equipped': True}], 'shield': {'name': 'Shield'}}
     if lost == 'reaction': save_turn_state(combat, c.id, {**get_turn_state(combat, c.id), 'reaction_used': True})
     if lost == 'sight': c.conditions = ['blinded']

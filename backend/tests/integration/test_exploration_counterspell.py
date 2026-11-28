@@ -106,7 +106,10 @@ async def test_unqualified_observer_never_gets_a_window_or_spends(client,db_sess
     if invalid == 'wall': state.world.physical_scene.grid_data = {'6_5':'wall'}
     if invalid == 'blind': peer.conditions = ['blinded']
     if invalid == 'invisible': c.conditions = ['invisible']
-    if invalid == 'unprepared': peer.prepared_spells = []
+    if invalid == 'unprepared':
+        from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED
+        peer.prepared_spells = []
+        peer.class_resources = {**(peer.class_resources or {}), PREPARED_SPELLS_CONFIRMED: True}
     if invalid == 'hands': peer.equipment = {'weapons':[{'name':'Dagger','equipped':True}],'shield':{'name':'Shield'}}
     if invalid == 'plane': peer.class_resources = {'current_plane':'ethereal'}
     if invalid == 'missing_position': state.world.physical_scene.positions.pop(peer.id)
@@ -244,7 +247,7 @@ async def test_known_world_enemy_can_counter_and_visibility_controls_defence(cli
     from schemas.gameplay import WorldEntity, FactVisibility
     from services.world_state_service import current_location_id
     s,c,peer,headers = pair
-    peer.prepared_spells = []
+    peer.known_spells = peer.prepared_spells = []
     enemy = {'id':'observer-enemy','source_monster_id':'mage','name':'对方法师','hp_current':10,
         'known_spells':['Counterspell'],'prepared_spells':['Counterspell'],'spell_slots':{'3rd':1},
         'char_class':'Wizard','conditions':[],'equipment':{},'class_resources':{},
@@ -374,7 +377,7 @@ async def test_enemy_actor_id_cannot_borrow_an_unvalidated_world_position(client
     from schemas.gameplay import WorldEntity
     from services.world_state_service import current_location_id
     s,c,peer,headers = pair
-    peer.prepared_spells = []
+    peer.known_spells = peer.prepared_spells = []
     enemy = {'id':'mage','source_monster_id':'missing' if invalid=='unknown_identity' else 'mage',
         'name':'对方法师','hp_current':10,'known_spells':['Counterspell'],'prepared_spells':['Counterspell'],
         'spell_slots':{'3rd':1},'char_class':'Wizard','conditions':[],'equipment':{},'class_resources':{},'derived':{}}

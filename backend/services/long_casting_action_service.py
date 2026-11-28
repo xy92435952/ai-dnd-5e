@@ -13,7 +13,7 @@ from api.deps import assert_can_act
 from models import Character, CombatState, GameLog
 from schemas.long_casting import LongCastingSchedule
 from services.combat_action_rules_service import action_blocking_reasons
-from services.combat_command_service import (combat_receipt, replay_combat_response, remember_combat_response,
+from services.combat_command_service import (combat_command_fingerprint, combat_receipt, replay_combat_response, remember_combat_response,
     assert_no_pending_attack, assert_no_pending_spell, assert_no_pending_smite)
 from services.combat_death_save_service import turn_token
 from services.combat_turn_state_service import get_turn_state, save_turn_state
@@ -43,6 +43,22 @@ def _remember(session, req, record, response):
         combat_id=req.combat_id or 'exploration', actor_id=record.caster_id,
         payload=req.model_dump(), response=response)
     return response
+
+
+def refresh_long_casting_step_receipt(session, step, record, *, result=None):
+    from schemas.long_casting_command import LongCastingStep
+
+    req = LongCastingStep.model_validate(step)
+    if req.casting_id != record.id or req.character_id != record.caster_id:
+        raise HTTPException(409, '原施法步骤所属角色或施法已改变。')
+    original = combat_receipt(session, f'long-casting-step:{req.request_id}')
+    if original and (original.actor_character_id != record.caster_id
+            or original.combat_id != (req.combat_id or 'exploration')
+            or original.fingerprint != combat_command_fingerprint(req.model_dump())):
+        raise HTTPException(409, '原施法步骤的回执已改变。')
+    paid_interval = f'exploration:{req.expected_world_tick}:{record.caster_id}'
+    elapsed = int(req.mode == 'exploration' and paid_interval in record.action_credits)
+    return _remember(session, req, record, _response(record, elapsed_rounds=elapsed, result=result))
 
 
 async def resolve_long_casting_step(db, session, req, *, user_id, resolve=None):

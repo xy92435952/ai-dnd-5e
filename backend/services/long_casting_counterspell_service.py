@@ -29,7 +29,7 @@ from services.exploration_counter_context import save_counter_turn as save_turn_
 from services.dnd_rules import roll_dice, SPELL_PREPARATION_TYPE, _normalize_class
 from services.gameplay_domain import read_gameplay_state
 from services.long_casting_service import ACTIVE, _save, cancel_long_casting, reconcile_long_casting
-from services.spell_reference_service import character_spell_names
+
 
 
 async def _actors(db, session):
@@ -51,12 +51,10 @@ def _side(actor):
 
 
 def _prepared(actor):
-    if not character_knows_counterspell(actor):
-        return False
     cls = _normalize_class(field(actor, 'char_class', ''))
-    if not isinstance(actor, dict) and SPELL_PREPARATION_TYPE.get(cls) in ('prepared', 'spellbook'):
-        return 'Counterspell' in character_spell_names(actor, ('prepared_spells',))
-    return True
+    if isinstance(actor, dict) and SPELL_PREPARATION_TYPE.get(cls) in {'prepared', 'spellbook'}:
+        return character_knows_counterspell({**actor, 'known_spells': []})
+    return character_knows_counterspell(actor)
 
 
 def _subtle_counterspell_error(session, actor, metamagic):
@@ -316,6 +314,46 @@ def paid_counterspell_matches(window, finished, parent):
         for event in window.events)
 
 
+def refresh_long_counterspell_receipts(session, window, record):
+    """Update progress on this window's earlier choices while retaining their own payment and rolls."""
+    if not window.choice_receipts:
+        return
+    from services.gameplay_domain import write_gameplay_state
+
+    state = read_gameplay_state(session)
+    changed = False
+    progress = {'phase': record.phase, 'credited_rounds': record.credited_rounds,
+        'awaiting_reaction': record.counter_window is not None}
+    for origin in window.choice_receipts:
+        receipt = state.adjudication.combat_commands.get(origin.key)
+        if receipt is None or receipt.response is None:
+            continue  # Bounded historical receipts do not gain a new lifetime.
+        if (receipt.combat_id != window.combat_id or receipt.actor_character_id != origin.actor_id
+                or receipt.fingerprint != origin.fingerprint or receipt.response.get('casting_id') != record.id):
+            raise HTTPException(409, '此前反制选择的回执已改变，请刷新。')
+        previous = receipt.response
+        refreshed = {**previous, **progress}
+        if 'interruption_reason' in previous:
+            refreshed['interruption_reason'] = record.interruption_reason
+
+        if previous != refreshed:
+            receipt.response = refreshed
+            changed = True
+    if changed:
+        write_gameplay_state(session, state)
+
+
+def remember_long_counterspell_choice(session, record, *, key, combat_id, actor_id, payload, response):
+    from schemas.long_casting_reaction import LongCounterChoiceReceipt
+    from services.combat_command_service import combat_command_fingerprint, remember_combat_response
+
+    remember_combat_response(session, key=key, combat_id=combat_id, actor_id=actor_id, payload=payload, response=response)
+    if record.counter_window is not None:
+        record.counter_window.choice_receipts.append(LongCounterChoiceReceipt(
+            key=key, actor_id=actor_id, fingerprint=combat_command_fingerprint(payload)))
+        _save(session, record)
+
+
 def _close(db, session, combat, caster, record, *, countered=False, reason=None):
     window = record.counter_window
     _clear_prompts(combat, record.id)
@@ -516,8 +554,7 @@ async def open_counterspell_window(db, session, combat, caster, record, req):
 
 async def close_counterspell_windows(db, session, combat):
     """Forced combat teardown cannot strand a paid reaction in a deleted board."""
-    from schemas.long_casting_command import LongCastingStep
-    from services.long_casting_action_service import _remember, _response
+    from services.long_casting_action_service import refresh_long_casting_step_receipt
     for record in read_gameplay_state(session).adjudication.long_castings.values():
         window = record.counter_window
         if window is None or window.combat_id != str(combat.id):
@@ -527,15 +564,14 @@ async def close_counterspell_windows(db, session, combat):
             record = _close(db, session, combat, caster, record, reason='reaction_combat_ended')
         else:
             record = _orphan(session, combat, record)
-        _remember(session, LongCastingStep.model_validate(window.step_request), record, _response(record))
+        refresh_long_casting_step_receipt(session, window.step_request, record)
+        refresh_long_counterspell_receipts(session, window, record)
 
 
 async def _stage_long_counterspell_choice(db, session, combat, actor, req):
     """Trusted command staging; caller owns authorization, lock and outer commit."""
-    from schemas.long_casting_command import LongCastingStep
     from services.combat_reaction_command_service import require_reaction_trigger, reaction_command_payload
-    from services.combat_command_service import remember_combat_response
-    from services.long_casting_action_service import _remember, _response
+    from services.long_casting_action_service import refresh_long_casting_step_receipt
     from services.long_casting_service import finish_long_casting
     from services.database_savepoint_service import transactional_savepoint
     pending, _ = require_reaction_trigger(combat, actor.id, req, get_turn_state(combat, actor.id))
@@ -585,7 +621,8 @@ async def _stage_long_counterspell_choice(db, session, combat, actor, req):
             effect = await finish_long_casting(db, session, caster, record.id, resolve=resolve_long_spell)
             record = reconcile_long_casting(session, caster, record.id)
         # Replace the original paid action's waiting receipt without spending it again.
-        _remember(session, LongCastingStep.model_validate(window.step_request), record, _response(record, result=effect))
+        refresh_long_casting_step_receipt(session, window.step_request, record, result=effect)
+        refresh_long_counterspell_receipts(session, window, record)
         response = {'success': True, 'action': 'long_casting_reaction', 'reaction_type': req.reaction_type,
             'casting_id': record.id, 'phase': record.phase, 'credited_rounds': record.credited_rounds,
             'awaiting_reaction': record.counter_window is not None,
@@ -597,8 +634,8 @@ async def _stage_long_counterspell_choice(db, session, combat, actor, req):
             response.update(metamagic='subtle', sorcery_points_paid=1)
         if check_result is not None:
             response['counterspell_check'] = check_result
-        remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
-            actor_id=str(actor.id), payload=reaction_command_payload(req), response=response)
+        remember_long_counterspell_choice(session, record, key=f'reaction:{req.pending_reaction_id}',
+            combat_id=str(combat.id), actor_id=str(actor.id), payload=reaction_command_payload(req), response=response)
     return response
 
 

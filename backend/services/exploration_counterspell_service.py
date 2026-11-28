@@ -15,7 +15,8 @@ from services.exploration_counter_context import ExplorationCounterContext, budg
 from services.counterspell_cutting_words_service import CHECK_CHOICES
 from services.long_casting_counterspell_service import (
     _actors, _advance, _orphan, _prompt, _spend, long_counterspell_choice_kind, project_long_counterspell,
-    counterspell_option_matches, resolve_long_counterspell_check, resolve_long_counterspell_cutting_words,
+    counterspell_option_matches, refresh_long_counterspell_receipts, remember_long_counterspell_choice,
+    resolve_long_counterspell_check, resolve_long_counterspell_cutting_words,
 )
 
 
@@ -38,8 +39,7 @@ def pending_window(session):
 
 
 async def _remember_closed(db, session, caster, row, old_window, *, finish=False):
-    from schemas.long_casting_command import LongCastingStep
-    from services.long_casting_action_service import _remember, _response
+    from services.long_casting_action_service import refresh_long_casting_step_receipt
     from services.long_casting_service import finish_long_casting
     from services.long_spell_execution_service import resolve_long_spell
     effect = None
@@ -48,7 +48,8 @@ async def _remember_closed(db, session, caster, row, old_window, *, finish=False
         if finish and row.phase == 'ready' and row.counter_window is None and caster:
             effect = await finish_long_casting(db, session, caster, row.id, resolve=resolve_long_spell)
             row = reconcile_long_casting(session, caster, row.id)
-        _remember(session, LongCastingStep.model_validate(old_window.step_request), row, _response(row, result=effect))
+        refresh_long_casting_step_receipt(session, old_window.step_request, row, result=effect)
+    refresh_long_counterspell_receipts(session, old_window, row)
     return row
 
 
@@ -121,7 +122,7 @@ async def exploration_counter_view(db, session, actor):
 
 
 async def stage_choice(db, session, actor, req):
-    from services.combat_command_service import combat_receipt, replay_combat_response, remember_combat_response
+    from services.combat_command_service import combat_receipt, replay_combat_response
     from services.long_casting_action_service import _response
     from services.database_savepoint_service import transactional_savepoint
     key = f'exploration-counterspell:{req.request_id}'
@@ -170,7 +171,7 @@ async def stage_choice(db, session, actor, req):
         response = _response(row)
         if check_result is not None:
             response['counterspell_check'] = check_result
-        remember_combat_response(session, key=key, combat_id=context.id, actor_id=str(actor.id),
+        remember_long_counterspell_choice(session, row, key=key, combat_id=context.id, actor_id=str(actor.id),
             payload=req.model_dump(), response=response)
         return response
 
