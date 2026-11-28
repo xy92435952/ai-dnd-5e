@@ -1386,6 +1386,39 @@ describe('Combat render smoke', () => {
     expect(spellRollMock).not.toHaveBeenCalled()
   })
 
+  it('changes a delayed Slow cube face, elevation and origin selection before spending the action', async () => {
+    const choice = { available: true, pending_spell_id: 'slow-cube-new-geometry', spell_name: '缓慢术',
+      aoe_center: '6_5_40:west', slow_selection: { targets: ['enemy-1'], include_origin: true } }
+    const combat = { ...combatFixture, entities: {
+      ...combatFixture.entities, 'at-origin': { ...combatFixture.entities['enemy-1'], id: 'at-origin', name: '原点生物' },
+    }, entity_positions: {
+      ...combatFixture.entity_positions, 'enemy-1': { x: 7, y: 5, z: 40 }, 'at-origin': { x: 6, y: 5 },
+    }, turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], slow_spell_completions: [choice] } } }
+    getCombatMock.mockResolvedValueOnce(combat)
+    spellConfirmMock.mockResolvedValue({ action: 'spell', log_id: 'moved-slow-cube' })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    fireEvent.click(await screen.findByText('改选落点或受术者'))
+    fireEvent.change(screen.getByLabelText('出发面'), { target: { value: 'east' } })
+    const height = screen.getByRole('spinbutton', { name: '原点高度（尺）' })
+    const finish = screen.getByRole('button', { name: '按所选落点和目标完成' })
+    fireEvent.change(height, { target: { value: '-1' } })
+    expect(finish).toBeDisabled()
+    fireEvent.change(height, { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: '原点生物' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '可选原点处的生物' }))
+    expect(screen.queryByRole('checkbox', { name: '原点生物' })).not.toBeInTheDocument()
+    expect(finish).toBeDisabled()
+    expect(spellConfirmMock).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tester' }))
+    fireEvent.click(finish)
+    await waitFor(() => expect(spellConfirmMock).toHaveBeenCalledExactlyOnceWith('sess-1',
+      choice.pending_spell_id, { completionAoeCenter: '6_5_0:east',
+        completionAreaIncludeOrigin: false, completionTargetIds: ['char-1'] }))
+    expect(spellRollMock).not.toHaveBeenCalled()
+  })
+
   it('lets the active multiplayer owner end their combat turn', async () => {
     wsConnectedMock.mockReturnValue(true)
     const ownerCombat = {

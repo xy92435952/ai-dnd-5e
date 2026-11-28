@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { collectSpellCastTargetIds } from '../../utils/combat'
+import { collectSpellCastTargetIds, slowCubeAim } from '../../utils/combat'
 import { fireBoltObjectError, isFireBolt } from '../../utils/fireBolt'
 import { blightPlantError, isBlight } from '../../utils/blightPlants'
 import BlightPlantTargetPicker from './BlightPlantTargetPicker'
 import FireBoltTargetPicker from './FireBoltTargetPicker'
 import SpellMissilePicker from './SpellMissilePicker'
 import SpellPointPicker from './SpellPointPicker'
+import SlowCubePlacementFields from './SlowCubePlacementFields'
 import SpellRayPicker from './SpellRayPicker'
 import SpellConsentRequest from './SpellConsentRequest'
 import { requiresSpellConsent, spellConsentReason } from '../../utils/spellConsent'
@@ -50,16 +51,21 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
   const origin = choice.destination || choice.aoe_center
   const originalCell = origin?.split('_').slice(0, 2).join('_').split(':')[0]
   const cell = point || originalCell
+  const [savedCubePoint, savedCubeFace = 'bottom'] = (slow ? origin || '' : '').split(':')
+  const originalCube = { face: savedCubeFace, height: savedCubePoint.split('_')[2] ?? '0',
+    includeOrigin: slow?.include_origin ?? false }
+  const [cube, setCube] = useState(originalCube)
   const suffix = cylinder ? (height === 40 ? '_40' : '') : origin?.slice(originalCell?.length)
-  const completionPoint = cell ? cell + suffix : null
+  const completionPoint = slow ? slowCubeAim(cell, cube) : cell ? cell + suffix : null
   const moved = Boolean(completionPoint && (cylinder
-    ? (cell !== originalCell || height !== shape.origin_height) : completionPoint !== origin))
+    ? (cell !== originalCell || height !== shape.origin_height)
+    : completionPoint !== (slow ? slowCubeAim(originalCell, originalCube) : origin)))
   const complete = aim => onComplete({ delayedSpellId: choice.pending_spell_id, ...aim })
   const changeAllocation = (index, target) => setAllocatedIds(previous =>
     previous.map((id, candidate) => candidate === index ? target : id))
 
   const slowOptions = slow && completionPoint ? collectSpellCastTargetIds({
-    spell: { name_en: 'Slow', type: 'control', level: 3, aoe: true, area_include_origin: slow.include_origin },
+    spell: { name_en: 'Slow', type: 'control', level: 3, aoe: true, area_include_origin: cube.includeOrigin },
     playerId, combat, aoeHover: completionPoint, ignoreTargetCap: true,
   }) : []
   const eligibleSlowIds = slowIds.filter(id => slowOptions.includes(id))
@@ -70,6 +76,7 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
     ...(includeOrigin !== shape.include_origin ? { completionAreaIncludeOrigin: includeOrigin } : {}),
     ...(thunderwave && offset !== shape.face_offset_ft ? { completionAreaFaceOffsetFt: offset } : {}),
   } : {}
+  const changedCubeOrigin = slow && cube.includeOrigin !== originalCube.includeOrigin
   const changedSlowSelection = slow && (eligibleSlowIds.length !== slow.targets.length ||
     eligibleSlowIds.some(id => !slow.targets.includes(id)))
 
@@ -125,6 +132,7 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
         </select></label>}
         {slow && <fieldset className="banishment-target-picker" disabled={disabled}>
           <legend>缓慢术受术者 · 已选 {eligibleSlowIds.length} / 6</legend>
+          <SlowCubePlacementFields placement={cube} onChange={setCube} />
           <div className="banishment-target-options">
             {slowOptions.map(id => <label key={id}>
               <input type="checkbox" checked={eligibleSlowIds.includes(id)}
@@ -136,8 +144,10 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
           </div>
         </fieldset>}
         <button type="button" className="btn-fantasy"
-          disabled={disabled || (slow ? !eligibleSlowIds.length || (!moved && !changedSlowSelection) : !moved)}
-          onClick={() => complete(slow ? { ...areaAim, completionTargetIds: eligibleSlowIds } : areaAim)}>
+          disabled={disabled || (slow ? !eligibleSlowIds.length || !(moved || changedCubeOrigin || changedSlowSelection) : !moved)}
+          onClick={() => complete(slow ? { ...areaAim, completionTargetIds: eligibleSlowIds,
+            ...(changedCubeOrigin ? { completionAreaIncludeOrigin: cube.includeOrigin } : {}),
+          } : areaAim)}>
           {slow ? '按所选落点和目标完成' : cylinder ? '按新范围完成' : '在新落点完成'}
         </button>
       </details>}

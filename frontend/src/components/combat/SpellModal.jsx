@@ -34,13 +34,14 @@ import SpellModalActions from './SpellModalActions'
 import ReadySpellControl from './ReadySpellControl'
 import SpellCastPlan from './SpellCastPlan'
 import SpellPointPicker from './SpellPointPicker'
+import SlowCubePlacementFields from './SlowCubePlacementFields'
 import { hasIceStormCylinder, previewIceStormShape } from '../../utils/iceStorm'
 import {
   collectSpellCastTargetIds,
   fireballSpreadRule,
   getMagicInitiateSpellCastInfo,
   getSpellCastDisabledReason,
-  slowCubeFaces,
+  slowCubeAim,
   slowTargetError,
   spellNameMatches,
 } from '../../utils/combat'
@@ -149,9 +150,7 @@ export default function SpellModal({
     const planar = point.split('_').slice(0, 2).join('_')
     return height === '0' ? planar : `${planar}_${height}`
   }
-  const slowKey = (point, { height, face } = slowPlacement) => point && /^\d+$/.test(height)
-    ? point.split('_').slice(0, 2).join('_') + '_' + height + ':' + face : null
-  const slowAim = slow ? slowKey(lockedCenter || planarAoe) : null
+  const slowAim = slow ? slowCubeAim(lockedCenter || planarAoe, slowPlacement) : null
   const slowOptions = useMemo(() => slow && slowAim ? collectSpellCastTargetIds({
     spell: effectiveSpell, playerId, combat, aoeHover: slowAim, ignoreTargetCap: true,
   }) : [], [slow, slowAim, effectiveSpell, playerId, combat])
@@ -233,12 +232,12 @@ export default function SpellModal({
   const previewLockedPoint = (center, top = iceStormTop) => {
     const preview = iceStorm ? { ...effectiveSpell, ice_storm_origin_height: top ? 40 : 0 } : effectiveSpell
     if (confusion) onSpellHover?.(preview, confusionKey(center), level)
-    else if (slow) onSpellHover?.(preview, slowKey(center), level)
+    else if (slow) onSpellHover?.(preview, slowCubeAim(center, slowPlacement), level)
     else onSpellHover?.(preview, center)
   }
   const updateSlowPlacement = placement => {
     setSlowPlacement(placement)
-    if (lockedCenter) onSpellHover?.({ ...effectiveSpell, area_include_origin: placement.includeOrigin }, slowKey(lockedCenter, placement), level)
+    if (lockedCenter) onSpellHover?.({ ...effectiveSpell, area_include_origin: placement.includeOrigin }, slowCubeAim(lockedCenter, placement), level)
   }
   const selectSpell = spell => {
     if (usesLockedPreview && lockedCenter && spell?.name !== selectedSpell.name) {
@@ -344,16 +343,7 @@ export default function SpellModal({
           }} />}
         {slow && <fieldset className="banishment-target-picker">
           <legend>缓慢术受术者 · 已选 {slowIds.length} / 6</legend>
-          <div className="banishment-target-options">
-            <label>出发面<select value={slowPlacement.face}
-              onChange={event => updateSlowPlacement({ ...slowPlacement, face: event.target.value })}>
-              {Object.entries(slowCubeFaces).map(([face, { label }]) => <option key={face} value={face}>{label}</option>)}
-            </select></label>
-            <label>原点高度（尺）<input type="number" min={0} max={10000} step={1} value={slowPlacement.height}
-              onChange={event => updateSlowPlacement({ ...slowPlacement, height: event.target.value })} /></label>
-            <label><input type="checkbox" checked={slowPlacement.includeOrigin}
-              onChange={event => updateSlowPlacement({ ...slowPlacement, includeOrigin: event.target.checked })} />可选原点处的生物</label>
-          </div>
+          <SlowCubePlacementFields placement={slowPlacement} onChange={updateSlowPlacement} />
           {lockedCenter && <div className="banishment-target-options">{slowOptions.map(id => <label key={id}>
             <input type="checkbox" checked={slowIds.includes(id)} disabled={!slowIds.includes(id) && slowIds.length === 6}
               onChange={() => setSlowChoice({ aim: slowAim, ids: slowIds.includes(id)

@@ -216,11 +216,12 @@ async def rebuild_delayed_spell_aim(db, session, combat, caster, frame, *, targe
     rays = stored.get('ray_sequence') or {}
     missiles = stored.get('magic_missile_plan') or {}
     kind = core_spell_kind(stored['spell_name'], spell)
+    shape = area.get('kind')
     if direction is not None and center is not None:
         raise HTTPException(400, '请选择范围朝向或落点，不能同时指定。')
-    if (direction is not None or include_origin is not None) and area.get('kind') not in DIRECTIONAL_AREAS:
+    if shape not in DIRECTIONAL_AREAS and (direction is not None or (include_origin is not None and shape != 'slow')):
         raise HTTPException(400, '这个延后法术不支持独立选择朝向或施法者原点。')
-    if face_offset_ft is not None and area.get('kind') != 'thunderwave':
+    if face_offset_ft is not None and shape != 'thunderwave':
         raise HTTPException(400, '只有雷鸣波可指定出发面偏移。')
     if center is not None and not stored['is_aoe']:
         raise HTTPException(400, '这个延后法术没有范围落点。')

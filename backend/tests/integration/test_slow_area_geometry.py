@@ -4,6 +4,9 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
+
+from models import GameLog
 
 from services.combat_turn_state_service import get_turn_state
 from services.dnd_rules import calc_derived
@@ -134,3 +137,92 @@ async def test_slow_area_accepts_a_live_geometry_change_without_repaying(
     assert collision.status_code == 409
     await db_session.refresh(session)
     assert before == session.game_state and rolls.call_count == count
+
+
+
+@pytest.mark.parametrize('handoff', [False, True])
+async def test_delayed_slow_cube_changes_face_height_and_origin_permission(
+        client, db_session, slowed_fighter, combat_server_dice, monkeypatch, handoff):
+    session, caster, combat, headers, url, _ = slowed_fighter
+    caster.char_class, caster.subclass = 'Wizard', None
+    caster.derived = calc_derived('Wizard', caster.level, caster.ability_scores)
+    caster.known_spells = caster.prepared_spells = ['Slow']
+    caster.spell_slots = {'3rd': 2}
+    caster.equipment = {'gear': ['Component Pouch']}
+    added = [
+        {'id': identity, 'name': identity, 'hp_current': 100, 'ability_scores': {'wis': 10},
+         'derived': {'hp_max': 100, 'ac': 10}}
+        for identity in ('elevated', 'at-origin', 'below')
+    ]
+    session.game_state = {**session.game_state, 'enemies': [*session.game_state['enemies'], *added]}
+    combat.entity_positions = {caster.id: {'x': 5, 'y': 5}, 'target': {'x': 8, 'y': 5},
+        'elevated': {'x': 18, 'y': 10}, 'at-origin': {'x': 19, 'y': 10}, 'below': {'x': 12, 'y': 5}}
+    await db_session.commit()
+    aim = {'aoe_center': '9_5_0:east', 'area_include_origin': handoff}
+    decision = AsyncMock(return_value={'action_type': 'spell', 'action_name': 'Slow',
+        'spell_level': 3, 'target_id': 'target', '_planned': True, **aim})
+    monkeypatch.setattr('services.ai_combat_agent.get_ai_decision', decision)
+    monkeypatch.setattr('api.combat.ai_turn_spell.narrate_action', AsyncMock(return_value=None))
+    monkeypatch.setattr('api.combat.spell_rolls.narrate_action', AsyncMock(return_value=None))
+    control = f'/game/sessions/{session.id}/characters/{caster.id}'
+    combat_server_dice(d20=[11, 20])
+    if handoff:
+        await post(client, control, headers, 'controller', {'kind': 'ai', 'policy': 'automatic'})
+        route, declaration = 'ai-turn', turn(combat)
+    else:
+        proposed = await post(client, url, headers, 'spell-roll', {**turn(combat), 'request_id': str(uuid4()),
+            'caster_id': caster.id, 'spell_name': 'Slow', 'spell_level': 3, 'target_ids': ['target'], **aim})
+        route, declaration = 'spell-confirm', {'pending_spell_id': proposed['pending_spell_id']}
+    paid = await post(client, url, headers, route, declaration)
+    assert (paid.get('dice_detail') or paid['spell_result']['dice'])['slow_spell_delayed']
+    if handoff:
+        await post(client, control, headers, 'controller', {'kind': 'human'})
+    else:
+        await db_session.refresh(combat)
+        await post(client, url, headers, 'end-turn', {**turn(combat), 'request_id': str(uuid4())})
+    decision.return_value = {'action_type': 'end_turn', '_planned': True}
+    await db_session.refresh(combat)
+    await post(client, url, headers, 'ai-turn', turn(combat))
+    await db_session.refresh(combat)
+    combat.entity_positions = {**combat.entity_positions, 'elevated': {'x': 11, 'y': 5, 'z': 30},
+        'at-origin': {'x': 9, 'y': 5, 'z': 30}}
+    await db_session.commit()
+    board = (await client.get(url, headers=headers)).json()
+    choice, = board['turn_states'][caster.id]['slow_spell_completions']
+    assert choice['aoe_center'] == '9_5_0:east'
+    assert choice['slow_selection'] == {'targets': ['target'], 'include_origin': handoff}
+    command = {'pending_spell_id': choice['pending_spell_id'],
+        'completion_aoe_center': '9_5_30:west', 'completion_area_include_origin': not handoff}
+    combat_server_dice(d20=[1, 1])
+    probes = [
+        ({'completion_aoe_center': '9_5_126:west', 'completion_target_ids': ['elevated']}, '120尺'),
+        ({'completion_aoe_center': '9_5_30:side', 'completion_target_ids': ['elevated']}, '出发面'),
+        ({'completion_target_ids': ['below']}, '立方范围内'),
+        ({'completion_area_include_origin': False, 'completion_target_ids': ['at-origin']}, '立方范围内'),
+    ]
+    before = (await db_session.scalars(select(GameLog).where(GameLog.session_id == session.id))).all()
+    for changes, error in probes:
+        refused = await client.post(url+'/spell-confirm', headers=headers, json={**command, **changes})
+        assert refused.status_code == 400 and error in refused.json()['detail']
+    await db_session.refresh(combat)
+    await db_session.refresh(caster)
+    assert not get_turn_state(combat, caster.id)['action_used'] and caster.spell_slots == {'3rd': 1}
+    assert len((await db_session.scalars(select(GameLog).where(GameLog.session_id == session.id))).all()) == len(before)
+    targets = ['elevated'] if handoff else ['elevated', 'at-origin']
+    command['completion_target_ids'] = targets
+    done = await post(client, url, headers, 'spell-confirm', command)
+    assert [row['target_id'] for row in done['target_results']] == targets
+    assert done['turn_state']['action_used']
+    assert all(row['save']['ability'] == 'wis' and not row['save']['success'] for row in done['target_results'])
+    await db_session.refresh(session)
+    await db_session.refresh(caster)
+    slowed = {actor['id'] for actor in session.game_state['enemies'] if 'slowed' in actor.get('conditions', [])}
+    assert slowed == set(targets) and caster.spell_slots == {'3rd': 1}
+    state = deepcopy(session.game_state)
+    assert await post(client, url, headers, 'spell-confirm', command) == done
+    assert await post(client, url, headers, route, declaration) == paid
+    conflict = await client.post(url+'/spell-confirm', headers=headers,
+        json={**command, 'completion_area_include_origin': handoff})
+    assert conflict.status_code == 409
+    await db_session.refresh(session)
+    assert session.game_state == state

@@ -1012,6 +1012,12 @@ export const slowCubeFaces = Object.freeze({
   south: { direction: [0, -1, 0], label: '南面（向北）' },
 })
 
+export function slowCubeAim(point, { height, face }) {
+  if (!point || !/^\d+$/.test(height) || Number(height) > 10000) return null
+  const cell = point.split('_').slice(0, 2).join('_').split(':')[0]
+  return `${cell}_${Number(height)}:${face}`
+}
+
 function slowCube(origin, placement, grid) {
   const [key, face = 'bottom', extra] = String(placement || '').split(':')
   if (extra !== undefined || !Object.hasOwn(slowCubeFaces, face)) return null

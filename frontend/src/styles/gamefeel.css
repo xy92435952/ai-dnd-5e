@@ -8258,6 +8258,7 @@ button.companion-signal-item:focus-visible {
   cursor: pointer;
 }
 .banishment-target-options input, .spell-target-options input { flex: 0 0 auto; width: 18px; height: 18px; }
+.banishment-target-options input[type="number"] { width: 5.5rem; height: 2rem; padding: 2px 6px; }
 .banishment-target-options span, .spell-target-options span { overflow-wrap: anywhere; }
 .banishment-target-picker p, .spell-target-picker p { margin: 10px 0 6px; font-size: 12px; line-height: 1.6; }
 .banishment-target-picker small { display: block; color: var(--parchment-dark); line-height: 1.6; }
