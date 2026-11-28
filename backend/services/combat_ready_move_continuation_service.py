@@ -340,17 +340,55 @@ def require_direct_area_ready_origin(session, combat, frame):
     return origin, receipt
 
 
+def _finish_ready_push_state(combat, actor_id, attack):
+    from services.combat_active_aftermath_service import FRAME, public_state
+    from services.combat_turn_state_service import save_turn_state
+
+    state = get_turn_state(combat, actor_id)
+    state.pop(FRAME, None)
+    if (state.get('pending_attack') or {}).get('pending_attack_id') == attack:
+        state.pop('pending_attack')
+    save_turn_state(combat, actor_id, state)
+    return public_state(combat, actor_id)
+
+
+def _project_closed_push(result):
+    from services.combat_ai_aftermath_service import synchronize_maneuver_effect
+
+    copied = deepcopy(result)
+    effect = copied['maneuver_effect']
+    for field in ('dice_result', 'special_action'):
+        if (copied.get(field) or {}).get('maneuver_effect'):
+            copied[field]['maneuver_effect'] = deepcopy(effect)
+    synchronize_maneuver_effect(copied, include_attack_result=True)
+    return copied
+
+
 async def close_forced_ready_fall(db, session, combat, window, chain, response):
     """Close a paid Ready fall without executing the suspended displacement."""
     owner, child = chain[0]
     root_owner, frame = chain[-1]
     area = frame['kind'] == 'area_push'
+    pushing = frame['kind'] == 'pushing'
     if area:
         from services.combat_area_push_continuation_service import require_area_push_parent
 
         await require_area_push_parent(db, session, combat, root_owner, frame)
         root, original = require_direct_area_ready_origin(session, combat, frame)
         choices = frame['pending']['area_sequence'].get('reactions', [])
+    elif pushing:
+        from services.combat_pushing_move_continuation_service import pushing_parent_context
+
+        _, _, source, aftermath, pending, original, _ = await pushing_parent_context(
+            db, session, combat, root_owner, frame)
+        attack = pending['pending_attack_id']
+        root = {'key': f'damage:{attack}', 'actor_id': source['owner_id'], 'payload': {'pending_attack_id': attack}}
+        choices = aftermath['receipts']
+        ai = (pending.get('attack_origin') or {}).get('kind') == 'ai_attack'
+        if ai:
+            from services.combat_ai_maneuver_turn_service import require_paid_push_result
+
+            require_paid_push_result(session, combat, root['actor_id'], attack)
     else:
         from services.combat_shove_ready_service import shove_ready_origin
 
@@ -378,12 +416,36 @@ async def close_forced_ready_fall(db, session, combat, window, chain, response):
         resolved = _force_ready_terminal_area(combat, frame, root_owner, results)
         root_response = {**original.response, **end, **resolved, 'action': 'spell', 'narration': READY_MOVE_ENDED}
         child_fields = {key: value for key, value in resolved.items() if key != 'turn_state'}
+    elif pushing:
+        end.update(pending_pushing=False, pending_retaliation=False, can_smite=False)
+        if ai:
+            end.update(ai_turn_resumable=False, ai_turn_continues=False)
+        child_fields = {'maneuver_effect': {**original.response['maneuver_effect'],
+            'pending_movement': False, 'reaction_prompt': None, 'blocked_by': 'combat_ended',
+            'ready_action_results': results, 'narration': READY_MOVE_ENDED}}
+        previous_narration = original.response['maneuver_effect'].get('narration')
+        narration = original.response.get('narration') or ''
+        if previous_narration:
+            narration = narration.removesuffix(' ' + previous_narration)
+        narration = f'{narration} {READY_MOVE_ENDED}'.strip()
+        source_state = _finish_ready_push_state(combat, root['actor_id'], attack)
+        root_response = _project_closed_push({**original.response, **end, **child_fields,
+            'turn_state': source_state, 'narration': narration})
     else:
         root_response = {**original.response, **end, 'ready_action_results': results,
             'turn_state': closed_ready_move_state(original.response.get('turn_state'), owner, target)}
         child_fields = {'shove_result': root_response, 'ready_action_results': results}
     remember_combat_response(session, combat_id=window.combat_id, response=root_response,
         follow_spell_receipt=original.follow_spell_receipt, **root)
+    if pushing and ai:
+        from services.combat_ai_maneuver_turn_service import sync_pushing_turn
+        from services.combat_turn_state_service import save_turn_state
+
+        sync_pushing_turn(session, combat, pending, root_response, closed=True)
+        state = get_turn_state(combat, root['actor_id'])
+        if (state.get('ai_attack_continuation') or {}).get('ai_aftermath_id') == attack:
+            state.pop('ai_attack_continuation')
+            save_turn_state(combat, root['actor_id'], state)
     shared = {**end, **child_fields}
     for key, origin in {item['key']: item for item in origins if item.get('key')}.items():
         if key == window.cast_state['origin']['receipt_key']:
@@ -392,6 +454,8 @@ async def close_forced_ready_fall(db, session, combat, window, chain, response):
         if previous is None:
             continue
         updated = {**previous.response, **shared}
+        if pushing:
+            updated = _project_closed_push(updated)
         for field in ('turn_state', 'caster_turn_state'):
             if field in updated:
                 updated[field] = closed_ready_move_state(updated[field], owner, target)
@@ -400,4 +464,5 @@ async def close_forced_ready_fall(db, session, combat, window, chain, response):
             updated['narration'] = READY_MOVE_ENDED
         remember_combat_response(session, key=key, combat_id=window.combat_id, actor_id=origin['actor_id'],
             payload=origin['payload'], response=updated, follow_spell_receipt=previous.follow_spell_receipt)
-    return {**response, **shared}
+    terminal = {**response, **shared}
+    return _project_closed_push(terminal) if pushing else terminal

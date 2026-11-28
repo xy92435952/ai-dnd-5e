@@ -137,6 +137,13 @@ async def require_origin_receipt(db, session, window, *, combat):
 
         await require_area_push_parent(db, session, combat, root_owner, root)
         require_direct_area_ready_origin(session, combat, root)
+    elif root.get('kind') == 'pushing' and source.get('kind') == 'pushing':
+        from services.combat_pushing_move_continuation_service import pushing_parent_context
+
+        _, _, _, _, pending, _, _ = await pushing_parent_context(db, session, combat, root_owner, root)
+        attack = pending['pending_attack_id']
+        require_waiting_receipt(session, window, f'damage:{attack}', source['owner_id'],
+            {'pending_attack_id': attack}, waiting='pending_pushing')
     elif root.get('kind') == 'normal':
         request = MoveRequest(**root['request'])
         if request.request_id:
@@ -171,6 +178,7 @@ async def _close_parent_movement(db, session, combat, window, response):
         root_owner, frame = chain[-1]
         source = frame.get('source') or {}
         if child['source']['kind'] == 'ready' and (frame.get('kind') == 'shove'
+                or frame.get('kind') == 'pushing' and source.get('kind') == 'pushing'
                 or frame.get('kind') == 'area_push' and source.get('family') == 'area'):
             from services.combat_ready_move_continuation_service import close_forced_ready_fall
 

@@ -568,11 +568,16 @@ def _project_combat_event_for_viewer(
                 viewer_can_drive_ai_combat=viewer_can_drive_ai_combat)}
     # A child reaction may return another character's resumed move. Project
     # each layer by its own actor, including receipts and embedded snapshots.
-    for field in ('movement_result', 'reaction_movement_result', 'reaction_effect', 'maneuver_effect', 'dice_result', 'movement'):
+    for field in ('movement_result', 'reaction_movement_result', 'reaction_effect', 'maneuver_effect',
+                  'dice_result', 'special_action', 'movement'):
         nested_move = payload.get(field)
         if isinstance(nested_move, dict) and (field in {'movement_result', 'reaction_movement_result'}
-                or (field == 'maneuver_effect' and payload.get('type') == 'ready_action'
-                    and payload.get('action_type') == 'attack' and 'ready_action_results' in nested_move)
+                or (field == 'maneuver_effect' and 'ready_action_results' in nested_move
+                    and (nested_move.get('name') == 'pushing'
+                         or payload.get('type') == 'ready_action' and payload.get('action_type') == 'attack'))
+                or (field in {'dice_result', 'special_action'}
+                    and isinstance(nested_move.get('maneuver_effect'), dict)
+                    and nested_move['maneuver_effect'].get('name') == 'pushing')
                 or nested_move.get('type') == 'reaction_movement'
                 or (isinstance(nested_move.get('movement'), dict) and nested_move['movement'].get('type') == 'reaction_movement')):
             projected = {**projected, field: _project_combat_event_for_viewer(

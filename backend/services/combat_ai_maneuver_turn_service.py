@@ -93,6 +93,14 @@ def _check_push_turn(session, combat, root, owner, attack):
     return paid
 
 
+def pushing_turn_bound(session, combat, owner, attack):
+    origin = _origin(combat.id, turn_token(combat), owner)
+    row = combat_receipt(session, origin['key'])
+    return bool(row and row.response and row.actor_character_id == str(owner)
+        and row.combat_id == str(combat.id) and row.response.get('pending_attack_id') == attack
+        and (row.response.get('maneuver_effect') or {}).get('name') == 'pushing')
+
+
 def sync_pushing_turn(session, combat, pending, result, *, closed=False):
     from services.combat_ai_budget_service import merge_action_results
 
@@ -117,7 +125,9 @@ def sync_pushing_turn(session, combat, pending, result, *, closed=False):
     for key in ('actor_name', 'player_targeted', 'next_turn_index', 'round_number'):
         if key in result:
             response[key] = result[key]
-    waiting = bool(response.get('reaction_prompt') and response.get('pending_movement'))
+    waiting = bool(not closed and response.get('reaction_prompt') and response.get('pending_movement'))
+    if closed:
+        response.update(ai_turn_resumable=False, ai_turn_continues=False)
     response.update(player_can_react=waiting,
         **{_PHASE: 'complete' if closed else 'waiting' if waiting else 'resume'})
     remember_combat_response(session, **origin, response=response)
@@ -158,6 +168,15 @@ async def _replay_pushing_turn(db, session, combat, result, owner, attack, phase
         if not window or window.reaction_id != prompt.get('pending_reaction_id'):
             raise HTTPException(409, _STALE)
         require_origin_receipt(session, window, combat=combat)
+    elif prompt.get('reaction_move_feather_fall_counterspell'):
+        from services.instant_counterspell_service import windows
+        from services.reaction_move_feather_fall_counterspell_service import require_origin_receipt
+
+        window = windows(session).get(prompt.get('instant_spell_id'))
+        if (not window or window.reaction_id != prompt.get('pending_reaction_id')
+                or window.reactor_id != prompt.get('reactor_character_id')):
+            raise HTTPException(409, _STALE)
+        await require_origin_receipt(db, session, window, combat=combat)
     else:
         from services.combat_active_aftermath_service import aftermath_prompts
 

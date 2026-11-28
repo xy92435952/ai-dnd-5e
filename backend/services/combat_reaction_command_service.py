@@ -50,10 +50,13 @@ def strip_nested_ready_prompts(entry):
     from services.ready_enemy_spell_shield_counterspell_service import FLAG as SPELL
     from services.ready_enemy_weapon_shield_service import FLAG as WEAPON
 
+    def nested_fall(prompt):
+        return (prompt or {}).get('reaction_move_feather_fall_counterspell') or (prompt or {}).get('reaction_move_fall')
+
     def is_owned_prompt(prompt):
         prompt = prompt or {}
         return (prompt.get(SPELL) or prompt.get(WEAPON) or prompt.get('area_push_feather_fall_counterspell')
-            or prompt.get('trigger') == 'ray_target_choice')
+            or nested_fall(prompt) or prompt.get('trigger') == 'ray_target_choice')
 
     if is_owned_prompt(entry.get('reaction_prompt')):
         entry.pop('reaction_prompt')
@@ -61,6 +64,10 @@ def strip_nested_ready_prompts(entry):
     if state:
         entry['turn_state'] = {key: value for key, value in state.items()
             if key not in {'pending_attack_reaction', 'pending_spell_reaction'} or not is_owned_prompt(value)}
+        resolved = state.get('ready_action_resolved') or {}
+        if nested_fall(resolved.get('reaction_prompt')):
+            entry['turn_state']['ready_action_resolved'] = {
+                key: value for key, value in resolved.items() if key != 'reaction_prompt'}
 
 
 async def legacy_counterspell_choices(db, session, combat, actor, pending):

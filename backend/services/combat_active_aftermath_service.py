@@ -82,16 +82,21 @@ async def aftermath_prompts(db, combat, owner_id, attack_id):
     return prompts + await active_after_prompts(db, combat, owner_id, attack_id)
 
 
+def _pushing_fall_counter(prompt):
+    return bool(prompt.get('pushing_feather_fall_counterspell')
+        or prompt.get('reaction_move_feather_fall_counterspell') and prompt.get('pending_pushing'))
+
+
 def waiting_flags(prompts):
     from services.combat_active_after_damage_service import after_context, OWNER
     from services.combat_pushing_move_continuation_service import pushing_ready_shield_binder
     from services.combat_pushing_hazard_service import is_enemy_push_prompt
 
     enemy_hazard = any(is_enemy_push_prompt(item) for item in prompts)
-    fall_counter = any(item.get('pushing_feather_fall_counterspell') for item in prompts)
+    fall_counter = any(_pushing_fall_counter(item) for item in prompts)
     sweep_counter = any(item.get('enemy_sweep_absorb_counterspell') for item in prompts)
     return {'pending_save': any(item.get('trigger') not in {'hazard_absorb', 'fall_damage'}
-            and not (item.get('hazard_absorb_counterspell') or item.get('pushing_feather_fall_counterspell')
+            and not (item.get('hazard_absorb_counterspell') or _pushing_fall_counter(item)
                 or is_enemy_push_prompt(item)) for item in prompts),
         'pending_counterspell': any(item.get('instant_spell_id') for item in prompts),
         **({'pending_damage': True} if enemy_hazard or fall_counter or sweep_counter else {}),
@@ -103,7 +108,7 @@ def waiting_flags(prompts):
             and ((item.get('continuation') or {}).get('source') != 'pushing'
                 or (item.get('continuation') or {}).get('hazard_concentration')) for item in prompts),
         'pending_retaliation': any(item.get('active_aftermath_owner_id') and not (
-            item.get('trigger') == 'fall_damage' or item.get('pushing_feather_fall_counterspell')
+            item.get('trigger') == 'fall_damage' or _pushing_fall_counter(item)
             or is_enemy_push_prompt(item)) for item in prompts),
         'pending_after_damage': any(after_context(item).get(OWNER) for item in prompts)}
 
@@ -301,9 +306,10 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
     old_prompt = root.get('reaction_prompt') or {}
     if old_prompt.get('enemy_sweep_absorb_counterspell') and 'pending_damage' not in waiting:
         waiting['pending_damage'] = False
-    if (is_enemy_push_prompt(old_prompt) or old_prompt.get('pushing_feather_fall_counterspell')) and 'pending_damage' not in waiting:
+    previous_fall_counter = _pushing_fall_counter({**old_prompt, 'pending_pushing': root.get('pending_pushing')})
+    if (is_enemy_push_prompt(old_prompt) or previous_fall_counter) and 'pending_damage' not in waiting:
         waiting['pending_damage'] = any(item.get('trigger') == 'fall_damage' for item in prompts)
-    if bind_shield or (prompt or {}).get('pushing_feather_fall_counterspell'):
+    if bind_shield or _pushing_fall_counter(prompt or {}):
         root['pending_movement'] = True
     if (pending.get('attack_origin') or {}).get('kind') == 'ai_attack':
         waiting['ai_turn_resumable'] = not prompts
@@ -315,7 +321,7 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
             synchronize_maneuver_effect(root, include_attack_result=True)
     if (pending.get('attack_origin') or {}).get('kind') == 'ai_attack' and root.get('pending_damage'):
         waiting['pending_damage'] = any(item.get('trigger') == 'fall_damage'
-            or item.get('pushing_feather_fall_counterspell') for item in prompts)
+            or _pushing_fall_counter(item) for item in prompts)
     root.update(**waiting, turn_state=public_state(combat, owner_id), class_resources=dict(source.class_resources or {}))
     from services.combat_banishment_return_attack_service import begin_attack_return, return_attack_fields
     if not prompts:
@@ -334,10 +340,13 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         waiting.update(return_attack_fields(root))
     remember_combat_response(session, key=root_key, combat_id=str(combat.id), actor_id=owner_id,
         payload={'pending_attack_id': pending['pending_attack_id']}, response=root)
-    if pending.get('_ai_pushing_fall'):
-        from services.combat_ai_maneuver_turn_service import sync_pushing_turn
+    if ((pending.get('attack_origin') or {}).get('kind') == 'ai_attack'
+            and (pending.get('maneuver') or {}).get('name') == 'pushing'):
+        from services.combat_ai_maneuver_turn_service import pushing_turn_bound, sync_pushing_turn
 
-        sync_pushing_turn(session, combat, pending, root)
+        if any(_pushing_fall_counter(item) for item in prompts) or pending.get('_ai_pushing_fall') or pushing_turn_bound(
+                session, combat, owner_id, pending['pending_attack_id']):
+            sync_pushing_turn(session, combat, pending, root, closed=bool(root.get('combat_over')))
     response.update({**waiting, 'pending_movement': root.get('pending_movement', False),
         'turn_state': public_state(combat, character_id)})
     attach_sweep(response, sweeping)
