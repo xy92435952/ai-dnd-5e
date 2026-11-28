@@ -17,9 +17,10 @@ FEATHER_RESULTS = 'feather_fall_expiration_results'
 
 def turn_start_wait_fields(prompt):
     counter = bool(prompt and (prompt.get('hazard_absorb_counterspell') or prompt.get('enemy_hazard_absorb_counterspell')
-        or prompt.get('return_feather_fall_counterspell') or prompt.get('confusion_shield_counterspell')))
+        or prompt.get('return_feather_fall_counterspell') or prompt.get('confusion_shield_counterspell')
+        or prompt.get('confusion_absorb_counterspell')))
     waiting_damage = counter or bool(prompt and (prompt.get('trigger') in {'hazard_absorb', 'fall_damage'}
-        or prompt.get('resolution_stage') == 'before_hit_confirmation'))
+        or prompt.get('resolution_stage') in {'before_hit_confirmation', 'before_damage'}))
     return {'pending_save': bool(prompt) and prompt.get('trigger') in {
         'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw'},
         'pending_damage': waiting_damage, 'pending_defense': waiting_damage,
@@ -280,7 +281,7 @@ async def _finish_windows(db, session, combat, after):
     return {'lair_action_prompt': lair, 'legendary_action_prompt': legendary}
 
 
-def _refresh_origin_receipts(session, event_id, response, *, combat_id=None):
+def _refresh_origin_receipts(session, event_id, response, *, combat_id=None, extra_fields=()):
     """Refresh end-turn and preceding child receipts that reached this same hazard."""
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
     state = read_gameplay_state(session)
@@ -299,7 +300,7 @@ def _refresh_origin_receipts(session, event_id, response, *, combat_id=None):
             and event_id in (saved_prompt.get('pending_reaction_id'), saved_prompt.get('instant_spell_id')))
         if saved_hazard_id != event_id and not legacy_boss_wait:
             continue
-        record.response = {**previous, **{key: deepcopy(response.get(key)) for key in fields}}
+        record.response = {**previous, **{key: deepcopy(response.get(key)) for key in fields + extra_fields}}
         if (combat_id is not None or (previous.get('turn_start_hazard') or {}).get(FEATHER_RESULTS)) and 'entity_positions' in previous:
             record.response['entity_positions'] = deepcopy(response.get('entity_positions', previous['entity_positions']))
         if 'pending_counterspell' in previous or response.get('pending_counterspell'):

@@ -35,7 +35,7 @@ def parent_matches(combat, window):
     return state.get(FRAME) == context['parent_frame'] and state.get('pending_attack') == context['parent_pending']
 
 
-def require_origin_receipt(session, combat, window):
+def require_origin_receipt(session, combat, window, *, kind='shield'):
     origin = window.cast_state['origin']
     reaction_id = window.pending_snapshot.get('pending_reaction_id')
     key = origin.get('receipt_key')
@@ -44,13 +44,14 @@ def require_origin_receipt(session, combat, window):
     response = row.response if row and row.response else {}
     pending = response.get('reaction_prompt') or {}
     if (not reaction_id or key != f'reaction:{reaction_id}'
-            or payload.get('pending_reaction_id') != reaction_id or payload.get('reaction_type') != 'shield'
+            or payload.get('pending_reaction_id') != reaction_id or payload.get('reaction_type') != kind
             or payload.get('character_id') != window.caster_id or payload.get('combat_id') != window.combat_id
             or not row or row.combat_id != window.combat_id or row.actor_character_id != window.caster_id
             or row.fingerprint != combat_command_fingerprint(payload) or not response.get('pending_counterspell')
             or pending.get('instant_spell_id') != window.pending_spell_id
             or pending.get('pending_reaction_id') != window.reaction_id):
-        raise HTTPException(409, '原护盾术的已付反制回执已改变，请刷新。')
+        spell_name = '护盾术' if kind == 'shield' else '吸收元素'
+        raise HTTPException(409, f'原{spell_name}的已付反制回执已改变，请刷新。')
     context = window.cast_state
     if context['parent_kind'] == ACTIVE_WEAPON_HIT and parent_matches(combat, window):
         from services.combat_active_hit_service import require_active_weapon_shield_origin

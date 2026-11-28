@@ -658,15 +658,16 @@ async def _use_reaction(
         from services.combat_spell_hit_reaction_service import resolve_spell_hit
         response = await resolve_spell_hit(db, session=session, combat=combat, character=player, req=req)
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-    if (ts.get('pending_attack_reaction') or {}).get('resolution_stage') == 'before_hit_confirmation':
-        from services.combat_turn_start_effect_service import waiting_confusion_hit
+    from services.combat_turn_start_effect_service import waiting_confusion_hit
 
-        if waiting_confusion_hit(combat, {'pending_reaction_id': req.pending_reaction_id}):
-            from services.combat_confusion_shield_service import resolve_confusion_shield
+    if incoming.get('confusion_damage') or (incoming.get('resolution_stage') == 'before_hit_confirmation'
+            and waiting_confusion_hit(combat, {'pending_reaction_id': req.pending_reaction_id})):
+        from services.combat_confusion_shield_service import resolve_confusion_defense
 
-            response = await resolve_confusion_shield(db, session, combat, player, req)
-            return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-        if (ts.get('pending_attack_reaction') or {}).get('movement_hit_confirmation'):
+        response = await resolve_confusion_defense(db, session, combat, player, req)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
+    if incoming.get('resolution_stage') == 'before_hit_confirmation':
+        if incoming.get('movement_hit_confirmation'):
             from services.combat_ready_hit_maneuver_service import resolve_ready_hit_confirmation
             response = await resolve_ready_hit_confirmation(db, session=session, combat=combat, character=player, req=req)
             return await _project_ai_control_prompts_for_user(db, session, user_id, response)

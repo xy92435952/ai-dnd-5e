@@ -183,22 +183,27 @@ async def resolve_confusion_random_melee_attack(
     )
     if shield_parent is not None:
         from services.combat_attack_service import resolve_rolled_attack_damage
-        from services.combat_confusion_shield_service import offer_confusion_shield, stage_enemy_confusion_shield
+        from services.combat_confusion_shield_service import confusion_hit_frame, offer_confusion_absorb, offer_confusion_shield
 
-        if attack_result.attack_roll.get('hit'):
-            if target['is_enemy']:
-                prompt = await stage_enemy_confusion_shield(db, session, combat, entity_id, target, actor_name,
-                    attack_result, after=shield_parent)
-                enemies = list((session.game_state or {}).get('enemies', []))
-            else:
-                prompt = await offer_confusion_shield(db, session, combat, entity_id, target, actor_name,
-                    attack_result, after=shield_parent)
+        frame = confusion_hit_frame(combat, entity_id, target, actor_name, attack_result, shield_parent)
+        if frame['attack_roll'].get('hit'):
+            prompt = await offer_confusion_shield(db, session, combat, frame)
             if prompt:
                 return {'reaction_prompt': prompt}
-        attack_result = resolve_rolled_attack_damage(*attack_result.damage_profile, attack_result.attack_roll)
+        attack_result = resolve_rolled_attack_damage(*frame['damage_profile'], frame['attack_roll'])
+        if attack_result.attack_roll.get('hit'):
+            prompt = await offer_confusion_absorb(db, session, combat, frame, attack_result)
+            if prompt:
+                return {'reaction_prompt': prompt}
+        enemies = list((session.game_state or {}).get('enemies', []))
     return await settle_confusion_attack(db, session=session, combat=combat, entity_id=entity_id,
         actor=actor, actor_name=actor_name, target=target, enemies=enemies,
         confusion_turn=confusion_turn, attack_result=attack_result)
+
+
+def confusion_damage_component(attack_result):
+    return {'damage': attack_result.damage or 0, 'damage_type': attack_result.damage_type,
+        'magical': attack_result.damage_magical}
 
 
 async def settle_confusion_attack(db, *, session, combat, entity_id, actor, actor_name,
@@ -213,11 +218,7 @@ async def settle_confusion_attack(db, *, session, combat, entity_id, actor, acto
         from services.combat_incoming_attack_service import incoming_damage_source
 
         defender = await incoming_damage_source(db, session, target['id'])
-        defended = resolve_typed_damage_resistance(defender, [{
-            'damage': attack_result.damage or 0,
-            'damage_type': attack_result.damage_type,
-            'magical': attack_result.damage_magical,
-        }])
+        defended = resolve_typed_damage_resistance(defender, [confusion_damage_component(attack_result)])
         damage = defended['damage']
         origin_details = unknown_origin_fields(defended)
         target_new_hp, concentration_log, target_state = await apply_attack_damage_to_target(

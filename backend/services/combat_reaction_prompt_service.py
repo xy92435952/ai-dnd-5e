@@ -205,7 +205,9 @@ def build_reaction_prompt(
                 '可挡下本次攻击' if item['blocked_attacks'] else '本次攻击仍会命中')
     elif stage == "before_damage":
         available_reactions = [item for item in available_reactions if item["type"] != "hellish_rebuke"]
-        if pending_reaction.get('hit_confirmed'):
+        if pending_reaction.get('confusion_damage'):
+            available_reactions = [item for item in available_reactions if item['type'] == 'absorb_elements']
+        elif pending_reaction.get('hit_confirmed'):
             available_reactions = [item for item in available_reactions if item['type'] not in {'shield', 'cutting_words'}]
     elif stage == "after_damage":
         available_reactions = [item for item in available_reactions if item["type"] == "hellish_rebuke"]

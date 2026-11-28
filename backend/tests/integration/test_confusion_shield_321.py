@@ -91,7 +91,7 @@ async def test_confusion_hit_uses_active_elemental_resistance(client, db_session
     ward.char_class, ward.subclass = 'Wizard', None
     ward.derived = {**ward.derived, 'ac': 15, 'hp_max': 50}
     ward.hp_current = 50
-    ward.known_spells = ward.prepared_spells = ['Shield', 'Absorb Elements']
+    ward.known_spells = ward.prepared_spells = ['Shield']
     ward.spell_slots = {'1st': int(choice != 'no-slot')}
     ward.conditions, ward.class_resources = [], {}
     ward.concentration = 'Bless'
