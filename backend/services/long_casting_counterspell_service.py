@@ -294,9 +294,12 @@ def _spend(session, combat, actor, frame, window, *, slot_level=None, metamagic=
         matches = [row for row in enemies if str(row.get('id')) == actor_id]
         if len(matches) != 1:
             raise HTTPException(409, '反制者已离开当前战场。')
+        from services.enemy_reaction_slot_service import record_enemy_reaction_slot
+
         matches[0]['spell_slots'] = deepcopy(actor['spell_slots'])
         session.game_state = {**(session.game_state or {}), 'enemies': enemies}
         flag_modified(session, 'game_state')
+        record_enemy_reaction_slot(session, actor, slot_key)
     else:
         flag_modified(actor, 'spell_slots')
     window.events.append({'kind': 'paid', 'caster_id': actor_id, 'slot_key': slot_key, 'slot_level': level,

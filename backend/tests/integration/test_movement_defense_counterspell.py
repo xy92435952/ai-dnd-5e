@@ -34,6 +34,7 @@ async def arm_counters(db,s,combat,hero):
     s.game_state={**s.game_state,'companion_ids':[*s.game_state.get('companion_ids',[]),peer.id],
         'enemies':[*deepcopy(s.game_state['enemies']),{'id':'move-counter','name':'Counter mage',
             'char_class':'Wizard','level':7,'hp_current':100,'known_spells':['Counterspell'],
+            'prepared_spells':['Counterspell'],
             'spell_slots':{'3rd':2},'class_resources':{},'conditions':[],
             'derived':{'hp_max':100,'ac':10,'speed':30,'spell_save_dc':14},'equipment':{}}]}
     set_character_control(s,peer,user_id=hero.user_id)

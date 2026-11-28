@@ -259,9 +259,9 @@ async def init_combat(
     enemies = living_enemies
     await reconcile_retained_stoneskin(db, session)
     await retain_encounter_stoneskin(db, session, enemies)
-    from services.enemy_shield_service import restore_enemy_shield_slots
-    restore_enemy_shield_slots(session, enemies)
+    from services.enemy_reaction_slot_service import restore_enemy_reaction_slots
     characters, enemies = await reentry_participants(db, session, characters, enemies)
+    restore_enemy_reaction_slots(session, enemies)
     from services.construct_body_service import bind_construct_bodies
     bind_construct_bodies(session, enemies)
     for enemy in enemies:

@@ -195,7 +195,7 @@ def _pay_enemy_feather_fall(session, combat, caster, targets, reaction, componen
     updates = {'spell_slots': paid['spell_slots']}
     if paid.get('equipment') != enemy.get('equipment'):
         updates['equipment'] = paid['equipment']
-    _persist_enemy_fields(session, caster, updates)
+    _persist_enemy_fields(session, caster, updates, paid_slot=slot)
     caster_id = str(enemy['id'])
     record_reaction_spell(combat, caster_id, reaction)
     return {'type': 'feather_fall', 'trigger': 'fall_damage', 'spell_name': 'Feather Fall',

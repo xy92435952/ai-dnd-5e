@@ -1,5 +1,5 @@
 """Versioned campaign-domain data shared by solo and multiplayer games."""
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from schemas.spell_sources import SpellSourcePolicy
@@ -236,6 +236,8 @@ class AdjudicationState(DomainModel):
     combat_clock: CombatWorldClock | None = None
     long_castings: dict[str, LongCastingRecord] = Field(default_factory=dict)
     instant_counter_windows: dict[str, InstantCounterWindow] = Field(default_factory=dict)
+    npc_spell_slots: dict[str, dict[str, Annotated[int, Field(ge=0, strict=True)]]] = Field(
+        default_factory=dict, exclude_if=lambda value: not value)
     # Private generations prevent a handoff away and back restoring old consent.
     control_epochs: dict[str, str] = Field(default_factory=dict)
     active_check_id: str | None = None

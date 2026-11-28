@@ -67,7 +67,7 @@ def pay_enemy_absorb(session, combat, enemy, payment, *, component_others=()):
         raise HTTPException(409, '原吸收元素的敌方反应或所选法术位已不可用。')
     paid = dict(live)
     consume_named_spell_slot(paid, slot)
-    _persist_enemy_fields(session, enemy, {'spell_slots': paid['spell_slots']})
+    _persist_enemy_fields(session, enemy, {'spell_slots': paid['spell_slots']}, paid_slot=slot)
     state = get_turn_state(combat, identity)
     record_reaction_spell(combat, identity, state)
     save_turn_state(combat, identity, state)
