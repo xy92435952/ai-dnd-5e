@@ -52,7 +52,7 @@
 | 3 · 吸血鬼之触 / Vampiric Touch | PHB2014 | simplified | 只结算初次伤害；按实际伤害一半自疗、专注期间动作续击不重复扣位及失效后的禁止续击均未接入。 |
 | 4 · 驱逐术 / Banishment | PHB2014 | simplified | C已验公开入口及重连/返场/离场；限定二维20×12、十轮、未知原生位面视为本位面，战外/跨位面寻回未实现。 |
 | 4 · 枯萎 / Blight | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-blight-151.md) |
-| 4 · 混乱术 / Confusion | PHB2014 | simplified | 普通、AI和玩家准备释放已接球心、升环、首次感知豁免及原专注来源。原施法接入回合表和回合末再豁免。六秒世界时钟、战斗进退、不同DC重叠与反制组合已过正式入口；真实桌面和窄屏待签收。 |
+| 4 · 混乱术 / Confusion | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e06-confusion-378.md) |
 | 4 · 高等隐形 / Greater Invisibility | PHB2014 | unsupported | 通用invisible不等于本法术；须接愿意触及目标、1分钟专注、不会因攻击/施法结束及感官差异。 |
 | 4 · 冰风暴 / Ice Storm | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-ice-storm-152.md) |
 | 4 · 变形术 / Polymorph | PHB2014 | unsupported | 兽类CR、愿意/不愿意/变形生物、替换统计、独立HP池/溢出/死亡、装备/动作和解除未接通。 |
@@ -416,7 +416,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 4 · Black Tentacles | Goal3.1-E/E07 | 2–4 | 地形、触发伤害/束缚、动作挣脱与不重复触发 | SRD5.1可读，实施前逐项复核 |
 | 4 · Blight | Goal3.1-E/E01 | 0.25–0.5 | 植物最大伤害/劣势，亡灵构装与非生物植物 | SRD5.1可读，实施前逐项复核 |
 | 4 · Charm Monster | Goal12/E06 | 1–2 | 生物目标、交战豁免优势、施法方有害行为解除及结束知情 | 原书2014正文及勘误已核（第三方托管） |
-| 4 · Confusion | Goal3.1-E/E06 | 2–4 | 控制表、随机移动/攻击、回合末豁免与父命令恢复 | SRD5.1可读，实施前逐项复核 |
+| 4 · Confusion | Goal3.1-E/E06 | 2–4 | 控制表、随机移动/攻击、回合末豁免与父命令恢复 | 官方SRD5.1正文及PHB2014勘误已核，[正文](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=127) |
 | 4 · Conjure Minor Elementals | Goal3.1-E/E10 | 2–4 | 召唤数量/CR选择、实体先攻/命令、专注结束与死亡 | SRD5.1可读，实施前逐项复核 |
 | 4 · Control Water | Goal3.1-E/E07 | 2–4 | 四种水体模式、每轮控制、船只/生物与场景数据 | SRD5.1可读，实施前逐项复核 |
 | 4 · Dimension Door | Goal3.1-E/E05 | 1–2 | 坐标/描述落点、愿意同行者及占位失败伤害 | SRD5.1可读，实施前逐项复核 |

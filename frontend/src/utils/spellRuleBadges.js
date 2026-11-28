@@ -83,6 +83,7 @@ function requiresAttackRoll(spell = {}) {
 }
 
 function effectPreview(spell = {}, { caster } = {}) {
+  if (spell.name_en === 'Confusion') return '感知豁免失败时陷入困惑'
   if (isTollTheDead(spell)) return `坏死伤害 ${tollDamagePreview(spell, caster)}；由服务器按原目标状态确定`
   if (isMagicMissile(spell)) return '每枚伤害 1d4+1 · 全部飞弹共用一次伤害骰'
   if (isArmorOfAgathys(spell)) return '自身临时生命；已有临时生命时选择保留或替换'

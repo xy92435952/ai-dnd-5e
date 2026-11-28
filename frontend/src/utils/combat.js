@@ -236,7 +236,10 @@ export function getSpellMaxTargets(spell = {}, level = spell?.level ?? 0) {
   if (explicit) return explicit
 
   const text = `${spell.targets || ''} ${spell.target || ''} ${spell.desc || ''} ${spell.description || ''}`.toLowerCase()
-  const explicitText = text.match(/(?:up to|maximum|max|最多)\s*(\d+)/)
+  const targetLimit = String(spell.targets || spell.target || '').toLowerCase().match(/(?:up to|maximum|max|最多)\s*(\d+)$/)
+  const explicitText = targetLimit
+    || text.match(/\b(?:up to|maximum(?: of)?|max)\s*(\d+)\s*(?:different\s+)?(?:creatures?|targets?|allies|enemies|objects?)\b/)
+    || text.match(/(?:最多|至多|不超过)\s*(\d+)\s*(?:个|名|只|位)?\s*(?:目标|生物|队友|盟友|敌人|物体)/)
   if (explicitText) return readPositiveInteger(explicitText[1])
 
   const baseLevel = readPositiveInteger(spell.level)

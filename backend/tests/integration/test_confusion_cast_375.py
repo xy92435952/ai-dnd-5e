@@ -223,3 +223,29 @@ async def test_confusion_selected_behind_wall_forms_on_near_side(
     assert row['target_id'] == caster.id and row['save']['success']
     await db_session.refresh(caster)
     assert caster.spell_slots == {'4th': 1, '5th': 1}
+
+
+async def test_ninth_ring_keeps_the_exact_sphere_boundary_and_pays_once(
+        client, db_session, confusion_field, combat_server_dice):
+    session, caster, combat, headers, body = confusion_field
+    caster.level = 17
+    caster.derived = calc_derived('Wizard', 17, caster.ability_scores)
+    caster.spell_slots = {'9th': 1}
+    combat.entity_positions = {caster.id: {'x': 3, 'y': 1}, 'target': {'x': 19, 'y': 5},
+        'upcast': {'x': 19, 'y': 6}, 'above': {'x': 19, 'y': 5, 'z': 5},
+        'behind_wall': {'x': 1, 'y': 5}, 'outside': {'x': 2, 'y': 5}}
+    combat.grid_data = {}
+    await db_session.commit()
+    combat_server_dice(d20=[1])
+    url = f'/game/combat/{session.id}/spell'
+    command = {**body, 'spell_level': 9, 'aoe_center': '12_5'}
+    original = await client.post(url, headers=headers, json=command)
+    assert original.status_code == 200, original.text
+    row, = original.json()['target_results']
+    assert row['target_id'] == 'target' and row['save']['ability'] == 'wis' and not row['save']['success']
+    assert (await client.post(url, headers=headers, json=command)).json() == original.json()
+    await db_session.refresh(caster)
+    await db_session.refresh(session)
+    assert caster.spell_slots == {'9th': 0}
+    assert [actor['id'] for actor in session.game_state['enemies'] if 'confused' in actor.get('conditions', [])] == [
+        'target']

@@ -128,8 +128,11 @@ def spell_support(name, spell):
                     '生物共享一次伤害骰。未穿戴或携带且有可信场景资料的可燃物点燃，后续按场景规则或主持裁定处理。',
                     '普通、AI、玩家及敌方既存准备释放可恢复原记录。准备保存选点，释放时重新检查路径。狂野魔法产生的自身火球也使用此范围结算。'])
     if canonical == 'Confusion':
-        return support_entry('simplified', '选择90尺内一点，球形范围内的生物分别作感知豁免。失败者不能反应，在回合开始掷d10，并可在回合末再次豁免。', combat_mode='action',
-            limitations=['需要言语、姿势和材料，专注最多一分钟。四环半径10尺，每升一环增加5尺。采用格中心及高度的直线半径。选点被墙阻挡时球心落在墙近侧，完全掩护也阻断球心向外的效果。'])
+        return support_entry('complete', '用一个动作选择90尺内一点。球形范围内的生物分别作感知豁免。失败者不能反应，在回合开始掷d10，并可在回合末再次豁免。', combat_mode='action',
+            limitations=[
+                '需要言语、姿势和材料，专注最多一分钟。四环半径10尺，每升一环增加5尺。范围按三维格中心直线距离判定，包含受影响的敌我生物和施法者。',
+                '选点被墙阻挡时球心落在墙近侧，完全掩护也阻断球心向外的效果。重复豁免使用当前生效来源的原DC，其余来源按各自期限计时。',
+                '六秒游戏时钟跨战斗进退连续推进。准备施法在声明时处理反制，释放后开始效果期限。'])
     if canonical == 'Ice Storm':
         from services.combat_ice_storm_rules import (
             ICE_STORM_CUTTING_WORDS_ORDER, ICE_STORM_POST_COMBAT_POLICY, ice_storm_area_enabled,

@@ -4,6 +4,7 @@ import {
   buildAoeCells,
   buildSpellAoePreview,
   collectSpellCastTargetIds,
+  confusionPoint,
   getAoeTemplateType,
   getMagicInitiateSpellCastInfo,
   getSpellMaxTargets,
@@ -369,7 +370,9 @@ function spellRulePreflight({ spell, combat, playerId, targetId, defenseSummary 
   const save = spellSaveAbility(spell)
   if (save) {
     const dc = spellSaveDcValue(spell, combat, playerId)
-    const saveResult = spellHasHalfOnSave(spell) ? '成功减半' : isFirstSaveCantrip(spell) ? '成功不受伤害' : '成功规避/减轻'
+    const saveResult = spellHasHalfOnSave(spell) ? '成功减半'
+      : isFirstSaveCantrip(spell) ? '成功不受伤害'
+      : spellNameMatches(spell, 'Confusion') ? '成功免受困惑' : '成功规避/减轻'
     const defense = defenseSummary || buildSpellSaveDefenseSummary({ spell, combat, playerId, targetId })
     return {
       key: 'rule',
@@ -466,7 +469,8 @@ function buildRuleRows({ spell, combat, playerId, castLevel, baseLevel }) {
       value: [
         `${abilityLabel(save)}豁免`,
         dc !== null ? `DC ${dc}` : '',
-        spellHasHalfOnSave(spell) ? '成功减半' : isFirstSaveCantrip(spell) ? '成功不受伤害' : '成功避免/减轻效果',
+        spellHasHalfOnSave(spell) ? '成功减半' : isFirstSaveCantrip(spell) ? '成功不受伤害'
+          : spellNameMatches(spell, 'Confusion') ? '成功免受困惑' : '成功避免/减轻效果',
       ].filter(Boolean).join(' · '),
     })
   } else if (spellRequiresAttackRoll(spell)) {
@@ -489,9 +493,9 @@ function buildRuleRows({ spell, combat, playerId, castLevel, baseLevel }) {
     const upcast = upcastDiceLabel(spell)
     rows.push({
       label: '升环',
-      value: isBanishment(spell) ? `+${levelsUp} 环 · 最多 ${castLevel - 3} 个目标，每个目标独立豁免` : upcast
-        ? `+${levelsUp} 环 · 每环 ${upcast}`
-        : `+${levelsUp} 环 · 未记录额外成长`,
+      value: isBanishment(spell) ? `+${levelsUp} 环 · 最多 ${castLevel - 3} 个目标，每个目标独立豁免`
+        : spellNameMatches(spell, 'Confusion') ? `+${levelsUp} 环 · 半径增加 ${levelsUp * 5} 尺`
+        : upcast ? `+${levelsUp} 环 · 每环 ${upcast}` : `+${levelsUp} 环 · 未记录额外成长`,
     })
   }
 
@@ -531,7 +535,8 @@ function areaAnchorLabel(aoeHover, template) {
   if (template === 'aura') return label
   if (template === 'cone' || template === 'line') return `方向点 ${label}`
   if (template === 'cylinder') return `圆心 ${label} · 高度 ${parseIceStormCenter(aoeHover)?.z ?? 0} 尺`
-  return `中心 ${label}`
+  const center = template === 'sphere' ? confusionPoint(aoeHover) : null
+  return center?.z ? `中心 ${label} · 高度 ${center.z} 尺` : `中心 ${label}`
 }
 
 function readGridPoint(keyOrPoint) {
@@ -570,6 +575,7 @@ function placementLabel({ template, aoeHover, aoeLockedCenter }) {
 }
 
 function effectLabel(spell = {}) {
+  if (spellNameMatches(spell, 'Confusion')) return '感知豁免失败时陷入困惑'
   if (isArmorOfAgathys(spell)) return '自身临时生命；已有临时生命时选择保留或替换'
   const parts = []
   if (spell.damage) parts.push(`伤害 ${spell.damage}`)

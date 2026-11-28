@@ -8,6 +8,9 @@ export default function SpellModalTabs({
   spellList,
   available,
 }) {
+  const levels = Array.from({ length: 9 }, (_, index) => index + 1)
+    .map(ring => ({ ring, remaining: available(ring) }))
+    .filter(({ ring, remaining }) => ring <= 5 || remaining > 0 || ring === level)
   return (
     <div className="spell-modal-tabs" role="tablist" aria-label="施法环级选择">
       <button
@@ -20,8 +23,7 @@ export default function SpellModalTabs({
       >
         戏法 ({cantripCount})
       </button>
-      {[1,2,3,4,5].map(lvl => {
-        const cnt = available(lvl)
+      {levels.map(({ ring: lvl, remaining: cnt }) => {
         const hasSpells = spellList.some(s => s.level <= lvl)
         const disabledReason = cnt <= 0 ? `没有可用的 ${lvl} 环法术位` : !hasSpells ? `没有可用的 ${lvl} 环法术` : ''
         const canOpen = cnt > 0 && hasSpells

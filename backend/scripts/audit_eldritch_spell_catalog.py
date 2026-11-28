@@ -107,7 +107,8 @@ TCE_SCAG_REPRINTS = {'Booming Blade', 'Green-Flame Blade', 'Lightning Lure', 'Sw
 
 
 # Official SRD 5.1 pages of the individually reviewed spell descriptions.
-E03_SRD_BODY_PAGES = {
+OFFICIAL_SRD_BODY_PAGES = {
+    'Confusion': (127,),
     'Enlarge/Reduce': (140,),
     'False Life': (142,),
     'Fire Shield': (144,),
@@ -122,8 +123,8 @@ E03_SRD_BODY_PAGES = {
 
 
 def rule_text_source(name, official):
-    if official.get('srd_5_1') and name in E03_SRD_BODY_PAGES:
-        pages = E03_SRD_BODY_PAGES[name]
+    if official.get('srd_5_1') and name in OFFICIAL_SRD_BODY_PAGES:
+        pages = OFFICIAL_SRD_BODY_PAGES[name]
         return {
             'rule_text_review': 'official_SRD_5_1_body_verified',
             'rule_text_evidence': {
