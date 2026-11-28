@@ -109,6 +109,7 @@ async def test_player_finishes_the_ai_cast_and_keeps_the_remaining_turn(
             assert pending['caster_id'] == target_id
         intent = choice(caster, combat, pending, defense)
         settled = await react(client, session, headers, intent)
+        assert settled.get('pending_spell_id') == completion['pending_spell_id']
         assert (await react(client, session, headers, intent)) == settled
         answer = await post(client, url, headers, 'spell-confirm', completion)
     damage = 0 if defense == 'decline' else 12

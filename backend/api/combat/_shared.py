@@ -484,8 +484,12 @@ def _project_receipt_turn_states(value, *, viewer_character_id: CharacterView, s
         return value
     projected = {
         key: _project_receipt_turn_states(item, viewer_character_id=viewer_character_id, single_player=single_player)
-        for key, item in value.items() if key not in _RECEIPT_TURN_STATE_OWNERS.values()
+        for key, item in value.items()
+        if key not in _RECEIPT_TURN_STATE_OWNERS.values() and key != '_manual_completion_spell_id'
     }
+    if value.get('_manual_completion_spell_id') and (single_player
+            or _viewer_matches_character(viewer_character_id, value.get('_turn_state_owner_id'))):
+        projected['pending_spell_id'] = value['_manual_completion_spell_id']
     if single_player:
         return projected
     for field, marker in _RECEIPT_TURN_STATE_OWNERS.items():

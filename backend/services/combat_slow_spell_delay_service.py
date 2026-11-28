@@ -125,10 +125,14 @@ def remember_manual_ai_completion(db, session, combat, actor_id, saved, result):
 
     state = public_move_state(get_turn_state(combat, actor_id))
     state.pop('ai_spell_continuation', None)
+    waiting = player_spell_is_waiting(result)
     result = {**result, MANUAL_AI_COMPLETION: origin, 'combat_id': str(combat.id),
-        'action': 'reaction_prompt' if player_spell_is_waiting(result) else 'spell',
+        'action': 'reaction_prompt' if waiting else 'spell',
         'combat_revision': combat_revision_after_commit(db, session), 'turn_state': state,
         '_turn_state_owner_id': str(actor_id)}
+    if not waiting:
+        # The owner can clear the original local wait using the terminal reaction receipt.
+        result['_manual_completion_spell_id'] = origin['payload']['pending_spell_id']
     remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
         actor_id=actor_id, payload=origin['payload'], response=result)
     return result
