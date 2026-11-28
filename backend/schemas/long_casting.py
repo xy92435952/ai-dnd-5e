@@ -2,7 +2,7 @@
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from schemas.physical_damage import MendingTarget, MendingWorldTarget, CastingContact
+from schemas.physical_damage import CastingContact, MendingTarget, MendingWorldTarget, PhysicalSceneAnchor
 from schemas.long_casting_reaction import LongCounterWindow
 from schemas.mending_source import MendingSource
 
@@ -59,6 +59,7 @@ class CombatWorldClock(BaseModel):
     round_number: int = Field(ge=1)
     closed: bool = False
     condition_clock_version: Literal[1] | None = None
+    contact_anchor: PhysicalSceneAnchor | None = None
 
 
 class LongCastingRecord(BaseModel):

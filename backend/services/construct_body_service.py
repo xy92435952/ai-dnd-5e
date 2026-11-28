@@ -2,12 +2,10 @@
 from uuid import uuid4
 
 from fastapi import HTTPException
-from pydantic import ValidationError
 
 from schemas.gameplay import WorldEntity
-from schemas.physical_damage import PhysicalCreature, PhysicalScene, TouchPosition, authored_construct_damage
+from schemas.physical_damage import PhysicalCreature, authored_construct_damage
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
-from services.banishment_world_service import present_in_scene
 from services.weapon_bond_service import plane_of
 from services.world_state_service import current_location_id
 
@@ -55,61 +53,3 @@ def bind_construct_bodies(session, enemies):
         changed = True
     if changed:
         write_gameplay_state(session, state)
-
-
-async def retain_construct_touch_scene(db, session, combat):
-    """Keep actual end-of-battle geometry for surviving bodies, never entry slots.
-
-    Only the existing simple planar terrain is transferable. Unknown terrain or
-    unmapped actors cannot be silently omitted to manufacture a safe route.
-    """
-    from services.character_roster import CharacterRoster
-    from services.world_entity_reconciliation import unique_enemy_source_id
-    state = read_gameplay_state(session)
-    enemies = (session.game_state or {}).get('enemies') or []
-    if not any(row.get('physical_entity_id') for row in enemies):
-        return
-    positions, terrain = {}, {}
-    party = await CharacterRoster(db, session).party()
-    current_plane = plane_of(None, session)
-    try:
-        for actor in party:
-            if present_in_scene(actor, session):
-                positions[str(actor.id)] = TouchPosition.model_validate((combat.entity_positions or {}).get(str(actor.id)))
-        for actor in enemies:
-            identity = actor.get('physical_entity_id') or unique_enemy_source_id(actor, enemies)
-            body = state.world.entities.get(identity)
-            if not present_in_scene(actor, session):
-                if body and body.physical_creature:
-                    body.state.update(present=False)
-                continue
-            if body is None or body.kind != 'npc':
-                return
-            position = TouchPosition.model_validate((combat.entity_positions or {}).get(str(actor.get('id'))))
-            positions[body.id] = position
-            if body.physical_creature:
-                from services.dnd_rules import normalize_conditions
-                conditions = set(normalize_conditions(actor.get('conditions') or []))
-                body.location_id = current_location_id(session)
-                body.state.update(current_plane=current_plane, present=True,
-                    hidden='hidden' in conditions, invisible='invisible' in conditions)
-        for key, value in (combat.grid_data or {}).items():
-            if key in {'_battlefield_theme', '_banishment_return_command'}:
-                continue
-            if key.startswith('_'):
-                return
-            # Do not discard hazards, fog, darkness or elevation from the map.
-            if not isinstance(value, str) or value not in {'', 'wall', 'total_cover', 'difficult'}:
-                return
-            if value:
-                terrain[key] = value
-        scene = PhysicalScene(scene=session.current_scene, location_id=current_location_id(session),
-            plane=current_plane, positions=positions, grid_data=terrain, width=20, height=12)
-        from schemas.physical_space import AuthoredPhysicalSpace
-        AuthoredPhysicalSpace(width=20, height=12, plane=current_plane,
-            party_start=[positions[str(actor.id)] for actor in party if str(actor.id) in positions],
-            entities={key: value for key,value in positions.items() if key in state.world.entities}, grid_data=terrain)
-    except (ValidationError, ValueError):
-        return
-    state.world.physical_scene = scene
-    write_gameplay_state(session, state)

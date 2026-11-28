@@ -65,6 +65,9 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
                 values['kind'] = current.kind
             if 'location_id' in values and values['location_id'] != current.location_id:
                 state.world.physical_scene = None
+                combat_clock = state.adjudication.combat_clock
+                if combat_clock and not combat_clock.closed:
+                    combat_clock.contact_anchor = None
             values["state"] = {**current.state, **entity.state}
             if current.state.get('banishment_status') in {'active', 'return_pending', 'departed'}:
                 # Narrative patches cannot undo an authoritative planar absence.

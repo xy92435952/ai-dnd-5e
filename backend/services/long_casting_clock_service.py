@@ -167,7 +167,10 @@ def enter_combat_clock(session, combat):
             raise HTTPException(409, '请先同步持续施法的探索时段，再进入战斗。')
         row.schedule = LongCastingSchedule(mode='combat', combat_id=str(combat.id),
                                           last_combat_round=int(combat.round_number or 1) - 1)
-    state.adjudication.combat_clock = CombatWorldClock(combat_id=str(combat.id), round_number=int(combat.round_number or 1), condition_clock_version=1)
+    from services.combat_touch_scene_service import combat_contact_anchor
+    state.adjudication.combat_clock = CombatWorldClock(combat_id=str(combat.id),
+        round_number=int(combat.round_number or 1), condition_clock_version=1,
+        contact_anchor=combat_contact_anchor(session, combat, state.world))
     state.world.physical_scene = None
     write_gameplay_state(session, state)
 
@@ -282,12 +285,14 @@ async def leave_combat_clock(db, session, combat):
             if row.schedule and row.schedule.mode == 'combat' and row.schedule.combat_id != str(combat.id):
                 raise HTTPException(409, '持续施法不属于正在结束的战斗。')
             row.schedule = LongCastingSchedule(mode='exploration', last_world_tick=world_tick(session))
+    active_clock = state.adjudication.combat_clock
+    contact_anchor = active_clock.contact_anchor if active_clock else None
     state.adjudication.combat_clock = CombatWorldClock(combat_id=str(combat.id),
         round_number=int(combat.round_number or 1), closed=True, condition_clock_version=1)
     state.world.physical_scene = None
     write_gameplay_state(session, state)
-    from services.construct_body_service import retain_construct_touch_scene
-    await retain_construct_touch_scene(db, session, combat)
+    from services.combat_touch_scene_service import retain_combat_touch_scene
+    await retain_combat_touch_scene(db, session, combat, contact_anchor)
     handoff_feather_fall_motion(session, combat)
     await _handoff_shield_at_combat_exit(db, session, combat, elapsed_rounds=final_elapsed)
     from services.ray_of_frost_service import handoff_ray_of_frost_sources
