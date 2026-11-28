@@ -34,6 +34,29 @@ DEDICATED = {
 
 
 def rule_text_source(name, official):
+    if name == 'Blade Ward':
+        return {
+            'rule_text_review': 'official_2014_rules_reprint_verified',
+            'rule_text_evidence': {
+                'official_body_verified': True,
+                'official_reprint_title': 'Princes of the Apocalypse Adventure Supplement',
+                'official_reprint_url': 'https://media.wizards.com/2015/downloads/dnd/PrincesApocalypse_AdvSupplementv1.0_PrinterFriendly.pdf',
+                'official_reprint_printed_page': 40,
+                'phb2014_errata_url': 'https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014',
+                'phb2014_errata_review': 'no_blade_ward_entry',
+            },
+        }
+    if name == 'Feign Death':
+        return {
+            'rule_text_review': 'index_verified_full_2014_text_pending',
+            'rule_text_evidence': {
+                'official_body_verified': False,
+                'official_body_access': 'legacy_spell_url_redirected_to_storefront',
+                'official_ritual_index_url': 'https://media.wizards.com/2015/downloads/dnd/DnD_SpellLists_1.01.pdf',
+                'official_ritual_index_printed_page': 6,
+                'translation_comparison': 'docs/eldritch-e02-exit-evidence-343.md',
+            },
+        }
     if name == 'Absorb Elements':
         return {
             'rule_text_review': 'official_legacy_body_and_original_book_verified',
@@ -235,7 +258,7 @@ def markdown_table(report):
         '## 现有条目（45项及1项误标环级）', '', '| 环级/法术 | 来源 | 产品标签 | 实际差距/边界 |', '| --- | --- | --- | --- |']
     for row in report['rows']:
         if row['catalog_state'] != 'missing':
-            boundary = ' '.join(row['gaps'])
+            boundary = row.get('table_boundary') or ' '.join(row['gaps'])
             if row.get('full_acceptance'):
                 boundary = f"逐项签收；[适用范围与五维证据]({Path(row['full_acceptance']).name})"
             lines.append(f"| {row['level']} · {row['catalog']['name']} / {row['name_en']} | {'/'.join(row['books'])} | {row['runtime_support']['status']} | {boundary} |")
@@ -270,6 +293,8 @@ def markdown_table(report):
                 row['rule_text_review'] == 'third_party_hosted_original_2014_book_verified' else
                 '官方旧版正文及XGE原书、勘误已核' if
                 row['rule_text_review'] == 'official_legacy_body_and_original_book_verified' else
+                '官方旧版重印正文及PHB2014勘误已核' if
+                row['rule_text_review'] == 'official_2014_rules_reprint_verified' else
                 '官方2014全文待取得/核实' if row['rule_text_review'].endswith('_pending') else
                 'SRD5.1可读，实施前逐项复核')
         lines.append(f"| {row['level']} · {row['name_en']} | {plan['phase']}/{plan['batch']} | {span(row['estimate_days'])} | {plan['acceptance_focus']} | {gate} |")

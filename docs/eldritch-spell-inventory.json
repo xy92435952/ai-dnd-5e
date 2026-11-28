@@ -12,9 +12,9 @@
     "4": 7
   },
   "support_counts": {
-    "complete": 18,
+    "complete": 20,
     "narrative": 5,
-    "simplified": 15,
+    "simplified": 13,
     "unsupported": 10
   },
   "missing_source_metadata_count": 45,
@@ -24,7 +24,7 @@
     "3": 4,
     "4": 3
   },
-  "source_sha256": "a91e992ef1fe0854be244e71a132741530abf2838f4c2466c1a605bbafdcf808",
+  "source_sha256": "c3cd6775e52b769de53186bb407975289eab926b974a23597faa1133b49ec634",
   "limits": [
     "Public index verifies names/levels/schools/book membership, not full rule text or executable coverage.",
     "Only Wizard membership audited; other classes in current catalog may include erroneous subclass-expanded lists.",
@@ -169,7 +169,15 @@
       "school": "防护",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "official_2014_rules_reprint_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_reprint_title": "Princes of the Apocalypse Adventure Supplement",
+        "official_reprint_url": "https://media.wizards.com/2015/downloads/dnd/PrincesApocalypse_AdvSupplementv1.0_PrinterFriendly.pdf",
+        "official_reprint_printed_page": 40,
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_blade_ward_entry"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -204,14 +212,14 @@
           0.5
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E02",
           "E03-shared"
         ],
         "risk": "高：同名来源替换、基础AC/体型/临时HP及世界时间与战斗轮次衔接。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对官方冒险附录重印的旧版正文及PHB2014勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -2863,20 +2871,22 @@
         "can_use_restricted_slot": true
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "通过元素伤害反应提示使用；抗性到下一回合开始，附伤限下一回合首次近战命中，含武器、徒手及近战法术。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "受到强酸、寒冷、火焰、闪电或雷鸣伤害时可用反应。选择实际伤害类型和可用环位，抗性持续至下一回合开始。",
         "combat_mode": "reaction",
         "limitations": [
-          "已接灼热射线逐束伤害减免；其他法术攻击和范围伤害的完整防御反应窗口仍待接入。",
-          "目前自动使用最低可用普通法术位；施法成分、契约及种族资源尚未完整接入。"
+          "需要姿势成分。已学精妙施法的术士可以免除。合法魔法学徒次数与普通环位分别选择。",
+          "下一回合首次近战命中额外造成原类型伤害，每一环1d6。可信探索沿六秒世界时钟。",
+          "同一击的多个合格元素只选择一种。新请求和原回执保留实际选择。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e02-absorb-elements-317.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_reaction_service.py",
@@ -2895,6 +2905,11 @@
       ],
       "evidence": [
         "backend/tests/unit/test_combat_reaction_service.py",
+        "docs/eldritch-e02-absorb-elements-317.md",
+        "backend/tests/integration/test_absorb_mixed_type_317.py",
+        "backend/tests/integration/test_absorb_next_turn_317.py",
+        "backend/tests/integration/test_dispel_enemy_absorb_317.py",
+        "backend/tests/integration/test_allied_weapon_absorb_300.py",
         "backend/tests/integration/test_subtle_absorb_288.py",
         "docs/eldritch-e02-subtle-defense-288.md",
         "backend/tests/integration/test_boss_enemy_absorb_elements_283.py",
@@ -2994,15 +3009,13 @@
         "docs/eldritch-e02-saved-npc-thunderwave-242.md"
       ],
       "behavior_review": {
-        "target_cost": "显式选实际可用环位。法师已确认或明示准备名单时从名单准入，已知施法来源及无确认标记的旧空列表沿兼容。按实际伤害类型与原反应检查费用。",
-        "duration_end": "反应处理/护盾或抗性的结束时钟不能互相替代；逐项见gaps。",
-        "persistence_replay": "有持久pending_reaction与原命令续行；不同父动作必须逐一验证恢复。",
-        "multiplayer": "由反应角色控制者选择；敌方、AI托管和控制交接须按触发链验收。",
-        "ui": "160真实浏览器验证普通移动环境伤害的选环、同伴反制与反反制、刷新恢复及移动结束。212真实浏览器验证两种尺寸上的探索陷阱选环、可见施法者反制和冷启动恢复。两批均按实际原请求重放。237真实桌面放弃反制敌方回合开始的吸收，390像素窄屏三环反制敌方返场的吸收，并核对刷新、原回执和同档冷读。"
+        "target_cost": "2014官方旧版正文和XGE原书已核。自身实际受到五种之一的元素伤害后反应施放。玩家选可用环位、元素及合法资源来源，姿势、备法和已知资格按原来源校验。",
+        "duration_end": "原法术提供所选类型抗性至下一回合开始，该回合首次近战武器、徒手或法术命中附每环1d6。未命中不消费，抵抗不叠加。探索沿既有六秒及入战规则。",
+        "persistence_replay": "原武器、法术、危险、准备及反制沿已付命令续行。同击所选元素与指纹绑定，重载、旧省略兼容、回滚和响应丢失已验。",
+        "multiplayer": "待选反应只提供给当前受伤角色操作者。原攻击、反应和武器伤害回执按各自操作者校验并过滤私有帧。",
+        "ui": "160、212等原件覆盖环境选环和探索陷阱。317一份双账号存档验证1280观察、390三环选非首元素、冷读原窗和下一回合首近战命中。"
       },
-      "gaps": [
-        "已学精妙的真人术士可在原元素伤害触发时加付1术法点免姿势，沿实际环位、抗性与附伤续行；精妙吸收无可察觉成分。合资格敌方可在主动单击（含霜能射线）、酸液飞溅、灼热射线、主动区域豁免伤害及玩家准备攻击法术与酸液飞溅的原伤害检查点支付最低可用环位并进入反制。已验证托管盟友主动火焰箭、霜能射线、酸液飞溅、逐束灼热射线、繁彩球及六种范围伤害。范围防御保存各目标原豁免及共享原骰，反制结束后统一结算。普通NPC及传奇、巢穴武器命中触发玩家地狱斥责时，按原火焰骰和DEX接敌方吸收，保留原攻击、首领动作费用与两次施法的反应回执。敌方放逐返场后的原武器攻击及主动灼热射线也经已付斥责检查点接敌方吸收。原返场危险和攻击回执、各束骰及已付环位各自续行。主动敌方火焰箭、酸液飞溅、分配魔法飞弹和闪电束触发斥责时，也保留已付原伤害和各自攻击或豁免回执并接敌方吸收。合资格敌方因普通入格、回合开始和放逐返场受到地格元素伤害时，保留原伤害骰与豁免，反制结束后按原移动、回合或返场指令继续。主动推撞攻击与直接雷鸣波把敌人推入元素危险格时，按原战技或施法回执冻结危险骰和豁免，反制后再处理原剩余路线。准备和借机攻击引发的推离及战技移动拖带的敌人，按各自原武器、移动或反应回执处理首次地格接触。普通敌方近战命中处于寒甲保护下的角色时，可对固定冷伤使用吸收元素，原攻击及临时生命先结算，反制后续行原攻击。普通敌方移动、雷鸣波推离、直接推撞、直接及连锁推离攻击、战技反应拖带和自愿拖带触发的准备范围法术沿原移动、准备声明与释放回执处理。区域伤害共享原骰，各目标保留自己的豁免、反应与最终伤害。抗性按既有回合结束，下一回合首次实际近战命中附伤，涵盖敌方近战武器及已验近战法术。德鲁伊的反应按已确认的准备名单校验，原生火焰箭和火焰地格已验。支持显式选环、保存附伤、普通与强制移动格子危险、奥能冲锋落点及战斗内外的放逐返场危险。普通AI霜能射线命中、怪物充能元素伤害及传奇和巢穴动作的元素豁免伤害均已接入吸收选择。传奇和巢穴豁免伤害的合资格敌方受术者也可使用原反应和最低可用法术位，按实际施法者进入反制。保存原共享骰、各豁免、回执及实际扣血后的专注处理。普通混合打击的吸收元素战报按本次新增抗性计算实际减伤；同类抗性已生效且仍受伤时，施法继续获得附伤，本次不重复减伤。战外返场和已核实的单目标探索陷阱支持吸收元素及瞬时反制。豁免、攻击命中及拆除失败触发保留各自的原骰、适用的不屈和原动作回执。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.5,
         1.0
@@ -4227,10 +4240,11 @@
       "runtime_support": {
         "status": "simplified",
         "label": "简化支持",
-        "summary": "通过对应反应提示使用；不能作为普通行动直接施放。",
+        "summary": "你或60尺内有生物坠落时可用反应，可选最多五名范围内正在坠落的生物。可用环位按实际支付。",
         "combat_mode": "reaction",
         "limitations": [
-          "仅覆盖已实现的触发条件与目标。"
+          "保护最多持续一分钟。使用更高环位时，保护效果相同，反制按实际施法环级判定。",
+          "一般坠落保护到期后的计伤方式仍待项目裁定。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
@@ -4266,6 +4280,7 @@
       ],
       "evidence": [
         "backend/tests/unit/test_combat_reaction_service.py",
+        "docs/eldritch-e02-exit-evidence-343.md",
         "backend/tests/integration/test_subtle_combat_feather_fall_289.py",
         "backend/tests/integration/test_exploration_subtle_feather_fall_289.py",
         "docs/eldritch-e02-subtle-feather-fall-289.md",
@@ -4288,10 +4303,15 @@
         "backend/tests/integration/test_boss_feather_fall_179.py",
         "docs/eldritch-e02-boss-feather-fall-179.md",
         "backend/tests/integration/test_boss_simultaneous_feather_fall_243.py",
+        "backend/tests/integration/test_boss_feather_close_receipt_334.py",
+        "docs/eldritch-e02-boss-next-hazard-334.md",
         "docs/eldritch-e02-boss-simultaneous-feather-fall-243.md",
         "backend/tests/integration/test_pure_recharge_feather_fall_180.py",
         "docs/eldritch-e02-pure-recharge-feather-fall-180.md",
         "backend/tests/integration/test_recharge_simultaneous_feather_fall_244.py",
+        "backend/tests/integration/test_arcane_charge_feather_close_333.py",
+        "backend/tests/integration/test_recharge_group_feather_close_receipt_333.py",
+        "docs/eldritch-e02-boss-shield-replay-333.md",
         "docs/eldritch-e02-recharge-simultaneous-feather-fall-244.md",
         "backend/tests/integration/test_reaction_move_simultaneous_feather_fall_245.py",
         "backend/tests/integration/test_thunderwave_sequential_falls_245.py",
@@ -4347,6 +4367,27 @@
         "docs/eldritch-e02-enemy-ally-linked-pushing-feather-fall-279.md",
         "backend/tests/integration/test_enemy_ally_boss_feather_fall_280.py",
         "docs/eldritch-e02-enemy-ally-boss-feather-fall-280.md",
+        "backend/tests/integration/test_enemy_dragged_backup_feather_fall_326.py",
+        "backend/tests/integration/test_enemy_reaction_move_group_feather_fall_326.py",
+        "backend/tests/integration/test_boss_single_auto_backup_feather_fall_326.py",
+        "docs/eldritch-e02-dragged-and-boss-feather-fall-326.md",
+        "backend/tests/integration/test_enemy_ai_ready_dragged_backup_feather_fall_327.py",
+        "backend/tests/integration/test_enemy_ready_move_fall_closure_327.py",
+        "backend/tests/integration/test_enemy_ready_move_group_feather_fall_327.py",
+        "docs/eldritch-e02-ready-dragged-feather-fall-327.md",
+        "backend/tests/integration/test_legacy_delegated_ready_feather_fall_328.py",
+        "backend/tests/integration/test_enemy_ai_ready_move_feather_fall_328.py",
+        "docs/eldritch-e02-legacy-and-enemy-ready-feather-fall-328.md",
+        "backend/tests/unit/test_ready_move_fall_positions_329.py",
+        "backend/tests/integration/test_ready_drag_feather_fall_split_rescue_329.py",
+        "backend/tests/integration/test_ready_drag_feather_fall_group_closure_329.py",
+        "docs/eldritch-e02-ready-fall-receipts-329.md",
+        "backend/tests/integration/test_enemy_dragged_group_feather_fall_330.py",
+        "backend/tests/integration/test_enemy_ai_dragged_group_feather_fall_330.py",
+        "docs/eldritch-e02-ordinary-drag-feather-fall-group-330.md",
+        "backend/tests/integration/test_mixed_ordinary_drag_feather_fall_331.py",
+        "backend/tests/integration/test_mixed_ordinary_drag_feather_fall_close_331.py",
+        "docs/eldritch-e02-mixed-carrier-feather-fall-331.md",
         "backend/tests/integration/test_combat_mapped_feather_fall_expiration_281.py",
         "docs/eldritch-e02-mapped-feather-fall-expiration-281.md",
         "backend/tests/integration/test_enemy_shove_feather_fall_252.py",
@@ -4368,8 +4409,9 @@
         "ui": "探索、已接入的战斗推拉及同一步反应移动共同坠落提示支持多目标选择和原名单重试。"
       },
       "gaps": [
-        "真人术士的精妙羽落以1点辅助原反应与最低可用法术位，免言语保留材料。战斗和可信探索几何下的可见施法均接反制，保存原目标和付款。每日备法按实际准备名单判断，作者战场法师明确空名单和其他准备的坠落已验。探索坠落入口允许合法已学的奥法骑士和诡术师。可信的同一次坠落支持60尺内选1至5名目标，各目标独立下降和落地。探索中的保护可随原位置与时钟进入同场战斗。探索中保护到期会接回原场景已保存的后果。含可信已保存原陷阱后果的探索羽落入战后也能在到期时落地，沿原回合、实际伤后专注、不屈和原回执结算。主动退战及共同终态的最后六秒到期后，在同场探索中接回原落地与操作者的专注选择。正式作者战场中的普通移动、主动及反应和托管的武器推离攻击、普通推撞、机动攻击、准备移动和雷鸣波范围推离可触发坠落与羽落术，沿2014反制链续行原保护或原坠落。托管雷鸣波的逐目标坠落等待、嵌套反制和终态沿原AI回执恢复。普通移动和反应移动按各参与者实际高度判断落差，同一步进入落差的拖带参与者可共同选择，整步只付一次移动费用。同战场放逐返场、奥能冲锋、有伤害或纯推拉的怪物充能及传奇与巢穴的豁免型推拉按已知地图高度进入实际落差时，可触发羽落术并恢复原命令。敌方NPC在战斗内放逐返场进入真实落差时，可优先自行支付羽落反应，也可由合资格敌方盟友救援。反制指向实际施法者，返场事件、保护和落地伤害归原坠落者。范围怪物充能及传奇与巢穴动作内，同一推拉步实际坠落的生物可同组选择，反制后仅选中者各自下降，后续步坠落另行结算。传奇和巢穴推拉使单名或同一步多名敌方NPC坠落时，可由合资格敌方施法者一次救援至多五名敌方目标。反制指向实际救援者，保留原传奇或巢穴费用、各目标原豁免和共享骰，未获保护者另行结算原坠落。战斗整轮和离战前计入的最后六秒均先应用这一时段的受保护下降，再按实际高度清除超出触及范围的擒抱来源和救援拖带。跳远保留各段实际高度，正常落脚、途中中断及助跑接触作者落差时，均沿原移动进程处理羽落、反制和落地后的专注。合资格的敌方NPC在自己托管移动入单个落差时可自动施放，先支付原费用，接受可见反制并续行原移动和AI回执。普通推撞实际将敌方NPC推入作者落差时，同样可用其自身反应施放，沿原对抗与推撞回执结算。主动武器、借机和准备攻击的推撞攻击进入作者落差时，敌方NPC的自身羽落沿已支付的原攻击伤害和原战技选择回执结算。托管移动触发的借机及准备攻击也保留原移动和AI回执，准备攻击保留原声明和释放。此类推撞攻击推落敌方生物时，合资格敌方盟友可以施放羽落术，并按实际救援者反制。普通、托管AI、真人移动触发的玩家或敌方准备，以及敌方AI移动触发的玩家准备雷鸣波先结算所有目标原雷鸣伤害，再允许被推入作者落差的合资格敌方NPC自身施放羽落。多名敌方坠落者逐人开窗，沿施法、反制及原移动回执续行。真人主动拖带将敌方NPC带入实际落差时，原载运者仍承担原移动费用，受坠敌人可用自己的羽落与反制链。主动机动攻击、由托管盟友机动攻击授予真人的移动和真人普通移动触发的准备移动，都允许被拖敌人自行羽落。各自沿原战技伤害或准备声明与释放、原移动以及反制回执续行。托管攻击用原AI回合回执在反制后续行，终态可精确读取。机动攻击、准备移动、真人普通移动和托管脱离移动的拖带坠落允许合资格敌方盟友救援。救援者实际付费并接受反制，缓降与坠落归原目标。共同坠落中的其他参与者各自结算原落地或另获保护。作者战场通用期满具备原落差核验、同回合落地及专注回执候选，已分别核对仅剩余落差和全段落差两种计伤距离。生产默认维持待裁定。其余NPC触发来源和离战通用期满仍待接入。"
+        "真人可指定任一有效法术位施放羽落术，旧省略请求取最低可用环级。术士的精妙羽落另付1术法点，免言语并保留材料。反制按已付环级结算。战斗和可信探索几何下的可见施法均接反制，保存原目标和付款。每日备法按实际准备名单判断，作者战场法师明确空名单和其他准备的坠落已验。探索坠落入口允许合法已学的奥法骑士和诡术师。可信的同一次坠落支持60尺内选1至5名目标，各目标独立下降和落地。探索里第一位放弃、被反制或只保护部分坠落者后，下一合资格操作者可按原剩余目标出手。各付款、落地和原动作回执与原坠落事实绑定。可信拆除失败及战外放逐返场的作者落差按实际起点和范围进入这一流程。战外返场在真实落差处恢复原返场确认、各自反应与持久下降。探索中的保护可随原位置与时钟进入同场战斗。探索中保护到期会接回原场景已保存的后果。含可信已保存原陷阱后果的探索羽落入战后也能在到期时落地，沿原回合、实际伤后专注、不屈和原回执结算。主动退战及共同终态的最后六秒到期后，在同场探索中接回原落地与操作者的专注选择。正式作者战场中的普通移动、主动及反应和托管的武器推离攻击、普通推撞、机动攻击、准备移动和雷鸣波范围推离可触发坠落与羽落术，沿2014反制链续行原保护或原坠落。托管雷鸣波的逐目标坠落等待、嵌套反制和终态沿原AI回执恢复。普通移动和反应移动按各参与者实际高度判断落差，同一步进入落差的拖带参与者可共同选择，整步只付一次移动费用。同战场放逐返场、奥能冲锋、有伤害或纯推拉的怪物充能及传奇与巢穴的豁免型推拉按已知地图高度进入实际落差时，可触发羽落术并恢复原命令。敌方NPC在战斗内放逐返场进入真实落差时，可优先自行支付羽落反应，也可由合资格敌方盟友救援。首位羽落施法被反制后，同侧其他合资格NPC可保护同一原坠落者。普通NPC自主移动、普通推撞及直接、托管、玩家准备和NPC准备的雷鸣波沿同一原坠落继续后备羽落，并分别保留原命令及各玩家反制回执。主动真人和托管武器战技推离、准备和借机武器推离，以及机动攻击和准备移动拖带也沿原付费动作处理后备羽落。真人与托管的普通拖带及疾走同样接回原乘客的后备羽落。普通、反应与准备移动同一步坠落的敌方乘客可共享一次费用和反制，未受保护的目标各自落地。真人与托管普通移动显式保存实际选中乘客、完整原拖带位置及后备共同事件；分范围时只为未保护成员续行。战斗关闭会保留原普通拖带停止点、已选目标和各已付费用，并结束原移动、托管令牌和先前反制回执的等待。准备拖带中，重放原移动及释放时校验乘客自己的已付羽落和原位置，结束战斗保留已付费用及两次移动的实际进度。托管角色触发同伴准备移动时，原AI回合、已付移动及后续羽落选择沿同一原令牌续行。旧托管准备窗口在两份原回执均缺失时可根据已保存的原路线、费用和准备声明恢复。敌方NPC移动触发真人准备移动时，也能在拖带落差中沿已付原AI令牌取得羽落。准备拖带原移动、释放及内嵌结果在等待回执里逐一核对原触发者、载体与各坠落者的位置。分范围救援保存已保护者，仅对未保护者打开后备。战斗关闭后，已付费用保留，原移动、释放和原反制的内外层回执均结束等待。单体传奇与巢穴推离中，托管自动反制首份羽落后继续检查下一名合资格NPC。反制指向实际施法者，返场事件、保护和落地伤害归原坠落者。范围怪物充能及传奇与巢穴动作内，同一推拉步实际坠落的生物可同组选择，反制后仅选中者各自下降，后续步坠落另行结算。传奇和巢穴推拉使单名或同一步多名敌方NPC坠落时，可由合资格敌方施法者一次救援至多五名敌方目标。反制指向实际救援者，保留原传奇或巢穴费用、各目标原豁免和共享骰，未获保护者另行结算原坠落。战斗整轮和离战前计入的最后六秒均先应用这一时段的受保护下降，再按实际高度清除超出触及范围的擒抱来源和救援拖带。跳远保留各段实际高度，正常落脚、途中中断及助跑接触作者落差时，均沿原移动进程处理羽落、反制和落地后的专注。合资格的敌方NPC在自己托管移动入单个落差时可自动施放，先支付原费用，接受可见反制并续行原移动和AI回执。普通推撞实际将敌方NPC推入作者落差时，同样可用其自身反应施放，沿原对抗与推撞回执结算。主动武器、借机和准备攻击的推撞攻击进入作者落差时，敌方NPC的自身羽落沿已支付的原攻击伤害和原战技选择回执结算。托管移动触发的借机及准备攻击也保留原移动和AI回执，准备攻击保留原声明和释放。此类推撞攻击推落敌方生物时，合资格敌方盟友可以施放羽落术，并按实际救援者反制。普通、托管AI、真人移动触发的玩家或敌方准备，以及敌方AI移动触发的玩家准备雷鸣波先结算所有目标原雷鸣伤害，再允许被推入作者落差的合资格敌方NPC自身施放羽落。多名敌方坠落者逐人开窗，沿施法、反制及原移动回执续行。真人主动拖带将敌方NPC带入实际落差时，原载运者仍承担原移动费用，受坠敌人可用自己的羽落与反制链。主动机动攻击、由托管盟友机动攻击授予真人的移动和真人普通移动触发的准备移动，都允许被拖敌人自行羽落。各自沿原战技伤害或准备声明与释放、原移动以及反制回执续行。托管攻击用原AI回合回执在反制后续行，终态可精确读取。机动攻击、准备移动、真人普通移动和托管脱离移动的拖带坠落允许合资格敌方盟友救援。救援者实际付费并接受反制，缓降与坠落归原目标。共同坠落中的其他参与者各自结算原落地或另获保护。机动攻击和准备移动的拖带在已付羽落等待时结束战斗，原移动、已付反应和原攻击回执收口，保留经过的路径与已支付资源。敌方羽落下，托管机动的原回合战报也收口。普通推撞和直接雷鸣波触发的准备移动也支持关战终态，保留原对抗、伤害骰、实际位移及已付费用。武器战技推离触发准备移动时，独立伤害回执与托管回合在已付羽落反制期间可原样重放，结束战斗后保留原结算和实际位移。借机和准备武器攻击的关联推离也能关闭嵌套准备移动的已付羽落等待，沿原移动和武器回执保留结算。作者战场通用期满具备原落差核验、同回合落地及专注回执候选，已分别核对仅剩余落差和全段落差两种计伤距离。生产默认维持待裁定。其余NPC触发来源和离战通用期满仍待接入。"
       ],
+      "table_boundary": "可信坠落可选择60尺内至多5名坠落者，含可信拆除失败和战外放逐返场的作者落差。探索中其余合资格施法者可保护原事件的剩余坠落者。高环羽落与反制按已付环级结算，已核实机恢复。战内返场、NPC自主移动、普通推撞、雷鸣波、武器战技推离、普通与反应移动拖带及传奇与巢穴推离中，后备同侧NPC可接续被反制的羽落。普通、反应或准备移动同一步坠落的两名敌方乘客可共享一次施法，准备移动的敌方自行施放、两次私窗及原声明、释放和托管触发回执已核。敌方NPC移动也可触发该保护，缺回执的旧托管准备窗口可沿已保存的原路线恢复。普通拖带的载体可在两敌已获保护后独立接受队伍羽落。准备拖带各等待回执核对原坠落位置，准备与普通拖带、奥能冲锋、怪物充能及传奇与巢穴落差在战斗关闭后沿内外层终态重放。机动攻击和准备移动的拖带在已付羽落等待时结束战斗，原移动、已付反应和原攻击回执收口，保留经过的路径与已支付资源。敌方羽落下，托管机动的原回合战报也收口。普通推撞和直接雷鸣波触发的准备移动也支持关战终态，保留原对抗、伤害骰、实际位移及已付费用。武器战技推离触发准备移动时，独立伤害回执与托管回合在已付羽落反制期间可原样重放，结束战斗后保留原结算和实际位移。借机和准备武器攻击的关联推离也能关闭嵌套准备移动的已付羽落等待，沿原移动和武器回执保留结算。一般到期的落地伤害仍待项目裁定。 [退出复核](eldritch-e02-exit-evidence-343.md)",
       "estimate_days": [
         0.5,
         1.0
@@ -5706,11 +5748,11 @@
       "runtime_support": {
         "status": "simplified",
         "label": "简化支持",
-        "summary": "普通真人、AI施法及正常移动触发的准备法术，可在伤害前等待角色选择护盾术；已有护盾免疫魔法飞弹。",
+        "summary": "你被攻击命中或成为魔法飞弹目标时可用反应。护盾提供5点AC并免疫魔法飞弹伤害，持续至你的下一回合开始。",
         "combat_mode": "reaction",
         "limitations": [
-          "准备法术的护盾选择覆盖普通移动（含AI移动）中的移动者和被拖拽角色，以及角色机动攻击／准备移动搬运的角色，支持普通移动与反应移动嵌套恢复；怪物准备移动与护盾决策仍待完善。",
-          "可选择1–9环的现有法术位，效果不随环级增加；独立契约资源、专长／种族免费次数与施法成分尚未完整接入。"
+          "可以选择可用环位或合法的魔法学徒次数，支持精妙施法。升环不增加AC，反制按所付环级判定。",
+          "护盾跨战斗的最后六秒与横扫次目标的新施盾窗口仍待项目裁定。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
@@ -5725,6 +5767,20 @@
       ],
       "evidence": [
         "backend/tests/unit/test_combat_reaction_service.py",
+        "docs/eldritch-e02-exit-evidence-343.md",
+        "backend/tests/integration/test_boss_retained_next_turn_hazard_334.py",
+        "docs/eldritch-e02-boss-next-hazard-334.md",
+        "backend/tests/integration/test_boss_npc_shield_replay_333.py",
+        "backend/tests/integration/test_boss_npc_shield_retained_return_333.py",
+        "backend/tests/integration/test_natural_action_shield_replay_333.py",
+        "docs/eldritch-e02-boss-shield-replay-333.md",
+        "backend/tests/integration/test_authored_boss_npc_shield_332.py",
+        "backend/tests/integration/test_boss_npc_shield_termination_332.py",
+        "backend/tests/integration/test_boss_npc_shield_return_332.py",
+        "docs/eldritch-e02-authored-boss-npc-shield-332.md",
+        "backend/tests/integration/test_b331_boss_shield_receipts.py",
+        "backend/tests/integration/test_legendary_defense_counterspell.py",
+        "docs/eldritch-e02-mixed-carrier-feather-fall-331.md",
         "backend/tests/integration/test_subtle_shield_288.py",
         "docs/eldritch-e02-subtle-defense-288.md",
         "backend/tests/integration/test_shield_prediction_284.py",
@@ -5813,8 +5869,9 @@
         "ui": "反应面板与原动作等待；普通法术书标明reaction，完整触发/可选法术位待逐项核对。"
       },
       "gaps": [
-        "已学精妙的真人术士加付1术法点可免言语和姿势，沿原触发、环位或合法魔法学徒次数结算，且无法被反制。角色法术位使用共用每日备法判定，魔法学徒仍走独立次数。已有持久反应和1–9环选环。法师按明确准备名单校验，涵盖主动确认的空名单，来源不明的旧空表沿用兼容。魔法学徒按专长次数施放1环，独立于合法法术位选项。主动及准备武器的提前命中确认沿共享反制链。敌方已能按合法成分、准备名单和实际法术位阻挡主动武器及精准攻击，接共享反制栈。直接单次法术攻击与魔法飞弹分配已接敌方护盾及反制；玩家在普通及AI移动时释放的准备武器攻击已接敌方护盾与反制，涵盖骰后精准。首次普通移动中的托管释放也沿原移动及反制回执，包含攻击后游击移动。主动武器推离触发的玩家和托管准备攻击均接护盾与反制，沿已结算主攻击及其原回执继续推离。机动攻击拖带敌人触发准备武器、火焰箭、魔法飞弹及灼热射线时，可沿原攻击及受益者移动回执恢复路线。分投飞弹和逐束选择分别保存实际施盾者。普通主动移动拖带敌人时，这三种准备法术沿载体的原多格移动及各施盾者回执继续。普通推撞确实入格时也按原推撞和各次准备、护盾与反制回执续行。雷鸣波推离后触发准备武器时，直接及分步施法随原共享骰、各原豁免和实际准备、确认回执继续护盾与反制。普通敌方移动触发的单次准备法术攻击按正式身份与原命中接护盾和反制，真实霜能射线、冻寒之触和繁彩球各保留原效果与回执。托管盟友的冻寒之触、致病射线、电爪按原攻击先判敌方护盾，命中后按原骰及附效续行。普通两段武器攻击和攻击预览都按目标仍有效的护盾术增加5点有效AC，保留掩护叠加与下回合开始的移除。其他多段法术或由未接入来源触发的准备仍待验。"
+        "已学精妙的真人术士加付1术法点可免言语和姿势，沿原触发、环位或合法魔法学徒次数结算，且无法被反制。角色法术位使用共用每日备法判定，魔法学徒仍走独立次数。已有持久反应和1–9环选环。法师按明确准备名单校验，涵盖主动确认的空名单，来源不明的旧空表沿用兼容。魔法学徒按专长次数施放1环，独立于合法法术位选项。主动及准备武器的提前命中确认沿共享反制链。敌方已能按合法成分、准备名单和实际法术位阻挡主动武器及精准攻击，接共享反制栈。直接单次法术攻击与魔法飞弹分配已接敌方护盾及反制；玩家在普通及AI移动时释放的准备武器攻击已接敌方护盾与反制，涵盖骰后精准。首次普通移动中的托管释放也沿原移动及反制回执，包含攻击后游击移动。主动武器推离触发的玩家和托管准备攻击均接护盾与反制，沿已结算主攻击及其原回执继续推离。机动攻击拖带敌人触发准备武器、火焰箭、魔法飞弹及灼热射线时，可沿原攻击及受益者移动回执恢复路线。分投飞弹和逐束选择分别保存实际施盾者。普通主动移动拖带敌人时，这三种准备法术沿载体的原多格移动及各施盾者回执继续。普通推撞确实入格时也按原推撞和各次准备、护盾与反制回执续行。雷鸣波推离后触发准备武器时，直接及分步施法随原共享骰、各原豁免和实际准备、确认回执继续护盾与反制。普通敌方移动触发的单次准备法术攻击按正式身份与原命中接护盾和反制，真实霜能射线、冻寒之触和繁彩球各保留原效果与回执。托管盟友的冻寒之触、致病射线、电爪按原攻击先判敌方护盾，命中后按原骰及附效续行。普通两段武器攻击和攻击预览按目标仍有效的护盾术增加5点AC，并保留掩护叠加。上一位的回合末传奇攻击先按仍有效的护盾结算，下一位实际开局才移除护盾并重置反应。分投飞弹只取消原已离场目标的分配，其他飞弹复用原分配与共享骰。术士从合法同职业魔法学徒学到护盾术时，可独立使用职业法术位。敌方多段攻击在盾挡首击后保留原骰，母子回执均显示实际AC和失手。混乱术回合开始的随机近战等待受击者护盾，随后恢复原攻击与实际回合，涵盖缺少回合开始记录的旧AI首回合及合资格NPC受击时的护盾与反制。移动借机武器攻击的原回执显示实际AC，哨兵只在实际命中时拦停。传奇和巢穴攻击的真人护盾回执也显示实际AC及命中。作者限定的敌NPC直击已接自动护盾与原攻击、反制续行，含NPC来源和场景巢穴。护盾退战期限和横扫次目标的新护盾触发仍待项目裁定。"
       ],
+      "table_boundary": "被攻击命中或成为魔法飞弹目标时，可按实际环位或资源施放。加5点AC并免疫飞弹，至施法者实际下一回合开始。传奇回合末、分投飞弹、混乱术强制近战（涵盖旧AI首回合及合资格NPC受击）及敌方多段回执已验。移动借机、传奇与巢穴攻击的真人护盾回执保存实际AC及命中结果。作者限定的传奇、巢穴直击已支持合资格NPC施放护盾、反制及原伤害续行。 原动作重放按当前资源和参与者显示可用反制选项。 已保存原武器攻击关系的文字命令可重取盾后命中及伤害。 同一文字攻击的真人护盾已在桌面及390像素现场恢复，原攻击与反应可精确重取。同职业术士魔法学徒的法术位和专长次数独立。退战期限及横扫次目标的新护盾触发仍待项目裁定。 [退出复核](eldritch-e02-exit-evidence-343.md)",
       "estimate_days": [
         0.25,
         0.5
@@ -10885,62 +10942,50 @@
         "can_use_restricted_slot": true
       },
       "runtime_support": {
-        "status": "simplified",
-        "label": "简化支持",
-        "summary": "通过对应反应提示使用；不能作为普通行动直接施放。",
+        "status": "complete",
+        "label": "完整支持",
+        "summary": "看见60尺内的生物正在施法时可用反应。选择三环或更高环位，所用环位足够时自动打断，否则作施法属性检定。",
         "combat_mode": "reaction",
         "limitations": [
-          "仅覆盖已实现的触发条件与目标。"
+          "需要姿势成分。已学精妙施法的术士可以同时选择相应超魔。保留可感知成分的施法仍可被反制。",
+          "准备法术在声明施放时可被反制，触发时释放已保存的效果。探索使用当前可信场景位置。",
+          "原法术和每层反制各自保存已付费用、结算及回执。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "code_review_requires_work",
+      "review_status": "complete_acceptance",
+      "full_acceptance": "docs/eldritch-e02-counterspell-complete-316.md",
       "bounded_acceptance": null,
       "executor": [
         "backend/services/combat_reaction_service.py",
         "backend/services/combat_reaction_command_service.py",
-        "backend/services/counterspell_bardic_service.py",
-        "backend/services/counterspell_cutting_words_service.py",
         "backend/services/instant_counterspell_service.py",
-        "backend/services/long_casting_counterspell_service.py"
+        "backend/services/long_casting_counterspell_service.py",
+        "backend/services/exploration_mage_armor_counterspell.py"
       ],
       "evidence": [
         "backend/tests/unit/test_combat_reaction_service.py",
-        "backend/tests/integration/test_subtle_counterspell_287.py",
-        "docs/eldritch-e02-subtle-counterspell-287.md",
-        "backend/tests/integration/test_subtle_spell_285.py",
-        "docs/eldritch-e02-subtle-spell-285.md",
-        "backend/tests/integration/test_ready_subtle_286.py",
-        "docs/eldritch-e02-ready-subtle-spell-286.md",
-        "frontend/src/components/character-create/__tests__/CharacterCreateShared.test.jsx",
-        "docs/eldritch-e02-shield-ac-and-defense-rolls-284.md",
-        "backend/tests/integration/test_counterspell_check_210.py",
-        "backend/tests/integration/test_counterspell_check_controls_210.py",
-        "docs/eldritch-e02-reaction-spell-checks-210.md",
-        "backend/tests/integration/test_counterspell_bardic_native_receipts_214.py",
-        "backend/tests/integration/test_long_counterspell_bardic_check_214.py",
-        "docs/eldritch-e02-counterspell-inspiration-214.md",
-        "backend/tests/integration/test_counterspell_joint_blind_modifiers_native_215.py",
+        "docs/eldritch-e02-counterspell-complete-316.md",
         "docs/eldritch-e02-counterspell-cutting-words-215.md",
-        "backend/tests/integration/test_authored_counterspell_ability_216.py",
-        "docs/eldritch-e02-authored-counterspell-ability-216.md",
-        "backend/tests/integration/test_counterspell_vertical_sight_282.py",
-        "backend/tests/integration/test_combat_ally_long_counterspell_282.py",
-        "docs/eldritch-e02-counterspell-sight-and-long-casting-282.md"
+        "docs/eldritch-e02-counterspell-sight-and-long-casting-282.md",
+        "docs/eldritch-e02-subtle-counterspell-287.md",
+        "docs/eldritch-e02-counterspell-receipt-privacy-297.md",
+        "docs/eldritch-e02-counterspell-preparation-replay-313.md",
+        "docs/eldritch-e02-npc-casting-and-replay-315.md",
+        "backend/tests/integration/test_legacy_counterspell_visibility_316.py",
+        "backend/tests/integration/test_exploration_mage_armor_counterspell_316.py"
       ],
       "behavior_review": {
-        "target_cost": "经专属反应窗口扣反应/法术位，不能作普通行动；触发准入和选环能力逐项不同。",
-        "duration_end": "即时阻断原施法。原费用按各自回执保留，反制反制沿已有栈恢复父命令。",
-        "persistence_replay": "有持久pending_reaction与原命令续行；不同父动作必须逐一验证恢复。",
-        "multiplayer": "由反应角色控制者选择；敌方、AI托管和控制交接须按触发链验收。",
-        "ui": "214与215真实桌面和窄屏确认低环待决、刷新恢复、接受或放弃、原命令重取和冷启动。探索选择有组件与原生接口验收。"
+        "target_cost": "2014正文和官方答疑已核。60尺内能看见的施法者为原目标，按实际三环或以上付款。准备/已知、缺旧准备标记、姿势与精妙等沿已有规则和原种类资格。",
+        "duration_end": "瞬时，同环或更高自动成功，低环以施法属性进行DC10+原环级的检定。准备声明施放、释放沿已保存效果。适用熟练、劣势、诗人激励及切割之语已验。",
+        "persistence_replay": "普通/AI/准备/反应/探索长施法及可信探索瞬发复用已付反制栈和原回执。独立新窗口与已决旧回执分离。验证保存重载、控制交接、提交故障和重试。",
+        "multiplayer": "当前操作者可读取并选择，其他操作者的HTTP、WebSocket和命令回执隐去私有选项。已支付资源在提交时一并持久化。",
+        "ui": "原件包括真实桌面与390宽的3/4环选择、低环检定、反反制与控制交接，316补角色卡战外施法至冒险反制。"
       },
-      "gaps": [
-        "涉及准备名单的反应入口共用法术身份及准备资格判断。普通瞬时及持续施法共用反制栈和检定。普通及准备法术的精妙施法免除V/S后，在保留可察觉材料时沿原可见反制资格。已学精妙的术士可用1术法点免除反制法术唯一的S，沿所选环位与原反制准入，精妙反制无可察觉的施法成分。准备仅在声明时付费和判反制，触发释放接原专注、反应及回执。同环或更高环自动成功，低环使用施法属性；十级防护法师熟练、吟游诗人万事通和受中毒影响的劣势有真实原生验收。低环检定保留原骰。角色创建向导正确列出10级防护法师使用防护法术时的熟练加值。诗人激励和切割之语各自基于原检定选择，全部选择后统一计算，多个切割之语取最大减值。瞬时战斗、长施法和已接探索反制均已验收。正式模组怪物的低环检定采用显式施法属性或职业属性，可信旧遭遇按原来源恢复。战斗反制的黑暗视觉、真实视觉和盲视沿三维视距，兼容缺省高度。战斗中同阵营真人可反制可见长施法；托管接手同阵营待选反应时走原放弃回执。"
-      ],
+      "gaps": [],
       "estimate_days": [
         0.5,
         1.0
@@ -11380,6 +11425,13 @@
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
       "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_evidence": {
+        "official_body_verified": false,
+        "official_body_access": "legacy_spell_url_redirected_to_storefront",
+        "official_ritual_index_url": "https://media.wizards.com/2015/downloads/dnd/DnD_SpellLists_1.01.pdf",
+        "official_ritual_index_printed_page": 6,
+        "translation_comparison": "docs/eldritch-e02-exit-evidence-343.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -18161,15 +18213,15 @@
   "metadata_mismatch_count": 1,
   "review_counts": {
     "bounded_acceptance": 2,
-    "code_review_requires_work": 29,
-    "complete_acceptance": 18,
+    "code_review_requires_work": 27,
+    "complete_acceptance": 20,
     "not_implemented": 143
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
-    "backend/scripts/audit_eldritch_spell_catalog.py": "aee1784f05cdecd57070a14941962bf17d8d7511160ab5984aa14d2ccd866891",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "6e0e42bcbb4e0fb713dc125116ba2ab839cb8dc5b7337e3f33f21ee64b1036e6",
-    "backend/scripts/eldritch_spell_audit_plan.py": "aa0476ce37a17ecbac2d584237e9c6c28fb46b969ed3f41178480c1ac6163d35",
+    "backend/scripts/audit_eldritch_spell_catalog.py": "da1997dcbc87776548e40da1cef0916af44430b34651ae21862074490a834568",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "c05a72c2d6022addc868cd39191e38c776c041c302f9f3a304c74946663a2d63",
+    "backend/scripts/eldritch_spell_audit_plan.py": "6b656dd0f4bacabbf9e4c1cce93a7f32bd77047e861e5b0e0aaa67cbb03b5f37",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
   }

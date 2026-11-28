@@ -116,6 +116,32 @@ def test_scope_partition_and_estimates_do_not_double_count_shared_foundations():
     assert all(batch['shared_days'] == [0, 0] for batch in summary['Goal12']['batches'].values())
 
 
+
+def test_2014_reprint_closes_only_the_verified_spell_text_gate():
+    report = audit.enrich_inventory(audit.inventory())
+    rows = {row['name_en']: row for row in report['rows']}
+    blade = rows['Blade Ward']
+    assert blade['rule_text_review'] == 'official_2014_rules_reprint_verified'
+    assert blade['rule_text_evidence']['official_body_verified'] is True
+    assert blade['rule_text_evidence']['official_reprint_printed_page'] == 40
+    assert blade['rule_text_evidence']['official_reprint_url'].startswith('https://media.wizards.com/')
+    assert blade['catalog_state'] == 'missing' and blade['runtime_support'] is None
+    assert blade['review_status'] == 'not_implemented'
+    assert blade['implementation_plan']['depends_on'] == ['E00', 'E02', 'E03-shared']
+
+    feign = rows['Feign Death']
+    assert feign['rule_text_review'].endswith('_pending')
+    assert feign['rule_text_evidence']['official_body_verified'] is False
+    assert feign['implementation_plan']['estimate_confidence'] == 'low_source_text_pending'
+    assert feign['review_status'] == 'not_implemented'
+    assert {name for name, row in rows.items() if row.get('table_boundary')} == {'Feather Fall', 'Shield'}
+    lines = audit.markdown_table(report).splitlines()
+    assert '官方旧版重印正文及PHB2014勘误已核' in next(
+        line for line in lines if line.startswith('| 0 · Blade Ward |'))
+    assert '官方2014全文待取得/核实' in next(
+        line for line in lines if line.startswith('| 3 · Feign Death |'))
+
+
 def test_every_spell_has_work_source_gate_and_lifecycle_acceptance_without_promoting_support():
     report = audit.enrich_inventory(audit.inventory())
     for row in report['rows']:
