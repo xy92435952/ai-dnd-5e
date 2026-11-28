@@ -104,7 +104,8 @@ async def owns_defense_request(db, session, combat, state, req):
     if not window or pending.get('pending_reaction_id') != req.pending_reaction_id:
         return False
     parent_kind = window.cast_state.get('parent_kind')
-    if parent_kind == 'enemy_riposte_weapon_absorb':
+    from services.enemy_riposte_weapon_absorb_service import KINDS as RIPOSTE_WEAPON_DEFENSES
+    if parent_kind in RIPOSTE_WEAPON_DEFENSES:
         return bool(window.cast_state.get('boss_parent'))
     if parent_kind == 'incoming_rebuke_absorb':
         return window.cast_state['rebuke'].get('parent_kind') == 'legendary_rebuke'

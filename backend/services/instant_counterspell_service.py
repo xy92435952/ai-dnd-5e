@@ -176,10 +176,9 @@ def root_pending(combat, window):
             from services.enemy_active_sweep_absorb_service import parent_matches as sweep_absorb_matches
             if not sweep_absorb_matches(combat, window):
                 return None
-        if window.cast_state.get('parent_kind') == 'enemy_riposte_weapon_absorb':
-            from services.enemy_riposte_weapon_absorb_service import parent_matches as riposte_absorb_matches
-            if not riposte_absorb_matches(combat, window):
-                return None
+        from services.enemy_riposte_weapon_absorb_service import KINDS as RIPOSTE_DEFENSES, parent_matches as riposte_matches
+        if window.cast_state.get('parent_kind') in RIPOSTE_DEFENSES and not riposte_matches(combat, window):
+            return None
         from services.enemy_commanders_weapon_absorb_service import KINDS as COMMANDERS_DEFENSES, parent_matches as commanded_matches
         if window.cast_state.get('parent_kind') in COMMANDERS_DEFENSES:
             if not commanded_matches(combat, window):
@@ -493,7 +492,8 @@ def prompt(window, actor, *, visible_caster_name=None, modes=None):
     frame = window.stack[-1]
     name = '反制法术' if frame.spell_name == 'Counterspell' else frame.spell_name
     parent_kind = window.cast_state.get('parent_kind')
-    named_shield = parent_kind in {AI_SPELL_KIND, ALLIED_WEAPON_SHIELD, 'enemy_commanders_weapon_shield'} or (parent_kind == 'ready_enemy_weapon_shield'
+    from services.enemy_riposte_weapon_absorb_service import PROMPT_FLAGS as RIPOSTE_DEFENSE_FLAGS, SHIELD_KIND as RIPOSTE_SHIELD
+    named_shield = parent_kind in {AI_SPELL_KIND, ALLIED_WEAPON_SHIELD, 'enemy_commanders_weapon_shield', RIPOSTE_SHIELD} or (parent_kind == 'ready_enemy_weapon_shield'
         and (window.cast_state.get('parent_frame') or {}).get('source') == 'opportunity')
     movement_family = window.cast_state.get('movement_family') if parent_kind == 'ready_enemy_spell_shield' else None
     named_absorb = (parent_kind in {ABSORB_KIND, AI_ABSORB_KIND, 'incoming_rebuke_absorb',
@@ -521,7 +521,7 @@ def prompt(window, actor, *, visible_caster_name=None, modes=None):
         **hazard_prompt,
         **({ALLIED_WEAPON_FLAGS[parent_kind]: True} if parent_kind in ALLIED_WEAPON_FLAGS else {}),
         **({'enemy_commanders_weapon_shield_counterspell': True} if parent_kind == 'enemy_commanders_weapon_shield' else {}),
-        **({'enemy_riposte_absorb_counterspell': True} if parent_kind == 'enemy_riposte_weapon_absorb' else {}),
+        **({RIPOSTE_DEFENSE_FLAGS[parent_kind]: True} if parent_kind in RIPOSTE_DEFENSE_FLAGS else {}),
         **({'enemy_sweep_absorb_counterspell': True, 'active_after_damage_owner_id': window.cast_state['attacker_id'],
             'pending_attack_id': window.cast_state['attack_id']} if parent_kind == 'enemy_active_sweep_absorb' else {}),
         **({'enemy_agathys_absorb_counterspell': True, 'retaliation_target_id': window.caster_id}
@@ -612,7 +612,7 @@ async def project(db, session, combat, actor, pending):
     if (window.cast_state.get('parent_kind') in {
             ENEMY_SHIELD, 'enemy_active_weapon_absorb', 'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield',
             'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield',
-            'enemy_riposte_weapon_absorb', 'enemy_active_sweep_absorb'}
+            'enemy_riposte_weapon_absorb', 'enemy_riposte_weapon_shield', 'enemy_active_sweep_absorb'}
             and not (await enemy_shield_participants(db, session, window))[2]):
         return _unavailable_prompt(pending, '原攻击或敌方施法者已离场，可结束本次反制。')
     from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, participants as spell_shield_participants
@@ -771,7 +771,7 @@ async def advance(db, session, combat, window):
     enemy_weapon_absent = (window.cast_state.get('parent_kind') in {
         ENEMY_SHIELD, 'enemy_active_weapon_absorb', 'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield',
         'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield',
-        'enemy_riposte_weapon_absorb', 'enemy_active_sweep_absorb'}
+        'enemy_riposte_weapon_absorb', 'enemy_riposte_weapon_shield', 'enemy_active_sweep_absorb'}
         and not (await enemy_shield_participants(db, session, window))[2])
     from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, participants as spell_shield_participants
     spell_shield_absent = (window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS
@@ -1028,8 +1028,8 @@ async def stage_choice(db, session, combat, actor, req):
         ENEMY_SHIELD, READY_SPELL_SHIELD,
         'incoming_rebuke_absorb', 'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_active_weapon_absorb',
         'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield',
-        'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield', 'enemy_riposte_weapon_absorb',
-        'enemy_active_sweep_absorb'}
+        'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield',
+        'enemy_riposte_weapon_absorb', 'enemy_riposte_weapon_shield', 'enemy_active_sweep_absorb'}
     from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
     batch = atomic_combat_batch(db) if saved_parent and not db.sync_session.info.get(COMBAT_BATCH_KEY) else nullcontext()
     with batch:
@@ -1058,9 +1058,9 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
     if window.cast_state.get('parent_kind') == 'enemy_active_sweep_absorb':
         from services.enemy_active_sweep_absorb_service import require_origin_receipt as require_sweep_absorb
         require_sweep_absorb(session, combat, window)
-    if window.cast_state.get('parent_kind') == 'enemy_riposte_weapon_absorb':
-        from services.enemy_riposte_weapon_absorb_service import require_origin_receipt as require_riposte_absorb
-        require_riposte_absorb(session, combat, window)
+    from services.enemy_riposte_weapon_absorb_service import KINDS as RIPOSTE_DEFENSES, require_origin_receipt as require_riposte_defense
+    if window.cast_state.get('parent_kind') in RIPOSTE_DEFENSES:
+        require_riposte_defense(session, combat, window)
     from services.enemy_commanders_weapon_absorb_service import KINDS as COMMANDERS_DEFENSES, require_origin_receipt as require_commanded_defense
     if window.cast_state.get('parent_kind') in COMMANDERS_DEFENSES:
         require_commanded_defense(session, combat, window)
@@ -1209,8 +1209,8 @@ async def remember_choices(db, session, combat, window, response):
         key = f"reaction:{choice['event_id']}"
         if window.cast_state.get('automatic_enemy') or parent_kind in {
                 'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield',
-                'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield', 'enemy_riposte_weapon_absorb',
-                'enemy_active_sweep_absorb'}:
+                'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield',
+                'enemy_riposte_weapon_absorb', 'enemy_riposte_weapon_shield', 'enemy_active_sweep_absorb'}:
             follow = None  # Each stack choice is refreshed from the paid parent on every decision.
         else:
             follow = movement_receipt if ready_enemy else window.cast_state['origin']['receipt_key']

@@ -140,6 +140,7 @@ async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_re
     from api.combat.schemas import ReactionRequest
     from services.combat_riposte_service import resolve_riposte, refresh_riposte_receipt
     from services.combat_move_continuation_service import public_move_state
+    from services.enemy_riposte_weapon_absorb_service import FLAG, KINDS, SHIELD_FLAG
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
@@ -188,7 +189,7 @@ async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_re
                 window = windows(session).get(pending['instant_spell_id'])
                 if window and window.cast_state.get('parent_kind') in {'riposte_hit', 'riposte_rebuke'}:
                     saved_origin = window.pending_snapshot.get('riposte_origin') or {}
-                if window and window.cast_state.get('parent_kind') == 'enemy_riposte_weapon_absorb':
+                if window and window.cast_state.get('parent_kind') in KINDS:
                     saved_origin = {'key': window.cast_state['reaction_key']}
             if (name == 'pending_protection' and pending.get('parent_kind') == 'riposte'
                     and pending.get('attacker_id') == actor_id) or saved_origin.get('key') == origin['key'] or (
@@ -206,8 +207,8 @@ async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_re
     waiting = {'pending_save': bool(prompts), 'reaction_prompt': prompt,
         'pending_counterspell': bool(prompt and prompt.get('instant_spell_id')),
         'awaiting_attack': frame['phase'] in {'before_attack', 'weapon_dice'}, 'combat_revision': combat_revision_after_commit(db, session)}
-    if (prompt or {}).get('enemy_riposte_absorb_counterspell'):
-        waiting.update(pending_defense=True, pending_damage=True, ai_turn_resumable=False)
+    if prompt and (prompt.get(FLAG) or prompt.get(SHIELD_FLAG)):
+        waiting.update(pending_defense=True, pending_damage=bool(prompt.get(FLAG)), ai_turn_resumable=False)
     for receipt in [origin, *frame['receipts']]:
         record = combat_receipt(session, receipt['key'])
         child = deepcopy(response if receipt['key'] == key else record.response)

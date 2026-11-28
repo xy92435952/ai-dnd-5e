@@ -15,7 +15,7 @@ from services.combat_attack_roll_service import CombatAttackRollError
 from services.combat_charmed_service import is_charmed_by_target
 from services.combat_command_service import combat_receipt, remember_combat_response
 from services.combat_death_save_service import turn_token
-from services.combat_direct_attack_service import prepare_direct_attack
+from services.combat_direct_attack_service import finish_confirmed_direct_attack, prepare_direct_attack
 from services.combat_grid_service import check_attack_range
 from services.combat_reaction_command_service import reaction_command_payload
 from services.combat_temporary_hp_service import build_character_target_state
@@ -83,7 +83,7 @@ async def offer_riposte(db, session, combat, character, *, attacker_id, attacker
     return prompt
 
 
-async def resolve_riposte(db, *, session, combat, character, req, continuation=None):
+async def resolve_riposte(db, *, session, combat, character, req, continuation=None, enemy_parents=None):
     from services.combat_riposte_protection_service import before_riposte, waiting_response, RiposteProtectionPending
     from services.combat_reaction_weapon_dice_service import (
         offer_reaction_weapon_dice, ReactionWeaponDicePending, pause_reaction_weapon_dice, finish_saved_weapon_attack)
@@ -103,11 +103,17 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
     from services.combat_banishment_service import is_banished
     from services.combat_reaction_attack_absence_service import cancelled_reaction_effect
     cancelled = is_banished(character) or is_banished(target)
-    from services.enemy_riposte_weapon_absorb_service import capture_parent, remember_ai_result, stage_absorb
+    from services.enemy_riposte_weapon_absorb_service import (
+        EnemyRiposteShieldPending, SHIELD_KIND, capture_parent, confirm_riposte_hit, remember_ai_result, stage_absorb,
+    )
     from services.legendary_defense_counterspell_service import capture_riposte_parent
 
-    boss_parent = capture_riposte_parent(session, combat, character, pending, req, continuation)
-    parent = None if boss_parent else capture_parent(session, combat, character, pending, saved_weapon_dice=bool(continuation))
+    if enemy_parents is None:
+        boss_parent = capture_riposte_parent(session, combat, character, pending, req, continuation)
+        parent = None if boss_parent else capture_parent(session, combat, character, pending,
+            saved_weapon_dice=bool(continuation))
+    else:
+        parent, boss_parent = enemy_parents
     if continuation and cancelled:
         response = waiting_response(db, session, combat, character, req, continuation, cancelled='participant_absent')
         remember_ai_result(session, combat, parent, response)
@@ -130,6 +136,19 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
         state['reaction_used'] = True
         state.pop(PENDING_RIPOSTE, None)
         save_turn_state(combat, character.id, state)
+        frame = deepcopy(continuation) if continuation else {
+            'combat_id': str(combat.id), 'turn_token': turn_token(combat), 'target_id': pending['attacker_id'],
+            'request': req.model_dump(), 'payload': reaction_command_payload(req),
+            'pending': deepcopy(pending), 'maneuver': deepcopy(maneuver), 'receipts': []}
+
+        async def offer_weapon_dice(context, rolled):
+            await offer_reaction_weapon_dice(session, combat, character, context, rolled,
+                kind='riposte', frame=frame, req=req)
+
+        async def confirm_hit(context, roll):
+            await confirm_riposte_hit(db, session, combat, character, req, effect, frame, context, roll,
+                parent=parent, boss_parent=boss_parent)
+
         try:
             if not target or int(target_hp or 0) <= 0:
                 raise CombatAttackRollError(409, '原目标已不在场或已倒地')
@@ -138,18 +157,21 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
                 continuation['phase'] = 'effects'
                 save_frame(combat, character.id, continuation)
                 attack = await finish_saved_weapon_attack(db, session, combat, character, enemies, continuation)
+            elif enemy_parents is not None:
+                attack = await finish_confirmed_direct_attack(db, combat=combat, player=character,
+                    player_id=str(character.id), enemies=enemies, session=session, context=frame.pop('shield_context'),
+                    attack_result=frame.pop('shield_attack_roll'), after_roll=offer_weapon_dice)
             else:
-                frame = deepcopy(continuation) if continuation else {
-                    'combat_id': str(combat.id), 'turn_token': turn_token(combat), 'target_id': pending['attacker_id'],
-                    'request': req.model_dump(), 'payload': reaction_command_payload(req),
-                    'pending': deepcopy(pending), 'maneuver': deepcopy(maneuver), 'receipts': []}
                 attack = await prepare_direct_attack(db, combat=combat, player=character, player_id=str(character.id),
                     target_id=pending['attacker_id'], enemies=enemies, is_ranged=False, session=session,
                     reaction_attack=True, attack_maneuver=maneuver, defer_hit_effects=character_ready, allow_auto_enemy=False,
                     before_roll=lambda resolved: before_riposte(db, session, combat, character, resolved,
                         pending, req, maneuver, continuation),
-                    after_roll=lambda context, rolled: offer_reaction_weapon_dice(session, combat, character,
-                        context, rolled, kind='riposte', frame=frame, req=req))
+                    confirm_hit=confirm_hit if (parent or boss_parent) else None, after_roll=offer_weapon_dice)
+        except EnemyRiposteShieldPending as waiting:
+            return await _record_riposte(db, session, combat, character, req, waiting.effect, waiting.prompt,
+                waiting.target_state, _attack_dice(waiting.effect['attack']), str(waiting),
+                parent=parent, boss_parent=boss_parent)
         except ReactionWeaponDicePending as waiting:
             return await pause_reaction_weapon_dice(db, session, combat, character, req, waiting.prompt,
                 remember_parent=lambda response: remember_ai_result(session, combat, parent, response))
@@ -163,6 +185,13 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
             damage_type=attack.damage_type, damage_components=list(attack.damage_components),
             damage_roll=attack.damage_roll, riposte=attack.maneuver_damage,
             maneuver=maneuver, superiority_dice_remaining=character.class_resources['superiority_dice_remaining'])
+        defense = attack.attack_result.get('defender_reaction') or {}
+        if defense.get('source') == SHIELD_KIND:
+            from services.combat_enemy_damage_service import enemy_target_state
+            from services.enemy_shield_counterspell_service import _enemy
+
+            effect['enemy_shield'] = defense
+            target_state = enemy_target_state(_enemy(session, effect['target_id']))
         if attack.attack_result['hit'] and character_ready:
             from services.combat_incoming_attack_service import capture_incoming_hit, settle_incoming_hit, offer_incoming_reaction
             hit = capture_incoming_hit(target, attacker_id=character.id, attacker_name=character.name,
@@ -191,7 +220,7 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
                 from services.combat_enemy_damage_service import enemy_target_state
                 target_state = enemy_target_state(target)
             else:
-                if effect.get('enemy_absorption'):
+                if effect.get('enemy_absorption') or effect.get('enemy_shield'):
                     enemies = deepcopy((session.game_state or {}).get('enemies', []))
                 target_state = await settle_enemy_riposte(db, session, combat, character, effect, enemies)
         elif character_ready and pending.get('active_miss_owner_id'):
@@ -204,11 +233,7 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
             effect.update(damage=None, awaiting_damage=True)
         if not character_ready:
             effect.update(attack.damage_evidence)
-        attack_dice = [attack.attack_result['d20']]
-        if attack.attack_result.get('other_roll') is not None:
-            attack_dice.append(attack.attack_result['other_roll'])
-        dice = {'faces': 20, 'result': attack.attack_result['d20'], 'rolls': attack_dice,
-            'count': len(attack_dice), 'label': '反击攻击检定'}
+        dice = _attack_dice(attack.attack_result)
         narration = (f'{character.name} 使用反击，命中 {attack.target_name}，等待伤害减免选择。' if effect.get('awaiting_damage') else
             f'{character.name} 使用反击，命中 {attack.target_name}，造成 {effect["damage"]} 点伤害。'
             if attack.attack_result['hit'] else f'{character.name} 使用反击，但未命中 {attack.target_name}。')
@@ -219,11 +244,27 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
         if cancelled:
             effect.update(cancelled_reaction_effect())
             narration = f'{character.name}的反击参与者已离场，结束这次机会，保留反应和优势骰。'
+    return await _record_riposte(db, session, combat, character, req, effect, next_prompt, target_state, dice,
+        narration, parent=parent, boss_parent=boss_parent)
+
+
+def _attack_dice(roll):
+    dice = [roll['d20']]
+    if roll.get('other_roll') is not None:
+        dice.append(roll['other_roll'])
+    return {'faces': 20, 'result': roll['d20'], 'rolls': dice, 'count': len(dice), 'label': '反击攻击检定'}
+
+
+async def _record_riposte(db, session, combat, character, req, effect, next_prompt, target_state, dice,
+        narration, *, parent, boss_parent):
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_service import CombatService
+    from services.enemy_riposte_weapon_absorb_service import remember_ai_result
+
     absorb_wait = bool(next_prompt and effect.get('enemy_absorption'))
+    shield_wait = bool(next_prompt and effect.get('enemy_shield'))
     over, outcome = False, None
-    if not absorb_wait:
+    if not (absorb_wait or shield_wait or boss_parent):
         over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
             enemies=list((session.game_state or {}).get('enemies', [])), check_combat_over=CombatService().check_combat_over)
     db.add(GameLog(session_id=session.id, role='player', content=narration, log_type='combat', dice_result=effect))
@@ -235,7 +276,8 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
         'actor_state': build_character_target_state(character), 'class_resources': dict(character.class_resources or {}),
         'combat_over': over, 'outcome': outcome}
     if parent or boss_parent:
-        response.update(pending_damage=absorb_wait, pending_defense=absorb_wait, pending_counterspell=absorb_wait)
+        response.update(pending_damage=absorb_wait, pending_defense=absorb_wait or shield_wait,
+            pending_counterspell=absorb_wait or shield_wait)
     if parent:
         response['ai_turn_resumable'] = not next_prompt and not over
     remember_ai_result(session, combat, parent, response)
