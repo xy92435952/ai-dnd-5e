@@ -108,7 +108,9 @@ async def test_boss_defense_counter_resumes_same_roll_and_paid_action(client,db_
     assert not done['pending_save'] and not done['pending_counterspell'] and not done['reaction_prompt']
     expected=6 if reply=='decline' else 0 if kind=='shield' else 3
     final=(await client.post(url+f'/{boss_kind(s)}-action',headers=headers,json=root)).json()
-    assert final['total_damage']==expected and final['dice_result']['attack']==attack
+    if kind == 'shield' and reply == 'counterspell':
+        attack.update(target_ac=attack['target_ac'] + 5, hit=False, is_crit=False)
+    assert final['total_damage']==expected and final['attack']==final['dice_result']['attack']==attack
     assert final['target_new_hp']==30-expected and not final['pending_save']
     assert not final['pending_counterspell']
     for obj in (s,combat,ward,peer): await db_session.refresh(obj)

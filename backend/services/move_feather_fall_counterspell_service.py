@@ -210,6 +210,7 @@ async def _cancel(db, session, combat, window):
     owns_frame = bool(frame and frame.get('fall_wait') == window.pending_spell_id)
     ai_parent = require_ai_move_fall_parent(session, combat, owner, frame) if owns_frame else None
     closed = bool(cast.get('closing_combat') or not session.combat_active)
+    include_movement = closed or ai_parent is not None or bool(cast.get('drag_origin'))
     try:
         cast_id, selected = nested_feather_payment_identity(snapshot, payment)
         cancel_combat_feather_fall_payment(session, combat, cast_id, window.caster_id, snapshot, selected, payment)
@@ -228,10 +229,10 @@ async def _cancel(db, session, combat, window):
                 and row.fingerprint == combat_command_fingerprint(payload)):
             moved = {**row.response, 'reaction_prompt': None, 'pending_movement': False,
                 'pending_counterspell': False, 'pending_defense': False, 'pending_damage': False, 'combat': None}
-            if ai_parent or cast.get('drag_origin'):
+            if include_movement:
                 moved.update(cancelled=True, pending_save=False, pending_concentration=False,
                     combat_over=closed)
-            if closed and cast.get('drag_origin'):
+            if closed:
                 stop = {'reason': 'combat_ended', 'to': frame['origin']}
                 moved.update(movement_stop=stop, narration='战斗已结束，保留已完成的移动。')
                 for field in ('movement', 'dice_result', 'special_action'):
@@ -256,7 +257,7 @@ async def _cancel(db, session, combat, window):
             'outcome': 'cancelled', 'feather_fall_descents': []}
         if cast.get('automatic_enemy') and (snapshot['version'] == 2 or response['target_id'] != window.caster_id):
             response['reaction_effect'].update(caster_id=window.caster_id, target_ids=selected)
-    if (ai_parent or cast.get('drag_origin')) and moved is not None:
+    if include_movement and moved is not None:
         response.update(combat_over=closed, pending_save=False, pending_concentration=False, combat=None,
             movement_result=moved)
         if closed:

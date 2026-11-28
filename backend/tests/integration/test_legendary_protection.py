@@ -119,7 +119,9 @@ async def test_protection_then_defense_updates_original_and_guard_receipts(clien
     assert reply.status_code == 200, reply.text
     assert reply.json()['combat_revision'] == pending['combat_revision'] + 1
     final = (await client.post(url + '/legendary-action', headers=headers, json=body)).json()
-    assert final['dice_result']['attack'] == attack  # No new attack roll, including after Shield.
+    if defense == 'shield':
+        attack = {**attack, 'target_ac': attack['target_ac'] + 5, 'hit': False}
+    assert final['attack'] == final['dice_result']['attack'] == attack
     assert not final['pending_save'] and not final['reaction_prompt']
     await db_session.refresh(ward)
     expected = 0 if defense == 'shield' else max(0, 6 - 3 - (ward.ability_scores['dex'] - 10) // 2) if defense == 'parry' else 6

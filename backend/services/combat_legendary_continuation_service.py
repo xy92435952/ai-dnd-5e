@@ -171,12 +171,19 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
         if riposte_defense_wait or root.get('pending_defense') or root.get('pending_damage'):
             waiting.update(pending_damage=riposte_absorb_wait, pending_defense=riposte_defense_wait)
         target = await db.get(Character, frame['target_id'])
-        settled = (response.get('reaction_effect') or {}).get('incoming_attack')
+        reaction_effect = response.get('reaction_effect') or {}
+        settled = reaction_effect.get('incoming_attack')
         if settled and (settled.get('target_state') or {}).get('target_id') == frame['target_id']:
             root.update(damage=settled['damage'], total_damage=settled['damage'], incoming_attack=deepcopy(settled))
             root['target_state'] = deepcopy(settled['target_state'])
             root['concentration_check'] = deepcopy(settled.get('concentration_check'))
             root['dice_result']['total_damage'] = settled['damage']
+            if type(reaction_effect.get('new_ac')) is int and root.get('attack') and not settled.get('cancelled'):
+                attack = {**root['attack'], 'target_ac': reaction_effect['new_ac']}
+                if settled.get('hit_blocked'):
+                    attack.update(hit=False, is_crit=False)
+                root.update(attack=attack, is_crit=attack['is_crit'])
+                root['dice_result']['attack'] = deepcopy(attack)
             if settled.get('hit_blocked'):
                 root['hit'] = False
                 root['dice_result']['hit_blocked'] = True
