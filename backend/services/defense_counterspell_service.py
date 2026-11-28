@@ -127,9 +127,9 @@ async def continue_cast(db, session, combat, window):
     if window.cast_state.get('parent_kind') in ALLIED_WEAPON_DEFENSES:
         from services.enemy_allied_ai_weapon_absorb_service import continue_cast as continue_allied_weapon_defense
         return await continue_allied_weapon_defense(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'enemy_active_sweep_absorb':
-        from services.enemy_active_sweep_absorb_service import continue_cast as continue_sweep_absorb
-        return await continue_sweep_absorb(db, session, combat, window)
+    if window.cast_state.get('parent_kind') in {'enemy_active_sweep_absorb', 'enemy_active_sweep_shield'}:
+        from services.enemy_active_sweep_absorb_service import continue_cast as continue_sweep_defense
+        return await continue_sweep_defense(db, session, combat, window)
     from services.enemy_riposte_weapon_absorb_service import KINDS as RIPOSTE_WEAPON_DEFENSES
     if window.cast_state.get('parent_kind') in RIPOSTE_WEAPON_DEFENSES:
         from services.enemy_riposte_weapon_absorb_service import continue_cast as continue_riposte_defense

@@ -518,7 +518,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             damage_resolution.extra_damage_notes.append(f"黑暗祝福+{temp_hp}临时HP")
 
     # ── Clear pending_attack ──
-    from services.combat_active_aftermath_service import stage_active_aftermath
+    from services.combat_active_aftermath_service import is_sweep_counter, stage_active_aftermath
     from services.enemy_active_sweep_absorb_service import primary_damage_facts
 
     sweep_primary = None
@@ -539,7 +539,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
     push_defense_flags = ({'pending_counterspell': True, 'pending_defense': True, 'pending_damage': True}
         if push_defense_waiting else {})
     sweep_defense_flags = ({'pending_counterspell': True, 'pending_defense': True, 'pending_damage': True}
-        if (aftermath_prompt or {}).get('enemy_sweep_absorb_counterspell') else {})
+        if is_sweep_counter(aftermath_prompt) else {})
     sweeping = pending.pop('sweeping_result', None)
     if sweeping:
         narration += f" {sweeping['narration']}"

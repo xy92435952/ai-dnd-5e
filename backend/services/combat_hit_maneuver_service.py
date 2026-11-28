@@ -12,6 +12,10 @@ from services.combat_tactical_service import get_cover_analysis
 from services.dnd_rules import normalize_conditions, is_dead
 
 
+# The project ruling for a fresh Shield on an enemy secondary target is pending.
+ENEMY_SWEEP_SHIELD_POLICY = None
+
+
 async def sweeping_targets(db, *, session, combat, character, pending):
     if pending.get('is_ranged') or not pending.get('hit'):
         return []

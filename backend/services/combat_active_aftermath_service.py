@@ -87,6 +87,11 @@ def _pushing_fall_counter(prompt):
         or prompt.get('reaction_move_feather_fall_counterspell') and prompt.get('pending_pushing'))
 
 
+def is_sweep_counter(prompt):
+    pending = prompt or {}
+    return bool(pending.get('enemy_sweep_absorb_counterspell') or pending.get('enemy_sweep_shield_counterspell'))
+
+
 def waiting_flags(prompts):
     from services.combat_active_after_damage_service import after_context, OWNER
     from services.combat_pushing_move_continuation_service import pushing_ready_shield_binder
@@ -94,7 +99,7 @@ def waiting_flags(prompts):
 
     enemy_hazard = any(is_enemy_push_prompt(item) for item in prompts)
     fall_counter = any(_pushing_fall_counter(item) for item in prompts)
-    sweep_counter = any(item.get('enemy_sweep_absorb_counterspell') for item in prompts)
+    sweep_counter = any(is_sweep_counter(item) for item in prompts)
     return {'pending_save': any(item.get('trigger') not in {'hazard_absorb', 'fall_damage'}
             and not (item.get('hazard_absorb_counterspell') or _pushing_fall_counter(item)
                 or is_enemy_push_prompt(item)) for item in prompts),
@@ -304,7 +309,7 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
     if 'pending_defense' in root and 'pending_defense' not in waiting:
         waiting['pending_defense'] = False
     old_prompt = root.get('reaction_prompt') or {}
-    if old_prompt.get('enemy_sweep_absorb_counterspell') and 'pending_damage' not in waiting:
+    if is_sweep_counter(old_prompt) and 'pending_damage' not in waiting:
         waiting['pending_damage'] = False
     previous_fall_counter = _pushing_fall_counter({**old_prompt, 'pending_pushing': root.get('pending_pushing')})
     if (is_enemy_push_prompt(old_prompt) or previous_fall_counter) and 'pending_damage' not in waiting:
