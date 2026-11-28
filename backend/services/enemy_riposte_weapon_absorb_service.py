@@ -119,11 +119,16 @@ def _marker(window):
 
 
 def parent_matches(combat, window):
-    parent = window.cast_state['ai_parent']
+    context = window.cast_state
     state = get_turn_state(combat, window.caster_id)
+    if state.get('pending_defense_cast') != _marker(window):
+        return False
+    if boss_parent := context.get('boss_parent'):
+        from services.legendary_defense_counterspell_service import parent_context_matches
+
+        return boss_parent['parent_id'] == window.caster_id and parent_context_matches(combat, boss_parent)
     return (_actor(combat) == window.caster_id and state.get('ai_start_token') == window.turn_token
-        and jsonable_encoder(state.get('ai_attack_continuation')) == parent['continuation']
-        and state.get('pending_defense_cast') == _marker(window))
+        and jsonable_encoder(state.get('ai_attack_continuation')) == context['ai_parent']['continuation'])
 
 
 def require_origin_receipt(session, combat, window):
@@ -134,11 +139,16 @@ def require_origin_receipt(session, combat, window):
         raise HTTPException(409, STALE)
     actor_id = context['attacker_id']
     response = _require_receipt(session, combat, actor_id, context['reaction_key'], context['reaction_payload'])
-    parent = _require_receipt(session, combat, window.caster_id, identity(window.combat_id, window.turn_token),
-        _ai_payload(combat, window.turn_token))
+    if boss_parent := context.get('boss_parent'):
+        parent = _require_receipt(session, combat, window.caster_id, boss_parent['receipt_key'], boss_parent['payload'])
+        original_roll = parent.get('attack')
+    else:
+        parent = _require_receipt(session, combat, window.caster_id, identity(window.combat_id, window.turn_token),
+            _ai_payload(combat, window.turn_token))
+        original_roll = parent.get('attack_result')
     enemy = _enemy(session, window.caster_id)
     effect = response.get('reaction_effect') or {}
-    if (parent.get('attack_result') != hit['trigger_attack'] or parent.get('target_id') != actor_id
+    if (original_roll != hit['trigger_attack'] or parent.get('target_id') != actor_id
             or any(effect.get(key) != hit.get(key) for key in
                 ('target_id', 'attack', 'trigger_attack', 'raw_damage', 'damage_components', 'damage_roll', 'riposte'))
             or not effect.get('awaiting_damage') or not get_turn_state(combat, window.caster_id).get('reaction_used')
@@ -175,6 +185,25 @@ def require_ai_replay(session, combat, combat_id, token, response):
     return False
 
 
+async def require_boss_replay(db, session, combat_id, key, response):
+    from sqlalchemy import select
+    from models import CombatState
+    from services.instant_counterspell_service import windows
+
+    prompt = response.get('reaction_prompt') or {}
+    if not prompt.get(FLAG):
+        return
+    window = windows(session).get(prompt.get('instant_spell_id'))
+    parent = (window.cast_state.get('boss_parent') or {}) if window else {}
+    if not window or window.combat_id != combat_id or parent.get('receipt_key') != key:
+        raise HTTPException(409, STALE)
+    combat = await db.scalar(select(CombatState).where(CombatState.id == combat_id,
+        CombatState.session_id == session.id))
+    if combat is None:
+        raise HTTPException(409, STALE)
+    require_origin_receipt(session, combat, window)
+
+
 async def _prompt(db, session, combat, window):
     from services.instant_counterspell_service import project, prompt
 
@@ -184,7 +213,7 @@ async def _prompt(db, session, combat, window):
     return await project(db, session, combat, actor, prompt(window, actor))
 
 
-async def stage_absorb(db, session, combat, character, req, hit, enemy, parent):
+async def stage_absorb(db, session, combat, character, req, hit, enemy, parent, *, boss_parent=None):
     from services.instant_counterspell_service import advance, save
     from services.spell_component_service import session_component_others
 
@@ -197,10 +226,11 @@ async def stage_absorb(db, session, combat, character, req, hit, enemy, parent):
         raise HTTPException(409, STALE)
     mark_session_revision_changed(session)
     payment = pay_enemy_absorb(session, combat, enemy, choice, component_others=others)
-    window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=parent['token'],
+    origin = {'boss_parent': jsonable_encoder(boss_parent)} if boss_parent else {'ai_parent': parent}
+    window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=turn_token(combat),
         pending_spell_id=str(uuid4()), caster_id=target_id, pending_snapshot=jsonable_encoder(hit),
         cast_state={'parent_kind': KIND, 'actor_name': enemy.get('name', '敌人'), 'attacker_id': str(character.id),
-            'ai_parent': parent, 'payment': payment, 'slot_remaining': enemy['spell_slots'][payment['slot_used']],
+            **origin, 'payment': payment, 'slot_remaining': enemy['spell_slots'][payment['slot_used']],
             'reaction_key': f'reaction:{req.pending_reaction_id}', 'reaction_payload': reaction_command_payload(req)},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=target_id, side='enemy',
             spell_name='吸收元素', spell_level=payment['slot_level'])])
@@ -235,6 +265,24 @@ def _remember_hit_choices(session, combat, window, response, frame):
 
 
 async def continue_cast(db, session, combat, window):
+    from services.instant_counterspell_service import matches
+    from services.legendary_defense_counterspell_service import resume_saved_boss
+
+    context = window.cast_state
+    boss_parent = context.get('boss_parent')
+    if boss_parent and not context.get('closing_combat') and matches(session, combat, window):
+        async def resume():
+            return await _continue_hit(db, session, combat, window)
+
+        await resume_saved_boss(db, session, boss_parent, resume)
+        record = combat_receipt(session, context['reaction_key'])
+        response = deepcopy(record.response)
+        response['_turn_state_owner_id'] = context['attacker_id']
+        return response, CombatUpdate(**response)
+    return await _continue_hit(db, session, combat, window)
+
+
+async def _continue_hit(db, session, combat, window):
     from services.combat_enemy_damage_service import enemy_target_state
     from services.combat_move_continuation_service import public_move_state
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
@@ -268,17 +316,18 @@ async def continue_cast(db, session, combat, window):
             narration = f'{attacker.name} 的反击造成 {hit["damage"]} 点伤害。'
         if f"reaction:{(frame.get('request') or {}).get('pending_reaction_id')}" == context['reaction_key']:
             save_frame(combat, actor_id, None)
-        if intact and not closing:
+        if intact and not closing and not context.get('boss_parent'):
             over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
                 enemies=list((session.game_state or {}).get('enemies', [])),
                 check_combat_over=CombatService().check_combat_over)
     response.update(action='reaction', actor_id=actor_id, reaction_effect=hit, dice_result=deepcopy(hit),
         target_state=target, narration=narration, reaction_prompt=pending, pending_save=bool(pending),
         pending_damage=bool(pending), pending_defense=bool(pending), pending_counterspell=bool(pending),
-        ai_turn_resumable=not pending and not over and intact, combat_over=over, outcome=outcome,
-        combat_revision=combat_revision_after_commit(db, session),
+        combat_over=over, outcome=outcome, combat_revision=combat_revision_after_commit(db, session),
         turn_state=public_move_state(get_turn_state(combat, actor_id)), _turn_state_owner_id=actor_id)
+    if context.get('ai_parent'):
+        response['ai_turn_resumable'] = not pending and not over and intact
     if intact or closing:
         _remember_hit_choices(session, combat, window, response, frame)
-        remember_ai_result(session, combat, context['ai_parent'], response)
+        remember_ai_result(session, combat, context.get('ai_parent'), response)
     return response, CombatUpdate(**response)

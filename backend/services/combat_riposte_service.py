@@ -104,8 +104,10 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
     from services.combat_reaction_attack_absence_service import cancelled_reaction_effect
     cancelled = is_banished(character) or is_banished(target)
     from services.enemy_riposte_weapon_absorb_service import capture_parent, remember_ai_result, stage_absorb
+    from services.legendary_defense_counterspell_service import capture_riposte_parent
 
-    parent = capture_parent(session, combat, character, pending, saved_weapon_dice=bool(continuation)) if pending else None
+    boss_parent = capture_riposte_parent(session, combat, character, pending, req, continuation)
+    parent = None if boss_parent else capture_parent(session, combat, character, pending, saved_weapon_dice=bool(continuation))
     if continuation and cancelled:
         response = waiting_response(db, session, combat, character, req, continuation, cancelled='participant_absent')
         remember_ai_result(session, combat, parent, response)
@@ -182,8 +184,9 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
             else:
                 target_state = build_character_target_state(target)
         elif attack.attack_result['hit']:
-            if parent:
-                next_prompt = await stage_absorb(db, session, combat, character, req, effect, target, parent)
+            if parent or boss_parent:
+                next_prompt = await stage_absorb(db, session, combat, character, req, effect, target,
+                    parent, boss_parent=boss_parent)
             if next_prompt:
                 from services.combat_enemy_damage_service import enemy_target_state
                 target_state = enemy_target_state(target)
@@ -231,9 +234,10 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
         'dice_roll': dice, 'turn_state': get_turn_state(combat, character.id), 'target_state': target_state,
         'actor_state': build_character_target_state(character), 'class_resources': dict(character.class_resources or {}),
         'combat_over': over, 'outcome': outcome}
+    if parent or boss_parent:
+        response.update(pending_damage=absorb_wait, pending_defense=absorb_wait, pending_counterspell=absorb_wait)
     if parent:
-        response.update(pending_damage=absorb_wait, pending_defense=absorb_wait, pending_counterspell=absorb_wait,
-            ai_turn_resumable=not next_prompt and not over)
+        response['ai_turn_resumable'] = not next_prompt and not over
     remember_ai_result(session, combat, parent, response)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=response)

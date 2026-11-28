@@ -2,9 +2,11 @@
 from contextlib import nullcontext
 from copy import deepcopy
 
+from fastapi import HTTPException
+
 from models import Character
 from schemas.ws_events import CombatUpdate
-from services.combat_command_service import combat_receipt, remember_combat_response
+from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.combat_legendary_continuation_service import FRAME
 from services.combat_turn_state_service import get_turn_state
 from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KEY
@@ -41,6 +43,38 @@ def capture_parent(combat, incoming, payload):
         'request': deepcopy(payload)}
 
 
+def capture_riposte_parent(session, combat, attacker, pending, req, weapon_frame):
+    from api.combat.lair_actions import LairActionRequest
+    from api.combat.legendary_actions import LegendaryActionRequest
+    from services.combat_boss_command_service import boss_command_key, boss_command_payload
+    from services.combat_death_save_service import turn_token
+    from services.enemy_shield_counterspell_service import _enemy
+
+    owner = pending['attacker_id']
+    frame = get_turn_state(combat, owner).get(FRAME) or {}
+    if (frame.get('phase') != 'effects' or str(frame.get('target_id')) != str(attacker.id)
+            or pending['is_ranged'] or pending['attack'].get('hit') is not False
+            or _enemy(session, owner) is None):
+        return None
+    weapon_choice = (weapon_frame or {}).get('weapon_dice') or {}
+    child_id = weapon_choice.get('pending_reaction_id') or pending['pending_reaction_id']
+    if child_id not in frame.get('children', []):
+        return None
+    kind = frame.get('kind', 'legendary')
+    original = (LairActionRequest if kind == 'lair' else LegendaryActionRequest)(**frame['request'])
+    key, payload = boss_command_key(original, kind), boss_command_payload(original, kind=kind, skip=False)
+    record = combat_receipt(session, key)
+    result = (record.response or {}) if record else {}
+    expected_prompt = result.get('reaction_prompt') or {}
+    if (frame['combat_id'] != str(combat.id) or frame['turn_token'] != turn_token(combat)
+            or not record or record.combat_id != str(combat.id) or record.actor_character_id != owner
+            or record.fingerprint != combat_command_fingerprint(payload)
+            or result.get('attack') != pending['attack'] or result.get('target_id') != str(attacker.id)
+            or expected_prompt.get('pending_reaction_id') != child_id):
+        raise HTTPException(409, '原传奇／巢穴动作或反击回执已改变，请刷新。')
+    return {**capture_parent(combat, pending, req.model_dump()), 'receipt_key': key, 'payload': payload}
+
+
 def parent_matches(combat, window):
     return parent_context_matches(combat, window.cast_state)
 
@@ -70,6 +104,8 @@ async def owns_defense_request(db, session, combat, state, req):
     if not window or pending.get('pending_reaction_id') != req.pending_reaction_id:
         return False
     parent_kind = window.cast_state.get('parent_kind')
+    if parent_kind == 'enemy_riposte_weapon_absorb':
+        return bool(window.cast_state.get('boss_parent'))
     if parent_kind == 'incoming_rebuke_absorb':
         return window.cast_state['rebuke'].get('parent_kind') == 'legendary_rebuke'
     return parent_kind in {'legendary_hit', 'legendary_rebuke'}

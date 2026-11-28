@@ -57,7 +57,10 @@ async def prepare_boss_command(db, session, req, *, kind, skip=False):
         from services.combat_boss_feather_fall_counterspell_service import require_waiting_enemy_replay as require_fall_replay
         from services.combat_enemy_boss_absorb_service import require_waiting_enemy_replay as require_absorb_replay
 
+        from services.enemy_riposte_weapon_absorb_service import require_boss_replay
+
         response = replay_combat_response(record, payload)
+        await require_boss_replay(db, session, req.combat_id, key, response)
         await require_fall_replay(db, session, req.combat_id, key, response)
         await require_absorb_replay(db, session, req.combat_id, key, response)
         return None, None, response

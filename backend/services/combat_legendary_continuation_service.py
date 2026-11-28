@@ -156,6 +156,9 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
             'combat_id': str(combat.id), 'combat_revision': stamp, 'combat': snapshot}
         record = combat_receipt(session, root_key)
         root = deepcopy(record.response)
+        riposte_wait = any(p.get('enemy_riposte_absorb_counterspell') for p in prompts)
+        if riposte_wait or root.get('pending_damage'):
+            waiting.update(pending_damage=riposte_wait, pending_defense=riposte_wait)
         target = await db.get(Character, frame['target_id'])
         settled = (response.get('reaction_effect') or {}).get('incoming_attack')
         if settled and (settled.get('target_state') or {}).get('target_id') == frame['target_id']:
