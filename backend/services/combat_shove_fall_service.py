@@ -287,31 +287,38 @@ async def _remember_results(db, session, combat, frame, root, *, target, charact
     return root, response
 
 
-async def finish_enemy_shove_fall(db, session, combat, frame, root, *, target, caster, effect, prompt=None, choices=()):
-    """Resume the paid shove without inventing a player reaction for its NPC target."""
+async def finish_enemy_shove_fall(db, session, combat, frame, root, *, target, caster,
+        effect, backup_effect=None, prompt=None, choices=()):
+    """Keep each counter receipt on its own spell and the shove on the actual landing."""
     target = refresh_movement_actor(session, target)
     target_id = frame['target_id']
     caster_id = str(caster['id'])
     name = movement_value(caster, 'name', '施法者')
     hazard = None
+    final_effect = backup_effect or effect
     previous = list(frame['receipts'])
     if prompt:
-        narration = f'{name}已支付羽落术费用，等待反制。坠落伤害尚未结算。'
-    elif _protected(effect):
-        effect = {**effect, 'protected': True}
-        subject = movement_value(target, 'name', '坠落者') if caster_id != target_id else ''
-        narration = f'{name}施放羽落术，{subject}开始缓慢下降。'
+        narration = (f'{name}的羽落术被反制，等待下一位施法者的羽落术结算。' if effect else
+            f'{name}已支付羽落术费用，等待反制。坠落伤害尚未结算。')
+    elif _protected(final_effect):
+        final_effect = {**final_effect, 'protected': True}
+        protector_id = final_effect.get('caster_id') or caster_id
+        protector = caster if protector_id == caster_id else await load_movement_actor(db, session, protector_id)
+        protector_name = movement_value(protector, 'name', '施法者')
+        subject = movement_value(target, 'name', '坠落者') if protector_id != target_id else ''
+        narration = f'{protector_name}施放羽落术，{subject}开始缓慢下降。'
     else:
         hazard, prompt, narration = await _fall_fallback(db, session, combat, target, frame)
         narration = f'{name}的羽落术被反制。{narration}'
-        if prompt:
-            # The instant-counterspell coordinator saves these actual requests.
-            # Keep their identities for a later party Feather Fall or landing.
-            frame['receipts'].extend({'key': f"reaction:{choice['event_id']}",
-                'actor_id': choice['actor_id'], 'payload': choice['payload']} for choice in choices)
-    reaction_effect = {**effect, 'hazard': hazard} if effect else None
+    if effect and prompt:
+        # The instant-counterspell coordinator saves these requests. Refresh
+        # their outcomes when a later cast or the actual landing settles.
+        frame['receipts'].extend({'key': f"reaction:{choice['event_id']}",
+            'actor_id': choice['actor_id'], 'payload': choice['payload']} for choice in choices)
+    root_effect = {**final_effect, 'hazard': hazard} if final_effect else None
+    reaction_effect = ({**effect, 'hazard': hazard} if backup_effect else root_effect) if effect else None
     shared = await _refresh_shove_receipts(db, session, combat, frame, root, target=target,
-        effect=reaction_effect, prompt=prompt, previous=previous)
+        effect=root_effect, prompt=prompt, previous=previous)
     return {'action': 'reaction', 'actor_id': caster_id, 'actor_name': name,
         'reaction_effect': reaction_effect, 'narration': narration, **shared,
         **({'dice_result': {'hazard': deepcopy(hazard)}} if hazard else {})}

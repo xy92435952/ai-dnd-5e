@@ -98,7 +98,16 @@ async def continue_ai_enemy_fall(db, session, combat, window, event, frame):
         observer = await db.get(Character, request.character_id)
         if observer is None or str(observer.session_id) != str(session.id):
             raise HTTPException(409, STALE)
-        hazard, _ = await finish_enemy_area_fall(db, session, combat, event, frame, target, effect)
+        from services.enemy_area_push_feather_fall_service import retry_countered_area_fall
+
+        effective, backup, successor = await retry_countered_area_fall(db, session, combat, window, event, frame,
+            target, effect)
+        if successor:
+            refresh_waiting_receipts(session, window, successor)
+            response = _remember_ai_wait(session, combat, backup, frame, previous, successor)
+            answer = {**response, 'reaction_effect': effect}
+            return answer, CombatUpdate(**answer)
+        hazard, _ = await finish_enemy_area_fall(db, session, combat, event, frame, target, effective)
         if hazard is not None:
             effect = {**effect, 'hazard': hazard}
         take_movement_frame(combat, owner, frame['depth'])

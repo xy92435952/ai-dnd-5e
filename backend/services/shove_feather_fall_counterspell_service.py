@@ -31,18 +31,26 @@ async def stage_shove_fall_counter(db, *, session, combat, caster, req, pending,
     return window
 
 
-async def stage_enemy_shove_fall(db, session, combat, target, frame):
+async def stage_enemy_shove_fall(db, session, combat, target, frame, *, countered_casters=()):
     from services.combat_shove_fall_service import OWNER, set_shove_fall_wait
 
     owner, target_id = frame['owner_id'], frame['target_id']
-    window = await begin_enemy_fall_window(db, session, combat, target, frame['event'],
-        pending={OWNER: owner, 'target_id': target_id},
-        parent={'parent_kind': KIND, 'owner_id': owner, 'shove_request_id': frame['request']['request_id']},
-        allow_ally=True)
-    if window is None:
-        return None, None
-    set_shove_fall_wait(combat, owner, frame, window.pending_spell_id)
-    return await open_enemy_fall_counter(db, session, combat, target, window)
+    last_effect = None
+    while True:
+        window = await begin_enemy_fall_window(db, session, combat, target, frame['event'],
+            pending={OWNER: owner, 'target_id': target_id},
+            parent={'parent_kind': KIND, 'owner_id': owner, 'shove_request_id': frame['request']['request_id'],
+                'countered_casters': list(countered_casters)},
+            allow_ally=True, declined=countered_casters)
+        if window is None:
+            return last_effect, None
+        frame['countered_casters'] = list(countered_casters)
+        set_shove_fall_wait(combat, owner, frame, window.pending_spell_id)
+        effect, prompt = await open_enemy_fall_counter(db, session, combat, target, window)
+        if prompt or effect['outcome'] != 'countered':
+            return effect, prompt
+        last_effect = effect
+        countered_casters = (*countered_casters, window.caster_id)
 
 
 def _parent(combat, window):
@@ -57,6 +65,7 @@ def _parent(combat, window):
             frame = require_enemy_shove_fall_frame(combat, cast['owner_id'], window.pending_spell_id)
             event = frame['event']
             if (cast.get('parent_kind') == KIND and frame['request']['request_id'] == cast.get('shove_request_id')
+                    and cast.get('countered_casters', []) == frame.get('countered_casters', [])
                     and pending == {OWNER: frame['owner_id'], 'target_id': frame['target_id']}
                     and enemy_fall_window_matches(combat, window, event, allow_ally=True)):
                 return event, frame
@@ -205,8 +214,13 @@ async def _continue_enemy(db, session, combat, window):
     root = deepcopy(shove_fall_receipt(session, combat, frame).response)
     prompt = await counter_prompt(db, session, combat, window) if window.reactor_id else None
     effect = None if prompt else finish_enemy_fall_spell(db, session, combat, window, target)
+    backup_effect = None
+    if effect and effect['outcome'] == 'countered':
+        countered_casters = (*window.cast_state.get('countered_casters', ()), window.caster_id)
+        backup_effect, prompt = await stage_enemy_shove_fall(
+            db, session, combat, target, frame, countered_casters=countered_casters)
     return await finish_enemy_shove_fall(db, session, combat, frame, root, target=target, caster=caster,
-        effect=effect, prompt=prompt, choices=window.choices)
+        effect=effect, backup_effect=backup_effect, prompt=prompt, choices=window.choices)
 
 
 async def continue_cast(db, session, combat, window):

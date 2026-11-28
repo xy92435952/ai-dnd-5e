@@ -221,7 +221,17 @@ async def continue_ready_enemy_fall(db, session, combat, window, event, frame):
     if observer is None or str(observer.session_id) != str(session.id):
         raise HTTPException(409, STALE)
     operator = await character_operator(db, session, observer) or str(session.host_user_id or session.user_id)
-    hazard, _ = await finish_enemy_area_fall(db, session, combat, event, frame, target, effect)
+    from services.enemy_area_push_feather_fall_service import retry_countered_area_fall
+    from services.hazard_absorb_counterspell_service import refresh_waiting_receipts
+
+    effective, backup, successor = await retry_countered_area_fall(db, session, combat, window, event, frame,
+        target, effect)
+    if successor:
+        refresh_waiting_receipts(session, window, successor)
+        response, _ = await _refresh_ready_wait(db, session, combat, backup, frame, ready)
+        answer = {**response, 'reaction_effect': effect}
+        return answer, CombatUpdate(**answer)
+    hazard, _ = await finish_enemy_area_fall(db, session, combat, event, frame, target, effective)
     if hazard is not None:
         effect = {**effect, 'hazard': hazard}
     take_movement_frame(combat, owner, frame['depth'])
