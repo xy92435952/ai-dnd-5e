@@ -39,7 +39,7 @@ export default function IsoBattlefield({
   aoeHover,
   aoeLockedCenter,
   playerId,
-  turnState = {},
+  turnState: currentTurnState,
   onSelectTarget,
   onHelpTarget = () => {},
   onMoveTo,
@@ -49,6 +49,7 @@ export default function IsoBattlefield({
   const [selectedMove, setSelectedMove] = useState(null)
   const [hoveredMove, setHoveredMove] = useState(null)
   const confirming = useRef(false)
+  const turnState = currentTurnState ?? {}
   const movementContext = JSON.stringify([currentTurnCharacterId, entityPositions, turnState, jumpMode])
   const picked = selectedMove?.context === movementContext ? selectedMove : null
   const hovered = hoveredMove?.context === movementContext ? hoveredMove : null

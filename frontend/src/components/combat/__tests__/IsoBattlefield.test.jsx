@@ -8,6 +8,23 @@ vi.mock('../../Sprite', () => ({
 }))
 
 describe('IsoBattlefield', () => {
+  it.each([null, 'standing'])('allows movement on a legacy null turn state (%s)', jumpMode => {
+    const onMoveTo = vi.fn()
+    render(<IsoBattlefield viewWidth={3} viewHeight={1} cam={{ x0: 0, y0: 0 }}
+      walls={new Set()} hazards={new Set()} threatCells={new Set()} aoeCells={{ center: null, ring: new Set() }}
+      entityPositions={{ hero: { x: 0, y: 0, z: 20 } }}
+      entities={{ hero: { name: 'Hero', hp_current: 20, derived: { jump: { standing_long_jump_feet: 10 } } } }}
+      playerId="hero" currentTurnCharacterId="hero" turnState={null}
+      moveMode previewMovement jumpMode={jumpMode} onMoveTo={onMoveTo} />)
+
+    const destinationName = jumpMode ? '立定跳远10尺' : /移动到 2, 0/
+    fireEvent.click(screen.getByRole('button', { name: destinationName }))
+    expect(screen.getByRole('status')).toHaveTextContent('路线预览 · 2 格移动力')
+    fireEvent.click(screen.getByRole('button', { name: '确认移动' }))
+    expect(onMoveTo).toHaveBeenCalledOnce()
+    expect(onMoveTo).toHaveBeenCalledWith(2, 0)
+  })
+
   it('only advertises Ice Storm hits for units at or below the cylinder top', () => {
     const aoePreview = buildSpellAoePreview({ aoe: true, area_shape: 'cylinder',
       name: '冰风暴', name_en: 'Ice Storm', type: 'damage' })

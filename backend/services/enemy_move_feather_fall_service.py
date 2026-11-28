@@ -194,17 +194,17 @@ async def stage_enemy_fall(db, session, combat, enemy, event, request_id, *, own
 
         if not is_pending_ai_move(combat, owner_id, request_id):
             return None, None
-    ordinary_fall = owner_id == target_id and drag_motion is None
+    allow_ally = owner_id != target_id or drag_motion is None
     previous_effect = None
     while True:
         window = await begin_enemy_fall_window(db, session, combat, enemy, event,
             pending={'movement_owner_id': owner_id, 'target_id': target_id},
             parent={**parent, 'countered_casters': list(countered_casters)},
-            allow_ally=owner_id != target_id or ordinary_fall, declined=countered_casters)
+            allow_ally=allow_ally, declined=countered_casters)
         if window is None:
             return previous_effect, None
         effect, prompt = await open_enemy_fall_counter(db, session, combat, enemy, window)
-        if prompt or not ordinary_fall or not effect.get('counterspelled'):
+        if prompt or not allow_ally or not effect.get('counterspelled'):
             return effect, prompt
         previous_effect = effect
         countered_casters = (*countered_casters, window.caster_id)
@@ -222,17 +222,19 @@ def protected_enemy_fall(event, effect):
     return {'trigger': TRIGGER, 'target_id': event['target_id'], 'protected': True, 'feather_fall': effect}
 
 
-def _sync_fall_children(session, combat, window, frame, moved, *, ai_resumable=None):
+def _track_fall_choices(combat, window, frame):
     owner = window.cast_state['movement_owner_id']
-    choices = [{'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'], 'payload': choice['payload']}
-        for choice in window.choices]
-    previous = frame.get('child_receipts') or []
-    if moved.get('pending_movement'):
-        saved = movement_frame(combat, owner, 0)
-        if saved:
-            saved['child_receipts'] = list({entry['key']: entry for entry in [*previous, *choices]}.values())
-            save_movement_frame(combat, owner, saved)
-    for child in previous:
+    saved = movement_frame(combat, owner, 0)
+    if saved:
+        choices = [{'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'], 'payload': choice['payload']}
+            for choice in window.choices]
+        previous = frame.get('child_receipts') or []
+        saved['child_receipts'] = list({entry['key']: entry for entry in [*previous, *choices]}.values())
+        save_movement_frame(combat, owner, saved)
+
+
+def _sync_fall_children(session, window, frame, moved, *, ai_resumable=None):
+    for child in frame.get('child_receipts') or []:
         row = combat_receipt(session, child['key'])
         if row and row.response:
             if (row.combat_id != window.combat_id or row.actor_character_id != child['actor_id']
@@ -286,15 +288,16 @@ async def continue_enemy_fall(db, session, combat, window):
         effect = finish_enemy_fall_spell(db, session, combat, window, enemy)
         settled_effect, prompt = effect, None
         group = frame.get(GROUP) if dragged else None
-        if group:
-            record_dragged_fall_effect(group, target_id, effect)
-        elif effect.get('counterspelled'):
-            if not dragged and not (frame.get('grapple_drag') or {}).get('applied'):
-                previous = (*cast.get('countered_casters', ()), window.caster_id)
-                backup_effect, prompt = await stage_enemy_fall(db, session, combat, enemy, event,
-                    request.request_id, owner_id=owner, countered_casters=previous)
-                settled_effect = backup_effect or effect
-            if not prompt and settled_effect.get('counterspelled'):
+        if effect.get('counterspelled') and (dragged or not (frame.get('grapple_drag') or {}).get('applied')):
+            previous = (*cast.get('countered_casters', ()), window.caster_id)
+            drag_motion = {**drag, 'targets': {target_id: drag['entry']}} if dragged else None
+            backup_effect, prompt = await stage_enemy_fall(db, session, combat, enemy, event,
+                request.request_id, owner_id=owner, drag_motion=drag_motion, countered_casters=previous)
+            settled_effect = backup_effect or effect
+        if not prompt:
+            if group:
+                record_dragged_fall_effect(group, target_id, settled_effect)
+            elif settled_effect.get('counterspelled'):
                 prompt = await offer_fall_reaction(db, session, combat, event, enemy, parent={'movement_owner_id': owner})
         if prompt:
             counter = bool(prompt.get(FLAG))
@@ -333,19 +336,17 @@ async def continue_enemy_fall(db, session, combat, window):
             moved['combat']['combat_revision'] = moved['combat_revision']
         remember_combat_response(session, key=key, combat_id=window.combat_id, actor_id=owner,
             payload=move_command_payload(request), response=moved)
-        if not dragged:
-            # Earlier choices follow the next spell window and the same movement.
-            # Save the participants before the AI receipt stamps the frame.
-            _sync_fall_children(session, combat, window, frame, moved)
+        if moved.get('pending_movement'):
+            # Bind prior choices into the same frame before stamping its AI receipt.
+            _track_fall_choices(combat, window, frame)
         if not dragged or ai_drag:
             if not moved.get('combat_over'):
                 carrier = await db.get(Character, owner) if ai_drag else None
                 record_ai_move_result(combat, owner, request, moved,
                     continue_attack=not ai_drag or bool(carrier and is_ai_controlled(session, carrier)))
             resumable = await remember_ai_move_fall_progress(db, session, combat, owner, request, moved)
-        if dragged:
-            _sync_fall_children(session, combat, window, frame, moved,
-                ai_resumable=bool(resumable) if ai_drag else None)
+        _sync_fall_children(session, window, frame, moved,
+            ai_resumable=bool(resumable) if ai_drag else None)
 
     response = {'action': 'reaction', 'reaction_effect': effect, 'actor_id': window.caster_id,
         'target_id': target_id, 'movement_result': moved, 'narration': moved.get('narration'),

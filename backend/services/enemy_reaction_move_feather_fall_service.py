@@ -34,12 +34,14 @@ def _step_stamp(frame):
 
 
 async def stage_enemy_fall(db, session, combat, enemy, event, *, owner, participant, movement,
-        countered_casters=(), previous_choices=()):
-    if not movement or owner not in grapple_sources(enemy.get('condition_durations')):
+        countered_casters=(), previous_choices=(), group_id=None, events=None, targets=None):
+    participants = targets if group_id else [enemy]
+    if (not movement or not participants or any(not isinstance(actor, dict)
+            or owner not in grapple_sources(actor.get('condition_durations')) for actor in participants)):
         return None, None
     step = movement['step']
     target = event['target_id']
-    if target not in step.get('grapple_targets', ()):
+    if any(str(actor['id']) not in step.get('grapple_targets', ()) for actor in participants):
         return None, None
     source = movement['source']
     pending = {'movement_owner_id': owner, 'target_id': target, 'participant_index': participant,
@@ -68,10 +70,11 @@ async def stage_enemy_fall(db, session, combat, enemy, event, *, owner, particip
     while True:
         window = await begin_enemy_fall_window(db, session, combat, enemy, event, pending=pending,
             parent={**parent, 'countered_casters': list(countered_casters),
-                'previous_fall_choices': list(previous_choices)}, allow_ally=True, declined=countered_casters)
+                'previous_fall_choices': list(previous_choices)}, allow_ally=True, declined=countered_casters,
+            group_id=group_id, events=events, targets=targets)
         if window is None:
             return last, None
-        effect, prompt = await open_enemy_fall_counter(db, session, combat, enemy, window)
+        effect, prompt = await open_enemy_fall_counter(db, session, combat, enemy, window, targets=targets)
         if prompt or not effect.get('counterspelled'):
             return effect, prompt
         last = effect
@@ -104,13 +107,52 @@ def _matches_source(combat, cast, frame):
         and source['request']['pending_reaction_id'] == cast['movement_request_id'])
 
 
+def _group_events(window):
+    snapshot = window.cast_state.get('fall_snapshot') or {}
+    return snapshot.get('events') if snapshot.get('version') == 2 else None
+
+
+def _matches_enemy_group(combat, group, frame, window, events):
+    from services.combat_reaction_move_fall_service import _same_drop
+
+    if not group or group['id'] != window.cast_state['fall_snapshot']['fall_id'] or len(events) < 2:
+        return False
+    enemies = {str(row.get('character_id')) for row in combat.turn_order or [] if row.get('is_enemy')}
+    members = [row for row in group['members'] if row['stage'] == 'falling'
+        and 'enemy_fall_effect' not in row and row['event']['target_id'] in enemies]
+    if [row['event'] for row in members] != events:
+        return False
+    triggers = frame['step']['triggers']
+    return all(0 < row['participant'] < len(triggers)
+        and triggers[row['participant']]['target_id'] == event['target_id']
+        and triggers[row['participant']]['to'] == event['position']
+        and event['target_id'] in frame['step']['grapple_targets']
+        and (combat.entity_positions or {}).get(event['target_id']) == event['position']
+        and _same_drop(combat, event)
+        for row, event in zip(members, events))
+
+
+async def _enemy_targets(db, session, owner, events):
+    from services.combat_reaction_move_fall_service import _target
+
+    actors = []
+    for event in events:
+        enemy = await _target(db, session, event['target_id'])
+        if (not isinstance(enemy, dict) or owner not in grapple_sources(enemy.get('condition_durations'))):
+            raise HTTPException(409, STALE)
+        actors.append(enemy)
+    return actors
+
+
 def _parent(combat, window):
     from services.combat_reaction_move_fall_service import GROUP, _same_drop
     cast, pending = window.cast_state, window.pending_snapshot
     event = (cast.get('fall_snapshot') or {}).get('event') or {}
     owner, target = cast.get('movement_owner_id'), event.get('target_id')
+    events = _group_events(window)
     if (not owner or not target or owner == target or pending.get('movement_owner_id') != owner
-            or pending.get('target_id') != target or not enemy_fall_window_matches(combat, window, event, allow_ally=True)
+            or pending.get('target_id') != target
+            or not enemy_fall_window_matches(combat, window, event, allow_ally=True, events=events)
             or not _same_drop(combat, event)
             or (combat.entity_positions or {}).get(target) != event['position']):
         return None
@@ -143,7 +185,9 @@ def _parent(combat, window):
             member = next((row for row in group['members'] if row['participant'] == participant), None)
             if group['phase'] != 'enemy' or not member or member['stage'] != 'falling' or member['event'] != event:
                 return None
-        elif participant != resume:
+            if events is not None and not _matches_enemy_group(combat, group, frame, window, events):
+                return None
+        elif participant != resume or events is not None:
             return None
     except (KeyError, TypeError, ValueError):
         return None
@@ -160,12 +204,9 @@ async def require_origin_receipt(db, session, combat, window):
         raise HTTPException(409, STALE)
     owner, frame = parent
     carrier = await db.get(Character, owner)
-    from services.combat_reaction_move_fall_service import _target
-
-    enemy = await _target(db, session, window.pending_snapshot['target_id'])
-    if (not carrier or str(carrier.session_id) != str(session.id) or not isinstance(enemy, dict)
-            or owner not in grapple_sources(enemy.get('condition_durations'))):
+    if not carrier or str(carrier.session_id) != str(session.id):
         raise HTTPException(409, STALE)
+    await _enemy_targets(db, session, owner, _group_events(window) or [window.cast_state['fall_snapshot']['event']])
     if window.cast_state.get('ready_move'):
         from services.enemy_ready_drag_feather_fall_service import require_ready_move_origins
 
@@ -354,19 +395,24 @@ async def continue_enemy_cast(db, session, combat, window):
 
     req = ReactionRequest.model_validate(window.choices[-1]['payload'])
     observer = await db.get(Character, req.character_id)
-    enemy = await _target(db, session, target)
-    if observer is None or enemy is None or str(observer.session_id) != str(session.id):
+    events = _group_events(window)
+    targets = await _enemy_targets(db, session, owner, events or [event])
+    enemy = targets[0]
+    if observer is None or str(observer.session_id) != str(session.id):
         raise HTTPException(409, STALE)
-    effect = finish_enemy_fall_spell(db, session, combat, window, enemy)
+    effect = finish_enemy_fall_spell(db, session, combat, window, enemy, targets=targets)
+    names = '、'.join(effect.get('target_names') or [enemy['name']])
     response.update(reaction_effect=effect, narration=(f"{cast['actor_name']}的羽落术被反制。"
-        if effect.get('counterspelled') else f"{cast['actor_name']}施放羽落术，{enemy['name']}开始缓慢下降。"))
+        if effect.get('counterspelled') else f"{cast['actor_name']}施放羽落术，{names}开始缓慢下降。"))
     effective, successor = effect, None
     if effect.get('counterspelled'):
-        enemy = await _target(db, session, target)
+        targets = await _enemy_targets(db, session, owner, events or [event])
+        enemy = targets[0]
         prior = (*cast.get('previous_fall_choices', ()), *window.choices)
         retry, successor = await stage_enemy_fall(db, session, combat, enemy, event,
             owner=owner, participant=pending['participant_index'], movement=frame,
-            countered_casters=(*cast.get('countered_casters', ()), window.caster_id), previous_choices=prior)
+            countered_casters=(*cast.get('countered_casters', ()), window.caster_id), previous_choices=prior,
+            group_id=cast['fall_snapshot']['fall_id'] if events else None, events=events, targets=targets)
         effective = retry or effect
 
     group = frame['step'].get(GROUP)
@@ -381,7 +427,7 @@ async def continue_enemy_cast(db, session, combat, window):
         response.update(reaction_prompt=successor,
             narration=f"{cast['actor_name']}的羽落术被反制，等待另一位施法者的羽落术结算。")
     elif group:
-        record_enemy_group_fall(group, pending['participant_index'], effective)
+        record_enemy_group_fall(group, events or [event], effective)
         frame.pop('fall_wait', None)
         frame.pop('fall_event', None)
         save_movement_frame(combat, owner, frame)

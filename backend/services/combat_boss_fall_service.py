@@ -46,15 +46,21 @@ async def _offer_enemy_fall(db, session, combat, frame, fall, target, *, markers
     elif not isinstance(target, dict):
         return None, None
 
-    window = await begin_enemy_fall_window(db, session, combat, target, fall, pending=pending,
-        parent={'parent_kind': KIND, 'boss_action_id': frame['id'], 'boss_stamp': frame['fingerprint'],
-            'boss_receipt_key': receipt_key(frame)},
-        allow_ally=True, group_id=group['id'] if group else None, events=events, targets=targets,
-        declined=declined)
-    if window is None:
-        return None, None
-    save_wait(window.pending_spell_id)
-    return await open_enemy_fall_counter(db, session, combat, target, window, targets=targets)
+    while True:
+        window = await begin_enemy_fall_window(db, session, combat, target, fall, pending=pending,
+            parent={'parent_kind': KIND, 'boss_action_id': frame['id'], 'boss_stamp': frame['fingerprint'],
+                'boss_receipt_key': receipt_key(frame)},
+            allow_ally=True, group_id=group['id'] if group else None, events=events, targets=targets,
+            declined=declined)
+        if window is None:
+            return None, None
+        save_wait(window.pending_spell_id)
+        effect, prompt = await open_enemy_fall_counter(db, session, combat, target, window, targets=targets)
+        if group or prompt or effect['outcome'] != 'countered':
+            return effect, prompt
+        # The group continuation already advances its shared list of casters.
+        declined = (*declined, window.caster_id)
+        pending = {**pending, PRIVATE: {'declined': list(declined)}}
 
 
 _parent = ForcedFallContinuation(MARKER, SOURCE, PROGRESS, STALE, OBSTACLES, 'blocked_terrain',

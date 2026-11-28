@@ -120,11 +120,23 @@ async def _capture_group(db, session, combat, step, first):
     return {'id': str(uuid4()), 'phase': 'offering', 'members': members, 'declined': []}
 
 
-def record_enemy_group_fall(group, participant, effect):
-    member = next(row for row in group['members'] if row['participant'] == participant)
-    member['enemy_fall_effect'] = deepcopy(effect)
-    if effect and effect.get('outcome') == 'resolved':
-        member['stage'] = 'protected'
+def record_enemy_group_fall(group, events, effect):
+    attempted = {event['id'] for event in events}
+    selected = set(effect.get('target_ids', ())) if effect else set()
+    protected = bool(effect and effect.get('outcome') == 'resolved')
+    if protected and (not selected or not selected <= {event['target_id'] for event in events}):
+        raise HTTPException(409, STALE_FALL)
+    for member in group['members']:
+        event = member['event']
+        if event['id'] not in attempted:
+            continue
+        included = event['target_id'] in selected
+        if protected and not included:
+            # A caster may have been in range of only a subset.
+            continue
+        member['enemy_fall_effect'] = deepcopy(effect) if included else None
+        if protected:
+            member['stage'] = 'protected'
 
 
 async def _offer_enemy_group(db, session, combat, group, *, owner_id, movement):
@@ -132,17 +144,27 @@ async def _offer_enemy_group(db, session, combat, group, *, owner_id, movement):
 
     if movement is None:
         raise HTTPException(409, STALE_FALL)
+    candidates = []
     for member in group['members']:
-        event, participant = member['event'], member['participant']
-        if event['target_id'] == owner_id or 'enemy_fall_effect' in member:
+        event = member['event']
+        if (event['target_id'] == owner_id or member['stage'] != 'falling'
+                or 'enemy_fall_effect' in member):
             continue
         target = await _target(db, session, event['target_id'])
         if isinstance(target, dict):
-            effect, prompt = await stage_enemy_fall(db, session, combat, target, event,
-                owner=owner_id, participant=participant, movement=movement)
-            if prompt:
-                return prompt, event
-            record_enemy_group_fall(group, participant, effect)
+            candidates.append((member, target))
+    while candidates:
+        member, lead = candidates[0]
+        events = [row['event'] for row, _ in candidates]
+        grouped = len(events) > 1
+        effect, prompt = await stage_enemy_fall(db, session, combat, lead, events[0],
+            owner=owner_id, participant=member['participant'], movement=movement,
+            group_id=group['id'] if grouped else None, events=events if grouped else None,
+            targets=[target for _, target in candidates] if grouped else None)
+        if prompt:
+            return prompt, events[0]
+        record_enemy_group_fall(group, events, effect)
+        candidates = [(row, target) for row, target in candidates if 'enemy_fall_effect' not in row]
     group['phase'] = 'offering'
     return None, None
 
