@@ -18,6 +18,7 @@ const {
   getSkillBarMock,
   spellRollMock,
   spellConfirmMock,
+  spellConsentMock,
   roomsGetMock,
   attackRollMock,
   maneuverMock,
@@ -114,6 +115,7 @@ const {
   getSkillBarMock: vi.fn(),
   spellRollMock: vi.fn(),
   spellConfirmMock: vi.fn(),
+  spellConsentMock: vi.fn(),
   roomsGetMock: vi.fn(),
   attackRollMock: vi.fn(),
   maneuverMock: vi.fn(),
@@ -146,6 +148,7 @@ vi.mock('../../api/client', () => ({
     getSkillBar: getSkillBarMock,
     spellRoll: spellRollMock,
     spellConfirm: spellConfirmMock,
+    spellConsent: spellConsentMock,
     predict: vi.fn().mockResolvedValue(null),
     endCombat: endCombatMock,
     endConcentration: endConcentrationMock,
@@ -1263,6 +1266,39 @@ describe('Combat render smoke', () => {
     fireEvent.click(finish)
     await waitFor(() => expect(spellConfirmMock).toHaveBeenCalledExactlyOnceWith('sess-1', choice.pending_spell_id,
       { completionTargetIds: ['scene-target'] }))
+    expect(spellRollMock).not.toHaveBeenCalled()
+  })
+
+  it('requests the replacement Stoneskin target and enables only its accepted completion', async () => {
+    const choice = { available: true, pending_spell_id: 'delayed-stone', spell_name: '石皮', target_ids: ['old-ally'] }
+    const snapshot = consents => ({ ...combatFixture, spell_consents: consents,
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], slow_spell_completions: [choice] } } })
+    const grant = { id: 'consent-1', spell_id: '5e_2014:spell:stoneskin', version: 2,
+      caster_id: 'char-1', target_id: 'enemy-1', caster_name: 'Tester', target_name: '训练假人',
+      status: 'accepted', can_decide: false }
+    getCombatMock.mockResolvedValue(snapshot([]))
+    spellConsentMock.mockImplementation(async () => {
+      getCombatMock.mockResolvedValue(snapshot([grant]))
+      return { status: 'accepted', version: 2 }
+    })
+    spellConfirmMock.mockResolvedValue({ action: 'spell', log_id: 'delayed-stone-result' })
+    setUser({ id: 'test-consent-user', username: 'tester' })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    expect(await screen.findByRole('button', { name: '完成施法' })).toBeDisabled()
+    const initiative = screen.getByRole('region', { name: '先攻顺序' })
+    fireEvent.click(within(initiative).getByRole('button', { name: /训练假人，先攻/ }))
+    const finish = screen.getByRole('button', { name: '改用所选目标完成' })
+    expect(finish).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '请求目标同意' }))
+    await waitFor(() => expect(spellConsentMock).toHaveBeenCalledExactlyOnceWith('sess-1',
+      expect.objectContaining({ caster_id: 'char-1', target_id: 'enemy-1', action: 'request', expected_version: 0 })))
+    await waitFor(() => expect(finish).toBeEnabled())
+    expect(spellConfirmMock).not.toHaveBeenCalled()
+    fireEvent.click(finish)
+    await waitFor(() => expect(spellConfirmMock).toHaveBeenCalledExactlyOnceWith('sess-1',
+      choice.pending_spell_id, { completionTargetIds: ['enemy-1'] }))
     expect(spellRollMock).not.toHaveBeenCalled()
   })
 

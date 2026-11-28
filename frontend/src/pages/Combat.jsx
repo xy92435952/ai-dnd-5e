@@ -475,6 +475,7 @@ export default function Combat() {
         combat?.turn_states?.[effectivePlayerId || playerId]?.slow_spell_completions?.map(choice =>
           <DelayedSpellCompletion key={choice.pending_spell_id} choice={choice} combat={combat}
             playerId={effectivePlayerId || playerId} selectedTarget={selectedTarget}
+            consentCommand={consentCommand} consentDisabled={isProcessing || combatSyncBlocked}
             disabled={!canActThisTurn || isProcessing || combatSyncBlocked || Boolean(turnState?.action_used)}
             onComplete={placement => actions.handleCastSpell(undefined, undefined, placement)} />)}
 

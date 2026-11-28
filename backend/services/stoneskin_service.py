@@ -84,6 +84,7 @@ async def validate_stoneskin(db, *, session, caster, caster_id, target_ids, posi
         await require_spell_consent(db, session, grid, caster, target)
     origin, point = positions.get(str(caster_id)), positions.get(ids[0])
     if (not origin or not point or chebyshev_distance(origin, point) > 1
+            or abs((origin.get('z') or 0) - (point.get('z') or 0)) > 5
             or dispel_path_blocked(grid, origin, point)):
         raise HTTPException(400, '石皮术需要触及目标（5尺内且没有实体阻隔）。')
     if plane_of(caster, session) != plane_of(target, session):

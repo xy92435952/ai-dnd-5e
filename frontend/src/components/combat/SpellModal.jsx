@@ -51,7 +51,8 @@ function isCantripSpell(spell, cantripNames) {
   return spell.level === 0 || (cantripNames || []).some(name => spellNameMatches(spell, name))
 }
 
-import { requiresSpellConsent, findSpellConsent, consentStatusLabels } from '../../utils/spellConsent'
+import { requiresSpellConsent } from '../../utils/spellConsent'
+import SpellConsentRequest from './SpellConsentRequest'
 
 export default function SpellModal({
   spells = [],
@@ -226,8 +227,7 @@ export default function SpellModal({
     disabledReason: effectiveCastDisabledReason,
   }), [effectiveAoe, aoeLockedCenter, cantrips, effectiveCastDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds, acidSplash, acidIds, slow, slowIds])
   const castPlanId = 'spell-modal-cast-plan'
-  const consent = findSpellConsent(combat, playerId, primaryTarget)
-  const showConsent = requiresSpellConsent(selectedSpell) && primaryTarget && primaryTarget !== playerId
+  const showConsent = requiresSpellConsent(selectedSpell)
     && selectedSpell.support?.combat_mode !== 'unavailable'
 
   const previewLockedPoint = (center, top = iceStormTop) => {
@@ -428,16 +428,8 @@ export default function SpellModal({
             onResetAoeCenter?.()
           }} />}
 
-        {showConsent && <div className="spell-consent-request" aria-label="请求施法意愿">
-          <p>{consentStatusLabels[consent?.status] || '请先向目标请求施法意愿。'} 同意仅对本场战斗有效，可撤回。</p>
-          {consentCommand?.error && <p role="alert">{consentCommand.error}</p>}
-          {consentCommand && (!consent || consent.status === 'expired') && <button type="button"
-            disabled={consentCommand.busy || consentCommand.needsRecovery}
-            onClick={() => consentCommand.execute({ caster_id: playerId, target_id: primaryTarget,
-              action: 'request', expected_version: consent?.version || 0 })}>请求目标同意</button>}
-          <p>请求不消耗资源，也不会自动施法；{combat?.entities?.[primaryTarget]?.is_enemy
-            ? '该生物会自行决定是否接受。' : '目标可在战场的“施法意愿”中回应。'}</p>
-        </div>}
+        {showConsent && <SpellConsentRequest combat={combat} casterId={playerId} targetId={primaryTarget}
+          command={consentCommand} />}
 
         {showBardicSpellSave && (
           <div className="spell-modal-bardic-row" aria-label="Bardic spell save">

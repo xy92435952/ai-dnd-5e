@@ -128,18 +128,18 @@ async def test_npc_caster_requests_ally_willingness_before_payment(client, db_se
 @pytest.mark.parametrize('allow', [True, False])
 async def test_npc_request_to_player_waits_for_player_then_rechecks_next_turn(client, db_session,
         fighter_battle, internal_stoneskin, monkeypatch, combat_turn_intent, allow):
-    from api.combat import ai_turn_spell
-    from unittest.mock import Mock
+    from services import ai_counterspell_service
+    from unittest.mock import AsyncMock
     session, hero, _, headers = fighter_battle
     ai_url, body = await enemy_cast_setup(db_session, fighter_battle, monkeypatch, 'other_party')
     url = ai_url.removesuffix('/ai-turn')
     hp_before = hero.hp_current
-    counterspell = Mock(wraps=ai_turn_spell.build_counterspell_prompt)
-    monkeypatch.setattr(ai_turn_spell, 'build_counterspell_prompt', counterspell)
+    counterspell = AsyncMock(wraps=ai_counterspell_service.stage)
+    monkeypatch.setattr(ai_counterspell_service, 'stage', counterspell)
     first = await client.post(ai_url, headers=headers, json=body)
     assert first.status_code == 200, first.text
     assert not first.json()['attack_result'] and first.json()['damage'] == 0
-    counterspell.assert_not_called()  # An intent request is not a spell being cast.
+    counterspell.assert_not_awaited()  # An intent request is not a spell being cast.
     await db_session.refresh(hero)
     assert hero.hp_current == hp_before
     snap = (await client.get(url, headers=headers)).json()

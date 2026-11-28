@@ -7,8 +7,19 @@ import FireBoltTargetPicker from './FireBoltTargetPicker'
 import SpellMissilePicker from './SpellMissilePicker'
 import SpellPointPicker from './SpellPointPicker'
 import SpellRayPicker from './SpellRayPicker'
+import SpellConsentRequest from './SpellConsentRequest'
+import { requiresSpellConsent, spellConsentReason } from '../../utils/spellConsent'
 
-export default function DelayedSpellCompletion({ choice, combat, playerId, selectedTarget, disabled, onComplete }) {
+export default function DelayedSpellCompletion({ choice, combat, playerId, selectedTarget, disabled, onComplete,
+  consentCommand, consentDisabled }) {
+  const spell = { name: choice.spell_name }
+  const consentRequired = requiresSpellConsent(spell)
+  const originalTargets = choice.target_ids?.length ? choice.target_ids : consentRequired ? [playerId] : []
+  const originalTarget = originalTargets[0]
+  const selectedReplacement = Boolean(selectedTarget && originalTargets.length && !originalTargets.includes(selectedTarget))
+  const consentTarget = selectedReplacement ? selectedTarget : originalTarget
+  const waitingForOriginalConsent = Boolean(spellConsentReason(spell, combat, playerId, originalTarget))
+  const waitingForSelectedConsent = Boolean(spellConsentReason(spell, combat, playerId, selectedTarget))
   const allocation = choice.target_allocation
   const slow = choice.slow_selection
   const [point, setPoint] = useState('')
@@ -42,9 +53,10 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
   return <div className="combat-recovery-banner">
     <span role="status">{choice.spell_name}受迟缓延后。{!choice.available && '下个回合可用动作完成。'}</span>
     {choice.available && <>
-      <button type="button" className="btn-primary" disabled={disabled} onClick={() => complete()}>完成施法</button>
-      {choice.target_ids?.length > 0 && selectedTarget && !choice.target_ids.includes(selectedTarget) &&
-        <button type="button" className="btn-fantasy" disabled={disabled}
+      <button type="button" className="btn-primary" disabled={disabled || waitingForOriginalConsent}
+        onClick={() => complete()}>完成施法</button>
+      {selectedReplacement &&
+        <button type="button" className="btn-fantasy" disabled={disabled || waitingForSelectedConsent}
           onClick={() => complete({ completionTargetIds: [selectedTarget] })}>改用所选目标完成</button>}
       {showSceneTarget && <details>
         <summary>改选场景目标</summary>
@@ -88,5 +100,8 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
         </button>
       </details>}
     </>}
+    {consentRequired && combat?.entities?.[consentTarget] &&
+      <SpellConsentRequest combat={combat} casterId={playerId} targetId={consentTarget}
+        command={consentCommand} disabled={consentDisabled} />}
   </div>
 }

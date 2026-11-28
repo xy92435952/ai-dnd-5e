@@ -76,7 +76,20 @@ async def choose_ai_delayed_aim(db, session, combat, caster, cast, enemies, host
     context = cast['ai_context']
     spell = context['spell_data']
     area = context.get('area_plan')
-    if area is None and core_spell_kind(context['spell_name'], spell) != 'sleep':
+    kind = core_spell_kind(context['spell_name'], spell)
+    if kind == 'stoneskin':
+        from services.stoneskin_service import validate_stoneskin
+
+        targets = context.get('target_ids') or ([context['spell_target']] if context.get('spell_target') else [])
+        try:
+            await validate_stoneskin(db, session=session, caster=caster, caster_id=str(field(caster, 'id')),
+                target_ids=targets, positions=combat.entity_positions or {}, grid=combat.grid_data or {}, enemies=enemies)
+        except HTTPException as exc:
+            if exc.status_code != 400:
+                raise
+            return None
+        return context
+    if area is None and kind != 'sleep':
         return await choose_ai_creature_aim(db, session, combat, caster, context, enemies, hostiles)
 
     from services.combat_slow_ai_area_aim_service import choose_live_area_aim
