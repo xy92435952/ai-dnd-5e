@@ -56,6 +56,7 @@ export default function CombatHud({
   onToggleBardicAttack,
   onToggleBardicDeathSave,
   onToggleBardicEndSave,
+  onOpenManeuver,
   onOpenCharacter,
   onReturnAdventure,
   onForceEndCombat,
@@ -170,6 +171,7 @@ export default function CombatHud({
           onToggleLuckyAttack={onToggleLuckyAttack}
           onToggleBardicAttack={onToggleBardicAttack}
           onToggleBardicEndSave={onToggleBardicEndSave}
+          onOpenManeuver={onOpenManeuver}
           onOpenCharacter={onOpenCharacter}
           onReturnAdventure={onReturnAdventure}
           onForceEndCombat={onForceEndCombat}

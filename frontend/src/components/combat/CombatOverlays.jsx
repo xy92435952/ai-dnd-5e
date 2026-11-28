@@ -43,6 +43,7 @@ export default function CombatOverlays({
   onToggleBardicSpellSave,
   consentCommand,
   maneuverModalOpen,
+  maneuverChoices,
   playerSubclassEffects,
   classResources,
   onUseManeuver,
@@ -116,7 +117,7 @@ export default function CombatOverlays({
           selectedTarget={selectedTarget}
           diceType={playerSubclassEffects?.superiority_die || 'd8'}
           remaining={classResources?.superiority_dice_remaining ?? 0}
-          known={classResources?.maneuvers_known ?? classResources?.maneuvers ?? playerSubclassEffects?.maneuvers ?? []}
+          known={maneuverChoices ?? classResources?.maneuvers_known ?? classResources?.maneuvers ?? playerSubclassEffects?.maneuvers ?? []}
           onUse={onUseManeuver}
           onClose={onCloseManeuver}
         />

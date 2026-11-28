@@ -29,6 +29,7 @@ import LongCastingPanel from '../components/LongCastingPanel'
 import FeatherFallDescents from '../components/FeatherFallDescents'
 import { useSpellConsentCommand } from '../hooks/useSpellConsentCommand'
 import PartyControlPanel from '../components/adventure/PartyControlPanel'
+import { MANEUVERS } from '../data/combat'
 import { COMBAT_GRID } from '../utils/combatPage'
 import { buildCombatTacticalContext } from '../utils/combatTacticalContext'
 import {
@@ -357,6 +358,10 @@ export default function Combat() {
   const chooseReadyMove = targetId => actions.onSkillClick({
     k: 'ready_move', mode: 'ready_move', ready_action_type: 'move', available: true, targetId,
   })
+  const knownManeuvers = classResources?.maneuvers_known ?? classResources?.maneuvers ?? playerSubclassEffects?.maneuvers ?? []
+  const maneuverChoices = MANEUVERS.filter(maneuver => !maneuver.triggerOnly && !maneuver.attackManeuver
+    && knownManeuvers.includes(maneuver.id)).map(maneuver => maneuver.id)
+  const hasManeuverChoice = classResources?.superiority_dice_remaining > 0 && maneuverChoices.length > 0
 
   // ── 渲染 ───────────────────────────────────────────────
   const aiRecoveryPanel = <AiTurnRecoveryPanel key={`ai:${sessionId}:${myUserId}`}
@@ -648,6 +653,7 @@ export default function Combat() {
         onToggleBardicAttack={() => setUseBardicAttack(value => !value)}
         onToggleBardicDeathSave={() => setUseBardicDeathSave(value => !value)}
         onToggleBardicEndSave={() => setUseBardicEndSave(value => !value)}
+        onOpenManeuver={hasManeuverChoice ? () => setManeuverModalOpen(true) : undefined}
         onOpenCharacter={() => playerId && navigate(`/character/${playerId}?sessionId=${sessionId}`)}
         onReturnAdventure={returnToAdventure}
         onForceEndCombat={forceEndCombat}
@@ -692,6 +698,7 @@ export default function Combat() {
         }}
         onSpellHover={handleSpellHover}
         maneuverModalOpen={maneuverModalOpen}
+        maneuverChoices={maneuverChoices}
         playerSubclassEffects={playerSubclassEffects}
         classResources={classResources}
         onUseManeuver={handleManeuver}

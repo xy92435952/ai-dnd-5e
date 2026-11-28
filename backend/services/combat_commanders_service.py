@@ -218,12 +218,16 @@ async def resolve_commanders_attack(db, *, session, combat, character, req, cont
         if attack.target_is_enemy:
             effect.update(attack.damage_evidence)
             if attack.attack_result['hit']:
-                from services.combat_attack_damage_service import apply_attack_damage_to_target
-                _, _, target_state = await apply_attack_damage_to_target(db, session=session, session_id=session.id,
-                    enemies=enemies, target_id=attack.target_id, target_is_enemy=True, damage=attack.damage,
-                    is_critical=bool(attack.attack_result.get('is_crit')), attacker_id=str(character.id), is_melee=not ranged)
-            session.game_state = {**session.game_state, 'enemies': enemies}
-            flag_modified(session, 'game_state')
+                from services.enemy_commanders_weapon_absorb_service import stage_enemy_absorb
+                from services.combat_enemy_damage_service import enemy_target_state
+                enemy = next(item for item in enemies if str(item['id']) == str(attack.target_id))
+                next_prompt = await stage_enemy_absorb(db, session, combat, character, frame, req, effect, enemy)
+                if next_prompt:
+                    target_state = enemy_target_state(enemy)
+                else:
+                    if effect.get('enemy_absorption'):
+                        enemies = deepcopy((session.game_state or {}).get('enemies', []))
+                    target_state = await settle_commanded_enemy_hit(db, session, combat, character, req, effect, enemies)
         else:
             target = await db.get(Character, attack.target_id)
             if attack.attack_result['hit']:
@@ -258,7 +262,26 @@ async def resolve_commanders_attack(db, *, session, combat, character, req, cont
         if cancelled:
             effect.update(cancelled_reaction_effect(), target_id=req.target_id)
             narration = f'{character.name}的指挥攻击参与者已离场，结束这次机会，保留反应和指挥者已付成本。'
-    frame.update(phase='effects', reaction_key=f'reaction:{req.pending_reaction_id}',
+    return record_commanded_attack(db, session, combat, character, frame, req, effect, next_prompt,
+        target_state, narration)
+
+
+async def settle_commanded_enemy_hit(db, session, combat, character, req, effect, enemies):
+    from services.combat_attack_damage_service import apply_attack_damage_to_target
+
+    _, _, target = await apply_attack_damage_to_target(db, session=session, session_id=session.id,
+        enemies=enemies, target_id=effect['target_id'], target_is_enemy=True, damage=effect['damage'],
+        is_critical=bool(effect['attack'].get('is_crit')), attacker_id=str(character.id),
+        is_melee=req.reaction_type == 'commanders_melee', combat=combat)
+    session.game_state = {**session.game_state, 'enemies': enemies}
+    flag_modified(session, 'game_state')
+    return target
+
+
+def record_commanded_attack(db, session, combat, character, frame, req, effect, next_prompt, target_state,
+        narration, *, record_log=True):
+    phase = 'enemy_absorb' if next_prompt and effect.get('enemy_absorption') else 'effects'
+    frame.update(phase=phase, reaction_key=f'reaction:{req.pending_reaction_id}',
         reaction_payload=reaction_command_payload(req))
     source_state = get_turn_state(combat, frame['source_id'])
     source_state[FRAME] = frame
@@ -275,7 +298,8 @@ async def resolve_commanders_attack(db, *, session, combat, character, req, cont
         result['dice_roll'] = {'faces': 20, 'result': roll['d20'], 'rolls': rolls, 'count': len(rolls), 'label': '指挥官突击：攻击'}
     remember_combat_response(session, key=frame['reaction_key'], combat_id=str(combat.id), actor_id=str(character.id),
         payload=frame['reaction_payload'], response=result)
-    db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration, dice_result=effect))
+    if record_log:
+        db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration, dice_result=effect))
     return result  # The parent wrapper commits the entire reaction and its refreshed receipts.
 
 
@@ -349,6 +373,9 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
             'outcome': outcome, 'combat_id': str(combat.id), 'combat_revision': stamp,
             'awaiting_attack': frame['phase'] in {'before_attack', 'weapon_dice'} or
                 any(item.get('resolution_stage') == 'before_attack' for item in prompts)}
+        if frame.get('enemy_absorb_id'):
+            waiting.update(pending_damage=bool(prompt and frame['phase'] == 'enemy_absorb'),
+                pending_defense=bool(prompt and frame['phase'] == 'enemy_absorb'))
         if frame.get('ai_turn'):
             waiting['ai_turn_resumable'] = not prompt
         reaction_record = combat_receipt(session, frame.get('reaction_key', ''))

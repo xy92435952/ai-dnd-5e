@@ -394,6 +394,38 @@ describe('Combat render smoke', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: '停止剩余射线（不退还法术位）' })).not.toBeInTheDocument())
   })
 
+  it('opens battle maneuvers from the HUD and commands the selected companion', async () => {
+    const ally = { id: 'ally', name: '烈焰骑士', hp_current: 20, hp_max: 20 }
+    getSessionMock.mockResolvedValue({ ...sessionFixture, companions: [ally], player: {
+      ...sessionFixture.player, char_class: 'Fighter', subclass: 'Battle Master', level: 10,
+      class_resources: { superiority_dice_remaining: 4, maneuvers_known: ['commanders', 'riposte'] },
+    } })
+    getCombatMock.mockResolvedValue({ ...combatFixture, entities: { ...combatFixture.entities, ally },
+      turn_order: [...combatFixture.turn_order, { character_id: 'ally', name: ally.name, is_player: true }],
+      entity_positions: { ...combatFixture.entity_positions, ally: { x: 6, y: 5 } },
+    })
+    maneuverMock.mockResolvedValue({ action: 'maneuver', narration: '等待同伴选择反应攻击' })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+
+    const controls = await screen.findByRole('group', { name: '战斗行动命令' })
+    fireEvent.click(within(controls).getByRole('button', { name: '战技', exact: true }))
+    const dialog = screen.getByRole('dialog', { name: '战技选择' })
+    const command = within(dialog).getByRole('button', { name: /^发动战技 指挥官突击/ })
+    expect(command).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText('指挥官突击的同伴'), { target: { value: 'ally' } })
+    expect(command).toBeEnabled()
+    expect(maneuverMock).not.toHaveBeenCalled()
+    fireEvent.click(command)
+
+    await waitFor(() => expect(maneuverMock).toHaveBeenCalledExactlyOnceWith('sess-1', 'commanders', 'ally', {
+      combat_id: 'battle-1', character_id: 'char-1', expected_turn_token: '2:0:char-1',
+      maneuver_name: 'commanders', target_id: 'ally', request_id: expect.any(String),
+    }))
+    expect(attackRollMock).not.toHaveBeenCalled()
+  })
+
   it('restores and reconfirms the original maneuver through its visible recovery button', async () => {
     const intent = { request_id: 'saved-rally', combat_id: 'battle-1', character_id: 'char-1',
       expected_turn_token: '1:0:char-1', maneuver_name: 'rally', target_id: 'ally' }

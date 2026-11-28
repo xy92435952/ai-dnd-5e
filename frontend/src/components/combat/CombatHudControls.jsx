@@ -46,6 +46,7 @@ export default function CombatHudControls({
   onToggleLuckyAttack,
   onToggleBardicAttack,
   onToggleBardicEndSave,
+  onOpenManeuver,
   onOpenCharacter,
   onReturnAdventure,
   onForceEndCombat,
@@ -57,6 +58,7 @@ export default function CombatHudControls({
   const delayDisabledReason = getTurnControlReason({ isProcessing, isPlayerTurn: canDelayTurn, syncBlocked }) || delaySpentReason
   const actionDisabled = Boolean(disabledReason)
   const delayDisabled = Boolean(delayDisabledReason)
+  const maneuverDisabledReason = disabledReason || (turnState?.bonus_action_used ? '已使用附赠动作' : '')
   const weaponOptions = getAttackWeaponOptions(character, isRanged)
   const luckyRemaining = getLuckyPointsRemaining(classResources)
   const canToggleLuckyAttack = luckyRemaining > 0 && !actionDisabled && typeof onToggleLuckyAttack === 'function'
@@ -127,6 +129,13 @@ export default function CombatHudControls({
           title={disabledReason || '切换远程攻击'}>
           {isRanged ? '✓ 远程' : '⊙ 远程'}
         </button>
+        {onOpenManeuver && (
+          <button type="button" className="btn-ghost combat-turn-compact-action"
+            onClick={onOpenManeuver} disabled={Boolean(maneuverDisabledReason)}
+            title={maneuverDisabledReason || '选择战技'}>
+            战技
+          </button>
+        )}
         {luckyRemaining > 0 && (
           <button
             className={`${useLuckyAttack ? 'btn-gold' : 'btn-ghost'} combat-turn-compact-action`}
