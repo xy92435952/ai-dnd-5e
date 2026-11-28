@@ -903,16 +903,16 @@ async def _ai_combat_turn_locked(
             ))
         return await finish_ai_confusion_turn(db, session, combat, confused_actor, confusion_turn)
 
-    from services.combat_slow_ai_target_service import choose_ai_creature_aim, choose_player_cast_aim_for_ai
+    from services.combat_slow_ai_target_service import choose_ai_delayed_aim, choose_player_cast_aim_for_ai
     from services.combat_slow_spell_delay_service import AI_PLAYER_COMPLETION, ready_delayed_spell, take_ready_ai_spell
     player_completion = _get_ts(combat, actor_id).get(AI_PLAYER_COMPLETION) or {}
     active_completion = player_completion.get('turn_token') == current_token
     delayed = ready_delayed_spell(combat, e if is_enemy else achar, actor_id)
     if active_completion or delayed:
-        original = None if active_completion else delayed['cast'].get('ai_context')
-        if original is not None:
-            aimed = await choose_ai_creature_aim(db, session, combat, e if is_enemy else achar,
-                original, enemies, all_characters if is_enemy else enemies_alive)
+        cast = {} if active_completion else delayed['cast']
+        if 'ai_context' in cast:
+            aimed = await choose_ai_delayed_aim(db, session, combat, e if is_enemy else achar,
+                cast, enemies, all_characters if is_enemy else enemies_alive, enemies if is_enemy else all_characters)
             if aimed is not None:
                 saved_cast = take_ready_ai_spell(combat, actor_id, delayed, context=aimed)
                 response = await handle_ai_spell_action(session_id, db, session, combat, turn_order, next_index,
@@ -922,7 +922,7 @@ async def _ai_combat_turn_locked(
         else:
             from api.combat.ai_turn_spell import finish_player_slow_spell_as_ai
             aim = (player_completion.get('aim', {}) if active_completion else
-                await choose_player_cast_aim_for_ai(db, session, combat, achar, delayed, enemies_alive))
+                await choose_player_cast_aim_for_ai(db, session, combat, achar, delayed, enemies, enemies_alive, all_characters))
             if aim is not None:
                 response = await finish_player_slow_spell_as_ai(db, session, combat, achar, actor_name, user_id,
                     player_completion['pending_spell_id'] if active_completion else delayed['completion_id'], aim)

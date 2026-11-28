@@ -19,6 +19,30 @@ def live_hostile_ids(hostiles):
         if actor.get('hp_current', 0) > 0 and actor.get('present', True) is not False]
 
 
+async def choose_ai_delayed_aim(db, session, combat, caster, cast, enemies, hostiles, allies):
+    context = cast['ai_context']
+    spell = context['spell_data']
+    area = context.get('area_plan')
+    if area is None and core_spell_kind(context['spell_name'], spell) != 'sleep':
+        return await choose_ai_creature_aim(db, session, combat, caster, context, enemies, hostiles)
+
+    from services.combat_slow_ai_area_aim_service import choose_live_area_aim
+
+    declared = cast['ai_intent']['decision']
+    choice = await choose_live_area_aim(db, session=session, combat=combat, caster=caster,
+        spell=spell, spell_level=context['spell_level'], area=area or {},
+        requested_center=context.get('_slow_area_aim', declared.get('aoe_center')), primary=context.get('spell_target'),
+        enemies=enemies, hostiles=hostiles, allies=allies)
+    if choice is None:
+        return None
+    plan, focus, _ = choice
+    aimed = deepcopy(context)
+    aimed.update(spell_target=focus, target_ids=plan['creature_ids'], planned_area=plan['creature_ids'])
+    if area is not None:
+        aimed['area_plan'] = plan
+    return aimed
+
+
 async def choose_ai_creature_aim(db, session, combat, caster, context, enemies, hostiles):
     """Keep legal allocations and redirect only the darts or rays whose aim became illegal."""
     spell, name = context['spell_data'], context['spell_name']
@@ -92,12 +116,24 @@ async def choose_ai_creature_aim(db, session, combat, caster, context, enemies, 
     return aimed
 
 
-async def choose_player_cast_aim_for_ai(db, session, combat, caster, frame, hostiles):
+async def choose_player_cast_aim_for_ai(db, session, combat, caster, frame, enemies, hostiles, allies):
     """Select a valid aim through the original player command after a controller handoff."""
     from services.combat_slow_spell_delay_service import rebuild_delayed_spell_aim
 
     stored = frame['pending']
-    allow_alternatives = retargets_hostiles(stored['spell_name'], frame['cast']['spell'])
+    spell = frame['cast']['spell']
+    area = stored.get('area_plan')
+    if area is not None or core_spell_kind(stored['spell_name'], spell) == 'sleep':
+        from services.combat_slow_ai_area_aim_service import choose_live_area_aim
+
+        choice = await choose_live_area_aim(db, session=session, combat=combat, caster=caster,
+            spell=spell, spell_level=stored['spell_level'], area=area or {}, requested_center=stored.get('aoe_center'),
+            primary=next(iter(stored.get('target_ids') or ()), None), enemies=enemies, hostiles=hostiles, allies=allies)
+        if choice is None:
+            return None
+        _, _, confirmation = choice
+        return confirmation
+    allow_alternatives = retargets_hostiles(stored['spell_name'], spell)
     options = [None, *([target] for target in live_hostile_ids(hostiles))] if allow_alternatives else [None]
     for targets in options:
         try:

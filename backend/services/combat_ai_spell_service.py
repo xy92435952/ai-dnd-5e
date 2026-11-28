@@ -802,6 +802,7 @@ async def resolve_ai_spell_action(
             'target_ids': list(core_targets), 'actor_derived': deepcopy(actor_derived),
             'allow_hit_reactions': allow_hit_reactions,
             **({'_slow_spell_roll': slow_roll} if slow_roll else {}),
+            **({'_slow_area_aim': deepcopy(center)} if slow_roll >= 11 and (area_plan or core_kind == 'sleep') else {}),
             **original_save_fields,
             **({'chromatic_orb_plan': deepcopy(orb_plan)} if orb_plan else {}),
             **({'single_attack': deepcopy(single_attack)} if single_attack else {}),
