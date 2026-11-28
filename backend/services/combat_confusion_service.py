@@ -10,6 +10,7 @@ from services.armor_proficiency_service import armor_roll_context
 from services.combat_attack_damage_service import apply_attack_damage_to_target
 from services.combat_concentration_effect_service import discard_condition_sources
 from services.combat_grid_service import chebyshev_distance
+from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
 from services.combat_service import CombatService
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.dnd_rules import normalize_conditions, roll_saving_throw
@@ -206,14 +207,26 @@ async def settle_confusion_attack(db, *, session, combat, entity_id, actor, acto
     target_new_hp = target.get("hp_current")
     target_state = None
     concentration_log = None
+    damage = 0
+    origin_details = {}
     if attack_result.attack_roll.get("hit"):
+        from services.combat_incoming_attack_service import incoming_damage_source
+
+        defender = await incoming_damage_source(db, session, target['id'])
+        defended = resolve_typed_damage_resistance(defender, [{
+            'damage': attack_result.damage or 0,
+            'damage_type': attack_result.damage_type,
+            'magical': attack_result.damage_magical,
+        }])
+        damage = defended['damage']
+        origin_details = unknown_origin_fields(defended)
         target_new_hp, concentration_log, target_state = await apply_attack_damage_to_target(
             db,
             session_id=str(session.id),
             enemies=enemies,
             target_id=target["id"],
             target_is_enemy=bool(target["is_enemy"]),
-            damage=int(attack_result.damage or 0),
+            damage=damage,
             session=session,
             is_critical=bool(attack_result.attack_roll.get("is_crit")),
             attacker_id=entity_id,
@@ -235,7 +248,8 @@ async def settle_confusion_attack(db, *, session, combat, entity_id, actor, acto
         "target_name": target_name,
         "target_is_enemy": bool(target["is_enemy"]),
         "attack": attack_result.attack_roll,
-        "damage": int(attack_result.damage or 0),
+        "damage": damage,
+        **origin_details,
         "damage_roll": attack_result.damage_roll,
         "hit": bool(attack_result.attack_roll.get("hit")),
         "target_new_hp": target_new_hp,

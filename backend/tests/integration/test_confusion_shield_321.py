@@ -77,6 +77,70 @@ async def test_confusion_hit_still_triggers_shield(client, db_session, fighter_b
 
 
 
+@pytest.mark.parametrize('choice, d20, final_damage', [
+    ('no-slot', 12, 12),
+    ('decline', 12, 12),
+    ('shield', 12, 0),
+    ('shield', 16, 12),
+])
+async def test_confusion_hit_uses_active_elemental_resistance(client, db_session, fighter_battle,
+        combat_turn_intent, recorded_dice, choice, d20, final_damage):
+    from services.combat_absorb_elements_service import apply_absorb_elements_state
+
+    session, ward, combat, headers = fighter_battle
+    ward.char_class, ward.subclass = 'Wizard', None
+    ward.derived = {**ward.derived, 'ac': 15, 'hp_max': 50}
+    ward.hp_current = 50
+    ward.known_spells = ward.prepared_spells = ['Shield', 'Absorb Elements']
+    ward.spell_slots = {'1st': int(choice != 'no-slot')}
+    ward.conditions, ward.class_resources = [], {}
+    ward.concentration = 'Bless'
+    apply_absorb_elements_state(ward, 'fire', 1, combat=combat)
+    enemy = {**session.game_state['enemies'][0], 'conditions': ['confused'], 'actions': [
+        {'name': 'Ember', 'type': 'melee', 'attack_bonus': 5, 'damage': '1d6+19',
+         'damage_type': 'fire', 'reach': 5}],
+        'condition_durations': confusion(8, target_id=ward.id)}
+    session.game_state = {**session.game_state, 'enemies': [enemy]}
+    await db_session.commit()
+    queue, rolls = recorded_dice
+    queue(d20=[d20, 20], damage=[6])
+    url = f'/game/combat/{session.id}'
+    command = await combat_turn_intent(session.id)
+
+    async def post(path, body):
+        response = await client.post(url + path, headers=headers, json=body)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    opened = await post('/end-turn', command)
+    pending = opened.get('reaction_prompt')
+    selection = result = None
+    if choice == 'no-slot':
+        assert pending is None
+    else:
+        await db_session.refresh(ward)
+        assert pending and ward.hp_current == 50 and rolls == [(20, d20)]
+        selection = {'character_id': ward.id, 'combat_id': combat.id, 'reaction_type': choice,
+            'pending_reaction_id': pending['pending_reaction_id'], 'target_id': enemy['id']}
+        result = await post('/reaction', selection)
+    terminal = await post('/end-turn', command)
+    attack = terminal['confusion_turn']['attack']
+    await db_session.refresh(ward)
+    assert ward.hp_current == 50 - final_damage and attack['damage'] == final_damage
+    assert ward.spell_slots == {'1st': int(choice == 'decline')}
+    assert 'fire_resistance' in ward.conditions
+    if final_damage:
+        assert attack['damage_roll']['total'] == 25
+        assert attack['concentration_check']['dc'] == 10 and not attack['concentration_check']['broke']
+    else:
+        assert not attack['hit'] and attack['damage_roll'] is None and attack['concentration_check'] is None
+    expected_rolls = [(20, d20), (6, 6), (20, 20)] if final_damage else [(20, d20)]
+    assert await post('/end-turn', command) == terminal
+    if selection:
+        assert await post('/reaction', selection) == result
+    assert rolls == expected_rolls
+
+
 @pytest.mark.parametrize('mode', ['automatic-counter', 'counter-counter', 'behind-wall'])
 async def test_confusion_shield_resumes_after_its_own_counterspell(client, db_session, fighter_battle,
         combat_turn_intent, recorded_dice, mode):

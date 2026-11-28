@@ -12,12 +12,12 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.mark.parametrize('entry', ['end-turn', 'legacy-ai'])
-@pytest.mark.parametrize('mode', ['no-slot', 'automatic', 'allow', 'counter'])
+@pytest.mark.parametrize('mode', ['no-slot', 'automatic', 'allow', 'counter', 'mundane', 'magical'])
 async def test_confusion_random_melee_offers_npc_shield(client, db_session, fighter_battle,
         combat_turn_intent, recorded_dice, entry, mode):
     session, hero, combat, headers = fighter_battle
     ready = mode in {'allow', 'counter'}
-    has_slot = mode != 'no-slot'
+    has_slot = mode not in {'no-slot', 'mundane', 'magical'}
     if ready:
         hero.char_class, hero.subclass, hero.level = 'Wizard', None, 5
         hero.known_spells = hero.prepared_spells = ['Counterspell']
@@ -32,6 +32,9 @@ async def test_confusion_random_melee_offers_npc_shield(client, db_session, figh
         'char_class': 'Wizard', 'level': 3, 'known_spells': ['Shield'], 'prepared_spells': ['Shield'],
         'derived': {'hp_max': 40, 'ac': 15, 'speed': 30}, 'spell_slots': {'1st': int(has_slot)},
         'class_resources': {}, 'equipment': {}}
+    if mode in {'mundane', 'magical'}:
+        actor['actions'][0]['magical'] = mode == 'magical'
+        npc['resistances'] = ['nonmagical_bludgeoning']
     session.game_state = {**session.game_state, 'enemies': [actor, npc]}
     combat.turn_order = [*combat.turn_order, {'character_id': npc['id'], 'name': npc['name'], 'is_enemy': True}]
     combat.entity_positions = {**combat.entity_positions, hero.id: {'x': 4, 'y': 5},
@@ -100,8 +103,10 @@ async def test_confusion_random_melee_offers_npc_shield(client, db_session, figh
     assert attack['target_id'] == npc['id']
     assert attack['attack']['d20'] == 12 and attack['attack']['attack_total'] == 17
     blocked = mode in {'automatic', 'allow'}
-    assert (npc['hp_current'], attack['attack']['target_ac'], attack['hit'], rolls) == (
-        (40, 20, False, [(20, 12)]) if blocked else (36, 15, True, [(20, 12), (6, 4)]))
+    damage = 0 if blocked else 2 if mode == 'mundane' else 4
+    assert (npc['hp_current'], attack['damage']) == (40 - damage, damage)
+    assert (attack['attack']['target_ac'], attack['hit'], rolls) == (
+        (20, False, [(20, 12)]) if blocked else (15, True, [(20, 12), (6, 4)]))
     assert npc['spell_slots'] == {'1st': 0}
     assert bool(get_turn_state(combat, npc['id']).get('reaction_used')) is has_slot
     assert ('shield_spell' in npc['conditions']) is blocked

@@ -227,6 +227,8 @@ async def test_confusion_roll_seven_to_eight_resolves_random_melee_damage():
                 },
                 damage=7,
                 damage_roll={"total": 7, "rolls": [4], "modifier": 3},
+                damage_type="bludgeoning",
+                damage_magical=None,
             )
 
     enemies = [{

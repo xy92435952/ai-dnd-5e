@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from services.combat_damage_origin_service import magical_origin
 from services.dnd_rules import roll_attack, roll_dice, should_auto_crit_melee_target
 
 
@@ -16,6 +17,8 @@ class AttackResult:
         narration: str,
         damage_type: str | None = None,
         damage_profile: tuple[dict, dict] | None = None,
+        *,
+        damage_magical: bool | None = None,
     ):
         self.attack_roll = attack_roll
         self.damage = damage
@@ -23,6 +26,7 @@ class AttackResult:
         self.narration = narration
         self.damage_type = damage_type
         self.damage_profile = damage_profile
+        self.damage_magical = damage_magical
 
     def to_dict(self) -> dict:
         return {
@@ -204,7 +208,8 @@ def resolve_rolled_attack_damage(attacker_derived, target_derived, attack_roll, 
         attack_roll,
         damage,
     )
-    return AttackResult(attack_roll, damage, damage_roll, narration, attacker_derived.get('damage_type'))
+    return AttackResult(attack_roll, damage, damage_roll, narration, attacker_derived.get('damage_type'),
+        damage_magical=magical_origin(attacker_derived.get('_weapon_profile')))
 
 
 def build_attack_narration(
