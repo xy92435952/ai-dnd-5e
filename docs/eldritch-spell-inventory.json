@@ -28,8 +28,8 @@
   "limits": [
     "Public index verifies names/levels/schools/book membership, not full rule text or executable coverage.",
     "Only Wizard membership audited; other classes in current catalog may include erroneous subclass-expanded lists.",
-    "Tasha optional additional class-list features are not included by this spell-source index; separate verification required.",
-    "Non-SRD PHB and XGE/TCE full text/errata need accessible official 2014 evidence before detailed implementation. Absorb Elements has an individually verified official body and original-book crosscheck. The two user-authorized community-PHB rows and the reviewed original XGE Toll the Dead page are individual exceptions.",
+    "The TCE optional Wizard roster has a separate source comparison. That feature still requires an opt-in policy and acceptance.",
+    "Spell rows record accessible sources or individually authorized translations. Detailed implementation and gameplay acceptance require separate review.",
     "Evidence paths locate prior tests/reviews; not claims of new test execution or full acceptance.",
     "Estimates separate incremental spell work and shared foundations; source gaps block implementation acceptance, not their explicit audit.",
     "goal_complete is deliberately false: generation cannot sign off the Goal; use the human acceptance audit and Goal tool."
@@ -18582,6 +18582,176 @@
         ],
         "scope": "The any-school replacement exception follows the spell learned in the original unrestricted slot. Does not verify all known/slot counts."
       },
+      "tce_additional_wizard_spells": {
+        "feature_name": "Additional Wizard Spells",
+        "book": "TCE",
+        "printing": "First Printing, November 2020",
+        "printed_page": 75,
+        "pdf_page": 76,
+        "source_url": "https://fliphtml5.com/uliml/idtc/Tasha%E2%80%99s_Cauldron_of_Everything/76/",
+        "corroborating_scan_url": "https://jamnoran.se/dnd/Books/D%26D%20Player_s%20Handbooks/Tasha%E2%80%99s%20Cauldron%20of%20Everything.pdf#page=76",
+        "corroborating_scan_sha256": "8e7550f9c5ba60ec0311f6349ac6a7eb2e902c6078654b4927457202e2d65d97",
+        "errata_url": "https://www.dndbeyond.com/sources/dnd/sae/tashas-cauldron-of-everything",
+        "wizard_class_level": 1,
+        "requires_dm_consultation": true,
+        "third_caster_extension_confirmed": false,
+        "campaign_option_implemented": false,
+        "applicability_sources": {
+          "eldritch_knight": "https://fliphtml5.com/vmzaj/knhj/77/",
+          "arcane_trickster": "https://fliphtml5.com/vmzaj/knhj/100/",
+          "multiclass_learning": "https://www.dndbeyond.com/sources/dnd/basic-rules-2014/customization-options",
+          "sage_advice": "https://www.dndbeyond.com/sources/dnd/sac/sage-advice-compendium"
+        },
+        "srd_5_1_pdf_url": "https://media.wizards.com/2016/downloads/DND/SRD-OGL_V5.1.pdf",
+        "srd_5_1_pdf_sha256": "d3f94417d2532f42a5abaec07e71a59007bf6cc46992c6458be6667f7a9f1e34",
+        "spells": [
+          {
+            "level": 0,
+            "name_en": "Booming Blade",
+            "school_en": "evocation",
+            "book": "TCE"
+          },
+          {
+            "level": 0,
+            "name_en": "Green-Flame Blade",
+            "school_en": "evocation",
+            "book": "TCE"
+          },
+          {
+            "level": 0,
+            "name_en": "Lightning Lure",
+            "school_en": "evocation",
+            "book": "TCE"
+          },
+          {
+            "level": 0,
+            "name_en": "Mind Sliver",
+            "school_en": "enchantment",
+            "book": "TCE"
+          },
+          {
+            "level": 0,
+            "name_en": "Sword Burst",
+            "school_en": "conjuration",
+            "book": "TCE"
+          },
+          {
+            "level": 1,
+            "name_en": "Tasha's Caustic Brew",
+            "school_en": "evocation",
+            "book": "TCE"
+          },
+          {
+            "level": 2,
+            "name_en": "Augury",
+            "school_en": "divination",
+            "book": "PHB2014",
+            "ritual": true,
+            "srd_5_1_pdf_page": 120
+          },
+          {
+            "level": 2,
+            "name_en": "Enhance Ability",
+            "school_en": "transmutation",
+            "book": "PHB2014",
+            "srd_5_1_pdf_page": 139
+          },
+          {
+            "level": 2,
+            "name_en": "Tasha's Mind Whip",
+            "school_en": "enchantment",
+            "book": "TCE"
+          },
+          {
+            "level": 3,
+            "name_en": "Intellect Fortress",
+            "school_en": "abjuration",
+            "book": "TCE"
+          },
+          {
+            "level": 3,
+            "name_en": "Speak with Dead",
+            "school_en": "necromancy",
+            "book": "PHB2014",
+            "srd_5_1_pdf_page": 181
+          },
+          {
+            "level": 3,
+            "name_en": "Spirit Shroud",
+            "school_en": "necromancy",
+            "book": "TCE"
+          },
+          {
+            "level": 3,
+            "name_en": "Summon Fey",
+            "school_en": "conjuration",
+            "book": "TCE"
+          },
+          {
+            "level": 3,
+            "name_en": "Summon Shadowspawn",
+            "school_en": "conjuration",
+            "book": "TCE"
+          },
+          {
+            "level": 3,
+            "name_en": "Summon Undead",
+            "school_en": "necromancy",
+            "book": "TCE",
+            "printed_list_school_en": "conjuration"
+          },
+          {
+            "level": 4,
+            "name_en": "Divination",
+            "school_en": "divination",
+            "book": "PHB2014",
+            "ritual": true,
+            "srd_5_1_pdf_page": 136
+          },
+          {
+            "level": 4,
+            "name_en": "Summon Aberration",
+            "school_en": "conjuration",
+            "book": "TCE"
+          },
+          {
+            "level": 4,
+            "name_en": "Summon Construct",
+            "school_en": "conjuration",
+            "book": "TCE"
+          },
+          {
+            "level": 4,
+            "name_en": "Summon Elemental",
+            "school_en": "conjuration",
+            "book": "TCE"
+          },
+          {
+            "level": 6,
+            "name_en": "Summon Fiend",
+            "school_en": "conjuration",
+            "book": "TCE"
+          },
+          {
+            "level": 6,
+            "name_en": "Tasha's Otherworldly Guise",
+            "school_en": "transmutation",
+            "book": "TCE"
+          },
+          {
+            "level": 7,
+            "name_en": "Dream of the Blue Veil",
+            "school_en": "conjuration",
+            "book": "TCE"
+          },
+          {
+            "level": 9,
+            "name_en": "Blade of Disaster",
+            "school_en": "conjuration",
+            "book": "TCE"
+          }
+        ]
+      },
       "unresolved": [
         {
           "id": "S01",
@@ -18593,19 +18763,19 @@
           "id": "S02",
           "scope": "9 PHB non-SRD Wizard spells",
           "gate": "each E batch before implementation/support promotion",
-          "status": "public_index_verified_full_2014_text_pending"
+          "status": "individual_text_sources_recorded_in_inventory"
         },
         {
           "id": "S03",
           "scope": "XGE45/TCE15 full 2014 spell text and applicable errata",
           "gate": "existing3 in E; remaining57 in Goal9-12 before implementation",
-          "status": "public_index_verified_full_2014_text_pending"
+          "status": "individual_text_sources_and_errata_recorded_in_inventory"
         },
         {
           "id": "S04",
           "scope": "Tasha optional additional Wizard spells and applicability to third casters",
-          "gate": "Goal9 verify applicability and separate explicit campaign option; do not silently alter old campaigns",
-          "status": "not_in_the_192_source_roster; names/count/effort_not_assumed"
+          "gate": "Goal9 explicit opt-in, third-caster applicability decision and acceptance",
+          "status": "original_roster_verified_wizard_feature_policy_pending"
         }
       ]
     },
@@ -18923,7 +19093,68 @@
     "limits": [
       "Current code values outside levels 3-6 are observations, not independently verified rule facts.",
       "Source/code matches do not accept create/upgrade/restore/browser behavior; see the learning audit."
-    ]
+    ],
+    "tce_additional_wizard_comparison": {
+      "total_in_print": 23,
+      "level_0_4_count": 19,
+      "already_indexed_0_4": [
+        "Booming Blade",
+        "Green-Flame Blade",
+        "Lightning Lure",
+        "Mind Sliver",
+        "Sword Burst",
+        "Tasha's Caustic Brew",
+        "Tasha's Mind Whip",
+        "Intellect Fortress",
+        "Spirit Shroud",
+        "Summon Fey",
+        "Summon Shadowspawn",
+        "Summon Undead",
+        "Summon Aberration",
+        "Summon Construct",
+        "Summon Elemental"
+      ],
+      "outside_index_0_4": [
+        {
+          "name_en": "Augury",
+          "level": 2,
+          "already_in_game_catalog": false
+        },
+        {
+          "name_en": "Enhance Ability",
+          "level": 2,
+          "already_in_game_catalog": true
+        },
+        {
+          "name_en": "Speak with Dead",
+          "level": 3,
+          "already_in_game_catalog": false
+        },
+        {
+          "name_en": "Divination",
+          "level": 4,
+          "already_in_game_catalog": false
+        }
+      ],
+      "above_level_4": [
+        {
+          "name_en": "Summon Fiend",
+          "level": 6
+        },
+        {
+          "name_en": "Tasha's Otherworldly Guise",
+          "level": 6
+        },
+        {
+          "name_en": "Dream of the Blue Veil",
+          "level": 7
+        },
+        {
+          "name_en": "Blade of Disaster",
+          "level": 9
+        }
+      ]
+    }
   },
   "official_unique_count": 192,
   "books": {
@@ -18980,10 +19211,10 @@
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
-    "backend/scripts/audit_eldritch_spell_catalog.py": "de29f6c15303b724248a2f8d6bb700036569ebb6650e5bc7209f662f75ee207b",
+    "backend/scripts/audit_eldritch_spell_catalog.py": "d23d86d56337b986121338aa26e154e99d497689a0af2a13dc2dd0c8d46b3ed0",
     "backend/scripts/eldritch_spell_audit_reviews.py": "c05a72c2d6022addc868cd39191e38c776c041c302f9f3a304c74946663a2d63",
     "backend/scripts/eldritch_spell_audit_plan.py": "0cae53de88294ecc9b8ee6906a06b80462e5d38c4be0f155b24f609cd9728e44",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
-    "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
+    "docs/eldritch-spell-learning-sources.json": "8c2586f4044a25980f5e652209d63782d964e6896d92089fbee6819af4c76169"
   }
 }

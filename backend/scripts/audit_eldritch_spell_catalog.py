@@ -384,6 +384,28 @@ def learning_audit():
                    'Source/code matches do not accept create/upgrade/restore/browser behavior; see the learning audit.']}
 
 
+def additional_wizard_spell_comparison(spells, roster, registered):
+    indexed, outside, high = [], [], []
+    seen = set()
+    for spell in spells:
+        name = canonical_name(spell['name_en'])
+        assert name not in seen, f'Duplicate TCE optional wizard spell: {name}'
+        seen.add(name)
+        level = spell['level']
+        indexed_spell = roster.get(name)
+        if indexed_spell:
+            assert (level, spell['school_en']) == (indexed_spell['level'], indexed_spell['school_en']), name
+            assert spell['book'] in indexed_spell['books'], name
+            indexed.append(name)
+        elif level > 4:
+            high.append({'name_en': name, 'level': level})
+        else:
+            assert spell['book'] == 'PHB2014' and spell.get('srd_5_1_pdf_page'), name
+            outside.append({'name_en': name, 'level': level, 'already_in_game_catalog': name in registered})
+    return {'total_in_print': len(seen), 'level_0_4_count': len(indexed) + len(outside),
+            'already_indexed_0_4': indexed, 'outside_index_0_4': outside, 'above_level_4': high}
+
+
 def enrich_inventory(report):
     source_path = ROOT / 'docs/eldritch-spell-official-index.json'
     source = json.loads(source_path.read_text(encoding='utf-8'))
@@ -449,12 +471,16 @@ def enrich_inventory(report):
             'existing_wizard_entries': sum(row['catalog_state'] == 'wizard_entry' for row in book_rows),
             'catalog_metadata_errors': sum(row['catalog_state'] == 'catalog_metadata_error' for row in book_rows),
             'missing': sum(row['catalog_state'] == 'missing' for row in book_rows)}
+    learning = learning_audit()
+    feature = learning['sources']['tce_additional_wizard_spells']
+    learning['tce_additional_wizard_comparison'] = additional_wizard_spell_comparison(
+        feature['spells'], roster, current_all)
     return {**report, 'audit_phase': 'source_code_dependency_and_effort_audit', 'rows': rows,
         'implementation_summary': summarize_plan(rows),
         'estimate_unit': '8-hour engineer-day; judgment range, not measured AI elapsed time or delivery promise',
         'audit_acceptance_document': 'docs/eldritch-spell-b07-audit.md',
         'learning_review_document': 'docs/eldritch-spell-learning-audit.md',
-        'learning_audit': learning_audit(),
+        'learning_audit': learning,
         'official_unique_count': len(rows), 'books': books, 'srd_crosscheck_count': len(srd['rows']),
         'metadata_mismatch_count': sum(bool(row['metadata_mismatches']) for row in rows),
         'review_counts': dict(sorted(Counter(row['review_status'] for row in rows).items())),
@@ -465,8 +491,8 @@ def enrich_inventory(report):
             'docs/eldritch-spell-srd-crosscheck.json', 'docs/eldritch-spell-learning-sources.json')},
         'limits': ['Public index verifies names/levels/schools/book membership, not full rule text or executable coverage.',
             'Only Wizard membership audited; other classes in current catalog may include erroneous subclass-expanded lists.',
-            'Tasha optional additional class-list features are not included by this spell-source index; separate verification required.',
-            'Non-SRD PHB and XGE/TCE full text/errata need accessible official 2014 evidence before detailed implementation. Absorb Elements has an individually verified official body and original-book crosscheck. The two user-authorized community-PHB rows and the reviewed original XGE Toll the Dead page are individual exceptions.',
+            'The TCE optional Wizard roster has a separate source comparison. That feature still requires an opt-in policy and acceptance.',
+            'Spell rows record accessible sources or individually authorized translations. Detailed implementation and gameplay acceptance require separate review.',
             'Evidence paths locate prior tests/reviews; not claims of new test execution or full acceptance.',
             'Estimates separate incremental spell work and shared foundations; source gaps block implementation acceptance, not their explicit audit.',
             'goal_complete is deliberately false: generation cannot sign off the Goal; use the human acceptance audit and Goal tool.']}
@@ -525,7 +551,7 @@ def markdown_table(report):
                 '官方2014全文待取得/核实' if row['rule_text_review'].endswith('_pending') else
                 'SRD5.1可读，实施前逐项复核')
         lines.append(f"| {row['level']} · {row['name_en']} | {plan['phase']}/{plan['batch']} | {span(row['estimate_days'])} | {plan['acceptance_focus']} | {gate} |")
-    lines += ['', '具体依赖=该批前置批次+该批共用基础；风险继承批次，待正文核实的条目额外受来源门禁约束。估算不包含尚未核实的Tasha可选名单。', '']
+    lines += ['', '具体依赖由前置批次和共用基础构成。估算按原192项计算。TCE可选名单另见[名单核验](eldritch-tce-additional-wizard-spells-350.md)。', '']
     return '\n'.join(lines)
 
 

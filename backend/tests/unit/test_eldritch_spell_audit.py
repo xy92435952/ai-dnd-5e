@@ -343,3 +343,27 @@ def test_learning_source_mismatch_cannot_be_reported_as_verified(monkeypatch):
     monkeypatch.setattr(audit, 'third_caster_known', lambda level: 99)
     review = audit.learning_audit()
     assert [row['current_code']['level'] for row in review['levels'] if row['review'] == 'source_code_mismatch'] == [3, 4, 5, 6]
+
+
+def test_tce_optional_wizard_feature_audits_identity_overlap_without_expanding_the_base_index():
+    report = audit.enrich_inventory(audit.inventory())
+    learning = report['learning_audit']
+    feature = learning['sources']['tce_additional_wizard_spells']
+    optional = learning['tce_additional_wizard_comparison']
+    assert len(report['rows']) == 192 and report['official_unique_count'] == 192
+    assert feature['printed_page'] == 75 and feature['wizard_class_level'] == 1
+    assert feature['requires_dm_consultation'] is True
+    assert feature['third_caster_extension_confirmed'] is False
+    assert feature['campaign_option_implemented'] is False
+    assert optional['total_in_print'] == 23 and optional['level_0_4_count'] == 19
+    assert len(optional['already_indexed_0_4']) == 15
+    assert {name for name in optional['already_indexed_0_4']} == {
+        row['name_en'] for row in report['rows'] if row['books'] == ['TCE']}
+    outside = {item['name_en']: item for item in optional['outside_index_0_4']}
+    assert set(outside) == {'Augury', 'Enhance Ability', 'Speak with Dead', 'Divination'}
+    assert {name for name, item in outside.items() if item['already_in_game_catalog']} == {'Enhance Ability'}
+    assert {item['name_en']: item['level'] for item in optional['above_level_4']} == {
+        'Summon Fiend': 6, "Tasha's Otherworldly Guise": 6, 'Dream of the Blue Veil': 7,
+        'Blade of Disaster': 9}
+    undead = next(row for row in feature['spells'] if row['name_en'] == 'Summon Undead')
+    assert undead['printed_list_school_en'] == 'conjuration' and undead['school_en'] == 'necromancy'
