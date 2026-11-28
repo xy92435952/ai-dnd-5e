@@ -244,7 +244,7 @@ async def _finish_choice(db, session, combat, caster, req, pending, event, frame
         **({'dice_result': {'hazard': hazard}} if hazard else {})}
 
 
-async def finish_enemy_linked_fall(db, session, combat, event, frame, *, effect):
+async def finish_enemy_linked_fall(db, session, combat, event, frame, *, effect, previous_effect=None):
     target = await _target(db, session, event['target_id'])
     outcome = effect.get('outcome')
     if not isinstance(target, dict) or outcome not in {'resolved', 'countered', 'cancelled'}:
@@ -270,11 +270,14 @@ async def finish_enemy_linked_fall(db, session, combat, event, frame, *, effect)
             narration += hazard_result_to_log_text(hazard)
     _save_outcome(combat, frame, event, hazard, prompt)
     waiting_fall = bool(prompt and prompt['trigger'] == TRIGGER)
+    reaction_effect = effect if protected else {**effect, 'hazard': hazard}
+    if previous_effect:
+        reaction_effect = {**previous_effect, 'hazard': hazard}
     return {'action': 'reaction', 'attack_roll_resumed': True, 'target_id': event['target_id'],
         'reaction_prompt': prompt, 'pending_movement': bool(prompt), 'pending_counterspell': False,
         'pending_damage': waiting_fall, 'pending_defense': waiting_fall,
         'pending_save': bool(prompt) and not waiting_fall, 'narration': narration,
-        'reaction_effect': effect if protected else {**effect, 'hazard': hazard},
+        'reaction_effect': reaction_effect,
         **({'dice_result': {'hazard': hazard}} if hazard and not protected else {})}
 
 

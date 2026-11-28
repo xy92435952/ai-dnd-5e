@@ -54,6 +54,7 @@ async def start_reaction_move_fall(db, *, session, combat, entity_id, position, 
     target = await _target(db, session, entity_id)
     if target is None:
         return None
+    effect = None
     if movement and isinstance(target, dict):
         from services.enemy_move_feather_fall_service import protected_enemy_fall
         from services.enemy_reaction_move_feather_fall_service import stage_enemy_fall
@@ -62,13 +63,17 @@ async def start_reaction_move_fall(db, *, session, combat, entity_id, position, 
             owner=owner_id, participant=participant, movement=movement)
         if prompt:
             return None, prompt, event
-        if effect:
+        if effect and effect['outcome'] == 'resolved':
             return protected_enemy_fall(event, effect), None, event
     prompt = await offer_fall_reaction(db, session, combat, event, target, parent=_prompt_parent(owner_id, depth))
     if prompt:
+        if effect:
+            movement['step']['enemy_fall_effect'] = deepcopy(effect)
         return None, prompt, event
     hazard, prompt = await _land(db, session, combat, target, event,
         owner_id=owner_id, depth=depth, participant=participant)
+    if effect:
+        hazard['feather_fall'] = deepcopy(effect)
     return hazard, prompt, event
 
 

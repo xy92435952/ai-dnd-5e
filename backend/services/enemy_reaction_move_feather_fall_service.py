@@ -33,7 +33,8 @@ def _step_stamp(frame):
     })
 
 
-async def stage_enemy_fall(db, session, combat, enemy, event, *, owner, participant, movement):
+async def stage_enemy_fall(db, session, combat, enemy, event, *, owner, participant, movement,
+        countered_casters=(), previous_choices=()):
     if not movement or owner not in grapple_sources(enemy.get('condition_durations')):
         return None, None
     step = movement['step']
@@ -63,11 +64,18 @@ async def stage_enemy_fall(db, session, combat, enemy, event, *, owner, particip
             parent['ai_maneuver'] = True
         parent.update(attack_id=attack, movement_request_id=source['request']['pending_reaction_id'],
             attack_stamp=_attack_stamp(original.response))
-    window = await begin_enemy_fall_window(db, session, combat, enemy, event,
-        pending=pending, parent=parent, allow_ally=True)
-    if window is None:
-        return None, None
-    return await open_enemy_fall_counter(db, session, combat, enemy, window)
+    last = None
+    while True:
+        window = await begin_enemy_fall_window(db, session, combat, enemy, event, pending=pending,
+            parent={**parent, 'countered_casters': list(countered_casters),
+                'previous_fall_choices': list(previous_choices)}, allow_ally=True, declined=countered_casters)
+        if window is None:
+            return last, None
+        effect, prompt = await open_enemy_fall_counter(db, session, combat, enemy, window)
+        if prompt or not effect.get('counterspelled'):
+            return effect, prompt
+        last = effect
+        countered_casters = (*countered_casters, window.caster_id)
 
 
 def _attack_stamp(response):
@@ -165,6 +173,12 @@ async def require_origin_receipt(db, session, combat, window):
         _require_ally_prompt(window, root.get('reaction_prompt') or {})
     else:
         _require_maneuver_origins(session, combat, window, owner, frame)
+    for choice in window.cast_state.get('previous_fall_choices', ()):
+        row = combat_receipt(session, f"reaction:{choice['event_id']}")
+        if (not row or not row.response or row.combat_id != window.combat_id
+                or row.actor_character_id != choice['actor_id']
+                or row.fingerprint != combat_command_fingerprint(choice['payload'])):
+            raise HTTPException(409, STALE)
     require_enemy_fall_payment(session, combat, window)
 
 
@@ -346,28 +360,47 @@ async def continue_enemy_cast(db, session, combat, window):
     effect = finish_enemy_fall_spell(db, session, combat, window, enemy)
     response.update(reaction_effect=effect, narration=(f"{cast['actor_name']}的羽落术被反制。"
         if effect.get('counterspelled') else f"{cast['actor_name']}施放羽落术，{enemy['name']}开始缓慢下降。"))
+    effective, successor = effect, None
+    if effect.get('counterspelled'):
+        enemy = await _target(db, session, target)
+        prior = (*cast.get('previous_fall_choices', ()), *window.choices)
+        retry, successor = await stage_enemy_fall(db, session, combat, enemy, event,
+            owner=owner, participant=pending['participant_index'], movement=frame,
+            countered_casters=(*cast.get('countered_casters', ()), window.caster_id), previous_choices=prior)
+        effective = retry or effect
+
     group = frame['step'].get(GROUP)
-    if group:
-        record_enemy_group_fall(group, pending['participant_index'], effect)
+    if successor:
+        frame['fall_wait'] = successor['instant_spell_id']
+        frame['child_receipts'] = list({row['key']: row for row in [
+            *frame.get('child_receipts', []), *[
+                {'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'], 'payload': choice['payload']}
+                for choice in window.choices],
+        ]}.values())
+        save_movement_frame(combat, owner, frame)
+        response.update(reaction_prompt=successor,
+            narration=f"{cast['actor_name']}的羽落术被反制，等待另一位施法者的羽落术结算。")
+    elif group:
+        record_enemy_group_fall(group, pending['participant_index'], effective)
         frame.pop('fall_wait', None)
         frame.pop('fall_event', None)
         save_movement_frame(combat, owner, frame)
     else:
         prompt = None
-        if effect.get('counterspelled'):
+        if effective.get('counterspelled'):
             enemy = await _target(db, session, target)
             prompt = await offer_fall_reaction(db, session, combat, event, enemy, parent=_prompt_parent(owner, frame['depth']))
             hazard = None
             if not prompt:
                 hazard, prompt = await _land(db, session, combat, enemy, event,
                     owner_id=owner, depth=frame['depth'], participant=pending['participant_index'])
-                hazard['feather_fall'] = deepcopy(effect)
+                hazard['feather_fall'] = deepcopy(effective)
                 effect['hazard'] = deepcopy(hazard)
                 response['dice_result'] = {'hazard': deepcopy(hazard)}
             else:
-                frame['step']['enemy_fall_effect'] = deepcopy(effect)
+                frame['step']['enemy_fall_effect'] = deepcopy(effective)
         else:
-            hazard = protected_enemy_fall(event, effect)
+            hazard = protected_enemy_fall(event, effective)
         _save_outcome(combat, frame, owner_id=owner, target_id=target, hazard=hazard, prompt=prompt)
 
     async def settled(_session_id, _req, _db, _user_id):

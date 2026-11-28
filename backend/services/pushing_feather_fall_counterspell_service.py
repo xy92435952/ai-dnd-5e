@@ -33,7 +33,7 @@ async def stage_pushing_fall_counter(db, *, session, combat, caster, req, pendin
     return window
 
 
-async def stage_enemy_pushing_fall(db, session, combat, pending, progress, target, event):
+async def stage_enemy_pushing_fall(db, session, combat, pending, progress, target, event, *, countered_casters=()):
     from services.combat_pushing_hazard_service import require_paid_pushing_maneuver
 
     kind = (pending.get('attack_origin') or {}).get('kind')
@@ -52,13 +52,20 @@ async def stage_enemy_pushing_fall(db, session, combat, pending, progress, targe
         pending['_ai_pushing_fall'] = True
     else:
         require_paid_pushing_maneuver(session, pending, str(combat.id), owner, attack_id, target_id)
-    window = await begin_enemy_fall_window(db, session, combat, target, event,
-        pending={'active_aftermath_owner_id': owner, 'pending_attack_id': attack_id,
-            'target_id': target_id, 'pending_pushing': True},
-        parent=parent, allow_ally=True)
-    if window is None:
-        return None, None
-    return await open_enemy_fall_counter(db, session, combat, target, window)
+    previous_effect = None
+    while True:
+        window = await begin_enemy_fall_window(db, session, combat, target, event,
+            pending={'active_aftermath_owner_id': owner, 'pending_attack_id': attack_id,
+                'target_id': target_id, 'pending_pushing': True},
+            parent={**parent, 'countered_casters': list(countered_casters)},
+            allow_ally=True, declined=countered_casters)
+        if window is None:
+            return previous_effect, None
+        effect, prompt = await open_enemy_fall_counter(db, session, combat, target, window)
+        if prompt or not effect.get('counterspelled'):
+            return effect, prompt
+        previous_effect = effect
+        countered_casters = (*countered_casters, window.caster_id)
 
 
 def _enemy_parent(combat, window):

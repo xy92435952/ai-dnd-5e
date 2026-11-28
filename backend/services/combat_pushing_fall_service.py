@@ -251,13 +251,27 @@ async def finish_enemy_pushing_fall(db, session, combat, window, event, frame, *
         progress.pop('fall_wait', None)
         if effect.get('outcome') == 'resolved':
             effect = {**effect, 'protected': True}
-            hazard = _protected_enemy_fall(event, effect)
+        settled_effect = effect
+        if effect.get('counterspelled'):
+            from services.pushing_feather_fall_counterspell_service import stage_enemy_pushing_fall
+
+            previous = (*window.cast_state.get('countered_casters', ()), window.caster_id)
+            backup_effect, prompt = await stage_enemy_pushing_fall(
+                db, session, combat, pending, progress, target, event, countered_casters=previous)
+            settled_effect = backup_effect or effect
+            target = refresh_movement_actor(session, target)
+        if prompt:
+            _set_wait(progress, event, prompt['instant_spell_id'])
+            narration = f'{name}的羽落术被反制。等待结算下一次羽落术。'
+        elif settled_effect.get('outcome') == 'resolved':
+            hazard = _protected_enemy_fall(event, {**settled_effect, 'protected': True})
             target_name = movement_value(target, 'name', '坠落者')
-            narration = f'{name}施放羽落术，{target_name}开始缓慢下降。'
+            narration = (f'{name}施放羽落术，{target_name}开始缓慢下降。' if settled_effect is effect
+                else f'{name}的羽落术被反制。{target_name}在后续羽落术保护下缓慢下降。')
         else:
             hazard, prompt = await _fall_fallback(db, session, combat, pending, progress, target, event)
             if hazard:
-                hazard['feather_fall'] = effect
+                hazard['feather_fall'] = settled_effect
             reason = '已失效' if effect.get('outcome') == 'cancelled' else '被反制'
             continuation = hazard_result_to_log_text(hazard) if hazard else '等待下一位可施放羽落术的角色决定。'
             narration = f'{name}的羽落术{reason}。{continuation}'

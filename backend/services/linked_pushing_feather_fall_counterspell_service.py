@@ -59,6 +59,46 @@ async def stage(db, *, session, combat, caster, req, pending, payment, snapshot)
     return window
 
 
+async def _begin_enemy_linked_window(db, session, combat, target, event, *, attack_id, depth,
+        countered_casters=(), prior_receipts=()):
+    owner = event['target_id']
+    return await begin_enemy_fall_window(db, session, combat, target, event,
+        pending={'movement_owner_id': owner, 'target_id': owner}, parent={
+            'parent_kind': KIND, 'movement_owner_id': owner, 'movement_depth': depth,
+            'attack_id': attack_id, 'opening': True, 'movement_family': 'linked_pushing',
+            'countered_casters': list(countered_casters), 'previous_fall_receipts': deepcopy(list(prior_receipts))},
+        allow_ally=True, declined=countered_casters)
+
+
+def _fall_choice_receipts(window):
+    receipts = {entry['key']: entry for entry in window.cast_state.get('previous_fall_receipts', ())}
+    for choice in window.choices:
+        key = f"reaction:{choice['event_id']}"
+        receipts[key] = {'key': key, 'actor_id': choice['actor_id'], 'payload': deepcopy(choice['payload'])}
+    return list(receipts.values())
+
+
+async def _retry_countered_enemy_fall(db, session, combat, target, event, frame, window, effect):
+    owner = event['target_id']
+    last_effect = effect
+    while window.outcome == 'countered':
+        cast = window.cast_state
+        countered = (*cast.get('countered_casters', ()), window.caster_id)
+        backup = await _begin_enemy_linked_window(db, session, combat, target, event,
+            attack_id=cast['attack_id'], depth=cast['movement_depth'], countered_casters=countered,
+            prior_receipts=_fall_choice_receipts(window))
+        if backup is None:
+            break
+        backup.cast_state['step_stamp'] = _step_stamp(frame)
+        _save_wait(combat, owner, frame, backup)
+        settled, prompt = await open_enemy_fall_counter(db, session, combat, target, backup)
+        if prompt:
+            _save_wait(combat, owner, frame, backup, prompt)
+            return last_effect, prompt
+        last_effect, window = settled, backup
+    return last_effect, None
+
+
 async def stage_enemy_linked_fall(db, session, combat, pending, progress, target, event):
     from services.combat_linked_pushing_hazard_service import linked_ai_push_parent
     from services.combat_pushing_move_continuation_service import pause_pushing
@@ -68,11 +108,8 @@ async def stage_enemy_linked_fall(db, session, combat, pending, progress, target
         return None, None
     owner = event['target_id']
     depth = attack['movement_depth'] + 1
-    window = await begin_enemy_fall_window(db, session, combat, target, event,
-        pending={'movement_owner_id': owner, 'target_id': owner}, parent={
-            'parent_kind': KIND, 'movement_owner_id': owner, 'movement_depth': depth,
-            'attack_id': pending['pending_attack_id'], 'opening': True, 'movement_family': 'linked_pushing'},
-        allow_ally=True)
+    window = await _begin_enemy_linked_window(db, session, combat, target, event,
+        attack_id=pending['pending_attack_id'], depth=depth)
     if window is None:
         return None, None
     previously_pending = progress['result'].get('pending_movement', False)
@@ -82,6 +119,8 @@ async def stage_enemy_linked_fall(db, session, combat, pending, progress, target
     frame = movement_frame(combat, owner, depth)
     window.cast_state['step_stamp'] = _step_stamp(frame)
     effect, prompt = await open_enemy_fall_counter(db, session, combat, target, window)
+    if not prompt and effect['outcome'] == 'countered':
+        effect, prompt = await _retry_countered_enemy_fall(db, session, combat, target, event, frame, window, effect)
     if prompt is None:
         take_movement_frame(combat, owner, depth)
         progress.pop('fall_event')
@@ -205,6 +244,7 @@ async def require_origin_receipt(db, session, window, *, combat):
 
     if window.cast_state.get('automatic_enemy'):
         from services.combat_linked_pushing_hazard_service import linked_push_ai_opening_digest, linked_push_origin_records
+        from services.ready_weapon_shield_counterspell_service import _require_movement_receipts
 
         saved = _enemy_parent(combat, window)
         if saved is None or window.cast_state.get('opening'):
@@ -226,6 +266,7 @@ async def require_origin_receipt(db, session, window, *, combat):
         source = await db.get(Character, frame['source']['owner_id'])
         if source is None or str(source.session_id) != str(session.id):
             raise HTTPException(409, _STALE)
+        _require_movement_receipts(session, window.combat_id, window.cast_state.get('previous_fall_receipts', ()))
         require_enemy_fall_payment(session, combat, window)
         return
     parent = _parent(combat, window)
@@ -335,14 +376,20 @@ async def _continue_enemy(db, session, combat, window):
     if window.outcome != 'cancelled' and not isinstance(target, dict):
         raise HTTPException(409, _STALE)
     effect = finish_enemy_fall_spell(db, session, combat, window, target)
-    receipts = {item['key']: item for item in frame.get('bound_parent_receipts', [])}
-    for choice in window.choices:
-        key = f"reaction:{choice['event_id']}"
-        receipts[key] = {'key': key, 'actor_id': choice['actor_id'], 'payload': deepcopy(choice['payload'])}
+    effective, prompt = await _retry_countered_enemy_fall(db, session, combat, target, event, frame, window, effect)
+    if prompt:
+        await refresh_ordinary_move_counter_receipts(db, session, combat, window, prompt, owner)
+        bind_linked_enemy_fall(session, combat, prompt)
+        return {**response, 'reaction_effect': effect, 'reaction_prompt': prompt,
+            'pending_movement': True, 'pending_counterspell': True, 'pending_defense': True, 'pending_damage': True,
+            'entity_positions': deepcopy(combat.entity_positions),
+            'narration': '原羽落术被反制，等待下一位施法者的羽落术结算。'}
+    receipts = {item['key']: item for item in [*frame.get('bound_parent_receipts', ()), *_fall_choice_receipts(window)]}
     frame['bound_parent_receipts'] = list(receipts.values())
 
     async def settle(_session_id, _req, _db, _user_id):
-        return await finish_enemy_linked_fall(db, session, combat, event, frame, effect=effect)
+        return await finish_enemy_linked_fall(db, session, combat, event, frame, effect=effective,
+            previous_effect=effect if effective is not effect else None)
 
     settled = await finish_reaction_move_child(db, session=session, combat=combat, frame=frame,
         owner_id=owner, req=req, user_id=await character_operator(db, session, observer) or str(session.user_id),
