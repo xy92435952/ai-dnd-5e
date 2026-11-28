@@ -5,7 +5,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 import audit_eldritch_spell_catalog as audit
 
 
-def test_absorb_elements_source_verification_does_not_promote_execution():
+def test_absorb_elements_acceptance_binds_original_rules_and_execution():
     report = audit.enrich_inventory(audit.inventory())
     absorb = next(row for row in report['rows'] if row['name_en'] == 'Absorb Elements')
     evidence = absorb['rule_text_evidence']
@@ -16,8 +16,10 @@ def test_absorb_elements_source_verification_does_not_promote_execution():
     assert evidence['xge_printed_page'] == 150 and evidence['xge_online_page'] == 151
     assert evidence['xge_hosted_by_publisher'] is False
     assert '官方旧版正文' in absorb['implementation_plan']['source_gate']
-    assert absorb['review_status'] != 'complete_acceptance'
-    assert sum(row['review_status'] == 'complete_acceptance' for row in report['rows']) == 19
+    assert absorb['review_status'] == 'complete_acceptance'
+    assert absorb['full_acceptance'] == 'docs/eldritch-e02-absorb-elements-317.md'
+    assert absorb['runtime_support']['combat_mode'] == 'reaction'
+    assert sum(row['review_status'] == 'complete_acceptance' for row in report['rows']) == 20
     line = next(line for line in audit.markdown_table(report).splitlines()
                 if line.startswith('| 1 · Absorb Elements |'))
     assert '官方旧版正文' in line and 'SRD5.1' not in line

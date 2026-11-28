@@ -18,7 +18,7 @@ from services.combat_incoming_attack_service import settle_incoming_hit
 from services.combat_move_continuation_service import public_move_state
 from services.combat_reaction_service import (
     apply_paid_shield, apply_absorb_elements_state, calculate_shield_prevention,
-    calculate_absorb_elements_prevention, pay_shield_spell,
+    require_absorb_elements_damage, pay_shield_spell,
 )
 from services.combat_reaction_spell_timing_service import record_reaction_spell
 from services.combat_temporary_hp_service import build_character_target_state
@@ -42,9 +42,16 @@ def supports(incoming, combat):
     from services.riposte_defense_counterspell_service import supports as riposte_supports
     if riposte_supports(incoming, combat):
         return True
+    # Ordinary enemy weapon hits can carry the caster's already-rolled rider.
+    # settle_incoming_hit owns its consumption after the defensive cast ends.
+    deferred = incoming.get('deferred_hit_effects')
+    if 'deferred_hit_effects' in incoming and (
+            incoming.get('ai_weapon_origin') != {'turn_token': turn_token(combat)}
+            or not isinstance(deferred, dict) or deferred.keys() != {'absorb_elements'}):
+        return False
     # Fail closed for contextual attacks: their parent owns additional state.
     if any(key.endswith('_owner_id') or key.startswith(('movement_', 'active_', 'ready_'))
-            or key in {'damage_source', 'deferred_hit_effects', 'continuation'} for key in incoming):
+            or key in {'damage_source', 'continuation'} for key in incoming):
         return False
     return not any(state.get(key) for state in (combat.turn_states or {}).values()
         for key in ('pending_legendary_resolution', 'pending_riposte_resolution', 'pending_commanders_resolution'))
@@ -60,9 +67,7 @@ async def pay_defense_spell(db, session, caster, req, incoming):
             component_others=await session_component_others(db, session),
             metamagic=getattr(req, 'metamagic', None), session=session)
     else:
-        absorbed = calculate_absorb_elements_prevention(incoming, caster)
-        if not absorbed['damage_type']:
-            raise HTTPException(400, '当前没有可吸收的元素伤害。')
+        absorbed = require_absorb_elements_damage(incoming, caster, req, missing_status=400)
         from services.combat_reaction_component_service import pay_absorb_elements
         from services.spell_component_service import session_component_others
         others = await session_component_others(db, session)
@@ -115,6 +120,9 @@ async def stage(db, session, combat, caster, req, incoming, payload):
 
 
 async def continue_cast(db, session, combat, window):
+    from services.combat_active_damage_service import ABSORB_PARENT, continue_active_absorb
+    if window.cast_state.get('parent_kind') == ABSORB_PARENT:
+        return await continue_active_absorb(db, session, combat, window)
     from services.enemy_allied_ai_weapon_absorb_service import KINDS as ALLIED_WEAPON_DEFENSES
     if window.cast_state.get('parent_kind') in ALLIED_WEAPON_DEFENSES:
         from services.enemy_allied_ai_weapon_absorb_service import continue_cast as continue_allied_weapon_defense

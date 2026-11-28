@@ -408,6 +408,8 @@ export const gameApi = {
       ...(options.pendingSpellId ? { pending_spell_id: options.pendingSpellId } : {}),
       ...(hasSlot ? { spell_slot_level: options.spellSlotLevel } : {}),
       ...(absorbElementsSource ? { absorb_elements_source: absorbElementsSource } : {}),
+      ...(reactionType === 'absorb_elements' && options.absorbElementsDamageType
+        ? { absorb_elements_damage_type: options.absorbElementsDamageType } : {}),
       ...spellReactionMetamagic(reactionType, options),
       ...(options.rebukeSource ? { rebuke_source: options.rebukeSource } : {}),
       ...(options.shieldSource ? { shield_source: options.shieldSource } : {}),

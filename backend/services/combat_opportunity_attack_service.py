@@ -9,7 +9,8 @@ from services.character_roster import CharacterRoster
 from services.combat_action_rules_service import can_take_reaction
 from services.combat_concentration_service import do_concentration_check
 from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
-from services.combat_damage_bonus_service import apply_sustained_damage_effects
+from services.combat_absorb_elements_service import consume_enemy_absorb_rider, eligible_absorb_rider
+from services.combat_damage_bonus_service import apply_absorb_elements_damage_rider, apply_sustained_damage_effects
 from services.combat_guiding_bolt_service import consume_guiding_bolt_condition
 from services.combat_grid_service import chebyshev_distance
 from services.combat_ammunition_service import character_melee_reach
@@ -138,6 +139,8 @@ async def resolve_opportunity_attacks(
                 from services.combat_movement_protection_service import attach_protection
                 attach_protection(result.attack_roll, protection)
                 extra_damage_notes: list[str] = []
+                components = ()
+                absorb = None
                 if result.attack_roll["hit"]:
                     record_eldritch_strike(enemy, combat, moving_id)
                     from services.combat_sustained_source_service import capture_sustained_damage_context_from_target
@@ -159,15 +162,30 @@ async def resolve_opportunity_attacks(
                     )
                     result.damage = sustained.damage
                     extra_damage_notes = sustained.extra_damage_notes
+                    components = sustained.damage_components
+                    absorb = eligible_absorb_rider(enemy, combat)
+                    if absorb:
+                        rider = apply_absorb_elements_damage_rider(attacker=enemy, combat=combat,
+                            damage=result.damage, extra_damage_notes=extra_damage_notes, is_ranged=False,
+                            target_id=moving_char.id, target_is_enemy=False, enemies=enemies,
+                            apply_damage_with_resistance=svc.apply_damage_with_resistance,
+                            is_crit=bool(result.attack_roll.get('is_crit')), consume=False)
+                        result.damage = rider.damage
+                        extra_damage_notes = rider.extra_damage_notes
+                        components = (*components, *rider.damage_components)
                 enemy_turn_state["reaction_used"] = True
                 save_turn_state(combat, enemy["id"], enemy_turn_state)
 
                 if allow_incoming_reactions:
                     from services.combat_move_continuation_service import resolve_movement_hit
                     entry = await resolve_movement_hit(db, session, combat, moving_char,
-                        attacker=enemy, result=result, damage_components=sustained.damage_components if result.attack_roll['hit'] else (),
+                        attacker=enemy, result=result, damage_components=components,
+                        deferred_hit_effects={'absorb_elements': absorb} if absorb else None,
                         movement_stop=_sentinel_movement_stop(attacker=enemy, target_name=moving_char.name,
                             old_pos=old_pos, new_pos=new_pos, attack_hit=result.attack_roll['hit']))
+                    if absorb:
+                        entry['result']['damage_components'] = list(components)
+                        entry['log'].dice_result['damage_components'] = list(components)
                     results.append(entry)
                     from services.combat_action_rules_service import incapacitating_reasons
                     if entry.get('reaction_prompt') or entry['result'].get('movement_stop') or incapacitating_reasons(moving_char):
@@ -178,9 +196,12 @@ async def resolve_opportunity_attacks(
                 if result.attack_roll["hit"]:
                     armor_retaliation_damage = get_armor_of_agathys_retaliation_damage(moving_char)
                     from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
-                    resolution = resolve_typed_damage_resistance(moving_char, sustained.damage_components)
+                    resolution = resolve_typed_damage_resistance(moving_char, components)
                     result.damage = resolution['damage']
                     damage_evidence = unknown_origin_fields(resolution)
+                    if absorb:
+                        consume_enemy_absorb_rider(session, combat, enemy, absorb)
+                        damage_evidence['damage_components'] = list(components)
                     apply_character_damage(
                         moving_char,
                         result.damage,
@@ -479,8 +500,12 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
                 weapon_damage_type=getattr(result, 'damage_type', None) or context['attack_attacker_derived'].get('damage_type', 'piercing'),
                 weapon_magical=(context['attack_attacker_derived'].get('_weapon_profile') or {}).get('magical'),
                 apply_damage_with_resistance=lambda amount, *_args: amount, is_crit=bool(result.attack_roll.get('is_crit')))
-            components = sustained.damage_components
-            extra_damage_notes = sustained.extra_damage_notes
+            rider = apply_absorb_elements_damage_rider(attacker=actor, combat=combat, damage=sustained.damage,
+                extra_damage_notes=sustained.extra_damage_notes, is_ranged=False,
+                target_id=target_id, target_is_enemy=True, enemies=enemies,
+                apply_damage_with_resistance=lambda amount, *_args: amount, is_crit=bool(result.attack_roll.get('is_crit')))
+            components = (*sustained.damage_components, *rider.damage_components)
+            extra_damage_notes = rider.extra_damage_notes
             from services.combat_reaction_service import ABSORB_ELEMENTS_DAMAGE_TYPES
             if allow_incoming_reactions and any(part['damage_type'] in ABSORB_ELEMENTS_DAMAGE_TYPES
                     and part['damage'] > 0 for part in components):

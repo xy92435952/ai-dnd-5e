@@ -36,7 +36,7 @@ async def test_ai_melee_spell_uses_same_rider_and_defenses(combat_server_dice, t
     if mode == 'immune': defenses = {'immunities': ['lightning']}
     target = {'id': 'other', 'name': 'Target', 'hp_current': 100, 'conditions': [],
         'derived': {'hp_max': 100, 'ac': 10}, **defenses}
-    character = Character(id='other', name='Target', char_class='Fighter', level=1, hp_current=100,
+    character = Character(id='other', session_id='s', name='Target', char_class='Fighter', level=1, hp_current=100,
         conditions=[], condition_durations={}, class_resources={}, derived={**target['derived'], **defenses})
     enemies = [target] if target_kind == 'enemy' else []
     db = Db(caster, character)

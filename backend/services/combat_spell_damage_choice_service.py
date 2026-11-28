@@ -53,7 +53,7 @@ def validate_spell_damage_reaction(*, character, combat, state, incoming, req, s
 
 def choose_spell_damage_reaction(*, character, combat, state, incoming, req, checkpoint, session=None):
     from services.combat_reaction_service import (apply_absorb_elements_state,
-        calculate_absorb_elements_prevention,
+        require_absorb_elements_damage,
         calculate_uncanny_dodge_prevention, spend_cutting_words_resource,
         calculate_cutting_words_damage_prevention)
     from services.combat_reaction_spell_timing_service import record_reaction_spell
@@ -62,7 +62,7 @@ def choose_spell_damage_reaction(*, character, combat, state, incoming, req, che
     effect = {'hit_blocked': False}
     if req.reaction_type == 'absorb_elements':
         from services.combat_reaction_component_service import pay_absorb_elements
-        absorbed = calculate_absorb_elements_prevention(incoming, character)
+        absorbed = require_absorb_elements_damage(incoming, character, req)
         payment = pay_absorb_elements(character, slot_level=req.spell_slot_level,
             absorb_elements_source=getattr(req, 'absorb_elements_source', None),
             metamagic=getattr(req, 'metamagic', None), session=session)

@@ -43,6 +43,8 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
           pendingReactionId, combatId: option.combat_id || prompt.combat_id || combat?.combat_id,
           ...(hasSlot ? { spellSlotLevel: option.spell_slot_level } : {}),
           ...(absorbElementsSource ? { absorbElementsSource } : {}),
+          ...(type === 'absorb_elements' && option.absorb_elements_damage_type
+            ? { absorbElementsDamageType: option.absorb_elements_damage_type } : {}),
           ...spellReactionMetamagic(type, option),
           ...(option.rebuke_source ? { rebukeSource: option.rebuke_source } : {}),
           ...(option.shield_source ? { shieldSource: option.shield_source } : {}),

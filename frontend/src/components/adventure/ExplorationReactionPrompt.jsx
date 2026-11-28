@@ -154,8 +154,8 @@ export default function ExplorationReactionPrompt({
           className="choice action" disabled={disabled} onClick={() => onResolve?.(prompt.type, prompt, option)}>
           <span className="body">{option.label}<small>{option.cost}</small>
             {countering && option.effect && <small>{option.effect}</small>}
-            {fromTrap && option.extra_damage_dice
-              && <small>下回合首次近战命中额外 {option.extra_damage_dice} 伤害</small>}</span>
+            {!countering && option.extra_damage_dice
+              && <small>期限内入战，下回合首次近战命中额外 {option.extra_damage_dice} 伤害</small>}</span>
         </button>)}
         <button type="button" className="choice" disabled={disabled || prompt.can_decline === false}
           onClick={() => onResolve?.('decline', prompt)}>{countering ? '放弃反制' : '放弃吸收'}</button>

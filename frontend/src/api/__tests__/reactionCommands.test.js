@@ -110,6 +110,17 @@ it('serializes Magic Initiate Absorb Elements without a display tier on either o
   }
 })
 
+it('sends the chosen element only on the owning combat Absorb Elements request', async () => {
+  const trigger = { pendingReactionId: 'mixed-hit', combatId: 'battle', absorbElementsDamageType: 'acid' }
+  const body = { pending_reaction_id: 'mixed-hit', combat_id: 'battle', target_id: 'enemy', character_id: 'hero' }
+  await gameApi.useReaction('s', 'absorb_elements', 'enemy', 'hero', { ...trigger, spellSlotLevel: 3 })
+  expect(post).toHaveBeenLastCalledWith('/game/combat/s/reaction', {
+    ...body, reaction_type: 'absorb_elements', spell_slot_level: 3, absorb_elements_damage_type: 'acid',
+  })
+  await gameApi.useReaction('s', 'decline', 'enemy', 'hero', trigger)
+  expect(post).toHaveBeenLastCalledWith('/game/combat/s/reaction', { ...body, reaction_type: 'decline' })
+})
+
 it('serializes only explicit reaction spell metamagic on the existing combat and exploration routes', async () => {
   const combat = (type, options = {}) => gameApi.useReaction('s', type, 'mage', 'sorcerer',
     { pendingReactionId: 'counter', combatId: 'battle', ...options })

@@ -43,7 +43,7 @@ def public_combat_payload(prompt):
         '_ready_release_origin', '_ready_automatic_release', '_pushing_maneuver_origin', '_sweeping_maneuver_origin',
         '_ai_pushing_hit', '_ai_pushing_fall',
         'ray_roll_origin', 'ray_defense_origins', 'pending_enemy_spell_absorb',
-        'enemy_absorb_effect', 'enemy_spell_absorb_effects', 'deferred_hit_effects',
+        'enemy_absorb_effect', 'enemy_spell_absorb_effects', 'deferred_hit_effects', '_absorb_elements_damage_types',
         'area_absorb_roll_origin', 'area_absorb_origins', 'acid_absorb_roll_origin', 'acid_absorb_origins',
         'enemy_absorb_target_absent', 'pending_rebuke_absorb', 'ordinary_attack_origin',
         'pending_shove_fall',

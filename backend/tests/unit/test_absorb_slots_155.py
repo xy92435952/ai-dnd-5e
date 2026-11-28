@@ -72,7 +72,8 @@ def test_public_absorb_choices_expose_each_slot_cost_rider_and_same_typed_preven
         assert choice['damage_type'] == 'cold'
         assert choice['damage_prevented'] == 4 and choice['damage_after_reaction'] == 9
     assert [x.get('spell_slot_level') for x in prompt['options']] == levels
-    assert all(f'{level}d6' in x['label'] for x, level in zip(prompt['options'], levels))
+    assert all(option['label'] == choice['name'] and option['absorb_elements_damage_type'] == 'cold'
+        for option, choice in zip(prompt['options'], choices))
     assert prompt['pending_reaction_id'] == 'original-hit'
     assert 'DO_NOT_PUBLISH' not in json.dumps(prompt)
     assert (vars(actor), turn) == original
@@ -106,5 +107,6 @@ def test_absorb_control_label_distinguishes_resistance_expiry_from_next_turn_mel
     assert '下回合首次近战命中附加 3d6 寒冷伤害' in choice['effect']
     assert ('本次伤害合计 13 → 9' if raw_v1 else '本次寒冷伤害 13 → 6') in choice['effect']
     assert 'next melee hit' not in choice['effect']
-    assert prompt['options'][0]['label'] == '吸收元素 · 3环 - ' + choice['effect']
+    assert prompt['options'][0]['label'] == choice['name']
+    assert prompt['options'][0]['absorb_elements_damage_type'] == 'cold'
     assert prompt['options'][0]['spell_slot_level'] == 3

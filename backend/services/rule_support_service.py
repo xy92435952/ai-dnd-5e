@@ -79,9 +79,10 @@ def spell_support(name, spell):
         return support_entry('simplified', summaries[core], combat_mode='action',
             limitations=['采用当前 5 尺方格战场；光照、材料和装备掉落细节未完整模拟。'])
     if canonical == 'Absorb Elements':
-        return support_entry('simplified', '通过元素伤害反应提示使用；抗性到下一回合开始，附伤限下一回合首次近战命中，含武器、徒手及近战法术。',
-            combat_mode='reaction', limitations=['已接灼热射线逐束伤害减免；其他法术攻击和范围伤害的完整防御反应窗口仍待接入。',
-                '目前自动使用最低可用普通法术位；施法成分、契约及种族资源尚未完整接入。'])
+        return support_entry('complete', '受到强酸、寒冷、火焰、闪电或雷鸣伤害时可用反应。选择实际伤害类型和可用环位，抗性持续至下一回合开始。',
+            combat_mode='reaction', limitations=['需要姿势成分。已学精妙施法的术士可以免除。合法魔法学徒次数与普通环位分别选择。',
+                '下一回合首次近战命中额外造成原类型伤害，每一环1d6。可信探索沿六秒世界时钟。',
+                '同一击的多个合格元素只选择一种。新请求和原回执保留实际选择。'])
     if canonical == 'Scorching Ray':
         return support_entry('complete', '支持看完上一束结果再选下一目标，也可提前分配全部射线；独立攻击与防御选择，整次施法消耗一个法术位。',
             combat_mode='action', limitations=['普通施法和角色准备释放可逐束选目标；准备释放的第一束仍沿用移动触发目标。AI与敌人既存准备释放目前默认集火。',

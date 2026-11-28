@@ -71,7 +71,8 @@ async def test_charged_fire_breath_shared_roll_absorb_before_hp_and_exact_receip
     enemy = {**session.game_state['enemies'][0], 'recharge_abilities': [ability],
         'known_spells': [], 'spell_slots': {}, 'conditions': [], 'class_resources': {}}
     if defense == 'counter_counter':
-        enemy.update(char_class='Wizard', level=5, known_spells=['Counterspell'], spell_slots={'3rd': 1})
+        enemy.update(char_class='Wizard', level=5, known_spells=['Counterspell'],
+            prepared_spells=['Counterspell'], spell_slots={'3rd': 1})
         peer.char_class, peer.level = 'Wizard', 5
         peer.derived = {**calc_derived('Wizard', 5, peer.ability_scores), 'hp_max': 100}
         peer.known_spells = peer.prepared_spells = ['Counterspell']

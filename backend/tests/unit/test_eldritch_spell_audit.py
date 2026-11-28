@@ -29,7 +29,7 @@ def test_first_spell_acceptance_has_evidence_and_keeps_historical_estimates():
     assert {row['name_en'] for row in complete} == {'Acid Splash', 'Poison Spray', 'Ray of Frost',
         'Magic Missile', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp',
         'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt', 'Shatter', 'Burning Hands', 'Thunderwave',
-        'Fireball', 'Lightning Bolt', 'Blight', 'Ice Storm', 'Toll the Dead', 'Counterspell'}
+        'Fireball', 'Lightning Bolt', 'Blight', 'Ice Storm', 'Toll the Dead', 'Counterspell', 'Absorb Elements'}
     core_e01 = [row for row in report['rows'] if row['implementation_plan']['phase'] == 'Goal3.1-E'
         and row['implementation_plan']['batch'] == 'E01']
     assert len(core_e01) == 18
@@ -52,6 +52,7 @@ def test_first_spell_acceptance_has_evidence_and_keeps_historical_estimates():
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-ice-storm-152.md)') == 1
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e01-toll-153.md)') == 1
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e02-counterspell-complete-316.md)') == 1
+    assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e02-absorb-elements-317.md)') == 1
     assert report['goal_complete'] is False
 
 

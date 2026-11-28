@@ -79,11 +79,10 @@ def spell_sources(target):
     if resources.get('armor_of_agathys_active') or 'armor_of_agathys' in conditions:
         add('Armor of Agathys', field(target, 'id'), resources.get('armor_of_agathys_spell_level'),
             ('agathys', None, None))
-    if not isinstance(target, dict):
-        from services.combat_absorb_elements_service import _instances
-        for instance in _instances(target):
-            add('Absorb Elements', field(target, 'id'), instance.get('slot_level'),
-                ('absorb', None, instance), instance.get('cast_id', 'legacy'))
+    from services.combat_absorb_elements_service import _instances
+    for instance in _instances(target):
+        add('Absorb Elements', field(target, 'id'), instance.get('slot_level'),
+            ('absorb', None, instance), instance.get('cast_id', 'legacy'))
     for group in groups.values():
         levels = set(group.pop('levels'))
         group['spell_level'] = next(iter(levels)) if len(levels) == 1 else None

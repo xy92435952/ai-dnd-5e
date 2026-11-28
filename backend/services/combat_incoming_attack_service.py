@@ -11,7 +11,10 @@ from services.combat_concentration_service import do_concentration_check
 from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
 from services.combat_ready_spell_concentration_service import clear_ready_spell_for_lost_concentration
 from services.combat_reaction_prompt_service import build_reaction_prompt
-from services.combat_reaction_service import build_pending_attack_reaction, resolve_counterspell_eligibility
+from services.combat_reaction_service import (
+    ABSORB_ELEMENTS_DAMAGE_TYPES, absorb_elements_damage_choices, build_pending_attack_reaction,
+    resolve_counterspell_eligibility,
+)
 from services.combat_temporary_hp_service import (
     apply_armor_of_agathys_retaliation_to_enemy, build_character_target_state,
     get_armor_of_agathys_retaliation_damage,
@@ -38,8 +41,15 @@ def capture_incoming_hit(character, *, attacker_id, attacker_name, attack_roll, 
             pending['deferred_hit_effects'] = deepcopy(deferred_hit_effects)
         pending.update({"resolution_stage": "before_damage", "is_ranged": bool(is_ranged),
                         "damage_basis": "raw_v1"})
-        pending["events"][0]["damage_components"] = deepcopy(list(damage_components or
-            [{"damage": damage, "damage_type": damage_type}]))
+        components = deepcopy(list(damage_components or [{"damage": damage, "damage_type": damage_type}]))
+        pending["events"][0]["damage_components"] = components
+        if len(components) > 1:
+            from services.combat_damage_service import normalize_damage_type
+
+            elemental_types = {normalize_damage_type(part.get('damage_type') or damage_type) for part in components}
+            if len(elemental_types & ABSORB_ELEMENTS_DAMAGE_TYPES) > 1:
+                pending['_absorb_elements_damage_types'] = [choice['damage_type']
+                    for choice in absorb_elements_damage_choices(pending, character)]
     return pending
 
 

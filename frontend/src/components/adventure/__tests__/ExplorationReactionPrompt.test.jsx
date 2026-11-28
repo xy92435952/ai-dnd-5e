@@ -168,12 +168,14 @@ describe('ExplorationReactionPrompt', () => {
     const saved = { id: 'return-absorb', type: 'absorb_elements', reactor_character_name: 'Lyra',
       context: '返场火焰伤害尚未结算。', damage_before: 12, damage_after: 6, options: [
         { spell_slot_level: 1, label: '一环吸收元素' },
-        { spell_slot_level: 3, label: '三环吸收元素' },
+        { spell_slot_level: 3, label: '三环吸收元素', extra_damage_dice: '3d6' },
       ] }
     render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
     expect(screen.getByRole('dialog', { name: '返场危险：吸收元素' })).toHaveTextContent(saved.context)
     expect(screen.getByRole('dialog', { name: '返场危险：吸收元素' })).toHaveTextContent('预计造成 12 点伤害，吸收后为 6 点')
-    fireEvent.click(screen.getByRole('button', { name: '三环吸收元素' }))
+    const third = screen.getByRole('button', { name: /三环吸收元素/ })
+    expect(third).toHaveTextContent('期限内入战，下回合首次近战命中额外 3d6 伤害')
+    fireEvent.click(third)
     expect(onResolve).toHaveBeenLastCalledWith('absorb_elements', saved, saved.options[1])
     fireEvent.click(screen.getByRole('button', { name: '放弃吸收' }))
     expect(onResolve).toHaveBeenLastCalledWith('decline', saved)

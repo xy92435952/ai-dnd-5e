@@ -1369,6 +1369,38 @@ it.each(['live', 'available-only'])('keeps Magic Initiate Absorb Elements separa
   })
 })
 
+it.each(['live', 'available-only'])('shows independent same-ring Absorb Elements options and the saved damage choice (%s)', format => {
+  const onReact = vi.fn()
+  const option = (kind, prevented) => ({
+    id: 'absorb_elements', type: 'absorb_elements', name: '吸收元素 · 3环',
+    spell_slot_level: 3, absorb_elements_damage_type: kind, extra_damage_dice: '3d6',
+    damage_prevented: prevented, reduced_damage: 20 - prevented,
+  })
+  const fire = option('fire', 4)
+  const acid = option('acid', 6)
+  const makePrompt = (available_reactions) => ({
+    trigger: 'incoming_attack', reactor_character_id: 'hero', attacker_id: 'enemy',
+    pending_reaction_id: 'mixed-hit', combat_id: 'battle', target_hp_before_damage: 30,
+    damage_without_reaction: 20, available_reactions,
+    ...(format === 'live' ? { options: available_reactions.map(row => ({
+      type: row.type, label: row.name, spell_slot_level: row.spell_slot_level,
+      absorb_elements_damage_type: row.absorb_elements_damage_type,
+    })) } : {}),
+  })
+  const { rerender } = render(<ReactionPrompt prompt={makePrompt([fire, acid])} currentCharacterId="hero" onReact={onReact} />)
+  const fireChoice = screen.getByRole('button', { name: /抵抗火焰/ })
+  const acidChoice = screen.getByRole('button', { name: /抵抗强酸/ })
+  expect(fireChoice).toHaveTextContent('减免 4 伤害')
+  expect(acidChoice).toHaveTextContent('减免 6 伤害')
+  expect(acidChoice).toHaveTextContent('下回合首次近战命中额外 3d6 强酸伤害')
+  rerender(<ReactionPrompt prompt={makePrompt([acid, fire])} currentCharacterId="hero" onReact={onReact} />)
+  expect(screen.getByRole('button', { name: /抵抗强酸/ })).toBe(acidChoice)
+  fireEvent.click(acidChoice)
+  expect(onReact).toHaveBeenCalledWith('absorb_elements', 'enemy', 'hero', expect.objectContaining({
+    absorb_elements_damage_type: 'acid', spell_slot_level: 3, pending_reaction_id: 'mixed-hit',
+  }))
+})
+
 it.each(['live', 'available-only'])('preserves ordinary, Subtle, and Magic Initiate Shield choices after option reordering (%s)', promptFormat => {
   const onReact = vi.fn()
   const available_reactions = [

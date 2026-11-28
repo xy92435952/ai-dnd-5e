@@ -8409,6 +8409,25 @@
       },
       "ReactionRequest": {
         "properties": {
+          "absorb_elements_damage_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "acid",
+                  "cold",
+                  "fire",
+                  "lightning",
+                  "thunder"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "选择原伤害事件中的一种元素。旧请求省略时沿用首项。",
+            "title": "Absorb Elements Damage Type"
+          },
           "absorb_elements_source": {
             "anyOf": [
               {

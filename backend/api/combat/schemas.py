@@ -142,6 +142,10 @@ class ReactionRequest(BaseModel):
     )
     absorb_elements_source: Literal['magic_initiate'] | None = Field(default=None,
         exclude_if=lambda value: value is None, description='使用魔法学徒次数施放一环吸收元素。')
+    absorb_elements_damage_type: Literal['acid', 'cold', 'fire', 'lightning', 'thunder'] | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+        description='选择原伤害事件中的一种元素。旧请求省略时沿用首项。',
+    )
     feather_fall_source: Literal['magic_initiate'] | None = Field(default=None,
         exclude_if=lambda value: value is None, description='使用魔法学徒次数施放一环羽落术。')
     rebuke_source: Optional[Literal['infernal_legacy']] = None
@@ -174,6 +178,9 @@ class ReactionRequest(BaseModel):
                 self.reaction_type != 'absorb_elements' or not self.combat_id or not self.pending_reaction_id
                 or 'spell_slot_level' in self.model_fields_set):
             raise ValueError('魔法学徒吸收元素必须绑定原伤害反应并省略法术位环级')
+        if self.absorb_elements_damage_type is not None and (
+                self.reaction_type != 'absorb_elements' or not self.combat_id or not self.pending_reaction_id):
+            raise ValueError('吸收元素的伤害类型必须绑定原伤害反应与战斗')
         if self.rebuke_source is not None and (self.reaction_type != 'hellish_rebuke'
                 or self.spell_slot_level not in (None, 2)):
             raise ValueError('地狱传承仅可用于固定二环地狱斥责')

@@ -3,6 +3,7 @@ import ManeuverMovementPrompt from './ManeuverMovementPrompt'
 import WeaponDicePrompt from './WeaponDicePrompt'
 import ReadySpellReleaseChoice from './ReadySpellReleaseChoice'
 import { damageOriginWarnings } from '../../utils/damageOrigin'
+import { localizedDamageType } from '../../utils/combatHazards'
 import {
   featherFallCastLabel,
   getReactionPromptContext,
@@ -146,6 +147,13 @@ export default function ReactionPrompt({
             >
               <span>{opt.type === 'feather_fall' && opt.feather_fall_source === 'magic_initiate' ? featherFallCastLabel(opt) : opt.label}</span>
               {opt.cost && <small>{opt.cost}</small>}
+              {opt.type === 'absorb_elements' && opt.absorb_elements_damage_type && (
+                <small>抵抗{localizedDamageType(opt.absorb_elements_damage_type)}
+                  {opt.extra_damage_dice && (
+                    <> · 下回合首次近战命中额外 {opt.extra_damage_dice} {localizedDamageType(opt.absorb_elements_damage_type)}伤害</>
+                  )}
+                </small>
+              )}
               {opt.type === 'feather_fall' && opt.metamagic === 'subtle' && <small>仍须提供材料</small>}
               {(opt.type === 'counterspell' || choosingSharedDamage) && opt.effect && <small>{opt.effect}</small>}
               {opt.hp_outcome ? <ReactionOutcome outcome={opt.hp_outcome} /> : opt.hp_preview && (

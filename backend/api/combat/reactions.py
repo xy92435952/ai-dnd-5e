@@ -26,7 +26,7 @@ from services.dnd_rules import roll_dice, _normalize_class
 from services.combat_narrator import narrate_action, narrate_batch
 from services.combat_reaction_service import (
     apply_absorb_elements_state,
-    calculate_absorb_elements_prevention,
+    require_absorb_elements_damage,
     calculate_cutting_words_damage_prevention,
     calculate_cutting_words_prevention,
     calculate_shield_prevention,
@@ -991,12 +991,7 @@ async def _use_reaction(
         reaction_effect = {"damage_halved": True, **dodge_result, **hp_result}
 
     elif req.reaction_type == "absorb_elements":
-        absorb_result = calculate_absorb_elements_prevention(pending_reaction, player)
-        if not absorb_result["original_damage"] or not absorb_result["damage_type"]:
-            raise HTTPException(
-                400,
-                "Absorb Elements requires incoming acid, cold, fire, lightning, or thunder damage",
-            )
+        absorb_result = require_absorb_elements_damage(pending_reaction, player, req, missing_status=400)
 
         from services.combat_reaction_component_service import pay_absorb_elements
         from services.spell_component_service import session_component_others

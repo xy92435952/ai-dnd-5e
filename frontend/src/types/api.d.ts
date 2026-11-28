@@ -5678,6 +5678,11 @@ export interface components {
         /** ReactionRequest */
         ReactionRequest: {
             /**
+             * Absorb Elements Damage Type
+             * @description 选择原伤害事件中的一种元素。旧请求省略时沿用首项。
+             */
+            absorb_elements_damage_type?: ("acid" | "cold" | "fire" | "lightning" | "thunder") | null;
+            /**
              * Absorb Elements Source
              * @description 使用魔法学徒次数施放一环吸收元素。
              */

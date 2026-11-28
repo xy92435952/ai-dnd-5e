@@ -16,7 +16,9 @@ export function spellReactionOptionKey(option, type = option.type) {
   if (!supportsSubtleSpellReaction(type)) return null
   const source = option.shield_source ?? option.rebuke_source ?? option.feather_fall_source ?? option.absorb_elements_source ?? ''
   const slot = option.absorb_elements_source ? '' : option.spell_slot_level ?? ''
-  return `${type}:${slot}:${source}:${option.metamagic ?? ''}`
+  const element = type === 'absorb_elements' && option.absorb_elements_damage_type
+    ? `:${option.absorb_elements_damage_type}` : ''
+  return `${type}:${slot}:${source}:${option.metamagic ?? ''}${element}`
 }
 
 export function featherFallCastLabel(option) {
@@ -36,7 +38,7 @@ export function normalizeReactionOptions(prompt = {}) {
     type: reaction.shield_source || supportsSubtleSpellReaction(reaction.type) ? reaction.type : reaction.id || reaction.type,
     target_id: promptTargetId,
     character_id: prompt.reactor_character_id,
-    label: `${reaction.name || reaction.id}${reaction.effect ? ` - ${reaction.effect}` : ''}`,
+    label: `${reaction.name || reaction.id}${reaction.effect && !reaction.absorb_elements_damage_type ? ` - ${reaction.effect}` : ''}`,
     cost: reaction.cost,
     damage_prevented: reaction.damage_prevented,
     die: reaction.die,
@@ -44,6 +46,7 @@ export function normalizeReactionOptions(prompt = {}) {
     ...(reaction.metamagic === 'subtle' ? { metamagic: reaction.metamagic } : {}),
     ...(reaction.rebuke_source ? { rebuke_source: reaction.rebuke_source } : {}),
     ...(reaction.absorb_elements_source ? { absorb_elements_source: reaction.absorb_elements_source } : {}),
+    ...(reaction.absorb_elements_damage_type ? { absorb_elements_damage_type: reaction.absorb_elements_damage_type } : {}),
     ...(reaction.feather_fall_source ? { feather_fall_source: reaction.feather_fall_source,
       resource_source: reaction.resource_source, uses_remaining: reaction.uses_remaining } : {}),
     ...(reaction.shield_source ? { id: reaction.id, shield_source: reaction.shield_source,
@@ -52,12 +55,14 @@ export function normalizeReactionOptions(prompt = {}) {
 
   return rawOptions.map(option => {
     const absorbSource = option.absorb_elements_source ?? null
-    const reaction = (option.spell_slot_level != null || option.shield_source || option.rebuke_source || absorbSource || option.type === 'feather_fall'
+    const reaction = (option.spell_slot_level != null || option.shield_source || option.rebuke_source || absorbSource
+      || option.absorb_elements_damage_type || option.type === 'feather_fall'
       ? reactions.find(item => (item.type === option.type || item.id === option.type)
         && (absorbSource || (item.spell_slot_level ?? null) === (option.spell_slot_level ?? null))
         && item.shield_source === option.shield_source
         && item.rebuke_source === option.rebuke_source
         && (item.absorb_elements_source ?? null) === absorbSource
+        && (item.absorb_elements_damage_type ?? null) === (option.absorb_elements_damage_type ?? null)
         && (item.feather_fall_source ?? null) === (option.feather_fall_source ?? null)
         && (item.metamagic ?? null) === (option.metamagic ?? null))
       : reactionsByType.get(option.type)) || {}
@@ -67,7 +72,9 @@ export function normalizeReactionOptions(prompt = {}) {
       ...(absorbSource ? { resource_source: option.resource_source ?? reaction.resource_source,
         uses_remaining: option.uses_remaining ?? reaction.uses_remaining } : {}),
       damage_prevented: option.damage_prevented ?? reaction.damage_prevented,
-      damage_after_reaction: option.damage_after_reaction ?? reaction.damage_after_reaction,
+      damage_after_reaction: option.damage_after_reaction ?? reaction.damage_after_reaction
+        ?? (option.type === 'absorb_elements' ? reaction.reduced_damage : undefined),
+      ...(option.type === 'absorb_elements' ? { extra_damage_dice: option.extra_damage_dice ?? reaction.extra_damage_dice } : {}),
       die: option.die ?? reaction.die,
       target_id: option.target_id || promptTargetId,
       character_id: option.character_id || prompt.reactor_character_id,

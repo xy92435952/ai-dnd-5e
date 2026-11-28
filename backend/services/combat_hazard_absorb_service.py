@@ -218,7 +218,8 @@ async def settle_hazard_absorption_choice(db, *, session, combat, character, con
         prompt = project_hazard_absorption(character, combat, pending, session=session, component_others=others)
         choice = choose_absorb_elements_resource(character, slot_level=req.spell_slot_level,
             absorb_elements_source=source)
-        if not matches_absorb_elements_option(prompt['options'], choice, mode):
+        if not matches_absorb_elements_option(prompt['options'], choice, mode,
+                damage_type=getattr(req, 'absorb_elements_damage_type', None)):
             raise HTTPException(409, '当前不能使用所选吸收元素资源，可放弃本次选择。')
         require_reaction_spell_timing(combat, character.id, state)
         from services.metamagic_service import tune_spell

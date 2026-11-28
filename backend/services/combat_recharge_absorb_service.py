@@ -274,7 +274,8 @@ async def resolve(db, session, combat, caster, req, incoming):
     source = getattr(req, 'absorb_elements_source', None)
     selected = choose_absorb_elements_resource(caster, slot_level=req.spell_slot_level, absorb_elements_source=source)
     mode = getattr(req, 'metamagic', None)
-    if not matches_absorb_elements_option(public['options'], selected, mode):
+    if not matches_absorb_elements_option(public['options'], selected, mode,
+            damage_type=getattr(req, 'absorb_elements_damage_type', None)):
         raise HTTPException(409, '当前不能使用所选吸收元素资源，可放弃本次选择。')
     if state.get('pending_defense_cast'):
         raise HTTPException(409, '已有施放中的防御法术，请先完成原反制链。')

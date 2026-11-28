@@ -188,3 +188,69 @@ async def test_allied_weapon_absorb_keeps_the_original_multihit(client, db_sessi
     assert await request(client, 'allied-active-reply-exact-replay', url + '/reaction', guest, reply) == answered
     assert await snapshot(db_session, session, combat, ally, observer) == end
     assert planner.await_count == 1 and rolls == both
+
+
+
+async def test_allied_weapon_own_turn_rider_flows_through_enemy_absorption(client, db_session,
+        active_battle, recorded_dice, monkeypatch):
+    from tests.absorb_elements_helpers import prime_absorb_rider
+
+    session, host_character, combat, host, ward, ally, _ = active_battle
+    ally.user_id = host_character.user_id
+    observer, guest = await add_counter_guest(db_session, session, combat, ally, position=6)
+    ally.char_class, ally.level, ally.subclass = 'Fighter', 5, 'Eldritch Knight'
+    ally.ability_scores = {**ally.ability_scores, 'str': 16}
+    ally.derived = {**calc_derived('Fighter', 5, ally.ability_scores, ally.subclass), 'hp_max': 30}
+    ally.known_spells, ally.spell_slots = ['Absorb Elements'], {'1st': 0}
+    ally.equipment = {'weapons': [{'name': 'Test blade', 'damage': '1d8', 'damage_type': 'slashing',
+        'type': 'melee', 'equipped': True}]}
+    absorber, = deepcopy(session.game_state['enemies'])
+    enemy_id = absorber['id']
+    absorber.update(char_class='Wizard', level=5, known_spells=['Absorb Elements'],
+        prepared_spells=['Absorb Elements'], spell_slots={'1st': 1}, conditions=[], equipment={}, class_resources={})
+    absorber['derived'] = {**absorber['derived'], 'ac': 14, 'resistances': [], 'damage_resistances': []}
+    session.game_state = {**session.game_state, 'enemies': [absorber]}
+    combat.entity_positions = {ally.id: {'x': 5, 'y': 5}, enemy_id: {'x': 6, 'y': 5},
+        observer.id: {'x': 6, 'y': 6}, host_character.id: {'x': 4, 'y': 5}, ward.id: {'x': 4, 'y': 6}}
+    combat.turn_order = [{'character_id': row.id, 'name': row.name, 'is_player': row.is_player}
+        for row in (ally, host_character, observer, ward)] + [
+        {'character_id': enemy_id, 'name': absorber['name'], 'is_enemy': True}]
+    combat.current_turn_index, combat.turn_states = 0, {}
+    set_character_control(session, host_character, user_id=session.user_id)
+    set_character_control(session, ward, user_id=session.user_id)
+    prime_absorb_rider(ally, combat, 'acid')
+    await db_session.commit()
+
+    control = await request(client, 'delegate the charged knight',
+        f'/game/sessions/{session.id}/characters/{ally.id}/controller', host, {'kind': 'ai', 'policy': 'assist'})
+    assert control['controller']['kind'] == 'ai'
+    decision = AsyncMock(return_value={'action_type': 'attack', 'target_id': enemy_id,
+        'action_name': 'Test blade', 'reason': 'Use the blade.', '_planned': True})
+    monkeypatch.setattr('services.ai_combat_agent.get_ai_decision', decision)
+    monkeypatch.setattr('services.ai_combat_agent.calc_difficulty', lambda _: 'normal')
+    monkeypatch.setattr('api.combat.ai_turn_attack.narrate_batch', AsyncMock(return_value=[None]))
+    queue, rolls = recorded_dice
+    queue(d20=[12, 14], damage=[6, 6, 5])
+    url = f'/game/combat/{session.id}'
+    turn = {'combat_id': combat.id, 'expected_turn_token': turn_token(combat)}
+    opening = await request(client, 'charged knight original turn', url+'/ai-turn', host, turn)
+    assert opening['pending_counterspell'], opening
+    assert rolls == [(20, 12), (8, 6), (6, 6)]
+    assert await request(client, 'original turn while waiting', url+'/ai-turn', host, turn) == opening
+    board = await request(client, 'authorized enemy absorption response', url, guest)
+    prompt = board['turn_states'][observer.id]['pending_spell_reaction']
+    reply = choice(observer, combat, prompt, 'decline')
+    reaction = await request(client, 'retain the enemy absorption', url+'/reaction', guest, reply)
+    assert reaction['target_new_hp'] == 88
+    terminal = await request(client, 'finish charged knight turn', url+'/ai-turn', host, turn)
+    await db_session.refresh(ally)
+    await db_session.refresh(session)
+    assert terminal['damage'] == 20 and session.game_state['enemies'][0]['hp_current'] == 80
+    assert 'absorb_elements' not in ally.class_resources and ally.spell_slots == {'1st': 0}
+    effect, = terminal['enemy_weapon_absorptions']
+    typed = {part['damage_type']: part['damage_after_resistance'] for part in effect['damage_resolution_components']}
+    assert typed == {'slashing': 9, 'acid': 3}
+    assert await request(client, 'terminal ally turn replay', url+'/ai-turn', host, turn) == terminal
+    assert await request(client, 'decline replay', url+'/reaction', guest, reply) == reaction
+    assert rolls == [(20, 12), (8, 6), (6, 6), (20, 14), (8, 5)]
+    assert decision.await_count == 1

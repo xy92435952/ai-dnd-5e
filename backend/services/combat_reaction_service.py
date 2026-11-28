@@ -432,10 +432,11 @@ def choose_absorb_elements_resource(character, *, slot_level=None, absorb_elemen
     return min(eligible, key=lambda row: row['spell_slot_level'], default=None)
 
 
-def matches_absorb_elements_option(options, resource, metamagic):
+def matches_absorb_elements_option(options, resource, metamagic, *, damage_type=None):
     return resource is not None and any(option.get('spell_slot_level') == resource['spell_slot_level']
         and option.get('absorb_elements_source') == resource.get('absorb_elements_source')
-        and option.get('metamagic') == metamagic for option in options)
+        and option.get('metamagic') == metamagic
+        and (damage_type is None or option.get('absorb_elements_damage_type') == damage_type) for option in options)
 
 
 def character_knows_shield(character: Any) -> bool:
@@ -861,16 +862,20 @@ def calculate_uncanny_dodge_prevention(pending_reaction: dict[str, Any] | None) 
     }
 
 
-def calculate_absorb_elements_prevention(pending_reaction: dict[str, Any] | None, character=None) -> dict[str, Any]:
-    """Return the triggering energy and the incremental reduction from this cast."""
+def absorb_elements_damage_choices(pending_reaction, character=None):
+    """List positive damage types from the first qualifying injury in the window."""
     pending = pending_reaction or {}
+    captured_types = pending.get('_absorb_elements_damage_types')
     for index, event in enumerate(pending.get('events') or []):
-        if pending.get('damage_basis') == 'raw_v1' and event.get('hit'):
+        if not event.get('hit'):
+            continue
+        if pending.get('damage_basis') == 'raw_v1':
             from services.combat_damage_origin_service import group_damage_origins
             from services.combat_resistance_service import resolve_typed_damage_resistance
             parts = group_damage_origins(event.get('damage_components') or [event],
                 default_type=event.get('damage_type'))
             before = resolve_typed_damage_resistance(character, parts)
+            choices = []
             for component in before['components']:
                 kind, current = component['damage_type'], component['damage_after_resistance']
                 if kind not in ABSORB_ELEMENTS_DAMAGE_TYPES or current <= 0:
@@ -878,28 +883,37 @@ def calculate_absorb_elements_prevention(pending_reaction: dict[str, Any] | None
                 after = resolve_typed_damage_resistance(character, parts, additional_resistance=kind)
                 reduced = next(part['damage_after_resistance'] for part in after['components']
                     if part['damage_type'] == kind)
-                return {'damage_type': kind, 'original_damage': current, 'reduced_damage': reduced,
-                    'damage_prevented': current - reduced, 'affected_attack_index': index}
+                choices.append({'damage_type': kind, 'original_damage': current, 'reduced_damage': reduced,
+                    'damage_prevented': current - reduced, 'affected_attack_index': index})
+            if choices:
+                return [choice for choice in choices
+                    if captured_types is None or choice['damage_type'] in captured_types]
             continue
-        damage = int(event.get("damage") or 0)
-        damage_type = normalize_damage_type(event.get("damage_type"))
-        if not event.get("hit") or damage <= 0 or damage_type not in ABSORB_ELEMENTS_DAMAGE_TYPES:
-            continue
-        reduced_damage = damage // 2
-        return {
-            "damage_type": damage_type,
-            "original_damage": damage,
-            "reduced_damage": reduced_damage,
-            "damage_prevented": damage - reduced_damage,
-            "affected_attack_index": index,
-        }
-    return {
-        "damage_type": None,
-        "original_damage": 0,
-        "reduced_damage": 0,
-        "damage_prevented": 0,
-        "affected_attack_index": None,
-    }
+        damage = int(event.get('damage') or 0)
+        kind = normalize_damage_type(event.get('damage_type'))
+        if damage > 0 and kind in ABSORB_ELEMENTS_DAMAGE_TYPES:
+            reduced = damage // 2
+            return [{'damage_type': kind, 'original_damage': damage, 'reduced_damage': reduced,
+                'damage_prevented': damage - reduced, 'affected_attack_index': index}]
+    return []
+
+
+def calculate_absorb_elements_prevention(pending_reaction, character=None, *, damage_type=None):
+    """Resolve one original injury type, retaining the oldest client's default."""
+    choices = absorb_elements_damage_choices(pending_reaction, character)
+    return next((choice for choice in choices if damage_type is None or choice['damage_type'] == damage_type),
+        {'damage_type': None, 'original_damage': 0, 'reduced_damage': 0,
+         'damage_prevented': 0, 'affected_attack_index': None})
+
+
+def require_absorb_elements_damage(pending_reaction, character, req, *, missing_status=409):
+    from fastapi import HTTPException
+
+    damage_type = getattr(req, 'absorb_elements_damage_type', None)
+    choice = calculate_absorb_elements_prevention(pending_reaction, character, damage_type=damage_type)
+    if choice['damage_type'] is None:
+        raise HTTPException(409 if damage_type else missing_status, '所选元素并非原伤害中可吸收的类型，请刷新或放弃。')
+    return choice
 
 
 def calculate_reaction_save(

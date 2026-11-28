@@ -81,6 +81,9 @@ def root_pending(combat, window):
         from services.spell_defense_counterspell_service import root_pending as defense_root
         return defense_root(combat, window)
     if window.engine == 'defense':
+        from services.combat_active_damage_service import ABSORB_PARENT, active_absorb_parent_matches
+        if window.cast_state.get('parent_kind') == ABSORB_PARENT and not active_absorb_parent_matches(combat, window):
+            return None
         if window.cast_state.get('parent_kind') in {'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield'}:
             from services.enemy_allied_ai_weapon_absorb_service import parent_matches as allied_weapon_absorb_matches
             if not allied_weapon_absorb_matches(combat, window):
@@ -611,6 +614,10 @@ async def project(db, session, combat, actor, pending):
             or window.reactor_id != str(actor.id) or window.reaction_id != pending.get('pending_reaction_id')):
         return _unavailable_prompt(
             {**pending, 'can_react': True}, '原施法已变化，请结束旧反应；不会新增扣费。')
+    from services.combat_active_damage_service import ABSORB_PARENT, active_absorb_participants_available
+    if (window.cast_state.get('parent_kind') == ABSORB_PARENT
+            and not await active_absorb_participants_available(db, session, window)):
+        return _unavailable_prompt(pending, '原武器伤害参与者已离场，可结束本次反制。')
     actors = await _actors(db,session)
     from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD, participants as enemy_shield_participants
     if (window.cast_state.get('parent_kind') in {
@@ -789,8 +796,11 @@ async def advance(db, session, combat, window):
     from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS, participants as ai_shield_participants
     ai_shield_absent = (window.cast_state.get('parent_kind') in AI_SHIELDS
         and not (await ai_shield_participants(db, session, window))[2])
+    from services.combat_active_damage_service import ABSORB_PARENT, active_absorb_participants_available
+    active_absorb_absent = (window.cast_state.get('parent_kind') == ABSORB_PARENT
+        and not await active_absorb_participants_available(db, session, window))
     if (not matches(session,combat,window) or root is None or not present_in_scene(root, session)
-            or absent_ai_rebuke or weapon_hit_absent or enemy_weapon_absent or spell_shield_absent
+            or active_absorb_absent or absent_ai_rebuke or weapon_hit_absent or enemy_weapon_absent or spell_shield_absent
             or ready_enemy_absent or ready_spell_absent or ai_shield_absent or not can_take_reaction(root)
             or window.engine == 'ready' and not hold_matches(root, window)):
         clear_prompt(combat,window)
@@ -1028,8 +1038,9 @@ async def stage_choice(db, session, combat, actor, req):
     from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS
     from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD
     from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS
+    from services.combat_active_damage_service import ABSORB_PARENT
     saved_parent = window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS | WEAPON_DEFENSE_KINDS | {
-        ENEMY_SHIELD, READY_SPELL_SHIELD,
+        ENEMY_SHIELD, READY_SPELL_SHIELD, ABSORB_PARENT,
         'incoming_rebuke_absorb', 'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_active_weapon_absorb',
         'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield',
         'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield',
@@ -1056,6 +1067,13 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
     from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD, require_origin_receipt as require_enemy_shield
     if window.cast_state.get('parent_kind') == ENEMY_SHIELD:
         require_enemy_shield(session, window)
+    from services.combat_active_damage_service import (
+        ABSORB_PARENT, active_absorb_participants_available, require_active_absorb_receipts,
+    )
+    if window.cast_state.get('parent_kind') == ABSORB_PARENT:
+        require_active_absorb_receipts(session, combat, window)
+        if req.reaction_type != 'decline' and not await active_absorb_participants_available(db, session, window):
+            raise HTTPException(409, '原武器伤害参与者已离场，可结束本次反制。')
     if window.cast_state.get('parent_kind') == 'enemy_active_weapon_absorb':
         from services.enemy_active_weapon_absorb_service import require_origin_receipt as require_weapon_absorb
         require_weapon_absorb(session, combat, window)

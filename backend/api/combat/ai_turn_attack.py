@@ -863,13 +863,31 @@ async def handle_ai_attack_action(
                 )
                 atk_damage = sustained.damage
                 extra_damage_notes = sustained.extra_damage_notes
+                components = sustained.damage_components
+                deferred_effects = {'sneak_attack': sneak_context} if sneak_result else {}
+                attacker = e if is_enemy else achar
+                if attacker and not ai_is_ranged:
+                    from services.combat_absorb_elements_service import eligible_absorb_rider
+                    from services.combat_damage_bonus_service import apply_absorb_elements_damage_rider
+
+                    if cast := eligible_absorb_rider(attacker, combat):
+                        rider = apply_absorb_elements_damage_rider(attacker=attacker, combat=combat,
+                            damage=atk_damage, extra_damage_notes=extra_damage_notes,
+                            is_ranged=False, target_id=target_id, target_is_enemy=target_is_enemy, enemies=enemies,
+                            apply_damage_with_resistance=lambda amount, *_args: amount,
+                            roll_dice_func=roll_dice, is_crit=bool(result_obj.attack_roll.get('is_crit')),
+                            consume=target_is_enemy)
+                        components = (*components, *rider.damage_components)
+                        atk_damage, extra_damage_notes = rider.damage, rider.extra_damage_notes
+                        if not target_is_enemy:
+                            deferred_effects['absorb_elements'] = cast
 
                 if target_is_enemy:
                     for enemy in enemies:
                         if enemy["id"] == target_id:
                             if achar is not None and any(part['damage'] > 0
                                     and part['damage_type'] in ABSORB_ELEMENTS_DAMAGE_TYPES
-                                    for part in sustained.damage_components):
+                                    for part in components):
                                 from services.combat_enemy_damage_service import enemy_target_state
                                 from services.enemy_allied_ai_weapon_absorb_service import stage_allied_weapon_absorb
 
@@ -879,7 +897,7 @@ async def handle_ai_attack_action(
                                     attacker=achar, enemy=enemy,
                                     continuation=return_continuation(attacks_attempted, paid_summary()),
                                     subattack={'attack_result': result_obj.attack_roll, 'damage_roll': result_obj.damage_roll,
-                                        'components': sustained.damage_components, 'maneuver_pending': maneuver_pending,
+                                        'components': components, 'maneuver_pending': maneuver_pending,
                                         'extra_damage_notes': extra_damage_notes})
                                 if waiting:
                                     return waiting
@@ -890,7 +908,7 @@ async def handle_ai_attack_action(
                                     result_obj.attack_roll['defender_reaction'] = deepcopy(effect)
                             atk_damage, injury, info = await _apply_allied_weapon_hit(db, session=session,
                                 combat=combat, attacker=achar, enemy=enemy, enemies=enemies, result=result_obj,
-                                components=sustained.damage_components, maneuver=maneuver_pending)
+                                components=components, maneuver=maneuver_pending)
                             target_new_hp = enemy["hp_current"]
                             target_state = injury['target_state']
                             if injury['concentration_check']:
@@ -907,22 +925,6 @@ async def handle_ai_attack_action(
                 else:
                     tchar = await db.get(Character, target_id)
                     if tchar:
-                        components = sustained.damage_components
-                        deferred_effects = {'sneak_attack': sneak_context} if sneak_result else {}
-                        if is_enemy and not ai_is_ranged:
-                            from services.combat_absorb_elements_service import eligible_absorb_rider
-                            from services.combat_damage_bonus_service import apply_absorb_elements_damage_rider
-
-                            if cast := eligible_absorb_rider(e, combat):
-                                rider = apply_absorb_elements_damage_rider(attacker=e, combat=combat,
-                                    damage=atk_damage, extra_damage_notes=extra_damage_notes,
-                                    is_ranged=False, target_id=target_id, target_is_enemy=False, enemies=enemies,
-                                    apply_damage_with_resistance=lambda amount, *_args: amount,
-                                    roll_dice_func=roll_dice, is_crit=bool(result_obj.attack_roll.get('is_crit')),
-                                    consume=False)
-                                components = (*components, *rider.damage_components)
-                                atk_damage, extra_damage_notes = rider.damage, rider.extra_damage_notes
-                                deferred_effects['absorb_elements'] = cast
                         pending_hit = capture_incoming_hit(tchar, attacker_id=actor_id,
                             attacker_name=actor_name, attack_roll=result_obj.attack_roll,
                             damage=atk_damage, damage_type=weapon_damage_type, is_ranged=ai_is_ranged,

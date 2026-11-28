@@ -3,7 +3,7 @@ from services.combat_resistance_service import resolve_incoming_damage, resolve_
 from services.combat_action_rules_service import can_take_reaction
 from services.dnd_rules import _normalize_class
 from services.combat_reaction_service import (
-    calculate_absorb_elements_prevention, get_cutting_words_die,
+    absorb_elements_damage_choices, get_cutting_words_die,
     absorb_elements_resources, available_shield_slots, available_shield_feat,
     calculate_shield_prevention, calculate_uncanny_dodge_prevention,
 )
@@ -112,26 +112,28 @@ def build_reaction_prompt(
                 'cost': f'反应 + 魔法学徒次数（剩余{uses}，长休恢复）',
             })
 
-    absorb_preview = calculate_absorb_elements_prevention(pending_reaction, player_check)
-    absorb_sources = absorb_elements_resources(player_check) if absorb_preview['damage_type'] else []
-    for resource in absorb_sources:
-        slot_level = resource['spell_slot_level']
-        source = resource.get('absorb_elements_source')
-        available_reactions.append({
-            **resource,
-            "id": "absorb_elements",
-            "name": '吸收元素 · 魔法学徒' if source else f"吸收元素 · {slot_level}环",
-            "type": "absorb_elements",
-            "cost": (f"反应 + 魔法学徒次数（剩余{resource['uses_remaining']}，长休恢复）" if source
-                else f"反应 + {slot_level}环法术位（剩余{resource['slots_remaining']}）"),
-            "slot_level_number": slot_level,
-            "effect": _absorb_effect(absorb_preview['damage_type'], slot_level,
-                absorb_preview['original_damage'], absorb_preview['reduced_damage']),
-            "damage_type": absorb_preview["damage_type"],
-            "damage_prevented": absorb_preview["damage_prevented"],
-            "reduced_damage": absorb_preview["reduced_damage"],
-            "extra_damage_dice": f"{slot_level}d6",
-        })
+    absorb_previews = absorb_elements_damage_choices(pending_reaction, player_check)
+    absorb_sources = absorb_elements_resources(player_check) if absorb_previews else []
+    for absorb_preview in absorb_previews:
+        for resource in absorb_sources:
+            slot_level = resource['spell_slot_level']
+            source = resource.get('absorb_elements_source')
+            available_reactions.append({
+                **resource,
+                "id": "absorb_elements",
+                "name": '吸收元素 · 魔法学徒' if source else f"吸收元素 · {slot_level}环",
+                "type": "absorb_elements",
+                "cost": (f"反应 + 魔法学徒次数（剩余{resource['uses_remaining']}，长休恢复）" if source
+                    else f"反应 + {slot_level}环法术位（剩余{resource['slots_remaining']}）"),
+                "slot_level_number": slot_level,
+                "effect": _absorb_effect(absorb_preview['damage_type'], slot_level,
+                    absorb_preview['original_damage'], absorb_preview['reduced_damage']),
+                "damage_type": absorb_preview["damage_type"],
+                "absorb_elements_damage_type": absorb_preview["damage_type"],
+                "damage_prevented": absorb_preview["damage_prevented"],
+                "reduced_damage": absorb_preview["reduced_damage"],
+                "extra_damage_dice": f"{slot_level}d6",
+            })
 
     if p_cls == "Rogue" and p_level >= 5:
         dodge_preview = calculate_uncanny_dodge_prevention(pending_reaction)
@@ -247,7 +249,8 @@ def build_reaction_prompt(
             if reaction["type"] not in {"shield", "uncanny_dodge", "absorb_elements"}:
                 continue
             if reaction["type"] == "absorb_elements":
-                prevention = absorb_preview['damage_prevented'] if absorb_preview['affected_attack_index'] == 0 else 0
+                preview = next(item for item in absorb_previews if item['damage_type'] == reaction['damage_type'])
+                prevention = preview['damage_prevented'] if preview['affected_attack_index'] == 0 else 0
                 after = damage_without_reaction - prevention
             else:
                 after = resolve_incoming_damage(player_check, pending_reaction,
@@ -297,11 +300,14 @@ def build_reaction_prompt(
                 **({'rebuke_source': reaction['rebuke_source']} if reaction.get('rebuke_source') else {}),
                 **({key: reaction[key] for key in ('absorb_elements_source', 'resource_source', 'uses_remaining', 'cost')}
                     if reaction.get('absorb_elements_source') else {}),
+                **({'absorb_elements_damage_type': reaction['absorb_elements_damage_type']}
+                    if reaction['type'] == 'absorb_elements' else {}),
                 **({'metamagic': reaction['metamagic'], 'cost': reaction['cost']}
                     if reaction.get('metamagic') else {}),
                 "target_id": actor_id,
                 "character_id": str(player_check.id),
-                "label": f"{reaction['name']} - {reaction.get('effect', '')}".strip(" -"),
+                "label": (reaction['name'] if reaction['type'] == 'absorb_elements'
+                    else f"{reaction['name']} - {reaction.get('effect', '')}".strip(" -")),
             }
             for reaction in available_reactions
         ],

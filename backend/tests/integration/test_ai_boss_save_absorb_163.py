@@ -72,7 +72,8 @@ async def test_boss_shared_save_damage_waits_before_hp_and_replays_original_wind
         'legendary_action_uses': 3, 'legendary_action_uses_remaining': 3,
         'known_spells': [], 'spell_slots': {}, 'conditions': [], 'class_resources': {}, 'identified': True}
     if defense == 'counter_counter':
-        enemy.update(char_class='Wizard', level=5, known_spells=['Counterspell'], spell_slots={'3rd': 1})
+        enemy.update(char_class='Wizard', level=5, known_spells=['Counterspell'],
+            prepared_spells=['Counterspell'], spell_slots={'3rd': 1})
         peer.char_class, peer.level = 'Wizard', 5
         peer.derived = {**calc_derived('Wizard', 5, peer.ability_scores), 'hp_max': 100}
         peer.known_spells = peer.prepared_spells = ['Counterspell']
