@@ -231,6 +231,13 @@ async def _cancel(db, session, combat, window):
             if ai_parent or cast.get('drag_origin'):
                 moved.update(cancelled=True, pending_save=False, pending_concentration=False,
                     combat_over=closed)
+            if closed and cast.get('drag_origin'):
+                stop = {'reason': 'combat_ended', 'to': frame['origin']}
+                moved.update(movement_stop=stop, narration='战斗已结束，保留已完成的移动。')
+                for field in ('movement', 'dice_result', 'special_action'):
+                    detail = moved.get(field) or {}
+                    if detail.get('type') == 'movement' and detail.get('pending'):
+                        moved[field] = {**detail, 'pending': False, 'movement_stop': stop}
             remember_combat_response(session, key=key, combat_id=window.combat_id, actor_id=owner,
                 payload=payload, response=moved)
             if ai_parent:
@@ -247,8 +254,8 @@ async def _cancel(db, session, combat, window):
         fields = ('target_ids', 'target_names') if snapshot['version'] == 2 else ()
         response['reaction_effect'] = {**feather_fall_payment_summary(payment, *fields),
             'outcome': 'cancelled', 'feather_fall_descents': []}
-        if cast.get('automatic_enemy') and response['target_id'] != window.caster_id:
-            response['reaction_effect'].update(caster_id=window.caster_id, target_ids=[response['target_id']])
+        if cast.get('automatic_enemy') and (snapshot['version'] == 2 or response['target_id'] != window.caster_id):
+            response['reaction_effect'].update(caster_id=window.caster_id, target_ids=selected)
     if (ai_parent or cast.get('drag_origin')) and moved is not None:
         response.update(combat_over=closed, pending_save=False, pending_concentration=False, combat=None,
             movement_result=moved)
@@ -271,6 +278,10 @@ def _close_child_receipts(session, window, frame, moved):
                 or row.fingerprint != combat_command_fingerprint(child['payload'])):
             raise HTTPException(409, '原坠落反应回执已改变，请刷新。')
         answer = {**row.response, **flags, 'movement_result': deepcopy(moved)}
+        effect = answer.get('reaction_effect') or {}
+        if (window.cast_state.get('drag_origin') and effect.get('type') == 'feather_fall'
+                and effect.get('outcome') == 'countered'):
+            answer['narration'] = f"羽落术已被反制。{moved['narration']}"
         remember_combat_response(session, key=child['key'], combat_id=window.combat_id,
             actor_id=child['actor_id'], payload=child['payload'], response=answer,
             follow_spell_receipt=row.follow_spell_receipt)

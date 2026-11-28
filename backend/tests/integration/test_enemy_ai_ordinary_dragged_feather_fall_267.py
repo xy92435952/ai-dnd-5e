@@ -4,18 +4,22 @@ from uuid import uuid4
 
 import pytest
 
-from models import Module, SessionMember, User
+from models import SessionMember, User
 from services.character_control_service import set_character_control
 from services.combat_death_save_service import turn_token
 from services.combat_fall_move_service import is_falling_under_protection
 from services.combat_movement_frame_service import movement_frame
 from services.combat_turn_state_service import get_turn_state
 from services.dnd_rules import calc_derived
-from services.game_combat_setup_service import _authored_battlefield
 from services.instant_counterspell_service import windows
 from tests.integration.test_ai_move_feather_fall_248 import set_ai_carrier
 from tests.integration.test_authored_module_import import auth
+from tests.integration.test_enemy_ally_reaction_dragged_feather_fall_276 import _add_rescuers
+from tests.integration.test_enemy_ally_thunderwave_feather_fall_272 import slots
 from tests.integration.test_enemy_dragged_feather_fall_262 import prepare_enemy_drag, request, snapshot
+from tests.integration.test_enemy_reaction_move_group_feather_fall_326 import (
+    SECOND, SECOND_EDGE, place_second_passenger,
+)
 from tests.integration.test_long_casting_counterspell import choice
 from tests.integration.test_reaction_move_feather_fall_173 import authored_reaction_drop, upload_env  # noqa: F401
 from tests.integration.test_voluntary_drag_feather_fall_247 import ACTUAL_FALL_DICE, CARRIER_DROP, PASSENGER_DROP
@@ -198,41 +202,36 @@ async def test_ai_ordinary_drag_refreshes_the_first_reaction_receipt_after_two_h
         client, db_session, authored_reaction_drop, monkeypatch):
     e, command, plan, observer_headers = await prepare_ai_drag(
         db_session, authored_reaction_drop, monkeypatch, 'counterspell')
-    queues = authored_reaction_drop[-2]
-    queues[6].extend(value for _, value in ACTUAL_FALL_DICE)  # Parent lands both enemies.
-    other_id = str(uuid4())
+    # Separate range and sight limits retain two distinct spell receipts.
+    east, west = await _add_rescuers(db_session, authored_reaction_drop, (
+        {'slots': (1, 1), 'offset': (13, 0)},
+        {'slots': (1, 1), 'offset': (-4, 2)},
+    ), PASSENGER_DROP)
+    second_edge = {**SECOND_EDGE, 'x': 5}
+    await place_second_passenger(db_session, authored_reaction_drop, second_edge)
     world = deepcopy(e.session.game_state)
-    world['enemies'].append({**deepcopy(world['enemies'][0]), 'id': other_id, 'name': 'Other ledge wizard'})
+    world['enemies'][0]['spell_slots'] = slots(0, 0)
     e.session.game_state = world
-    e.combat.entity_positions = {**e.combat.entity_positions, other_id: {'x': 5, 'y': 5, 'z': 20}}
-    enemy_turn = next(row for row in e.combat.turn_order if row['character_id'] == e.target_id)
-    e.combat.turn_order = [*e.combat.turn_order, {**enemy_turn, 'character_id': other_id,
-        'name': 'Other ledge wizard'}]
-    e.combat.turn_states = {**e.combat.turn_states, other_id: {'reaction_used': False}}
-    module = await db_session.get(Module, e.session.module_id)
-    authored = deepcopy(module.parsed_content)
-    cells = authored['scenes'][0]['battlefield']['cells']
-    original_ledge = next(cell for cell in cells if (cell['x'], cell['y']) == (4, 7))
-    cells.append({**original_ledge, 'y': 5, 'label': 'Other authored ledge'})
-    module.parsed_content = authored
-    e.combat.grid_data = {**e.combat.grid_data, **_authored_battlefield(module, e.session.game_state)}
+    hero = authored_reaction_drop[3]
+    e.combat.entity_positions = {**e.combat.entity_positions, hero.id: {'x': 9, 'y': 9, 'z': 20}}
+    e.combat.grid_data = {**e.combat.grid_data, '2_7': 'wall'}
     await db_session.commit()
-    assert e.combat.grid_data['_authored_fall_cells']['4_5']['fall_from_z_ft'] == 20
 
     opened = await request(client, e, '/ai-turn', e.host, command)
     assert opened['pending_movement'] and opened.get('pending_counterspell')
     assert opened['entity_positions'][e.target_id] == PASSENGER_DROP
-    assert opened['entity_positions'][other_id] == {'x': 4, 'y': 5, 'z': 20}
+    assert opened['entity_positions'][SECOND] == second_edge
     board = await request(client, e, '', observer_headers)
     first = board['turn_states'][e.observer.id]['pending_spell_reaction']
-    assert first['caster_id'] in {e.target_id, other_id}
+    assert first['caster_id'] == east
     first_choice = choice(e.observer, e.combat, first, 'decline')
     advanced = await request(client, e, '/reaction', observer_headers, first_choice)
     assert advanced['reaction_effect']['outcome'] == 'resolved'
+    assert advanced['reaction_effect']['target_ids'] == [SECOND]
     assert advanced['pending_movement'] and advanced['pending_counterspell']
     board = await request(client, e, '', observer_headers)
     second = board['turn_states'][e.observer.id]['pending_spell_reaction']
-    assert {first['caster_id'], second['caster_id']} == {e.target_id, other_id}
+    assert second['caster_id'] == west
     assert second['pending_reaction_id'] != first['pending_reaction_id']
     next_wait = await request(client, e, '/ai-turn', e.host, command)
     assert next_wait['pending_movement'] and next_wait['pending_counterspell']
@@ -241,6 +240,7 @@ async def test_ai_ordinary_drag_refreshes_the_first_reaction_receipt_after_two_h
     answer = choice(e.observer, e.combat, second, 'counterspell', spell_slot_level=3)
     settled = await request(client, e, '/reaction', observer_headers, answer)
     assert settled['reaction_effect']['outcome'] == 'countered'
+    assert settled['reaction_effect']['target_ids'] == [e.target_id]
     after_children = await snapshot(db_session, e)
     refreshed = await request(client, e, '/reaction', observer_headers, first_choice)
     assert refreshed['reaction_effect']['outcome'] == 'resolved'
@@ -254,10 +254,11 @@ async def test_ai_ordinary_drag_refreshes_the_first_reaction_receipt_after_two_h
     assert not terminal['pending_movement'] and terminal['movement_stop']['reason'] == 'fall'
     await snapshot(db_session, e)
     living = {enemy['id']: enemy for enemy in e.session.game_state['enemies']}
-    assert living[first['caster_id']]['hp_current'] == 100
-    assert living[second['caster_id']]['hp_current'] == 93
-    assert all(enemy['spell_slots'] == {'1st': 0, '2nd': 1} for enemy in living.values())
-    assert all(get_turn_state(e.combat, actor)['reaction_used'] for actor in living)
+    assert living[SECOND]['hp_current'] == 100
+    assert living[e.target_id]['hp_current'] == 93
+    assert all(living[actor]['spell_slots'] == slots(0, 1) for actor in (east, west))
+    assert all(get_turn_state(e.combat, actor)['reaction_used'] for actor in (east, west))
+    assert all(living[actor]['spell_slots'] == slots(0, 0) for actor in (SECOND, e.target_id))
     assert e.observer.spell_slots == {'3rd': 0} and not windows(e.session)
     assert get_turn_state(e.combat, e.carrier.id)['movement_used'] == 2
     assert e.rolls == e.original_rolls + ACTUAL_FALL_DICE

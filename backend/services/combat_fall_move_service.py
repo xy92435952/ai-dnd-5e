@@ -260,21 +260,33 @@ async def _offer_move_group(db, session, combat, owner, group):
     return None
 
 
+def open_dragged_enemy_events(combat, owner, group):
+    enemies = {str(row.get('character_id')) for row in (combat.turn_order or []) if row.get('is_enemy')}
+    return [event for event in group['events'] if event['target_id'] in enemies
+        and event['target_id'] != owner and event['target_id'] not in group['enemy_effects']]
+
+
 async def _offer_dragged_enemy_falls(db, session, combat, owner, group, drag_motion):
     from services.enemy_move_feather_fall_service import record_dragged_fall_effect, stage_enemy_fall
 
-    for event in group['events']:
-        identity = event['target_id']
-        if identity == owner or identity in group['enemy_effects']:
-            continue
-        target = await _falling_target(db, session, identity)
-        effect, prompt = (None, None)
+    candidates = []
+    for event in open_dragged_enemy_events(combat, owner, group):
+        target = await _falling_target(db, session, event['target_id'])
         if isinstance(target, dict):
-            effect, prompt = await stage_enemy_fall(db, session, combat, target, event,
-                drag_motion['request']['request_id'], owner_id=owner, drag_motion=drag_motion)
+            candidates.append((event, target))
+    while candidates:
+        events = [event for event, _ in candidates]
+        targets = [target for _, target in candidates]
+        grouped = len(events) > 1
+        effect, prompt = await stage_enemy_fall(db, session, combat, targets[0], events[0],
+            drag_motion['request']['request_id'], owner_id=owner, drag_motion=drag_motion,
+            group_id=group['id'] if grouped else None, events=events if grouped else None,
+            targets=targets if grouped else None)
         if prompt:
             return prompt
-        record_dragged_fall_effect(group, identity, effect)
+        record_dragged_fall_effect(group, events, effect)
+        candidates = [(event, target) for event, target in candidates
+            if event['target_id'] not in group['enemy_effects']]
     group['phase'] = 'offering'
     return await _offer_move_group(db, session, combat, owner, group)
 
