@@ -202,6 +202,94 @@ async def test_opportunity_magic_trait_and_immediate_unknown_log(client,db_sessi
     assert any(evidence) is (trait is None)
 
 
+def bind_greatsword(enemy, action_origin, weapon_origin):
+    enemy['actions'] = [{
+        'name': 'Greatsword', 'type': 'melee_attack', 'attack_kind': 'weapon',
+        'weapon_instance_id': 'bound-sword', 'attack_bonus': 8, 'damage_dice': '1d10',
+        'damage_type': 'slashing', 'magical': action_origin,
+    }]
+    enemy['equipment'] = {'weapons': [{
+        'name': 'Greatsword', 'instance_id': 'bound-sword', 'quantity': 1, 'equipped': True,
+        'magical': weapon_origin,
+    }]}
+    enemy['physical_weapons_version'] = 1
+
+
+@pytest.mark.parametrize('action_origin,weapon_origin,damage,unknown', [
+    pytest.param(None, False, 4, False, id='null-action-ordinary-item'),
+    pytest.param(None, True, 9, False, id='null-action-magical-item'),
+    pytest.param(None, None, 9, True, id='null-action-unknown-item'),
+    pytest.param('false', False, 9, True, id='malformed-action-stays-unknown'),
+    pytest.param(False, True, 4, False, id='explicit-action-takes-precedence'),
+    pytest.param(True, False, 9, False, id='explicit-magical-action-takes-precedence'),
+])
+async def test_bound_weapon_origin_from_original_hit_survives_reaction(
+        client, db_session, enemy_battle, combat_server_dice, action_origin, weapon_origin, damage, unknown):
+    session, hero, _, combat, headers = enemy_battle
+    hero.char_class, hero.level = 'Rogue', 5
+    await stone(db_session, session, hero)
+    enemies = deepcopy(session.game_state['enemies'])
+    bind_greatsword(enemies[0], action_origin, weapon_origin)
+    session.game_state = {**session.game_state, 'enemies': enemies}
+    await db_session.commit()
+
+    url = f'/game/combat/{session.id}'
+    combat_server_dice(d20=[15], damage=[9])
+    hit = await attack(client, enemy_battle)
+    assert hit.status_code == 200 and hit.json()['reaction_prompt'], hit.text
+    first_prompt = hit.json()['reaction_prompt']
+    snapshot = await client.get(url, headers=headers)
+    assert snapshot.status_code == 200
+    prompt = snapshot.json()['turn_states'][hero.id]['pending_attack_reaction']
+    assert prompt['pending_reaction_id'] == first_prompt['pending_reaction_id']
+    await db_session.refresh(hero)
+    await db_session.refresh(session)
+    assert hero.hp_current == 100
+    enemies = deepcopy(session.game_state['enemies'])
+    enemies[0]['equipment']['weapons'][0]['magical'] = not weapon_origin
+    session.game_state = {**session.game_state, 'enemies': enemies}
+    await db_session.commit()
+
+    original = {**choice(hero, combat, prompt, 'decline'), 'target_id': enemies[0]['id']}
+    first, retry = await asyncio.gather(*(client.post(url+'/reaction', headers=headers, json=original) for _ in range(2)))
+    assert first.status_code == retry.status_code == 200, (first.text, retry.text)
+    assert retry.json() == first.json()
+    incoming = first.json()['reaction_effect']['incoming_attack']
+    assert incoming['damage'] == damage
+    for frame in (first_prompt, prompt, incoming):
+        assert bool(frame.get('damage_resolution_components')) is unknown
+    await db_session.refresh(hero)
+    assert hero.hp_current == 100 - damage
+
+
+@pytest.mark.parametrize('weapon_origin,damage', [(False, 4), (True, 9)])
+async def test_opportunity_reads_physical_item_when_action_origin_is_null(
+        client, db_session, incoming_battle, combat_server_dice, weapon_origin, damage):
+    from tests.integration.test_movement_incoming_reactions import prepare
+
+    session, hero, combat, headers, _ = incoming_battle
+    request = await prepare(db_session, incoming_battle)
+    hero.class_resources = {}
+    await stone(db_session, session, hero)
+    enemies = deepcopy(session.game_state['enemies'])
+    bind_greatsword(enemies[0], None, weapon_origin)
+    session.game_state = {**session.game_state, 'enemies': enemies}
+    await db_session.commit()
+
+    combat_server_dice(d20=[19], damage=[9])
+    url = f'/game/combat/{session.id}/move'
+    response = await client.post(url, headers=headers, json=request)
+    assert response.status_code == 200 and not response.json().get('pending_movement'), response.text
+    assert (await client.post(url, headers=headers, json=request)).json() == response.json()
+    await db_session.refresh(hero)
+    await db_session.refresh(combat)
+    assert hero.hp_current == 30 - damage
+    assert combat.entity_positions[hero.id] == {'x': 8, 'y': 5}
+    logs = (await db_session.scalars(select(GameLog).where(GameLog.session_id == session.id))).all()
+    assert not any((row.dice_result or {}).get('incoming_attack', {}).get('damage_resolution_components')
+                   for row in logs)
+
+
 @pytest.mark.parametrize('stage', ['before_commit','after_commit'])
 async def test_unknown_reaction_fault_does_not_lose_explanation_or_repeat_hp(client,db_session,enemy_battle,
         combat_server_dice,monkeypatch,stage):

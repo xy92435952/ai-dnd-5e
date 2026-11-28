@@ -43,7 +43,8 @@ def weapon_damage_origin(weapon):
 
 
 def enemy_attack_origin(action):
-    if 'magical' in action:
+    # Null leaves the action unspecified. Use the selected physical item when available.
+    if action.get('magical') is not None:
         return magical_origin(action)
     if action.get('_physical_weapon'):
         return weapon_damage_origin(action['_physical_weapon'])
