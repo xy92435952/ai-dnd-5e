@@ -232,12 +232,16 @@ describe('combatLog', () => {
     } })
     expect(view.sections.find(section => section.kind === 'dice').items).toEqual(['绊摔 2d10 (3+4) = 7', '绊摔力量豁免 8 vs DC15：失败'])
   })
-  it('identifies the secondary target and actual sweeping damage separately', () => {
+  it.each([
+    { outcome: 'waiting', awaiting: true, damage: null, text: '次目标等待结算' },
+    { outcome: 'settled', awaiting: false, damage: 1, text: '实际伤害 1' },
+    { outcome: 'no damage', awaiting: false, damage: 0, text: '实际伤害 0' },
+  ])('keeps the original sweeping die and labels the secondary target while $outcome', ({ awaiting, damage, text }) => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       damage: 9, total_damage: 9,
-      sweeping_attack: { target_name: 'Second', damage_roll: { total: 3 }, total_damage: 1 },
+      sweeping_attack: { target_name: 'Second', damage_roll: { total: 3 }, total_damage: damage, awaiting_damage: awaiting },
     } })
-    expect(view.sections.find(section => section.kind === 'dice').items).toEqual(['伤害 9', '横扫 Second：优势骰 3，实际伤害 1'])
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual(['伤害 9', `横扫 Second：优势骰 3，${text}`])
   })
   it('explains Precision and critical Lunging dice in persistent combat logs', () => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {

@@ -359,12 +359,14 @@ async def _execute_damage_roll(session_id, req, db, user_id):
     if record:
         from services.enemy_reaction_move_feather_fall_service import require_waiting_ally_replay
         from services.enemy_active_weapon_absorb_service import require_waiting_replay
+        from services.enemy_active_sweep_absorb_service import require_waiting_replay as require_sweep_replay
 
         await assert_can_act(session, user_id, record.actor_character_id, db,
                              require_current_turn=False, allow_incapacitated=True)
         response = replay_combat_response(record, payload)
         await require_waiting_ally_replay(db, session, receipt_key, response)
         await require_waiting_replay(db, session, receipt_key, response)
+        await require_sweep_replay(db, session, receipt_key, response)
         return response
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
@@ -514,9 +516,16 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
 
     # ── Clear pending_attack ──
     from services.combat_active_aftermath_service import stage_active_aftermath
+    from services.enemy_active_sweep_absorb_service import primary_damage_facts
+
+    sweep_primary = None
+    if (pending.get('maneuver') or {}).get('name') == 'sweeping':
+        sweep_primary = primary_damage_facts({'target_id': damage_resolution.target_id,
+            'total_damage': damage_resolution.total_damage, 'raw_damage': damage_resolution.raw_damage,
+            'damage_roll': damage_resolution.damage_roll_result, 'damage_components': damage_resolution.damage_components})
     aftermath_prompt = await stage_active_aftermath(db, combat, player, pending,
         session=session, damage=damage_resolution.total_damage,
-        retaliation=(target_state or {}).get('retaliation'), hp_before=hp_before)
+        retaliation=(target_state or {}).get('retaliation'), hp_before=hp_before, sweep_primary=sweep_primary)
     from services.combat_pushing_move_continuation_service import pushing_ready_shield_binder
     bind_ready_shield = pushing_ready_shield_binder(aftermath_prompt)
     ready_shield_waiting = bool(bind_ready_shield)
@@ -526,6 +535,8 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
     push_defense_waiting = hostile_hazard_waiting or push_fall_waiting
     push_defense_flags = ({'pending_counterspell': True, 'pending_defense': True, 'pending_damage': True}
         if push_defense_waiting else {})
+    sweep_defense_flags = ({'pending_counterspell': True, 'pending_defense': True, 'pending_damage': True}
+        if (aftermath_prompt or {}).get('enemy_sweep_absorb_counterspell') else {})
     sweeping = pending.pop('sweeping_result', None)
     if sweeping:
         narration += f" {sweeping['narration']}"
@@ -655,7 +666,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             (session.game_state or {}).get("thrown_weapon_recovery_pool")
         ),
         "turn_state":           {k: v for k, v in followups["turn_state"].items() if k != "pending_active_aftermath"},
-        **ready_shield_flags, **push_defense_flags,
+        **ready_shield_flags, **push_defense_flags, **sweep_defense_flags,
     }
     if enemy_absorb:
         response.update(action='attack', pending_attack_id=pending['pending_attack_id'],
@@ -737,6 +748,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             outcome=outcome,
             **({'pending_movement': True, **ready_shield_flags, **push_defense_flags}
                 if ready_shield_waiting or push_defense_waiting else {}),
+            **sweep_defense_flags,
             **({'reaction_effect': enemy_absorb, 'pending_attack_id': pending['pending_attack_id']}
                 if enemy_absorb else {}),
         ),

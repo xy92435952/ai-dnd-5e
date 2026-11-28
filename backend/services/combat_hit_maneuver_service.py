@@ -180,7 +180,7 @@ async def apply_sweeping_damage(db, *, session, combat, character, pending, enem
     if summary['hit']:
         _, concentration, target_state = await apply_attack_damage_to_target(db, session_id=session.id,
             session=session, enemies=enemies, target_id=summary['target_id'], target_is_enemy=summary['target_is_enemy'], damage=summary['total_damage'],
-            is_critical=False, is_melee=False, attacker_id=str(character.id))
+            is_critical=False, is_melee=False, attacker_id=str(character.id), combat=combat)
         if concentration:
             db.add(concentration)
     damage, hit, name = summary['total_damage'], summary['hit'], summary['target_name']

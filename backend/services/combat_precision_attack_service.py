@@ -85,6 +85,9 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
             pending=pending, name=req.reaction_type.removesuffix('_attack'), distance_ft=req.maneuver_distance_ft,
             item_key=req.maneuver_item_key)
     origin = pending.pop('attack_origin')
+    if req.reaction_type == 'sweeping_attack' and origin.get('kind') is None:
+        pending['_sweeping_maneuver_origin'] = {'key': f'reaction:{req.pending_reaction_id}',
+            'payload': reaction_command_payload(req), 'attack': origin}
     if req.reaction_type == 'pushing_attack' and origin.get('kind') is None:
         pending['_pushing_maneuver_origin'] = {'key': f'reaction:{req.pending_reaction_id}',
             'actor_id': str(character.id), 'payload': reaction_command_payload(req)}

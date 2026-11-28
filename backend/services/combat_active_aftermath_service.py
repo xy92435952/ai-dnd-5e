@@ -89,12 +89,13 @@ def waiting_flags(prompts):
 
     enemy_hazard = any(is_enemy_push_prompt(item) for item in prompts)
     fall_counter = any(item.get('pushing_feather_fall_counterspell') for item in prompts)
+    sweep_counter = any(item.get('enemy_sweep_absorb_counterspell') for item in prompts)
     return {'pending_save': any(item.get('trigger') not in {'hazard_absorb', 'fall_damage'}
             and not (item.get('hazard_absorb_counterspell') or item.get('pushing_feather_fall_counterspell')
                 or is_enemy_push_prompt(item)) for item in prompts),
         'pending_counterspell': any(item.get('instant_spell_id') for item in prompts),
-        **({'pending_damage': True} if enemy_hazard or fall_counter else {}),
-        **({'pending_defense': True} if enemy_hazard or fall_counter
+        **({'pending_damage': True} if enemy_hazard or fall_counter or sweep_counter else {}),
+        **({'pending_defense': True} if enemy_hazard or fall_counter or sweep_counter
             or any(pushing_ready_shield_binder(item) for item in prompts) else {}),
         'pending_pushing': any(item.get('pending_pushing') or
             (item.get('continuation') or {}).get('source') == 'pushing' for item in prompts),
@@ -107,12 +108,14 @@ def waiting_flags(prompts):
         'pending_after_damage': any(after_context(item).get(OWNER) for item in prompts)}
 
 
-async def stage_active_aftermath(db, combat, actor, pending, *, session, damage, retaliation, hp_before):
+async def stage_active_aftermath(db, combat, actor, pending, *, session, damage, retaliation, hp_before, sweep_primary=None):
     from services.combat_active_after_damage_service import after_events, advance_after_events
     pushing = pending.pop('pushing_progress', None)
     frame = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
         'pending': deepcopy(pending), 'receipts': [],
         'after_damage_events': after_events(actor.id, pending, damage, retaliation, hp_before)}
+    if sweep_primary is not None:
+        frame['sweep_primary'] = sweep_primary
     if pushing:
         frame['pushing'] = deepcopy(pushing)
     prompts = await aftermath_prompts(db, combat, actor.id, pending['pending_attack_id'])
@@ -296,6 +299,8 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
     if 'pending_defense' in root and 'pending_defense' not in waiting:
         waiting['pending_defense'] = False
     old_prompt = root.get('reaction_prompt') or {}
+    if old_prompt.get('enemy_sweep_absorb_counterspell') and 'pending_damage' not in waiting:
+        waiting['pending_damage'] = False
     if (is_enemy_push_prompt(old_prompt) or old_prompt.get('pushing_feather_fall_counterspell')) and 'pending_damage' not in waiting:
         waiting['pending_damage'] = any(item.get('trigger') == 'fall_damage' for item in prompts)
     if bind_shield or (prompt or {}).get('pushing_feather_fall_counterspell'):

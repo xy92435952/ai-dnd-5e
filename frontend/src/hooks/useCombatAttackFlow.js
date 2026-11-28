@@ -80,6 +80,8 @@ export function useCombatAttackFlow({
     ? snapshotRevision < savedRevision : !serverPending)
   const pending = showSavedDamage ? savedDamage : serverPending
   const pendingAttack = pending?.hit || pending?.maneuver_prompt || pending?.pending_riposte ? pending : command?.pending
+  const recoverPaidSweep = savedDamage?.pending_after_damage && savedDamage.maneuver?.name === 'sweeping'
+    && !showSavedDamage && !serverPending
   const activeKey = useRef(key)
   const flight = useRef(null)
   activeKey.current = key
@@ -106,7 +108,7 @@ export function useCombatAttackFlow({
     try {
       let attack = pendingAttack
       // Re-read the original receipt if another device may have resolved this choice.
-      if ((attack?.pending_maneuver || attack?.pending_save) && saved?.intent && !serverPending) attack = null
+      if ((attack?.pending_maneuver || attack?.pending_save) && saved?.intent && !serverPending && !recoverPaidSweep) attack = null
       if (!attack) {
         if (!saved) {
           saved = { intent: {
@@ -197,8 +199,10 @@ export function useCombatAttackFlow({
       // cleared. Once the push has finished on the server, confirm its already
       // paid damage using the saved hit ID.
       const recoverPaidPush = !serverPending && !saved?.intent && attack.pending_pushing && attack.pending_attack_id
-      if ((attack.pending_save || attack.maneuver?.save_pending) && !recoverPaidPush) {
+      if ((attack.pending_save || attack.maneuver?.save_pending) && !recoverPaidPush && !recoverPaidSweep) {
         setError(attack.pending_return ? '原攻击伤害已经结算，正在等待返场危险或准备动作；可以刷新进度。'
+          : attack.pending_after_damage && attack.pending_counterspell && attack.maneuver?.name === 'sweeping'
+            ? '主目标伤害已经结算，横扫次目标正在等待反制法术结算；可以刷新进度。'
           : attack.pending_after_damage ? '原攻击伤害已经结算，正在等待伤后反应及豁免选择；可以刷新进度。'
           : attack.pending_pushing ? '原攻击伤害已经结算，正在等待推离途中的豁免或反应；可以刷新进度。'
           : attack.pending_riposte ? '原攻击未命中，正在等待反击及后续选择；可以刷新进度。'
@@ -225,7 +229,8 @@ export function useCombatAttackFlow({
       const damageDice = [faces, ...rolls, ...rerolls].join(':')
       const showDamage = stillActive() && rolls.length > 0 && saved.shownDamageDice !== damageDice
       if (showDamage) saved = { ...saved, shownDamageDice: damageDice }
-      if (damage.pending_damage) {
+      const sweepingPending = damage.sweeping_attack?.awaiting_damage && damage.pending_after_damage
+      if (damage.pending_damage && !sweepingPending) {
         remember({ ...saved, pending: { ...attack, pending_save: true, pending_damage: true,
           combat_revision: damage.combat_revision ?? attack.combat_revision,
           pending_defense: Boolean(damage.pending_defense), pending_counterspell: Boolean(damage.pending_counterspell),
@@ -248,7 +253,9 @@ export function useCombatAttackFlow({
         remember({ ...saved, pending: { ...attack, pending_save: true,
           pending_concentration: Boolean(damage.pending_concentration), pending_retaliation: Boolean(damage.pending_retaliation),
           pending_after_damage: Boolean(damage.pending_after_damage), pending_pushing: Boolean(damage.pending_pushing),
-          pending_return: returnPending, pending_damage: false } })
+          pending_return: returnPending, pending_damage: Boolean(sweepingPending && damage.pending_damage),
+          ...(sweepingPending ? { combat_revision: damage.combat_revision ?? attack.combat_revision,
+            pending_defense: Boolean(damage.pending_defense), pending_counterspell: Boolean(damage.pending_counterspell) } : {}) } })
       } else {
         remember(null)
         completed = true
@@ -282,7 +289,9 @@ export function useCombatAttackFlow({
           ...(damage.maneuver_damage ? { maneuver_damage: damage.maneuver_damage } : {}),
           ...(damage.maneuver_effect ? { maneuver_effect: damage.maneuver_effect } : {}),
           ...(damage.sweeping_attack ? { sweeping_attack: damage.sweeping_attack } : {}) },
-        rule_result: `实际伤害 ${damage.total_damage}${returnPending ? '；原攻击已结算，等待返场危险或准备动作' : damage.pending_after_damage ? '；原攻击已结算，等待伤后反应' : damage.pending_pushing ? '；原攻击已结算，等待推离途中的豁免或反应' : damage.pending_retaliation ? '；原攻击已结算，等待反伤减免' : damage.pending_concentration ? '；等待专注豁免，已扣除HP' : ''}`,
+        rule_result: `实际伤害 ${damage.total_damage}${sweepingPending
+          ? `；主目标伤害已结算，横扫次目标等待${damage.pending_counterspell ? '反制法术' : '减免选择'}`
+          : returnPending ? '；原攻击已结算，等待返场危险或准备动作' : damage.pending_after_damage ? '；原攻击已结算，等待伤后反应' : damage.pending_pushing ? '；原攻击已结算，等待推离途中的豁免或反应' : damage.pending_retaliation ? '；原攻击已结算，等待反伤减免' : damage.pending_concentration ? '；等待专注豁免，已扣除HP' : ''}`,
         state_changes: buildCombatStateChangeSummary(damage, { targetName: attack.target_name }),
       })
       if (damage.sneak_attack_damage > 0) addLog({ role: 'system', log_type: 'system',
@@ -320,7 +329,7 @@ export function useCombatAttackFlow({
     setError, showDice, addLog, setTurnState, setCombat, setSelectedTarget,
     setSmitePrompt, setCombatOver, loadCombatSnapshot, classResources,
     useLuckyAttack, setUseLuckyAttack, useBardicAttack, setUseBardicAttack,
-    setClassResources, setReactionPrompt, command, pendingAttack, serverPending, key, remember])
+    setClassResources, setReactionPrompt, command, pendingAttack, serverPending, recoverPaidSweep, key, remember])
 
   return { handleAttack, onAttackManeuverResolved, attackNeedsRecovery: Boolean(command || pendingAttack),
     attackWaitingForSave: Boolean(pending?.pending_defense || pending?.pending_damage || pending?.pending_concentration || pending?.pending_retaliation || pending?.pending_riposte || pending?.pending_after_damage || pending?.pending_pushing || pending?.maneuver?.save_pending) }

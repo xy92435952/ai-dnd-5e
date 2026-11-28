@@ -712,7 +712,8 @@ function buildDiceSections(dice = null) {
   }
   if (displayDice.sweeping_attack) {
     const sweeping = displayDice.sweeping_attack
-    entries.push(`横扫 ${sweeping.target_name}：优势骰 ${sweeping.damage_roll.total}，实际伤害 ${sweeping.total_damage}`)
+    const outcome = sweeping.awaiting_damage ? '次目标等待结算' : `实际伤害 ${sweeping.total_damage}`
+    entries.push(`横扫 ${sweeping.target_name}：优势骰 ${sweeping.damage_roll.total}，${outcome}`)
   }
   if (displayDice.war_magic_attack) {
     const bonus = displayDice.war_magic_attack

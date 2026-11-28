@@ -522,6 +522,44 @@ describe('authoritative combat attacks', () => {
     expect(deps.showDice).toHaveBeenLastCalledWith(expect.objectContaining({ rolls: [2, 5], label: '伤害骰 · 横扫：3' }))
     expect(deps.addLog).toHaveBeenCalledWith(expect.objectContaining({ dice_result: expect.objectContaining({ sweeping_attack: sweeping }) }))
   })
+  it('presents paid primary damage while sweeping waits and confirms its receipt without replaying the die', async () => {
+    const primary = { ...hit, maneuver: { name: 'sweeping' } }
+    const sweeping = { target_id: 'enemy-2', target_name: 'Second', damage_roll: { total: 5 },
+      total_damage: null, awaiting_damage: true }
+    const paid = { ...damage, combat_revision: 4, target_new_hp: 20, sweeping_attack: sweeping }
+    damageRoll.mockResolvedValueOnce({ ...paid, pending_damage: true, pending_after_damage: true,
+      pending_counterspell: true, pending_defense: true, pending_save: true, reaction_prompt: null,
+      target_results: [{ target_id: 'enemy-2', hp_current: 20 }] })
+      .mockResolvedValueOnce({ ...paid, combat_revision: 5,
+        sweeping_attack: { ...sweeping, total_damage: 2, awaiting_damage: false } })
+    const combat = { combat_id: 'battle', combat_revision: 3, turn_states: { hero: { pending_attack: primary } } }
+    const hook = setup({ combat, setReactionPrompt: vi.fn() })
+    await run(hook.result)
+
+    expect(hook.deps.addLog).toHaveBeenCalledWith(expect.objectContaining({
+      rule_result: '实际伤害 10；主目标伤害已结算，横扫次目标等待反制法术',
+      dice_result: expect.objectContaining({ sweeping_attack: sweeping }),
+    }))
+    const updated = hook.deps.setCombat.mock.calls[0][0]({ ...combat,
+      entities: { 'enemy-1': { hp_current: 30 }, 'enemy-2': { hp_current: 20 } } })
+    expect(updated.entities['enemy-1'].hp_current).toBe(20)
+    expect(updated.entities['enemy-2'].hp_current).toBe(20)
+    expect(hook.result.current.attackWaitingForSave).toBe(true)
+    expect(JSON.parse(sessionStorage.getItem('combat-attack:session:hero:battle')).pending).toMatchObject({
+      pending_damage: true, pending_after_damage: true, pending_counterspell: true, pending_defense: true,
+    })
+    await run(hook.result)
+    expect(hook.deps.setError).toHaveBeenLastCalledWith(expect.stringContaining('横扫次目标正在等待反制法术结算'))
+    expect(damageRoll).toHaveBeenCalledTimes(1)
+
+    hook.rerender({ ...hook.deps, combat: { ...combat, combat_revision: 5, turn_states: { hero: {} } } })
+    expect(hook.result.current.attackWaitingForSave).toBe(false)
+    await run(hook.result)
+    expect(attackRoll).not.toHaveBeenCalled()
+    expect(damageRoll.mock.calls).toEqual([['session', 'hit-1'], ['session', 'hit-1']])
+    expect(hook.deps.showDice).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ rolls: [2, 5] }))
+    expect(hook.result.current.attackNeedsRecovery).toBe(false)
+  })
   it('lets accepted multiplayer events own audio instead of duplicating HTTP feedback', async () => {
     const { result } = setup({ isMultiplayer: true })
     await run(result)

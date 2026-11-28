@@ -49,6 +49,11 @@ async def advance_active_sweep(db, session, combat, actor, frame):
         pending=pending, enemies=enemies)
     frame['sweeping'] = summary
     if summary['target_is_enemy']:
+        from services.enemy_active_sweep_absorb_service import stage_sweep_absorb
+
+        defense = await stage_sweep_absorb(db, session=session, combat=combat, actor=actor, frame=frame)
+        if defense is not None:
+            return defense['reaction_prompt']
         frame['sweeping'] = await apply_sweeping_damage(db, session=session, combat=combat, character=actor,
             pending=pending, enemies=enemies, prepared=summary)
         session.game_state = {**(session.game_state or {}), 'enemies': enemies}
