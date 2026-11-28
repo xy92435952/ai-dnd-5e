@@ -280,7 +280,7 @@ async def test_boss_defense_without_counter_candidates_still_finishes_original_r
     root,guard_body,peer=await prepare_hit(client,db_session,battle,boss_window_intent,combat_server_dice)
     peer.known_spells,peer.prepared_spells=[],[]
     enemies=deepcopy(s.game_state['enemies'])
-    enemies[-1]['known_spells']=[]
+    enemies[-1]['known_spells']=enemies[-1]['prepared_spells']=[]
     s.game_state={**s.game_state,'enemies':enemies}
     await db_session.commit()
     defense=defense_choice(ward,combat,combat.turn_states[ward.id]['pending_attack_reaction'],kind)

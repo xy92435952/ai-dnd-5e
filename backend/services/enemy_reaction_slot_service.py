@@ -1,4 +1,4 @@
-"""Persist paid reaction spell slots for explicitly identified world NPCs."""
+"""Persist paid spell slots for explicitly identified world NPCs."""
 from services.combat_reaction_service import SLOT_LEVELS
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.stoneskin_presence_service import explicit_world_npc_id
@@ -7,7 +7,7 @@ from services.stoneskin_presence_service import explicit_world_npc_id
 LEGACY_SHIELD_SLOTS = '_shield_paid_slot_levels'
 
 
-def record_enemy_reaction_slot(session, enemy, slot):
+def record_enemy_spell_slot(session, enemy, slot):
     state = read_gameplay_state(session)
     roster = (session.game_state or {}).get('enemies') or []
     if identity := explicit_world_npc_id(state, enemy, roster):

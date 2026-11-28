@@ -92,7 +92,7 @@ async def finish_active_after_damage(db, *, session_id, req, user_id, resolve_re
     payload, key = reaction_command_payload(req), f'reaction:{req.pending_reaction_id}'
     replay = await replay_for_current_operator(db, session, user_id, key, payload)
     if replay is not None:
-        return await _project_combat_event_for_user(db, session, user_id, replay)
+        return replay
     owner_id = context[OWNER]
     frame = deepcopy(get_turn_state(combat, owner_id).get(FRAME) or {})
     pending = frame.get('pending') or {}

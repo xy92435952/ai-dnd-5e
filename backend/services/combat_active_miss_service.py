@@ -67,7 +67,7 @@ async def finish_active_miss(db, *, session_id, req, user_id, resolve_reaction, 
     payload, key = reaction_command_payload(req), f'reaction:{req.pending_reaction_id}'
     replay = None if saved_defense else await replay_for_current_operator(db, session, user_id, key, payload)
     if replay is not None:
-        return await _project_combat_event_for_user(db, session, user_id, replay)
+        return replay
     actor_id, frame = frames[0]
     if req.pending_spell_id or req.combat_id != frame['combat_id'] or frame['turn_token'] != turn_token(combat):
         raise HTTPException(409, '原未命中攻击所属战斗或回合已改变，请刷新。')

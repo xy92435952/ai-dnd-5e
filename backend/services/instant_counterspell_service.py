@@ -1303,7 +1303,25 @@ async def replay_following_spell(db, session, record, previous):
     actor_turn = get_turn_state(combat, record.actor_character_id) if combat else None
     answer['remaining_slots'] = dict(actor.spell_slots or {}) if actor else {}
     answer['class_resources'] = public_class_resources(actor) if actor else {}
-    answer['turn_state'] = public_move_state(actor_turn) if actor_turn is not None else previous.get('turn_state', {})
+    turn_state = public_move_state(actor_turn) if actor_turn is not None else previous.get('turn_state', {})
+    if isinstance(turn_state, dict) and (current := turn_state.get('pending_spell_reaction')):
+        # A live choice for this actor may come from a later, independent cast.
+        # Keep only a prompt tied to the followed receipt or to this stack's own choice.
+        window_id = current.get('instant_spell_id')
+        choice_id = current.get('pending_reaction_id')
+        actor_id = record.actor_character_id
+        previous_id = previous['pending_reaction_id']
+        latest = answer.get('reaction_prompt') or {}
+        window = windows(session).get(window_id) if window_id else None
+        belongs = window and ((latest.get('instant_spell_id') == window_id
+                and latest.get('pending_reaction_id') == choice_id and latest.get('reactor_character_id') == actor_id)
+            or any(choice['event_id'] == previous_id and choice['actor_id'] == actor_id for choice in window.choices))
+        if (not belongs or not choice_id or choice_id == previous_id or not combat
+                or str(combat.session_id) != str(session.id) or window.mode != 'combat' or window.outcome
+                or current.get('reactor_character_id') != actor_id or window.reactor_id != actor_id
+                or window.reaction_id != choice_id or not matches(session, combat, window)):
+            turn_state = {key: value for key, value in turn_state.items() if key != 'pending_spell_reaction'}
+    answer['turn_state'] = turn_state
     answer['_turn_state_owner_id'] = record.actor_character_id
     # The cast receipt can hide a defender's save prompt from the caster.
     # Recover it from the defender's own receipt only while that choice is live.

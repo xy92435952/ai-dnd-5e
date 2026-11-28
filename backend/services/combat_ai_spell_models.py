@@ -65,12 +65,16 @@ class AiSpellResolution:
     area_spell_complete: bool = False
 
 
+def ai_spell_slot_key(spell_level: int) -> str:
+    return SLOT_KEYS[min(spell_level - 1, 8)]
+
+
 def consume_ai_spell_slot(caster, spell_level: int) -> bool:
     if isinstance(caster, dict):
         slots = dict(caster.get("spell_slots") or {})
     else:
         slots = dict(caster.spell_slots or {})
-    slot_key = SLOT_KEYS[min(spell_level - 1, 8)]
+    slot_key = ai_spell_slot_key(spell_level)
     if slots.get(slot_key, 0) <= 0:
         return False
     slots[slot_key] -= 1

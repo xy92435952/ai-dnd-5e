@@ -70,7 +70,8 @@ def assert_no_pending_smite(combat) -> None:
             raise HTTPException(409, "请先选择使用或放弃本次命中的神圣斩击")
 
 
-async def replay_for_current_operator(db, session, user_id, key, payload):
+async def replay_for_current_operator(db, session, user_id, key, payload, *, refresh_response=None):
+    """Authenticate the original request and update its receipt before viewer projection."""
     from api.deps import assert_can_act
     record = combat_receipt(session, key)
     if record is None:
@@ -107,4 +108,6 @@ async def replay_for_current_operator(db, session, user_id, key, payload):
     if record.follow_spell_receipt:
         from services.instant_counterspell_service import replay_following_spell
         response = await replay_following_spell(db, session, record, response)
+    if refresh_response is not None:
+        response = await refresh_response(db, session, response)
     return await _project_combat_event_for_user(db, session, user_id, response)

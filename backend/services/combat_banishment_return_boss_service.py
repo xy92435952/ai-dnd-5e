@@ -121,7 +121,7 @@ async def finish_boss_return_reaction(db, *, session_id, req, user_id, resolve_r
     key, payload = f'reaction:{req.pending_reaction_id}', reaction_command_payload(req)
     replay = None if saved_defense else await replay_for_current_operator(db, session, user_id, key, payload)
     if replay is not None:
-        return await _project_combat_event_for_user(db, session, user_id, replay)
+        return replay
     if (req.combat_id != frame['combat_id'] or turn_token(combat) != frame['turn']
             or (not saved_defense and req.pending_reaction_id not in frame['children'])):
         raise HTTPException(409, '请先完成原传奇／巢穴动作的选择。')

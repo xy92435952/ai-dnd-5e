@@ -18,6 +18,7 @@ from services.combat_ai_spell_models import (
     CONTROL_CONDITION_MAP,
     SLOT_KEYS,
     AiSpellResolution,
+    ai_spell_slot_key,
     build_ai_spell_narration,
     consume_ai_spell_slot,
     spell_modifier as _spell_modifier,
@@ -32,6 +33,7 @@ from services.combat_spell_roll_service import (
 )
 from services.combat_spell_target_service import parse_spell_range_tiles
 from services.dnd_rules import can_receive_ordinary_healing, get_life_state, roll_attack, roll_dice
+from services.enemy_reaction_slot_service import record_enemy_spell_slot
 from services.spell_service import spell_service
 
 svc = CombatService()
@@ -723,11 +725,13 @@ async def resolve_ai_spell_action(
                 target_ids=core_targets or ([str(spell_target)] if spell_target else []))
         except HTTPException:
             return None
+        paid_slot = None
         if not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed'):
             if not consume_ai_spell_slot(caster, spell_level):
                 return None
+            paid_slot = ai_spell_slot_key(spell_level)
         pay_spell_material(caster, material_plan, session=session)
-        if material_plan or (not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed')):
+        if material_plan or paid_slot:
             _persist_enemy_caster_state(
                 session=session,
                 state=state,
@@ -735,6 +739,8 @@ async def resolve_ai_spell_action(
                 caster=caster,
                 flag_modified_func=flag_modified_func,
             )
+            if paid_slot and isinstance(caster, dict):
+                record_enemy_spell_slot(session, caster, paid_slot)
 
         if ready_cast:
             spell_name = ready_cast['spell_name']

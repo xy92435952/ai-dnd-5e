@@ -67,8 +67,8 @@ def _persist_enemy_fields(session, enemy, updates, *, paid_slot=None):
     flag_modified(session, 'game_state')
     enemy.update(deepcopy(updates))
     if paid_slot is not None:
-        from services.enemy_reaction_slot_service import record_enemy_reaction_slot
-        record_enemy_reaction_slot(session, enemy, paid_slot)
+        from services.enemy_reaction_slot_service import record_enemy_spell_slot
+        record_enemy_spell_slot(session, enemy, paid_slot)
 
 
 def pay_enemy_shield(session, combat, enemy, choice, *, component_others=()):

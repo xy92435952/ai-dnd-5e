@@ -48,7 +48,9 @@ from services.combat_pending_spell_service import find_pending_spell
 from services.combat_spell_confirm_service import confirm_pending_spell, spell_actor_class
 from services.combat_spell_resolution_service import CombatSpellResolutionError
 from services.combat_temporary_hp_service import build_character_target_state
+from services.combat_ai_spell_models import ai_spell_slot_key
 from services.combat_ai_spell_service import consume_ai_spell_slot, consume_named_spell_slot
+from services.enemy_reaction_slot_service import record_enemy_spell_slot
 from services.combat_action_rules_service import CombatActionRuleError, validate_can_take_reaction
 from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.combat_incoming_attack_service import settle_incoming_hit
@@ -488,18 +490,19 @@ async def _use_reaction(
     reaction_payload = reaction_command_payload(req)
     receipt_key = f"reaction:{req.pending_reaction_id}"
     if not req.pending_spell_id:
-        replay = await replay_for_current_operator(db, session, user_id, receipt_key, reaction_payload)
+        from services.combat_weapon_dice_choice_service import refresh_active_choice_response
+
+        replay = await replay_for_current_operator(db, session, user_id, receipt_key, reaction_payload,
+            refresh_response=refresh_active_choice_response)
         if replay is not None:
-            from services.combat_weapon_dice_choice_service import refresh_active_choice_response
-            replay = await refresh_active_choice_response(db, session, replay)
-            return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
+            return replay
     if req.pending_spell_id:
         if not req.character_id:
             raise HTTPException(422, "豁免选择必须指定角色")
         replay = await replay_for_current_operator(db, session, user_id,
             f"spell-reaction:{req.pending_spell_id}:{req.character_id}", spell_reaction_payload(req))
         if replay is not None:
-            return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
+            return replay
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
 
@@ -1219,11 +1222,12 @@ async def _use_reaction(
         if counter_result["success"]:
             for enemy in enemies:
                 if str(enemy.get("id")) == str(caster_id):
-                    if spell_level > 0:
-                        consume_ai_spell_slot(enemy, spell_level)
+                    paid = spell_level > 0 and consume_ai_spell_slot(enemy, spell_level)
                     state["enemies"] = enemies
                     session.game_state = dict(state)
                     flag_modified(session, "game_state")
+                    if paid:
+                        record_enemy_spell_slot(session, enemy, ai_spell_slot_key(spell_level))
                     break
             turn_order = combat.turn_order or []
             if turn_order:

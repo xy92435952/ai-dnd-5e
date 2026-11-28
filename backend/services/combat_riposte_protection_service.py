@@ -103,7 +103,7 @@ async def finish_riposte_protection(session_id, req, db, user_id, *, resolve_rea
     replay = await replay_for_current_operator(db, session, user_id,
         f'reaction:{req.pending_reaction_id}', reaction_command_payload(req))
     if replay is not None:
-        return await _project_combat_event_for_user(db, session, user_id, replay)
+        return replay
     receipts = []
     for actor_id, state in combat.turn_states.items():
         frame = state.get(FRAME)
@@ -136,7 +136,6 @@ async def finish_riposte_protection(session_id, req, db, user_id, *, resolve_rea
 async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_reaction, saved_defense=False):
     """Runs inside the existing movement/Commander batch, before that parent resumes."""
     from api.deps import get_session_or_404, assert_session_access
-    from api.combat._shared import _project_combat_event_for_user
     from api.combat.schemas import ReactionRequest
     from services.combat_riposte_service import resolve_riposte, refresh_riposte_receipt
     from services.combat_move_continuation_service import public_move_state
@@ -151,7 +150,7 @@ async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_re
     payload, key = reaction_command_payload(req), f'reaction:{req.pending_reaction_id}'
     replay = None if saved_defense else await replay_for_current_operator(db, session, user_id, key, payload)
     if replay is not None:
-        return await _project_combat_event_for_user(db, session, user_id, replay)
+        return replay
     actor_id, frame = frames[0]
     if req.combat_id != frame['combat_id'] or frame['turn_token'] != turn_token(combat):
         raise HTTPException(409, '反击所属战斗或回合已改变，请刷新。')

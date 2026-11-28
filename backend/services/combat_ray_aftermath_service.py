@@ -141,7 +141,7 @@ async def finish_ray_aftermath(db, *, session_id, req, user_id, resolve_reaction
     payload, key = reaction_command_payload(req), f'reaction:{req.pending_reaction_id}'
     replay = None if saved_rebuke is not None else await replay_for_current_operator(db, session, user_id, key, payload)
     if replay is not None:
-        return await _project_combat_event_for_user(db, session, user_id, replay)
+        return replay
     frame, context, pending = load_ray_frame(combat, origin)
     ready_damage = origin.get('family') == 'ready_damage'
     area = origin.get('family') in {'area', 'area_ready', 'area_ai', 'area_ready_ai'}

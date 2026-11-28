@@ -1,5 +1,6 @@
 """Native enemy AI movement through its own authored drop and Feather Fall."""
 from copy import deepcopy
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -173,7 +174,13 @@ async def test_enemy_feather_fall_preserves_paid_move_and_cross_operator_counter
 async def test_enemy_feather_fall_survives_a_second_enemy_counterspell(
         client, db_session, authored_reaction_drop, monkeypatch):
     battle = authored_reaction_drop
-    _, session, combat, hero, _, observer, passenger, host, guest, queues, rolls = battle
+    from services.ws_manager import ws_manager
+
+    _, session, combat, hero, guest_character, observer, passenger, host, guest, queues, rolls = battle
+    host_id, guest_id = session.host_user_id, guest_character.user_id
+    sent = AsyncMock()
+    monkeypatch.setattr(ws_manager, 'send_to_user', sent)
+    monkeypatch.setattr(ws_manager, 'online_users', AsyncMock(return_value=[host_id, guest_id]))
     url, actor_id, command, plan = await hostile_ledge(db_session, battle, monkeypatch, observer=True)
     hero.char_class, hero.level, hero.equipment = 'Wizard', 5, {}
     hero.known_spells = hero.prepared_spells = ['Counterspell']
@@ -216,15 +223,34 @@ async def test_enemy_feather_fall_survives_a_second_enemy_counterspell(
     await native(client, url, '/reaction', host, decline, status=403)
     still_waiting = await native(client, url, '/reaction', guest, decline)
     assert still_waiting['pending_counterspell'] and still_waiting['pending_movement']
+    sent_before_replay = sent.await_count
     assert await native(client, url, '/reaction', guest, decline) == still_waiting
+    assert sent.await_count == sent_before_replay
     final_prompt = (await native(client, url, '', guest))['turn_states'][observer.id]['pending_spell_reaction']
     assert final_prompt['caster_id'] == actor_id and final_prompt['spell_name'] == '羽落术'
+    first_choice_id = reply['pending_reaction_id']
+    current_choice_id = final_prompt['pending_reaction_id']
+    assert first_choice_id != current_choice_id
+    assert still_waiting['pending_reaction_id'] == first_choice_id
+    assert still_waiting['reaction_prompt']['pending_reaction_id'] == current_choice_id
+    assert still_waiting['turn_state']['pending_spell_reaction']['pending_reaction_id'] == current_choice_id
+    host_replay = await native(client, url, '/reaction', host, counter)
+    assert host_replay['pending_counterspell'] and host_replay.get('reaction_prompt') is None
+    host_board = await native(client, url, '', host)
+    assert current_choice_id not in repr((host_replay, host_board))
+    events = [(uid, payload) for _, uid, payload in (call.args for call in sent.await_args_list)]
+    assert any(current_choice_id in repr(payload) for uid, payload in events if uid == guest_id)
+    assert all(current_choice_id not in repr(payload) for uid, payload in events if uid == host_id)
+    assert all(marker not in repr((still_waiting, host_replay, events))
+        for marker in ('_turn_state_owner_id', '_caster_turn_state_owner_id', 'cast_state'))
     own_spell_decline = choice(observer, combat, final_prompt, 'decline')
     terminal = await native(client, url, '/reaction', guest, own_spell_decline)
     assert not terminal.get('pending_counterspell')
     assert await native(client, url, '/reaction', guest, own_spell_decline) == terminal
     earlier_decline = await native(client, url, '/reaction', guest, decline)
     assert not earlier_decline.get('pending_counterspell')
+    assert current_choice_id not in repr(earlier_decline)
+    assert (earlier_decline.get('turn_state') or {}).get('pending_spell_reaction') is None
     assert await native(client, url, '/reaction', guest, decline) == earlier_decline
     completed_counter = await native(client, url, '/reaction', host, counter)
     assert not completed_counter.get('pending_counterspell')
