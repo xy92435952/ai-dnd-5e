@@ -474,7 +474,8 @@
             "enum": [
               "approach",
               "collect_part",
-              "wake"
+              "wake",
+              "collect_ground"
             ],
             "title": "Operation",
             "type": "string"
@@ -571,7 +572,8 @@
           "kind": {
             "enum": [
               "world",
-              "character"
+              "character",
+              "ground"
             ],
             "title": "Kind",
             "type": "string"

@@ -11,6 +11,7 @@ from services.combat_core_spell_service import field
 from services.combat_sleep_wake_service import has_magical_sleep
 from services.dnd_character_rules import is_dead
 from services.dnd_rules import normalize_conditions
+from services.exploration_ground_item_service import combat_ground_in_scope, release_combat_ground_items
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.world_entity_reconciliation import enemy_life_state, unique_enemy_source_id
 
@@ -56,7 +57,7 @@ def _sleeping(actor, session):
 
 
 async def retain_combat_touch_scene(db, session, combat, contact_anchor):
-    """Use actual final cells when a sleeper or construct still needs contact."""
+    """Use actual final cells for creatures and ground belongings that need contact."""
     state = read_gameplay_state(session)
     enemies = (session.game_state or {}).get('enemies') or []
     constructs = any(actor.get('physical_entity_id') for actor in enemies)
@@ -69,11 +70,13 @@ async def retain_combat_touch_scene(db, session, combat, contact_anchor):
     party = await CharacterRoster(db, session).party()
     retain_sleep = bound and (any(_sleeping(actor, session) and not is_dead(actor) for actor in party)
         or any(_sleeping(actor, session) and enemy_life_state(actor) != 'dead' for actor in enemies))
-    if not constructs and not retain_sleep:
+    retain_ground = bound and bool(combat_ground_in_scope(session,combat,anchor))
+    if not (constructs or retain_sleep or retain_ground):
         return
+    retain_contact = retain_sleep or retain_ground
     combat_positions = combat.entity_positions or {}
     actor_ids = [str(field(actor, 'id')) for actor in [*party, *enemies]]
-    if retain_sleep and (len(set(actor_ids)) != len(actor_ids) or combat_positions.keys() - set(actor_ids)):
+    if retain_contact and (len(set(actor_ids)) != len(actor_ids) or combat_positions.keys() - set(actor_ids)):
         return
     terrain = _terrain(combat.grid_data)
     if terrain is None:
@@ -99,7 +102,7 @@ async def retain_combat_touch_scene(db, session, combat, contact_anchor):
                 body.location_id = anchor['location_id']
                 body.state.update(current_plane=anchor['plane'], present=True,
                     hidden='hidden' in conditions, invisible='invisible' in conditions)
-            elif retain_sleep:
+            elif retain_contact:
                 if (body.location_id != anchor['location_id']
                         or body.state.get('current_plane', anchor['plane']) != anchor['plane']
                         or body.state.get('present') is False or body.state.get('departed') is True
@@ -118,3 +121,5 @@ async def retain_combat_touch_scene(db, session, combat, contact_anchor):
         return
     state.world.physical_scene = scene
     write_gameplay_state(session, state)
+    if retain_ground:
+        release_combat_ground_items(session,combat,scene,anchor)

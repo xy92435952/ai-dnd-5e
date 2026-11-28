@@ -314,22 +314,21 @@ def change_item_hold(*, session, combat, entity, category, item_index, expected_
         'equipment': equipment, 'turn_state': get_turn_state(combat, _read(entity, 'id')) if combat else None}
 
 
-def pickup_ground_item(*, session, combat, entity, ground_item_id, others=(), allow_action=False):
-    """Take an adjacent unheld object into a free hand, in the caller's transaction.
-
-    New boards never inherit old coordinates. Scene recovery after combat needs
-    its own exploration command; this combat helper deliberately fails closed.
-    """
-    from services.weapon_bond_service import plane_of
-    position = _assert_scope(session, combat, entity)
+def _validate_ground_pickup_actor(entity):
     try:
         validate_can_take_action(entity)
     except CombatActionRuleError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
     if (_read(entity, 'class_resources', {}) or {}).get('wild_shape_active'):
         raise HTTPException(400, '请先恢复原形，再用手拾取物品。')
-    state = deepcopy(session.game_state or {})
-    entries = list(state.get(GROUND_ITEMS) or [])
+
+
+def pickup_ground_item(*, session, combat, entity, ground_item_id, others=(), allow_action=False):
+    """Take an adjacent unheld object into a free hand during the current turn."""
+    from services.weapon_bond_service import plane_of
+    position = _assert_scope(session, combat, entity)
+    _validate_ground_pickup_actor(entity)
+    entries = deepcopy((session.game_state or {}).get(GROUND_ITEMS) or [])
     matches = [entry for entry in entries if entry.get('id') == ground_item_id and entry.get('status') == 'available']
     if len(matches) != 1:
         raise HTTPException(409, '该物品已不在地面，请刷新战场。')
@@ -341,33 +340,61 @@ def pickup_ground_item(*, session, combat, entity, ground_item_id, others=(), al
     target = entry['position']
     if not _reachable(combat.grid_data, position, target):
         raise HTTPException(400, '物品须在5尺内且未被完全遮挡。')
+    item, equipment = _ground_pickup_contents(entity, entry, entries, others)
+    turn_state, cost = spend_object_interaction(get_turn_state(combat, _read(entity, 'id')), allow_action=allow_action, actor=entity)
+    _transfer_ground_item(session, entity, entry, entries, item, equipment)
+    save_turn_state(combat, _read(entity, 'id'), turn_state)
+    return {'picked_up': True, 'ground_item_id': ground_item_id, 'item_id': item['instance_id'],
+        'name': item['name'], 'cost': cost, 'equipment': equipment, 'turn_state': get_turn_state(combat, _read(entity, 'id'))}
+
+
+def _ground_pickup_contents(entity, entry, entries, others):
     if occupied_hands(entity, others=others) >= 2:
         raise HTTPException(400, '拾取物品需要一只空手。')
-    category = entry['category']
+    category = entry.get('category')
     if category not in ITEM_CATEGORIES:
         raise HTTPException(409, '地面物品类别异常。')
-    item = deepcopy(entry['item'])
-    if not item.get('instance_id') or _quantity(item) != 1:
+    item = deepcopy(entry.get('item'))
+    if not isinstance(item, dict) or not item.get('instance_id') or _quantity(item) != 1:
         raise HTTPException(409, '无法确认地面物品的唯一编号。')
-    if sum((candidate.get('item') or {}).get('instance_id') == item['instance_id']
+    if sum(isinstance(candidate, dict) and isinstance(candidate.get('item'), dict)
+            and candidate['item'].get('instance_id') == item['instance_id']
             and candidate.get('status') == 'available' for candidate in entries) != 1:
         raise HTTPException(409, '地面上存在重复的物品编号。')
     equipment = deepcopy(_read(entity, 'equipment', {}) or {})
     if any(existing.get('instance_id') == item['instance_id']
-            for key in ITEM_CATEGORIES.values() for existing in equipment.get(key, []) if isinstance(existing, dict)):
-        raise HTTPException(409, '背包已经存在同一物品编号。')
-    turn_state, cost = spend_object_interaction(get_turn_state(combat, _read(entity, 'id')), allow_action=allow_action, actor=entity)
+            for owner in (entity, *others) for key in ITEM_CATEGORIES.values()
+            for existing in (_read(owner, 'equipment', {}) or {}).get(key, []) if isinstance(existing, dict)):
+        raise HTTPException(409, '有持有者已经拥有同一物品编号。')
     item['equipped' if category == 'weapon' else 'held'] = True
     equipment[ITEM_CATEGORIES[category]] = [*equipment.get(ITEM_CATEGORIES[category], []), item]
     _assert_unique_ids(equipment)
+    return item, equipment
+
+
+def _transfer_ground_item(session, entity, entry, entries, item, equipment):
     entry.update(status='picked_up', recovered_by_character_id=str(_read(entity, 'id')))
-    state[GROUND_ITEMS] = entries
     _write_equipment(entity, equipment)
-    session.game_state = state
+    session.game_state = {**(session.game_state or {}), GROUND_ITEMS: entries}
     flag_modified(session, 'game_state')
     _persist_enemy(session, entity)
     from services.mending_contact_events_service import forget_item_contacts, item_identities
     forget_item_contacts(session, item_identities(item))
-    save_turn_state(combat, _read(entity, 'id'), turn_state)
-    return {'picked_up': True, 'ground_item_id': ground_item_id, 'item_id': item['instance_id'],
-        'name': item['name'], 'cost': cost, 'equipment': equipment, 'turn_state': get_turn_state(combat, _read(entity, 'id'))}
+
+
+def prepare_exploration_ground_pickup(session, entity, expected_entry, *, others):
+    _validate_ground_pickup_actor(entity)
+    if session.combat_active:
+        raise HTTPException(409, '地面物品已进入战场，请使用战斗拾取。')
+    entries = deepcopy((session.game_state or {}).get(GROUND_ITEMS) or [])
+    matches = [entry for entry in entries if isinstance(entry, dict) and entry.get('id') == expected_entry['id']]
+    if len(matches) != 1 or matches[0] != expected_entry or expected_entry.get('status') != 'available':
+        raise HTTPException(409, '原地面物品已改变，请刷新。')
+    entry, = matches
+    item, equipment = _ground_pickup_contents(entity, entry, entries, others)
+    return entry, entries, item, equipment
+
+
+def take_exploration_ground_item(session, entity, expected_entry, *, others):
+    _transfer_ground_item(session, entity, *prepare_exploration_ground_pickup(
+        session, entity, expected_entry, others=others))

@@ -10,7 +10,7 @@ const recoveryLabel = pending => {
   try {
     const mode = JSON.parse(pending)?.operation
     if (mode === 'wake') return '取回唤醒结果'
-    if (mode === 'collect_part') return '取回拾取结果'
+    if (mode === 'collect_part' || mode === 'collect_ground') return '取回拾取结果'
   } catch { /* An old pending route uses the default recovery label. */ }
   return '取回移动结果'
 }
@@ -95,6 +95,12 @@ export default function ExplorationApproachPanel({ sessionId, characterId, userI
             <button type="button" className="btn-gold" aria-label={`唤醒${item.name}`}
               disabled={blocked || Boolean(item.wake_disabled_reason)}
               onClick={() => approach(item.target, 'wake')}>唤醒（6 秒）</button>
+          </div>}
+          {item.target.kind === 'ground' && <div className="approach-part">
+            <small>{item.collect_disabled_reason || '拾取后会拿在手中。'}</small>
+            <button type="button" className="btn-gold" aria-label={'拾取' + item.name}
+              disabled={blocked || Boolean(item.collect_disabled_reason)}
+              onClick={() => approach(item.target, 'collect_ground')}>拾取（6 秒）</button>
           </div>}
           {item.is_loose_part && <div className="approach-part">
             <small>{item.collect_disabled_reason || '可收进背包，带到破损处一起修复；每块部件只会合并一次。'}</small>

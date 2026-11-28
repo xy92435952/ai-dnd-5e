@@ -110,3 +110,31 @@ it('offers contact Wake for a known sleeper and recovers the original operation'
   expect(await screen.findByText(/已唤醒铜灯/)).toBeVisible()
   expect(gameApi.recoverApproach).toHaveBeenCalledOnce()
 })
+
+
+
+it('routes a visible ground item through contact pickup and the shared recovery action', async () => {
+  const ground = { kind:'ground',id:'ground-1' }
+  gameApi.approachView.mockResolvedValue({ ...initial, targets:[{
+    ...initial.targets[0], name:'Dagger', target:ground, within_touch:true,
+  }] })
+  gameApi.approachTarget.mockResolvedValue({ view:{...initial,targets:[]},
+    result:{narration:'已经拾起Dagger。',elapsed_seconds:6} })
+  render(<ExplorationApproachPanel {...props} />)
+  await open()
+  fireEvent.click(screen.getByRole('button',{name:'拾取Dagger'}))
+  await waitFor(() => expect(gameApi.approachTarget)
+    .toHaveBeenCalledWith('save','hero','user',ground,'walk','collect_ground'))
+  expect(await screen.findByText(/已经拾起Dagger/)).toBeVisible()
+  expect(screen.queryByRole('button',{name:'拾取Dagger'})).not.toBeInTheDocument()
+})
+
+it('shows the original recovery button for a saved ground pickup', async () => {
+  gameApi.pendingApproach.mockReturnValue(JSON.stringify({operation:'collect_ground'}))
+  gameApi.recoverApproach.mockResolvedValue({view:initial})
+  render(<ExplorationApproachPanel {...props} />)
+  const retry=await screen.findByRole('button',{name:'取回拾取结果'})
+  expect(gameApi.recoverApproach).not.toHaveBeenCalled()
+  fireEvent.click(retry)
+  await waitFor(() => expect(gameApi.recoverApproach).toHaveBeenCalledWith('save','hero','user'))
+})

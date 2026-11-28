@@ -2723,7 +2723,7 @@ export interface components {
              * @default approach
              * @enum {string}
              */
-            operation: "approach" | "collect_part" | "wake";
+            operation: "approach" | "collect_part" | "wake" | "collect_ground";
             /** Request Id */
             request_id: string;
             target: components["schemas"]["ApproachTarget"];
@@ -2760,7 +2760,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "world" | "character";
+            kind: "world" | "character" | "ground";
         };
         /** ApproachView */
         ApproachView: {

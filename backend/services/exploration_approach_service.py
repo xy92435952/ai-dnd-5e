@@ -23,6 +23,7 @@ from services.combat_movement_rules_service import (MovementRuleError, remove_co
 from services.combat_turn_limits_service import _character_base_speed
 from services.dnd_rules import normalize_conditions
 from services.dnd_character_rules import normalize_condition, get_exhaustion_level, has_speed_zero_condition
+from services.exploration_ground_item_service import visible_exploration_ground
 from services.gameplay_domain import read_gameplay_state
 from services.long_casting_clock_service import world_tick
 from services.weapon_bond_service import plane_of
@@ -167,6 +168,9 @@ async def _context(db, session, actor, mode, *, check_pending=True):
                 reason = reason or '当前场景需要先完成遭遇裁定，再处理移动与反应。'
         if _visible(entity, actor):
             targets.append((ApproachTarget(kind='world', id=entity.id), entity.name, point))
+    ground = visible_exploration_ground(session, actor, scene, start)
+    for identity, (entry, point) in ground.items():
+        targets.append((ApproachTarget(kind='ground', id=identity), entry['item']['name'], point))
     distances, previous = {(start['x'], start['y']): 0}, {}
     queue = [(0, start['x'], start['y'])]
     grid = scene.grid_data
@@ -189,7 +193,8 @@ async def _context(db, session, actor, mode, *, check_pending=True):
             if new_cost < distances.get((nx, ny), float('inf')):
                 distances[(nx, ny)], previous[(nx, ny)] = new_cost, (x, y)
                 heappush(queue, (new_cost, nx, ny))
-    return {'scene': scene, 'start': start, 'targets': targets, 'party': party, 'occupied': occupied, 'speed': speed,
+    return {'scene': scene, 'start': start, 'targets': targets, 'party': party, 'ground': ground,
+        'occupied': occupied, 'speed': speed,
         'stand_cost': stand_cost, 'stands': stands, 'crawl': crawl, 'reason': reason,
         'distances': distances, 'previous': previous, 'continuing': any(row.caster_id == str(actor.id)
             and row.phase == 'casting' and row.schedule for row in state.adjudication.long_castings.values())}
@@ -263,6 +268,10 @@ async def approach_view(db, session, actor, *, mode='walk', offset=0, limit=50):
             candidate['is_magically_asleep'] = True
             candidate['wake_disabled_reason'] = wake_reason or (
                 None if candidate['within_touch'] else '先靠近目标，再花一个动作接触唤醒。')
+        if target.kind == 'ground':
+            candidate['collect_disabled_reason'] = (_ground_pickup_error(session, actor,
+                context['ground'][target.id][0], context['party']) if candidate['within_touch']
+                else '先靠近地面物品，再拾取。')
         if entity and entity.physical_part and not (entity.physical_part.item_id or entity.physical_part.joined):
             candidate['is_loose_part'] = True
             candidate['collect_disabled_reason'] = (await pickup_error(db, session, actor, target.id)
@@ -281,8 +290,9 @@ async def execute_approach(db, session, actor, request, *, user_id):
         return replay_combat_response(old, payload)
     if request.expected_world_tick != world_tick(session) or request.expected_session_revision != int(session.session_revision or 0):
         raise HTTPException(409, '场景或时间已变化，请刷新后重新选择；本次没有移动。')
-    if request.operation == 'wake':
-        result = await _execute_wake(db, session, actor, request, key)
+    if request.operation in {'wake', 'collect_ground'}:
+        execute = _execute_wake if request.operation == 'wake' else _execute_ground_pickup
+        result = await execute(db, session, actor, request, key)
         from services.state_revision_service import advance_revisions
         stamp = await advance_revisions(db, session, session_changed=True, combat_changed=False)
         result['session_revision'] = stamp.session_revision
@@ -307,6 +317,7 @@ async def execute_approach(db, session, actor, request, *, user_id):
     if not plan['within_touch']:
         from services.exploration_interval_service import advance_exploration_interval
         before = context['scene'].model_dump()
+        original_ground = deepcopy(context['ground'].get(request.target.id)) if request.target.kind == 'ground' else None
         def still_valid():
             current = read_gameplay_state(session).world
             valid = bool(current.physical_scene and current.physical_scene.model_dump() == before
@@ -314,16 +325,15 @@ async def execute_approach(db, session, actor, request, *, user_id):
             if request.target.kind == 'world':
                 target = current.entities.get(request.target.id)
                 valid = valid and target is not None and _present(target, session) and _visible(target, actor)
+            if valid and original_ground is not None:
+                live_ground = visible_exploration_ground(session, actor, current.physical_scene, context['start'])
+                valid = live_ground.get(request.target.id) == original_ground
             return valid
         timing = await advance_exploration_interval(db, session, key, interval_valid=still_valid)
         result['elapsed_seconds'] = timing['elapsed_rounds'] * 6
         state = read_gameplay_state(session)
         scene = state.world.physical_scene
-        valid = bool(timing['elapsed_rounds'] and not timing['interrupted'] and scene
-            and scene.model_dump() == before and present_in_scene(actor, session))
-        if request.target.kind == 'world':
-            target = state.world.entities.get(request.target.id)
-            valid = valid and target is not None and _present(target, session) and _visible(target, actor)
+        valid = bool(timing['elapsed_rounds'] and not timing['interrupted'] and still_valid())
         if valid:
             # Time can change speed, conditions, creatures or target presence.
             # A cast becoming ready at this boundary is allowed; other changes
@@ -445,3 +455,61 @@ async def _execute_wake(db, session, actor, request, key):
         'target_name': target_name, 'reached': woke, 'distance_feet': 0, 'movement_cost_feet': 0,
         'elapsed_seconds': 6 * timing['elapsed_rounds'],
         'narration': narration or '唤醒前场景已经变化，本次未完成唤醒。'}
+
+
+
+def _ground_pickup_error(session, actor, entry, party):
+    from services.combat_held_item_service import prepare_exploration_ground_pickup
+
+    others = [*party, *((session.game_state or {}).get('enemies') or [])]
+    try:
+        _guard(session)
+        prepare_exploration_ground_pickup(session, actor, entry, others=others)
+    except HTTPException as exc:
+        return str(exc.detail)
+    return None
+
+
+async def _execute_ground_pickup(db, session, actor, request, key):
+    from services.combat_held_item_service import take_exploration_ground_item
+    from services.exploration_interval_service import advance_exploration_interval
+
+    if request.target.kind != 'ground':
+        raise HTTPException(409, '请选择当前场景的地面物品。')
+    _guard(session)
+    context = await _context(db, session, actor, request.mode, check_pending=False)
+    selected = context['ground'].get(request.target.id)
+    if not selected or not _touch(context['scene'].grid_data, context['start'], selected[1]):
+        raise HTTPException(409, '须触及当前可见的地面物品，且没有实体阻隔。')
+    original, point = deepcopy(selected)
+    if error := _ground_pickup_error(session, actor, original, context['party']):
+        raise HTTPException(409, error)
+
+    taken = False
+    async def pickup_at_interval_start():
+        nonlocal taken
+        try:
+            _guard(session)
+            current = await _context(db, session, actor, request.mode, check_pending=False)
+            if (current['ground'].get(request.target.id) != (original, point)
+                    or not _touch(current['scene'].grid_data, current['start'], point)):
+                return False
+            others = [*current['party'], *((session.game_state or {}).get('enemies') or [])]
+            take_exploration_ground_item(session,actor,original,others=others)
+        except HTTPException as exc:
+            if exc.status_code not in {400,409}:
+                raise
+            return False
+        taken = True
+        return True
+
+    timing = await advance_exploration_interval(db,session,key,on_interval_start=pickup_at_interval_start)
+    name = original['item']['name']
+    narration = f'{actor.name}拾起{name}。' if taken else '拾取前场景或物品已变化，本次未拾取。'
+    if taken:
+        db.add(GameLog(session_id=session.id, role='system',log_type='system',content=narration,
+            visibility={'scope':'characters','character_ids':[str(actor.id)]},
+            dice_result={'type':'ground_item_pickup','request_id':request.request_id,'actor_id':str(actor.id)}))
+    return {'request_id':request.request_id,'status':'collected' if taken else 'interrupted','target_name':name,
+        'reached':taken,'distance_feet':0,'movement_cost_feet':0,'elapsed_seconds':timing['elapsed_rounds']*6,
+        'narration':narration}

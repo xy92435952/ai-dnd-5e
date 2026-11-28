@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class ApproachTarget(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
-    kind: Literal['world', 'character']
+    kind: Literal['world', 'character', 'ground']
     id: str = Field(min_length=1, max_length=100)
 
 
@@ -15,7 +15,7 @@ class ApproachCommand(BaseModel):
     character_id: str = Field(min_length=1, max_length=100)
     target: ApproachTarget
     mode: Literal['walk', 'crawl'] = 'walk'
-    operation: Literal['approach', 'collect_part', 'wake'] = 'approach'
+    operation: Literal['approach', 'collect_part', 'wake', 'collect_ground'] = 'approach'
     expected_world_tick: int = Field(ge=0)
     expected_session_revision: int = Field(ge=0)
 
