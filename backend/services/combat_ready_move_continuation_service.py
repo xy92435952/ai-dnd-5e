@@ -225,6 +225,16 @@ def close_ready_move_progress(combat, owner, target, entries):
     return results
 
 
+def _closed_ready_fall_move(previous, end, point):
+    stop = {'reason': 'combat_ended', 'to': point}
+    movement = {**previous, **end, 'movement_stop': stop, 'narration': READY_MOVE_ENDED}
+    for key in ('movement', 'dice_result', 'special_action'):
+        detail = movement.get(key) or {}
+        if detail.get('type') == 'movement' and detail.get('pending'):
+            movement[key] = {**detail, 'pending': False, 'movement_stop': stop}
+    return movement
+
+
 async def close_paid_ready_fall_movement(db, session, combat, window, owner, child, response):
     from api.combat.schemas import MoveRequest
     from services.combat_ai_move_continuation_service import remember_ai_move_fall_progress
@@ -249,14 +259,9 @@ async def close_paid_ready_fall_movement(db, session, combat, window, owner, chi
     target = child['source']['summary']['target_id']
     narration = READY_MOVE_ENDED
 
-    stop = {'reason': 'combat_ended', 'to': parent['origin']}
-    movement = {**root_receipt.response, **end, 'movement_stop': stop, 'narration': narration}
+    movement = _closed_ready_fall_move(root_receipt.response, end, parent['origin'])
     if 'turn_state' in movement:
         movement['turn_state'] = closed_ready_move_state(movement['turn_state'], owner, target)
-    for key in ('movement', 'dice_result', 'special_action'):
-        detail = movement.get(key) or {}
-        if detail.get('type') == 'movement' and detail.get('pending'):
-            movement[key] = {**detail, 'pending': False, 'movement_stop': stop}
     movement['ready_action_results'] = close_ready_move_progress(
         combat, owner, target, movement.get('ready_action_results') or [])
 

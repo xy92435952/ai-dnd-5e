@@ -123,7 +123,14 @@ async def require_origin_receipt(db, session, window, *, combat):
     chain = await parent_frames(db, session, combat, cast['movement_owner_id'], frame)
     root_owner, root = chain[-1]
     source = root.get('source') or {}
-    if source.get('kind') == 'maneuver':
+    if (len(chain) == 3 and frame['source']['kind'] == 'ready' and chain[1][1].get('kind') == 'pushing'
+            and (chain[1][1].get('source') or {}).get('kind') == 'movement_hit'):
+        from services.combat_ai_move_continuation_service import require_ai_move_fall_parent
+        from services.combat_linked_pushing_ready_service import require_linked_ready_fall_origins
+
+        require_linked_ready_fall_origins(session, combat, window, frame)
+        require_ai_move_fall_parent(session, combat, root_owner, root)
+    elif source.get('kind') == 'maneuver':
         request = ReactionRequest(**source['request'])
         require_waiting_receipt(session, window, f'reaction:{request.pending_reaction_id}',
             root_owner, reaction_command_payload(request))
@@ -177,6 +184,11 @@ async def _close_parent_movement(db, session, combat, window, response):
         chain = await parent_frames(db, session, combat, owner, child)
         root_owner, frame = chain[-1]
         source = frame.get('source') or {}
+        if (child['source']['kind'] == 'ready' and len(chain) == 3 and chain[1][1].get('kind') == 'pushing'
+                and (chain[1][1].get('source') or {}).get('kind') == 'movement_hit'):
+            from services.combat_linked_pushing_ready_service import close_linked_ready_fall_movement
+
+            return await close_linked_ready_fall_movement(db, session, combat, window, chain, response)
         if child['source']['kind'] == 'ready' and (frame.get('kind') == 'shove'
                 or frame.get('kind') == 'pushing' and source.get('kind') == 'pushing'
                 or frame.get('kind') == 'area_push' and source.get('family') == 'area'):
@@ -276,7 +288,17 @@ async def continue_cast(db, session, combat, window):
                 entity_positions=deepcopy(combat.entity_positions or {}))
             response = await _close_parent_movement(db, session, combat, window, response)
     elif window.reactor_id:
-        refresh_waiting_receipts(session, window, await counter_prompt(db, session, combat, window))
+        public = await counter_prompt(db, session, combat, window)
+        from services.combat_linked_pushing_ready_service import linked_ready_move_push_parent
+
+        parent = _parent(combat, window)
+        linked = linked_ready_move_push_parent(combat, parent[1]) if parent else None
+        if linked:
+            from services.combat_move_continuation_service import refresh_ordinary_move_counter_receipts
+
+            await refresh_ordinary_move_counter_receipts(db, session, combat, window, public, linked[2].entity_id)
+        else:
+            refresh_waiting_receipts(session, window, public)
         response = deepcopy(combat_receipt(session, origin['receipt_key']).response)
     else:
         request = ReactionRequest(**origin['payload'])

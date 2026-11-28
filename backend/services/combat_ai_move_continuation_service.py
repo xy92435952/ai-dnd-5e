@@ -70,12 +70,27 @@ def is_pending_ai_move(combat, owner_id, request_id):
     return bool(request_id and movement.get('request_id') == request_id and movement.get('completed') is False)
 
 
+def _linked_ready_fall_wait(combat, owner_id, prompt):
+    if not prompt.get('reaction_move_feather_fall_counterspell'):
+        return False
+    from services.combat_linked_pushing_ready_service import linked_ready_move_push_parent
+
+    carrier = prompt.get('movement_owner_id')
+    child = movement_frame(combat, carrier, 2) if carrier else None
+    if not child or child.get('fall_wait') != prompt.get('instant_spell_id'):
+        return False
+    linked = linked_ready_move_push_parent(combat, child)
+    return bool(linked and linked[2].entity_id == owner_id)
+
+
 def _fall_wait(combat, owner_id, req, prompt):
     """Identify the authored fall or Ready release holding the original movement."""
     frame = movement_frame(combat, owner_id, 0) or {}
     if (not prompt or frame.get('kind') is not None
             or (frame.get('request') or {}).get('request_id') != req.request_id):
         return False
+    if _linked_ready_fall_wait(combat, owner_id, prompt):
+        return True
     if frame.get('phase') in {'ready', 'opportunity'} and prompt.get('linked_pushing_feather_fall_counterspell'):
         from services.linked_pushing_feather_fall_counterspell_service import is_bound_enemy_fall_wait
 
@@ -406,7 +421,16 @@ async def replay_ai_move_fall_turn(db, session, combat, req, user_id):
         if window is None:
             raise HTTPException(409, _STALE_FALL)
         await require_origin_receipt(db, session, window, combat=combat)
-    if (frame.get('phase') == 'ready' and prompt.get('reaction_move_feather_fall_counterspell')
+    if _linked_ready_fall_wait(combat, actor_id, prompt):
+        from services.instant_counterspell_service import windows
+        from services.reaction_move_feather_fall_counterspell_service import require_origin_receipt
+
+        window = windows(session).get(prompt.get('instant_spell_id'))
+        if (not window or window.reaction_id != prompt.get('pending_reaction_id')
+                or window.reactor_id != prompt.get('reactor_character_id')):
+            raise HTTPException(409, _STALE_FALL)
+        await require_origin_receipt(db, session, window, combat=combat)
+    elif (frame.get('phase') == 'ready' and prompt.get('reaction_move_feather_fall_counterspell')
             and any(entry.get('action_type') == 'move' and entry.get('pending_movement')
                 for entry in frame.get('ready_actions') or [])):
         from services.enemy_reaction_move_feather_fall_service import require_origin_receipt

@@ -186,3 +186,123 @@ def linked_pushing_ready_origins(session, combat, frame):
                 for key in ('name', 'source_id', 'distance_ft', 'save_result'))):
         raise HTTPException(409, '准备法术的原移动或推离攻击回执已经改变，请刷新。')
     return origins
+
+
+def linked_ready_move_push_parent(combat, child):
+    """Find the paid weapon push that triggered this Ready movement."""
+    ready = child.get('source') or {}
+    owner = ready.get('parent_owner_id')
+    if (child.get('kind') != 'reaction' or ready.get('kind') != 'ready'
+            or ready.get('parent_depth') != 1 or child.get('depth') != 2 or not owner
+            or (ready.get('summary') or {}).get('target_id') != owner):
+        return None
+    push = movement_frame(combat, owner, 1) or {}
+    root = movement_frame(combat, owner, 0) or {}
+    source = push.get('source') or {}
+    pending = push.get('pending') or {}
+    attack = pending.get('attack_origin') or {}
+    maneuver = pending.get('maneuver') or {}
+    token = turn_token(combat)
+    if (push.get('kind') != 'pushing' or source.get('kind') != 'movement_hit'
+            or source.get('parent_owner_id') != owner or source.get('parent_depth') != 0
+            or source.get('pending_attack_id') != pending.get('pending_attack_id')
+            or source.get('owner_id') != maneuver.get('source_id')
+            or push.get('phase') != 'ready' or root.get('kind') is not None
+            or root.get('phase') not in {'opportunity', 'ready'}
+            or attack.get('pushing_weapon_source') != root['phase']
+            or attack.get('kind') != 'movement_attack' or attack.get('movement_owner_id') != owner
+            or attack.get('movement_depth') != 0 or not pending.get('pending_attack_id')
+            or str(pending.get('target_id')) != owner or pending.get('hit') is not True
+            or maneuver.get('name') != 'pushing' or maneuver.get('spent') is not True
+            or (maneuver.get('save_result') or {}).get('success') is not False
+            or any(frame.get('turn_token') != token for frame in (push, root, child, pending))):
+        return None
+    try:
+        request = MoveRequest.model_validate(root.get('request'))
+    except ValueError:
+        return None
+    if (not request.request_id or request.entity_id != owner or request.combat_id != str(combat.id)
+            or request.expected_turn_token not in {None, token}):
+        return None
+    return push, root, request
+
+
+def require_linked_ready_fall_origins(session, combat, window, child, *, current_prompt=True):
+    from services.combat_linked_pushing_hazard_service import linked_push_origin_records
+
+    linked = linked_ready_move_push_parent(combat, child)
+    if linked is None:
+        raise HTTPException(409, '准备移动的原武器推离已改变，请刷新。')
+    origins, _ = linked_push_origin_records(session, combat, window, linked, bound=False,
+        current_prompt=current_prompt)
+    return linked, origins
+
+
+async def close_linked_ready_fall_movement(db, session, combat, window, chain, response):
+    """Finish the paid fall's original Move and linked weapon replies."""
+    from services.combat_ai_move_continuation_service import (
+        is_pending_ai_move, remember_ai_move_fall_progress, require_ai_move_fall_parent,
+    )
+    from services.combat_command_service import combat_receipt, remember_combat_response
+    from services.combat_movement_frame_service import take_movement_frame
+    from services.combat_ready_move_continuation_service import (
+        READY_MOVE_ENDED, _closed_ready_fall_move, close_ready_move_progress,
+        closed_ready_move_state, ready_fall_receipt,
+    )
+
+    owner, child = chain[0]
+    (push, parent, request), origins = require_linked_ready_fall_origins(
+        session, combat, window, child, current_prompt=False)
+    move_origin = origins[0]
+    previous_move = combat_receipt(session, move_origin['key'])
+    ai = require_ai_move_fall_parent(session, combat, request.entity_id, parent)
+    if not ai and is_pending_ai_move(combat, request.entity_id, request.request_id):
+        # A saved battle from before the linked Ready wait was bound can still
+        # use the exact, already-paid move to populate its final AI receipt.
+        await remember_ai_move_fall_progress(db, session, combat, request.entity_id,
+            request, previous_move.response)
+
+    choices = list(origins[1:3])
+    for identity, saved in chain:
+        take_movement_frame(combat, identity, saved.get('depth', 0))
+        for field in ('child_receipts', 'protection_receipts', 'bound_parent_receipts'):
+            choices.extend(saved.get(field, []))
+
+    end = {**dict.fromkeys(('pending_counterspell', 'pending_defense', 'pending_damage', 'pending_save',
+        'pending_concentration', 'pending_after_damage', 'pending_pushing', 'pending_movement',
+        'awaiting_attack', 'player_can_react', 'ai_turn_resumable'), False),
+        'combat_over': True, 'combat': None, 'reaction_prompt': None, 'cancelled': True,
+        'combat_revision': response['combat_revision'], 'entity_positions': response['entity_positions']}
+    target = child['source']['summary']['target_id']
+    ready_rows = close_ready_move_progress(combat, owner, target, push['ready_actions'])
+    movement = _closed_ready_fall_move(previous_move.response, end, parent['origin'])
+    field = 'ready_action_results' if parent['phase'] == 'ready' else 'opportunity_attacks'
+    source = push['source']['owner_id']
+    hits = []
+    for row in movement[field]:
+        effect = row.get('maneuver_effect') or {}
+        if row.get('actor_id') == source and row.get('target_id') == target and effect.get('name') == 'pushing':
+            effect = {**effect, 'pending_movement': False, 'reaction_prompt': None, 'blocked_by': 'combat_ended',
+                'ready_action_results': ready_rows}
+            row = {**row, 'maneuver_effect': effect, 'reaction_prompt': None, 'pending_movement': False}
+        hits.append(row)
+    movement[field] = hits
+    remember_combat_response(session, combat_id=window.combat_id, response=movement,
+        follow_spell_receipt=previous_move.follow_spell_receipt, **move_origin)
+    await remember_ai_move_fall_progress(db, session, combat, request.entity_id, request, movement)
+
+    shared = {**end, 'movement_result': movement}
+    for key, origin in {item['key']: item for item in choices if item['key'].startswith('reaction:')}.items():
+        if key == window.cast_state['origin']['receipt_key']:
+            continue
+        previous = ready_fall_receipt(session, window.combat_id, origin)
+        if previous is None:
+            continue
+        result = {**previous.response, **shared}
+        if 'turn_state' in result:
+            result['turn_state'] = closed_ready_move_state(result['turn_state'], owner, target)
+        if result.get('reaction_type') == 'ready_move':
+            result.update(narration=READY_MOVE_ENDED, reaction_resolved=True)
+        remember_combat_response(session, combat_id=window.combat_id, response=result,
+            follow_spell_receipt=previous.follow_spell_receipt, **{key: origin[key] for key in ('key', 'actor_id', 'payload')})
+    return {**response, **shared}

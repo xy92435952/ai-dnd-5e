@@ -95,7 +95,7 @@ def linked_parent_matches(combat, window):
 
 
 def linked_push_origin_records(session, combat, window, parent, *, bound=True, stamp_key=_BOUND,
-        bind_ready_declaration=False):
+        bind_ready_declaration=False, current_prompt=True):
     from services.combat_evasive_service import move_command_payload
     from services.combat_linked_pushing_ready_service import _is_reaction
     from services.ready_weapon_shield_counterspell_service import _require_movement_receipts
@@ -145,7 +145,7 @@ def linked_push_origin_records(session, combat, window, parent, *, bound=True, s
             or any((push_effect.get('maneuver') or {}).get(k) != maneuver[k]
                 for k in ('name', 'source_id', 'distance_ft', 'save_result'))):
         raise HTTPException(409, _MISMATCH)
-    if window.caster_id != target:
+    if current_prompt and window.caster_id != target:
         prompt = move['reaction_prompt']
         if (prompt.get('pending_reaction_id') != window.reaction_id
                 or prompt.get('reactor_character_id') != window.reactor_id
