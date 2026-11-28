@@ -67,3 +67,15 @@ describe('durable approach commands', () => {
     expect(api.post).not.toHaveBeenCalled()
   })
 })
+
+
+it('persistently sends a Wake command without letting a movement restriction change the operation', async () => {
+  const { api, commands } = setup()
+  api.get.mockResolvedValue({ ...snapshot, disabled_reason: '当前速度为零' })
+  api.post.mockRejectedValueOnce(new Error('lost wake response'))
+  await expect(commands.run('save', 'hero', 'user', target, 'walk', 'wake')).rejects.toThrow('lost wake response')
+  const original = api.post.mock.calls[0][1]
+  expect(original.operation).toBe('wake')
+  await commands.recover('save', 'hero', 'user')
+  expect(api.post.mock.calls[1][1]).toEqual(original)
+})

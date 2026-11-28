@@ -91,3 +91,22 @@ it('does not retain private targets after permission is lost', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('控制权已变化')
   expect(screen.queryByText('铜灯')).not.toBeInTheDocument()
 })
+
+
+it('offers contact Wake for a known sleeper and recovers the original operation', async () => {
+  gameApi.pendingApproach.mockReturnValue(JSON.stringify({ operation: 'wake' }))
+  gameApi.approachView.mockResolvedValue({ ...initial, targets: [
+    { ...initial.targets[0], within_touch: true, is_magically_asleep: true },
+  ] })
+  gameApi.recoverApproach.mockImplementation(async () => {
+    gameApi.pendingApproach.mockReturnValue(null)
+    return { view: { ...initial, targets: [] }, result: { narration: '已唤醒铜灯', elapsed_seconds: 6 } }
+  })
+  render(<ExplorationApproachPanel {...props} />)
+  const retry = await screen.findByRole('button', { name: '取回唤醒结果' })
+  expect(screen.getByRole('button', { name: '唤醒铜灯' })).toBeDisabled()
+  expect(gameApi.recoverApproach).not.toHaveBeenCalled()
+  fireEvent.click(retry)
+  expect(await screen.findByText(/已唤醒铜灯/)).toBeVisible()
+  expect(gameApi.recoverApproach).toHaveBeenCalledOnce()
+})

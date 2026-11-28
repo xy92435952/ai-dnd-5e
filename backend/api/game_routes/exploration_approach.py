@@ -53,4 +53,4 @@ async def approach(session_id: str, request: ApproachCommand,
         from schemas.ws_events import GameplayUpdated
         await broadcast_to_session(session, GameplayUpdated(reason='exploration_approach').with_revisions(
             session_revision=session.session_revision, combat_revision=session.combat_revision))
-    return {**result, 'session_revision': int(session.session_revision or 0)}
+    return {'session_revision': int(session.session_revision or 0), **result}

@@ -2653,6 +2653,11 @@ export interface components {
              * @default false
              */
             is_loose_part: boolean;
+            /**
+             * Is Magically Asleep
+             * @default false
+             */
+            is_magically_asleep: boolean;
             /** Movement Cost Feet */
             movement_cost_feet?: number | null;
             /** Name */
@@ -2660,6 +2665,8 @@ export interface components {
             /** Reaches This Step */
             reaches_this_step: boolean;
             target: components["schemas"]["ApproachTarget"];
+            /** Wake Disabled Reason */
+            wake_disabled_reason?: string | null;
             /** Within Touch */
             within_touch: boolean;
         };
@@ -2682,7 +2689,7 @@ export interface components {
              * @default approach
              * @enum {string}
              */
-            operation: "approach" | "collect_part";
+            operation: "approach" | "collect_part" | "wake";
             /** Request Id */
             request_id: string;
             target: components["schemas"]["ApproachTarget"];
@@ -2707,7 +2714,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "moved" | "already_close" | "interrupted" | "collected";
+            status: "moved" | "already_close" | "interrupted" | "collected" | "woken";
             /** Target Name */
             target_name: string;
         };

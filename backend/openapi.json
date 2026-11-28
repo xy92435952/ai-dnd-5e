@@ -389,6 +389,11 @@
             "title": "Is Loose Part",
             "type": "boolean"
           },
+          "is_magically_asleep": {
+            "default": false,
+            "title": "Is Magically Asleep",
+            "type": "boolean"
+          },
           "movement_cost_feet": {
             "anyOf": [
               {
@@ -410,6 +415,17 @@
           },
           "target": {
             "$ref": "#/components/schemas/ApproachTarget"
+          },
+          "wake_disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wake Disabled Reason"
           },
           "within_touch": {
             "title": "Within Touch",
@@ -457,7 +473,8 @@
             "default": "approach",
             "enum": [
               "approach",
-              "collect_part"
+              "collect_part",
+              "wake"
             ],
             "title": "Operation",
             "type": "string"
@@ -517,7 +534,8 @@
               "moved",
               "already_close",
               "interrupted",
-              "collected"
+              "collected",
+              "woken"
             ],
             "title": "Status",
             "type": "string"

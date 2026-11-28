@@ -189,7 +189,7 @@ async def _context(db, session, actor, mode, *, check_pending=True):
             if new_cost < distances.get((nx, ny), float('inf')):
                 distances[(nx, ny)], previous[(nx, ny)] = new_cost, (x, y)
                 heappush(queue, (new_cost, nx, ny))
-    return {'scene': scene, 'start': start, 'targets': targets, 'occupied': occupied, 'speed': speed,
+    return {'scene': scene, 'start': start, 'targets': targets, 'party': party, 'occupied': occupied, 'speed': speed,
         'stand_cost': stand_cost, 'stands': stands, 'crawl': crawl, 'reason': reason,
         'distances': distances, 'previous': previous, 'continuing': any(row.caster_id == str(actor.id)
             and row.phase == 'casting' and row.schedule for row in state.adjudication.long_castings.values())}
@@ -254,9 +254,15 @@ async def approach_view(db, session, actor, *, mode='walk', offset=0, limit=50):
             for row in candidates[offset:offset + limit]],
         next_offset=offset + limit if len(candidates) > offset + limit else None)
     from services.mending_part_service import pickup_error
+    sleepers = _sleepers(session, context['party'])
+    wake_reason = _wake_guard_error(session, actor) if sleepers else None
     for candidate in result['targets']:
         target = candidate['target']
         entity = read_gameplay_state(session).world.entities.get(target.id) if target.kind == 'world' else None
+        if (target.kind, target.id) in sleepers:
+            candidate['is_magically_asleep'] = True
+            candidate['wake_disabled_reason'] = wake_reason or (
+                None if candidate['within_touch'] else '先靠近目标，再花一个动作接触唤醒。')
         if entity and entity.physical_part and not (entity.physical_part.item_id or entity.physical_part.joined):
             candidate['is_loose_part'] = True
             candidate['collect_disabled_reason'] = (await pickup_error(db, session, actor, target.id)
@@ -275,6 +281,14 @@ async def execute_approach(db, session, actor, request, *, user_id):
         return replay_combat_response(old, payload)
     if request.expected_world_tick != world_tick(session) or request.expected_session_revision != int(session.session_revision or 0):
         raise HTTPException(409, '场景或时间已变化，请刷新后重新选择；本次没有移动。')
+    if request.operation == 'wake':
+        result = await _execute_wake(db, session, actor, request, key)
+        from services.state_revision_service import advance_revisions
+        stamp = await advance_revisions(db, session, session_changed=True, combat_changed=False)
+        result['session_revision'] = stamp.session_revision
+        remember_combat_response(session, key=key, combat_id='exploration', actor_id=str(actor.id),
+            payload=payload, response=deepcopy(result))
+        return result
     if request.operation == 'collect_part':
         from services.mending_part_service import collect_part
         result = await collect_part(db, session, actor, request, key)
@@ -349,3 +363,85 @@ async def execute_approach(db, session, actor, request, *, user_id):
     remember_combat_response(session, key=key, combat_id='exploration', actor_id=str(actor.id),
         payload=payload, response=deepcopy(result))
     return result
+
+
+def _sleepers(session, party):
+    from services.combat_sleep_wake_service import has_magical_sleep
+    from services.dnd_character_rules import is_dead
+    from services.world_entity_reconciliation import enemy_life_state
+
+    targets = {('character', str(member.id)): member for member in party
+        if has_magical_sleep(member) and 'unconscious' in (member.conditions or ()) and not is_dead(member)}
+    actors = (session.game_state or {}).get('enemies') or []
+    sleeping_actors = [actor for actor in actors if has_magical_sleep(actor)
+        and 'unconscious' in (actor.get('conditions') or ()) and enemy_life_state(actor) != 'dead'
+        and present_in_scene(actor, session)]
+    if sleeping_actors:
+        from services.exploration_counter_context import ExplorationCounterContext
+
+        mapped = ExplorationCounterContext(session).world_actors
+        for actor in sleeping_actors:
+            actor_id = str(actor.get('id'))
+            entity = mapped.get(actor_id)
+            if entity is not None and sum(str(row.get('id')) == actor_id for row in actors) == 1:
+                targets['world', entity.id] = actor
+    return targets
+
+
+def _wake_guard_error(session, actor):
+    from services.combat_action_rules_service import action_blocking_reasons
+
+    try:
+        _guard(session)
+    except HTTPException as exc:
+        return str(exc.detail)
+    if action_blocking_reasons(actor):
+        return '当前角色无法执行唤醒动作。'
+    return None
+
+
+async def _execute_wake(db, session, actor, request, key):
+    from services.combat_sleep_wake_service import wake_sleeper
+    from services.exploration_interval_service import advance_exploration_interval
+    from services.long_casting_action_service import stop_casting_for_activity
+
+    async def live_target():
+        if reason := _wake_guard_error(session, actor):
+            raise HTTPException(409, reason)
+        context = await _context(db, session, actor, request.mode, check_pending=False)
+        entry = next((row for row in context['targets'] if row[0] == request.target), None)
+        target = _sleepers(session, context['party']).get((request.target.kind, request.target.id))
+        if entry is None or target is None:
+            raise HTTPException(409, '当前没有可确认的魔法睡眠目标。')
+        _, name, position = entry
+        if not _touch(context['scene'].grid_data, context['start'], position):
+            raise HTTPException(409, '唤醒需要触及同一位面 5 尺内的目标，且没有实体阻隔。')
+        return name, target
+
+    target_name, _ = await live_target()
+    narration = None
+
+    async def wake_at_interval_start():
+        try:
+            name, target = await live_target()
+        except HTTPException as exc:
+            if exc.status_code != 409:
+                raise
+            return False
+        await stop_casting_for_activity(db, session, actor, activity='other_action')
+        nonlocal narration
+        narration, _ = wake_sleeper(actor, target, target_name=name)
+        if isinstance(target, dict):
+            flag_modified(session, 'game_state')
+        return True
+
+    timing = await advance_exploration_interval(db, session, key, on_interval_start=wake_at_interval_start)
+    woke = bool(narration)
+    if woke:
+        db.add(GameLog(session_id=session.id, role='system', log_type='system', content=narration,
+            visibility={'scope':'characters','character_ids':[str(actor.id)]},
+            dice_result={'type':'exploration_wake','request_id':request.request_id,'actor_id':str(actor.id)}))
+    return {'request_id': request.request_id, 'status': 'woken' if woke else 'interrupted',
+        'target_name': target_name, 'reached': woke, 'distance_feet': 0, 'movement_cost_feet': 0,
+        'elapsed_seconds': 6 * timing['elapsed_rounds'],
+        'narration': narration or '唤醒前场景已经变化，本次未完成唤醒。'}

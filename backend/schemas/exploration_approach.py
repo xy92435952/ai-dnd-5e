@@ -15,7 +15,7 @@ class ApproachCommand(BaseModel):
     character_id: str = Field(min_length=1, max_length=100)
     target: ApproachTarget
     mode: Literal['walk', 'crawl'] = 'walk'
-    operation: Literal['approach', 'collect_part'] = 'approach'
+    operation: Literal['approach', 'collect_part', 'wake'] = 'approach'
     expected_world_tick: int = Field(ge=0)
     expected_session_revision: int = Field(ge=0)
 
@@ -30,6 +30,8 @@ class ApproachCandidate(BaseModel):
     blocked_reason: str | None = None
     is_loose_part: bool = False
     collect_disabled_reason: str | None = None
+    is_magically_asleep: bool = False
+    wake_disabled_reason: str | None = None
 
 
 class ApproachView(BaseModel):
@@ -48,7 +50,7 @@ class ApproachView(BaseModel):
 
 class ApproachResult(BaseModel):
     request_id: str
-    status: Literal['moved', 'already_close', 'interrupted', 'collected']
+    status: Literal['moved', 'already_close', 'interrupted', 'collected', 'woken']
     target_name: str
     reached: bool
     distance_feet: int

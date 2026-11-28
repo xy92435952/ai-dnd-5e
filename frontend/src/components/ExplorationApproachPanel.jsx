@@ -6,8 +6,13 @@ const subscribe = callback => {
   window.addEventListener('exploration-approach-change', callback)
   return () => window.removeEventListener('exploration-approach-change', callback)
 }
-const isPickup = pending => {
-  try { return JSON.parse(pending)?.operation === 'collect_part' } catch { return false }
+const recoveryLabel = pending => {
+  try {
+    const mode = JSON.parse(pending)?.operation
+    if (mode === 'wake') return '取回唤醒结果'
+    if (mode === 'collect_part') return '取回拾取结果'
+  } catch { /* An old pending route uses the default recovery label. */ }
+  return '取回移动结果'
 }
 
 export default function ExplorationApproachPanel({ sessionId, characterId, userId, revision, disabled = false, onChanged }) {
@@ -68,8 +73,8 @@ export default function ExplorationApproachPanel({ sessionId, characterId, userI
       <p>按当前速度沿可行路线靠近，每次推进 6 秒；到达触及范围就停下。不会穿墙、冲刺或改变高度。</p>
       {view?.continuing_cast && <p>移动时继续原施法；完成时仍需触及原目标。达到施法时限后，请先确认结果。</p>}
       {error && <p role="alert">{error}</p>}
-      {pending && <div role="status">上次场景操作尚未确认，取回原结果不会重复移动、拾取或计时。
-        <button type="button" className="btn-gold" disabled={disabled || busy} onClick={() => approach()}>{isPickup(pending) ? '取回拾取结果' : '取回移动结果'}</button>
+      {pending && <div role="status">上次场景操作尚未确认，取回原结果不会再次执行或计时。
+        <button type="button" className="btn-gold" disabled={disabled || busy} onClick={() => approach()}>{recoveryLabel(pending)}</button>
       </div>}
       {result && <p role="status">{result.narration}{result.elapsed_seconds > 0 ? ` 已经过 ${result.elapsed_seconds} 秒。` : ''}</p>}
       <label>移动方式 <select aria-label="探索移动方式" value={mode} disabled={blocked} onChange={event => setMode(event.target.value)}>
@@ -85,6 +90,12 @@ export default function ExplorationApproachPanel({ sessionId, characterId, userI
           {!item.within_touch && <button type="button" className="btn-gold" aria-label={`靠近${item.name}`}
             disabled={blocked || view?.mode !== mode || Boolean(view?.disabled_reason || item.blocked_reason)}
             onClick={() => approach(item.target)}>{item.distance_feet === 0 && view?.stands_up ? '先起身（6 秒）' : '靠近（6 秒）'}</button>}
+          {item.is_magically_asleep && <div className="approach-part">
+            <small>{item.wake_disabled_reason || '接触唤醒需要一个动作。'}</small>
+            <button type="button" className="btn-gold" aria-label={`唤醒${item.name}`}
+              disabled={blocked || Boolean(item.wake_disabled_reason)}
+              onClick={() => approach(item.target, 'wake')}>唤醒（6 秒）</button>
+          </div>}
           {item.is_loose_part && <div className="approach-part">
             <small>{item.collect_disabled_reason || '可收进背包，带到破损处一起修复；每块部件只会合并一次。'}</small>
             <button type="button" className="btn-gold" aria-label={`拾取${item.name}`} disabled={blocked || Boolean(item.collect_disabled_reason)}

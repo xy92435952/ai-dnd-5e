@@ -34,13 +34,22 @@ def apply_contact_wake(db, *, session, combat, actor, target, enemies, role):
     """Clear only the validated Sleep source and spend one action."""
     actor_id, target_id = str(field(actor, 'id')), str(field(target, 'id'))
     state = get_turn_state(combat, actor_id)
-    wake_magical_sleep(target)
+    content, conditions = wake_sleeper(actor, target)
     state['action_used'] = True
     save_turn_state(combat, actor_id, state)
     if isinstance(target, dict):
         session.game_state = {**(session.game_state or {}), 'enemies': enemies}
         flag_modified(session, 'game_state')
-    name, sleeper = field(actor, 'name'), field(target, 'name')
+    log = GameLog(session_id=session.id, role=role, content=content, log_type='combat')
+    db.add(log)
+    return log, {'target_id': target_id, 'conditions': conditions,
+        'condition_durations': field(target, 'condition_durations', {})}
+
+
+def wake_sleeper(actor, target, *, target_name=None):
+    wake_magical_sleep(target)
+    name = field(actor, 'name')
+    sleeper = target_name or field(target, 'name')
     conditions = field(target, 'conditions', []) or []
     if 'unconscious' in conditions:
         content = f'{name}用一个动作结束了{sleeper}的魔法睡眠，目标仍失去意识。'
@@ -48,7 +57,4 @@ def apply_contact_wake(db, *, session, combat, actor, target, enemies, role):
         content = f'{name}用一个动作唤醒了{sleeper}。'
         if 'prone' in conditions:
             content += '目标仍处于倒地姿态。'
-    log = GameLog(session_id=session.id, role=role, content=content, log_type='combat')
-    db.add(log)
-    return log, {'target_id': target_id, 'conditions': conditions,
-        'condition_durations': field(target, 'condition_durations', {})}
+    return content, conditions
