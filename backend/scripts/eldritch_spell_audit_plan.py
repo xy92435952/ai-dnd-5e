@@ -153,7 +153,7 @@ Color Spray|L|HP池排序、失明短时结束和升环池
 Hideous Laughter|L|智力门槛/失能倒地、回合与受伤豁免
 Sleep|M|已有HP池/友军/免疫/叫醒，复验世界计时与新持续来源
 Blindness/Deafness|M|失明/耳聋选择、升环目标数与独立重复豁免
-Crown of Madness|XL|人形目标/武器强制攻击选择、维持动作与控制者恢复
+Crown of Madness|XL|人形目标先近战攻击再移动、可及目标选择、维持动作与回合末豁免
 Hold Person|L|人形目标、升环多目标、麻痹和独立回合末豁免
 Ray of Enfeeblement|L|攻击命中、限定力量武器伤害减半与回合末豁免
 Suggestion|XL|语言/可理解建议、危害排除、完成/伤害结束与世界任务
@@ -252,7 +252,7 @@ Polymorph|XL|兽类/CR/愿意/豁免、临时统计和HP、溢出/死亡/装备�
 Acid Arrow|L|命中/未命中即时酸伤与目标回合末后续伤害
 Witch Bolt|L|初次攻击后维持链、后续动作/距离/遮挡与自动结束
 Vampiric Touch|L|按实际伤害自疗、后续动作攻击不重复扣位和结束
-Shadow Blade|XL|核实2014正文后接武器身份、持握/投掷/召回/消散及成长
+Shadow Blade|XL|武器身份、目标光照、持握/投掷/回合末消散/召回及升环成长
 Dragon's Breath|L|目标获得可重复吐息动作、类型/区域与专注结束
 Flame Arrows|L|弹药批次身份、逐发附伤/数量/耗尽和时钟
 Melf's Minute Meteors|L|有限实体数量、初次/附赠发射与逐次区域伤害
@@ -317,8 +317,8 @@ def implementation_plan(row):
         'depends_on': [*BATCHES[item['batch']]['depends_on'], item['batch'] + '-shared'],
         'risk': BATCHES[item['batch']]['risk'],
         'source_gate': '已按本批用户授权核对所提供PHB2014社区中译对应页；来源不是官方英文原页，此授权不扩大到其他法术。' if authorized_translation else
-                       '已核对第三方托管的2017年XGE原书第169页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。' if reviewed_original_book else
-                       '已核对第三方托管的PHB2014原书第240页及官方勘误；遵循现有批次依赖。' if reviewed_phb_original else
+                       f"已核对第三方托管的2017年XGE原书第{source['printed_page']}页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。" if reviewed_original_book else
+                       f"已核对第三方托管的PHB2014原书第{source['phb2014_printed_page']}页及官方勘误；遵循现有批次依赖。" if reviewed_phb_original else
                        f"已核对第三方托管的2020年TCE原书第{source['tce_printed_page']}页及官方勘误；遵循现有批次依赖。" if reviewed_tce_original else
                        (f"已核对官方旧版正文、官方EEPC第{source['eepc_printed_page']}页、"
                         f"2017年XGE原书第{source['xge_printed_page']}页及官方勘误。") if reviewed_official_legacy else

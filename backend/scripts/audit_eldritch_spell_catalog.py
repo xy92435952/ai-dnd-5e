@@ -46,22 +46,40 @@ def rule_text_source(name, official):
                 'phb2014_errata_review': 'no_blade_ward_entry',
             },
         }
-    if name == 'Feign Death':
-        return {
-            'rule_text_review': 'third_party_hosted_phb_2014_body_verified',
-            'rule_text_evidence': {
-                'official_body_verified': True,
-                'official_hosted': False,
-                'official_body_access': 'legacy_spell_url_redirected_to_storefront',
-                'phb2014_page_url': 'https://fliphtml5.com/vmzaj/knhj/242/',
-                'phb2014_printed_page': 240,
-                'phb2014_errata_url': 'https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014',
-                'phb2014_errata_review': 'no_feign_death_entry',
-                'complete_pdf_hash_available': False,
+    phb_printed_page = {
+        'Cloud of Daggers': 222,
+        'Crown of Madness': 229,
+        'Feign Death': 240,
+        'Friends': 244,
+        'Phantasmal Force': 264,
+        'Witch Bolt': 289,
+    }.get(name)
+    if phb_printed_page:
+        evidence = {
+            'official_body_verified': True,
+            'official_hosted': False,
+            'official_body_access': 'legacy_spell_url_redirected_to_storefront',
+            'phb2014_page_url': f'https://fliphtml5.com/vmzaj/knhj/{phb_printed_page + 2}/',
+            'phb2014_printed_page': phb_printed_page,
+            'phb2014_errata_url': 'https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014',
+            'phb2014_errata_review': ('warlock_p107_example_only' if name == 'Witch Bolt'
+                                     else f"no_{name.lower().replace(' ', '_')}_entry"),
+            'complete_pdf_hash_available': False,
+        }
+        if name == 'Feign Death':
+            evidence.update({
                 'official_ritual_index_url': 'https://media.wizards.com/2015/downloads/dnd/DnD_SpellLists_1.01.pdf',
                 'official_ritual_index_printed_page': 6,
                 'verification_report': 'docs/eldritch-e03-feign-death-source-344.md',
-            },
+            })
+        else:
+            evidence['verification_report'] = 'docs/eldritch-core-original-sources-346.md'
+        if name == 'Crown of Madness':
+            evidence['phb2014_continuation_page_url'] = 'https://fliphtml5.com/vmzaj/knhj/232/'
+            evidence['phb2014_continuation_printed_page'] = 230
+        return {
+            'rule_text_review': 'third_party_hosted_phb_2014_body_verified',
+            'rule_text_evidence': evidence,
         }
     if name == 'Absorb Elements':
         return {
@@ -125,6 +143,24 @@ def rule_text_source(name, official):
         return {'rule_text_review': 'third_party_hosted_original_2014_book_verified',
             'rule_text_evidence': {**XGE_ORIGINAL_BOOK_153, 'official_body_verified': True,
                 'official_hosted': False, 'complete_pdf_hash_available': False}}
+    if name == 'Shadow Blade':
+        return {
+            'rule_text_review': 'third_party_hosted_original_2014_book_verified',
+            'rule_text_evidence': {
+                'official_body_verified': True,
+                'official_hosted': False,
+                'official_body_access': 'spell_url_redirected_to_storefront',
+                'book': "Xanathar's Guide to Everything",
+                'printing': 'First Printing, November 2017',
+                'printed_page': 164,
+                'url': 'https://fliphtml5.com/fqnlh/lnee/D%26amp%3BD_5E_-_Xanathar%26%2339%3Bs_Guide_to_Everything/',
+                'corroborating_url': 'https://www.scribd.com/document/509289488/Core-Book-4-Xanathar-s-Guide-to-Everything',
+                'errata_url': 'https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf',
+                'errata_review': 'no_shadow_blade_entry',
+                'complete_pdf_hash_available': False,
+                'verification_report': 'docs/eldritch-core-original-sources-346.md',
+            },
+        }
     # Batch144's explicit authorization is limited to these two verified pages.
     # A user-supplied translation is neither official English text nor the SRD.
     pages = {'Chromatic Orb': (175, 174), 'Ray of Sickness': (218, 217)}

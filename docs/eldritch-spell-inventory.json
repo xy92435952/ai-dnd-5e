@@ -835,7 +835,18 @@
       "school": "惑控",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_phb_2014_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "official_body_access": "legacy_spell_url_redirected_to_storefront",
+        "phb2014_page_url": "https://fliphtml5.com/vmzaj/knhj/246/",
+        "phb2014_printed_page": 244,
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_friends_entry",
+        "complete_pdf_hash_available": false,
+        "verification_report": "docs/eldritch-core-original-sources-346.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -870,7 +881,7 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E03",
           "E04",
@@ -878,7 +889,7 @@
           "E06-shared"
         ],
         "risk": "高：强制行动与角色控制者分离，来源/豁免/解除动作必须可中断续算。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的PHB2014原书第244页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -6485,7 +6496,18 @@
       "school": "塑能",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_phb_2014_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "official_body_access": "legacy_spell_url_redirected_to_storefront",
+        "phb2014_page_url": "https://fliphtml5.com/vmzaj/knhj/291/",
+        "phb2014_printed_page": 289,
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "warlock_p107_example_only",
+        "complete_pdf_hash_available": false,
+        "verification_report": "docs/eldritch-core-original-sources-346.md"
+      },
       "official_restricted_candidate": true,
       "catalog": null,
       "runtime_support": null,
@@ -6520,7 +6542,7 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E03",
@@ -6528,7 +6550,7 @@
           "E12-shared"
         ],
         "risk": "高：初次施法只付一次位，后续动作/召回要绑定原实例与原环级。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的PHB2014原书第289页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -7173,7 +7195,18 @@
       "school": "咒法",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_phb_2014_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "official_body_access": "legacy_spell_url_redirected_to_storefront",
+        "phb2014_page_url": "https://fliphtml5.com/vmzaj/knhj/224/",
+        "phb2014_printed_page": 222,
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_cloud_of_daggers_entry",
+        "complete_pdf_hash_available": false,
+        "verification_report": "docs/eldritch-core-original-sources-346.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -7208,7 +7241,7 @@
           2
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E05",
@@ -7216,7 +7249,7 @@
           "E07-shared"
         ],
         "risk": "高：每回合首次进入、来源回合时钟、友军/物体、移动区域及危险叠加。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的PHB2014原书第222页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -7333,7 +7366,20 @@
       "school": "惑控",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_phb_2014_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "official_body_access": "legacy_spell_url_redirected_to_storefront",
+        "phb2014_page_url": "https://fliphtml5.com/vmzaj/knhj/231/",
+        "phb2014_printed_page": 229,
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_crown_of_madness_entry",
+        "complete_pdf_hash_available": false,
+        "verification_report": "docs/eldritch-core-original-sources-346.md",
+        "phb2014_continuation_page_url": "https://fliphtml5.com/vmzaj/knhj/232/",
+        "phb2014_continuation_printed_page": 230
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -7361,14 +7407,14 @@
       "implementation_plan": {
         "batch": "E06",
         "size": "XL",
-        "acceptance_focus": "人形目标/武器强制攻击选择、维持动作与控制者恢复",
+        "acceptance_focus": "人形目标先近战攻击再移动、可及目标选择、维持动作与回合末豁免",
         "phase": "Goal3.1-E",
         "estimate_days": [
           2,
           4
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E03",
           "E04",
@@ -7376,7 +7422,7 @@
           "E06-shared"
         ],
         "risk": "高：强制行动与角色控制者分离，来源/豁免/解除动作必须可中断续算。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的PHB2014原书第229页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -9151,7 +9197,18 @@
       "school": "幻术",
       "catalog_state": "missing",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_phb_2014_body_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "official_body_access": "legacy_spell_url_redirected_to_storefront",
+        "phb2014_page_url": "https://fliphtml5.com/vmzaj/knhj/266/",
+        "phb2014_printed_page": 264,
+        "phb2014_errata_url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+        "phb2014_errata_review": "no_phantasmal_force_entry",
+        "complete_pdf_hash_available": false,
+        "verification_report": "docs/eldritch-core-original-sources-346.md"
+      },
       "official_restricted_candidate": false,
       "catalog": null,
       "runtime_support": null,
@@ -9186,14 +9243,14 @@
           4
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E00",
           "E03",
           "E04-shared"
         ],
         "risk": "高：每位观察者看到的信息不同；视觉表现不能泄漏识破状态或替代规则。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的PHB2014原书第264页及官方勘误；遵循现有批次依赖。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -9678,7 +9735,21 @@
       "school": "幻术",
       "catalog_state": "wizard_entry",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
-      "rule_text_review": "index_verified_full_2014_text_pending",
+      "rule_text_review": "third_party_hosted_original_2014_book_verified",
+      "rule_text_evidence": {
+        "official_body_verified": true,
+        "official_hosted": false,
+        "official_body_access": "spell_url_redirected_to_storefront",
+        "book": "Xanathar's Guide to Everything",
+        "printing": "First Printing, November 2017",
+        "printed_page": 164,
+        "url": "https://fliphtml5.com/fqnlh/lnee/D%26amp%3BD_5E_-_Xanathar%26%2339%3Bs_Guide_to_Everything/",
+        "corroborating_url": "https://www.scribd.com/document/509289488/Core-Book-4-Xanathar-s-Guide-to-Everything",
+        "errata_url": "https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf",
+        "errata_review": "no_shadow_blade_entry",
+        "complete_pdf_hash_available": false,
+        "verification_report": "docs/eldritch-core-original-sources-346.md"
+      },
       "official_restricted_candidate": false,
       "catalog": {
         "name": "暗影刃",
@@ -9734,14 +9805,14 @@
       "implementation_plan": {
         "batch": "E12",
         "size": "XL",
-        "acceptance_focus": "核实2014正文后接武器身份、持握/投掷/召回/消散及成长",
+        "acceptance_focus": "武器身份、目标光照、持握/投掷/回合末消散/召回及升环成长",
         "phase": "Goal3.1-E",
         "estimate_days": [
           1.0,
           2.0
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
-        "estimate_confidence": "low_source_text_pending",
+        "estimate_confidence": "medium_dependency_sensitive",
         "depends_on": [
           "E01",
           "E03",
@@ -9749,7 +9820,7 @@
           "E12-shared"
         ],
         "risk": "高：初次施法只付一次位，后续动作/召回要绑定原实例与原环级。",
-        "source_gate": "取得/核对官方2014正文与勘误后才实现本行；公开索引不够。",
+        "source_gate": "已核对第三方托管的2017年XGE原书第164页与官方2020勘误；仅此条目，不表示官方托管或SRD来源。",
         "acceptance_required": [
           "合法/非法目标及不扣费失败",
           "动作/法术位/材料只消费一次",
@@ -18261,9 +18332,9 @@
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
-    "backend/scripts/audit_eldritch_spell_catalog.py": "a88d2733f8a8b6a42fe565da55969f14cc4f7106783544ac4c266577dc22f95d",
+    "backend/scripts/audit_eldritch_spell_catalog.py": "fcd5790b8c1de77d5c65366911a310c1644e45370c04f7eb443fdbabe7915229",
     "backend/scripts/eldritch_spell_audit_reviews.py": "c05a72c2d6022addc868cd39191e38c776c041c302f9f3a304c74946663a2d63",
-    "backend/scripts/eldritch_spell_audit_plan.py": "5574772af42394d38cef708f16e3fe7f5489e6c467c37263288a91b388520da7",
+    "backend/scripts/eldritch_spell_audit_plan.py": "5b3bb0a035fa897ce78d1eeccd04be29b7bcd56854cd6d7fc9300b88d30bdab0",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"
   }

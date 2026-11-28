@@ -179,6 +179,40 @@ def test_e03_expansion_sources_preserve_runtime_and_phase_gates(name, review, bo
                               if line.startswith(f"| {spell['level']} · {name} |"))
 
 
+@pytest.mark.parametrize('name,page,batch', [
+    ('Phantasmal Force', 264, 'E04'),
+    ('Friends', 244, 'E06'),
+    ('Crown of Madness', 229, 'E06'),
+    ('Cloud of Daggers', 222, 'E07'),
+    ('Witch Bolt', 289, 'E12'),
+    ('Shadow Blade', 164, 'E12'),
+], ids=['phantasmal-force', 'friends', 'crown-of-madness', 'cloud-of-daggers', 'witch-bolt', 'shadow-blade'])
+def test_remaining_core_originals_preserve_implementation_gates(name, page, batch):
+    report = audit.enrich_inventory(audit.inventory())
+    spell = next(row for row in report['rows'] if row['name_en'] == name)
+    evidence = spell['rule_text_evidence']
+    assert evidence['official_body_verified'] is True and evidence['official_hosted'] is False
+    plan = spell['implementation_plan']
+    assert plan['phase'] == 'Goal3.1-E' and plan['batch'] == batch
+    assert plan['depends_on'] == [*BATCHES[batch]['depends_on'], batch + '-shared']
+    assert plan['estimate_confidence'] == 'medium_dependency_sensitive'
+    if name == 'Shadow Blade':
+        assert spell['rule_text_review'] == 'third_party_hosted_original_2014_book_verified'
+        assert evidence['printed_page'] == page and f'XGE原书第{page}页' in plan['source_gate']
+        assert spell['runtime_support']['status'] == 'simplified'
+        assert spell['review_status'] == 'code_review_requires_work'
+    else:
+        assert spell['rule_text_review'] == 'third_party_hosted_phb_2014_body_verified'
+        assert evidence['phb2014_printed_page'] == page and f'PHB2014原书第{page}页' in plan['source_gate']
+        assert spell['catalog_state'] == 'missing' and spell['runtime_support'] is None
+        assert spell['review_status'] == 'not_implemented'
+    if name == 'Crown of Madness':
+        assert evidence['phb2014_continuation_printed_page'] == 230
+        assert '近战攻击' in plan['acceptance_focus']
+    if name == 'Witch Bolt':
+        assert evidence['phb2014_errata_review'] == 'warlock_p107_example_only'
+
+
 def test_every_spell_has_work_source_gate_and_lifecycle_acceptance_without_promoting_support():
     report = audit.enrich_inventory(audit.inventory())
     for row in report['rows']:
