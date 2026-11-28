@@ -188,7 +188,8 @@ def hazard_wait_identity(prompt):
     """The paid spell identity survives each nested Counterspell choice."""
     return (prompt['instant_spell_id'] if (prompt.get('hazard_absorb_counterspell')
         or prompt.get('return_feather_fall_counterspell') or prompt.get('confusion_shield_counterspell')
-        or prompt.get('confusion_absorb_counterspell') or prompt.get('confusion_ready_defense_counterspell'))
+        or prompt.get('confusion_absorb_counterspell') or prompt.get('confusion_ready_defense_counterspell')
+        or prompt.get('reaction_move_feather_fall_counterspell'))
         else prompt['pending_reaction_id'])
 
 

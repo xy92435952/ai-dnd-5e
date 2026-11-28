@@ -18,7 +18,8 @@ FEATHER_RESULTS = 'feather_fall_expiration_results'
 def turn_start_wait_fields(prompt):
     counter = bool(prompt and (prompt.get('hazard_absorb_counterspell') or prompt.get('enemy_hazard_absorb_counterspell')
         or prompt.get('return_feather_fall_counterspell') or prompt.get('confusion_shield_counterspell')
-        or prompt.get('confusion_absorb_counterspell') or prompt.get('confusion_ready_defense_counterspell')))
+        or prompt.get('confusion_absorb_counterspell') or prompt.get('confusion_ready_defense_counterspell')
+        or prompt.get('reaction_move_feather_fall_counterspell')))
     waiting_damage = counter or bool(prompt and (prompt.get('trigger') in {'hazard_absorb', 'fall_damage'}
         or prompt.get('resolution_stage') in {'before_hit_confirmation', 'before_damage'}))
     return {'pending_save': bool(prompt) and prompt.get('trigger') in {

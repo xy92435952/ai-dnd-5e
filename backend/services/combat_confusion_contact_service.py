@@ -53,9 +53,13 @@ def confusion_contact_matches(combat, entity_id, continuation, wait_id):
 def complete_confusion_contact(db, session, combat, frame, result):
     final = None
     if result:
-        final = {**deepcopy(result), 'trigger': 'movement', 'confusion_contact': True}
-        db.add(GameLog(session_id=session.id, role='system', log_type='combat',
-            content=hazard_result_to_log_text(final), dice_result={'hazard': final}))
+        from services.combat_fall_move_service import TRIGGER as FALL_TRIGGER
+
+        trigger = FALL_TRIGGER if result.get('trigger') == FALL_TRIGGER else 'movement'
+        final = {**deepcopy(result), 'trigger': trigger, 'confusion_contact': True}
+        if not final.get('protected'):
+            db.add(GameLog(session_id=session.id, role='system', log_type='combat',
+                content=hazard_result_to_log_text(final), dice_result={'hazard': final}))
     frame.update(prompt=None, wait=None)
     if final:
         frame['last_contact'] = final
@@ -104,7 +108,9 @@ def _return_pending(combat):
 
 async def advance_confusion_contacts(db, session, combat, entity_id, actor, after):
     from services.banishment_world_service import present_in_scene
+    from services.combat_confusion_fall_service import fall_after_confusion_step
     from services.combat_confusion_opportunity_service import KIND, opportunity_before_confusion_step
+    from services.combat_fall_move_service import authored_drop_at, is_falling_under_protection
     from services.combat_confusion_ready_service import ready_after_confusion_step
     from services.combat_movement_frame_service import movement_frame, take_movement_frame
     from services.mending_contact_events_service import forget_displaced_contacts
@@ -129,11 +135,15 @@ async def advance_confusion_contacts(db, session, combat, entity_id, actor, afte
         return frame['prompt']
 
     while True:
+        if frame.get('fall_pending'):
+            prompt = await fall_after_confusion_step(db, session, combat, entity_id, frame, moved, after)
+            if prompt or _return_pending(combat):
+                return prompt
         if frame.get('ready_step'):
             prompt = await ready_after_confusion_step(db, session, combat, entity_id, frame, moved, after)
             if prompt or _return_pending(combat):
                 return prompt
-        if frame['cursor'] >= len(frame['path']):
+        if frame['cursor'] >= len(frame['path']) or moved.get('stop_reason') == 'fall':
             break
         actor = refresh_movement_actor(session, actor)
         positions = combat.entity_positions or {}
@@ -174,6 +184,10 @@ async def advance_confusion_contacts(db, session, combat, entity_id, actor, afte
         state['movement_used'] += cost
         state['confusion_turn']['movement'] = moved
         save_turn_state(combat, entity_id, state)
+        if authored_drop_at(combat, destination) and not is_falling_under_protection(session, combat, entity_id):
+            frame['fall_pending'] = True
+            save_turn_start_effects(combat, **{CONTACT: frame})
+            continue
         save_turn_start_effects(combat, **{CONTACT: frame})
         result, prompt = await hazard_with_choice(db, session=session, combat=combat,
             entity_id=entity_id, position=destination, continuation={'source': 'turn_start',

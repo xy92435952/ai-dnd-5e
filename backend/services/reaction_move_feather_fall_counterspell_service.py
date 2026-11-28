@@ -85,11 +85,29 @@ def _parent(combat, window):
 
 
 def parent_matches(combat, window):
+    if window.cast_state.get('confusion_fall'):
+        from services.enemy_confusion_feather_fall_service import enemy_confusion_fall_parent
+
+        return enemy_confusion_fall_parent(combat, window) is not None
     if window.cast_state.get('automatic_enemy'):
         from services.enemy_reaction_move_feather_fall_service import parent_matches as enemy_parent_matches
 
         return enemy_parent_matches(combat, window)
     return _parent(combat, window) is not None
+
+
+async def require_confusion_fall_replay(db, session, combat_id, response):
+    from models import CombatState
+
+    moved = (response.get('confusion_turn') or {}).get('movement') or {}
+    replay_prompt = response.get('reaction_prompt') or {}
+    if not moved.get('steps') or not replay_prompt.get(FLAG):
+        return
+    window = windows(session).get(replay_prompt.get('instant_spell_id'))
+    combat = await db.get(CombatState, combat_id)
+    if combat is None or window is None:
+        raise HTTPException(409, '原混乱术坠落反制等待已改变，请刷新。')
+    await require_origin_receipt(db, session, window, combat=combat)
 
 
 def owns_counter_request(session, state, req):
@@ -101,6 +119,10 @@ def owns_counter_request(session, state, req):
 
 
 async def require_origin_receipt(db, session, window, *, combat):
+    if window.cast_state.get('confusion_fall'):
+        from services.enemy_confusion_feather_fall_service import require_enemy_confusion_fall_origin
+
+        return require_enemy_confusion_fall_origin(session, combat, window)
     if window.cast_state.get('automatic_enemy'):
         from services.enemy_reaction_move_feather_fall_service import require_origin_receipt as require_enemy_origin
 
@@ -119,11 +141,18 @@ async def require_origin_receipt(db, session, window, *, combat):
     origin = cast['origin']
     if origin['receipt_key'] != f"reaction:{window.pending_snapshot['pending_reaction_id']}":
         raise HTTPException(409, '原反应移动的羽落术反应已改变，请刷新。')
-    require_waiting_receipt(session, window, origin['receipt_key'], window.caster_id, origin['payload'])
+    from services.combat_confusion_contact_service import require_confusion_turn_receipt
+    from services.combat_confusion_opportunity_service import KIND as CONFUSION_MOVEMENT
+
     chain = await parent_frames(db, session, combat, cast['movement_owner_id'], frame)
     root_owner, root = chain[-1]
+    confusion = root.get('kind') == CONFUSION_MOVEMENT
+    require_waiting_receipt(session, window, origin['receipt_key'], window.caster_id, origin['payload'],
+        waiting='pending_counterspell' if confusion else 'pending_movement')
     source = root.get('source') or {}
-    if (len(chain) == 3 and frame['source']['kind'] == 'ready' and chain[1][1].get('kind') == 'pushing'
+    if confusion:
+        require_confusion_turn_receipt(session, combat, root['after'], window.pending_spell_id)
+    elif (len(chain) == 3 and frame['source']['kind'] == 'ready' and chain[1][1].get('kind') == 'pushing'
             and (chain[1][1].get('source') or {}).get('kind') == 'movement_hit'):
         from services.combat_ai_move_continuation_service import require_ai_move_fall_parent
         from services.combat_linked_pushing_ready_service import require_linked_ready_fall_origins
@@ -178,6 +207,17 @@ async def _close_parent_movement(db, session, combat, window, response):
         return response
     _, child = parent
     owner = window.cast_state['movement_owner_id']
+    from services.combat_confusion_opportunity_service import KIND as CONFUSION_MOVEMENT
+    if child.get('kind') == CONFUSION_MOVEMENT:
+        from services.combat_turn_start_hazard_service import _refresh_origin_receipts
+        from services.combat_turn_state_service import get_turn_state
+
+        response.update(turn_start_hazard=None, player_can_react=False,
+            confusion_turn=get_turn_state(combat, owner).get('confusion_turn'), ai_counter_complete=True,
+            next_turn_index=combat.current_turn_index, round_number=combat.round_number)
+        _refresh_origin_receipts(session, window.pending_spell_id, response, combat_id=str(combat.id))
+        take_movement_frame(combat, owner, 0)
+        return response
     if ready_parent_frame(combat, child) is not None:
         return await close_paid_ready_fall_movement(db, session, combat, window, owner, child, response)
     try:
@@ -246,6 +286,10 @@ async def _close_parent_movement(db, session, combat, window, response):
 
 
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('confusion_fall'):
+        from services.enemy_confusion_feather_fall_service import continue_enemy_confusion_fall
+
+        return await continue_enemy_confusion_fall(db, session, combat, window)
     if window.cast_state.get('automatic_enemy'):
         from services.enemy_reaction_move_feather_fall_service import continue_enemy_cast
 

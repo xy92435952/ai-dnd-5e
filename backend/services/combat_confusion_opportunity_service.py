@@ -100,7 +100,8 @@ def require_confusion_movement_wait(session, combat, frame, req, *, saved_defens
         receipt = combat_receipt(session, f'reaction:{req.pending_reaction_id}') if saved_defense else None
         paid_prompt = ((receipt.response or {}).get('reaction_prompt') or {}) if receipt else {}
         if (not receipt or receipt.combat_id != str(combat.id) or receipt.actor_character_id != req.character_id
-                or not saved_prompt.get('confusion_ready_defense_counterspell')
+                or not (saved_prompt.get('confusion_ready_defense_counterspell')
+                    or saved_prompt.get('reaction_move_feather_fall_counterspell'))
                 or saved_prompt.get('instant_spell_id') != paid_prompt.get('instant_spell_id')):
             raise HTTPException(409, '原混乱术移动反应已经改变，请刷新。')
         replay_combat_response(receipt, reaction_command_payload(req))
@@ -158,8 +159,11 @@ async def finish_confusion_movement_reaction(db, *, session, combat, frame, owne
         await resume_movement_sweeps(db, session=session, combat=combat, owner_id=owner_id, settled=settled)
         await resume_movement_pushes(db, session=session, combat=combat, owner_id=owner_id)
         await resume_movement_maneuvering(db, session=session, combat=combat, owner_id=owner_id)
-        if saved_defense and frame['phase'] == 'ready' and response.get('pending_counterspell'):
-            pending = {**response['reaction_prompt'], 'confusion_ready_defense_counterspell': True}
+        candidate = response.get('reaction_prompt') or {}
+        if response.get('pending_counterspell') and candidate.get('reaction_move_feather_fall_counterspell'):
+            pending = candidate
+        elif saved_defense and frame['phase'] == 'ready' and response.get('pending_counterspell'):
+            pending = {**candidate, 'confusion_ready_defense_counterspell': True}
         else:
             pending = movement_waiting_prompt(await project_pending_reactions(db, combat), owner_id, combat=combat)
         frame = movement_frame(combat, owner_id, 0)

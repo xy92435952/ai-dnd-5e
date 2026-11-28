@@ -256,8 +256,11 @@ def _require_group(combat, frame, pending):
 
 
 def _require_frame(combat, owner_id, depth, *, wait_id):
+    from services.combat_confusion_fall_service import matches_confusion_fall_step
+
     frame = movement_frame(combat, owner_id, depth) if owner_id and type(depth) is int else None
-    if (not frame or frame.get('kind') != 'reaction' or frame.get('phase') != 'hazard'
+    if (not frame or (frame.get('kind') != 'reaction' and not matches_confusion_fall_step(combat, owner_id, frame))
+            or frame.get('phase') != 'hazard'
             or frame.get('turn_token') != turn_token(combat) or not frame.get('fall_wait')
             or frame['fall_wait'] != wait_id or not movement_origin_matches(combat, owner_id, frame)
             or not (frame.get('step') or {}).get('fall_stops_route')):

@@ -262,6 +262,7 @@ async def resolve_ready_actions_for_movement(
     excluded_actor_id: str | None = None,
     excluded_actor_ids: set[str] | None = None,
     revalidate_entered_position: bool = False,
+    include_elevation: bool = False,
 ) -> list[dict[str, Any]]:
     if not old_pos or not new_pos or old_pos == new_pos:
         return []
@@ -308,6 +309,7 @@ async def resolve_ready_actions_for_movement(
             old_pos=old_pos,
             new_pos=new_pos,
             positions=combat.entity_positions or {},
+            include_elevation=include_elevation,
         ):
             continue
 
@@ -2143,13 +2145,16 @@ async def _resolve_ready_spell_attack(
     )
 
 
-def _ready_grid_distance(a: dict[str, Any] | None, b: dict[str, Any] | None) -> int | None:
+def _ready_grid_distance(a: dict[str, Any] | None, b: dict[str, Any] | None, *,
+        include_elevation: bool = False) -> float | None:
     if not a or not b:
         return None
     try:
+        elevation = abs(float(a.get("z") or 0) - float(b.get("z") or 0)) / 5 if include_elevation else 0
         return max(
             abs(int(a.get("x", 0)) - int(b.get("x", 0))),
             abs(int(a.get("y", 0)) - int(b.get("y", 0))),
+            elevation,
         )
     except (TypeError, ValueError):
         return None
@@ -2163,6 +2168,7 @@ def _ready_action_matches_movement(
     old_pos: dict[str, Any] | None = None,
     new_pos: dict[str, Any] | None = None,
     positions: dict[str, Any] | None = None,
+    include_elevation: bool = False,
 ) -> bool:
     if not ready_action or ready_action.get("action_type") not in {"attack", "spell", "move"}:
         return False
@@ -2179,8 +2185,8 @@ def _ready_action_matches_movement(
         return True
 
     actor_pos = (positions or {}).get(str(actor_id))
-    old_distance = _ready_grid_distance(actor_pos, old_pos)
-    new_distance = _ready_grid_distance(actor_pos, new_pos)
+    old_distance = _ready_grid_distance(actor_pos, old_pos, include_elevation=include_elevation)
+    new_distance = _ready_grid_distance(actor_pos, new_pos, include_elevation=include_elevation)
     if old_distance is None or new_distance is None:
         return False
 
@@ -2197,6 +2203,7 @@ def matching_ready_action_actor_ids_for_movement(
     moving_id: str,
     old_pos: dict[str, Any] | None,
     new_pos: dict[str, Any] | None,
+    include_elevation: bool = False,
 ) -> set[str]:
     if not old_pos or not new_pos or old_pos == new_pos:
         return set()
@@ -2214,5 +2221,6 @@ def matching_ready_action_actor_ids_for_movement(
             old_pos=old_pos,
             new_pos=new_pos,
             positions=positions,
+            include_elevation=include_elevation,
         )
     }

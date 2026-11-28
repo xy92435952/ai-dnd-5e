@@ -375,7 +375,7 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
         if any(prompt.get(flag) for flag in AI_SHIELD_FLAGS | {
             SPELL_FLAG, WEAPON_FLAG, 'enemy_hazard_absorb_counterspell', 'enemy_agathys_absorb_counterspell',
             *ALLIED_WEAPON_FLAGS.values()})
-        or (result.get('pending_movement') and (prompt.get('trigger') == 'fall_damage'
+        or ((result.get('pending_movement') or result.get('turn_start_hazard')) and (prompt.get('trigger') == 'fall_damage'
             or prompt.get('move_feather_fall_counterspell')
             or prompt.get('reaction_move_feather_fall_counterspell')
             or prompt.get('pushing_feather_fall_counterspell'))) or is_ai_area_fall_prompt(prompt)
@@ -491,6 +491,9 @@ async def ai_combat_turn(
         from services.enemy_allied_ai_weapon_absorb_service import PROMPT_FLAGS as ALLIED_WEAPON_FLAGS
         replay = await replay_turn(db, session, combat, req, user_id)
         if replay is not None:
+            from services.reaction_move_feather_fall_counterspell_service import require_confusion_fall_replay
+
+            await require_confusion_fall_replay(db, session, req.combat_id or (str(combat.id) if combat else None), replay)
             prompt = replay.get('reaction_prompt') or {}
             if prompt.get('enemy_hazard_absorb_counterspell'):
                 from services.instant_counterspell_service import windows

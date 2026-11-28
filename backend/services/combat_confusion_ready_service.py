@@ -37,7 +37,7 @@ async def ready_after_confusion_step(db, session, combat, owner_id, contact, mov
     if not frame and not displaced:
         actor = await load_movement_actor(db, session, owner_id)
         if field(actor, 'hp_current', 0) > 0 and matching_ready_action_actor_ids_for_movement(
-                combat, moving_id=owner_id, old_pos=origin, new_pos=entered):
+                combat, moving_id=owner_id, old_pos=origin, new_pos=entered, include_elevation=True):
             frame = {'kind': KIND, 'phase': 'ready', 'depth': 0, 'turn_token': turn_token(combat),
                 'origin': deepcopy(entered), 'cursor': contact['cursor'], 'after': deepcopy(after),
                 'ready_triggers': [step], 'ready_trigger_index': 0, 'ready_actions': [],
@@ -56,7 +56,7 @@ async def ready_after_confusion_step(db, session, combat, owner_id, contact, mov
                 moving_id=owner_id, old_pos=origin, new_pos=entered, released_only=gone,
                 combat_service=svc, has_ally_adjacent_to=_has_ally_adjacent_to,
                 resolve_opportunity_attacks=resolve_opportunity_attacks, allow_incoming_reactions=True,
-                movement_owner_id=owner_id, revalidate_entered_position=True,
+                movement_owner_id=owner_id, revalidate_entered_position=True, include_elevation=True,
                 excluded_actor_ids={row['actor_id'] for row in finished if row.get('actor_id')})
         frame = movement_frame(combat, owner_id, 0)
         frame['ready_actions'] = [*finished, *results]
