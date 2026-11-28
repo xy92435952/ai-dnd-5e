@@ -315,6 +315,7 @@ async def _closed_receipts(db, session, combat, window, response):
 async def _closed_ready_receipts(db, session, combat, window, owner, child, response):
     from api.combat.schemas import MoveRequest
     from services.combat_ai_move_continuation_service import remember_ai_move_fall_progress
+    from services.combat_turn_state_service import save_turn_state
 
     saved = child['source']['ready_move_origin']
     root = saved['root']
@@ -330,21 +331,66 @@ async def _closed_ready_receipts(db, session, combat, window, owner, child, resp
     root_receipt = combat_receipt(session, root['key'])
     if not root_receipt or not root_receipt.response:
         return {**response, **end}
-    movement = {**root_receipt.response, **end}
-    ready_results = deepcopy(movement.get('ready_action_results') or [])
-    for entry in ready_results:
-        if entry.get('actor_id') == owner and entry.get('action_type') == 'move' and entry.get('pending_movement'):
-            entry.update(pending_movement=False, reaction_prompt=None,
-                movement_stop={'reason': 'combat_ended', 'to': entry.get('to')})
+
+    target = child['source']['summary']['target_id']
+    narration = '战斗已结束，保留已完成的准备移动。'
+
+    def close_ready_entry(entry):
+        if (entry.get('actor_id') != owner or entry.get('action_type') != 'move'
+                or entry.get('target_id') != target or not entry.get('pending_movement')):
+            return entry
+        return {**entry, 'pending_movement': False, 'reaction_prompt': None,
+            'movement_stop': {'reason': 'combat_ended', 'to': entry.get('to')}}
+
+    def close_ready_state(state):
+        resolved = (state or {}).get('ready_action_resolved')
+        if not resolved:
+            return state
+        finished = close_ready_entry(resolved)
+        return {**state, 'ready_action_resolved': finished} if finished is not resolved else state
+
+    state = get_turn_state(combat, owner)
+    closed_state = close_ready_state(state)
+    if closed_state is not state:
+        save_turn_state(combat, owner, closed_state)
+    stop = {'reason': 'combat_ended', 'to': parent['origin']}
+    movement = {**root_receipt.response, **end, 'movement_stop': stop, 'narration': narration}
+    if 'turn_state' in movement:
+        movement['turn_state'] = close_ready_state(movement['turn_state'])
+    for key in ('movement', 'dice_result', 'special_action'):
+        detail = movement.get(key) or {}
+        if detail.get('type') == 'movement' and detail.get('pending'):
+            movement[key] = {**detail, 'pending': False, 'movement_stop': stop}
+    ready_results = []
+    for entry in movement.get('ready_action_results') or []:
+        closed = close_ready_entry(entry)
+        if closed is not entry:
+            closed['narration'] = narration
+            if 'turn_state' in closed:
+                closed['turn_state'] = close_ready_state(closed['turn_state'])
+        ready_results.append(closed)
     movement['ready_action_results'] = ready_results
+
     origins = list({origin['key']: origin for origin in [root, saved['release'],
         *parent.get('child_receipts', []), *child.get('child_receipts', [])]}.values())
+    earlier_choices = {f"reaction:{choice['event_id']}"
+        for choice in window.cast_state.get('previous_fall_choices', ())}
     for origin in origins:
         row = combat_receipt(session, origin['key'])
         if (not row or not row.response or row.combat_id != window.combat_id or row.actor_character_id != origin['actor_id']
                 or row.fingerprint != combat_command_fingerprint(origin['payload'])):
             continue
-        updated = movement if origin['key'] == root['key'] else {**row.response, **end, 'movement_result': movement}
+        if origin['key'] == root['key']:
+            updated = movement
+        else:
+            updated = {**row.response, **end, 'movement_result': movement}
+            if 'turn_state' in updated:
+                updated['turn_state'] = close_ready_state(updated['turn_state'])
+            if origin['key'] == saved['release']['key']:
+                updated['narration'] = narration
+            elif (origin['key'] in earlier_choices
+                    and (updated.get('reaction_effect') or {}).get('outcome') == 'countered'):
+                updated['narration'] = f'羽落术已被反制。{narration}'
         remember_combat_response(session, key=origin['key'], combat_id=window.combat_id,
             actor_id=origin['actor_id'], payload=origin['payload'], response=updated,
             follow_spell_receipt=row.follow_spell_receipt)

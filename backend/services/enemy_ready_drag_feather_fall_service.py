@@ -120,15 +120,18 @@ def require_ready_move_origins(session, combat, window, carrier, frame):
             raise HTTPException(409, STALE)
     nested = release_response.get('movement_result') or {}
     current = frame['result']
-    target = window.cast_state['fall_snapshot']['event']
-    root_positions = root_response.get('entity_positions') or {}
     if (root_response.get('entity_id') != root['actor_id'] or release_response.get('actor_id') != carrier
             or root_response.get('movement_cost') != saved['root_cost']
-            or root_response.get('movement_used') != saved['root_movement_used']
-            or root_positions.get(root['actor_id']) != parent['origin']
-            or root_positions.get(carrier) != frame['origin']
-            or root_positions.get(target['target_id']) != target['position']):
+            or root_response.get('movement_used') != saved['root_movement_used']):
         raise HTTPException(409, STALE)
+    snapshot = window.cast_state['fall_snapshot']
+    events = snapshot['events'] if snapshot.get('version') == 2 else [snapshot['event']]
+    expected = [(root['actor_id'], parent['origin']), (carrier, frame['origin'])]
+    expected.extend((event['target_id'], event['position']) for event in events)
+    for receipt in (root_response, release_response, nested):
+        positions = receipt.get('entity_positions') or {}
+        if any(positions.get(identity) != position for identity, position in expected):
+            raise HTTPException(409, STALE)
     for entries in (parent.get('ready_actions', []), root_response.get('ready_action_results', []),
             nested.get('ready_action_results', [])):
         child = next((entry for entry in reversed(entries)
