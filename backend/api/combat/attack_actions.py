@@ -49,10 +49,13 @@ async def maybe_handle_pre_attack_action(
                 raise HTTPException(400, '本回合行动已用尽')
             if isinstance(target, Character):
                 await assert_character_in_session(target, session, db)
-            from services.combat_grid_service import chebyshev_distance
+            from services.combat_banishment_service import is_banished
+            from services.combat_held_item_service import can_reach_adjacent
+            from services.weapon_bond_service import plane_of
             positions = combat.entity_positions or {}
-            if chebyshev_distance(positions.get(str(player_id)), positions.get(str(target_id))) > 1:
-                raise HTTPException(400, '唤醒同伴需要在 5 尺内。')
+            if (is_banished(target) or plane_of(player, session) != plane_of(target, session)
+                    or not can_reach_adjacent(combat.grid_data, positions.get(str(player_id)), positions.get(str(target_id)))):
+                raise HTTPException(400, '唤醒需要触及同一位面 5 尺内的目标，且没有实体阻隔。')
             wake_magical_sleep(target)
             ts['action_used'] = True
             _save_ts(combat, player_id, ts)

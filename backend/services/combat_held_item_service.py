@@ -130,7 +130,7 @@ def drop_held_item(*, session, combat, entity, item_id, source='disarm'):
     from services.weapon_bond_service import bond_prevents_disarm, plane_of
     from services.world_state_service import current_location_id
     position = _assert_scope(session, combat, entity)
-    if source not in {'disarm', 'voluntary'}:
+    if source not in {'disarm', 'voluntary', 'unconscious'}:
         raise HTTPException(400, '未知的物品落地来源。')
     if source == 'voluntary':
         try:
@@ -168,6 +168,12 @@ def drop_held_item(*, session, combat, entity, item_id, source='disarm'):
         'name': item['name'], 'position': position, 'category': category}
 
 
+def drop_unconscious_held_items(*, session, combat, entity):
+    for entry in prepare_held_items(entity):
+        drop_held_item(session=session, combat=combat, entity=entity,
+            item_id=entry['item']['instance_id'], source='unconscious')
+
+
 def public_ground_items(session, combat, *, viewer=None):
     """Current board's visible item names/positions, never the full item metadata."""
     from services.weapon_bond_service import plane_of
@@ -201,6 +207,10 @@ def _reachable(grid, start, end):
         return False
     return not (start['x'] != end['x'] and start['y'] != end['y']
         and blocked(start['x'], end['y']) and blocked(end['x'], start['y']))
+
+
+def can_reach_adjacent(grid, start, end):
+    return _reachable(grid, start, end) and abs(start.get('z', 0) - end.get('z', 0)) <= 5
 
 
 def occupied_hands(entity, *, others=()):

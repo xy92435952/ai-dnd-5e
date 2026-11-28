@@ -254,7 +254,9 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
     dice = (roller or roll_dice)(f'{5 + 2 * max(0, spell_level - 1)}d8')
     remaining = int(dice['total'])
     targets = [await resolve_target(db, enemies, tid) for tid in dict.fromkeys(target_ids)]
+    from services.combat_held_item_service import drop_unconscious_held_items, held_items
     from services.dnd_rules import get_wild_shape_hp
+    from services.wild_shape_service import active_form, end_form
     def current_hp(t): return get_wild_shape_hp(t) or int(field(t,'hp_current',0) or 0)
     targets = sorted([t for t in targets if t is not None], key=lambda t:(current_hp(t),str(field(t,'id'))))
     affected = []
@@ -273,7 +275,8 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
             if 'prone' not in conditions:
                 conditions.append('prone')
             put(target, 'conditions', conditions)
-            from services.wild_shape_service import end_form
+            if session is not None and combat is not None and not active_form(target) and held_items(target):
+                drop_unconscious_held_items(session=session, combat=combat, entity=target)
             if get_wild_shape_hp(target): end_form(target)
             durations = dict(field(target, 'condition_durations', {}) or {})
             durations.update({'unconscious': 10, 'magical_sleep': {'source_id': str(caster_id),
