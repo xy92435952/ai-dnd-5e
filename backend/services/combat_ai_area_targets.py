@@ -132,7 +132,8 @@ def _hostile_area_targets(affected, hostiles, friends):
     return [str(e['id']) for e in hostiles if str(e['id']) in affected and e.get('hp_current', 0) > 0]
 
 
-def planned_slow_targets(start, center, target_id, hostiles, positions, grid):
+def planned_slow_targets(start, center, target_id, hostiles, positions, grid, *,
+        include_origin=True, require_primary=True):
     """Select eligible enemies; allied occupants never occupy a Slow target slot."""
     from services.combat_banishment_service import is_banished
     from services.combat_slow_cast_service import SLOW_MAX_TARGETS, slow_member, slow_origin, slow_placement
@@ -145,8 +146,8 @@ def planned_slow_targets(start, center, target_id, hostiles, positions, grid):
     eligible = [str(actor['id']) for actor in hostiles
         if actor.get('hp_current', 0) > 0 and not is_banished(actor) and actor.get('present', True)
         and 'slowed' not in (actor.get('conditions') or [])
-        and slow_member(origin, face, positions.get(str(actor['id'])), grid, include_origin=True)]
+        and slow_member(origin, face, positions.get(str(actor['id'])), grid, include_origin=include_origin)]
     primary = str(target_id)
     if primary not in eligible:
-        return []
+        return [] if require_primary else eligible[:SLOW_MAX_TARGETS]
     return [primary, *(identity for identity in eligible if identity != primary)][:SLOW_MAX_TARGETS]

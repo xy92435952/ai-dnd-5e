@@ -470,8 +470,8 @@ export default function SpellModal({
         />}
         <ReadySpellControl spell={selectedSpell} level={level} targetId={fireBolt || blight ? selectedTarget : primaryTarget} playerId={playerId}
           spellTargetId={plantId || fireBoltObjectId || undefined}
-          aoeCenter={effectiveAoe}
-          areaIncludeOrigin={includeOrigin}
+          aoeCenter={slow && !lockedCenter ? null : effectiveAoe}
+          areaIncludeOrigin={slow ? slowPlacement.includeOrigin : includeOrigin}
           areaFaceOffsetFt={faceOffsetFt}
           rayTargeting={rayMode}
           spellDamageType={orb ? orbDamageType : undefined}

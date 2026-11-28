@@ -261,8 +261,10 @@ async def ready_action_before_release(db, session, combat, actor, moving_id, rea
     target = await db.get(Character, moving_id)
     target = SimpleNamespace(id=moving_id, name=target.name if target else ready.get('target_name') or moving_id,
         is_enemy=target is None)
-    from services.combat_ready_spell_targets_service import release_target_prompt
+    from services.combat_ready_spell_targets_service import is_slow_ready, release_target_prompt
     selection = await release_target_prompt(db, session, combat, actor, ready)
+    if is_slow_ready(ready) and not selection['candidates']:
+        raise ReadyTriggerPending(None)
     await offer_ready_trigger(session, combat, actor, target, ready, old_pos, release_targets=selection)
 
 

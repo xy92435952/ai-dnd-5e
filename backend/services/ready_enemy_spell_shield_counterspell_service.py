@@ -202,6 +202,9 @@ def _ready_release_origin(combat, ready):
         raise ReadySpellOriginConflict()
     if acid and ready.get('_release_target_ids') != _acid_release_targets(ready, payload.get('ready_spell_target_ids')):
         raise ReadySpellOriginConflict()
+    from services.combat_ready_spell_targets_service import is_slow_ready
+    if is_slow_ready(ready) and ready.get('_release_target_ids') != payload.get('ready_spell_target_ids'):
+        raise ReadySpellOriginConflict()
     return deepcopy(origin)
 
 

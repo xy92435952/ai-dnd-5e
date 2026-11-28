@@ -1,4 +1,4 @@
-"""Release-time extra targets; the movement trigger remains the first target."""
+"""Validate the recipients of a held spell when its trigger occurs."""
 from fastapi import HTTPException
 
 from services.combat_banishment_cast_service import validate_banishment_targets
@@ -11,6 +11,24 @@ def is_magic_missile_ready(ready):
         'version': 2, 'damage': 'shared_1d4_plus_1', 'events': 'each_dart'}
 
 
+def is_slow_ready(ready):
+    from services.combat_slow_cast_service import is_slow
+    return ready.get('action_type') == 'spell' and is_slow((ready.get('area_cast_snapshot') or {}).get('spell'))
+
+
+async def ready_slow_area(db, session, combat, actor, ready, selected):
+    from services.combat_slow_cast_service import prepare_slow_area
+
+    return await prepare_slow_area(db, session=session, combat=combat, caster=actor, caster_id=actor.id,
+        center=ready['aoe_center'], enemies=(session.game_state or {}).get('enemies', []),
+        selected_ids=selected, include_origin=ready['area_include_origin'])
+
+
+def auto_ready_slow_targets(session, choice):
+    enemy_ids = {str(enemy['id']) for enemy in (session.game_state or {}).get('enemies', [])}
+    return [row['id'] for row in choice['candidates'] if row['id'] in enemy_ids][:choice['max_targets']]
+
+
 def is_banishment_ready(ready):
     if ready.get('action_type') != 'spell':
         return False
@@ -21,6 +39,9 @@ def is_banishment_ready(ready):
 
 
 async def validate_release_targets(db, session, combat, actor, ready, selected):
+    if is_slow_ready(ready):
+        area = await ready_slow_area(db, session, combat, actor, ready, selected)
+        return area['creature_ids']
     from services.combat_blight_cast_service import saved_blight_cast
     if saved_blight_cast(ready):
         if selected is not None:
@@ -59,6 +80,19 @@ async def validate_release_targets(db, session, combat, actor, ready, selected):
 
 
 async def release_target_prompt(db, session, combat, actor, ready):
+    if is_slow_ready(ready):
+        from services.combat_slow_cast_service import SLOW_MAX_TARGETS
+
+        enemies = (session.game_state or {}).get('enemies', [])
+        candidates = []
+        for identity in combat.entity_positions or {}:
+            try:
+                await ready_slow_area(db, session, combat, actor, ready, [str(identity)])
+            except HTTPException:
+                continue
+            target = await resolve_target(db, enemies, identity)
+            candidates.append({'id': str(identity), 'name': field(target, 'name') or str(identity)})
+        return {'min_targets': 1, 'max_targets': SLOW_MAX_TARGETS, 'candidates': candidates}
     from services.combat_blight_cast_service import saved_blight_cast
     if saved_blight_cast(ready):
         return None

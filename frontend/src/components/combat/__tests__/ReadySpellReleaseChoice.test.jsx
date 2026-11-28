@@ -9,6 +9,21 @@ const prompt = { pending_reaction_id: 'release-1', combat_id: 'combat', trigger:
     candidates: [{ id: 'mover', name: '移动者' }, { id: 'other', name: '另一目标' }, { id: 'third', name: '第三目标' }] } }
 
 describe('readied spell release targets', () => {
+  it('lets Slow release on a creature other than the movement trigger', () => {
+    const onReact = vi.fn()
+    const slow = { ...prompt, options: [{ type: 'ready_spell', label: '释放缓慢术' }],
+      release_targets: { min_targets: 1, max_targets: 6, candidates: [
+        { id: 'other', name: '范围内守卫' }, { id: 'third', name: '范围内法师' },
+      ] } }
+    render(<ReactionPrompt prompt={slow} currentCharacterId="caster" onReact={onReact} />)
+    expect(screen.getByRole('button', { name: '释放缓慢术（0 个目标）' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('checkbox', { name: '范围内守卫' }))
+    fireEvent.click(screen.getByRole('button', { name: '释放缓慢术（1 个目标）' }))
+    expect(onReact).toHaveBeenCalledWith('ready_spell', 'mover', 'caster', expect.objectContaining({
+      ready_spell_target_ids: ['other'], pending_reaction_id: 'release-1',
+    }))
+  })
+
   it('allocates every readied dart while retaining the first trigger target', () => {
     const onReact = vi.fn()
     const missiles = { ...prompt, options: [{ type: 'ready_spell', label: '释放魔法飞弹' }],

@@ -12,6 +12,19 @@ const subtleCaster = { name: '术士', char_class: 'Sorcerer', level: 3, conditi
   spell_material_status: { [rayId]: '此法术需要言语成分' }, spell_subtle_material_status: { [rayId]: null } }
 
 describe('Ready spell declaration', () => {
+  it('declares a fixed Slow cube independently of the move trigger', () => {
+    const ready = vi.fn()
+    const spell = { name: '缓慢术', name_en: 'Slow', level: 3, type: 'control', aoe: true, casting_time: 'action' }
+    const props = { ...base, spell, level: 3, slots: { '3rd': 1 }, onReady: ready }
+    const view = render(<ReadySpellControl {...props} />)
+    expect(screen.getByRole('button', { name: '准备【缓慢术】' })).toBeDisabled()
+    view.rerender(<ReadySpellControl {...props} aoeCenter="9_5_40:top" areaIncludeOrigin />)
+    expect(screen.getByText(/移动生物只负责触发/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '准备【缓慢术】' }))
+    expect(ready).toHaveBeenCalledExactlyOnceWith(spell, 3, 'foe',
+      { aoe_center: '9_5_40:top', area_include_origin: true })
+  })
+
   it.each([
     [{ targetId: null }, '触发目标'],
     [{ slots: {} }, '法术位'],

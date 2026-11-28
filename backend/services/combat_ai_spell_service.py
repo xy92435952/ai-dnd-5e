@@ -605,12 +605,11 @@ async def resolve_ai_spell_action(
             selected_ids = None
             include_origin = (ready_cast or decision).get('area_include_origin', False)
             if is_slow(spell_data):
-                if ready_cast:
-                    raise HTTPException(409, '原准备缓慢术缺少受术者选择，请刷新。')
                 from services.combat_ai_area_targets import planned_slow_targets
+                include_origin = bool(ready_cast['area_include_origin']) if ready_cast else True
                 selected_ids = planned_slow_targets((positions or {}).get(_caster_id(caster)), center, spell_target,
-                    all_characters if is_enemy else enemies_alive, positions or {}, grid_data or {})
-                include_origin = True
+                    all_characters if is_enemy else enemies_alive, positions or {}, grid_data or {},
+                    include_origin=include_origin, require_primary=not ready_cast)
             try:
                 area_plan = await prepare_area_spell(db, spell=spell_data, session=session, combat=combat, caster=caster,
                     caster_id=_caster_id(caster), center=center, enemies=enemies, spell_level=spell_level,

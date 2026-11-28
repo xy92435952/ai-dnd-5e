@@ -27,9 +27,11 @@ it('chooses six targets independently of other creatures and respects the face a
     grid_data: { '6_5': 'wall' },
   }
   const onCast = vi.fn()
+  const onReady = vi.fn()
   const onSpellHover = vi.fn()
   render(<SpellModal spells={[spell]} slots={{ '3rd': 1 }} cantrips={[]}
-    combat={combat} playerId="caster" onCast={onCast} onSpellHover={onSpellHover} />)
+    combat={combat} playerId="caster" selectedTarget="wall" onCast={onCast} onReady={onReady}
+    onSpellHover={onSpellHover} />)
   fireEvent.click(screen.getByRole('tab', { name: /3 环法术/ }))
   fireEvent.click(screen.getByRole('option', { name: '选择 缓慢术' }))
   const cast = screen.getByRole('button', { name: '施放【缓慢术】' })
@@ -50,4 +52,7 @@ it('chooses six targets independently of other creatures and respects the face a
   expect(onSpellHover).toHaveBeenLastCalledWith(expect.objectContaining({ name_en: 'Slow' }), '7_5_40:top', 3)
   expect(cast).toBeDisabled()
   expect(within(selection).getByRole('checkbox', { name: 'origin' })).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: '准备【缓慢术】' }))
+  expect(onReady).toHaveBeenCalledExactlyOnceWith(spell, 3, 'wall',
+    { aoe_center: '7_5_40:top', area_include_origin: false })
 })

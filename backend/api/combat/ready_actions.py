@@ -127,10 +127,13 @@ async def ready_action(
         directional_area = is_burning_hands(spell) or is_thunderwave(spell) or lightning_bolt
         ice_storm = is_ice_storm(spell) and is_supported_area_spell(spell)
         from services.combat_confusion_cast_service import is_confusion, confusion_point
+        from services.combat_slow_cast_service import is_slow, slow_placement
         confusion = is_confusion(spell)
-        if req.aoe_center is not None and not (is_shatter(spell) or is_fireball(spell) or ice_storm or confusion):
+        slow = is_slow(spell)
+        if req.aoe_center is not None and not (is_shatter(spell) or is_fireball(spell) or ice_storm or confusion or slow):
             raise HTTPException(400, '该准备法术不支持固定区域中心。')
-        if (req.aoe_direction is not None or req.area_include_origin is not None) and not directional_area:
+        if (req.aoe_direction is not None and not directional_area
+                or req.area_include_origin is not None and not (directional_area or slow)):
             raise HTTPException(400, '该准备法术不支持范围朝向及原点选择。')
         if req.area_face_offset_ft is not None and not is_thunderwave(spell):
             raise HTTPException(400, '只有雷鸣波可指定出发面偏移。')
@@ -154,6 +157,8 @@ async def ready_action(
             ice_storm_point(req.aoe_center)
         if confusion:
             confusion_point(req.aoe_center)
+        if slow:
+            slow_placement(req.aoe_center)
         if is_fireball(spell):
             from services.combat_fireball_target_service import fireball_point
             fireball_point(req.aoe_center)
@@ -272,6 +277,8 @@ async def ready_action(
                     ready_payload['area_face_offset_ft'] = 0 if req.area_face_offset_ft is None else req.area_face_offset_ft
             else:
                 ready_payload['aoe_center'] = req.aoe_center
+                if slow:
+                    ready_payload['area_include_origin'] = bool(req.area_include_origin)
         if blight_snapshot:
             ready_payload.update(blight_spell_policy=1, blight_cast_snapshot=blight_snapshot)
         if toll_snapshot:

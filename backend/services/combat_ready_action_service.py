@@ -239,9 +239,6 @@ def validate_ready_spell(spell_name: str | None, spell_level: int) -> dict[str, 
     if spell_action_cost(spell) != "action":
         raise HTTPException(400, "当前准备法术仅支持施法时间为动作的法术")
     from services.combat_area_cast_service import is_supported_area_spell
-    from services.combat_slow_cast_service import is_slow
-    if is_slow(spell):
-        raise HTTPException(400, '准备缓慢术需要在触发时选择立方中的受术者，当前入口尚未开放。')
     if spell.get("aoe") and not is_supported_area_spell(spell):
         raise HTTPException(400, "当前准备法术仅支持单体法术")
     return spell
@@ -2070,8 +2067,17 @@ async def _resolve_ready_spell_attack(
     from services.combat_ready_trigger_service import held_ordinary_ready_area, held_ordinary_ready_single_attack
     from services.combat_acid_splash_service import held_ready_acid_splash
     from services.combat_temporary_hp_service import is_armor_of_agathys
+    from services.combat_slow_cast_service import is_slow
     release_targets = ([str(actor_id)] if is_armor_of_agathys(spell_name, spell)
         else ready_action.get('_release_target_ids') or [target_id])
+    if is_slow(spell) and not ready_action.get('_release_target_ids'):
+        from services.combat_ready_spell_targets_service import auto_ready_slow_targets, release_target_prompt
+
+        choice = await release_target_prompt(db, session, combat, actor, ready_action)
+        release_targets = auto_ready_slow_targets(session, choice)
+        if not release_targets:
+            from services.combat_ready_trigger_service import ReadyTriggerPending
+            raise ReadyTriggerPending(None)
     if allow_incoming_reactions and (spell.get('name_en') == 'Fire Bolt'
             or is_magic_missile(spell_name, spell) or is_ray_spell(spell)
             or held_ordinary_ready_single_attack(ready_action) or held_ordinary_ready_area(ready_action)

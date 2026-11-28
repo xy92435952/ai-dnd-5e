@@ -58,6 +58,14 @@ def validate_saved_area_aim(ready, snapshot, spell_level):
             confusion_point(ready.get('aoe_center'))
         except HTTPException:
             raise HTTPException(409, '原准备混乱术缺少有效的球心。') from None
+    elif snapshot['spell'].get('name_en') == 'Slow':
+        from services.combat_slow_cast_service import slow_placement
+        try:
+            slow_placement(ready.get('aoe_center'))
+        except HTTPException:
+            raise HTTPException(409, '原准备缓慢术缺少有效的立方原点和出发面。') from None
+        if type(ready.get('area_include_origin')) is not bool:
+            raise HTTPException(409, '原准备缓慢术缺少原点选择。')
     elif not ready.get('aoe_center'):
         raise HTTPException(409, '原准备碎裂术缺少原中心或环位不一致。')
 
