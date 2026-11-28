@@ -867,7 +867,8 @@ async def _ai_combat_turn_locked(
             hazard, prompt = await begin_turn_start_hazard(db, session=session, combat=combat,
                 entity_id=actor_id, after=contact_after)
             confusion_turn = _get_ts(combat, actor_id)['confusion_turn']
-            if hazard or prompt or confusion_turn['movement'].get('opportunity_attacks'):
+            moved = confusion_turn['movement']
+            if hazard or prompt or moved.get('opportunity_attacks') or moved.get('ready_action_results'):
                 boundary = await finish_hazard_boundary(db, session, combat, contact_after, hazard, prompt)
                 return {'_legacy_confusion_contact': True, 'actor_id': actor_id, 'actor_name': actor_name,
                     'narration': build_confusion_turn_log(actor_name, confusion_turn), 'attack_result': {},

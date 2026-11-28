@@ -527,9 +527,10 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     from services.combat_confusion_opportunity_service import KIND as CONFUSION_OPPORTUNITY
 
     if frame.get('kind') == CONFUSION_OPPORTUNITY:
-        from services.combat_confusion_opportunity_service import finish_confusion_opportunity
-        return await finish_confusion_opportunity(db, session=session, combat=combat, frame=frame,
-            owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction)
+        from services.combat_confusion_opportunity_service import finish_confusion_movement_reaction
+        return await finish_confusion_movement_reaction(db, session=session, combat=combat, frame=frame,
+            owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,
+            saved_defense=saved_defense_owner is not None)
     if frame.get('kind') == 'shove':
         from services.combat_shove_ready_continuation_service import finish_shove_ready_child
         return await finish_shove_ready_child(db, session=session, combat=combat, frame=frame,

@@ -1,4 +1,4 @@
-"""The unentered edge of a compelled move uses the normal opportunity resolver."""
+"""Opportunity attacks before entry and reaction continuation for compelled movement."""
 from contextlib import nullcontext
 from copy import deepcopy
 
@@ -89,24 +89,32 @@ def _finish_edge(combat, owner_id, moved, frame, *, stop):
     return None, False
 
 
-def require_confusion_opportunity_wait(session, combat, frame, req):
+def require_confusion_movement_wait(session, combat, frame, req, *, saved_defense=False):
+    from services.combat_command_service import combat_receipt, replay_combat_response
     from services.combat_confusion_contact_service import require_confusion_turn_receipt
     from services.combat_hazard_decision_service import hazard_wait_identity
+    from services.combat_reaction_command_service import reaction_command_payload
 
     saved_prompt = frame.get('prompt') or {}
     if saved_prompt.get('pending_reaction_id') != req.pending_reaction_id:
-        raise HTTPException(409, '原混乱术借机攻击的等待已经改变，请刷新。')
+        receipt = combat_receipt(session, f'reaction:{req.pending_reaction_id}') if saved_defense else None
+        paid_prompt = ((receipt.response or {}).get('reaction_prompt') or {}) if receipt else {}
+        if (not receipt or receipt.combat_id != str(combat.id) or receipt.actor_character_id != req.character_id
+                or not saved_prompt.get('confusion_ready_defense_counterspell')
+                or saved_prompt.get('instant_spell_id') != paid_prompt.get('instant_spell_id')):
+            raise HTTPException(409, '原混乱术移动反应已经改变，请刷新。')
+        replay_combat_response(receipt, reaction_command_payload(req))
     event_id = hazard_wait_identity(saved_prompt)
     require_confusion_turn_receipt(session, combat, frame['after'], event_id)
     return event_id
 
 
-async def resume_confusion_opportunity_boundary(db, *, session, combat, owner_id, frame, pending):
+async def resume_confusion_movement_boundary(db, *, session, combat, owner_id, frame, pending):
     from services.combat_banishment_return_hazard_service import return_hazard_results
     from services.combat_turn_start_hazard_service import _ordinary_wait, begin_turn_start_hazard, finish_hazard_boundary
 
     frame['prompt'] = pending
-    if not pending:
+    if not pending and frame['phase'] == 'opportunity':
         if frame['opportunities'][-1]['result'].get('awaiting_attack'):
             frame['opportunities'].pop()
         else:
@@ -123,7 +131,8 @@ async def resume_confusion_opportunity_boundary(db, *, session, combat, owner_id
         'round_number': combat.round_number}
 
 
-async def finish_confusion_opportunity(db, *, session, combat, frame, owner_id, req, user_id, resolve_reaction):
+async def finish_confusion_movement_reaction(db, *, session, combat, frame, owner_id, req, user_id,
+        resolve_reaction, saved_defense=False):
     from api.combat._shared import _build_combat_snapshot, _broadcast_combat, _project_combat_event_for_user
     from schemas.ws_events import CombatUpdate
     from services.combat_command_service import remember_combat_response
@@ -134,7 +143,7 @@ async def finish_confusion_opportunity(db, *, session, combat, frame, owner_id, 
     from services.combat_reaction_command_service import project_pending_reactions, reaction_command_payload
     from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch, combat_revision_after_commit, commit_revisioned
 
-    event_id = require_confusion_opportunity_wait(session, combat, frame, req)
+    event_id = require_confusion_movement_wait(session, combat, frame, req, saved_defense=saved_defense)
     key, payload = f'reaction:{req.pending_reaction_id}', reaction_command_payload(req)
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         response = await resolve_reaction(str(session.id), req, db, user_id)
@@ -149,10 +158,14 @@ async def finish_confusion_opportunity(db, *, session, combat, frame, owner_id, 
         await resume_movement_sweeps(db, session=session, combat=combat, owner_id=owner_id, settled=settled)
         await resume_movement_pushes(db, session=session, combat=combat, owner_id=owner_id)
         await resume_movement_maneuvering(db, session=session, combat=combat, owner_id=owner_id)
-        pending = movement_waiting_prompt(await project_pending_reactions(db, combat), owner_id, combat=combat)
+        if saved_defense and frame['phase'] == 'ready' and response.get('pending_counterspell'):
+            pending = {**response['reaction_prompt'], 'confusion_ready_defense_counterspell': True}
+        else:
+            pending = movement_waiting_prompt(await project_pending_reactions(db, combat), owner_id, combat=combat)
         frame = movement_frame(combat, owner_id, 0)
-        frame['child_receipts'].append({'key': key, 'actor_id': req.character_id, 'payload': payload})
-        boundary = await resume_confusion_opportunity_boundary(db, session=session, combat=combat,
+        if all(origin['key'] != key for origin in frame['child_receipts']):
+            frame['child_receipts'].append({'key': key, 'actor_id': req.character_id, 'payload': payload})
+        boundary = await resume_confusion_movement_boundary(db, session=session, combat=combat,
             owner_id=owner_id, frame=frame, pending=pending)
         over = boundary['combat_over']
         response.update(**boundary, entity_positions=deepcopy(combat.entity_positions or {}),

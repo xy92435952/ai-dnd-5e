@@ -89,14 +89,14 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
     )
     from services.ready_enemy_weapon_shield_service import resuming_ready_movement
     from services.combat_confusion_opportunity_service import (
-        KIND as CONFUSION_OPPORTUNITY, require_confusion_opportunity_wait, resume_confusion_opportunity_boundary,
+        KIND as CONFUSION_OPPORTUNITY, require_confusion_movement_wait, resume_confusion_movement_boundary,
     )
 
     chain = await parent_frames(db, session, combat, owner_id, frame)
     root_owner, root_frame = chain[-1]
     confusion = root_frame.get('kind') == CONFUSION_OPPORTUNITY
     if confusion:
-        require_confusion_opportunity_wait(session, combat, root_frame, req)
+        require_confusion_movement_wait(session, combat, root_frame, req, saved_defense=saved_defense)
     if root_frame.get('kind') == 'shove':
         from services.combat_shove_ready_continuation_service import finish_shove_ready_child
         return await finish_shove_ready_child(db, session=session, combat=combat, frame=frame,
@@ -197,7 +197,7 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             result_field = 'banishment_return' if return_command else 'turn_start_hazard'
             result_value = deepcopy(root[result_field])
         elif confusion:
-            root = await resume_confusion_opportunity_boundary(db, session=session, combat=combat,
+            root = await resume_confusion_movement_boundary(db, session=session, combat=combat,
                 owner_id=root_owner, frame=root_frame, pending=movement.get('reaction_prompt'))
             result_field, result_value = 'turn_start_hazard', deepcopy(root['turn_start_hazard'])
         elif normal:

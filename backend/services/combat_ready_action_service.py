@@ -260,6 +260,8 @@ async def resolve_ready_actions_for_movement(
     movement_depth: int = 0,
     released_only: bool = False,
     excluded_actor_id: str | None = None,
+    excluded_actor_ids: set[str] | None = None,
+    revalidate_entered_position: bool = False,
 ) -> list[dict[str, Any]]:
     if not old_pos or not new_pos or old_pos == new_pos:
         return []
@@ -273,14 +275,15 @@ async def resolve_ready_actions_for_movement(
     results: list[dict[str, Any]] = []
 
     for actor_id in list(states):
-        if actor_id == excluded_actor_id:
+        if actor_id == excluded_actor_id or actor_id in (excluded_actor_ids or ()):
             continue
         from services.combat_banishment_return_ready_spell_service import ready_return_frame
         released = ready_return_frame(combat, actor_id, {'_movement_owner_id': str(movement_owner_id or moving_id),
             '_movement_depth': movement_depth, 'target_id': moving_id})
         weapon_frame = _released_enemy_ready_weapon(combat, actor_id, str(movement_owner_id or moving_id),
             movement_depth, moving_id)
-        if released_only and not (released or weapon_frame):
+        left_entered_square = revalidate_entered_position and (combat.entity_positions or {}).get(moving_id) != new_pos
+        if (released_only or left_entered_square) and not (released or weapon_frame):
             continue
         from services.combat_core_spell_service import resolve_target
         from services.combat_banishment_service import is_banished

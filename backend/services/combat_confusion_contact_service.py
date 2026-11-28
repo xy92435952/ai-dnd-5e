@@ -66,6 +66,12 @@ def resolve_saved_confusion_contact(db, session, combat, entity_id, continuation
     if not confusion_contact_matches(combat, entity_id, continuation, wait_id):
         raise HTTPException(409, '原混乱术移动格或回执已经改变，请刷新。')
     frame = turn_start_effects(combat)[CONTACT]
+    if 'ready_step' not in frame:
+        # A saved pre-Ready contact already paid the entered step.
+        movement = get_turn_state(combat, entity_id)['confusion_turn']['movement']
+        path = movement['path']
+        previous = path[-2] if len(path) > 1 else movement['from']
+        frame['ready_step'] = {'target_id': entity_id, 'from': previous, 'to': continuation['position']}
     if prompt:
         frame.update(prompt=prompt, wait=hazard_wait_identity(prompt))
         save_turn_start_effects(combat, **{CONTACT: frame})
@@ -99,6 +105,7 @@ def _return_pending(combat):
 async def advance_confusion_contacts(db, session, combat, entity_id, actor, after):
     from services.banishment_world_service import present_in_scene
     from services.combat_confusion_opportunity_service import KIND, opportunity_before_confusion_step
+    from services.combat_confusion_ready_service import ready_after_confusion_step
     from services.combat_movement_frame_service import movement_frame, take_movement_frame
     from services.mending_contact_events_service import forget_displaced_contacts
 
@@ -121,7 +128,13 @@ async def advance_confusion_contacts(db, session, combat, entity_id, actor, afte
     if frame['prompt']:
         return frame['prompt']
 
-    while frame['cursor'] < len(frame['path']):
+    while True:
+        if frame.get('ready_step'):
+            prompt = await ready_after_confusion_step(db, session, combat, entity_id, frame, moved, after)
+            if prompt or _return_pending(combat):
+                return prompt
+        if frame['cursor'] >= len(frame['path']):
+            break
         actor = refresh_movement_actor(session, actor)
         positions = combat.entity_positions or {}
         origin = positions.get(entity_id)
@@ -138,9 +151,9 @@ async def advance_confusion_contacts(db, session, combat, entity_id, actor, afte
             destination, after, moved)
         if prompt:
             return prompt
-        if _return_pending(combat):
-            return None
         if not enter:
+            if _return_pending(combat) and not moved.get('stop_reason'):
+                return None
             break
         actor = refresh_movement_actor(session, actor)
         positions = combat.entity_positions or {}
@@ -154,7 +167,8 @@ async def advance_confusion_contacts(db, session, combat, entity_id, actor, afte
         forget_displaced_contacts(session, positions, next_positions)
         combat.entity_positions = next_positions
         flag_modified(combat, 'entity_positions')
-        frame.update(cursor=frame['cursor'] + 1, position=destination)
+        frame.update(cursor=frame['cursor'] + 1, position=destination,
+            ready_step={'target_id': entity_id, 'from': origin, 'to': destination})
         moved = {**moved, 'applied': True, 'to': destination, 'path': [*moved['path'], destination],
             'steps': frame['cursor'], 'movement_cost': moved['movement_cost'] + cost}
         state['movement_used'] += cost
