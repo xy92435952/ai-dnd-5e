@@ -41,7 +41,7 @@ async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, con
     if target is None and isinstance(shield_caster, Character) and damage_checkpoint is None and not after_prompt:
         from services.combat_ai_ray_service import ai_ray_shield_index
         from services.combat_magic_missile_service import missile_shield_offered
-        from services.character_control_service import is_ai_controlled
+        from services.combat_slow_spell_delay_service import spell_engine_handles_enemy_defense
         target_id = context['spell_target']
         ray_index = ai_ray_shield_index(context, target_id)
         family = None
@@ -54,7 +54,7 @@ async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, con
                 and (context.get('single_attack') or {}).get('target_id') == target_id
                 and not context.get('single_damage') and not context.get('ready_cast')):
             family = 'single'
-        if family and is_ai_controlled(session, shield_caster):
+        if family and spell_engine_handles_enemy_defense(session, combat, shield_caster):
             from services.ai_spell_enemy_shield_service import stage_ai_enemy_shield
             return await stage_ai_enemy_shield(db, session=session, combat=combat, caster=shield_caster,
                 target_id=target_id, context=context, spell_family=family, ray_index=ray_index)

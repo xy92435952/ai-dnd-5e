@@ -162,6 +162,9 @@ async def replay_turn(db, session, combat, req, user_id):
     if record.combat_id != combat_id:
         raise HTTPException(409, '原AI施法所属战斗已改变，请刷新。')
     response = replay_combat_response(record, {'combat_id': combat_id, 'expected_turn_token': token})
+    from services.combat_slow_spell_delay_service import MANUAL_AI_COMPLETION, player_spell_is_waiting
+    if response.get(MANUAL_AI_COMPLETION) and not player_spell_is_waiting(response):
+        return None  # A completed player action is not the whole AI turn after another handoff.
     from services.enemy_allied_ai_weapon_absorb_service import require_waiting_replay
     await require_waiting_replay(db, session, combat, record, response)
     riposte_wait = require_ai_replay(session, combat, combat_id, token, response)
@@ -190,7 +193,7 @@ async def replay_turn(db, session, combat, req, user_id):
             await require_origin_receipt(db, session, window, combat=combat)
         return response
     if combat and combat.turn_order and not response.get('ai_counter_complete') and turn_token(combat) == token:
-        from services.combat_slow_spell_delay_service import AI_PLAYER_COMPLETION, player_spell_is_waiting
+        from services.combat_slow_spell_delay_service import AI_PLAYER_COMPLETION
         player_completion = get_turn_state(combat, record.actor_character_id).get(AI_PLAYER_COMPLETION) or {}
         if player_completion.get('turn_token') == token:
             spell_receipt = combat_receipt(session, f"spell-confirm:{player_completion['pending_spell_id']}")

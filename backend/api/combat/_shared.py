@@ -391,7 +391,7 @@ def _project_turn_states_for_viewer(
     public_ready_action_actor_ids: set[str] | None = None,
 ) -> dict:
     from services.combat_hazard_decision_service import public_hazard_choices
-    from services.combat_slow_spell_delay_service import DELAYED_SPELL, delayed_spell_choices
+    from services.combat_slow_spell_delay_service import DELAYED_SPELL, delayed_spell_choices, manual_ai_spell_pending
 
     raw_turn_states = turn_states
     turn_states = _public_spell_save_prompt(public_hazard_choices(turn_states))
@@ -444,8 +444,12 @@ def _project_turn_states_for_viewer(
         if _viewer_matches_character(viewer_character_id, entity_id):
             if declaration:
                 state['pending_attack_intent'] = declaration['payload']
-            if choices := delayed_spell_choices(raw_turn_states[entity_id].get(DELAYED_SPELL)):
+            raw_actor_state = raw_turn_states[entity_id]
+            if choices := delayed_spell_choices(raw_actor_state.get(DELAYED_SPELL)):
                 state['slow_spell_completions'] = choices
+            if pending := manual_ai_spell_pending(raw_actor_state):
+                state.pop('ai_spell_continuation', None)
+                state.setdefault('pending_spell', pending)
             projected[entity_id] = state
             continue
         public_state = {

@@ -13,6 +13,7 @@ from services.dnd_rules import roll_dice
 
 DELAYED_SPELL = '_slow_delayed_spell'
 AI_PLAYER_COMPLETION = '_slow_ai_player_completion'
+MANUAL_AI_COMPLETION = '_slow_manual_ai_completion'
 
 
 def requires_slow_spell_roll(actor, pending, spell):
@@ -71,38 +72,80 @@ def ready_delayed_spell(combat, actor, actor_id):
         and action_allowed(state, 'spell', frame['cast']['spell'], actor=actor)), None)
 
 
-def take_ready_ai_spell(combat, actor_id, frame):
-    from services.combat_ai_budget_service import begin_ai_action
-
-    begin_ai_action(combat, actor_id, kind='spell')
+def take_ready_ai_spell(combat, actor_id, frame, *, manual=None):
+    if manual is None:
+        from services.combat_ai_budget_service import begin_ai_action
+        begin_ai_action(combat, actor_id, kind='spell')
     state = get_turn_state(combat, actor_id)
     state[DELAYED_SPELL] = [item for item in state[DELAYED_SPELL] if item['completion_id'] != frame['completion_id']]
     state['action_used'] = True
     if not frame['pending']['is_cantrip']:
         state['leveled_action_spell_cast'] = True
-    save_turn_state(combat, actor_id, state)
     cast = frame['cast']
-    return {**deepcopy(cast['ai_intent']), '_slow_ai_completion': True,
+    result = {**deepcopy(cast['ai_intent']), '_slow_ai_completion': True,
         'counter_resolution': {**deepcopy(cast['ai_context']), '_slow_ai_completion': True}}
+    if manual is not None:
+        result[MANUAL_AI_COMPLETION] = manual
+        result['turn_token'] = turn_token(combat)
+        state['ai_spell_continuation'] = deepcopy(result)
+    save_turn_state(combat, actor_id, state)
+    return result
+
+
+def activate_manual_ai_spell(combat, caster, frame, origin):
+    require_delayed_spell_action(combat, caster, frame)
+    return take_ready_ai_spell(combat, str(caster.id), frame, manual=origin)
+
+
+def manual_ai_spell_pending(state):
+    saved = state.get('ai_spell_continuation') or {}
+    origin = saved.get(MANUAL_AI_COMPLETION)
+    if origin:
+        return {'pending_spell_id': origin['payload']['pending_spell_id'], 'pending_defense': True}
+
+
+def spell_engine_handles_enemy_defense(session, combat, caster):
+    from services.character_control_service import is_ai_controlled
+    state = get_turn_state(combat, caster.id)
+    return bool(is_ai_controlled(session, caster) or manual_ai_spell_pending(state))
+
+
+def remember_manual_ai_completion(db, session, combat, actor_id, saved, result):
+    origin = saved.get(MANUAL_AI_COMPLETION)
+    if not origin:
+        return result
+    from services.combat_command_service import remember_combat_response
+    from services.combat_move_continuation_service import public_move_state
+    from services.state_revision_service import combat_revision_after_commit
+
+    state = public_move_state(get_turn_state(combat, actor_id))
+    state.pop('ai_spell_continuation', None)
+    result = {**result, MANUAL_AI_COMPLETION: origin, 'combat_id': str(combat.id),
+        'action': 'reaction_prompt' if player_spell_is_waiting(result) else 'spell',
+        'combat_revision': combat_revision_after_commit(db, session), 'turn_state': state,
+        '_turn_state_owner_id': str(actor_id)}
+    remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
+        actor_id=actor_id, payload=origin['payload'], response=result)
+    return result
 
 
 def player_spell_is_waiting(result):
     return bool(result.get('action') == 'reaction_prompt' or result.get('reaction_prompt')
-        or any(result.get(flag) for flag in ('pending_save', 'pending_defense', 'pending_damage',
+        or any(result.get(flag) for flag in ('pending_save', 'pending_defense', 'pending_damage', 'pending_counterspell',
             'pending_concentration', 'pending_after_damage', 'pending_movement', 'pending_return_placement')))
 
 
 def find_delayed_spell(combat, completion_id):
     for caster_id, state in (combat.turn_states or {}).items():
         for frame in (state or {}).get(DELAYED_SPELL, []):
-            if frame['completion_id'] == completion_id and 'ai_context' not in frame['cast']:
+            if frame['completion_id'] == completion_id:
                 return caster_id, frame
     return None, None
 
 
-def activate_delayed_spell(combat, caster, frame):
+def require_delayed_spell_action(combat, caster, frame):
     state = get_turn_state(combat, caster.id)
-    pending = deepcopy(frame['pending'])
+    pending = frame['pending']
     saved = frame['cast']
     token = turn_token(combat)
     if not frame['ready'] or token == pending['turn_token']:
@@ -115,6 +158,13 @@ def activate_delayed_spell(combat, caster, frame):
             makes_attack=spell_requires_attack_roll(pending['spell_name'], saved['spell']))
     except CombatSpellRollError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
+    return state, token
+
+
+def activate_delayed_spell(combat, caster, frame):
+    state, token = require_delayed_spell_action(combat, caster, frame)
+    pending = deepcopy(frame['pending'])
+    saved = frame['cast']
     pending['_slow_spell_proposal'] = {'id': pending['pending_spell_id'], 'turn_token': pending['turn_token']}
     pending['_slow_spell_resume'] = deepcopy(saved)
     pending.update(pending_spell_id=frame['completion_id'], turn_token=token, pending_counterspell=False)
@@ -141,4 +191,4 @@ def expire_delayed_spell(db, session, combat, caster_id):
 
 def delayed_spell_choices(frames):
     return [{'pending_spell_id': frame['completion_id'], 'spell_name': frame['pending']['spell_name'],
-        'available': frame['ready']} for frame in frames or [] if 'ai_context' not in frame['cast']]
+        'available': frame['ready']} for frame in frames or []]

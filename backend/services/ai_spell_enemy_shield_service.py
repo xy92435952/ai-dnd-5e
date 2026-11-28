@@ -26,9 +26,12 @@ FLAGS = {FLAG, SPELL_FLAG, ABSORB_FLAG}
 _MISMATCH = '原AI法术的敌方防御回执已改变，请刷新。'
 
 
-def _original(combat, token):
+def _original(combat, token, saved=None):
     from services.ai_counterspell_service import identity
+    from services.combat_slow_spell_delay_service import MANUAL_AI_COMPLETION
 
+    if origin := (saved or {}).get(MANUAL_AI_COMPLETION):
+        return deepcopy(origin)
     combat_id = str(combat.id)
     return {'receipt_key': identity(combat_id, token),
         'payload': {'combat_id': combat_id, 'expected_turn_token': token}}
@@ -57,7 +60,7 @@ def parent_matches(combat, window):
 
 def require_paid_ai_shield_receipts(session, combat, caster_id, saved):
     """Authenticate the original paid cast and the decisions already consumed by this frame."""
-    original = _original(combat, saved['turn_token'])
+    original = _original(combat, saved['turn_token'], saved)
     response = _require_receipt(session, combat, caster_id, original)
     for choice in saved.get('return_receipts', []):
         _require_receipt(session, combat, choice['actor_id'],
@@ -103,6 +106,13 @@ def require_ai_shield_origin(session, combat, window):
 def require_ai_shield_followup(record, parent):
     prefix = f'ai-counterspell:{record.combat_id}:'
     key = record.follow_spell_receipt
+    from services.combat_slow_spell_delay_service import MANUAL_AI_COMPLETION
+
+    manual = (parent.response or {}).get(MANUAL_AI_COMPLETION) or {}
+    if manual.get('receipt_key') == key and key.startswith('spell-confirm:'):
+        payload = manual.get('payload') or {}
+        if key == f"spell-confirm:{payload.get('pending_spell_id')}" and parent.fingerprint == combat_command_fingerprint(payload):
+            return
     if not key.startswith(prefix):
         raise HTTPException(409, _MISMATCH)
     token = key[len(prefix):]
@@ -259,11 +269,12 @@ def _absorb_damage_key(context, checkpoint, target_id):
 
 
 async def stage_ai_enemy_absorb(db, *, session, combat, caster, target_id, context, checkpoint):
-    from services.character_control_service import is_ai_controlled
+    from services.combat_slow_spell_delay_service import spell_engine_handles_enemy_defense
     from services.enemy_absorb_elements_service import enemy_absorb_payment_choice, pay_enemy_absorb
     from services.spell_component_service import session_component_others
 
-    if not isinstance(caster, Character) or not is_ai_controlled(session, caster) or not present_in_scene(caster, session):
+    if (not isinstance(caster, Character) or not spell_engine_handles_enemy_defense(session, combat, caster)
+            or not present_in_scene(caster, session)):
         return
     order, index = combat.turn_order or [], combat.current_turn_index
     if not 0 <= index < len(order):
@@ -298,10 +309,11 @@ async def _stage_paid_defense(db, *, session, combat, caster, enemy, target_id, 
     defender_state = get_turn_state(combat, target_id)
     defender_state['pending_defense_cast'] = {'counterspell_id': identity}
     save_turn_state(combat, target_id, defender_state)
+    saved = get_turn_state(combat, caster_id).get('ai_spell_continuation')
     window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=token,
         caster_id=target_id, pending_spell_id=identity, pending_snapshot=deepcopy(context),
         cast_state={'original_caster_id': caster_id, 'actor_name': enemy['name'], 'payment': payment,
-            'origin': _original(combat, token), **details},
+            'origin': _original(combat, token, saved), **details},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=target_id, side='enemy',
             spell_name=spell_title, spell_level=payment['slot_level'])])
     save(session, window)
@@ -345,6 +357,7 @@ async def continue_cast(db, session, combat, window):
     from api.combat.schemas import ReactionRequest
     from services.ai_counterspell_service import remember_result
     from services.combat_ai_spell_save_decision_service import resume_paid_ai_cast
+    from services.combat_slow_spell_delay_service import MANUAL_AI_COMPLETION, remember_manual_ai_completion
 
     cast = window.cast_state
     absorb = cast['parent_kind'] == ABSORB_KIND
@@ -353,6 +366,7 @@ async def continue_cast(db, session, combat, window):
     if window.reactor_id:
         actor = await db.get(Character, window.reactor_id)
         result['reaction_prompt'] = await project(db, session, combat, actor, prompt(window, actor))
+        result = remember_manual_ai_completion(db, session, combat, caster_id, cast['continuation'], result)
         remember_result(session, combat, caster_id, window.turn_token, result)
         return {**result, 'reaction_effect': _defense_effect(window, None)}, result
 
@@ -376,6 +390,8 @@ async def continue_cast(db, session, combat, window):
     result.update(pending_save=False, pending_defense=False, pending_counterspell=False, reaction_prompt=None,
         player_can_react=False, combat_over=bool(closing or not session.combat_active),
         narration='原法术施法已结束，保留已结算的伤害及已付资源。')
+    if cast['continuation'].get(MANUAL_AI_COMPLETION):
+        result.update(action='spell', cancelled=True)
     if intact:
         from services.combat_banishment_return_ai_spell_service import finish_ai_spell_turn
         result = await finish_ai_spell_turn(db, session=session, combat=combat, actor_id=caster_id,

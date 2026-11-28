@@ -329,6 +329,16 @@ async def confirm_spell_command(session_id, req, db, user_id, *, project_respons
     await assert_character_in_session(caster, session, db)
     if delayed:
         assert_no_pending_spell(combat_obj)
+        if 'ai_context' in delayed['cast']:
+            from services.character_control_service import is_ai_controlled
+            from api.combat.ai_turn_spell import finish_ai_slow_spell_as_player
+
+            if is_ai_controlled(session, caster):
+                raise HTTPException(409, '请由当前的AI托管回合完成原施法。')
+            if req.use_bardic_inspiration or req.bardic_target_id:
+                raise HTTPException(400, '完成原施法时，目标可通过自己的豁免窗口选择。')
+            return await project(await finish_ai_slow_spell_as_player(db, session, combat_obj, caster, delayed,
+                {'receipt_key': receipt_key, 'payload': payload}, user_id))
         pending = activate_delayed_spell(combat_obj, caster, delayed)
     if pending.get("combat_id") and pending["combat_id"] != str(combat_obj.id):
         raise HTTPException(409, "待处理法术不属于当前战斗")

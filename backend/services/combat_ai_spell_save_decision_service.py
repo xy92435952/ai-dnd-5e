@@ -17,7 +17,12 @@ def _remember_choice(session, combat, saved, *, actor_id, event_id, payload, res
     from services.ai_spell_enemy_shield_service import KINDS
 
     effect = response.get('reaction_effect') or {}
-    parent = identity(str(combat.id), saved['turn_token']) if effect.get('source') in KINDS else None
+    from services.combat_slow_spell_delay_service import MANUAL_AI_COMPLETION
+
+    parent = None
+    if effect.get('source') in KINDS:
+        manual = saved.get(MANUAL_AI_COMPLETION)
+        parent = manual['receipt_key'] if manual else identity(str(combat.id), saved['turn_token'])
     remember_combat_response(session, key=f'reaction:{event_id}', combat_id=str(combat.id), actor_id=actor_id,
         payload=payload, response=response, follow_spell_receipt=parent)
 

@@ -113,7 +113,9 @@ async def begin_ai_spell_return(db, *, session, combat, actor_id, actor_name, sa
             'narration': f'{actor_name}的法术已付费，先完成放逐返场后果，再继续原施法与回合。'})
     frame.update(ai_spell=saved, previous_returns=deepcopy((previous.response or {}).get('banishment_return') or {}) if previous else {})
     save_command_frame(combat, frame)
-    return await finish_return_command(db, session=session, combat=combat)
+    result = await finish_return_command(db, session=session, combat=combat)
+    from services.combat_slow_spell_delay_service import remember_manual_ai_completion
+    return remember_manual_ai_completion(db, session, combat, actor_id, saved, result)
 
 
 async def decorate_ai_spell_return(db, *, session, combat, actor_id, token, result):
@@ -148,8 +150,9 @@ async def finish_ai_spell_turn(db, *, session, combat, actor_id, actor_name, sav
     if has_unfinished_returns(combat):
         return await begin_ai_spell_return(db, session=session, combat=combat, actor_id=actor_id,
             actor_name=actor_name, saved=saved, result=result)
+    from services.combat_slow_spell_delay_service import MANUAL_AI_COMPLETION, remember_manual_ai_completion
     advance = {}
-    if not over:
+    if not over and not saved.get(MANUAL_AI_COMPLETION):
         from api.combat.ai_turn_utils import advance_ai_turn
         advance = await advance_ai_turn(combat, session, db, combat.turn_order,
             (combat.current_turn_index + 1) % len(combat.turn_order)) or {}
@@ -165,8 +168,9 @@ async def finish_ai_spell_turn(db, *, session, combat, actor_id, actor_name, sav
         save_turn_state(combat, actor_id, state)
     from services.combat_banishment_return_spell_service import refresh_spell_return_state
     await refresh_spell_return_state(db, session, combat, result, actor_id)
-    return await decorate_ai_spell_return(db, session=session, combat=combat, actor_id=actor_id,
+    result = await decorate_ai_spell_return(db, session=session, combat=combat, actor_id=actor_id,
         token=saved['turn_token'], result=result)
+    return remember_manual_ai_completion(db, session, combat, actor_id, saved, result)
 
 
 async def resume_ai_spell_after_return(db, session, combat, frame):
