@@ -73,7 +73,7 @@ async def owns_defense_request(db, session, combat, state, req):
     pending = state.get('pending_spell_reaction') or {}
     window = windows(session).get(pending.get('instant_spell_id'))
     return bool(window and pending.get('pending_reaction_id') == req.pending_reaction_id
-        and window.cast_state.get('parent_kind') in {'riposte_hit', 'riposte_rebuke'})
+        and window.cast_state.get('parent_kind') in {'riposte_hit', 'riposte_rebuke', 'enemy_riposte_weapon_absorb'})
 
 
 async def continue_cast(db, session, combat, window):

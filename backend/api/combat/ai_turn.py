@@ -559,6 +559,9 @@ async def ai_combat_turn(
                 return_fall_wait = bool(prompt.get('return_feather_fall_counterspell') and prompt.get('hazard_target_id'))
                 agathys_wait = bool(prompt.get('enemy_agathys_absorb_counterspell'))
                 weapon_absorb_wait = bool(prompt.get(ALLIED_WEAPON_ABSORB_FLAG))
+                from services.enemy_riposte_weapon_absorb_service import MISS
+                riposte_miss = (_get_ts(combat, original_actor).get('ai_attack_continuation') or {}).get(MISS)
+                riposte_wait = bool(riposte_miss and prompt.get('pending_reaction_id') == riposte_miss)
                 weapon_absorb_effect = bool(result.get('enemy_weapon_absorptions'))
                 retaliation = (result.get('target_state') or {}).get('retaliation') or {}
                 agathys_effect = bool(retaliation.get('enemy_absorption') or result.get('paid_armor_retaliation'))
@@ -574,7 +577,7 @@ async def ai_combat_turn(
                 expiry = has_feather_expiration(result)
                 expiry_wait = expiry and bool(result.get('reaction_prompt'))
                 if not (over or expiry_wait or defense_wait or hazard_wait or agathys_wait or area_fall_wait
-                        or move_fall_wait or return_fall_wait or weapon_absorb_wait) and automatic_objective(combat):
+                        or move_fall_wait or return_fall_wait or weapon_absorb_wait or riposte_wait) and automatic_objective(combat):
                     over, outcome = await check_and_cleanup_combat_outcome(
                         db, session=session, session_id=session_id,
                         enemies=list((session.game_state or {}).get('enemies', [])),
@@ -622,7 +625,7 @@ async def ai_combat_turn(
                         allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement or expiry or area_fall_wait
                             or defense_wait or defense_effect or hazard_wait or hazard_effect or agathys_wait or agathys_effect
                             or return_fall_wait or return_fall or weapon_reaction_finished or weapon_absorb_wait
-                            or weapon_absorb_effect))
+                            or weapon_absorb_effect or riposte_wait))
                     if agathys_wait:
                         from services.ai_agathys_absorb_parent_service import bind_paid_agathys_parent
 

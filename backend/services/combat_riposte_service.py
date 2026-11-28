@@ -3,7 +3,6 @@ from copy import deepcopy
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character, GameLog
 from services.battle_master_service import battle_master_level, known_maneuvers
@@ -104,8 +103,13 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
     from services.combat_banishment_service import is_banished
     from services.combat_reaction_attack_absence_service import cancelled_reaction_effect
     cancelled = is_banished(character) or is_banished(target)
+    from services.enemy_riposte_weapon_absorb_service import capture_parent, remember_ai_result, stage_absorb
+
+    parent = capture_parent(session, combat, character, pending, saved_weapon_dice=bool(continuation)) if pending else None
     if continuation and cancelled:
-        return waiting_response(db, session, combat, character, req, continuation, cancelled='participant_absent')
+        response = waiting_response(db, session, combat, character, req, continuation, cancelled='participant_absent')
+        remember_ai_result(session, combat, parent, response)
+        return response
     effect = {'type': 'reaction', 'reaction_type': req.reaction_type, 'trigger_attack': pending['attack'],
         'target_id': pending['attacker_id']}
     target_state = None
@@ -145,13 +149,18 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
                     after_roll=lambda context, rolled: offer_reaction_weapon_dice(session, combat, character,
                         context, rolled, kind='riposte', frame=frame, req=req))
         except ReactionWeaponDicePending as waiting:
-            return await pause_reaction_weapon_dice(db, session, combat, character, req, waiting.prompt)
+            return await pause_reaction_weapon_dice(db, session, combat, character, req, waiting.prompt,
+                remember_parent=lambda response: remember_ai_result(session, combat, parent, response))
         except RiposteProtectionPending as waiting:
             return waiting_response(db, session, combat, character, req, waiting.frame, prompt=waiting.prompt)
         except CombatAttackRollError as exc:
             if continuation:
                 return waiting_response(db, session, combat, character, req, continuation, cancelled=exc.detail)
             raise HTTPException(exc.status_code, exc.detail) from exc
+        effect.update(attack=attack.attack_result, damage=attack.damage, raw_damage=attack.raw_damage,
+            damage_type=attack.damage_type, damage_components=list(attack.damage_components),
+            damage_roll=attack.damage_roll, riposte=attack.maneuver_damage,
+            maneuver=maneuver, superiority_dice_remaining=character.class_resources['superiority_dice_remaining'])
         if attack.attack_result['hit'] and character_ready:
             from services.combat_incoming_attack_service import capture_incoming_hit, settle_incoming_hit, offer_incoming_reaction
             hit = capture_incoming_hit(target, attacker_id=character.id, attacker_name=character.name,
@@ -173,24 +182,21 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
             else:
                 target_state = build_character_target_state(target)
         elif attack.attack_result['hit']:
-            _, _, target_state = await apply_attack_damage_to_target(db, session_id=str(session.id),
-                session=session, enemies=enemies, target_id=attack.target_id, target_is_enemy=True,
-                damage=attack.damage, is_critical=bool(attack.attack_result.get('is_crit')),
-                attacker_id=str(character.id))
+            if parent:
+                next_prompt = await stage_absorb(db, session, combat, character, req, effect, target, parent)
+            if next_prompt:
+                from services.combat_enemy_damage_service import enemy_target_state
+                target_state = enemy_target_state(target)
+            else:
+                if effect.get('enemy_absorption'):
+                    enemies = deepcopy((session.game_state or {}).get('enemies', []))
+                target_state = await settle_enemy_riposte(db, session, combat, character, effect, enemies)
         elif character_ready and pending.get('active_miss_owner_id'):
             next_prompt = await offer_riposte(db, session, combat, target, attacker_id=character.id,
                 attacker_name=character.name, attack=attack.attack_result, is_ranged=False,
                 active_miss_owner_id=pending['active_miss_owner_id'])
-        if not character_ready:
-            session.game_state = {**session.game_state, 'enemies': enemies}
-            flag_modified(session, 'game_state')
-        damage = settled['damage'] if settled else attack.damage
-        effect.update(attack=attack.attack_result, damage=damage, raw_damage=attack.raw_damage,
-            damage_type=attack.damage_type, damage_components=list(attack.damage_components),
-            damage_roll=attack.damage_roll, riposte=attack.maneuver_damage,
-            maneuver=maneuver, superiority_dice_remaining=character.class_resources['superiority_dice_remaining'])
         if settled:
-            effect['incoming_attack'] = settled
+            effect.update(incoming_attack=settled, damage=settled['damage'])
         elif next_prompt and next_prompt.get('resolution_stage') == 'before_damage':
             effect.update(damage=None, awaiting_damage=True)
         if not character_ready:
@@ -201,7 +207,7 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
         dice = {'faces': 20, 'result': attack.attack_result['d20'], 'rolls': attack_dice,
             'count': len(attack_dice), 'label': '反击攻击检定'}
         narration = (f'{character.name} 使用反击，命中 {attack.target_name}，等待伤害减免选择。' if effect.get('awaiting_damage') else
-            f'{character.name} 使用反击，命中 {attack.target_name}，造成 {damage} 点伤害。'
+            f'{character.name} 使用反击，命中 {attack.target_name}，造成 {effect["damage"]} 点伤害。'
             if attack.attack_result['hit'] else f'{character.name} 使用反击，但未命中 {attack.target_name}。')
     else:
         state.pop(PENDING_RIPOSTE)
@@ -212,8 +218,11 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
             narration = f'{character.name}的反击参与者已离场，结束这次机会，保留反应和优势骰。'
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_service import CombatService
-    over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
-        enemies=list((session.game_state or {}).get('enemies', [])), check_combat_over=CombatService().check_combat_over)
+    absorb_wait = bool(next_prompt and effect.get('enemy_absorption'))
+    over, outcome = False, None
+    if not absorb_wait:
+        over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
+            enemies=list((session.game_state or {}).get('enemies', [])), check_combat_over=CombatService().check_combat_over)
     db.add(GameLog(session_id=session.id, role='player', content=narration, log_type='combat', dice_result=effect))
     response = {'action': 'reaction', 'actor_id': str(character.id), 'combat_id': str(combat.id),
         'combat_revision': combat_revision_after_commit(db, session), 'reaction_type': req.reaction_type,
@@ -222,6 +231,10 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
         'dice_roll': dice, 'turn_state': get_turn_state(combat, character.id), 'target_state': target_state,
         'actor_state': build_character_target_state(character), 'class_resources': dict(character.class_resources or {}),
         'combat_over': over, 'outcome': outcome}
+    if parent:
+        response.update(pending_damage=absorb_wait, pending_defense=absorb_wait, pending_counterspell=absorb_wait,
+            ai_turn_resumable=not next_prompt and not over)
+    remember_ai_result(session, combat, parent, response)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
     await commit_revisioned(db, session, session_changed=over, combat_changed=True)
@@ -232,6 +245,13 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
         target_state=target_state, actor_state=response['actor_state'], dice_result=effect, reaction_prompt=next_prompt,
         combat_over=over, outcome=outcome), db=db)
     return response
+
+
+async def settle_enemy_riposte(db, session, combat, attacker, effect, enemies):
+    _, _, target = await apply_attack_damage_to_target(db, session_id=str(session.id), session=session,
+        enemies=enemies, target_id=effect['target_id'], target_is_enemy=True, damage=effect['damage'],
+        is_critical=bool(effect['attack'].get('is_crit')), attacker_id=str(attacker.id), combat=combat)
+    return target
 
 
 async def refresh_riposte_receipt(db, session, combat, origin, *, reactor_id=None, concentration_check=None, movement=None, settled=None):

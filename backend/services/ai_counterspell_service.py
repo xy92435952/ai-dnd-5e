@@ -138,7 +138,10 @@ async def replay_turn(db, session, combat, req, user_id):
     combat_id = req.combat_id or (str(combat.id) if combat else None)
     token = req.expected_turn_token or (turn_token(combat) if combat and combat.turn_order else None)
     record = combat_receipt(session, identity(combat_id, token)) if combat_id and token else None
+    from services.enemy_riposte_weapon_absorb_service import require_ai_replay
+
     if record is None:
+        require_ai_replay(session, combat, combat_id, token, None)
         from services.rebuke_counterspell_service import replay_unanswered_incoming_attack
         return await replay_unanswered_incoming_attack(db, session, combat, combat_id, token)
     active_area_fall = None
@@ -161,6 +164,9 @@ async def replay_turn(db, session, combat, req, user_id):
     response = replay_combat_response(record, {'combat_id': combat_id, 'expected_turn_token': token})
     from services.enemy_allied_ai_weapon_absorb_service import require_waiting_replay
     await require_waiting_replay(db, session, combat, record, response)
+    riposte_wait = require_ai_replay(session, combat, combat_id, token, response)
+    if riposte_wait and not (req.combat_id and req.expected_turn_token):
+        return None  # Token-less callers still resolve the blocking reaction before retrying.
     current_prompt = response.get('reaction_prompt') or {}
     continuation = (get_turn_state(combat, record.actor_character_id).get('ai_spell_continuation') or {}) if combat else {}
     area_fall = (active_area_fall

@@ -11,10 +11,11 @@ from schemas.ws_events import CombatUpdate
 from services.combat_command_service import combat_command_fingerprint, combat_receipt
 from services.combat_death_save_service import turn_token
 from services.combat_reaction_command_service import reaction_command_payload
-from services.combat_resistance_service import resolve_typed_damage_resistance
 from services.combat_turn_state_service import get_turn_state, save_turn_state
-from services.enemy_absorb_elements_service import apply_enemy_absorb, enemy_absorb_payment_choice, pay_enemy_absorb
-from services.enemy_shield_counterspell_service import _clear_defense, _enemy, participants
+from services.enemy_absorb_elements_service import (
+    enemy_absorb_payment_choice, pay_enemy_absorb, reaction_weapon_absorb_effect, settle_reaction_weapon_absorb,
+)
+from services.enemy_shield_counterspell_service import _enemy, participants
 from services.state_revision_service import mark_session_revision_changed
 
 KIND = 'enemy_commanders_weapon_absorb'
@@ -81,36 +82,6 @@ def require_origin_receipt(session, combat, window):
     return response
 
 
-def _effect(window):
-    return {**window.cast_state['payment'], 'type': 'absorb_elements', 'source': KIND,
-        'caster_id': window.caster_id, 'reaction_spent': True, 'outcome': window.outcome,
-        'counterspelled': window.outcome == 'countered', 'counterspell_events': deepcopy(window.events)}
-
-
-def _settle(db, session, combat, window, enemy, hit):
-    from services.instant_counterspell_service import record_resolution, save
-
-    save(session, window, remove=True)
-    _clear_defense(combat, window)
-    record_resolution(db, session, window)
-    effect = _effect(window)
-    if window.outcome == 'cancelled':
-        effect.update(reduced_damage=0, damage_prevented=0)
-        hit.update(damage=0, awaiting_damage=False, cancelled=True, resolution='participant_absent',
-            enemy_absorption=effect)
-        return
-    components = hit['damage_components']
-    original = resolve_typed_damage_resistance(enemy, components)
-    settled = original
-    if window.outcome == 'resolved':
-        effect.update(apply_enemy_absorb(session, combat, enemy, window.cast_state['payment']))
-        settled = resolve_typed_damage_resistance(enemy, components)
-    effect.update(original_damage=original['damage'], reduced_damage=settled['damage'],
-        damage_prevented=original['damage'] - settled['damage'])
-    hit.update(damage=settled['damage'], awaiting_damage=False, enemy_absorption=effect,
-        damage_resolution_components=deepcopy(settled['components']))
-
-
 async def _prompt(db, session, combat, window):
     from models import Character
     from services.instant_counterspell_service import project, prompt
@@ -157,9 +128,9 @@ async def stage_enemy_absorb(db, session, combat, attacker, frame, req, hit, ene
     save(session, window)
     await advance(db, session, combat, window)
     if window.reactor_id:
-        hit.update(damage=None, awaiting_damage=True, enemy_absorption=_effect(window))
+        hit.update(damage=None, awaiting_damage=True, enemy_absorption=reaction_weapon_absorb_effect(window))
         return await _prompt(db, session, combat, window)
-    _settle(db, session, combat, window, _enemy(session, target_id), hit)
+    settle_reaction_weapon_absorb(db, session, combat, window, _enemy(session, target_id), hit)
     frame['phase'] = 'effects'
     return None
 
@@ -175,7 +146,7 @@ async def continue_cast(db, session, combat, window):
     if not matches(session, combat, window) or closing or attacker is None or str(attacker.session_id) != str(session.id):
         window.outcome = 'cancelled'
         hit = deepcopy(window.pending_snapshot)
-        _settle(db, session, combat, window, enemy, hit)
+        settle_reaction_weapon_absorb(db, session, combat, window, enemy, hit)
         result = {'actor_id': context['attacker_id'], 'reaction_effect': hit, 'combat_over': bool(closing),
             'pending_counterspell': False, 'pending_damage': False, 'narration': '原指挥攻击已结束，保留已付费用。'}
         return result, CombatUpdate(**result)
@@ -189,7 +160,7 @@ async def continue_cast(db, session, combat, window):
             receipt = combat_receipt(session, frame['reaction_key'])
             result = deepcopy(receipt.response)
             result['reaction_prompt'] = await _prompt(db, session, combat, window)
-            result['reaction_effect']['enemy_absorption'] = _effect(window)
+            result['reaction_effect']['enemy_absorption'] = reaction_weapon_absorb_effect(window)
             result['target_state'] = enemy_target_state(enemy) if enemy is not None else None
             from services.combat_command_service import remember_combat_response
             remember_combat_response(session, key=frame['reaction_key'], combat_id=window.combat_id,
@@ -198,7 +169,7 @@ async def continue_cast(db, session, combat, window):
         hit = deepcopy(window.pending_snapshot)
         if not present:
             window.outcome = 'cancelled'
-        _settle(db, session, combat, window, enemy, hit)
+        settle_reaction_weapon_absorb(db, session, combat, window, enemy, hit)
         result_target = None
         if present:
             enemies = deepcopy((session.game_state or {}).get('enemies', []))

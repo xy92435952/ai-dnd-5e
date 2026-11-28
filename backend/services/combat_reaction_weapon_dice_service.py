@@ -50,7 +50,7 @@ async def offer_reaction_weapon_dice(session, combat, actor, context, attack, *,
     raise ReactionWeaponDicePending(prompt)
 
 
-async def pause_reaction_weapon_dice(db, session, combat, actor, req, prompt):
+async def pause_reaction_weapon_dice(db, session, combat, actor, req, prompt, *, remember_parent=None):
     from services.combat_move_continuation_service import public_move_state
     narration = f'{actor.name}已掷出反应攻击的武器伤害，等待巨武器逐骰选择；原反应已支付，尚未扣除目标生命。'
     result = {'action': 'reaction', 'actor_id': str(actor.id), 'reaction_type': req.reaction_type,
@@ -63,6 +63,8 @@ async def pause_reaction_weapon_dice(db, session, combat, actor, req, prompt):
     result['dice_result'] = deepcopy(result['reaction_effect'])
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(actor.id), payload=reaction_command_payload(req), response=result)
+    if remember_parent:
+        remember_parent(result)
     db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration, dice_result=result['dice_result']))
     await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     from api.combat._shared import _broadcast_combat

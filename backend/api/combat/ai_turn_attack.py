@@ -1337,6 +1337,10 @@ async def _pause_ai_attack(db, session, combat, actor_id, actor_name, target, re
     from services.combat_command_service import combat_receipt
     if combat_receipt(session, identity(str(combat.id), actor_state.get('ai_start_token'))):
         actor_state['ai_attack_continuation']['return_summary'] = deepcopy(actor_state['ai_attack_continuation']['incoming_summary'])
+    if prompt.get('trigger') == 'melee_attack_missed':
+        from services.enemy_riposte_weapon_absorb_service import MISS
+
+        actor_state['ai_attack_continuation'][MISS] = prompt['pending_reaction_id']
     _save_ts(combat, actor_id, actor_state)
     text = " | ".join([*narrations, f"{actor_name} 的第 {completed} 次攻击等待 {target.name} 的反应选择。"])
     db.add(GameLog(session_id=session.id, role="enemy", content=text, log_type="combat",

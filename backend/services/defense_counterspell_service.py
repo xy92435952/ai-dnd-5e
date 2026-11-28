@@ -118,6 +118,9 @@ async def continue_cast(db, session, combat, window):
     if window.cast_state.get('parent_kind') == 'enemy_allied_ai_weapon_absorb':
         from services.enemy_allied_ai_weapon_absorb_service import continue_cast as continue_allied_weapon_absorb
         return await continue_allied_weapon_absorb(db, session, combat, window)
+    if window.cast_state.get('parent_kind') == 'enemy_riposte_weapon_absorb':
+        from services.enemy_riposte_weapon_absorb_service import continue_cast as continue_riposte_absorb
+        return await continue_riposte_absorb(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'enemy_commanders_weapon_absorb':
         from services.enemy_commanders_weapon_absorb_service import continue_cast as continue_commanded_absorb
         return await continue_commanded_absorb(db, session, combat, window)

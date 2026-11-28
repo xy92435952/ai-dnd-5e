@@ -130,7 +130,7 @@ async def finish_riposte_protection(session_id, req, db, user_id, *, resolve_rea
     await _broadcast_combat(session, None if over else combat, CombatUpdate(action='reaction', actor_id=req.character_id,
         reaction_type=req.reaction_type, **{key: result[key] for key in ('narration', 'reaction_prompt', 'pending_save',
             'reaction_effect', 'dice_result', 'target_state', 'actor_state', 'combat_over', 'outcome') if key in result}), db=db)
-    return result
+    return await _project_combat_event_for_user(db, session, user_id, result)
 
 
 async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_reaction, saved_defense=False):
@@ -188,6 +188,8 @@ async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_re
                 window = windows(session).get(pending['instant_spell_id'])
                 if window and window.cast_state.get('parent_kind') in {'riposte_hit', 'riposte_rebuke'}:
                     saved_origin = window.pending_snapshot.get('riposte_origin') or {}
+                if window and window.cast_state.get('parent_kind') == 'enemy_riposte_weapon_absorb':
+                    saved_origin = {'key': window.cast_state['reaction_key']}
             if (name == 'pending_protection' and pending.get('parent_kind') == 'riposte'
                     and pending.get('attacker_id') == actor_id) or saved_origin.get('key') == origin['key'] or (
                     name == 'pending_weapon_dice' and pending.get('weapon_dice_parent') == 'riposte'
@@ -204,6 +206,8 @@ async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_re
     waiting = {'pending_save': bool(prompts), 'reaction_prompt': prompt,
         'pending_counterspell': bool(prompt and prompt.get('instant_spell_id')),
         'awaiting_attack': frame['phase'] in {'before_attack', 'weapon_dice'}, 'combat_revision': combat_revision_after_commit(db, session)}
+    if (prompt or {}).get('enemy_riposte_absorb_counterspell'):
+        waiting.update(pending_defense=True, pending_damage=True, ai_turn_resumable=False)
     for receipt in [origin, *frame['receipts']]:
         record = combat_receipt(session, receipt['key'])
         child = deepcopy(response if receipt['key'] == key else record.response)

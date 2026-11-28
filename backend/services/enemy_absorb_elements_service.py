@@ -87,3 +87,34 @@ def apply_enemy_absorb(session, combat, enemy, payment):
         'condition_sources': actor.get('condition_sources') or {},
     })
     return effect
+
+
+def reaction_weapon_absorb_effect(window):
+    return {**window.cast_state['payment'], 'type': 'absorb_elements', 'source': window.cast_state['parent_kind'],
+        'caster_id': window.caster_id, 'reaction_spent': True, 'outcome': window.outcome,
+        'counterspelled': window.outcome == 'countered', 'counterspell_events': deepcopy(window.events)}
+
+
+def settle_reaction_weapon_absorb(db, session, combat, window, enemy, hit):
+    from services.instant_counterspell_service import record_resolution, save
+    from services.enemy_shield_counterspell_service import _clear_defense
+
+    save(session, window, remove=True)
+    _clear_defense(combat, window)
+    record_resolution(db, session, window)
+    effect = reaction_weapon_absorb_effect(window)
+    if window.outcome == 'cancelled':
+        effect.update(reduced_damage=0, damage_prevented=0)
+        hit.update(damage=0, awaiting_damage=False, cancelled=True, resolution='participant_absent',
+            enemy_absorption=effect)
+        return
+    components = hit['damage_components']
+    original = resolve_typed_damage_resistance(enemy, components)
+    settled = original
+    if window.outcome == 'resolved':
+        effect.update(apply_enemy_absorb(session, combat, enemy, window.cast_state['payment']))
+        settled = resolve_typed_damage_resistance(enemy, components)
+    effect.update(original_damage=original['damage'], reduced_damage=settled['damage'],
+        damage_prevented=original['damage'] - settled['damage'])
+    hit.update(damage=settled['damage'], awaiting_damage=False, enemy_absorption=effect,
+        damage_resolution_components=deepcopy(settled['components']))
