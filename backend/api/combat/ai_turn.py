@@ -310,6 +310,7 @@ def _remember_enemy_ready_shield_turn(session, combat, actor_id, token, result, 
     """Keep only the terminal turn response beside the original movement receipt."""
     from services.combat_command_service import remember_combat_response
     from services.combat_death_save_service import turn_token
+    from services.ready_enemy_weapon_shield_service import SWEEP_ABSORB_KIND
 
     if (result.get('reaction_prompt') or result.get('pending_movement')
             or (session.combat_active and turn_token(combat) == token)):
@@ -330,11 +331,12 @@ def _remember_enemy_ready_shield_turn(session, combat, actor_id, token, result, 
                 and bool(target.get('target_id')) for target in action.get('target_results') or []
                 for hazard in (target.get('forced_movement') or {}).get('hazards', []))
             absorbed_hazard = absorbed_hazard or absorbed_area_hazard
-            if (absorbed_hazard or (kind == 'shield' and source in {'enemy_ready_weapon', 'enemy_ready_spell', 'enemy_opportunity'})
+            absorbed_sweep = ((action.get('sweeping_attack') or {}).get('enemy_absorption') or {}).get('source') == SWEEP_ABSORB_KIND
+            if (absorbed_hazard or absorbed_sweep or (kind == 'shield' and source in {'enemy_ready_weapon', 'enemy_ready_spell', 'enemy_opportunity'})
                     or (kind == 'absorb_elements' and source in {'enemy_opportunity', 'enemy_ready_weapon', 'enemy_ready_spell'})):
-                if result.get('combat_over') and not absorbed_hazard and source != 'enemy_opportunity':
+                if result.get('combat_over') and not (absorbed_hazard or absorbed_sweep or source == 'enemy_opportunity'):
                     continue
-                if absorbed_hazard or source in {'enemy_ready_spell', 'enemy_opportunity'}:
+                if absorbed_hazard or absorbed_sweep or source in {'enemy_ready_spell', 'enemy_opportunity'}:
                     for flag in ('pending_movement', 'pending_counterspell', 'pending_defense', 'pending_damage',
                             'pending_concentration', 'pending_after_damage'):
                         result.setdefault(flag, False)

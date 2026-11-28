@@ -100,6 +100,10 @@ async def replay_for_current_operator(db, session, user_id, key, payload):
         from services.enemy_reaction_move_feather_fall_service import require_waiting_ally_replay
 
         await require_waiting_ally_replay(db, session, key, response)
+    if response.get('pending_movement') and response.get('pending_counterspell'):
+        from services.enemy_movement_sweep_absorb_service import require_waiting_replay
+
+        await require_waiting_replay(db, session, key, response)
     if record.follow_spell_receipt:
         from services.instant_counterspell_service import replay_following_spell
         response = await replay_following_spell(db, session, record, response)

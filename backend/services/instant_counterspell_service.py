@@ -485,7 +485,7 @@ async def resolve_instant_cutting_words_check(db, session, combat, window, actor
 
 
 def prompt(window, actor, *, visible_caster_name=None, modes=None):
-    from services.ready_enemy_weapon_shield_service import ABSORB_KIND as MOVEMENT_WEAPON_ABSORB, ABSORB_FLAG, WEAPON_DEFENSE_KINDS
+    from services.ready_enemy_weapon_shield_service import ABSORB_KINDS as MOVEMENT_WEAPON_ABSORB, ABSORB_FLAG, WEAPON_DEFENSE_KINDS
     from services.enemy_allied_ai_weapon_absorb_service import FLAG as ALLIED_WEAPON_ABSORB_FLAG
     from services.ai_spell_enemy_shield_service import ABSORB_FLAG as AI_ABSORB_FLAG, ABSORB_KIND as AI_ABSORB_KIND
     from services.ai_spell_enemy_shield_service import FLAG as AI_RAY_FLAG, KIND as AI_RAY_KIND, SPELL_FLAG as AI_SPELL_FLAG, SPELL_KIND as AI_SPELL_KIND
@@ -498,7 +498,7 @@ def prompt(window, actor, *, visible_caster_name=None, modes=None):
     movement_family = window.cast_state.get('movement_family') if parent_kind == 'ready_enemy_spell_shield' else None
     named_absorb = (parent_kind in {ABSORB_KIND, AI_ABSORB_KIND, 'incoming_rebuke_absorb',
             'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_active_weapon_absorb', 'enemy_allied_ai_weapon_absorb',
-            'enemy_commanders_weapon_absorb', 'enemy_riposte_weapon_absorb', 'enemy_active_sweep_absorb', MOVEMENT_WEAPON_ABSORB}
+            'enemy_commanders_weapon_absorb', 'enemy_riposte_weapon_absorb', 'enemy_active_sweep_absorb', *MOVEMENT_WEAPON_ABSORB}
         or parent_kind == 'ready_enemy_spell_shield' and window.cast_state.get('defense') == 'absorb_elements')
     named_defense = (named_shield or named_absorb or window.cast_state.get('automatic_enemy')
         or movement_family in {'area', 'pushing', 'maneuver_drag', 'voluntary_drag', 'shove', 'linked_pushing'})
@@ -558,7 +558,7 @@ def prompt(window, actor, *, visible_caster_name=None, modes=None):
             if window.cast_state.get('parent_kind') == 'ready_weapon_hit' else {}),
         **({'ready_enemy_weapon_shield_counterspell': True, 'movement_owner_id': window.cast_state['movement_owner_id']}
             if parent_kind in WEAPON_DEFENSE_KINDS else {}),
-        **({ABSORB_FLAG: True} if parent_kind == MOVEMENT_WEAPON_ABSORB else {}),
+        **({ABSORB_FLAG: True} if parent_kind in MOVEMENT_WEAPON_ABSORB else {}),
         **({'ready_enemy_spell_shield_counterspell': True, 'movement_owner_id': window.cast_state['movement_owner_id']}
             if window.cast_state.get('parent_kind') == 'ready_enemy_spell_shield' else {}),
         **({'area_push_pending': True} if movement_family == 'area' else {}),

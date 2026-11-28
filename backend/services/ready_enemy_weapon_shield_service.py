@@ -21,7 +21,9 @@ from services.state_revision_service import mark_session_revision_changed
 
 KIND = 'ready_enemy_weapon_shield'
 ABSORB_KIND = 'enemy_movement_weapon_absorb'
-WEAPON_DEFENSE_KINDS = {KIND, ABSORB_KIND}
+SWEEP_ABSORB_KIND = 'enemy_movement_sweep_absorb'
+ABSORB_KINDS = {ABSORB_KIND, SWEEP_ABSORB_KIND}
+WEAPON_DEFENSE_KINDS = {KIND, *ABSORB_KINDS}
 # Legacy transport used by saved movement consumers for an enemy weapon defense.
 FLAG = 'ready_enemy_weapon_shield_counterspell'
 ABSORB_FLAG = 'enemy_movement_weapon_absorb_counterspell'
@@ -47,6 +49,9 @@ def parent_matches(combat, window, *, absent=()):
     from services.ready_weapon_shield_counterspell_service import _matches as saved_move_matches
 
     context = window.cast_state
+    if context.get('parent_kind') == SWEEP_ABSORB_KIND:
+        from services.enemy_movement_sweep_absorb_service import parent_matches as sweep_matches
+        return sweep_matches(combat, window, absent=absent)
     if get_turn_state(combat, context['parent_id']).get(FRAME) != context['parent_frame']:
         return False
     if context.get('movement_parent'):
@@ -89,6 +94,10 @@ def bind_movement(session, combat, reaction_prompt):
             or window.reaction_id != reaction_prompt.get('pending_reaction_id')):
         raise HTTPException(409, '准备攻击的原护盾术窗口已改变，请刷新。')
     cast = window.cast_state
+    if cast['parent_kind'] == SWEEP_ABSORB_KIND:
+        from services.enemy_movement_sweep_absorb_service import bind_movement as bind_sweep
+        bind_sweep(session, combat, window)
+        return
     if get_turn_state(combat, cast['parent_id']).get(FRAME) != cast['parent_frame']:
         raise HTTPException(409, '准备攻击的原命中已改变，请刷新。')
     cast.update(capture_parent(session, combat, cast['parent_id'], cast['parent_frame'], window.caster_id,
@@ -130,6 +139,10 @@ async def require_origin_receipt(db, session, combat, window):
     )
 
     absent = await _absent_participants(db, session, window)
+    if window.cast_state.get('parent_kind') == SWEEP_ABSORB_KIND:
+        from services.enemy_movement_sweep_absorb_service import require_origin_receipt as require_sweep
+        require_sweep(session, combat, window, absent)
+        return
     if not window.cast_state.get('movement_parent') or not parent_matches(combat, window, absent=absent):
         raise HTTPException(409, '准备攻击的原移动或已付护盾术已改变，请刷新。')
     require_parent_receipts(session, window)
@@ -410,6 +423,9 @@ async def continue_cast(db, session, combat, window):
     from services.combat_move_continuation_service import finish_movement_reaction, public_move_state
 
     cast = window.cast_state
+    if cast.get('parent_kind') == SWEEP_ABSORB_KIND:
+        from services.enemy_movement_sweep_absorb_service import continue_cast as continue_sweep
+        return await continue_sweep(db, session, combat, window)
     label = '准备攻击' if cast['parent_frame']['source'] == 'ready' else '借机攻击'
     spell = '吸收元素' if cast.get('parent_kind') == ABSORB_KIND else '护盾术'
     attacker, enemy, present = await participants(db, session, window)

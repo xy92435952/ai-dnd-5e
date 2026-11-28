@@ -27,6 +27,7 @@ def chain(combat, owner, depth=None, *, validate_root=True):
     if validate_root and not (root.get('kind') is None and not root.get('source') or
             root.get('kind') == 'reaction' and root.get('source', {}).get('kind') == 'maneuver' or
             root.get('kind') == 'pushing' and root.get('source', {}).get('kind') == 'pushing' or
+            root.get('kind') == 'shove' and root.get('source', {}).get('kind') == 'shove' or
             root.get('kind') == 'area_push' and root.get('source', {}).get('kind') == 'area_push' or
             root.get('kind') == 'banishment_return' and not root.get('source')):
         raise HTTPException(409, '本次反制尚不能恢复该移动来源。')

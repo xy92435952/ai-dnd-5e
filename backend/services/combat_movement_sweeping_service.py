@@ -50,7 +50,10 @@ async def _advance(db, session, combat, actor, frame):
         pending=pending, enemies=enemies)
     prompt = None
     if summary['target_is_enemy']:
-        # The saved superiority die is reused by the common enemy damage path.
+        from services.enemy_movement_sweep_absorb_service import stage_sweep_absorb
+        defense = await stage_sweep_absorb(db, session, combat, actor, frame, summary)
+        if defense:
+            return defense
         summary = await apply_sweeping_damage(db, session=session, combat=combat, character=actor,
             pending=pending, enemies=enemies, prepared=summary)
         frame['phase'] = 'effects'
@@ -80,14 +83,20 @@ async def _advance(db, session, combat, actor, frame):
     return summary, prompt
 
 
+def primary_sweep_entries(parent, actor_id, pending):
+    entries = (parent.get('ready_actions', []) if parent.get('phase') == 'ready'
+        else [item['result'] for item in parent.get('opportunities', [])])
+    return [entry for entry in entries if str(entry.get('actor_id')) == str(actor_id)
+        and str(entry.get('target_id')) == str(pending['target_id'])
+        and (entry.get('attack_result') or {}).get('d20') == pending['attack_roll']['d20']]
+
+
 def _attach_summary(combat, actor_id, frame):
     parent = movement_frame(combat, frame['owner_id'], frame['depth'])
     if parent is None or frame.get('summary') is None:
         return
-    entries = parent.get('ready_actions', []) if parent.get('phase') == 'ready' else [item['result'] for item in parent.get('opportunities', [])]
-    for entry in entries:
-        if str(entry.get('actor_id')) == str(actor_id):
-            entry['sweeping_attack'] = deepcopy(frame['summary'])
+    for entry in primary_sweep_entries(parent, actor_id, frame['pending']):
+        entry['sweeping_attack'] = deepcopy(frame['summary'])
     save_movement_frame(combat, frame['owner_id'], parent)
 
 

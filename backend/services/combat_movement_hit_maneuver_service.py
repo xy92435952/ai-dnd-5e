@@ -140,6 +140,18 @@ async def resolve_movement_hit_maneuver(db, *, session, combat, character, req):
             await choose_sweeping_attack(db, session=session, combat=combat, character=character,
                 pending=pending, target_id=req.target_id)
             pending['sweeping_damage_roll'] = roll_dice(pending['maneuver']['die'])
+            pending['attack_origin']['_movement_sweep_choice'] = {
+                'key': f'reaction:{req.pending_reaction_id}', 'actor_id': str(character.id),
+                'payload': reaction_command_payload(req),
+            }
+            evidence = frame.get('ready') or {}
+            declaration = evidence.get('ready_declaration_origin')
+            pending['attack_origin']['_movement_sweep_source'] = {
+                'source': frame['source'], 'context': {
+                    key: deepcopy(context[key]) for key in ('opportunity_origin', 'opportunity_automatic')
+                    if key in context},
+                'declaration': {**deepcopy(declaration), 'actor_id': str(character.id)} if declaration else None,
+            }
         else:
             if name == 'pushing':
                 pending['attack_origin']['_paid_pushing_reaction_id'] = req.pending_reaction_id

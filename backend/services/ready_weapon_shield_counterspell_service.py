@@ -50,7 +50,7 @@ def _opportunity_origin(combat, actor_id, attack, target_id):
     return deepcopy(origin)
 
 
-def capture_parent(session, combat, actor_id, attack, target_id, *, bind_attack_receipts=False):
+def capture_parent(session, combat, actor_id, attack, target_id, *, bind_attack_receipts=False, sweep=False):
     from api.combat.schemas import MoveRequest
     from services.combat_evasive_service import move_command_payload
 
@@ -61,7 +61,7 @@ def capture_parent(session, combat, actor_id, attack, target_id, *, bind_attack_
     entries = ([row['result'] for row in parent.get('opportunities', [])] if opportunity
         else parent.get('ready_actions') or [])
     if (parent.get('depth', 0) != depth or parent.get('phase') != phase
-            or not entries or not entries[-1].get('awaiting_attack')
+            or not entries or bool(entries[-1].get('awaiting_attack')) == sweep
             or str(entries[-1].get('actor_id')) != actor_id or str(entries[-1].get('target_id')) != str(target_id)):
         raise HTTPException(409, '原移动攻击的等待已改变，请刷新。')
     origins = {}
@@ -222,7 +222,11 @@ def _matches(combat, window, *, absent=()):
             or incoming.get('movement_owner_id') != owner
             or get_turn_state(combat, actor_id).get(FRAME) != context.get('parent_frame')):
         return False
-    depth = context['movement_depth']
+    return movement_matches(combat, context, absent=absent)
+
+
+def movement_matches(combat, context, *, absent=()):
+    owner, depth = context['movement_owner_id'], context['movement_depth']
     parent = movement_frame(combat, owner)
     if not parent or parent.get('depth', 0) != depth:
         return False
@@ -325,7 +329,7 @@ async def _recover_departed_parent(db, session, combat, window):
     return True
 
 
-def _close_parent(db, session, combat, window):
+def _close_parent(db, session, combat, window, *, sweeping=None):
     from services.combat_movement_frame_service import take_movement_frame
     from services.combat_ready_trigger_service import clear_ready_trigger
     from services.state_revision_service import combat_revision_after_commit
@@ -356,7 +360,15 @@ def _close_parent(db, session, combat, window):
         if isinstance(movement, dict):
             movement.update(ended)
         for view in (response, movement or {}):
-            for attack in view.get('ready_action_results') or []:
+            attacks = view.get('ready_action_results') or []
+            if sweeping is not None:
+                for attack in [*attacks, *(view.get('opportunity_attacks') or [])]:
+                    saved = attack.get('sweeping_attack') or {}
+                    if (attack.get('actor_id') == context['parent_id'] and saved.get('awaiting_damage')
+                            and saved.get('target_id') == sweeping['target_id']
+                            and saved.get('damage_roll') == sweeping['damage_roll']):
+                        attack['sweeping_attack'] = deepcopy(sweeping)
+            for attack in attacks:
                 if attack.get('awaiting_attack') and attack.get('actor_id') == context['parent_id']:
                     attack.update(awaiting_attack=False, cancelled=True, damage=0, cancellation_reason='combat_closed')
                     attack.pop('reaction_prompt', None)
