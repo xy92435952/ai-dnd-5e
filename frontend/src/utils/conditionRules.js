@@ -117,7 +117,7 @@ const CONDITION_RULES = {
   bane: '攻击检定和豁免检定额外减 1d4。',
   hexed: '受到诡异诅咒；施法者命中它时额外造成 1d6 坏死伤害，被选属性检定劣势。',
   hunters_marked: '被猎手印记标记；施法者武器命中它时额外造成 1d6 伤害，并利于追踪。',
-  slowed: '速度和动作选项减少；敏捷豁免可能受罚。',
+  slowed: '速度减半，护甲等级和敏捷豁免各减 2，不能使用反应。',
   ray_of_frost: '速度降低 10 尺，直到原施法者下一回合开始；同名减速不叠加。',
   confused: '\u884c\u52a8\u53d7\u6df7\u4e71\u5f71\u54cd\uff1b\u56de\u5408\u5185\u53ef\u80fd\u65e0\u6cd5\u884c\u52a8\u3001\u4e71\u8d70\u6216\u968f\u673a\u653b\u51fb\u3002',
   commanded: '\u53d7\u547d\u4ee4\u672f\u5f71\u54cd\uff1b\u4e0b\u4e00\u56de\u5408\u884c\u52a8\u53d7\u9650\uff0c\u67e5\u770b\u65e5\u5fd7\u786e\u8ba4\u5177\u4f53\u547d\u4ee4\u3002',
@@ -255,8 +255,10 @@ const CONDITION_IMPACTS = {
     impact('weapon_damage_bonus', '武器 +1d4', '武器命中额外造成 1d4 光耀伤害。', 'good'),
   ],
   slowed: [
-    impact('action_limit', '动作受限', '可用动作选项减少。'),
-    impact('dex_disadv', '敏捷劣势', '敏捷豁免可能处于劣势。'),
+    impact('speed_halved', '速度减半', '移动速度减半。'),
+    impact('ac_penalty', '护甲 −2', '护甲等级受到 −2 减值。'),
+    impact('dex_save_penalty', '敏捷豁免 −2', '敏捷豁免结果受到 −2 减值。'),
+    impact('reaction_block', '不能反应', '迟缓期间不能采取反应。'),
   ],
   confused: [
     impact('random_action', '\u968f\u673a\u884c\u52a8', '\u56de\u5408\u5f00\u59cb\u65f6\u53ef\u80fd\u968f\u673a\u51b3\u5b9a\u884c\u52a8\u7ed3\u679c\u3002'),

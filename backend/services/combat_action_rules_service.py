@@ -7,6 +7,7 @@ from services.dnd_rules import get_incapacitating_reasons, normalize_conditions
 
 REACTION_BLOCKING_CONDITIONS = frozenset({
     "confused",
+    "slowed",
 })
 
 

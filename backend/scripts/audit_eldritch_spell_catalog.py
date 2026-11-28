@@ -109,6 +109,7 @@ TCE_SCAG_REPRINTS = {'Booming Blade', 'Green-Flame Blade', 'Lightning Lure', 'Sw
 # Official SRD 5.1 pages of the individually reviewed spell descriptions.
 OFFICIAL_SRD_BODY_PAGES = {
     'Confusion': (127,),
+    'Slow': (180, 181),
     'Enlarge/Reduce': (140,),
     'False Life': (142,),
     'Fire Shield': (144,),

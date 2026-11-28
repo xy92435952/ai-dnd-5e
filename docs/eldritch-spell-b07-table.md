@@ -48,7 +48,7 @@
 | 3 · 火球术 / Fireball | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-fireball-149.md) |
 | 3 · 飞行术 / Fly | PHB2014 | unsupported | 60尺飞行、立体位置/坠落、升环多人及专注断开后的降落没有可达完整施法流程。 |
 | 3 · 闪电箭 / Lightning Bolt | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-lightning-bolt-150.md) |
-| 3 · 缓慢术 / Slow | PHB2014 | unsupported | 存在通用slowed重复豁免帮助器但未准入/映射施法；至多6目标、-2AC/DEX豁免、单次攻击和延迟施法均待接。 |
+| 3 · 缓慢术 / Slow | PHB2014 | simplified | 动作与附赠动作互斥、单次攻击、延迟施法、准备及独立桌面/窄屏验收仍待完成。 |
 | 3 · 吸血鬼之触 / Vampiric Touch | PHB2014 | simplified | 只结算初次伤害；按实际伤害一半自疗、专注期间动作续击不重复扣位及失效后的禁止续击均未接入。 |
 | 4 · 驱逐术 / Banishment | PHB2014 | simplified | C已验公开入口及重连/返场/离场；限定二维20×12、十轮、未知原生位面视为本位面，战外/跨位面寻回未实现。 |
 | 4 · 枯萎 / Blight | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-blight-151.md) |
@@ -395,7 +395,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 3 · Remove Curse | Goal3.1-E/E09 | 1–2 | 触及生物/物体的诅咒来源、魔法物品诅咒与解除同调边界，不能作通用驱散 | SRD5.1可读，实施前逐项复核 |
 | 3 · Sending | Goal3.1-E/E08 | 1–2 | 字数、目标熟悉/回应、跨位面失败与私有记录 | SRD5.1可读，实施前逐项复核 |
 | 3 · Sleet Storm | Goal3.1-E/E07 | 2–4 | 区域遮蔽、滑倒、专注检定和火焰熄灭 | SRD5.1可读，实施前逐项复核 |
-| 3 · Slow | Goal3.1-E/E06 | 2–4 | 六目标、AC/DEX/移动/反应/攻击/施法延迟与解除 | SRD5.1可读，实施前逐项复核 |
+| 3 · Slow | Goal3.1-E/E06 | 1–2 | 六目标、AC/DEX/移动/反应/攻击/施法延迟与解除 | 官方SRD5.1正文及PHB2014勘误已核，[正文](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=180) |
 | 3 · Spirit Shroud | Goal12/E03 | 1–2 | 类型选择、近距附伤/禁疗/减速和来源结束 | TCE原书及勘误已核（第三方托管） |
 | 3 · Stinking Cloud | Goal3.1-E/E07 | 1–2 | 区域遮蔽、回合豁免/动作限制、呼吸免疫和风 | SRD5.1可读，实施前逐项复核 |
 | 3 · Summon Fey | Goal12/E10 | 2–4 | 材料/stat block版本、形态特性、先攻/命令与结束 | TCE原书及勘误已核（第三方托管） |

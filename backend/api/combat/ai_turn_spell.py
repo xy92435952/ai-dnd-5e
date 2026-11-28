@@ -517,7 +517,8 @@ async def handle_ai_spell_action(
         hazard.get('absorb_elements') or (hazard.get('feather_fall') or {}).get('reaction_spent')
         for target in spell_resolution.target_results or []
         for hazard in (target.get('forced_movement') or {}).get('hazards', []))
+    from services.combat_slow_cast_service import is_slow
     remember_result(session, combat, actor_id, cast_saved['turn_token'], result, saved=cast_saved,
-        allow_new_defense=paid_terrain_defense)
+        allow_new_defense=paid_terrain_defense or is_slow(spell_resolution.spell_data))
     await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     return result

@@ -174,6 +174,9 @@ export function buildSpellAoePreview(spell, castLevel = spell?.level) {
     preview.template = 'sphere'
     preview.fireballSpreadRule = fireballSpreadRule(spell)
   }
+  if (spellNameMatches(spell, 'Slow')) {
+    return { ...preview, template: 'cube', slow: true, includeOrigin: spell.area_include_origin === true }
+  }
   if (spellNameMatches(spell, 'Confusion')) {
     preview.template = 'sphere'
     preview.confusion = true
@@ -383,6 +386,10 @@ export function getSpellCastDisabledReason({
         origin: combat.entity_positions?.[playerId], gridData: combat.grid_data })
       return cells.center ? '' : '缺少可用的二维战场位置，请重新选择火球术爆点'
     }
+    if (spellNameMatches(spell, 'Slow')) {
+      return slowCube(combat.entity_positions?.[playerId], aoeHover, combat.grid_data)
+        ? '' : '请选择 120 尺内有效的缓慢术立方原点'
+    }
     if (spellNameMatches(spell, 'Confusion')) {
       return confusionCenter(combat.entity_positions?.[playerId], aoeHover, combat.grid_data)
         ? '' : '请选择 90 尺内的混乱术中心，并确认施法位置'
@@ -444,11 +451,12 @@ export function collectSpellCastTargetIds({
   const targetIds = Object.entries(entityPositions)
     .filter(([, pos]) => pos && cells.ring.has(`${pos.x}_${pos.y}`))
     .filter(([, pos]) => !cells.confusionSphere || confusionSphereContains(pos, cells.confusionSphere))
+    .filter(([, pos]) => !cells.slowCube || slowCubeContains(pos, cells.slowCube, spell.area_include_origin === true))
     .filter(([, pos]) => !hasIceStormCylinder(spell) || isWithinIceStormHeight(pos))
     .filter(([, pos]) => !thunderwave || (pos.z ?? 0) === (playerPos?.z ?? 0))
     .filter(([entityId]) => {
       const entity = entities[entityId]
-      if (!entity || isCombatEntityDead(entity)) return false
+      if (!entity || isCombatEntityDead(entity) || (cells.slowCube && (isBanished(entity) || entity.present === false))) return false
       if (spell.type === 'heal') return !entity.is_enemy
       return true
     })
@@ -778,6 +786,17 @@ export function buildAoeCells({ aoePreview, aoeHover, origin = null, gridData = 
 
   const template = aoePreview.template || 'sphere'
   out.template = template
+  if (aoePreview.slow) {
+    const cube = slowCube(origin, aoeHover, gridData)
+    if (!cube) return out
+    for (let x = 0; x < 20; x++) {
+      for (let y = 0; y < 12; y++) {
+        if (slowCubeContains({ x, y, z: cube.point.z }, cube, true)
+          && !shatterPathBlocked(gridData, cube.point, { x, y })) out.ring.add(`${x}_${y}`)
+      }
+    }
+    return { ...out, center: `${cube.point.x}_${cube.point.y}`, slowCube: cube }
+  }
   if (template === 'cylinder') {
     const key = aoePreview.originHeight === 40 && /^\d+_\d+$/.test(aoeHover) ? `${aoeHover}_40` : aoeHover
     const shape = previewIceStormShape(key, origin, gridData)
@@ -953,20 +972,53 @@ export function confusionPoint(centerKey) {
   return x < 20 && y < 12 && z <= 10000 ? { x, y, z } : null
 }
 
-function confusionCenter(origin, centerKey, gridData) {
+function confusionCenter(origin, centerKey, gridData, range = 90) {
   const center = confusionPoint(centerKey)
   if (!center || !origin || !confusionPoint(`${origin.x}_${origin.y}`)) return null
   const elevation = origin.z ?? 0
   if (!Number.isFinite(elevation) || elevation < 0 || elevation > 10000) return null
   const distance = Math.max(5 * Math.abs(center.x - origin.x), 5 * Math.abs(center.y - origin.y),
     Math.abs(center.z - elevation))
-  if (distance > 90 || shatterBlockingTerrain(gridData?.[`${origin.x}_${origin.y}`])) return null
+  if (distance > range || shatterBlockingTerrain(gridData?.[`${origin.x}_${origin.y}`])) return null
   let lastClear = { x: origin.x, y: origin.y, z: center.z }
   for (const { x, y } of buildMovementPathCells(origin, center)) {
     if (shatterBlockingTerrain(gridData?.[`${x}_${y}`])) break
     lastClear = { x, y, z: center.z }
   }
   return lastClear
+}
+
+export const slowCubeFaces = Object.freeze({
+  bottom: { direction: [0, 0, 1], label: '底面（向上）' },
+  top: { direction: [0, 0, -1], label: '顶面（向下）' },
+  west: { direction: [1, 0, 0], label: '西面（向东）' },
+  east: { direction: [-1, 0, 0], label: '东面（向西）' },
+  north: { direction: [0, 1, 0], label: '北面（向南）' },
+  south: { direction: [0, -1, 0], label: '南面（向北）' },
+})
+
+function slowCube(origin, placement, grid) {
+  const [key, face = 'bottom', extra] = String(placement || '').split(':')
+  if (extra !== undefined || !Object.hasOwn(slowCubeFaces, face)) return null
+  const point = confusionCenter(origin, key, grid, 120)
+  return point ? { point, direction: slowCubeFaces[face].direction } : null
+}
+
+function slowCubeContains(position, { point, direction }, includeOrigin) {
+  const offsets = [5 * (position.x - point.x), 5 * (position.y - point.y), (position.z ?? 0) - point.z]
+  return (includeOrigin || offsets.some(offset => offset !== 0))
+    && offsets.every((offset, axis) => direction[axis]
+      ? offset * direction[axis] >= 0 && offset * direction[axis] <= 40
+      : Math.abs(offset) <= 20)
+}
+
+export function slowTargetError({ spell, ids, playerId, combat, aoeHover }) {
+  if (!aoeHover) return '请先选择缓慢术立方原点'
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > 6 || ids.length !== new Set(ids).size) {
+    return '请选择 1–6 个不同的生物'
+  }
+  const eligible = new Set(collectSpellCastTargetIds({ spell, playerId, combat, aoeHover, ignoreTargetCap: true }))
+  return ids.every(id => eligible.has(id)) ? '' : '所选生物须在缓慢术立方范围内，且未被完全掩护阻断'
 }
 
 export function confusionSphereContains(position, sphere) {

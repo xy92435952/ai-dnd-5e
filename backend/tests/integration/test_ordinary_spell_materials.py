@@ -22,6 +22,8 @@ async def setup(db, battle, name='Lightning Bolt'):
     target = hero.id if name in {'Fly', 'Invisibility'} else 'target'
     body = {**body, 'spell_name': spell_name, 'spell_level': spell['level'],
         'target_ids': [target], **({'aoe_center': '6_5'} if spell.get('aoe') else {})}
+    if name == 'Slow':
+        body['aoe_center'] = '5_5'
     await db.commit()
     return f'/game/combat/{session.id}', body, spell
 
@@ -41,7 +43,7 @@ async def test_material_declarations_preserve_admission_and_paid_replay(client, 
             'request_id': body['request_id'], 'combat_id': combat.id}
     before = deepcopy((hero.equipment, hero.spell_slots))
     blocked = await client.post(url+'/'+route, headers=headers, json=body)
-    if name in {'Invisibility', 'Fly', 'Slow'} or route == 'ready-action':
+    if name in {'Invisibility', 'Fly'} or route == 'ready-action':
         assert blocked.status_code == 400, blocked.text
         hero.equipment = {'gear': ['Component Pouch']}
         await db_session.commit()

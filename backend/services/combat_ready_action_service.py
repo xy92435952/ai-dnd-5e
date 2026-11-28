@@ -239,6 +239,9 @@ def validate_ready_spell(spell_name: str | None, spell_level: int) -> dict[str, 
     if spell_action_cost(spell) != "action":
         raise HTTPException(400, "当前准备法术仅支持施法时间为动作的法术")
     from services.combat_area_cast_service import is_supported_area_spell
+    from services.combat_slow_cast_service import is_slow
+    if is_slow(spell):
+        raise HTTPException(400, '准备缓慢术需要在触发时选择立方中的受术者，当前入口尚未开放。')
     if spell.get("aoe") and not is_supported_area_spell(spell):
         raise HTTPException(400, "当前准备法术仅支持单体法术")
     return spell

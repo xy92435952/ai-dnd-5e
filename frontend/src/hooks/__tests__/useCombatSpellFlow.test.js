@@ -448,3 +448,19 @@ it('persists the selected banishment targets through a lost preparation response
   expect(spellRoll.mock.calls[1][1]).toEqual(original)
   expect(rollDice3D).not.toHaveBeenCalled()
 })
+
+
+it('submits only the chosen Slow targets, preserving the face and origin option', async () => {
+  const slow = { name: '缓慢术', name_en: 'Slow', type: 'control', level: 3, aoe: true }
+  const p = props({ playerSpellSlots: { '3rd': 1 } })
+  p.combat.entity_positions = { p: { x: 6, y: 4 }, e: { x: 8, y: 5 }, spare: { x: 8, y: 6 } }
+  p.combat.entities.spare = { id: 'spare', hp_current: 30, is_enemy: true }
+  const { result } = renderHook(() => useCombatSpellFlow(p))
+  const placement = { aoe_center: '7_5_40:top', area_include_origin: false }
+  await act(() => result.current.handleCastSpell(slow, 3, placement))
+  expect(spellRoll).not.toHaveBeenCalled()
+  await act(() => result.current.handleCastSpell(slow, 3, { ...placement, target_ids: ['e'] }))
+  expect(spellRoll).toHaveBeenCalledExactlyOnceWith('s', expect.objectContaining({
+    ...placement, target_id: 'e', target_ids: ['e'], spell_level: 3,
+  }))
+})

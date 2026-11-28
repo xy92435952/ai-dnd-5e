@@ -10,7 +10,7 @@ import { chromaticOrbChoiceError } from '../utils/chromaticOrb'
 import { gameApi } from '../api/client'
 import {
   applyActionResultEntityStates, collectSpellCastTargetIds, getCombatTurnToken,
-  getMagicInitiateSpellCastInfo, getSpellCastDisabledReason, parseDiceNotation,
+  getMagicInitiateSpellCastInfo, getSpellCastDisabledReason, parseDiceNotation, slowTargetError, spellNameMatches,
 } from '../utils/combat'
 import { formatCombatError } from '../utils/combatErrors'
 import { buildCombatResultImpactSummary, buildCombatStateChangeSummary } from '../utils/combatLog'
@@ -95,6 +95,8 @@ export function useCombatSpellFlow({
       const rayError = rays ? spellRayDisabledReason(castOptions, rays) : ''
       const banishIds = isBanishment(spell) ? placement.target_ids || (selectedTarget ? [selectedTarget] : []) : null
       const banishError = banishIds ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : ''
+      const slowIds = spellNameMatches(spell, 'Slow') ? (placement.target_ids || []) : null
+      const slowError = slowIds ? slowTargetError({ spell: areaSpell, ids: slowIds, playerId, combat, aoeHover: center }) : ''
       const acidIds = isAcidSplash(spell) ? placement.target_ids || (selectedTarget ? [selectedTarget] : []) : null
       const acidError = acidIds ? acidSplashTargetError({ ids: acidIds, playerId, combat }) : ''
       const missiles = spellMissileCount(spell, level) ? spellMissileTargets(spell, level, placement.target_ids, selectedTarget) : null
@@ -107,12 +109,12 @@ export function useCombatSpellFlow({
         setError('火焰射线只能选择一个攻击目标'); return
       }
       const missileError = missiles ? spellMissileDisabledReason(castOptions, missiles) : ''
-      const blocked = chromaticOrbChoiceError(spell, placement.spell_damage_type) || missileError || acidError || banishError || rayError || getSpellCastDisabledReason({
+      const blocked = chromaticOrbChoiceError(spell, placement.spell_damage_type) || missileError || slowError || acidError || banishError || rayError || getSpellCastDisabledReason({
         ...castOptions,
-        selectedTarget: blightTargets?.[0] || fireBoltTargets?.[0] || missiles?.[0] || acidIds?.[0] || banishIds?.[0] || rays?.[0] || selectedTarget,
+        selectedTarget: blightTargets?.[0] || fireBoltTargets?.[0] || missiles?.[0] || slowIds?.[0] || acidIds?.[0] || banishIds?.[0] || rays?.[0] || selectedTarget,
         aoeHover: center, destination: placement.destination })
       if (blocked) { setError(blocked); return }
-      const targetIds = blightTargets || fireBoltTargets || missiles || acidIds || banishIds || rays || collectSpellCastTargetIds({ spell: areaSpell, selectedTarget, playerId, combat, aoeHover: center, level })
+      const targetIds = blightTargets || fireBoltTargets || missiles || slowIds || acidIds || banishIds || rays || collectSpellCastTargetIds({ spell: areaSpell, selectedTarget, playerId, combat, aoeHover: center, level })
       const bardicTarget = targetIds.includes(selectedTarget) ? selectedTarget : (targetIds.length === 1 ? targetIds[0] : null)
       const bardicEntity = combat?.entities?.[bardicTarget] || (caster?.id === bardicTarget ? caster : null)
       const useBardic = Boolean(useBardicSpellSave && (spell.save || spell.save_ability || spell.saving_throw)

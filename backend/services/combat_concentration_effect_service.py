@@ -481,10 +481,13 @@ async def set_concentration_with_cleanup(
         else:
             caster.concentration = spell_name
         from services.combat_confusion_cast_service import CONFUSION_DURATION_ROUNDS, is_confusion
+        from services.combat_slow_cast_service import SLOW_DURATION_ROUNDS, is_slow
         expires_at_tick = None
-        if session is not None and is_confusion(spell):
+        if session is not None and (is_confusion(spell) or is_slow(spell)):
             from services.long_casting_clock_service import world_tick
-            expires_at_tick = world_tick(session) + CONFUSION_DURATION_ROUNDS
+            duration = (spell.get('_metamagic_duration') or SLOW_DURATION_ROUNDS
+                if is_slow(spell) else CONFUSION_DURATION_ROUNDS)
+            expires_at_tick = world_tick(session) + duration
         record_concentration_transition(caster, spell_name, spell=spell, expires_at_tick=expires_at_tick)
     if session is not None:
         from services.stoneskin_presence_service import prune_retained

@@ -172,7 +172,7 @@ describe('TargetCard', () => {
     expect(summary).toHaveTextContent('+1 状态')
     expect(within(summary).getByTitle('战术定位：游击。倾向攻击边缘或后排，并在安全时撤步拉开距离。')).toBeInTheDocument()
     expect(within(summary).getByTitle('恐慌：来源可见时攻击骰和属性检定处于劣势；不能主动靠近来源。 持续：2 轮。')).toBeInTheDocument()
-    expect(within(summary).getByTitle('迟缓：速度和动作选项减少；敏捷豁免可能受罚。')).toBeInTheDocument()
+    expect(within(summary).getByTitle('迟缓：速度减半，护甲等级和敏捷豁免各减 2，不能使用反应。')).toBeInTheDocument()
     expect(within(summary).getByRole('listitem', {
       name: '游击：战术定位：游击。倾向攻击边缘或后排，并在安全时撤步拉开距离。',
     })).toBeInTheDocument()
@@ -181,7 +181,7 @@ describe('TargetCard', () => {
     expect(impacts).toHaveTextContent('视线内劣势')
     expect(impacts).toHaveTextContent('移动受限')
     expect(impacts).toHaveTextContent('集火标记')
-    expect(impacts).toHaveTextContent('动作受限')
+    expect(impacts).toHaveTextContent('敏捷豁免 −2')
     expect(within(impacts).getByRole('listitem', { name: /视线内劣势/ })).toBeInTheDocument()
   })
 

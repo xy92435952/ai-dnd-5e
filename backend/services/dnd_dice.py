@@ -198,8 +198,9 @@ def roll_disadvantage(notation: str = "1d20") -> dict:
 
 
 def armor_class_against_attack(base_ac: int, conditions: list[str] | None) -> int:
-    """Include active Shield in the AC used by actual and previewed attacks."""
-    return base_ac + (5 if "shield_spell" in (conditions or []) else 0)
+    """Include active conditions in the AC used by actual and previewed attacks."""
+    active = {normalize_condition(condition) for condition in (conditions or [])}
+    return base_ac + (5 if "shield_spell" in active else 0) - (2 if "slowed" in active else 0)
 
 
 def roll_attack(
@@ -300,6 +301,8 @@ def roll_saving_throw(
         include_save=True,
         modifier_roller=modifier_roller,
     )
+    if ability == "dex" and "slowed" in _condition_tokens(character):
+        condition_modifier -= 2
     total = d20 + total_mod + condition_modifier
     auto_failed = bool(auto_fail_reasons)
 

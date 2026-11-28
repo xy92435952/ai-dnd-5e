@@ -32,7 +32,10 @@ async def calculate_entity_turn_limits(db, session, entity_id: str) -> tuple[int
 def entity_speed(entity):
     from services.ray_of_frost_service import speed_reduction
     speed = _parse_speed(entity.get('speed', 30)) if isinstance(entity, dict) else _character_base_speed(entity)
-    return max(0, speed - speed_reduction(entity))
+    speed = max(0, speed - speed_reduction(entity))
+    from services.dnd_rules import normalize_conditions
+    conditions = entity.get('conditions') if isinstance(entity, dict) else getattr(entity, 'conditions', None)
+    return speed // 2 if 'slowed' in normalize_conditions(conditions) else speed
 
 
 def entity_movement_squares(entity):
@@ -63,8 +66,15 @@ async def refresh_form_turn_limits(db, session, combat, entity_id, turn_state):
     resources = char.class_resources or {}
     form = resources.get('wild_shape_active')
     from services.ray_of_frost_service import speed_reduction
-    if not form and not turn_state.get('wild_shape_form') and not speed_reduction(char) and not turn_state.get('ray_frost_speed_reduction'):
+    from services.dnd_rules import normalize_conditions
+    slowed = 'slowed' in normalize_conditions(char.conditions)
+    if not (form or turn_state.get('wild_shape_form') or speed_reduction(char)
+            or turn_state.get('ray_frost_speed_reduction') or slowed or turn_state.get('slowed_movement')):
         return turn_state
+    if slowed:
+        turn_state['slowed_movement'] = True
+    else:
+        turn_state.pop('slowed_movement', None)
     attacks, movement = await calculate_entity_turn_limits(db, session, entity_id)
     # Preserve already-spent movement and any Dash allowance; never refund distance.
     reconcile_speed_budget(turn_state, movement)

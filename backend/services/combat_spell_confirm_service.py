@@ -237,7 +237,8 @@ async def confirm_pending_spell(
                     area_plan = await prepare_area_spell(db, spell=spell, session=session, combat=combat_obj,
                         caster=caster, caster_id=caster_entity_id, center=pending.get('aoe_center'), enemies=enemies,
                         direction=area_plan.get('direction'), include_origin=area_plan.get('include_origin', False),
-                        face_offset_ft=area_plan.get('face_offset_ft'), spell_level=area_snapshot['spell_level'])
+                        face_offset_ft=area_plan.get('face_offset_ft'), spell_level=area_snapshot['spell_level'],
+                        selected_ids=resolved_core_targets)
                     pending['area_plan'] = area_plan
                     resolved_core_targets = list(area_plan['creature_ids'])
             from services.cantrip_source_service import bind_spell, CAST_KEY

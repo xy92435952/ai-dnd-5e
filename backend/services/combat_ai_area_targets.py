@@ -40,6 +40,9 @@ def planned_area_targets(spell, actor_id, target_id, hostiles, friends, position
     from services.combat_confusion_cast_service import (
         confusion_affects, confusion_center, confusion_radius, is_confusion,
     )
+    from services.combat_slow_cast_service import is_slow
+    if is_slow(spell):
+        return planned_slow_targets(origin, center, target_id, hostiles, positions, grid_data)
     if is_confusion(spell):
         try:
             center = confusion_center(origin, center, grid_data)
@@ -127,3 +130,23 @@ def _hostile_area_targets(affected, hostiles, friends):
     if affected & {str(e['id']) for e in friends}:
         return []
     return [str(e['id']) for e in hostiles if str(e['id']) in affected and e.get('hp_current', 0) > 0]
+
+
+def planned_slow_targets(start, center, target_id, hostiles, positions, grid):
+    """Select eligible enemies; allied occupants never occupy a Slow target slot."""
+    from services.combat_banishment_service import is_banished
+    from services.combat_slow_cast_service import SLOW_MAX_TARGETS, slow_member, slow_origin, slow_placement
+
+    try:
+        requested, face = slow_placement(center)
+        origin = slow_origin(start, requested, grid)
+    except HTTPException:
+        return []
+    eligible = [str(actor['id']) for actor in hostiles
+        if actor.get('hp_current', 0) > 0 and not is_banished(actor) and actor.get('present', True)
+        and 'slowed' not in (actor.get('conditions') or [])
+        and slow_member(origin, face, positions.get(str(actor['id'])), grid, include_origin=True)]
+    primary = str(target_id)
+    if primary not in eligible:
+        return []
+    return [primary, *(identity for identity in eligible if identity != primary)][:SLOW_MAX_TARGETS]

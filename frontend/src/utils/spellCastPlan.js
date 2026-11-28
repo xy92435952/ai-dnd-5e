@@ -816,6 +816,16 @@ export function buildSpellCastPlan({
     rows.push({ label: '范围', value: '每个目标都须在 60 尺内且可见；不会影响未勾选的生物' })
     const saveRow = spellSaveDefenseGroupRow({ spell, combat, playerId, targetIds: ids })
     if (saveRow) rows.push(saveRow)
+  } else if (spellNameMatches(spell, 'Slow')) {
+    const ids = selectedTargetIds
+    const value = ids.length ? ids.length + '/6 个：' + ids.map(id => entityName(combat, id)).join('、') : '选择立方内 1–6 个不同的生物'
+    const defense = buildSpellSaveDefenseGroupSummary({ spell, combat, playerId, targetIds: ids })
+    targetPreflight = { key: 'target', label: '目标', value, tone: ids.length ? 'ready' : 'warning' }
+    rulePreflight = spellRulePreflight({ spell, combat, playerId, targetId: ids[0], defenseSummary: defense })
+    rows.push({ label: '目标', value, tone: targetPreflight.tone })
+    rows.push({ label: '范围', value: '40 尺立方 · 所选生物分别作感知豁免' })
+    const saveRow = spellSaveDefenseGroupRow({ spell, combat, playerId, targetIds: ids })
+    if (saveRow) rows.push(saveRow)
   } else if (isAcidSplash(spell)) {
     const ids = selectedTargetIds.length ? selectedTargetIds : selectedTarget ? [selectedTarget] : []
     const value = ids.length ? `${ids.length}/2 个：${ids.map(id => entityName(combat, id)).join('、')}` : '请选择 1–2 个不同的生物目标'

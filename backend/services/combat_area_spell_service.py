@@ -29,8 +29,9 @@ def require_area_plan(pending):
     ice_storm = plan.get('version') == 6 and plan.get('kind') == 'ice_storm'
     fireball = plan.get('version') == 4 and plan.get('kind') == 'fireball'
     confusion = plan.get('version') == 7 and plan.get('kind') == 'confusion'
+    slow = plan.get('version') == 8 and plan.get('kind') == 'slow'
     direction = plan.get('direction')
-    if ((plan.get('version') != 1 and not burning and not thunderwave and not fireball and not lightning and not ice_storm and not confusion)
+    if ((plan.get('version') != 1 and not any((burning, thunderwave, fireball, lightning, ice_storm, confusion, slow)))
             or plan.get('version') == 1 and plan.get('kind') not in (None, 'shatter')
             or not isinstance(ids, list)
             or any(not isinstance(key, str) or not key for key in ids)
@@ -45,10 +46,13 @@ def require_area_plan(pending):
     from services.combat_confusion_cast_service import is_confusion, require_confusion_area
     snapshot = pending.get('area_cast_snapshot')
     snapshot = snapshot if isinstance(snapshot, dict) else {}
+    from services.combat_slow_cast_service import is_slow, require_slow_area
     if confusion or is_confusion(snapshot.get('spell')):
         require_confusion_area(plan, snapshot)
-        if 'target_ids' in pending and pending['target_ids'] != ids:
-            raise HTTPException(409, '混乱术原受术者记录已改变，请刷新。')
+    if slow or is_slow(snapshot.get('spell')):
+        require_slow_area(plan, snapshot)
+    if (confusion or slow) and 'target_ids' in pending and pending['target_ids'] != ids:
+        raise HTTPException(409, '区域控制法术的原受术者记录已改变，请刷新。')
     if fireball and (inorganic or not (0 <= center['x'] < 20 and 0 <= center['y'] < 12)):
         raise HTTPException(409, '火球术缺少合法的原爆点或目标记录，请刷新。')
     if (burning or thunderwave or lightning) and (inorganic or not isinstance(direction, dict)

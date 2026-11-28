@@ -593,12 +593,21 @@ async def resolve_ai_spell_action(
                 center = (positions or {}).get(str(spell_target))
                 if spell_data.get('name_en') == 'Ice Storm' and isinstance(center, dict):
                     center = {'x': center.get('x'), 'y': center.get('y')}
+            from services.combat_slow_cast_service import is_slow
+            selected_ids = None
+            include_origin = (ready_cast or decision).get('area_include_origin', False)
+            if is_slow(spell_data):
+                if ready_cast:
+                    raise HTTPException(409, '原准备缓慢术缺少受术者选择，请刷新。')
+                from services.combat_ai_area_targets import planned_slow_targets
+                selected_ids = planned_slow_targets((positions or {}).get(_caster_id(caster)), center, spell_target,
+                    all_characters if is_enemy else enemies_alive, positions or {}, grid_data or {})
+                include_origin = True
             try:
                 area_plan = await prepare_area_spell(db, spell=spell_data, session=session, combat=combat, caster=caster,
                     caster_id=_caster_id(caster), center=center, enemies=enemies, spell_level=spell_level,
-                    direction=(ready_cast or decision).get('aoe_direction'),
-                    include_origin=(ready_cast or decision).get('area_include_origin', False),
-                    face_offset_ft=(ready_cast or decision).get('area_face_offset_ft'))
+                    direction=(ready_cast or decision).get('aoe_direction'), include_origin=include_origin,
+                    face_offset_ft=(ready_cast or decision).get('area_face_offset_ft'), selected_ids=selected_ids)
             except HTTPException:
                 return None
             core_targets = list(area_plan['creature_ids'])

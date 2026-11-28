@@ -27,7 +27,8 @@ def is_fireball(spell):
 
 def is_supported_area_spell(spell):
     from services.combat_confusion_cast_service import is_confusion
-    if is_confusion(spell):
+    from services.combat_slow_cast_service import is_slow
+    if is_confusion(spell) or is_slow(spell):
         return True
     if is_fireball(spell):
         from services.combat_fireball_target_service import FIREBALL_SPREAD_RULE, FIREBALL_SPREAD_LIMITS
@@ -57,18 +58,21 @@ def require_area_cast(snapshot):
     if is_ice_storm(spell) or 'damage_schema' in value:
         return require_ice_storm_cast(snapshot)
     from services.combat_confusion_cast_service import CONFUSION_DURATION_ROUNDS, CONFUSION_LEVEL, is_confusion
-    if is_confusion(spell):
+    from services.combat_slow_cast_service import is_slow, SLOW_LEVEL, SLOW_DURATION_ROUNDS
+    if is_confusion(spell) or is_slow(spell):
         from services.combat_spell_resolution_service import build_spell_resolution_context
+        base, duration, condition = ((SLOW_LEVEL, SLOW_DURATION_ROUNDS, 'slowed') if is_slow(spell)
+            else (CONFUSION_LEVEL, CONFUSION_DURATION_ROUNDS, 'confused'))
         if (value.get('version') != 1 or type(value.get('spell_level')) is not int
-                or not CONFUSION_LEVEL <= value['spell_level'] <= 9 or spell.get('level') != CONFUSION_LEVEL
-                or spell.get('duration_rounds') != CONFUSION_DURATION_ROUNDS
+                or not base <= value['spell_level'] <= 9 or spell.get('level') != base
+                or spell.get('duration_rounds') != duration
                 or spell.get('type') != 'control' or spell.get('save') != 'wis'
-                or spell.get('condition') != 'confused' or spell.get('concentration') is not True
+                or spell.get('condition') != condition or spell.get('concentration') is not True
                 or spell.get('aoe') is not True or not isinstance(derived, dict)
                 or not isinstance(context, dict) or type(context.get('spell_save_dc')) is not int
                 or context['spell_save_dc'] <= 0 or context['spell_save_dc'] != derived.get('spell_save_dc')
                 or context != build_spell_resolution_context(derived)):
-            raise HTTPException(409, '混乱术缺少完整的原施法快照，请刷新。')
+            raise HTTPException(409, f"{spell.get('name', '区域控制法术')}缺少完整的原施法快照，请刷新。")
         return deepcopy(value)
     base_level, save, damage_type = ((3, 'dex', 'fire') if is_fireball(spell)
         else (1, 'dex', 'fire') if is_burning_hands(spell)

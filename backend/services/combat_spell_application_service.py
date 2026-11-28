@@ -276,7 +276,8 @@ async def apply_confirmed_spell_effects(
 
         elif spell_applies_condition(spell_type, spell_name, spell):
             from services.combat_confusion_cast_service import is_confusion
-            shared_time = is_confusion(spell)
+            from services.combat_slow_cast_service import is_slow
+            shared_time = is_confusion(spell) or is_slow(spell)
             result.condition_name, save_ability = resolve_spell_condition(spell_name, spell)
             duration_rounds = resolve_spell_condition_duration(spell_name, spell)
 

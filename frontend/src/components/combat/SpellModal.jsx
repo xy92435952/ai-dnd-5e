@@ -36,9 +36,12 @@ import SpellCastPlan from './SpellCastPlan'
 import SpellPointPicker from './SpellPointPicker'
 import { hasIceStormCylinder, previewIceStormShape } from '../../utils/iceStorm'
 import {
+  collectSpellCastTargetIds,
   fireballSpreadRule,
   getMagicInitiateSpellCastInfo,
   getSpellCastDisabledReason,
+  slowCubeFaces,
+  slowTargetError,
   spellNameMatches,
 } from '../../utils/combat'
 import { buildSpellCastPlan } from '../../utils/spellCastPlan'
@@ -81,6 +84,9 @@ export default function SpellModal({
   const [rayMode, setRayMode] = useState('sequential')
   const [banishChoice, setBanishChoice] = useState(null)
   const [acidChoice, setAcidChoice] = useState(null)
+  const [slowPlacement, setSlowPlacement] = useState({ face: 'bottom', height: '0', includeOrigin: false })
+  const [slowChoice, setSlowChoice] = useState(null)
+  const slow = spellNameMatches(selectedSpell, 'Slow')
   const [orbChoice, setOrbChoice] = useState(null)
   const [fireBoltChoice, setFireBoltChoice] = useState(null)
   const [plantChoice, setPlantChoice] = useState(null)
@@ -123,17 +129,18 @@ export default function SpellModal({
     ...selectedSpell, ...(metamagic === 'quickened' ? { casting_time: 'bonus_action' } : {}),
     ...(burningHands || thunderwave || lightningBolt ? { area_include_origin: includeOrigin } : {}),
     ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}),
-  }, [selectedSpell, metamagic, burningHands, thunderwave, lightningBolt, includeOrigin, faceOffsetFt])
+    ...(slow ? { area_include_origin: slowPlacement.includeOrigin } : {}),
+  }, [selectedSpell, metamagic, burningHands, thunderwave, lightningBolt, includeOrigin, faceOffsetFt, slow, slowPlacement.includeOrigin])
   const teleport = Boolean(selectedSpell?.teleport_range)
   const needsPoint = teleport || Boolean(selectedSpell?.aoe || selectedSpell?.hp_pool_dice)
   const selectedPoint = pointChoice && pointChoice.spell === selectedSpell?.name ? pointChoice.key : null
   const candidateFireball = Boolean(fireballSpreadRule(selectedSpell))
   const confusion = spellNameMatches(selectedSpell, 'Confusion')
   const [confusionHeight, setConfusionHeight] = useState('0')
-  const usesLockedPreview = candidateFireball || iceStorm || confusion
+  const usesLockedPreview = candidateFireball || iceStorm || confusion || slow
   const lockedCenter = selectedPoint || aoeLockedCenter || null
   const planarAoe = candidateFireball ? lockedCenter
-    : iceStorm || confusion ? (lockedCenter || aoeHover)
+    : iceStorm || confusion || slow ? (lockedCenter || aoeHover)
     : needsPoint ? (selectedPoint || aoeHover) : aoeHover
   const iceStormTop = iceStorm && iceStormOriginChoice === selectedSpell?.name
   const confusionKey = (point, height = confusionHeight) => {
@@ -141,7 +148,15 @@ export default function SpellModal({
     const planar = point.split('_').slice(0, 2).join('_')
     return height === '0' ? planar : `${planar}_${height}`
   }
-  const effectiveAoe = iceStormTop && planarAoe ? `${planarAoe}_40`
+  const slowKey = (point, { height, face } = slowPlacement) => point && /^\d+$/.test(height)
+    ? point.split('_').slice(0, 2).join('_') + '_' + height + ':' + face : null
+  const slowAim = slow ? slowKey(lockedCenter || planarAoe) : null
+  const slowOptions = useMemo(() => slow && slowAim ? collectSpellCastTargetIds({
+    spell: effectiveSpell, playerId, combat, aoeHover: slowAim, ignoreTargetCap: true,
+  }) : [], [slow, slowAim, effectiveSpell, playerId, combat])
+  const slowIds = useMemo(() => slowChoice?.aim === slowAim
+    ? slowChoice.ids.filter(id => slowOptions.includes(id)) : [], [slowChoice, slowAim, slowOptions])
+  const effectiveAoe = slow ? slowAim : iceStormTop && planarAoe ? `${planarAoe}_40`
     : confusion ? confusionKey(planarAoe) : planarAoe
   const iceStormShape = iceStorm ? previewIceStormShape(effectiveAoe, combat?.entity_positions?.[playerId], combat?.grid_data) : null
   const shatter = spellNameMatches(selectedSpell, 'Shatter')
@@ -187,7 +202,9 @@ export default function SpellModal({
     destination: teleport ? selectedPoint : null,
   }))
   const missileError = missileCount ? spellMissileDisabledReason(castOptions, missileTargets) : ''
-  const effectiveCastDisabledReason = orbError || (missileCount
+  const slowError = slow ? slowTargetError({ spell: effectiveSpell, ids: slowIds, playerId, combat,
+    aoeHover: lockedCenter ? slowAim : null }) : ''
+  const effectiveCastDisabledReason = orbError || slowError || (missileCount
     ? (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || missileError
     : castDisabledReason)
   const canCast = !effectiveCastDisabledReason
@@ -200,14 +217,14 @@ export default function SpellModal({
     cantrips,
     slots,
     selectedTarget: primaryTarget,
-    selectedTargetIds: banishing ? banishIds : acidSplash ? acidIds : [],
+    selectedTargetIds: slow ? slowIds : banishing ? banishIds : acidSplash ? acidIds : [],
     playerId,
     combat,
     aoeHover: effectiveAoe,
     destination: teleport ? selectedPoint : null,
     aoeLockedCenter: selectedPoint ? effectiveAoe : aoeLockedCenter,
     disabledReason: effectiveCastDisabledReason,
-  }), [effectiveAoe, aoeLockedCenter, cantrips, effectiveCastDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds, acidSplash, acidIds])
+  }), [effectiveAoe, aoeLockedCenter, cantrips, effectiveCastDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds, acidSplash, acidIds, slow, slowIds])
   const castPlanId = 'spell-modal-cast-plan'
   const consent = findSpellConsent(combat, playerId, primaryTarget)
   const showConsent = requiresSpellConsent(selectedSpell) && primaryTarget && primaryTarget !== playerId
@@ -216,11 +233,17 @@ export default function SpellModal({
   const previewLockedPoint = (center, top = iceStormTop) => {
     const preview = iceStorm ? { ...effectiveSpell, ice_storm_origin_height: top ? 40 : 0 } : effectiveSpell
     if (confusion) onSpellHover?.(preview, confusionKey(center), level)
+    else if (slow) onSpellHover?.(preview, slowKey(center), level)
     else onSpellHover?.(preview, center)
+  }
+  const updateSlowPlacement = placement => {
+    setSlowPlacement(placement)
+    if (lockedCenter) onSpellHover?.({ ...effectiveSpell, area_include_origin: placement.includeOrigin }, slowKey(lockedCenter, placement), level)
   }
   const selectSpell = spell => {
     if (usesLockedPreview && lockedCenter && spell?.name !== selectedSpell.name) {
       setPointChoice(null)
+      if (slow) setSlowChoice(null)
       onSpellHover?.(null)
     }
     setSelectedSpell(spell)
@@ -313,12 +336,31 @@ export default function SpellModal({
           onChange={ids => setAcidChoice({ key: acidKey, ids })} />}
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
           directional={thunderwave || lightningBolt} allowBlockedDirection={lightningBolt}
-          allowBlockedCenter={iceStorm || confusion} fireball={candidateFireball}
-          teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : confusion ? confusionKey(planarAoe, '0') : planarAoe}
+          allowBlockedCenter={iceStorm || confusion || slow} fireball={candidateFireball}
+          teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : confusion || slow ? confusionKey(planarAoe, '0') : planarAoe}
           onChange={key => {
             setPointChoice({ spell: selectedSpell.name, key })
             if (usesLockedPreview) previewLockedPoint(key)
           }} />}
+        {slow && <fieldset className="banishment-target-picker">
+          <legend>缓慢术受术者 · 已选 {slowIds.length} / 6</legend>
+          <div className="banishment-target-options">
+            <label>出发面<select value={slowPlacement.face}
+              onChange={event => updateSlowPlacement({ ...slowPlacement, face: event.target.value })}>
+              {Object.entries(slowCubeFaces).map(([face, { label }]) => <option key={face} value={face}>{label}</option>)}
+            </select></label>
+            <label>原点高度（尺）<input type="number" min={0} max={10000} step={1} value={slowPlacement.height}
+              onChange={event => updateSlowPlacement({ ...slowPlacement, height: event.target.value })} /></label>
+            <label><input type="checkbox" checked={slowPlacement.includeOrigin}
+              onChange={event => updateSlowPlacement({ ...slowPlacement, includeOrigin: event.target.checked })} />可选原点处的生物</label>
+          </div>
+          {lockedCenter && <div className="banishment-target-options">{slowOptions.map(id => <label key={id}>
+            <input type="checkbox" checked={slowIds.includes(id)} disabled={!slowIds.includes(id) && slowIds.length === 6}
+              onChange={() => setSlowChoice({ aim: slowAim, ids: slowIds.includes(id)
+                ? slowIds.filter(value => value !== id) : [...slowIds, id] })} />
+            {combat.entities[id].name || id}
+          </label>)}</div>}
+        </fieldset>}
         {confusion && <label>混乱术球心高度（尺）
           <input type="number" min={0} max={10000} step={1} value={confusionHeight} onChange={event => {
             const height = event.target.value
@@ -422,7 +464,7 @@ export default function SpellModal({
           selectedSpell={selectedSpell}
           level={level}
           onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash || orb || fireBoltObjectId || plantId
-            ? onCast(spell, castLevel, { ...(plantId ? { target_ids: [plantId] } : {}), ...(fireBoltObjectId ? { target_ids: [fireBoltObjectId] } : {}), ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(burningHands || thunderwave || lightningBolt ? { area_include_origin: includeOrigin } : {}), ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}), ...(metamagic ? { metamagic } : {}) })
+            ? onCast(spell, castLevel, { ...(plantId ? { target_ids: [plantId] } : {}), ...(fireBoltObjectId ? { target_ids: [fireBoltObjectId] } : {}), ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(slow ? { target_ids: slowIds, area_include_origin: slowPlacement.includeOrigin } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(burningHands || thunderwave || lightningBolt ? { area_include_origin: includeOrigin } : {}), ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}
         />}

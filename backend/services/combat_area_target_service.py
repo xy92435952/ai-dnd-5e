@@ -12,7 +12,8 @@ from services.combat_movement_cost_service import build_movement_path_cells
 SOLID_AREA_TERRAIN = {'wall', 'blocking', 'blocker', 'opaque', 'total_cover'}
 
 
-async def prepare_area_spell(db, *, spell, direction=None, include_origin=False, face_offset_ft=None, spell_level=None, **kwargs):
+async def prepare_area_spell(db, *, spell, direction=None, include_origin=False, face_offset_ft=None,
+        spell_level=None, selected_ids=None, **kwargs):
     if spell.get('name_en') == 'Thunderwave':
         from services.combat_thunderwave_target_service import prepare_thunderwave_area
         return await prepare_thunderwave_area(db, direction=direction, include_origin=include_origin,
@@ -30,6 +31,11 @@ async def prepare_area_spell(db, *, spell, direction=None, include_origin=False,
         if direction is not None or include_origin:
             raise HTTPException(400, '混乱术只接受一个范围中心。')
         return await prepare_confusion_area(db, spell_level=spell_level, **kwargs)
+    from services.combat_slow_cast_service import is_slow, prepare_slow_area
+    if is_slow(spell):
+        if direction is not None:
+            raise HTTPException(400, '缓慢术的出发面必须与立方原点共同指定。')
+        return await prepare_slow_area(db, selected_ids=selected_ids, include_origin=include_origin, **kwargs)
     if spell.get('name_en') == 'Ice Storm':
         if direction is not None or include_origin:
             raise HTTPException(400, '冰风暴使用圆心，原点包含在范围内。')

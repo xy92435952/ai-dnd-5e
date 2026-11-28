@@ -120,7 +120,8 @@ async def apply_ai_control_spell(
     from services.combat_spell_effect_service import apply_control_spell_to_target
     from services.spell_effect_identity_service import effect_identity_fields
     condition, save = resolve_spell_condition(resolution.spell_name, resolution.spell_data)
-    shared_time = is_confusion(resolution.spell_data)
+    from services.combat_slow_cast_service import is_slow
+    shared_time = is_confusion(resolution.spell_data) or is_slow(resolution.spell_data)
     target_ids = area_targets if area_targets is not None else (
         [resolution.spell_target] if resolution.spell_target else [])
     if area_targets is not None:
