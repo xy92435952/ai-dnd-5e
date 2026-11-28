@@ -42,14 +42,32 @@ def _original_rows(cast):
 
 def _original_valid(session, cast_id, cast):
     from services.exploration_fall_group_service import KEY as GROUPS, _stamp
-    frame = ((session.game_state or {}).get(GROUPS) or {}).get(cast_id)
-    if (not isinstance(frame, dict) or frame.get('id') != cast_id
+    if not isinstance(cast_id, str) or cast.get('cast_id') != cast_id:
+        return False
+    group_id, _, choice_id = cast_id.partition(':')
+    frame = ((session.game_state or {}).get(GROUPS) or {}).get(group_id)
+    if (not isinstance(frame, dict) or frame.get('id') != group_id
             or frame.get('session_id') != str(session.id) or frame.get('phase') != 'completed'
             or frame.get('stamp') != _stamp(frame)
             or (frame.get('snapshot') or {}).get('fall_id') != cast.get('fall_id')):
         return False
+    rows = _original_rows(cast)
+    if choice_id:
+        effect = (frame.get('cast_effects') or {}).get(choice_id) or {}
+        protected = {identity for identity, chosen_by in (frame.get('protections') or {}).items()
+            if chosen_by == choice_id}
+        if (effect.get('caster_id') != cast['caster_id'] or not effect.get('reaction_spent')
+                or not protected or protected != set(effect.get('target_ids') or [])
+                or protected != {row['target_id'] for row in rows}):
+            return False
+        by_target = {row['target_id']: row for row in frame['snapshot']['targets']}
+        resolutions = dict(zip(frame['target_ids'], frame['resolutions']))
+        for row in rows:
+            identity = row['target_id']
+            if row != {**by_target.get(identity, {}), 'original_trap_resolution': resolutions.get(identity)}:
+                return False
     return cast.get('stamp') == fingerprint({'caster_id': cast['caster_id'],
-        'snapshot': frame['snapshot'], 'targets': _original_rows(cast)})
+        'snapshot': frame['snapshot'], 'targets': rows})
 
 
 def has_saved_trap_expiration(session, cast_id, cast, row):

@@ -954,6 +954,15 @@ class StateApplicator:
         actor_user_id: str | None = None,
         source_action_id: str | None = None,
     ) -> dict | None:
+        trigger = self._resolve_trap_disarm_trigger(delta, char_map, ar, session)
+        if trigger:
+            return self._apply_trap_trigger_delta(trigger, char_map, ar, session,
+                actor_user_id=actor_user_id,
+                source_action_id=source_action_id if 'target_character_ids' not in delta else None,
+                source_kind='trap_disarm')
+
+    def _resolve_trap_disarm_trigger(self, delta, char_map, ar, session) -> dict | None:
+        """Record the disarm check and identify the victim when its trap triggers."""
         if not isinstance(delta, dict):
             return
 
@@ -980,15 +989,7 @@ class StateApplicator:
                 or delta.get("target_id")
                 or actor_id
             )
-            return self._apply_trap_trigger_delta(
-                {"target_character_id": target_id, "trap": trap},
-                char_map,
-                ar,
-                session,
-                actor_user_id=actor_user_id,
-                source_action_id=source_action_id if 'target_character_ids' not in delta else None,
-                source_kind='trap_disarm',
-            )
+            return {"target_character_id": target_id, "trap": trap}
 
     def _trap_disarm_dice_display(self, result: dict) -> dict:
         trap_name = result.get("name") or result.get("trap_id") or "Trap"

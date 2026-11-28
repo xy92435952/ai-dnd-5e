@@ -96,7 +96,8 @@ async def begin_feather_fall_group(applicator, session, delta, characters, ar, *
     frame = {'version': 1, 'id': str(uuid4()), 'session_id': str(session.id),
         'actor_user_id': actor_user_id, 'trap': trap, 'snapshot': snapshot, 'target_ids': ids,
         'originals': originals, 'resolutions': deepcopy(originals), 'phase': 'saves',
-        'index': 0, 'results': [], 'selected_ids': [], 'reaction_ids': []}
+        'index': 0, 'results': [], 'selected_ids': [], 'reaction_ids': [],
+        'answered_casters': [], 'protections': {}, 'cast_effects': {}}
     frame['stamp'] = _stamp(frame)
     _save(session, frame)
     await _advance(applicator, session, frame, characters, ar)
@@ -107,12 +108,14 @@ async def _offer(session, frame, characters, operators):
     from services.feather_fall_service import build_feather_fall_reaction_options
     from services.banishment_world_service import present_in_scene
     candidates = [character for character in characters if present_in_scene(character, session)]
+    remaining = [identity for identity in frame['target_ids'] if identity not in frame.get('protections', {})]
     for caster in candidates:
-        operator = operators.get(str(caster.id))
-        if not operator:
+        caster_id = str(caster.id)
+        operator = operators.get(caster_id)
+        if not operator or caster_id in frame.get('answered_casters', []):
             continue
         rows = []
-        for identity in frame['target_ids']:
+        for identity in remaining:
             try:
                 rows.extend(_motion(validate_feather_fall_targets, session, caster, frame['snapshot'], [identity],
                     target_entities=candidates))
@@ -140,18 +143,24 @@ async def _offer(session, frame, characters, operators):
     return None
 
 
-def _settle_paid_group(session, frame, payment, outcome):
+def _settle_paid_group(session, frame, payment, outcome, cast_prompt_id):
     from services.feather_fall_motion_service import apply_feather_fall_motion
 
+    effect = frame['effect']
     if outcome == 'resolved':
-        frame['effect']['targets'] = _motion(apply_feather_fall_motion, session, frame['id'],
+        cast_id = f"{frame['id']}:{cast_prompt_id}"
+        effect['targets'] = _motion(apply_feather_fall_motion, session, cast_id,
             payment['caster_id'], frame['paid_fall_rows'], snapshot=frame['snapshot'])
+        protections = frame.setdefault('protections', {})
+        for identity in frame['selected_ids']:
+            protections[identity] = cast_prompt_id
     else:
-        frame['selected_ids'] = []
-        frame['effect'].update(counterspelled=outcome == 'countered', cancelled=outcome == 'cancelled')
+        effect.update(counterspelled=outcome == 'countered', cancelled=outcome == 'cancelled')
+    frame.setdefault('cast_effects', {})[cast_prompt_id] = deepcopy(effect)
+    frame.setdefault('answered_casters', []).append(payment['caster_id'])
     frame.pop('paid_fall_rows')
     frame.pop('paid_stamp')
-    frame.update(phase='injuries', index=0)
+    frame.update(phase='choice', selected_ids=[], index=0)
     clear_pending_exploration_reaction(session)
 
 
@@ -180,17 +189,20 @@ async def _advance(applicator, session, frame, characters, ar):
             frame['index'] += 1
         frame.update(phase='choice', index=0)
         _save(session, frame)
+    if frame['phase'] == 'choice':
         if prompt := await _offer(session, frame, characters, operators):
             ar.exploration_reaction_prompt = prompt
             return
         frame['phase'] = 'injuries'
     if frame['phase'] == 'injuries':
+        protections = frame.get('protections', {})
+        cast_effects = frame.get('cast_effects', {})
         for identity, resolution in zip(frame['target_ids'], frame['resolutions']):
             target = char_map[identity]
-            if identity in frame['selected_ids']:
+            if identity in protections:
                 result = {**deepcopy(resolution), 'final_damage': 0, 'mutates_hp': False,
                     'protected': True, 'hp_before': target.hp_current, 'hp_after': target.hp_current,
-                    'feather_fall': deepcopy(frame['effect']), 'conditions_added': []}
+                    'feather_fall': deepcopy(cast_effects[protections[identity]]), 'conditions_added': []}
             else:
                 _motion(land_unprotected_fall_target, session, frame['snapshot'], identity)
                 result = apply_trap_resolution_to_target(resolution, target, trap=frame['trap'])
@@ -200,9 +212,10 @@ async def _advance(applicator, session, frame, characters, ar):
             # A protected creature is still in the air. Its saved future injury
             # is not a zero-damage event that has just happened.
             ar.dice_display.extend(displayed[:1] if result.get('protected') else displayed)
-        if frame.get('effect') and frame['selected_ids']:
-            ar.dice_display.append({'kind': 'reaction', 'label': '羽落术：保护并缓慢下降',
-                'reaction_type': 'feather_fall', **deepcopy(frame['effect'])})
+        for effect in cast_effects.values():
+            if effect.get('targets'):
+                ar.dice_display.append({'kind': 'reaction', 'label': '羽落术：保护并缓慢下降',
+                    'reaction_type': 'feather_fall', **deepcopy(effect)})
         frame.update(phase='aftermath', index=0)
         _save(session, frame)
     if frame['phase'] == 'aftermath':
@@ -230,7 +243,9 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
     from services.state_applicator import StateApplicator
     from services.state_apply_result import ApplyResult
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
-    from services.exploration_consequence_service import continue_exploration_consequences
+    from services.exploration_consequence_service import (
+        _require_action_receipt, continue_exploration_consequences, refresh_exploration_action_receipt,
+    )
     from services.state_revision_service import commit_revisioned
     from services.exploration_feather_fall_counterspell import (
         MARKER as COUNTER, begin_feather_counterspell, resolve_feather_counterspell,
@@ -238,8 +253,13 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
     frame = _require(session, pending)
     if req.prompt_id != pending['id'] or str(reactor.id) != pending['reactor_character_id']:
         raise HTTPException(409, '请恢复原坠落事件的反应者和选择。')
+    parent = read_gameplay_state(session).adjudication.exploration_consequences
+    original_response = _require_action_receipt(session, parent)
+    action_receipt = (parent.action_receipt, original_response) if original_response is not None else None
     characters = await CharacterRoster(db, session).party()
     kind = pending['type']
+    cast_prompt_id = None
+    reaction_effect = None
     if req.reaction_type not in {kind, 'decline'} or (kind != 'feather_fall' and req.target_ids is not None):
         raise HTTPException(409, '当前选择与原坠落阶段不一致。')
     if frame['phase'] == 'choice':
@@ -253,6 +273,9 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
             implicit_target = frame['snapshot'].get('implicit_target_id')
             if selected_ids is None and implicit_target:
                 selected_ids = [implicit_target]
+            offered = {row['id'] for row in pending.get('falling_targets', [])}
+            if selected_ids is not None and not set(selected_ids) <= offered - frame.get('protections', {}).keys():
+                raise HTTPException(409, '只能选择当前尚未受保护的原坠落目标。')
             rows = _motion(validate_feather_fall_targets, session, reactor, frame['snapshot'], selected_ids,
                 target_entities=characters)
             frame['selected_ids'] = [row['target_id'] for row in rows]
@@ -268,18 +291,20 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
                 row['original_trap_resolution'] = deepcopy(frame['resolutions'][frame['target_ids'].index(row['target_id'])])
             frame['effect'] = {key: deepcopy(value) for key, value in effect.items()
                                if key not in {'material_cost', 'spell_slots', 'damage_before', 'damage_after', 'damage_prevented'}}
+            cast_prompt_id = pending['id']
+            reaction_effect = frame['effect']
             frame.update(phase='counterspell', paid_fall_rows=rows)
             frame['paid_stamp'] = _paid_stamp(frame)
             outcome, prompt = await begin_feather_counterspell(db, session, reactor, pending, req, effect)
             if prompt:
                 _bind(session, frame, prompt)
             else:
-                _settle_paid_group(session, frame, effect, outcome)
+                _settle_paid_group(session, frame, effect, outcome, cast_prompt_id)
         elif req.target_ids is not None:
             raise HTTPException(409, '放弃羽落术不接受另选目标。')
         else:
+            frame.setdefault('answered_casters', []).append(str(reactor.id))
             clear_pending_exploration_reaction(session)
-            frame.update(phase='injuries', index=0)
     elif frame['phase'] == 'counterspell':
         if not pending.get(COUNTER):
             raise HTTPException(409, '原羽落反制阶段已改变。')
@@ -287,10 +312,12 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
             db, session, reactor, pending, req, automatic=automatic)
         if original.get(PARENT) != frame['id'] or set(payment['target_ids']) != set(frame['selected_ids']):
             raise HTTPException(409, '原羽落术的付款或选择目标已改变。')
+        cast_prompt_id = original['id']
+        reaction_effect = frame['effect']
         if prompt:
             _bind(session, frame, prompt)
         else:
-            _settle_paid_group(session, frame, payment, outcome)
+            _settle_paid_group(session, frame, payment, outcome, cast_prompt_id)
     elif frame['phase'] == 'saves':
         index = frame['index']
         if pending['target_character_id'] != frame['target_ids'][index]:
@@ -305,6 +332,7 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
     else:
         from services.exploration_concentration_service import resolve_exploration_concentration
         db.add(await resolve_exploration_concentration(db, session, reactor, pending, req))
+        reaction_effect = frame.get('effect')
     applicator, ar = StateApplicator(db), ApplyResult()
     await _advance(applicator, session, frame, characters, ar)
     current = pending_exploration_reaction(session)
@@ -318,6 +346,9 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
             from models import Module
             await init_combat(session=session, initial_enemies=continued.initial_enemies, characters=characters,
                 module=await db.get(Module, session.module_id), db=db)
+    if action_receipt:
+        refresh_exploration_action_receipt(session, action_receipt, dice=ar.dice_display,
+            continued=continued, next_prompt=current)
     results = []
     for result in frame['results']:
         public = ({key: deepcopy(result[key]) for key in
@@ -331,7 +362,7 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
         narrative += continued.narrative
     response = {'type': 'exploration_reaction', 'action': 'reaction' if req.reaction_type == kind else 'reaction_declined',
         'reaction_type': kind, 'narrative': narrative, 'dice_display': ar.dice_display,
-        'reaction_effect': deepcopy(frame.get('effect')), 'target_results': results,
+        'reaction_effect': deepcopy(reaction_effect), 'target_results': results,
         'target_state': results[0]['target_state'] if results else None, 'caster_state': char_brief(reactor),
         'exploration_reaction_prompt': deepcopy(current), 'player_choices': continued.player_choices if continued else [],
         'needs_check': {'required': False}, 'combat_triggered': bool(continued and continued.combat_triggered),
@@ -339,13 +370,14 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
         'pending_concentration': bool(current and current.get('save_kind') == 'concentration')}
     db.add(GameLog(session_id=session.id, role='system', log_type='narrative', content=narrative,
         dice_result={'type': 'feather_fall_group', 'target_results': results,
-                     'feather_fall': deepcopy(frame.get('effect')), 'dice_display': ar.dice_display}))
+                     'feather_fall': deepcopy(reaction_effect), 'dice_display': ar.dice_display}))
     frame['reaction_ids'].append(pending['id'])
     _save(session, frame)
     state = read_gameplay_state(session)
     state.adjudication.reactions[pending['id']] = {'character_id': str(reactor.id),
         'reaction_type': req.reaction_type, 'indomitable_die': req.indomitable_die,
         'spell_slot_level': req.spell_slot_level, 'target_ids': deepcopy(req.target_ids), 'response': deepcopy(response),
+        **({'feather_fall_cast_prompt_id': cast_prompt_id} if cast_prompt_id else {}),
         **({'choice_payload': req.model_dump()}
             if pending.get(COUNTER) or getattr(req, 'metamagic', None) or req.feather_fall_source
             or req.spell_slot_level is not None else {})}
@@ -354,8 +386,9 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
         if receipt:
             for field in ('target_results', 'target_state', 'exploration_reaction_prompt', 'pending_damage', 'pending_concentration'):
                 receipt['response'][field] = deepcopy(response[field])
-            if receipt['reaction_type'] == 'feather_fall':
-                receipt['response']['reaction_effect'] = deepcopy(response['reaction_effect'])
+            original_cast = receipt.get('feather_fall_cast_prompt_id', identity)
+            if original_cast in frame.get('cast_effects', {}):
+                receipt['response']['reaction_effect'] = deepcopy(frame['cast_effects'][original_cast])
             owner = next((character for character in characters if str(character.id) == receipt['character_id']), None)
             if owner is not None:
                 receipt['response']['caster_state'] = char_brief(owner)

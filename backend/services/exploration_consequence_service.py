@@ -173,16 +173,20 @@ def trap_absorb_action_receipt(session, *, start, pending_id):
 
 
 def refresh_trap_absorb_action_receipt(session, receipt, *, dice, continued, next_prompt):
-    from services.exploration_reaction_service import project_exploration_reaction_prompt
-    from services.game_action_idempotency_service import mark_action_completed
-
-    origin, original = receipt
     if next_prompt:
         row = read_gameplay_state(session).adjudication.exploration_consequences
         if row is None or row.waiting_prompt_id != next_prompt['id'] or not row.action_receipt:
             raise HTTPException(409, '后续反应与原陷阱行动不一致，请刷新。')
         row.action_receipt['trap_absorb'] = True
         _save(session, row)
+    refresh_exploration_action_receipt(session, receipt, dice=dice, continued=continued, next_prompt=next_prompt)
+
+
+def refresh_exploration_action_receipt(session, receipt, *, dice, continued, next_prompt):
+    from services.exploration_reaction_service import project_exploration_reaction_prompt
+    from services.game_action_idempotency_service import mark_action_completed
+
+    origin, original = receipt
     response = {**original, 'dice_display': [*(original.get('dice_display') or []), *dice],
         'exploration_reaction_prompt': project_exploration_reaction_prompt(next_prompt, viewer_user_id=origin['user_id'])}
     if continued:
@@ -259,19 +263,20 @@ async def _run(applicator, session, row, characters, ar, *, completed_ai_turns=N
             await applicator._apply_character_delta(payload, char_map, session)
         elif kind == 'trap_update':
             applicator._apply_trap_update_delta(payload, session)
-        elif kind == 'trap_trigger':
-            if fall := _positioned_fall(session, payload):
-                from services.exploration_fall_group_service import begin_feather_fall_group
-                await begin_feather_fall_group(applicator, session, fall, characters, ar,
-                    actor_user_id=row.actor_user_id, allow_implicit_target='target_character_ids' not in payload)
-            else:
-                damage_result = applicator._apply_trap_trigger_delta(payload, char_map, ar, session,
-                    actor_user_id=row.actor_user_id, source_action_id=row.id)
+        elif kind in {'trap_trigger', 'trap_disarm'}:
+            trigger = (applicator._resolve_trap_disarm_trigger(payload, char_map, ar, session)
+                       if kind == 'trap_disarm' else payload)
+            if trigger is not None:
+                if fall := _positioned_fall(session, trigger):
+                    from services.exploration_fall_group_service import begin_feather_fall_group
+                    await begin_feather_fall_group(applicator, session, fall, characters, ar,
+                        actor_user_id=row.actor_user_id, allow_implicit_target='target_character_ids' not in trigger)
+                else:
+                    source_action_id = row.id if kind == 'trap_trigger' or 'target_character_ids' not in payload else None
+                    damage_result = applicator._apply_trap_trigger_delta(trigger, char_map, ar, session,
+                        actor_user_id=row.actor_user_id, source_action_id=source_action_id, source_kind=kind)
         elif kind == 'trap_attack':
             damage_result = applicator._apply_trap_attack_delta(payload, char_map, ar, session,
-                actor_user_id=row.actor_user_id, source_action_id=row.id)
-        elif kind == 'trap_disarm':
-            damage_result = applicator._apply_trap_disarm_delta(payload, char_map, ar, session,
                 actor_user_id=row.actor_user_id, source_action_id=row.id)
         elif kind == 'gold':
             await applicator._apply_gold_change(payload, char_map)

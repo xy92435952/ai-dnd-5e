@@ -165,13 +165,15 @@ export default function ExplorationReactionPrompt({
   }
 
   const option = reactionOption(prompt)
-  const choices = prompt.type === 'feather_fall' ? featherFallOptions(prompt) : [{}]
+  const choices = (prompt.type === 'feather_fall' ? featherFallOptions(prompt) : [{}])
+    .map(option => ({ option, cast: featherFallChoice(option) }))
+  const singleLegacyChoice = choices.length === 1 && Object.keys(choices[0].cast).length === 0
   const trapName = prompt.trap_name || 'Trap'
   const reactorName = prompt.reactor_character_name || 'Caster'
   const targetName = prompt.target_character_name || 'Target'
   const prevented = option.damage_prevented ?? prompt.damage_prevented ?? prompt.damage_before ?? 0
   const slot = option.slot_level || prompt.slot_level || ''
-  const cost = option.cost || (slot ? `${slot} spell slot + reaction` : 'reaction')
+  const cost = choices[0]?.option.cost || option.cost || (slot ? `${slot} spell slot + reaction` : 'reaction')
   const damageLabel = `${prevented} fall damage`
 
   const titleId = 'exploration-reaction-prompt-title'
@@ -195,21 +197,20 @@ export default function ExplorationReactionPrompt({
       </div>
       <div id={metaId} className="exploration-reaction-prompt__meta">
         <span>Prevents {damageLabel}</span>
-        <span>Costs {cost}</span>
+        {singleLegacyChoice && <span>Costs {cost}</span>}
       </div>
       <div id={outcomesId} className="exploration-reaction-prompt__outcomes" aria-label="Reaction outcome preview">
         <span><b>Cast</b> prevents {damageLabel}.</span>
         <span><b>Decline</b> lets {targetName} take the saved fall damage.</span>
       </div>
       <div className="exploration-reaction-prompt__actions">
-        {choices.map(choice => {
-          const cast = featherFallChoice(choice)
-          const hasCastOptions = cast.metamagic || cast.feather_fall_source || cast.spell_slot_level != null
+        {choices.map(({ option: choice, cast }) => {
+          const hasCastOptions = Object.keys(cast).length > 0
           return <button key={spellReactionOptionKey(choice, 'feather_fall')} type="button" className="choice action" disabled={disabled}
             onClick={() => hasCastOptions ? onResolve?.('feather_fall', prompt, cast) : onResolve?.('feather_fall', prompt)}>
             <span className="idx" aria-hidden="true">FF</span>
             <span className="body">{hasCastOptions ? featherFallCastLabel(choice) : 'Cast Feather Fall'}
-              {hasCastOptions && choice.cost && <small>{choice.cost}</small>}
+              {!singleLegacyChoice && choice.cost && <small>{choice.cost}</small>}
               {cast.metamagic && <small>仍须提供材料</small>}
             </span>
           </button>

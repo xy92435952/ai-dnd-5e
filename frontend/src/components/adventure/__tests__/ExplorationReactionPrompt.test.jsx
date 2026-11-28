@@ -109,9 +109,18 @@ describe('ExplorationReactionPrompt', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: '同伴' }))
     fireEvent.click(screen.getByRole('button', { name: /施放羽落术 · 4环/ }))
     expect(onResolve).toHaveBeenLastCalledWith('feather_fall', grouped, { target_ids: ['ally'], spell_slot_level: 4 })
-    const single = { id: 'single-fall', type: 'feather_fall', options }
+    const single = { id: 'single-fall', type: 'feather_fall', options,
+      available_reactions: options.map(option => ({ ...option, damage_prevented: 9 })) }
     rerender(<ExplorationReactionPrompt prompt={single} onResolve={onResolve} />)
-    fireEvent.click(screen.getByRole('button', { name: /施放羽落术 · 1环/ }))
+    const dialog = screen.getByRole('dialog', { name: 'Feather Fall' })
+    const low = within(dialog).getByRole('button', { name: /施放羽落术 · 1环/ })
+    const high = within(dialog).getByRole('button', { name: /施放羽落术 · 4环/ })
+    expect(low).toHaveTextContent('反应 + 1环法术位')
+    expect(high).toHaveTextContent('反应 + 4环法术位')
+    expect(within(dialog).queryByText('Costs 反应 + 1环法术位')).not.toBeInTheDocument()
+    fireEvent.click(high)
+    expect(onResolve).toHaveBeenLastCalledWith('feather_fall', single, { spell_slot_level: 4 })
+    fireEvent.click(low)
     expect(onResolve).toHaveBeenLastCalledWith('feather_fall', single, { spell_slot_level: 1 })
   })
 
