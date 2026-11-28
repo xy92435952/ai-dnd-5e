@@ -72,7 +72,7 @@ def ready_delayed_spell(combat, actor, actor_id):
         and action_allowed(state, 'spell', frame['cast']['spell'], actor=actor)), None)
 
 
-def take_ready_ai_spell(combat, actor_id, frame, *, manual=None, context=None):
+def take_ready_ai_spell(combat, actor_id, frame, *, manual=None, context=None, destination=None):
     if manual is None:
         from services.combat_ai_budget_service import begin_ai_action
         begin_ai_action(combat, actor_id, kind='spell')
@@ -84,6 +84,8 @@ def take_ready_ai_spell(combat, actor_id, frame, *, manual=None, context=None):
     cast = frame['cast']
     result = {**deepcopy(cast['ai_intent']), '_slow_ai_completion': True,
         'counter_resolution': {**deepcopy(context if context is not None else cast['ai_context']), '_slow_ai_completion': True}}
+    if destination is not None:
+        result['decision']['_spell_destination'] = destination
     if manual is not None:
         result[MANUAL_AI_COMPLETION] = manual
         result['turn_token'] = turn_token(combat)
@@ -92,9 +94,12 @@ def take_ready_ai_spell(combat, actor_id, frame, *, manual=None, context=None):
     return result
 
 
-def activate_manual_ai_spell(combat, caster, frame, origin):
+async def activate_manual_ai_spell(db, session, combat, caster, frame, origin, **aim):
+    from services.combat_slow_ai_target_service import rebuild_manual_ai_spell
+
     require_delayed_spell_action(combat, caster, frame)
-    return take_ready_ai_spell(combat, str(caster.id), frame, manual=origin)
+    context, destination = await rebuild_manual_ai_spell(db, session, combat, caster, frame, **aim)
+    return take_ready_ai_spell(combat, str(caster.id), frame, manual=origin, context=context, destination=destination)
 
 
 def manual_ai_spell_pending(state):
@@ -252,18 +257,32 @@ def expire_delayed_spell(db, session, combat, caster_id):
             content=f"回合结束，未能完成延后的{frame['pending']['spell_name']}，已付资源保留。"))
 
 
-def delayed_spell_choices(frames):
+def delayed_spell_choices(frames, *, caster_id=None):
+    from services.combat_slow_ai_area_aim_service import area_cell_choice
+    from services.combat_slow_ai_target_service import manual_ai_spell_proposal
+
     choices = []
     for frame in frames or []:
-        cast, pending = frame['cast'], frame['pending']
+        pending = manual_ai_spell_proposal(frame) if 'ai_context' in frame['cast'] else frame['pending']
         choice = {'pending_spell_id': frame['completion_id'], 'spell_name': pending['spell_name'],
             'available': frame['ready']}
-        if ('ai_context' not in cast and not pending.get('is_aoe') and pending.get('target_ids')
-                and pending['target_ids'] != [pending.get('caster_id')]):
+        if (not pending.get('is_aoe') and pending.get('target_ids')
+                and pending['target_ids'] != [caster_id or pending.get('caster_id')]):
             choice['target_ids'] = list(pending['target_ids'])
-        if 'ai_context' not in cast:
-            for field in ('aoe_center', 'destination'):
-                if isinstance(pending.get(field), str):
-                    choice[field] = pending[field]
+        center = pending.get('aoe_center')
+        if isinstance(center, dict):
+            center = area_cell_choice(center, pending.get('area_plan') or {})
+        if isinstance(center, str) and pending.get('is_aoe'):
+            choice['aoe_center'] = center
+        if isinstance(pending.get('destination'), str):
+            choice['destination'] = pending['destination']
+        missiles, rays = pending.get('magic_missile_plan') or {}, pending.get('ray_sequence') or {}
+        if missiles.get('version') == 2 and missiles.get('dart_target_ids'):
+            choice['target_allocation'] = {'kind': 'missile', 'targets': list(missiles['dart_target_ids'])}
+        elif rays.get('targets') and rays.get('targeting') != 'sequential':
+            choice['target_allocation'] = {'kind': 'ray', 'targets': list(rays['targets'])}
+        area = pending.get('area_plan') or {}
+        if area.get('kind') == 'slow' and 'aoe_center' in choice:
+            choice['slow_selection'] = {'targets': list(area['creature_ids']), 'include_origin': area['include_origin']}
         choices.append(choice)
     return choices

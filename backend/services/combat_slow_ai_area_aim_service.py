@@ -15,7 +15,7 @@ def area_cell_choice(point, plan):
     height = (plan.get('requested_center') or plan.get('center') or {}).get('z', 0)
     if 'face' in plan:
         return f"{cell}_{height}:{plan['face']}"
-    if plan.get('kind') == 'ice_storm':
+    if plan.get('kind') in {'ice_storm', 'confusion'}:
         return f"{cell}_{height}"
     return cell
 

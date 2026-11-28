@@ -445,7 +445,7 @@ def _project_turn_states_for_viewer(
             if declaration:
                 state['pending_attack_intent'] = declaration['payload']
             raw_actor_state = raw_turn_states[entity_id]
-            if choices := delayed_spell_choices(raw_actor_state.get(DELAYED_SPELL)):
+            if choices := delayed_spell_choices(raw_actor_state.get(DELAYED_SPELL), caster_id=str(entity_id)):
                 state['slow_spell_completions'] = choices
             if pending := manual_ai_spell_pending(raw_actor_state):
                 state.pop('ai_spell_continuation', None)

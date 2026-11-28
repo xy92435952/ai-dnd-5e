@@ -19,6 +19,58 @@ def live_hostile_ids(hostiles):
         if actor.get('hp_current', 0) > 0 and actor.get('present', True) is not False]
 
 
+def declared_ai_area_center(cast):
+    from services.combat_slow_ai_area_aim_service import area_cell_choice
+
+    context = cast['ai_context']
+    declared = cast['ai_intent']['decision']
+    center = context.get('_slow_area_aim', declared.get('aoe_center'))
+    if center is not None:
+        return center
+    area = context.get('area_plan') or {}
+    return area_cell_choice(area.get('requested_center') or area.get('center'), area)
+
+
+def manual_ai_spell_proposal(frame):
+    cast = frame['cast']
+    context = cast['ai_context']
+    return {**context, **frame['pending'],
+        'is_aoe': bool(context['spell_data'].get('aoe')),
+        'target_ids': context.get('target_ids') or ([context['spell_target']] if context.get('spell_target') else []),
+        'aoe_center': declared_ai_area_center(cast),
+        'destination': cast['ai_intent']['decision'].get('_spell_destination')}
+
+
+async def rebuild_manual_ai_spell(db, session, combat, caster, frame, *, targets, center, destination):
+    from services.combat_slow_spell_delay_service import rebuild_delayed_spell_aim
+    from services.combat_spell_target_service import validate_ordinary_healing_targets
+
+    stored = manual_ai_spell_proposal(frame)
+    rebuilt = await rebuild_delayed_spell_aim(db, session, combat, caster,
+        {**frame, 'pending': stored}, targets=targets, center=center, destination=destination)
+    if rebuilt.get('fire_bolt_object_plan') or rebuilt.get('blight_plant_snapshot'):
+        raise HTTPException(400, '这份已付费的托管法术可选择生物目标。')
+
+    aimed = deepcopy(frame['cast']['ai_context'])
+    rays = rebuilt.get('ray_sequence')
+    missiles = rebuilt.get('magic_missile_plan')
+    target_ids = (missiles or {}).get('target_ids') or list(dict.fromkeys(
+        rays['targets'] if rays else rebuilt['target_ids']))
+    spell = aimed['spell_data']
+    if spell.get('type') == 'heal':
+        await validate_ordinary_healing_targets(db, target_ids, list((session.game_state or {}).get('enemies', [])),
+            session=session)
+    aimed.update(spell_target=target_ids[0] if target_ids else None, target_ids=target_ids)
+    for field in ('area_plan', 'magic_missile_plan', 'ray_sequence'):
+        if field in rebuilt:
+            aimed[field] = rebuilt[field]
+    if stored['is_aoe']:
+        aimed['planned_area'] = target_ids
+    if aimed.get('single_attack') and target_ids:
+        aimed['single_attack']['target_id'] = target_ids[0]
+    return aimed, rebuilt.get('destination')
+
+
 async def choose_ai_delayed_aim(db, session, combat, caster, cast, enemies, hostiles, allies):
     context = cast['ai_context']
     spell = context['spell_data']
@@ -28,10 +80,9 @@ async def choose_ai_delayed_aim(db, session, combat, caster, cast, enemies, host
 
     from services.combat_slow_ai_area_aim_service import choose_live_area_aim
 
-    declared = cast['ai_intent']['decision']
     choice = await choose_live_area_aim(db, session=session, combat=combat, caster=caster,
         spell=spell, spell_level=context['spell_level'], area=area or {},
-        requested_center=context.get('_slow_area_aim', declared.get('aoe_center')), primary=context.get('spell_target'),
+        requested_center=declared_ai_area_center(cast), primary=context.get('spell_target'),
         enemies=enemies, hostiles=hostiles, allies=allies)
     if choice is None:
         return None

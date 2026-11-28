@@ -19,6 +19,7 @@ pytestmark = pytest.mark.integration
 @pytest.mark.parametrize(('origin', 'spell', 'level', 'slot', 'damage'), [
     ('ai', 'Magic Missile', 1, '1st', 12),
     ('ai', 'Scorching Ray', 2, '2nd', 18),
+    ('manual', 'Scorching Ray', 2, '2nd', 18),
     ('ai', 'Ray of Frost', 0, None, 6),
     ('player', 'Magic Missile', 1, '1st', 12),
 ])
@@ -46,7 +47,7 @@ async def test_automatic_ally_retargets_a_paid_spell_at_completion(
     monkeypatch.setattr('api.combat.spell_rolls.narrate_action', AsyncMock(return_value=None))
     control = f'/game/sessions/{session.id}/characters/{caster.id}'
     combat_server_dice(d20=[11, 20], damage=[3])
-    if origin == 'ai':
+    if origin in {'ai', 'manual'}:
         await post(client, control, headers, 'controller', {'kind': 'ai', 'policy': 'automatic'})
         declaration_route, declaration = 'ai-turn', turn(combat)
     else:
@@ -56,6 +57,8 @@ async def test_automatic_ally_retargets_a_paid_spell_at_completion(
         declaration_route, declaration = 'spell-confirm', {'pending_spell_id': proposal['pending_spell_id']}
     delay = await post(client, url, headers, declaration_route, declaration)
     assert (delay.get('dice_detail') or delay['spell_result']['dice'])['slow_spell_delayed']
+    if origin == 'manual':
+        await post(client, control, headers, 'controller', {'kind': 'human'})
     await db_session.refresh(combat)
     if origin == 'player':
         await post(client, url, headers, 'end-turn', {**turn(combat), 'request_id': str(uuid4())})
@@ -67,20 +70,27 @@ async def test_automatic_ally_retargets_a_paid_spell_at_completion(
     combat.grid_data = {'6_5': 'wall'}
     await db_session.commit()
     combat_server_dice(d20=[15, 15, 15], damage=[3])
-    completion = turn(combat)
-    result = await post(client, url, headers, 'ai-turn', completion)
+    completion, completion_route = turn(combat), 'ai-turn'
+    if origin == 'manual':
+        [held] = (await client.get(url, headers=headers)).json()['turn_states'][caster.id]['slow_spell_completions']
+        completion, completion_route = {'pending_spell_id': held['pending_spell_id'],
+            'completion_target_ids': ['kept', 'substitute', 'kept']}, 'spell-confirm'
+    result = await post(client, url, headers, completion_route, completion)
+    if origin == 'manual':
+        assert held['target_allocation'] == {'kind': 'ray', 'targets': ['target', 'substitute', 'kept']}
     assert result['damage'] == damage, result
     await db_session.refresh(session)
     hp = {enemy['id']: enemy['hp_current'] for enemy in session.game_state['enemies']}
     expected_hp = {'target': 100, 'substitute': 100 - damage}
     if spell == 'Scorching Ray':
-        expected_hp.update(substitute=88, kept=94)
+        order = ['kept', 'substitute', 'kept'] if origin == 'manual' else ['substitute', 'substitute', 'kept']
+        expected_hp.update({target: 100 - 6 * order.count(target) for target in order})
         rays = result['spell_result']['dice']['rays']
-        assert [ray['target_id'] for ray in rays] == ['substitute', 'substitute', 'kept']
+        assert [ray['target_id'] for ray in rays] == order
     assert hp == expected_hp
     await db_session.refresh(caster)
     assert dict(caster.spell_slots or {}) == ({slot: 1} if slot else {})
-    assert await post(client, url, headers, 'ai-turn', completion) == result
+    assert await post(client, url, headers, completion_route, completion) == result
     assert await post(client, url, headers, declaration_route, declaration) == delay
     logs = (await db_session.scalars(select(GameLog).where(GameLog.session_id == session.id))).all()
     assert [row.dice_result['total'] for row in logs

@@ -18,17 +18,31 @@ pytestmark = pytest.mark.integration
 
 @pytest.mark.parametrize('slowed_fighter', ['knight'], indirect=True)
 @pytest.mark.parametrize('defense', ['none', 'decline', 'counterspell', 'return-ai'])
+@pytest.mark.parametrize('retarget', [False, True])
 async def test_player_finishes_the_ai_cast_and_keeps_the_remaining_turn(
-        client, db_session, slowed_fighter, combat_server_dice, monkeypatch, sample_user, defense):
+        client, db_session, slowed_fighter, combat_server_dice, monkeypatch, sample_user, defense, retarget):
     session, caster, combat, headers, url, _ = slowed_fighter
     caster.char_class, caster.subclass = 'Wizard', None
     caster.derived = calc_derived('Wizard', caster.level, caster.ability_scores)
     caster.known_spells = caster.prepared_spells = ['Magic Missile', 'Counterspell']
     caster.spell_slots = {'1st': 2, '3rd': 1}
+    enemies = list(session.game_state['enemies'])
+    target_id = 'target'
+    split = retarget and defense == 'return-ai'
+    if retarget:
+        target_id = 'substitute'
+        enemies.append({'id': target_id, 'name': 'New recipient', 'hp_current': 100,
+            'derived': {'hp_max': 100, 'ac': 10}})
+        combat.entity_positions = {caster.id: {'x': 5, 'y': 5}, 'target': {'x': 7, 'y': 5},
+            target_id: {'x': 4, 'y': 7}}
+        if split:
+            enemies.append({'id': 'scatter', 'name': 'Other recipient', 'hp_current': 100,
+                'derived': {'hp_max': 100, 'ac': 10}})
+            combat.entity_positions = {**combat.entity_positions, 'scatter': {'x': 3, 'y': 8}}
     if defense in {'decline', 'counterspell'}:
-        target = {**session.game_state['enemies'][0], 'known_spells': ['Shield'],
+        enemies[-1] = {**enemies[-1], 'known_spells': ['Shield'],
             'prepared_spells': ['Shield'], 'spell_slots': {'1st': 1}}
-        session.game_state = {**session.game_state, 'enemies': [target]}
+    session.game_state = {**session.game_state, 'enemies': enemies}
     observer = User(id=str(uuid4()), username=f'slow-observer-{defense}', password_hash='unused')
     session.is_multiplayer, session.host_user_id = True, sample_user.id
     db_session.add_all([observer,
@@ -55,14 +69,34 @@ async def test_player_finishes_the_ai_cast_and_keeps_the_remaining_turn(
     await post(client, url, headers, 'ai-turn', turn(combat))
     await db_session.refresh(combat)
     expected_turn = turn(combat)
+    if retarget:
+        combat.grid_data = {'6_5': 'wall'}
+        combat.turn_order = [*combat.turn_order,
+            {'character_id': target_id, 'name': 'New recipient', 'is_enemy': True}]
+        await db_session.commit()
     ready = (await client.get(url, headers=headers)).json()['turn_states'][caster.id]['slow_spell_completions']
     assert ready == [{**awaiting[0], 'available': True}]
     onlooker = await client.get(url, headers=observer_headers)
     assert completion['pending_spell_id'] not in onlooker.text
-    forbidden = await client.post(url + '/spell-confirm', headers=observer_headers, json=completion)
+    selected = [target_id, 'scatter', target_id] if split else [target_id]
+    explicit = {**completion, 'completion_target_ids': selected} if retarget else completion
+    forbidden = await client.post(url + '/spell-confirm', headers=observer_headers, json=explicit)
     assert forbidden.status_code == 403, forbidden.text
 
-    answer = await post(client, url, headers, 'spell-confirm', completion)
+    if retarget:
+        blocked = await client.post(url + '/spell-confirm', headers=headers, json=completion)
+        assert blocked.status_code == 400, (blocked.status_code, blocked.json().get('damage'))
+        await db_session.refresh(combat)
+        await db_session.refresh(caster)
+        assert not combat.turn_states[caster.id]['action_used']
+        assert caster.spell_slots == {'1st': 1, '3rd': 1}
+        assert ready[0]['target_ids'] == ['target']
+        assert ready[0]['target_allocation'] == {'kind': 'missile', 'targets': ['target'] * 3}
+    answer = await post(client, url, headers, 'spell-confirm', explicit)
+    if retarget:
+        conflict = await client.post(url + '/spell-confirm', headers=headers, json=completion)
+        assert conflict.status_code == 409, conflict.text
+    completion = explicit
     if defense in {'decline', 'counterspell'}:
         assert answer['action'] == 'reaction_prompt' and answer['pending_counterspell'], answer
         assert 'ai_spell_continuation' not in (answer.get('turn_state') or {})
@@ -71,6 +105,8 @@ async def test_player_finishes_the_ai_cast_and_keeps_the_remaining_turn(
         assert 'ai_spell_continuation' not in own_turn_state
         assert await post(client, url, headers, 'spell-confirm', completion) == answer
         pending = await prompt(client, session, caster, headers)
+        if retarget:
+            assert pending['caster_id'] == target_id
         intent = choice(caster, combat, pending, defense)
         settled = await react(client, session, headers, intent)
         assert (await react(client, session, headers, intent)) == settled
@@ -85,7 +121,12 @@ async def test_player_finishes_the_ai_cast_and_keeps_the_remaining_turn(
     await db_session.refresh(session)
     assert turn(combat) == expected_turn
     assert caster.spell_slots == {'1st': 1, '3rd': int(defense != 'counterspell')}
-    assert session.game_state['enemies'][0]['hp_current'] == 100 - damage
+    health = {entry['id']: entry['hp_current'] for entry in session.game_state['enemies']}
+    expected_health = {'target': 100, target_id: 100 - damage} if retarget else {'target': 100 - damage}
+    if split:
+        expected_health.update(substitute=92, scatter=96)
+        assert [dart['target_id'] for dart in answer['dice_detail']['missiles']] == selected
+    assert health == expected_health
     blocked = await client.post(url + '/action', headers=headers, json={**turn(combat),
         'entity_id': caster.id, 'request_id': str(uuid4()), 'action_text': 'dodge'})
     assert blocked.status_code == 400, blocked.text

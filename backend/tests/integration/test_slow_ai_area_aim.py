@@ -16,11 +16,14 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.mark.parametrize('slowed_fighter', ['knight'], indirect=True)
-@pytest.mark.parametrize('mode', ['keep-center', 'new-center', 'handoff', 'cube', 'direction', 'clear-wall', 'cylinder', 'sleep'])
+@pytest.mark.parametrize('mode', ['keep-center', 'new-center', 'handoff', 'cube', 'direction', 'clear-wall', 'cylinder', 'sleep', 'manual-center', 'manual-keep', 'manual-cube'])
 async def test_delayed_allied_area_aim_uses_live_occupants(
         client, db_session, slowed_fighter, combat_server_dice, monkeypatch, mode):
     session, caster, combat, headers, url, _ = slowed_fighter
+    manual = mode.startswith('manual-')
+    cube = mode in {'cube', 'manual-cube'}
     spell, level, slot, damage = {
+        'manual-cube': ('Slow', 3, '3rd', 0),
         'cube': ('Slow', 3, '3rd', 0), 'direction': ('Thunderwave', 1, '1st', 6),
         'clear-wall': ('Fireball', 3, '3rd', 24), 'cylinder': ('Ice Storm', 4, '4th', 18),
         'sleep': ('Sleep', 1, '1st', 0),
@@ -34,15 +37,15 @@ async def test_delayed_allied_area_aim_uses_live_occupants(
     new_target = {'id': 'new-target', 'name': 'New occupant', 'hp_current': new_hp,
         'ability_scores': {'con': 10, 'wis': 10, 'dex': 10}, 'derived': {'hp_max': 100, 'ac': 10}}
     session.game_state = {**session.game_state, 'enemies': [*session.game_state['enemies'], new_target]}
-    start_target = {'x': 9 if mode in {'clear-wall', 'cube', 'cylinder'} else 7, 'y': 5}
-    caster_x = {'keep-center': 4, 'clear-wall': 3, 'cylinder': 3}.get(mode, 5)
+    start_target = {'x': 9 if cube or mode in {'clear-wall', 'cylinder'} else 7, 'y': 5}
+    caster_x = {'keep-center': 4, 'manual-keep': 4, 'clear-wall': 3, 'cylinder': 3}.get(mode, 5)
     combat.entity_positions = {caster.id: {'x': caster_x, 'y': 5}, 'target': start_target,
         'new-target': {'x': 17, 'y': 10}}
     # Fireball initially stops short of the chosen point. The wall disappears before completion.
     if mode == 'clear-wall':
         combat.grid_data = {f'6_{y}': 'wall' for y in range(12)}
     await db_session.commit()
-    center = {'cube': '9_5:east', 'clear-wall': '9_5', 'cylinder': '9_5_40'}.get(mode, '7_5')
+    center = '9_5:east' if cube else {'clear-wall': '9_5', 'cylinder': '9_5_40'}.get(mode, '7_5')
     decision = {'action_type': 'spell', 'action_name': spell, 'target_id': 'target',
         'spell_level': level, 'aoe_center': center, '_planned': True}
     decide = AsyncMock(return_value=decision)
@@ -63,6 +66,8 @@ async def test_delayed_allied_area_aim_uses_live_occupants(
         declaration_route = 'ai-turn'
     delayed = await post(client, url, headers, declaration_route, declaration)
     assert (delayed.get('dice_detail') or delayed['spell_result']['dice'])['slow_spell_delayed']
+    if manual:
+        await post(client, ctrl, headers, 'controller', {'kind': 'human'})
     await db_session.refresh(combat)
     if mode == 'handoff':
         await post(client, url, headers, 'end-turn', {**turn(combat), 'request_id': str(uuid4())})
@@ -71,13 +76,14 @@ async def test_delayed_allied_area_aim_uses_live_occupants(
     decide.return_value = {'action_type': 'end_turn', '_planned': True}
     await post(client, url, headers, 'ai-turn', turn(combat))
     await db_session.refresh(combat)
-    replacement = {'keep-center': (8, 5), 'direction': (3, 5), 'clear-wall': (12, 5),
-        'cube': (4, 10), 'cylinder': (5, 11), 'sleep': (4, 10)}.get(mode, (4, 8))
+    replacement = {'keep-center': (8, 5), 'manual-keep': (8, 5), 'direction': (3, 5),
+        'clear-wall': (12, 5), 'cube': (4, 10), 'manual-cube': (4, 10),
+        'cylinder': (5, 11), 'sleep': (4, 10)}.get(mode, (4, 8))
     position = dict(zip(('x', 'y'), replacement))
     if mode == 'cylinder':
         position['z'] = 40
     positions = {**combat.entity_positions, 'target': {'x': 18, 'y': 11}, 'new-target': position}
-    if mode in {'cube', 'cylinder', 'sleep'}:
+    if cube or mode in {'cylinder', 'sleep'}:
         positions.pop('target')  # The original creature no longer occupies the battlefield.
     combat.entity_positions = positions
     if mode == 'clear-wall':
@@ -90,8 +96,19 @@ async def test_delayed_allied_area_aim_uses_live_occupants(
         assert snapshot.status_code == 200 and '_slow_area_aim' not in snapshot.text
 
     combat_server_dice(d20=[1, 1], damage=[3])
-    completion = turn(combat)
-    result = await post(client, url, headers, 'ai-turn', completion)
+    completion, completion_route = turn(combat), 'ai-turn'
+    if manual:
+        snapshot = await client.get(url, headers=headers)
+        [held] = snapshot.json()['turn_states'][caster.id]['slow_spell_completions']
+        completion, completion_route = {'pending_spell_id': held['pending_spell_id']}, 'spell-confirm'
+        if mode == 'manual-center':
+            completion['completion_aoe_center'] = '4_8'
+        if cube:
+            completion.update(completion_aoe_center='4_10_0:east', completion_target_ids=['new-target'])
+    result = await post(client, url, headers, completion_route, completion)
+    if manual:
+        assert held['aoe_center'] == center
+        assert result['turn_state']['action_used']
     await db_session.refresh(session)
     await db_session.refresh(caster)
     await db_session.refresh(combat)
@@ -100,7 +117,7 @@ async def test_delayed_allied_area_aim_uses_live_occupants(
     old, new = session.game_state['enemies']
     assert old['hp_current'] == 100 and new['hp_current'] == new_hp - damage
     assert 'slowed' not in old.get('conditions', [])
-    if mode == 'cube':
+    if cube:
         assert 'slowed' in new['conditions']
     if mode == 'sleep':
         assert 'unconscious' in new.get('conditions', []) and 'unconscious' not in old.get('conditions', [])
@@ -110,7 +127,7 @@ async def test_delayed_allied_area_aim_uses_live_occupants(
         assert result['spell_result']['dice']['area_center'] == {'x': 9, 'y': 5}
     if mode == 'cylinder':
         assert result['spell_result']['dice']['area_origin'] == {'x': 5, 'y': 11, 'z': 40}
-    assert await post(client, url, headers, 'ai-turn', completion) == result
+    assert await post(client, url, headers, completion_route, completion) == result
     assert await post(client, url, headers, declaration_route, declaration) == delayed
     logs = (await db_session.scalars(select(GameLog).where(GameLog.session_id == session.id))).all()
     assert [row.dice_result['total'] for row in logs if (row.dice_result or {}).get('slow_spell_delay_check')] == [11]

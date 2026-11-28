@@ -153,7 +153,7 @@ async def finish_player_slow_spell_as_ai(db, session, combat, caster, actor_name
     return result
 
 
-async def finish_ai_slow_spell_as_player(db, session, combat, caster, frame, origin, user_id):
+async def finish_ai_slow_spell_as_player(db, session, combat, caster, frame, origin, user_id, **aim):
     from fastapi import HTTPException
     from api.combat.ai_turn import _broadcast_ai_turn_result
     from api.combat.ai_turn_context import build_ai_turn_context
@@ -164,7 +164,7 @@ async def finish_ai_slow_spell_as_player(db, session, combat, caster, frame, ori
     state = session.game_state or {}
     enemies = list(state.get('enemies', []))
     with atomic_combat_batch(db):
-        saved = activate_manual_ai_spell(combat, caster, frame, origin)
+        saved = await activate_manual_ai_spell(db, session, combat, caster, frame, origin, **aim)
         context = await build_ai_turn_context(db, session, combat, caster_id, caster.name, enemies)
         result = await handle_ai_spell_action(str(session.id), db, session, combat, combat.turn_order,
             (combat.current_turn_index + 1) % len(combat.turn_order), caster_id, caster.name, False, caster,

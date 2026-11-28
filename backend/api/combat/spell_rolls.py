@@ -332,8 +332,8 @@ async def confirm_spell_command(session_id, req, db, user_id, *, project_respons
     if not caster:
         raise HTTPException(404, "施法者不存在")
     await assert_character_in_session(caster, session, db)
-    if any(value is not None for value in aim.values()) and (not delayed or 'ai_context' in delayed['cast']):
-        raise HTTPException(400, '只有等待完成的玩家延后法术可在这里重选目标和落点。')
+    if not delayed and any(value is not None for value in aim.values()):
+        raise HTTPException(400, '等待完成的延后法术才可重选目标和落点。')
     if delayed:
         assert_no_pending_spell(combat_obj)
         if 'ai_context' in delayed['cast']:
@@ -345,7 +345,7 @@ async def confirm_spell_command(session_id, req, db, user_id, *, project_respons
             if req.use_bardic_inspiration or req.bardic_target_id:
                 raise HTTPException(400, '完成原施法时，目标可通过自己的豁免窗口选择。')
             return await project(await finish_ai_slow_spell_as_player(db, session, combat_obj, caster, delayed,
-                {'receipt_key': receipt_key, 'payload': payload}, user_id))
+                {'receipt_key': receipt_key, 'payload': payload}, user_id, **aim))
         pending = await activate_delayed_spell(db, session, combat_obj, caster, delayed, **aim)
     if pending.get("combat_id") and pending["combat_id"] != str(combat_obj.id):
         raise HTTPException(409, "待处理法术不属于当前战斗")

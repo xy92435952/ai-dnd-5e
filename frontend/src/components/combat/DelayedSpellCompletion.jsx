@@ -1,12 +1,32 @@
 import { useState } from 'react'
+import { collectSpellCastTargetIds } from '../../utils/combat'
+import SpellMissilePicker from './SpellMissilePicker'
 import SpellPointPicker from './SpellPointPicker'
+import SpellRayPicker from './SpellRayPicker'
 
 export default function DelayedSpellCompletion({ choice, combat, playerId, selectedTarget, disabled, onComplete }) {
+  const allocation = choice.target_allocation
+  const slow = choice.slow_selection
   const [point, setPoint] = useState('')
+  const [allocatedIds, setAllocatedIds] = useState(allocation?.targets || [])
+  const [slowIds, setSlowIds] = useState(slow?.targets || [])
   const origin = choice.destination || choice.aoe_center
   const originalCell = origin?.split('_').slice(0, 2).join('_').split(':')[0]
-  const completionPoint = point && originalCell ? point + origin.slice(originalCell.length) : null
+  const completionPoint = originalCell ? (point || originalCell) + origin.slice(originalCell.length) : null
+  const moved = Boolean(completionPoint && completionPoint !== origin)
   const complete = aim => onComplete({ delayedSpellId: choice.pending_spell_id, ...aim })
+  const changeAllocation = (index, target) => setAllocatedIds(previous =>
+    previous.map((id, candidate) => candidate === index ? target : id))
+
+  const slowOptions = slow && completionPoint ? collectSpellCastTargetIds({
+    spell: { name_en: 'Slow', type: 'control', level: 3, aoe: true, area_include_origin: slow.include_origin },
+    playerId, combat, aoeHover: completionPoint, ignoreTargetCap: true,
+  }) : []
+  const eligibleSlowIds = slowIds.filter(id => slowOptions.includes(id))
+  const areaAim = moved ? (choice.destination ? { completionDestination: completionPoint }
+    : { completionAoeCenter: completionPoint }) : {}
+  const changedSlowSelection = slow && (eligibleSlowIds.length !== slow.targets.length ||
+    eligibleSlowIds.some(id => !slow.targets.includes(id)))
 
   return <div className="combat-recovery-banner">
     <span role="status">{choice.spell_name}受迟缓延后。{!choice.available && '下个回合可用动作完成。'}</span>
@@ -15,13 +35,35 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
       {choice.target_ids?.length > 0 && selectedTarget && !choice.target_ids.includes(selectedTarget) &&
         <button type="button" className="btn-fantasy" disabled={disabled}
           onClick={() => complete({ completionTargetIds: [selectedTarget] })}>改用所选目标完成</button>}
+      {allocation && <details>
+        <summary>分配多个目标</summary>
+        {allocation.kind === 'missile'
+          ? <SpellMissilePicker paid targets={allocatedIds} combat={combat} onChange={changeAllocation} />
+          : <SpellRayPicker paid targets={allocatedIds} combat={combat} onChange={changeAllocation} />}
+        <button type="button" className="btn-fantasy" disabled={disabled || allocatedIds.some(id => !combat?.entities?.[id])}
+          onClick={() => complete({ completionTargetIds: allocatedIds })}>按所选分配完成</button>
+      </details>}
       {originalCell && <details>
-        <summary>改选落点</summary>
+        <summary>{slow ? '改选落点或受术者' : '改选落点'}</summary>
         <SpellPointPicker combat={combat} playerId={playerId} teleport={Boolean(choice.destination)}
           allowBlockedCenter={!choice.destination} value={point || originalCell} onChange={setPoint} />
-        <button type="button" className="btn-fantasy" disabled={disabled || !completionPoint || point === originalCell}
-          onClick={() => complete(choice.destination
-            ? { completionDestination: completionPoint } : { completionAoeCenter: completionPoint })}>在新落点完成</button>
+        {slow && <fieldset className="banishment-target-picker" disabled={disabled}>
+          <legend>缓慢术受术者 · 已选 {eligibleSlowIds.length} / 6</legend>
+          <div className="banishment-target-options">
+            {slowOptions.map(id => <label key={id}>
+              <input type="checkbox" checked={eligibleSlowIds.includes(id)}
+                disabled={!eligibleSlowIds.includes(id) && eligibleSlowIds.length === 6}
+                onChange={() => setSlowIds(eligibleSlowIds.includes(id)
+                  ? eligibleSlowIds.filter(target => target !== id) : [...eligibleSlowIds, id])} />
+              {combat.entities[id].name || id}
+            </label>)}
+          </div>
+        </fieldset>}
+        <button type="button" className="btn-fantasy"
+          disabled={disabled || (slow ? !eligibleSlowIds.length || (!moved && !changedSlowSelection) : !moved)}
+          onClick={() => complete(slow ? { ...areaAim, completionTargetIds: eligibleSlowIds } : areaAim)}>
+          {slow ? '按所选落点和目标完成' : '在新落点完成'}
+        </button>
       </details>}
     </>}
   </div>
