@@ -24,12 +24,17 @@ def settle_sweep_shield(db, session, combat, enemy, window, summary):
     _clear_defense(combat, window)
     record_resolution(db, session, window)
     effect = sweep_shield_effect(window)
-    final = {**summary, **window.pending_snapshot['unblocked'], 'awaiting_damage': False, 'enemy_shield': effect}
     if window.outcome == 'resolved':
         apply_enemy_shield(session, combat, enemy, window.cast_state['payment']['slot_level'])
-        final['target_ac'] = summary['target_ac'] + 5
-        effect['new_ac'] = final['target_ac']
-    if window.outcome in {'resolved', 'cancelled'}:
+        effect['new_ac'] = summary['target_ac'] + 5
+    return apply_sweep_shield_result({**summary, **window.pending_snapshot['unblocked']}, effect)
+
+
+def apply_sweep_shield_result(summary, effect):
+    final = {**summary, 'awaiting_damage': False, 'enemy_shield': effect}
+    if effect['hit_blocked']:
+        final['target_ac'] = effect['new_ac']
+    if effect['hit_blocked'] or effect['cancelled']:
         final.update(hit=False, damage_before_resistance=0, total_damage=0, resistance_applied=False)
     return final
 

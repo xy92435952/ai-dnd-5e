@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from services import instant_counterspell_service
+from services import combat_hit_maneuver_service, instant_counterspell_service
 from services.ai_counterspell_service import identity
 from services.character_control_service import is_ai_controlled, set_character_control
 from services.combat_banishment_service import begin_banishment, is_banished
@@ -22,18 +22,22 @@ from tests.integration.test_weapon_shield_counterspell_186 import recorded_dice 
 
 pytestmark = pytest.mark.integration
 ROLLS = [(20, 15), (8, 6), (8, 5), (20, 14), (8, 4)]
+ABSORB_MODES = ('empty-slot', 'automatic', 'decline', 'counterspell', 'counter-counter', 'stale-root',
+    'child-receipt-fault', 'secondary-departs', 'control-transfer')
 
 
 def enemies_by_id(session):
     return {row['id']: row for row in session.game_state['enemies']}
 
 
-@pytest.mark.parametrize('mode', [
-    'empty-slot', 'automatic', 'decline', 'counterspell', 'counter-counter', 'stale-root', 'child-receipt-fault',
-    'secondary-departs', 'control-transfer',
-])
+@pytest.mark.parametrize('mode', [*ABSORB_MODES, *(f'shield-{mode}' for mode in ABSORB_MODES),
+    'shield-unchanged', 'shield-ac-edge'])
 async def test_delegated_sweep_enemy_absorb_keeps_primary_damage_and_both_attack_rolls(client, db_session,
         maneuver_battle, recorded_dice, monkeypatch, mode):
+    shield = mode.startswith('shield-')
+    mode = mode.removeprefix('shield-')
+    if shield:
+        monkeypatch.setattr(combat_hit_maneuver_service, 'ENEMY_SWEEP_SHIELD_POLICY', mode != 'unchanged')
     session, combat, hero, actor, host, _, _ = maneuver_battle
     url, ai, planner = await setup_sweep(db_session, maneuver_battle, monkeypatch, level=5)
     ai = {**ai, 'combat_id': str(combat.id)}
@@ -52,14 +56,22 @@ async def test_delegated_sweep_enemy_absorb_keeps_primary_damage_and_both_attack
     actor.equipment = {'weapons': [{'name': 'Ember blade', 'type': 'melee',
         'equipped': True, 'damage': '1d8', 'damage_type': 'fire', 'magical': True}]}
     actor.fighting_style = 'Defense'
-    eligible = mode != 'empty-slot'
-    visible = mode not in {'empty-slot', 'automatic'}
+    eligible = mode not in {'empty-slot', 'unchanged', 'ac-edge'}
+    visible = eligible and mode != 'automatic'
+    starting_slots = int(mode != 'empty-slot')
+    slots = {'1st': starting_slots - int(eligible)}
+    spell = 'Shield' if shield else 'Absorb Elements'
+    condition = 'shield_spell' if shield else 'fire_resistance'
+    defense_key = 'enemy_shield' if shield else 'enemy_absorption'
+    protected_damage = 0 if shield else 2
     if not visible:
         observer.spell_slots = {'3rd': 0}
     enemies = deepcopy(session.game_state['enemies'])
     secondary = next(row for row in enemies if row['id'] == 'second')
-    secondary.update(char_class='Wizard', level=5, known_spells=['Absorb Elements'], prepared_spells=['Absorb Elements'],
-        spell_slots={'1st': int(eligible)}, equipment={}, class_resources={}, conditions=[])
+    secondary.update(char_class='Wizard', level=5, known_spells=[spell], prepared_spells=[spell],
+        spell_slots={'1st': starting_slots}, equipment={}, class_resources={}, conditions=[])
+    if shield:
+        secondary['derived']['ac'] = 16 if mode == 'ac-edge' else 20
     if mode == 'counter-counter':
         enemies.append({'id': 'backup', 'name': 'Enemy counter wizard', 'hp_current': 30, 'char_class': 'Wizard', 'level': 5,
             'known_spells': ['Counterspell'], 'prepared_spells': ['Counterspell'], 'spell_slots': {'3rd': 1},
@@ -68,8 +80,9 @@ async def test_delegated_sweep_enemy_absorb_keeps_primary_damage_and_both_attack
         combat.entity_positions = {**combat.entity_positions, 'backup': {'x': 9, 'y': 7}}
     session.game_state = {**session.game_state, 'enemies': enemies}
     await db_session.commit()
-    assert bool(enemy_absorb_payment_choice(session, combat, secondary,
-        [{'damage_type': 'fire', 'damage': 5, 'magical': True}])) is eligible
+    if not shield:
+        assert bool(enemy_absorb_payment_choice(session, combat, secondary,
+            [{'damage_type': 'fire', 'damage': 5, 'magical': True}])) is eligible
 
     dice, rolls = recorded_dice
     dice(d20=[15, 14], damage=[6, 5, 4])
@@ -94,7 +107,11 @@ async def test_delegated_sweep_enemy_absorb_keeps_primary_damage_and_both_attack
         pending_sweep = staged['sweeping_attack']
         assert pending_sweep['target_id'] == 'second' and pending_sweep['target_state']['hp_current'] == 30
         assert pending_sweep['awaiting_damage'] and pending_sweep['total_damage'] is None
-        assert pending_sweep['enemy_absorption']['caster_id'] == 'second'
+        assert pending_sweep[defense_key]['caster_id'] == 'second'
+        assert get_turn_state(combat, actor.id)['attacks_made'] == 1
+        if shield:
+            assert not pending_sweep[defense_key]['hit_blocked'] and pending_sweep['target_ac'] == 20
+            assert 'shield_spell' not in live['second']['conditions']
         board = await request(client, 'ai-sweep-absorb-wizard-view', url, guest)
         prompt = board['turn_states'][observer.id]['pending_spell_reaction']
         assert prompt['caster_id'] == 'second' and prompt['spell_level'] == 1 and prompt['reactor_character_id'] == observer.id
@@ -167,17 +184,18 @@ async def test_delegated_sweep_enemy_absorb_keeps_primary_damage_and_both_attack
         await snapshot(db_session, session, combat, actor, observer)
         live = enemies_by_id(session)
         assert live['target']['hp_current'] == 91 and rolls == ROLLS[:3]
-        secondary_hp = 30 if mode == 'secondary-departs' else 28 if mode in {'decline', 'counter-counter'} else 25
+        secondary_hp = (30 if mode == 'secondary-departs' else 30 - protected_damage
+            if mode in {'decline', 'counter-counter'} else 25)
         assert live['second']['hp_current'] == secondary_hp
         terminal = await request(client, 'ai-sweep-absorb-resume-extra-attack', url + '/ai-turn', host, ai)
     else:
-        assert observed == (84, 28 if eligible else 25, {'1st': 0}, eligible, False), (
-            'Eligible enemy did not automatically absorb secondary delegated sweep damage', observed, rolls)
+        assert observed == (84, 30 - protected_damage if eligible else 25, slots, eligible, False), (
+            'Secondary delegated sweep did not settle the selected defense', mode, observed, rolls)
 
     end = await snapshot(db_session, session, combat, actor, observer)
-    resisted = mode in {'automatic', 'decline', 'counter-counter'}
+    protected = mode in {'automatic', 'decline', 'counter-counter'}
     departed = mode == 'secondary-departs'
-    sweep_damage = 0 if departed else 2 if resisted else 5
+    sweep_damage = 0 if departed else protected_damage if protected else 5
     assert terminal['damage'] == 16 and terminal['attack_result']['d20'] == 15
     assert not terminal.get('pending_counterspell') and len(terminal['maneuver_results']) == 1
     assert not terminal.get('pending_damage') and not terminal.get('pending_defense')
@@ -186,10 +204,20 @@ async def test_delegated_sweep_enemy_absorb_keeps_primary_damage_and_both_attack
     assert sweep['total_damage'] == sweep_damage and not sweep.get('awaiting_damage')
     if departed:
         assert sweep['target_state'] is None and sweep['cancelled']
-        assert sweep['enemy_absorption']['outcome'] == 'cancelled'
+        assert sweep[defense_key]['outcome'] == 'cancelled'
     else:
         assert sweep['target_state']['hp_current'] == 30 - sweep_damage
-    if eligible:
+    if shield:
+        expected_ac = 16 if mode == 'ac-edge' else 25 if protected else 20
+        assert sweep['target_ac'] == expected_ac and sweep['hit'] is (not protected and not departed)
+        effect = sweep.get('enemy_shield')
+        assert bool(effect) is eligible
+        if eligible:
+            assert effect['caster_id'] == 'second' and effect['slot_level'] == 1 and effect['reaction_spent']
+            assert effect['damage_stage'] == 'sweeping' and effect['attack_index'] == 0
+            assert effect['outcome'] == ('cancelled' if departed else 'resolved' if protected else 'countered')
+            assert terminal['enemy_weapon_shields'] == [effect]
+    elif eligible:
         absorption = sweep['enemy_absorption']
         assert absorption['slot_level'] == 1 and absorption['reaction_spent']
         if not departed:
@@ -200,7 +228,7 @@ async def test_delegated_sweep_enemy_absorb_keeps_primary_damage_and_both_attack
                 typed['damage_after_resistance']) == ('fire', 5, sweep_damage)
     live = enemies_by_id(session)
     assert live['target']['hp_current'] == 84 and live['second']['hp_current'] == 30 - sweep_damage
-    assert live['second']['spell_slots'] == {'1st': 0} and ('fire_resistance' in live['second']['conditions']) is resisted
+    assert live['second']['spell_slots'] == slots and (condition in live['second']['conditions']) is protected
     assert is_banished(live['second']) is departed
     assert (not read_gameplay_state(session).adjudication.instant_counter_windows
         and get_turn_state(combat, actor.id)['attacks_made'] == 2 and combat.current_turn_index == 3)

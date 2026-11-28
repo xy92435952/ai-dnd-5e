@@ -1001,6 +1001,7 @@ async def handle_ai_attack_action(
                 summary = continuation['return_summary']
                 maneuver_results, all_narrations = summary['maneuver_results'], summary['narrations']
                 enemy_weapon_absorptions = summary.get('enemy_weapon_absorptions', [])
+                enemy_weapon_shields = summary.get('enemy_weapon_shields', [])
                 concentration_checks = summary['concentration_checks']
                 first_attack_roll.attack_roll = summary['attack_result']
                 enemies = list((session.game_state or {}).get('enemies', []))

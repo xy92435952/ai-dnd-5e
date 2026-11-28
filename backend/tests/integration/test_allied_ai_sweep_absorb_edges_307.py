@@ -3,6 +3,7 @@ from copy import deepcopy
 
 import pytest
 
+from services import combat_hit_maneuver_service
 from services.ai_counterspell_service import identity
 from services.character_control_service import set_character_control
 from services.combat_command_service import combat_receipt
@@ -20,7 +21,7 @@ ROLLS = [(20, 15), (8, 6), (8, 5), (20, 14), (8, 4)]
 
 
 @pytest.mark.parametrize('defense', ['decline', 'counterspell'])
-@pytest.mark.parametrize('scenario', ['lethal', 'two-absorbers'])
+@pytest.mark.parametrize('scenario', ['lethal', 'two-absorbers', 'lethal-shield', 'primary-absorb-secondary-shield'])
 async def test_allied_sweep_absorb_edges(
     client, db_session, maneuver_battle, recorded_dice, monkeypatch, scenario, defense,
 ):
@@ -48,17 +49,24 @@ async def test_allied_sweep_absorb_edges(
     actor.fighting_style = 'Defense'
     enemies = deepcopy(session.game_state['enemies'])
     primary, secondary = enemies
-    lethal = scenario == 'lethal'
+    lethal = scenario.startswith('lethal')
+    shield = scenario.endswith('shield')
+    if shield:
+        monkeypatch.setattr(combat_hit_maneuver_service, 'ENEMY_SWEEP_SHIELD_POLICY', True)
     if lethal:
         primary['hp_current'], secondary['hp_current'] = 1, 3
     else:
         save_turn_state(combat, 'target', {**get_turn_state(combat, 'target'), 'reaction_used': False})
     for enemy in ([secondary] if lethal else enemies):
-        enemy.update(char_class='Wizard', level=5, known_spells=['Absorb Elements'], prepared_spells=['Absorb Elements'],
+        spell = 'Shield' if shield and enemy is secondary else 'Absorb Elements'
+        enemy.update(char_class='Wizard', level=5, known_spells=[spell], prepared_spells=[spell],
             spell_slots={'1st': 1}, equipment={}, class_resources={}, conditions=[])
+    if shield:
+        secondary['derived']['ac'] = 20
     session.game_state = {**session.game_state, 'enemies': enemies, 'companion_ids': [actor.id, observer.id]}
     await db_session.commit()
-    assert enemy_absorb_payment_choice(session, combat, secondary, [{'damage_type': 'fire', 'damage': 5}])
+    if not shield:
+        assert enemy_absorb_payment_choice(session, combat, secondary, [{'damage_type': 'fire', 'damage': 5}])
     if not lethal:
         assert enemy_absorb_payment_choice(session, combat, primary, [{'damage_type': 'fire', 'damage': 9}])
     dice, rolls = recorded_dice
@@ -118,7 +126,8 @@ async def test_allied_sweep_absorb_edges(
     settled = await react(command)
     assert not settled.get('pending_counterspell')
     primary, secondary = await persist()
-    secondary_hp = (0 if lethal else 25) if defense == 'counterspell' else (1 if lethal else 28)
+    sweep_damage = 5 if defense == 'counterspell' else 0 if shield else 2
+    secondary_hp = max(0, (3 if lethal else 30) - sweep_damage)
     assert secondary['hp_current'] == secondary_hp and secondary['spell_slots'] == {'1st': 0}
     assert observer.spell_slots == {'3rd': int(defense == 'decline')} and rolls == ROLLS[:3]
     terminal = await ai_turn()
@@ -127,7 +136,9 @@ async def test_allied_sweep_absorb_edges(
     assert terminal['combat_over'] is (lethal and defense == 'counterspell')
     assert primary['hp_current'] == (0 if lethal else 93) and secondary['hp_current'] == secondary_hp
     assert terminal['sweeping_attack']['damage_roll']['rolls'] == [5]
-    assert terminal['sweeping_attack']['total_damage'] == (5 if defense == 'counterspell' else 2)
+    assert terminal['sweeping_attack']['total_damage'] == sweep_damage
+    if shield:
+        assert terminal['sweeping_attack']['enemy_shield']['outcome'] == ('countered' if sweep_damage else 'resolved')
     assert await ai_turn() == terminal
     assert planner.await_count == 1 and actor.class_resources['superiority_dice_remaining'] == 2
     assert rolls == ROLLS[:3] if lethal else rolls == ROLLS

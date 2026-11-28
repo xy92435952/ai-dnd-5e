@@ -18,6 +18,7 @@ from services.combat_resistance_service import resolve_typed_damage_resistance
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.enemy_absorb_elements_service import apply_enemy_absorb, enemy_absorb_payment_choice, pay_enemy_absorb
 from services.enemy_shield_counterspell_service import _clear_defense, _enemy
+from services.enemy_sweep_shield_service import choose_sweep_shield, sweep_shield_effect
 from services.state_revision_service import combat_revision_after_commit, mark_session_revision_changed
 
 KIND = 'enemy_allied_ai_weapon_absorb'
@@ -38,12 +39,19 @@ def _origin(combat_id, token):
         'payload': {'combat_id': combat_id, 'expected_turn_token': token}}
 
 
+def _primary_shield(window):
+    return (window.cast_state['parent_kind'] == SHIELD_KIND
+        and not window.pending_snapshot['subattack'].get('sweep'))
+
+
 def _marker(window):
     context, root = window.cast_state, window.stack[0]
     bound = {'combat_id': window.combat_id, 'turn_token': window.turn_token,
         'attacker_id': context['attacker_id'], 'target_id': window.caster_id,
         'origin': context['origin'], 'payment': context['payment'], 'slot_remaining': context['slot_remaining'],
         'snapshot': window.pending_snapshot,
+        **({'sweep_defense': SHIELD_KIND} if context['parent_kind'] == SHIELD_KIND
+            and window.pending_snapshot['subattack'].get('sweep') else {}),
         'root': (root.id, root.caster_id, root.side, root.spell_name, root.spell_level)}
     return {'counterspell_id': window.pending_spell_id, 'fingerprint': combat_command_fingerprint(bound)}
 
@@ -61,7 +69,7 @@ def parent_matches(combat, window):
         marker = _marker(window)
         facts = {key: value for key, value in saved.items() if key not in {_WAIT, 'return_prefix'}}
         shot = window.pending_snapshot['subattack']
-        if window.cast_state.get('parent_kind') == SHIELD_KIND and (
+        if _primary_shield(window) and (
                 shot.get('attack_index') != continuation['attacks_completed'] or not shot['attack_roll'].get('hit')):
             return False
         sweep = shot.get('sweep')
@@ -103,8 +111,9 @@ def require_origin_receipt(session, combat, window):
     shot = snapshot['subattack']
     sweep = shot.get('sweep')
     shield = context['parent_kind'] == SHIELD_KIND
-    expected_roll = shot['attack_roll'] if shield else continuation['return_summary']['attack_result']
-    if shield:
+    primary_shield = _primary_shield(window)
+    expected_roll = shot['attack_roll'] if primary_shield else continuation['return_summary']['attack_result']
+    if primary_shield:
         shot_matches = (response.get('target_id') == window.caster_id and not response.get('pending_damage')
             and response.get('damage_roll') is None)
     elif sweep:
@@ -116,6 +125,10 @@ def require_origin_receipt(session, combat, window):
             and waiting.get('attack_total') == sweep['attack_total'] and waiting.get('damage_type') == sweep['damage_type']
             and response.get('target_id') == continuation['target_id']
             and response.get('target_state') == saved_primary['target_state'])
+        if shield:
+            shot_matches = (shot_matches and waiting.get('enemy_shield') == _effect(window)
+                and waiting.get('target_ac') == sweep['target_ac'] and waiting.get('hit') is True
+                and response.get('pending_damage') is True and response.get('damage') == saved_primary['damage'])
     else:
         shot_matches = (response.get('target_id') == window.caster_id and response.get('damage_roll') == shot['damage_roll']
             and combat_command_fingerprint({'components': response.get('damage_components')})
@@ -129,7 +142,7 @@ def require_origin_receipt(session, combat, window):
             or current.get('instant_spell_id') != window.pending_spell_id
             or current.get('pending_reaction_id') != window.reaction_id or not paid.get('reaction_used')
             or (continuation['decision'].get('action_type') == 'attack'
-                and ally.get('attacks_made') != continuation['attacks_completed'] + int(shield))
+                and ally.get('attacks_made') != continuation['attacks_completed'] + int(primary_shield))
             or (enemy is not None and (enemy.get('spell_slots') or {}).get(context['payment']['slot_used'])
                 != context['slot_remaining'])):
         raise HTTPException(409, _STALE)
@@ -188,11 +201,11 @@ def _effect(window):
     snapshot = window.pending_snapshot
     attack = snapshot['subattack']
     if window.cast_state['parent_kind'] == SHIELD_KIND:
-        from services.enemy_shield_counterspell_service import _effect as shield_effect
-
-        return {**shield_effect(window, outcome=window.outcome), 'source': SHIELD_KIND,
-            'attack_index': attack['attack_index'], 'reaction_spent': True, 'outcome': window.outcome,
-            'original_ac': attack['attack_roll']['target_ac']}
+        effect = sweep_shield_effect(window)
+        if sweep := attack.get('sweep'):
+            return {**effect, 'attack_index': snapshot['continuation']['attacks_completed'] - 1,
+                'original_ac': sweep['target_ac'], 'damage_stage': 'sweeping'}
+        return {**effect, 'attack_index': attack['attack_index'], 'original_ac': attack['attack_roll']['target_ac']}
     return {**window.cast_state['payment'], 'type': 'absorb_elements', 'source': KIND,
         'caster_id': window.caster_id, 'reaction_spent': True, 'outcome': window.outcome,
         'attack_index': snapshot['continuation']['attacks_completed'] - 1,
@@ -213,24 +226,26 @@ async def _waiting(db, session, combat, window, enemy):
     summary = _public_summary(combat, window)
     target = enemy_target_state(enemy) if enemy is not None else None
     shield = window.cast_state['parent_kind'] == SHIELD_KIND
-    if shield:
+    primary_shield = _primary_shield(window)
+    name = '护盾术' if shield else '吸收元素'
+    if primary_shield:
         summary.update(attack_result=deepcopy(shot['attack_roll']), target_state=target,
             target_new_hp=enemy.get('hp_current') if enemy is not None else None)
     elif sweep := shot.get('sweep'):
         from services.combat_ai_sweeping_service import attach_sweep
 
+        key = 'enemy_shield' if shield else 'enemy_absorption'
         waiting = {**sweep, 'total_damage': None, 'awaiting_damage': True, 'target_state': target,
-            'enemy_absorption': _effect(window), 'narration': '横扫次目标的吸收元素等待反制。'}
+            key: _effect(window), 'narration': f'横扫次目标的{name}等待反制。'}
         attach_sweep(summary, window.pending_snapshot['continuation']['attacks_completed'] - 1, waiting, waiting=True)
         summary['target_results'] = [target] if target is not None else []
     else:
         summary.update(target_state=target, target_new_hp=enemy.get('hp_current') if enemy is not None else None,
             damage_roll=deepcopy(shot['damage_roll']), damage_components=deepcopy(shot['components']))
     hit = '横扫次目标' if shot.get('sweep') else '原武器'
-    name = '护盾术' if shield else '吸收元素'
     result = {**summary, 'action': 'reaction_prompt',
         'combat_revision': combat_revision_after_commit(db, session),
-        'pending_save': True, 'pending_counterspell': True, 'pending_defense': True, 'pending_damage': not shield,
+        'pending_save': True, 'pending_counterspell': True, 'pending_defense': True, 'pending_damage': not primary_shield,
         'player_can_react': True, 'ai_counter_complete': False, 'ai_turn_continues': False,
         'ai_turn_resumable': False, 'reaction_effect': _effect(window),
         'reaction_prompt': await project(db, session, combat, reactor, prompt(window, reactor)),
@@ -298,6 +313,22 @@ async def stage_allied_weapon_shield(db, *, session, combat, attacker, enemy, co
         kind=SHIELD_KIND, choice=choice, others=others)
 
 
+async def stage_allied_sweep_shield(db, *, session, combat, attacker, enemy, continuation, subattack,
+        previous_choices=()):
+    from services.combat_hit_maneuver_service import ENEMY_SWEEP_SHIELD_POLICY
+    from services.spell_component_service import session_component_others
+
+    if ENEMY_SWEEP_SHIELD_POLICY is not True:
+        return None, None
+    others = await session_component_others(db, session)
+    choice = choose_sweep_shield(session, combat, enemy, subattack['maneuver_pending']['attack_roll'],
+        subattack['sweep'], component_others=others)
+    if choice is None:
+        return None, None
+    return await _stage_allied_weapon_defense(db, session, combat, attacker, enemy, continuation, subattack,
+        kind=SHIELD_KIND, choice=choice, others=others, previous_choices=previous_choices)
+
+
 async def _stage_allied_weapon_defense(db, session, combat, attacker, enemy, continuation, subattack, *,
         kind, choice, others, previous_choices=()):
     from services.eldritch_knight_ai_service import record_ai_attack_budget
@@ -332,7 +363,8 @@ async def _stage_allied_weapon_defense(db, session, combat, attacker, enemy, con
     await advance(db, session, combat, window)
     state = get_turn_state(combat, attacker_id)
     if window.reactor_id:
-        record_ai_attack_budget(state, continuation['decision'], continuation['attacks_completed'] + int(shield))
+        record_ai_attack_budget(state, continuation['decision'],
+            continuation['attacks_completed'] + int(_primary_shield(window)))
         save_turn_state(combat, attacker_id, state)
         return await _waiting(db, session, combat, window, enemy), None
     state.pop('ai_attack_continuation', None)
@@ -370,7 +402,7 @@ async def continue_cast(db, session, combat, window):
     if settle_hit:
         live_enemy = _enemy(session, window.caster_id) if present else None
         subattack = deepcopy(snapshot['subattack'])
-        if window.cast_state['parent_kind'] == SHIELD_KIND:
+        if _primary_shield(window):
             result = _resume_shielded_weapon_hit(combat, attacker, live_enemy, continuation, subattack, effect)
         elif subattack.get('sweep'):
             from services.combat_ai_sweeping_service import finish_saved_ai_sweep
