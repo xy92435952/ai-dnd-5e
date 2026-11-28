@@ -19,6 +19,18 @@ describe('buildConditionSummaries', () => {
     expect(formatConditionWithDuration('shield_spell', durations)).toBe('护盾术')
     expect(buildConditionImpactTags(['shield_spell'], durations)[0]).toMatchObject({ label: 'AC +5', tone: 'good' })
   })
+  it('shows the retained Shield deadline in rule summaries, AC tags, and the character sheet', () => {
+    const durations = { shield_spell: { rounds: 1, expires_on: 'turn_start', shield_world_expires_at_tick: 2 } }
+    const expiry = '游戏时间再推进 6 秒或施法者下一回合开始'
+    const [summary] = buildConditionSummaries(['shield_spell'], durations)
+    expect(summary.summary).toContain(expiry)
+    expect(summary.summary).toContain('免疫魔法飞弹伤害')
+    expect(formatConditionWithDuration('shield_spell', durations)).toBe(`护盾术（${expiry}时结束）`)
+    expect(buildConditionImpactTags(['shield_spell'], durations)[0]).toMatchObject({
+      label: 'AC +5', title: expect.stringContaining(summary.summary), tone: 'good',
+    })
+    expect(buildConditionSummaries([], durations)).toEqual([])
+  })
   it('explains the original caster poison deadline without replacing its disadvantages', () => {
     const durations = { poisoned: { clock: 'caster_turn', expires_on: 'caster_turn_end' } }
     expect(buildConditionSummaries(['poisoned'], durations)[0].summary).toContain('原施法者下一回合结束')

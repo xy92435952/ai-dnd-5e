@@ -1,4 +1,6 @@
-const SHIELD_RULE = 'AC +5，包含触发这次反应的攻击，并免疫魔法飞弹伤害。在战斗中持续至施法者下一回合开始。'
+const SHIELD_EFFECT = 'AC +5，包含触发这次反应的攻击，并免疫魔法飞弹伤害。'
+const SHIELD_RULE = `${SHIELD_EFFECT}在战斗中持续至施法者下一回合开始。`
+const SHIELD_WORLD_EXPIRY = '游戏时间再推进 6 秒或施法者下一回合开始时结束'
 
 const CONDITION_LABELS = {
   blinded: '目盲',
@@ -489,6 +491,7 @@ export function formatConditionWithDuration(condition, durations = {}) {
     return level ? `${conditionLabel(key)} ${level}` : conditionLabel(key)
   }
   const label = conditionLabel(key)
+  if (hasShieldWorldDeadline(key, durations)) return `${label}（${SHIELD_WORLD_EXPIRY}）`
   const duration = conditionDuration(condition, key, durations)
   return duration ? `${label} (${['mage_armor', 'stoneskin'].includes(key) ? longSpellDuration(duration) : formatShortDuration(duration)})` : label
 }
@@ -610,6 +613,12 @@ function durationEntry(durations = {}, condition) {
   return null
 }
 
+function hasShieldWorldDeadline(key, durations) {
+  if (key !== 'shield_spell') return false
+  const deadline = durationEntry(durations, key)?.shield_world_expires_at_tick
+  return Number.isInteger(deadline) && deadline > 0
+}
+
 function frostWorldRule(key, durations) {
   if (key !== 'ray_of_frost' || durationEntry(durations, key)?.expires_on !== 'world_time') return null
   return '速度降低 10 尺，剩余 6 秒游戏时间；时间推进后解除，同名减速不叠加。'
@@ -667,7 +676,8 @@ function conditionSummary(condition, durations = {}) {
   const duration = conditionDuration(condition, key, durations)
   const beneficial = Object.prototype.hasOwnProperty.call(BENEFICIAL_RULES, key)
   const label = conditionLabel(key)
-  const rule = poisonDeadlineRule(key, durations) || hitEffectRules(key, durations) || frostWorldRule(key, durations) || BENEFICIAL_RULES[key] || CONDITION_RULES[key] || '状态已生效；查看日志确认具体来源和持续时间。'
+  const rule = hasShieldWorldDeadline(key, durations) ? `${SHIELD_EFFECT}${SHIELD_WORLD_EXPIRY}。`
+    : poisonDeadlineRule(key, durations) || hitEffectRules(key, durations) || frostWorldRule(key, durations) || BENEFICIAL_RULES[key] || CONDITION_RULES[key] || '状态已生效；查看日志确认具体来源和持续时间。'
   const durationText = duration ? ` 持续：${['mage_armor', 'stoneskin'].includes(key) ? longSpellDuration(duration) : `${duration} 轮`}。` : ''
 
   return {
@@ -682,6 +692,9 @@ function conditionSummary(condition, durations = {}) {
 
 function conditionImpacts(key, condition = null, durations = {}) {
   if (key === 'exhaustion') return exhaustionImpacts(condition, durations)
+  if (hasShieldWorldDeadline(key, durations)) {
+    return [impact('shield_ac_bonus', 'AC +5', `${SHIELD_EFFECT}${SHIELD_WORLD_EXPIRY}。`, 'good')]
+  }
   const hitRule = hitEffectRules(key, durations)
   if (hitRule) {
     if (key === 'shocking_grasp') return [impact('reaction_blocked', '不能反应', hitRule)]
