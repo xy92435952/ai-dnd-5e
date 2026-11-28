@@ -162,7 +162,7 @@ async def test_slow_caps_native_enemy_attacks(client, db_session, spell_battle, 
             derived={**enemies[0]['derived'], 'spell_ability': 'int', 'spell_attack_bonus': 7})
     session.game_state = {**session.game_state, 'enemies': enemies}
     await db_session.commit()
-    combat_server_dice(d20=[1, 15, 15, 15, 1], damage=[4, 4, 4])
+    combat_server_dice(d20=[1, *([10] if enemy_spell else []), 15, 15, 15, 1], damage=[4, 4, 4])
     plan = {'action_type': 'attack', 'target_id': hero.id, '_planned': True}
     if enemy_spell:
         plan.update(action_type='spell', action_name='Scorching Ray', spell_level=2)

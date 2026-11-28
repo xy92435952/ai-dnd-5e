@@ -116,6 +116,42 @@ async def _refresh_hit_defender(db, resolution, session=None):
     resolution.target_new_hp = defender.hp_current
 
 
+async def finish_player_slow_spell_as_ai(db, session, combat, caster, actor_name, user_id, pending_id):
+    from api.combat.schemas import SpellConfirmRequest
+    from api.combat.spell_rolls import confirm_spell_command
+    from services.ai_counterspell_service import remember_result
+    from services.combat_ai_budget_service import begin_ai_action
+    from services.combat_banishment_return_ai_spell_service import finish_ai_spell_turn
+    from services.combat_death_save_service import turn_token
+    from services.combat_slow_spell_delay_service import AI_PLAYER_COMPLETION, player_spell_is_waiting
+
+    actor_id, token = str(caster.id), turn_token(combat)
+    begin_ai_action(combat, actor_id, kind='spell')
+    state = _get_ts(combat, actor_id)
+    state[AI_PLAYER_COMPLETION] = {'turn_token': token, 'pending_spell_id': pending_id}
+    _save_ts(combat, actor_id, state)
+    result = await confirm_spell_command(str(session.id), SpellConfirmRequest(pending_spell_id=pending_id),
+        db, user_id, project_response=False)
+    result = {**result, 'actor_id': actor_id, 'actor_name': actor_name, 'next_turn_index': combat.current_turn_index,
+        'round_number': combat.round_number, 'entity_positions': dict(combat.entity_positions or {})}
+    if player_spell_is_waiting(result):
+        remember_result(session, combat, actor_id, token, result, allow_new_defense=True)
+        return result
+    if not result.get('combat_over'):
+        state = _get_ts(combat, actor_id)
+        state.pop(AI_PLAYER_COMPLETION, None)
+        _save_ts(combat, actor_id, state)
+        logs = await resolve_ai_end_of_turn(db, combat=combat, session_id=str(session.id),
+            session=session, actor_name=actor_name, is_enemy=False, enemy=None, character=caster,
+            enemies=list((session.game_state or {}).get('enemies', [])))
+        for log in logs:
+            db.add(log)
+        result = await finish_ai_spell_turn(db, session=session, combat=combat,
+            actor_id=actor_id, actor_name=actor_name, saved={'turn_token': token}, result=result)
+    remember_result(session, combat, actor_id, token, result, allow_new_defense=True)
+    return result
+
+
 async def handle_ai_spell_action(
     session_id: str,
     db,
@@ -274,7 +310,7 @@ async def handle_ai_spell_action(
             combat=combat, declared_cast=resume_spell, resume_save=(resume_cast or {}).get('save_resolution'),
             resume_hit=(resume_cast or {}).get('hit_resolution'),
             resume_counter=(resume_cast or {}).get('counter_resolution'),
-            counter_origin=cast_saved if not resume_spell and not resume_cast else None,
+            counter_origin=cast_saved if not resume_spell else None,
         )
     except AiCounterspellPending as waiting:
         result = await waiting_result(db, session, combat, waiting.window)
@@ -388,7 +424,8 @@ async def handle_ai_spell_action(
                 allow_new_defense=True)
             if not (area_hazard or area_fall_counter) and resume_cast:
                 bind_ai_shield(session, combat, waiting.prompt)
-        if 'ray_of_frost_damage_snapshot' in waiting.context.get('spell_data', {}):
+        if (cast_saved.get('_slow_ai_completion') or cast_saved.get('_slow_ai_roll')
+                or 'ray_of_frost_damage_snapshot' in waiting.context.get('spell_data', {})):
             remember_result(session, combat, actor_id, saved['turn_token'], result,
                 saved=saved, allow_new_defense=True)
         await commit_revisioned(db, session, session_changed=False, combat_changed=True)
@@ -431,7 +468,8 @@ async def handle_ai_spell_action(
         spell_turn['bonus_spell_cast'] = True
     elif not spell_resolution.is_cantrip:
         spell_turn['leveled_action_spell_cast'] = True
-    if achar:
+    delayed = (spell_resolution.dice_detail or {}).get('slow_spell_delayed')
+    if achar and not delayed:
         from services.eldritch_knight_service import record_war_magic
         from services.combat_spell_roll_service import spell_action_cost
         record_war_magic(achar, spell_turn, is_cantrip=spell_resolution.is_cantrip,
@@ -451,7 +489,8 @@ async def handle_ai_spell_action(
             spell_attack_detail = "结果：法术攻击命中"
         else:
             spell_attack_detail = "结果：法术攻击未命中"
-    vivid = None if resume_cast or (spell_resolution.dice_detail or {}).get('spell_blocked') or spell_resolution.target_results else await narrate_action(
+    vivid = None if (resume_cast or delayed or (spell_resolution.dice_detail or {}).get('spell_blocked')
+        or spell_resolution.target_results) else await narrate_action(
         actor_name=actor_name,
         actor_class=ai_class,
         target_name=spell_resolution.target_name or "目标",
@@ -519,6 +558,7 @@ async def handle_ai_spell_action(
         for hazard in (target.get('forced_movement') or {}).get('hazards', []))
     from services.combat_slow_cast_service import is_slow
     remember_result(session, combat, actor_id, cast_saved['turn_token'], result, saved=cast_saved,
-        allow_new_defense=paid_terrain_defense or is_slow(spell_resolution.spell_data))
+        allow_new_defense=bool(paid_terrain_defense or is_slow(spell_resolution.spell_data)
+            or cast_saved.get('_slow_ai_roll') or cast_saved.get('_slow_ai_completion')))
     await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     return result

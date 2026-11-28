@@ -189,6 +189,17 @@ async def replay_turn(db, session, combat, req, user_id):
                 raise HTTPException(409, _AREA_FALL_MISMATCH)
             await require_origin_receipt(db, session, window, combat=combat)
         return response
+    if combat and combat.turn_order and not response.get('ai_counter_complete') and turn_token(combat) == token:
+        from services.combat_slow_spell_delay_service import AI_PLAYER_COMPLETION, player_spell_is_waiting
+        player_completion = get_turn_state(combat, record.actor_character_id).get(AI_PLAYER_COMPLETION) or {}
+        if player_completion.get('turn_token') == token:
+            spell_receipt = combat_receipt(session, f"spell-confirm:{player_completion['pending_spell_id']}")
+            if (not spell_receipt or spell_receipt.combat_id != combat_id
+                    or spell_receipt.actor_character_id != record.actor_character_id or spell_receipt.response is None):
+                raise HTTPException(409, '原玩家施法的AI接手回执已改变，请刷新。')
+            if not player_spell_is_waiting(spell_receipt.response):
+                return None
+            return {**response, **deepcopy(spell_receipt.response)}
     if not response.get('ai_counter_complete') and response.get('ai_turn_continues'):
         return None
     from services.ai_spell_enemy_shield_service import (
@@ -286,7 +297,8 @@ async def stage(db, *, session, combat, caster, actor_name, context, origin):
             'origin': {'receipt_key': identity(str(combat.id), token),
                 'payload': {'combat_id': str(combat.id), 'expected_turn_token': token}}},
         concentration_id=(field(caster, 'class_resources', {}) or {}).get(INSTANCE_KEY, {}).get('id')
-            if context['spell_data'].get('concentration') else None, stack=[frame])
+            if context['spell_data'].get('concentration') and context.get('_slow_spell_roll', 0) <= 10 else None,
+        stack=[frame])
     state = get_turn_state(combat, caster_id)
     from services.combat_spell_roll_service import spell_action_cost
     action = spell_action_cost(context['spell_data'])

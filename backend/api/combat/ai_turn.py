@@ -900,6 +900,22 @@ async def _ai_combat_turn_locked(
             ))
         return await finish_ai_confusion_turn(db, session, combat, confused_actor, confusion_turn)
 
+    from services.combat_slow_spell_delay_service import AI_PLAYER_COMPLETION, ready_delayed_spell, take_ready_ai_spell
+    player_completion = _get_ts(combat, actor_id).get(AI_PLAYER_COMPLETION) or {}
+    active_completion = player_completion.get('turn_token') == current_token
+    delayed = ready_delayed_spell(combat, e if is_enemy else achar, actor_id)
+    if active_completion or delayed:
+        if not active_completion and 'ai_context' in delayed['cast']:
+            saved_cast = take_ready_ai_spell(combat, actor_id, delayed)
+            response = await handle_ai_spell_action(session_id, db, session, combat, turn_order, next_index,
+                actor_id, actor_name, is_enemy, achar, actor_derived, None, '', {},
+                state, enemies, enemies_alive, all_characters, enemy=e, resume_cast=saved_cast)
+        else:
+            from api.combat.ai_turn_spell import finish_player_slow_spell_as_ai
+            response = await finish_player_slow_spell_as_ai(db, session, combat, achar, actor_name, user_id,
+                player_completion['pending_spell_id'] if active_completion else delayed['completion_id'])
+        return await _broadcast_ai_turn_result(session, combat, db, response, user_id)
+
     from services.combat_ai_long_casting_service import continue_ai_long_casting
     casting_response = await continue_ai_long_casting(db, session, combat, achar, user_id)
     if casting_response is not None:

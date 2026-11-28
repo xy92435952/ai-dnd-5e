@@ -276,6 +276,16 @@ async def spell_confirm(
     两步施法 Step 2：掷伤害/治疗骰，消耗法术位，应用效果。
     必须在 /spell-roll 之后调用。
     """
+    return await confirm_spell_command(session_id, req, db, user_id)
+
+
+async def confirm_spell_command(session_id, req, db, user_id, *, project_response=True):
+    async def project(response):
+        if not project_response:
+            return response
+        from api.combat._shared import _project_combat_event_for_user
+        return await _project_combat_event_for_user(db, session, user_id, response)
+
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     receipt_key = f"spell-confirm:{req.pending_spell_id}"
@@ -449,8 +459,7 @@ async def spell_confirm(
             actor_id=caster_entity_id, payload=payload, response=response)
         await commit_revisioned(db, session, session_changed=bool(response.get('combat_over')), combat_changed=True)
         await _broadcast_combat(session, combat_obj, ray_return_event(caster, response), db=db)
-        from api.combat._shared import _project_combat_event_for_user
-        return await _project_combat_event_for_user(db, session, user_id, response)
+        return await project(response)
     except (SpellSavePending, SpellHitPending) as waiting:
         from services.combat_confirmed_spell_response_service import build_waiting_spell_response
         from services.combat_area_spell_continuation_service import area_ready_shield_binder
@@ -463,8 +472,7 @@ async def spell_confirm(
         await commit_revisioned(db, session, session_changed=bool(pending.get('pending_enemy_spell_shield') or pending.get('pending_enemy_spell_absorb')),
             combat_changed=True)
         await _broadcast_combat(session, combat_obj, event, db=db)
-        from api.combat._shared import _project_combat_event_for_user
-        return await _project_combat_event_for_user(db, session, user_id, response)
+        return await project(response)
     except CombatSpellResolutionError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
     except BardicInspirationError as exc:
@@ -506,5 +514,4 @@ async def spell_confirm(
     await _broadcast_combat(session, combat_obj, event, db=db)
 
 
-    from api.combat._shared import _project_combat_event_for_user
-    return await _project_combat_event_for_user(db, session, user_id, response_payload)
+    return await project(response_payload)

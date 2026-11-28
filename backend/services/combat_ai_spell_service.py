@@ -382,7 +382,12 @@ async def resolve_ai_spell_action(
     from services.combat_ray_spell_service import is_ray_spell
     from services.combat_acid_splash_service import is_acid_splash, validate_first_cantrip_targets
     from services.combat_spell_reference_service import execution_identity_fields, saved_spell_name
+    from services.combat_slow_spell_delay_service import delay_paid_ai_spell, requires_slow_spell_roll, roll_slow_spell
+    from services.combat_spell_roll_service import spell_action_cost
     resumed = resume_hit or resume_save or resume_counter
+    slow_roll = (resumed or {}).get('_slow_spell_roll', 0)
+    slow_completion = bool((resumed or {}).get('_slow_ai_completion'))
+    starting_completion = slow_completion and resumed is resume_counter
     missile_plan = deepcopy((resumed or {}).get('magic_missile_plan'))
     orb_plan = deepcopy((resumed or {}).get('chromatic_orb_plan'))
     single_attack = deepcopy((resumed or {}).get('single_attack'))
@@ -562,7 +567,7 @@ async def resolve_ai_spell_action(
         is_cantrip = spell_data.get("level", 0) == 0
         spell_type = spell_data.get("type", "damage")
         if combat is not None and not ready_cast:
-            from services.combat_spell_roll_service import validate_spell_turn_state, spell_action_cost, CombatSpellRollError
+            from services.combat_spell_roll_service import validate_spell_turn_state, CombatSpellRollError
             try:
                 validate_spell_turn_state((turn_states or {}).get(_caster_id(caster), {}),
                     is_cantrip=is_cantrip, action_cost=spell_action_cost(spell_data), actor=caster,
@@ -757,22 +762,26 @@ async def resolve_ai_spell_action(
         if ready_cast:
             spell_name = ready_cast['spell_name']
         caster_id = _caster_id(caster)
-        if spell_data.get("concentration") and caster:
-            await set_concentration_with_cleanup(
-                db,
-                session,
-                caster,
-                spell_name,
-                caster_id=caster_id,
-                spell=spell_data,
-            )
-            _persist_enemy_caster_state(
-                session=session,
-                state=state,
-                enemies=enemies,
-                caster=caster,
-                flag_modified_func=flag_modified_func,
-            )
+        if combat is not None and counter_origin is not None and not ready_cast and requires_slow_spell_roll(
+                caster, {'action_cost': spell_action_cost(spell_data)}, spell_data):
+            slow_roll = roll_slow_spell(db, str(session.id), caster, spell_name)
+            counter_origin['_slow_ai_roll'] = slow_roll
+
+    if starting_completion and spell_target and not spell_data.get('aoe'):
+        from services.banishment_world_service import present_in_scene
+        from services.combat_core_spell_service import resolve_target
+        targets = core_targets if missile_plan or is_acid_splash(spell_data) else [spell_target]
+        for target_id in targets:
+            target = await resolve_target(db, enemies, str(target_id))
+            if target is None or not present_in_scene(target, session):
+                return AiSpellResolution(spell_name=spell_name, spell_level=spell_level, spell_target=None,
+                    spell_data=spell_data, is_cantrip=is_cantrip,
+                    mechanical_narration=f'{actor_name}延后施放的{spell_name}因原目标离场而作废，保留已付资源。',
+                    dice_detail={'cancelled': True, 'slow_spell_wasted': True})
+    if spell_data.get('concentration') and caster and (not resumed and slow_roll <= 10 or starting_completion):
+        await set_concentration_with_cleanup(db, session, caster, spell_name, caster_id=caster_id, spell=spell_data)
+        _persist_enemy_caster_state(session=session, state=state, enemies=enemies, caster=caster,
+            flag_modified_func=flag_modified_func)
 
     original_save_fields = ({'blight_spell_policy': 1, 'blight_cast_snapshot': deepcopy(blight_cast)} if blight_cast else {})
     if toll_cast:
@@ -788,6 +797,7 @@ async def resolve_ai_spell_action(
             'bonus_healing': bonus_healing, 'planned_area': list(planned_area) if planned_area is not None else None,
             'target_ids': list(core_targets), 'actor_derived': deepcopy(actor_derived),
             'allow_hit_reactions': allow_hit_reactions,
+            **({'_slow_spell_roll': slow_roll} if slow_roll else {}),
             **original_save_fields,
             **({'chromatic_orb_plan': deepcopy(orb_plan)} if orb_plan else {}),
             **({'single_attack': deepcopy(single_attack)} if single_attack else {}),
@@ -802,6 +812,8 @@ async def resolve_ai_spell_action(
         enemies = list(state.get('enemies', []))
         if is_enemy:
             caster = next((e for e in enemies if str(e.get('id')) == caster_id), caster)
+    if slow_roll >= 11 and not slow_completion:
+        return delay_paid_ai_spell(combat, caster_id, actor_name, resumed or context, counter_origin)
     if missile_plan:
         from services.combat_ai_magic_missile_service import resolve_ai_magic_missile
         context = resumed if resumed else {
