@@ -241,13 +241,14 @@ export const gameApi = {
    * @returns {Promise<CombatStateResponse>}
    */
   getCombat:    (sessionId) => api.get(`/game/combat/${sessionId}`, { timeout: 15000 }),
-  combatAction: (sessionId, actionText, targetId = null, isRanged = false, isOffhand = false, expectedTurnToken = null) =>
+  combatAction: (sessionId, actionText, targetId = null, isRanged = false, isOffhand = false, expectedTurnToken = null, combatId = null) =>
     api.post(`/game/combat/${sessionId}/action`, {
       request_id: crypto.randomUUID(),
       action_text: actionText,
       target_id:   targetId,
       is_ranged:   isRanged,
       is_offhand:  isOffhand,
+      ...(combatId ? { combat_id: combatId } : {}),
       ...(expectedTurnToken ? { expected_turn_token: expectedTurnToken } : {}),
     }),
   attackRoll: (sessionId, intent) =>

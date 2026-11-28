@@ -16,6 +16,10 @@ from services.session_access_service import assert_character_in_session
 from services.state_revision_service import commit_revisioned
 
 
+def is_wake_action(text):
+    return text.strip().casefold() in {'唤醒', 'wake'}
+
+
 async def maybe_handle_pre_attack_action(
     *,
     session_id: str,
@@ -38,22 +42,27 @@ async def maybe_handle_pre_attack_action(
         return await resolve_rescue(db,session=session,combat=combat,player=player,target_id=target_id,
             turn_state=ts,release=action_text=='release_rescue')
 
-    # Helping a magically sleeping ally uses the 2014 wake action, not an
-    # attack advantage on an incapacitated creature.
-    if target_id and ('协助' in action_text or 'help' in action_text.lower()):
+    explicit_wake = is_wake_action(action_text)
+    if target_id and (explicit_wake or '协助' in action_text or 'help' in action_text.lower()):
         from services.combat_core_spell_service import resolve_target, field, wake_magical_sleep
         target = await resolve_target(db, enemies, target_id)
         if target and (field(target, 'condition_durations', {}) or {}).get('magical_sleep'):
+            if player is None:
+                raise HTTPException(403, '只能用当前控制的角色唤醒生物。')
             _assert_player_can_take_basic_action(player, ts)
             if ts['action_used'] or int(ts.get('attacks_made') or 0) > 0:
                 raise HTTPException(400, '本回合行动已用尽')
             if isinstance(target, Character):
                 await assert_character_in_session(target, session, db)
-            from services.combat_banishment_service import is_banished
+            from services.banishment_world_service import present_in_scene
             from services.combat_held_item_service import can_reach_adjacent
+            from services.dnd_character_rules import is_dead
             from services.weapon_bond_service import plane_of
+            if is_dead(target):
+                raise HTTPException(409, '目标已死亡，无法唤醒。')
             positions = combat.entity_positions or {}
-            if (is_banished(target) or plane_of(player, session) != plane_of(target, session)
+            if (field(target, 'present', True) is False or not present_in_scene(target, session)
+                    or plane_of(player, session) != plane_of(target, session)
                     or not can_reach_adjacent(combat.grid_data, positions.get(str(player_id)), positions.get(str(target_id)))):
                 raise HTTPException(400, '唤醒需要触及同一位面 5 尺内的目标，且没有实体阻隔。')
             wake_magical_sleep(target)
@@ -63,12 +72,20 @@ async def maybe_handle_pre_attack_action(
                 from sqlalchemy.orm.attributes import flag_modified
                 session.game_state = {**state, 'enemies': enemies}
                 flag_modified(session, 'game_state')
-            narration = f"{player_name}用一个动作唤醒了{field(target, 'name')}；目标仍处于倒地姿态。"
+            conditions = field(target, 'conditions', []) or []
+            if 'unconscious' in conditions:
+                narration = f"{player_name}用一个动作结束了{field(target, 'name')}的魔法睡眠，目标仍失去意识。"
+            else:
+                narration = f"{player_name}用一个动作唤醒了{field(target, 'name')}。"
+                if 'prone' in conditions:
+                    narration += '目标仍处于倒地姿态。'
             db.add(GameLog(session_id=session_id, role='player', content=narration, log_type='combat'))
             await commit_revisioned(db, session, session_changed=False, combat_changed=True)
             return {'action': 'wake', 'narration': narration, 'turn_state': ts, 'target_id': target_id,
-                'target_state': {'target_id': target_id, 'conditions': field(target, 'conditions', []),
+                'target_state': {'target_id': target_id, 'conditions': conditions,
                     'condition_durations': field(target, 'condition_durations', {})}, 'combat_over': False, 'outcome': None}
+    if explicit_wake:
+        raise HTTPException(409, '目标当前没有魔法睡眠。')
 
     # ── 冲刺 ────────────────────────────────────────────
     if "冲刺" in action_text or "dash" in action_text.lower():

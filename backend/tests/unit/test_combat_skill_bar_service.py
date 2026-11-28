@@ -278,3 +278,13 @@ def test_shield_hint_accepts_higher_slots_after_first_level_is_empty():
     shield = next(slot for slot in build_skill_bar(actor) if slot['k'] == 'shield')
     assert '可选择消耗的环级' in shield['reason']
     assert not shield['available']  # Casting still starts from a bound reaction prompt.
+
+
+def test_universal_help_stays_available_when_a_class_uses_slot_six():
+    for char_class in ('Bard', 'Druid', 'Paladin', 'Rogue', 'Wizard'):
+        bar = build_skill_bar(_character(char_class, level=3))
+        help_actions = [item for item in bar if item['k'] == 'help']
+        assert len(help_actions) == 1, char_class
+        assert help_actions[0]['available'] and help_actions[0]['cost'] == '动作'
+        assert help_actions[0]['key'] == ''
+        assert next(item for item in bar if item['key'] == '6')['k'] != 'help'

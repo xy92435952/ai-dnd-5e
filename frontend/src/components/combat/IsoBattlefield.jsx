@@ -4,7 +4,7 @@ import TerrainMark from './TerrainMark'
 import IsoUnit from './IsoUnit'
 import { buildLongJumpPreview } from '../../utils/jumpRules'
 import { difficultTerrainDetail } from '../../utils/movementCost'
-import { sphereContains, isCombatEntityDead } from '../../utils/combat'
+import { sphereContains, isCombatEntityDead, isMagicallyAsleep } from '../../utils/combat'
 import { isWithinIceStormHeight } from '../../utils/iceStorm'
 import { buildCombatRuleTags } from '../../utils/combatRuleTags'
 import {
@@ -130,9 +130,11 @@ export default function IsoBattlefield({
       : !ent && !moveMode && !aoePreview
         ? joinTitleParts([emptyCellReason(terrainDetail), coverPathHint])
         : ''
+    const waking = isMagicallyAsleep(ent)
+    const canHelp = helpMode && ent && entId !== playerId && (!ent.is_enemy || waking)
     const title = ent
-      ? helpMode && !ent.is_enemy && entId !== playerId
-        ? withTerrainHint(joinTitleParts([`协助 ${ent.name || entId}`, aoeUnitHint]), terrainDetail)
+      ? canHelp
+        ? withTerrainHint(joinTitleParts([`${waking ? '唤醒' : '协助'} ${ent.name || entId}`, aoeUnitHint]), terrainDetail)
         : withTerrainHint(joinTitleParts([`选择 ${ent.name || entId}`, selectedAttackHint, aoeUnitHint]), terrainDetail)
       : aoePreview && !isWall
         ? withTerrainHint(buildAoeCellTitle({ template: aoeTemplate, locked: aoeLockedCenter === key, x, y, impact: aoeImpact }), terrainDetail)
@@ -153,7 +155,7 @@ export default function IsoBattlefield({
           if (aoePreview && !isWall && !ent) {
             onAoeLockCenter(key)
           } else if (ent && !isWall) {
-            if (helpMode && !ent.is_enemy && entId !== playerId) {
+            if (canHelp) {
               onHelpTarget(entId, ent)
             } else {
               onSelectTarget(entId)
@@ -182,7 +184,7 @@ export default function IsoBattlefield({
             playerId={playerId}
             isCurTurn={isCurTurn}
             isTarget={isTarget}
-            isHelpTarget={helpMode && !ent.is_enemy && entId !== playerId}
+            isHelpTarget={canHelp}
           />
         )}
       </IsoBattlefieldCell>

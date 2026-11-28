@@ -23,6 +23,10 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
     offhand_error = get_two_weapon_fighting_error(player)
 
     bar: list[dict[str, Any]] = []
+    help_action = {
+        "k": "help", "label": "协助", "glyph": "☉",
+        "cost": "动作", "key": "6", "kind": "action", "available": True,
+    }
 
     bar.append({
         "k": "atk", "label": "普通攻击", "glyph": "⚔", "cost": "动作",
@@ -202,10 +206,7 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
             "available": bool(resources.get("portent_dice", [])),
         })
     else:
-        bar.append({
-            "k": "help", "label": "协助", "glyph": "☉",
-            "cost": "动作", "key": "6", "kind": "action", "available": True,
-        })
+        bar.append(help_action)
 
     if cls == "Monk" and level >= 2:
         ki_left = resources.get("ki_remaining", 0)
@@ -273,6 +274,8 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
                     bar[i]={**item,'available':False,'reason':'野性变身中请先恢复原形'}
     rescue = resources.get('rescue_target')
     bar=bar[:10]
+    if not any(action['k'] == 'help' for action in bar):
+        bar.append({**help_action, 'key': ''})
     bar.append({'k':'release_rescue' if rescue else 'rescue_drag','label':'放下同伴' if rescue else '救援拖拽',
         'glyph':'援','key':'','kind':'free' if rescue else 'action','cost':'免费' if rescue else '动作',
         'available':not bool(resources.get('wild_shape_active')),'requires_target':not bool(rescue),

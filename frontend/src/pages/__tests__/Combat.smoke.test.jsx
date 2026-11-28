@@ -2467,6 +2467,32 @@ describe('Combat render smoke', () => {
     expect(screen.getByText(/Longbow 弹药 -1，剩余 19/)).toBeInTheDocument()
   })
 
+  it('lets the active combat owner Wake a magically sleeping opponent from the battlefield', async () => {
+    wsConnectedMock.mockReturnValue(true)
+    const enemy = { ...combatFixture.entities['enemy-1'], conditions: ['unconscious', 'prone'],
+      condition_durations: { unconscious: 10, magical_sleep: { spell_name: 'Sleep' } } }
+    const asleep = { ...combatFixture, entities: { ...combatFixture.entities, 'enemy-1': enemy },
+      entity_positions: { ...combatFixture.entity_positions, 'enemy-1': { x: 6, y: 5 } } }
+    const awake = { ...asleep, entities: { ...asleep.entities,
+      'enemy-1': { ...enemy, conditions: ['prone'], condition_durations: {} } } }
+    getCombatMock.mockImplementation(() => Promise.resolve(combatActionMock.mock.calls.length ? awake : asleep))
+    getSkillBarMock.mockResolvedValue({
+      bar: [{ k: 'help', label: '协助', glyph: '☉', cost: '动作', key: '4', kind: 'bonus', available: true }],
+    })
+    combatActionMock.mockResolvedValue({ action: 'wake', turn_state: { action_used: true } })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: /^协助：/ }))
+    fireEvent.click(screen.getByRole('button', { name: '继续：协助' }))
+    expect(screen.getByText('选择协助或唤醒目标')).toBeInTheDocument()
+    const sleeper = await screen.findByRole('button', { name: /^唤醒 训练假人/ })
+    fireEvent.click(sleeper)
+    await waitFor(() => expect(combatActionMock).toHaveBeenCalledTimes(1))
+    expect(combatActionMock).toHaveBeenCalledWith('sess-1', '唤醒', 'enemy-1', false, false, '2:0:char-1', 'battle-1')
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^唤醒 训练假人/ })).not.toBeInTheDocument())
+  })
+
   it('lets the active combat owner Help an ally from the battlefield', async () => {
     wsConnectedMock.mockReturnValue(true)
     const helpCombat = {

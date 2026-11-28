@@ -772,6 +772,11 @@ export function isCombatEntityDead(ent) {
   return getCombatLifeState(ent) === 'dead'
 }
 
+export function isMagicallyAsleep(entity) {
+  return Boolean(entity?.condition_durations?.magical_sleep
+    && entity.conditions?.includes('unconscious') && !isCombatEntityDead(entity))
+}
+
 /**
  * 生成威胁区：每个存活敌人相邻 8 格都算威胁格。
  *

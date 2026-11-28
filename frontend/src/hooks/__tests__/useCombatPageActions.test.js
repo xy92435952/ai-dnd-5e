@@ -3269,7 +3269,7 @@ describe('useCombatPageActions websocket sync', () => {
     expect(deps.setError).not.toHaveBeenCalled()
   })
 
-  it('rejects enemy and self Help targets without sending an action', async () => {
+  it('rejects an awake enemy and self as Help targets without sending an action', async () => {
     const { result, deps } = renderActions({
       helpMode: true,
       entities: {
@@ -3283,7 +3283,7 @@ describe('useCombatPageActions websocket sync', () => {
     })
 
     expect(gameApi.combatAction).not.toHaveBeenCalled()
-    expect(deps.setError).toHaveBeenCalledWith('请选择一名队友作为协助目标')
+    expect(deps.setError).toHaveBeenCalledWith('请选择要协助的队友，或要唤醒的生物')
   })
 
   it('updates host authority and refreshes the guarded room snapshot for membership events', () => {

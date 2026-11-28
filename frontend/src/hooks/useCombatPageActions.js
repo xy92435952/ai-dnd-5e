@@ -8,7 +8,7 @@ import { playCombatResult } from '../audio/combatAudio'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { gameApi } from '../api/client'
 import { useCombatCheckActions } from './useCombatCheckActions'
-import { buildSpellAoePreview, getAoePreviewCenterKey, getCombatTurnToken, getSkillUnavailableReason } from '../utils/combat'
+import { buildSpellAoePreview, getAoePreviewCenterKey, getCombatTurnToken, getSkillUnavailableReason, isMagicallyAsleep } from '../utils/combat'
 import { buildAiTurnDiceResult } from '../utils/combatAiTurnLogs'
 import { createCombatSkillClickHandler } from '../utils/combatSkillActions'
 import { formatCombatError } from '../utils/combatErrors'
@@ -811,12 +811,14 @@ export function useCombatPageActions({
   const handleHelpTarget = useCallback(async (entityId) => {
     if (!helpMode || !canActThisTurn || isProcessing) return false
     const target = entityId ? entities?.[entityId] : null
-    if (!entityId || entityId === playerId || entityId === myCharacterId || target?.is_enemy) {
-      setError('请选择一名队友作为协助目标')
+    const waking = isMagicallyAsleep(target)
+    if (!target || entityId === actorId || (target.is_enemy && !waking)) {
+      setError('请选择要协助的队友，或要唤醒的生物')
       return false
     }
     try {
-      const result = await gameApi.combatAction(sessionId, '协助', entityId, false, false, getCombatTurnToken(combat))
+      const result = await gameApi.combatAction(sessionId, waking ? '唤醒' : '协助', entityId,
+        false, false, getCombatTurnToken(combat), ...(waking ? [combat?.combat_id] : []))
       if (result?.turn_state) setTurnState(result.turn_state)
       await onLoadCombat?.({ throwOnError: true, scheduleAi: false })
       setHelpMode(false)
@@ -826,14 +828,13 @@ export function useCombatPageActions({
       return false
     }
   }, [
+    actorId,
     canActThisTurn,
     combat,
     entities,
     helpMode,
     isProcessing,
-    myCharacterId,
     onLoadCombat,
-    playerId,
     sessionId,
     setError,
     setHelpMode,

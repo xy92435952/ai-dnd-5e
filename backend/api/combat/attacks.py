@@ -9,7 +9,7 @@ from database import get_db
 from models import Character, CombatState
 from api.deps import assert_can_act, assert_session_access, get_session_or_404, get_user_id
 from api.combat._shared import _assert_expected_turn_token, _broadcast_combat
-from api.combat.attack_actions import maybe_handle_pre_attack_action
+from api.combat.attack_actions import is_wake_action, maybe_handle_pre_attack_action
 from api.combat.attack_rolls import attack_roll, damage_roll
 from api.combat.schemas import AttackRollRequest, CombatActionRequest, DamageRollRequest
 from api.combat.mutation_route import CombatMutationRoute
@@ -28,7 +28,7 @@ router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRo
 
 def basic_action_text(text):
     lowered = text.lower()
-    return any(word in lowered for word in ("闪避", "dodge", "冲刺", "dash", "脱离", "disengage", "协助", "help", "rescue_drag", "release_rescue"))
+    return is_wake_action(text) or any(word in lowered for word in ("闪避", "dodge", "冲刺", "dash", "脱离", "disengage", "协助", "help", "rescue_drag", "release_rescue"))
 
 
 @router.post("/combat/{session_id}/action", response_model=CombatActionResult)
@@ -37,6 +37,12 @@ async def combat_action(session_id: str, req: CombatActionRequest,
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     is_offhand = req.is_offhand or "副手" in req.action_text or "offhand" in req.action_text.lower()
+    explicit_wake = is_wake_action(req.action_text)
+    if explicit_wake:
+        if not (req.request_id and req.combat_id and req.expected_turn_token and req.target_id):
+            raise HTTPException(422, '唤醒需要请求 ID、战斗 ID、回合令牌和目标，请刷新战斗页面。')
+        if req.is_ranged or is_offhand:
+            raise HTTPException(400, '唤醒需要一个动作接触目标。')
     basic = not is_offhand and basic_action_text(req.action_text)
     basic_key = f'basic:{req.request_id}' if basic and req.request_id else None
     if basic_key:
@@ -106,6 +112,8 @@ async def combat_action(session_id: str, req: CombatActionRequest,
     assert_no_pending_smite(combat)
     await assert_no_pending_reaction(db, combat)
     player = await db.get(Character, actor_id)
+    if explicit_wake and player is None:
+        raise HTTPException(403, '只能用当前控制的角色唤醒生物。')
     with atomic_combat_batch(db):
         response = await maybe_handle_pre_attack_action(
             session_id=session_id, action_text=req.action_text, target_id=req.target_id, db=db,

@@ -157,3 +157,42 @@ async def test_sleep_drops_and_spell_payment_roll_back_together_if_ledger_write_
     await db_session.refresh(session)
     await db_session.refresh(caster)
     assert len(session.game_state['ground_items']) == 2 and caster.spell_slots == {'1st': 2}
+
+
+async def test_waking_a_sleeping_opponent_has_its_own_replayable_action(client, db_session, sleep_targets):
+    session, caster, combat, headers, _, ward = sleep_targets
+    enemies = deepcopy(session.game_state['enemies'])
+    enemies[0].update(conditions=['unconscious', 'prone'], condition_durations={
+        'unconscious': 10, 'magical_sleep': {'source_id': caster.id, 'spell_name': 'Sleep'}})
+    session.game_state = {**session.game_state, 'enemies': enemies}
+    combat.entity_positions = {caster.id: {'x': 5, 'y': 5}, 'target': {'x': 6, 'y': 5},
+        ward.id: {'x': 5, 'y': 6}}
+    await db_session.commit()
+    url = f'/game/combat/{session.id}'
+    intent = {**turn(combat), 'request_id': str(uuid4()), 'target_id': 'target', 'action_text': '唤醒'}
+    # A selected creature can have awakened since the public board was read.
+    # That request must neither attack it nor become an ordinary Help action.
+    for override, code in (
+        ({'target_id': ward.id}, 409),
+        ({'entity_id': 'target'}, 403),
+        ({'combat_id': 'wrong-battle'}, 409),
+        ({'expected_turn_token': None}, 422),
+    ):
+        rejected = await client.post(url+'/action', headers=headers, json={**intent, **override})
+        assert rejected.status_code == code, rejected.text
+    for obj in (session, combat):
+        await db_session.refresh(obj)
+    assert not get_turn_state(combat, caster.id)['action_used']
+    assert 'unconscious' in session.game_state['enemies'][0]['conditions']
+
+    result = await post(client, url, headers, 'action', intent)
+    assert result['action'] == 'wake' and result['target_state']['conditions'] == ['prone']
+    assert result['turn_state']['action_used'] and result.get('attack_result') is None
+    assert await post(client, url, headers, 'action', intent) == result
+    await db_session.refresh(session)
+    await db_session.refresh(combat)
+    enemy = session.game_state['enemies'][0]
+    assert enemy['conditions'] == ['prone'] and not enemy['condition_durations']
+    assert not get_turn_state(combat, 'target').get('being_helped')
+    stale = await client.post(url+'/action', headers=headers, json={**intent, 'request_id': str(uuid4())})
+    assert stale.status_code == 409

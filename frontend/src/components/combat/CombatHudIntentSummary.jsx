@@ -141,8 +141,8 @@ function buildIntentStatus({
   if (helpMode) {
     return {
       label: '协助模式',
-      detail: selectedTargetEntity ? '确认队友目标' : '选择一名队友',
-      targetHint: '选择要协助的队友',
+      detail: selectedTargetEntity ? '确认目标' : '选择协助或唤醒目标',
+      targetHint: '选择要协助的队友或要唤醒的生物',
       tone: selectedTargetEntity ? 'ready' : 'warn',
     }
   }
