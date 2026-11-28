@@ -10,10 +10,10 @@ from schemas.instant_counterspell import InstantCounterWindow
 from schemas.long_casting_reaction import LongCounterFrame
 from schemas.ws_events import CombatUpdate
 from services.banishment_world_service import present_in_scene
-from services.combat_attack_service import AttackResult, resolve_rolled_attack_damage
+from services.combat_attack_service import resolve_rolled_attack_damage
 from services.combat_command_service import combat_receipt, remember_combat_response, replay_combat_response
 from services.combat_confusion_service import (
-    build_confusion_attack_log, confusion_damage_component, settle_confusion_attack,
+    build_confusion_attack_log, confusion_damage_components, roll_confusion_damage, settle_confusion_attack,
 )
 from services.combat_incoming_attack_service import capture_incoming_hit, incoming_damage_source, offer_incoming_reaction
 from services.combat_move_continuation_service import public_move_state
@@ -117,24 +117,24 @@ async def offer_confusion_shield(db, session, combat, frame):
     return reaction
 
 
-async def offer_confusion_absorb(db, session, combat, frame, attack):
+async def offer_confusion_absorb(db, session, combat, frame, roll, rolled_damage):
     from services.combat_damage_service import normalize_damage_type
     from services.combat_reaction_service import ABSORB_ELEMENTS_DAMAGE_TYPES
 
-    if not attack.damage or normalize_damage_type(attack.damage_type) not in ABSORB_ELEMENTS_DAMAGE_TYPES:
+    components = confusion_damage_components(rolled_damage)
+    if not any(part['damage'] > 0 and normalize_damage_type(part['damage_type']) in ABSORB_ELEMENTS_DAMAGE_TYPES
+            for part in components):
         return None
     defender = await incoming_damage_source(db, session, frame['target']['id'])
     if defender is None or not present_in_scene(defender, session):
         return None
-    component = confusion_damage_component(attack)
-    frame = {**frame, 'attack_roll': attack.attack_roll,
-        'rolled_damage': {'component': component, 'roll': attack.damage_roll}}
+    frame = {**frame, 'attack_roll': roll, 'rolled_damage': rolled_damage}
     if isinstance(defender, dict):
         from services.enemy_absorb_elements_service import enemy_absorb_payment_choice, pay_enemy_absorb
         from services.spell_component_service import session_component_others
 
         others = await session_component_others(db, session)
-        choice = enemy_absorb_payment_choice(session, combat, defender, [component], component_others=others)
+        choice = enemy_absorb_payment_choice(session, combat, defender, components, component_others=others)
         if choice is None:
             return None
         payment = pay_enemy_absorb(session, combat, defender, choice, component_others=others)
@@ -142,8 +142,8 @@ async def offer_confusion_absorb(db, session, combat, frame, attack):
             kind='absorb_elements', payment=payment)
 
     pending = capture_incoming_hit(defender, attacker_id=frame['actor_id'], attacker_name=frame['actor_name'],
-        attack_roll=attack.attack_roll, damage=attack.damage, damage_type=attack.damage_type,
-        is_ranged=False, damage_components=[component])
+        attack_roll=roll, damage=sum(part['damage'] for part in components),
+        damage_type=components[0]['damage_type'], is_ranged=False, damage_components=components)
     pending['confusion_damage'] = True
     reaction = await offer_incoming_reaction(db, session, combat, defender, pending)
     if reaction:
@@ -273,24 +273,20 @@ async def _finish(db, session, combat, frame, defender, pending, effect, *,
                 payment['slot_level'], combat=combat))
 
     stored = frame.get('rolled_damage')
-    if stored:
-        component = stored['component']
-        attack_result = AttackResult(roll, component['damage'] if roll['hit'] else 0,
-            stored['roll'] if roll['hit'] else None, '', component['damage_type'],
-            damage_magical=component['magical'])
-    else:
+    rolled_damage = stored
+    if roll['hit'] and not stored:
         attack_result = resolve_rolled_attack_damage(*frame['damage_profile'], roll)
-        if roll['hit']:
-            reaction = await offer_confusion_absorb(db, session, combat, frame, attack_result)
-            if reaction:
-                return _waiting_response(db, session, combat, frame, reaction, effect,
-                    wait_id=wait_id, narration='混乱术攻击已命中，等待吸收元素选择后结算伤害。')
+        rolled_damage = roll_confusion_damage(attacker, combat, attack_result)
+        reaction = await offer_confusion_absorb(db, session, combat, frame, roll, rolled_damage)
+        if reaction:
+            return _waiting_response(db, session, combat, frame, reaction, effect,
+                wait_id=wait_id, narration='混乱术攻击已命中，等待吸收元素选择后结算伤害。')
 
     enemies = list((session.game_state or {}).get('enemies') or [])
     attack = await settle_confusion_attack(db, session=session, combat=combat, entity_id=actor_id,
         actor=attacker, actor_name=frame['actor_name'], target=frame['target'], enemies=enemies,
         confusion_turn=get_turn_state(combat, actor_id)['confusion_turn'],
-        attack_result=attack_result)
+        attack_roll=roll, rolled_damage=rolled_damage)
     narration = build_confusion_attack_log(frame['actor_name'], attack)
     db.add(GameLog(session_id=session.id, role='system', log_type='combat',
         content=narration, dice_result={'confusion_attack': attack}))
@@ -431,7 +427,7 @@ async def resolve_confusion_defense(db, session, combat, defender, req):
             or req.reaction_type not in {kind, 'decline'} or req.pending_spell_id
             or incoming.get('resolution_stage') != stage):
         raise HTTPException(409, '混乱术攻击等待已改变，请刷新。')
-    if stored and ((incoming.get('events') or [{}])[0].get('damage_components') != [stored['component']]
+    if stored and ((incoming.get('events') or [{}])[0].get('damage_components') != confusion_damage_components(stored)
             or incoming.get('attacker_id') != frame['actor_id']):
         raise HTTPException(409, '原混乱术伤害已改变，请刷新。')
     _require_turn_receipt(session, combat, frame, frame['reaction_id'])

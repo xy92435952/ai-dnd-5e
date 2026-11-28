@@ -1287,7 +1287,12 @@ export function buildCombatLogView(log = {}) {
   const confusion = rawDice?.confusion_attack
   const confusionDice = confusion?.type === 'confusion_random_melee_attack' && confusion.attack
     ? { ...rawDice, attack: confusion.attack,
-        ...(confusion.attack.hit === true ? { damage: confusion.damage, damage_roll: confusion.damage_roll } : {}) }
+        ...(confusion.attack.hit === true ? {
+          damage: confusion.damage,
+          damage_roll: confusion.damage_roll,
+          ...(Array.isArray(confusion.damage_resolution_components)
+            ? { damage_resolution_components: confusion.damage_resolution_components } : {}),
+        } : {}) }
     : rawDice
   const dice = normalizeHazardDice(confusionDice) || confusionDice
   const attack = dice?.attack || {}

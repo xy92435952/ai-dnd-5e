@@ -191,36 +191,87 @@ async def resolve_confusion_random_melee_attack(
             if prompt:
                 return {'reaction_prompt': prompt}
         attack_result = resolve_rolled_attack_damage(*frame['damage_profile'], frame['attack_roll'])
-        if attack_result.attack_roll.get('hit'):
-            prompt = await offer_confusion_absorb(db, session, combat, frame, attack_result)
+    roll = attack_result.attack_roll
+    rolled_damage = roll_confusion_damage(actor, combat, attack_result)
+    if shield_parent is not None:
+        if rolled_damage:
+            prompt = await offer_confusion_absorb(db, session, combat, frame, roll, rolled_damage)
             if prompt:
                 return {'reaction_prompt': prompt}
         enemies = list((session.game_state or {}).get('enemies', []))
     return await settle_confusion_attack(db, session=session, combat=combat, entity_id=entity_id,
         actor=actor, actor_name=actor_name, target=target, enemies=enemies,
-        confusion_turn=confusion_turn, attack_result=attack_result)
+        confusion_turn=confusion_turn, attack_roll=roll, rolled_damage=rolled_damage)
 
 
-def confusion_damage_component(attack_result):
-    return {'damage': attack_result.damage or 0, 'damage_type': attack_result.damage_type,
-        'magical': attack_result.damage_magical}
+def roll_confusion_damage(actor, combat, attack):
+    # Save raw weapon and rider dice together once the hit is confirmed.
+    if not attack.attack_roll.get('hit'):
+        return None
+    rolled = {'component': {'damage': attack.damage or 0, 'damage_type': attack.damage_type,
+        'magical': attack.damage_magical}, 'roll': attack.damage_roll}
+
+    from services.combat_absorb_elements_service import eligible_absorb_rider
+    instance = eligible_absorb_rider(actor, combat)
+    if not instance:
+        return rolled
+
+    from services.combat_damage_bonus_service import roll_extra_damage_dice
+    from services.dnd_rules import roll_dice
+
+    kind = instance['damage_type']
+    dice = instance['damage_dice']
+    is_crit = bool(attack.attack_roll.get('is_crit'))
+    rider_rolls = []
+
+    def capture(notation):
+        result = roll_dice(notation)
+        rider_rolls.append({**result, 'notation': notation, 'source': 'absorb_elements',
+            'damage_type': kind, 'label': '吸收元素附加伤害'})
+        return result
+
+    rider = roll_extra_damage_dice(dice, is_crit=is_crit, roll_dice_func=capture)
+    rolled['absorb'] = {'instance': instance,
+        'component': {'damage': rider.total, 'damage_type': kind, 'magical': True}}
+    rolled['roll'] = {**(attack.damage_roll or {}), 'hit_rider_rolls': rider_rolls,
+        'absorb_elements': {'damage': rider.total, 'damage_type': kind, 'damage_dice': dice, 'is_crit': is_crit}}
+    return rolled
+
+
+def confusion_damage_components(rolled):
+    components = [rolled['component']]
+    if rolled.get('absorb'):
+        components.append(rolled['absorb']['component'])
+    return components
 
 
 async def settle_confusion_attack(db, *, session, combat, entity_id, actor, actor_name,
-        target, enemies, confusion_turn, attack_result):
+        target, enemies, confusion_turn, attack_roll, rolled_damage):
     target_name = target['name']
     target_new_hp = target.get("hp_current")
     target_state = None
     concentration_log = None
     damage = 0
     origin_details = {}
-    if attack_result.attack_roll.get("hit"):
+    if attack_roll.get("hit"):
         from services.combat_incoming_attack_service import incoming_damage_source
 
         defender = await incoming_damage_source(db, session, target['id'])
-        defended = resolve_typed_damage_resistance(defender, [confusion_damage_component(attack_result)])
+        defended = resolve_typed_damage_resistance(defender, confusion_damage_components(rolled_damage))
         damage = defended['damage']
         origin_details = unknown_origin_fields(defended)
+        if rolled_damage.get('absorb'):
+            origin_details['damage_resolution_components'] = defended['components']
+            if defender is not None:
+                from services.combat_absorb_elements_service import consume_absorb_rider, consume_enemy_absorb_rider
+
+                expected = rolled_damage['absorb']['instance']
+                if isinstance(actor, dict):
+                    live_attacker = await incoming_damage_source(db, session, entity_id)
+                    if isinstance(live_attacker, dict):
+                        consume_enemy_absorb_rider(session, combat, live_attacker, expected)
+                elif actor is not None:
+                    consume_absorb_rider(actor, expected)
         target_new_hp, concentration_log, target_state = await apply_attack_damage_to_target(
             db,
             session_id=str(session.id),
@@ -229,7 +280,7 @@ async def settle_confusion_attack(db, *, session, combat, entity_id, actor, acto
             target_is_enemy=bool(target["is_enemy"]),
             damage=damage,
             session=session,
-            is_critical=bool(attack_result.attack_roll.get("is_crit")),
+            is_critical=bool(attack_roll.get("is_crit")),
             attacker_id=entity_id,
             attacker_is_enemy=_actor_is_enemy(actor, enemies, entity_id),
             is_melee=True,
@@ -248,11 +299,11 @@ async def settle_confusion_attack(db, *, session, combat, entity_id, actor, acto
         "target_id": target["id"],
         "target_name": target_name,
         "target_is_enemy": bool(target["is_enemy"]),
-        "attack": attack_result.attack_roll,
+        "attack": attack_roll,
         "damage": damage,
         **origin_details,
-        "damage_roll": attack_result.damage_roll,
-        "hit": bool(attack_result.attack_roll.get("hit")),
+        "damage_roll": rolled_damage['roll'] if attack_roll.get("hit") else None,
+        "hit": bool(attack_roll.get("hit")),
         "target_new_hp": target_new_hp,
         "target_state": target_state,
         "concentration_check": concentration_log.dice_result if concentration_log else None,

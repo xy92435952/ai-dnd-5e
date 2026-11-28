@@ -31,6 +31,24 @@ describe('combatLog', () => {
     expect(view.sections.find(section => section.kind === 'dice').items).toEqual(['d20 20 +5 = 25', '伤害 7'])
   })
 
+  it('shows the original Confusion melee rider and resisted damage by type', () => {
+    const log = { dice_result: { confusion_attack: {
+      type: 'confusion_random_melee_attack', hit: true, damage: 9,
+      attack: { d20: 12, attack_bonus: 5, attack_total: 17, target_ac: 15, hit: true },
+      damage_roll: { total: 5, hit_rider_rolls: [
+        { source: 'absorb_elements', damage_type: 'cold', notation: '3d6', rolls: [3, 3, 3], total: 9 },
+      ] },
+      damage_resolution_components: [
+        { damage_type: 'fire', damage_before_resistance: 5, damage_after_resistance: 5 },
+        { damage_type: 'cold', damage_before_resistance: 9, damage_after_resistance: 4 },
+      ],
+    } } }
+    const view = buildCombatLogView(JSON.parse(JSON.stringify(log)))
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual([
+      'd20 12 +5 = 17', '伤害 9', '吸收元素附伤（寒冷） 3d6 (3+3+3) = 9', '火焰：5 → 5', '寒冷：9 → 4',
+    ])
+  })
+
   it.each([
     ['push', { protected: true }, '推离 5 尺', '羽落术缓降'],
     ['pull', { applied: true, final_damage: 7 }, '拉近 5 尺', '坠落伤害 7'],
