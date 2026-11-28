@@ -1275,7 +1275,7 @@ async def replay_following_spell(db, session, record, previous):
     again or resurrect an evicted receipt while following Shield/save/ray choices.
     """
     from models import CombatState
-    from services.combat_command_service import combat_receipt
+    from services.combat_command_service import combat_receipt, without_closed_move_spell_prompt
     from services.combat_move_continuation_service import public_move_state
     from services.concentration_identity_service import public_class_resources
     from services.ai_spell_enemy_shield_service import ABSORB_KIND as AI_ABSORB_KIND, KINDS as AI_SHIELDS, require_ai_shield_followup
@@ -1307,11 +1307,11 @@ async def replay_following_spell(db, session, record, previous):
         if effect.get('source') in AI_SHIELDS:
             require_ai_shield_followup(prior, parent)
         if len(seen) == 1:
-            followed_state = deepcopy(parent.response.get('turn_state'))
+            followed_state = deepcopy(without_closed_move_spell_prompt(parent.response).get('turn_state'))
             followed_state_owner = parent.response.get('_turn_state_owner_id', parent.actor_character_id)
     else:
         raise HTTPException(409, '施法回执关系过长，请刷新战斗状态。')
-    answer = deepcopy(parent.response)
+    answer = deepcopy(without_closed_move_spell_prompt(parent.response))
     if parent_key is not None:
         from services.enemy_active_sweep_absorb_service import require_waiting_replay as require_sweep_replay
         from services.enemy_active_weapon_absorb_service import require_waiting_replay

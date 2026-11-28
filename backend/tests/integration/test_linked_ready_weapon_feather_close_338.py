@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 
+from services.combat_command_service import combat_receipt
 from services.combat_death_save_service import turn_token
 from services.combat_movement_frame_service import movement_frame
 from services.combat_turn_state_service import get_turn_state
@@ -19,6 +20,25 @@ from tests.integration.test_reaction_move_simultaneous_feather_fall_245 import (
     CARRIER_DROP, PASSENGER_DROP, add_carrier_ledge, fall_choice, grouped_prompt,
 )
 from tests.integration.test_shove_ready_feather_close_336 import live
+
+
+_WAITING_FIELDS = {
+    'reaction_prompt', 'pending_attack_reaction', 'pending_spell_reaction',
+    'pending_movement', 'pending_counterspell', 'pending_defense', 'pending_damage',
+    'pending_concentration', 'pending_save',
+}
+
+
+def _terminal_wait_paths(value, path=()):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            child_path = (*path, key)
+            if key in _WAITING_FIELDS and child:
+                yield '.'.join(child_path)
+            yield from _terminal_wait_paths(child, child_path)
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            yield from _terminal_wait_paths(child, (*path, str(index)))
 
 
 @pytest.mark.integration
@@ -139,6 +159,10 @@ async def test_closed_linked_ready_weapon_preserves_the_original_move_and_paid_c
     assert all(get_turn_state(combat, actor.id)['reaction_used'] for actor in (hero, carrier, caster))
     await db_session.delete(combat)
     await db_session.commit()
+    await db_session.refresh(session)
+    saved_move = combat_receipt(session, f"move:{original_move['request_id']}").response
+    assert saved_move['combat_over'] is True
+    saved_move_waits = list(_terminal_wait_paths(saved_move))
 
     assert await live(client, url, '/ready-action', guest, move_ready) == declared_move
     assert await live(client, url, '/ready-action', host, weapon_ready) == declared_weapon
@@ -184,3 +208,12 @@ async def test_closed_linked_ready_weapon_preserves_the_original_move_and_paid_c
     assert terminal['feather fall']['reaction_effect']['target_ids'] == [passenger.id]
     assert terminal['feather fall']['reaction_effect']['outcome'] == 'cancelled'
     assert paid['pending_counterspell']
+
+    # Replaying a finished command also exposes saved nested turn states.
+    # A private window in one of those states can still offer the paid action again.
+    active_windows = {label: paths for label, result in terminal.items()
+                      if (paths := list(_terminal_wait_paths(result)))}
+    if saved_move_waits:
+        active_windows['stored move'] = saved_move_waits
+    assert not active_windows, '\n'.join(f"{label}: {', '.join(paths)}"
+                                         for label, paths in active_windows.items())

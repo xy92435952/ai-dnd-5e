@@ -4,7 +4,9 @@ from copy import deepcopy
 from fastapi import HTTPException
 
 from models import Character
-from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
+from services.combat_command_service import (
+    combat_command_fingerprint, combat_receipt, remember_combat_response, without_closed_move_spell_prompt,
+)
 from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame
 from services.combat_move_continuation_service import public_move_state
 from services.combat_movement_actor_service import load_movement_actor, movement_actor_state
@@ -232,7 +234,7 @@ def _closed_ready_fall_move(previous, end, point):
         detail = movement.get(key) or {}
         if detail.get('type') == 'movement' and detail.get('pending'):
             movement[key] = {**detail, 'pending': False, 'movement_stop': stop}
-    return movement
+    return without_closed_move_spell_prompt(movement)
 
 
 async def close_paid_ready_fall_movement(db, session, combat, window, owner, child, response):

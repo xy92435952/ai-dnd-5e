@@ -21,12 +21,30 @@ def combat_receipt(session, key: str) -> CombatCommandReceipt | None:
     return read_gameplay_state(session).adjudication.combat_commands.get(key)
 
 
+def without_closed_move_spell_prompt(response: dict) -> dict:
+    """Keep the recorded move outcome without its ended spell decision."""
+    if response.get('combat_over') is not True:
+        return response
+    movement = response.get('movement_result')
+    if isinstance(movement, dict):
+        closed = without_closed_move_spell_prompt(movement)
+        if closed is not movement:
+            response = {**response, 'movement_result': closed}
+    if (response.get('movement_stop') or {}).get('reason') != 'combat_ended':
+        return response
+    turn_state = response.get('turn_state')
+    if not isinstance(turn_state, dict) or 'pending_spell_reaction' not in turn_state:
+        return response
+    return {**response, 'turn_state': {key: value for key, value in turn_state.items()
+        if key != 'pending_spell_reaction'}}
+
+
 def replay_combat_response(record: CombatCommandReceipt, payload: dict) -> dict:
     if record.fingerprint != combat_command_fingerprint(payload):
         raise HTTPException(409, "同一战斗请求 ID 不能用于不同的行动")
     if record.response is None:
         raise HTTPException(409, "该行动已结算，详细回执已过期；请刷新战斗状态")
-    return deepcopy(record.response)
+    return deepcopy(without_closed_move_spell_prompt(record.response))
 
 
 def remember_combat_response(session, *, key: str, combat_id: str, actor_id: str, payload: dict, response: dict,
