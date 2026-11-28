@@ -264,6 +264,70 @@ async def remember_ai_move_fall_progress(db, session, combat, owner_id, req, mov
     return result['ai_turn_resumable']
 
 
+async def recover_legacy_ready_move(db, session, combat, owner_id, frame, prompt):
+    """Restore the missing receipts of an already-entered delegated Ready step."""
+    from api.combat._shared import _build_combat_snapshot
+    from api.combat.schemas import MoveRequest
+    from services.character_roster import CharacterRoster
+    from services.combat_ai_budget_service import merge_action_results
+    from services.combat_ready_move_continuation_service import paused_normal_move
+    from services.combat_ready_trigger_service import FRAME
+    from services.enemy_ready_drag_feather_fall_service import _declaration
+
+    if not frame or frame.get('kind') is not None or frame.get('phase') != 'ready' or not prompt:
+        return None
+    state = get_turn_state(combat, owner_id)
+    parent = state.get('ai_attack_continuation') or {}
+    saved = parent.get('movement') or {}
+    request_id = saved.get('request_id')
+    if not request_id or saved.get('completed') is not False or _FALL_BINDING in saved:
+        return None
+    token = turn_token(combat)
+    key = f'move:{request_id}'
+    if (combat_receipt(session, key) is not None
+            or combat_receipt(session, ai_move_fall_receipt_key(combat.id, token)) is not None):
+        return None
+    if not _held_ready_move(combat, owner_id, frame, prompt):
+        return None
+
+    position = (combat.entity_positions or {}).get(owner_id)
+    request = MoveRequest.model_validate(frame['request'])
+    if (not session.combat_active or owner_id != token.split(':', 2)[-1]
+            or frame.get('turn_token') != token or frame.get('origin') != position
+            or request.combat_id != str(combat.id) or request.expected_turn_token != token
+            or request.entity_id != owner_id or request.request_id != request_id):
+        raise HTTPException(409, _STALE_FALL)
+    actor = next((character for character in await CharacterRoster(db, session).party()
+        if str(character.id) == owner_id), None)
+    if actor is None:
+        return None
+
+    carrier = prompt['reactor_character_id']
+    held = get_turn_state(combat, carrier)[FRAME]['context']['ready']
+    history = _declaration(session, combat, {**held['ready_declaration_origin'], 'actor_id': carrier}, carrier)
+    if any(history.get(field) != held.get(field) for field in ('target_id', 'move_from', 'move_to', 'trigger_match')):
+        raise HTTPException(409, _STALE_FALL)
+    summary = saved.get('result') or {}
+    original = summary.get('movement') or {}
+    moved = paused_normal_move(session, combat, owner_id, frame, prompt)
+    if (summary.get('entity_positions') != combat.entity_positions or not original.get('pending')
+            or any(original.get(field) != moved['movement'].get(field) for field in (
+                'entity_id', 'from', 'to', 'attempted_to', 'movement_path', 'movement_cost', 'movement_used'))
+            or summary.get('ready_action_results') != moved['ready_action_results']):
+        raise HTTPException(409, _STALE_FALL)
+
+    moved.update({name: deepcopy(value) for name, value in summary.items() if value is not None})
+    moved.update(dice_result=moved['movement'], special_action=moved['movement'],
+        combat=await _build_combat_snapshot(db, session, combat, viewer_character_id=owner_id),
+        combat_revision=int(session.combat_revision or 0), session_revision=int(session.session_revision or 0),
+        narration=f'{actor.name} 已进入当前格，等待准备动作结算。')
+    result = merge_action_results([*(parent.get('return_prefix') or []), paused_ai_move(combat, actor, moved)])
+    remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=owner_id,
+        payload=move_command_payload(request), response=moved)
+    return _remember_fall_turn(session, combat, owner_id, token, result,
+        move_record=_move_receipt(session, combat, owner_id, request))
+
+
 async def replay_ai_move_fall_turn(db, session, combat, req, user_id):
     combat_id = req.combat_id or (str(combat.id) if combat else None)
     token = req.expected_turn_token or (turn_token(combat) if combat and combat.turn_order else None)
@@ -279,7 +343,20 @@ async def replay_ai_move_fall_turn(db, session, combat, req, user_id):
     movement = saved.get('movement') or {}
     binding = movement.get(_FALL_BINDING)
     if not record and not binding:
-        return None
+        if not actor_id or movement.get('completed') is not False:
+            return None
+        from api.deps import assert_can_act
+        from services.combat_move_continuation_service import movement_waiting_prompt
+
+        frame = movement_frame(combat, actor_id, 0)
+        prompt = movement_waiting_prompt(combat.turn_states or {}, actor_id, combat=combat)
+        if not frame or not prompt or not _held_ready_move(combat, actor_id, frame, prompt):
+            return None
+        await assert_can_act(session, user_id, actor_id, db, require_current_turn=False, allow_incapacitated=True)
+        restored = await recover_legacy_ready_move(db, session, combat, actor_id, frame, prompt)
+        if restored is not None:
+            await db.commit()
+        return restored
     if (not record or record.combat_id != str(combat_id)
             or record.actor_character_id != token.split(':', 2)[-1]):
         raise HTTPException(409, _STALE_FALL)

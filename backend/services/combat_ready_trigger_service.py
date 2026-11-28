@@ -367,6 +367,10 @@ async def resolve_ready_trigger(db, *, session, combat, character, req):
     if accepted and not available:
         raise HTTPException(409, '当前无法发动准备动作，可以放弃这次机会。')
     key, payload = f'reaction:{req.pending_reaction_id}', reaction_command_payload(req)
+    if action_type == 'move':
+        from services.combat_ai_move_continuation_service import recover_legacy_ready_move
+
+        await recover_legacy_ready_move(db, session, combat, ready['_movement_owner_id'], parent, prompt)
     if accepted:
         if action_type == 'move':
             from services.enemy_ready_drag_feather_fall_service import capture_ready_move_parent

@@ -48,10 +48,14 @@ def capture_ready_move_parent(session, combat, character, ready, req, frame, *, 
         return None
     owner, carrier = ready['_movement_owner_id'], str(character.id)
     order, index = combat.turn_order or [], combat.current_turn_index or 0
-    if not 0 <= index < len(order) or order[index].get('is_enemy') or str(order[index]['character_id']) != owner:
+    if not 0 <= index < len(order) or str(order[index]['character_id']) != owner:
         return None
     request = MoveRequest.model_validate(frame['request'])
     if not request.request_id or request.entity_id != owner:
+        return None
+    ai_parent = require_ai_move_fall_parent(session, combat, owner, frame)
+    requires_ai_turn = bool(order[index].get('is_enemy'))
+    if requires_ai_turn and ai_parent is None:
         return None
     declaration = {**deepcopy(declaration), 'actor_id': carrier}
     history = _declaration(session, combat, declaration, carrier)
@@ -59,7 +63,6 @@ def capture_ready_move_parent(session, combat, character, ready, req, frame, *, 
         raise HTTPException(409, STALE)
     root = {'key': f'move:{request.request_id}', 'actor_id': owner, 'payload': move_command_payload(request)}
     _require_movement_receipts(session, str(combat.id), [root])
-    require_ai_move_fall_parent(session, combat, owner, frame)
     response = combat_receipt(session, root['key']).response
     if (not response.get('pending_movement') or response.get('entity_id') != owner
             or (response.get('reaction_prompt') or {}).get('pending_reaction_id') != req.pending_reaction_id
@@ -67,7 +70,7 @@ def capture_ready_move_parent(session, combat, character, ready, req, frame, *, 
         raise HTTPException(409, STALE)
     return {'declaration': declaration, 'release': release, 'root': root, 'root_stamp': _root_stamp(frame),
         'root_movement_used': get_turn_state(combat, owner)['movement_used'],
-        'root_cost': response.get('movement_cost')}
+        'root_cost': response.get('movement_cost'), 'requires_ai_turn': requires_ai_turn}
 
 
 def ready_parent_frame(combat, frame):
@@ -97,7 +100,9 @@ def require_ready_move_origins(session, combat, window, carrier, frame):
         raise HTTPException(409, STALE)
     saved = frame['source']['ready_move_origin']
     declaration, root, release = (saved[key] for key in ('declaration', 'root', 'release'))
-    require_ai_move_fall_parent(session, combat, root['actor_id'], parent)
+    ai_parent = require_ai_move_fall_parent(session, combat, root['actor_id'], parent)
+    if saved.get('requires_ai_turn') and ai_parent is None:
+        raise HTTPException(409, STALE)
     history = _declaration(session, combat, declaration, carrier)
     if (declaration['actor_id'] != carrier or release['actor_id'] != carrier
             or release['key'] != f"reaction:{window.cast_state['movement_request_id']}"
