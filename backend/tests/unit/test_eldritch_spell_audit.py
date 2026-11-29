@@ -30,7 +30,7 @@ def test_first_spell_acceptance_has_evidence_and_keeps_historical_estimates():
         'Magic Missile', 'Scorching Ray', 'Chill Touch', 'Shocking Grasp',
         'Chromatic Orb', 'Ray of Sickness', 'Fire Bolt', 'Shatter', 'Burning Hands', 'Thunderwave',
         'Fireball', 'Lightning Bolt', 'Blight', 'Ice Storm', 'Toll the Dead', 'Counterspell', 'Absorb Elements',
-        'Confusion', 'Sleep'}
+        'Confusion', 'Sleep', 'Color Spray'}
     core_e01 = [row for row in report['rows'] if row['implementation_plan']['phase'] == 'Goal3.1-E'
         and row['implementation_plan']['batch'] == 'E01']
     assert len(core_e01) == 18
@@ -58,6 +58,10 @@ def test_first_spell_acceptance_has_evidence_and_keeps_historical_estimates():
     assert sleep['rule_text_evidence']['srd_5_1_body_pages'] == [180]
     assert sleep['full_acceptance'] == 'docs/eldritch-e06-sleep-complete-409.md'
     assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e06-sleep-complete-409.md)') == 1
+    spray = next(row for row in complete if row['name_en'] == 'Color Spray')
+    assert spray['rule_text_evidence']['srd_5_1_body_pages'] == [125]
+    assert spray['full_acceptance'] == 'docs/eldritch-e06-color-spray-complete-413.md'
+    assert audit.markdown_table(report).count('[适用范围与五维证据](eldritch-e06-color-spray-complete-413.md)') == 1
     assert report['goal_complete'] is False
 
 

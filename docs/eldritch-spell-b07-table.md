@@ -30,7 +30,7 @@
 | 1 · 魔法飞弹 / Magic Missile | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
 | 1 · 致病射线 / Ray of Sickness | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |
 | 1 · 护盾 / Shield | PHB2014 | simplified | 被攻击命中或成为魔法飞弹目标时，可按实际环位或资源施放。加5点AC并免疫飞弹，至施法者实际下一回合开始。传奇回合末、分投飞弹、混乱术强制近战（涵盖旧AI首回合及合资格NPC受击）及敌方多段回执已验。移动借机、传奇与巢穴攻击的真人护盾回执保存实际AC及命中结果。作者限定的传奇、巢穴直击已支持合资格NPC施放护盾、反制及原伤害续行。 原动作重放按当前资源和参与者显示可用反制选项。 已保存原武器攻击关系的文字命令可重取盾后命中及伤害。 同一文字攻击的真人护盾已在桌面及390像素现场恢复，原攻击与反应可精确重取。同职业术士魔法学徒的法术位和专长次数独立。退战期限及横扫次目标的新护盾触发仍待项目裁定。 [退出复核](eldritch-e02-exit-evidence-343.md) |
-| 1 · 七彩喷射 / Color Spray | PHB2014 | simplified | 战斗已验收，探索施法已接入，待真实探索界面及整体签收。 |
+| 1 · 七彩喷射 / Color Spray | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e06-color-spray-complete-413.md) |
 | 1 · 睡眠 / Sleep | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e06-sleep-complete-409.md) |
 | 1 · 雷鸣波 / Thunderwave | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-thunderwave-148.md) |
 | 2 · 失明/耳聋 / Blindness/Deafness | PHB2014 | simplified | 映射固定blinded，没有deafened选择；升环目标上限未专门校验，需独立来源与重复豁免测试。 |
