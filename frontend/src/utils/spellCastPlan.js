@@ -495,6 +495,7 @@ function buildRuleRows({ spell, combat, playerId, castLevel, baseLevel }) {
       label: '升环',
       value: isBanishment(spell) ? `+${levelsUp} 环 · 最多 ${castLevel - 3} 个目标，每个目标独立豁免`
         : spellNameMatches(spell, 'Confusion') ? `+${levelsUp} 环 · 半径增加 ${levelsUp * 5} 尺`
+        : spellNameMatches(spell, 'Color Spray') ? `+${levelsUp} 环 · 生命池增加 ${2 * levelsUp}d10`
         : upcast ? `+${levelsUp} 环 · 每环 ${upcast}` : `+${levelsUp} 环 · 未记录额外成长`,
     })
   }

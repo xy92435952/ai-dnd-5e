@@ -52,6 +52,7 @@ describe('spell location choice',()=>{
     rerender(<SpellModal {...props} aoeHover={null} />)
     fireEvent.click(screen.getByLabelText('包含施法者所在格'))
     expect(screen.getByText(/8d10 生命池/)).toBeInTheDocument()
+    expect(screen.getByText('+1 环 · 生命池增加 2d10')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',{name:'施放【七彩喷射】'}))
     expect(cast).toHaveBeenCalledWith(spell,2,{aoe_center:'6_5',area_include_origin:true})
     fireEvent.click(screen.getByRole('button',{name:'准备【七彩喷射】'}))
