@@ -1,4 +1,4 @@
-"""Counterspell continuation for one paid exploration Sleep, using the shared stack."""
+"""Counterspell continuation for a paid exploration area spell, using the shared stack."""
 from copy import deepcopy
 from uuid import uuid4
 
@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from models import Character
-from schemas.exploration_sleep import ExplorationSleepCommand
+from schemas.exploration_sleep import ExplorationColorSprayCommand, ExplorationSleepCommand
 from schemas.instant_counterspell import InstantCounterWindow
 from schemas.long_casting_reaction import LongCounterFrame
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
@@ -16,21 +16,37 @@ from services.exploration_reaction_service import (
     clear_pending_exploration_reaction, persist_pending_exploration_reaction, project_saved_exploration_response,
 )
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+from services.exploration_sleep_service import spell_label
 
 
-ENGINE = 'exploration_sleep'
-MARKER = '_exploration_sleep_counterspell'
+AREA_COMMANDS = {command.counter_engine: command
+    for command in (ExplorationSleepCommand, ExplorationColorSprayCommand)}
+AREA_COUNTERSPELL_MARKERS = {engine: f'_{engine}_counterspell' for engine in AREA_COMMANDS}
+
+
+def _pending_window(session, pending):
+    from services.instant_counterspell_service import windows
+    opened = windows(session)
+    for engine, marker in AREA_COUNTERSPELL_MARKERS.items():
+        if pending.get(marker):
+            window = opened.get(pending[marker])
+            if window and window.engine == engine:
+                return window
+    return None
 
 
 def root_pending(window):
     saved, root = window.pending_snapshot, window.stack[0]
+    command = AREA_COMMANDS.get(window.engine)
+    if command is None or not isinstance(saved, dict):
+        return None
     try:
-        req = ExplorationSleepCommand.model_validate(saved.get('request'))
+        req = command.model_validate(saved.get('request'))
     except ValidationError:
         return None
     facts = saved.get('facts')
-    if (window.engine == ENGINE and window.mode == 'exploration'
-            and root.spell_name == '睡眠术' and root.side == 'party'
+    if (window.mode == 'exploration'
+            and root.spell_name == spell_label(req.spell_name) and root.side == 'party'
             and root.caster_id == window.caster_id == req.character_id and root.spell_level == req.spell_level
             and isinstance(facts, dict) and set(facts) == {'anchor','origin','actual_center'}):
         return saved
@@ -51,31 +67,31 @@ async def _prompt(db, session, window):
         'can_decline':True, 'reactor_character_name':reactor.name,
         'reactor_user_id':await character_operator(db,session,reactor),
         'target_character_id':window.caster_id, 'target_character_name':window.cast_state['caster_name'],
-        'trigger_actor_user_id':window.cast_state['trigger_user_id'], MARKER:window.pending_spell_id}
+        'trigger_actor_user_id':window.cast_state['trigger_user_id'], AREA_COUNTERSPELL_MARKERS[window.engine]:window.pending_spell_id}
 
 
-async def project_sleep_counterspell(db, session, actor, pending):
-    from services.instant_counterspell_service import project, windows
+async def project_area_counterspell(db, session, actor, pending):
+    from services.instant_counterspell_service import project
 
-    window = windows(session).get(pending.get(MARKER))
+    window = _pending_window(session, pending)
     if window is None or root_pending(window) is None:
-        return {**pending, 'options':[], 'context':'原睡眠术的反制记录已变化。'}
+        return {**pending, 'options':[], 'context':'原探索法术的反制记录已变化。'}
     return await project(db, session, ExplorationCounterContext(session), actor,
         {**pending, 'pending_reaction_id':pending['id']})
 
 
-async def begin_sleep_counterspell(db, session, caster, req, user_id, facts):
+async def begin_area_counterspell(db, session, caster, req, user_id, facts):
     from services.instant_counterspell_service import advance, save
 
     context = ExplorationCounterContext(session)
     if context.anchor is None:
         return None
-    window = InstantCounterWindow(engine=ENGINE, mode='exploration', exploration_anchor=context.anchor,
+    window = InstantCounterWindow(engine=req.counter_engine, mode='exploration', exploration_anchor=context.anchor,
         combat_id=context.id, turn_token=context.id, caster_id=str(caster.id), pending_spell_id=str(uuid4()),
         cast_state={'caster_name':caster.name, 'trigger_user_id':user_id},
         pending_snapshot={'request':req.model_dump(), 'facts':facts},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
-                                spell_name='睡眠术', spell_level=req.spell_level)])
+                                spell_name=spell_label(req.spell_name), spell_level=req.spell_level)])
     await advance(db, session, context, window)
     if window.reactor_id:
         persist_pending_exploration_reaction(session, await _prompt(db, session, window))
@@ -84,30 +100,31 @@ async def begin_sleep_counterspell(db, session, caster, req, user_id, facts):
     return window
 
 
-async def resolve_sleep_counterspell(db, session, reactor, pending, req, user_id, *, before_commit=None, automatic=False):
+async def resolve_area_counterspell(db, session, reactor, pending, req, user_id, *, before_commit=None, automatic=False):
     from services.instant_counterspell_service import (
         advance, clear_prompt, record_resolution, require_exploration_ai_counterspell_choice,
-        resolve_instant_counterspell_check, resolve_instant_cutting_words_check, save, windows,
+        resolve_instant_counterspell_check, resolve_instant_cutting_words_check, save,
     )
     from services.counterspell_bardic_service import CHOICE
-    from services.exploration_sleep_command_service import finish_sleep_cast, receipt_key
+    from services.exploration_sleep_command_service import finish_area_cast, receipt_key
     from services.long_casting_counterspell_service import _spend, counterspell_option_matches
     from services.state_revision_service import advance_revisions
 
-    window = windows(session).get(pending.get(MARKER))
+    window = _pending_window(session, pending)
     saved = root_pending(window) if window else None
     if (not saved or window.outcome or window.reactor_id != str(reactor.id)
             or window.reaction_id != req.prompt_id or window.reaction_id != pending.get('id')
             or pending.get('target_character_id') != window.caster_id or session.combat_active):
-        raise HTTPException(409, '所选反制与原睡眠术不符，请刷新。')
-    cast_req = ExplorationSleepCommand.model_validate(saved['request'])
-    key = receipt_key(cast_req.request_id)
+        raise HTTPException(409, '所选反制与原探索法术不符，请刷新。')
+    cast_req = AREA_COMMANDS[window.engine].model_validate(saved['request'])
+    label = spell_label(cast_req.spell_name)
+    key = receipt_key(cast_req)
     origin = combat_receipt(session, key)
     caster = await db.get(Character, cast_req.character_id)
     if (not caster or not origin or not origin.response or origin.actor_character_id != window.caster_id
             or origin.combat_id != 'exploration' or origin.fingerprint != combat_command_fingerprint(saved['request'])
             or origin.response.get('status') != 'pending_counterspell'):
-        raise HTTPException(409, '已付睡眠术的原命令已改变。')
+        raise HTTPException(409, f'已付{label}的原命令已改变。')
 
     async with transactional_savepoint(db):
         context = ExplorationCounterContext(session)
@@ -123,10 +140,10 @@ async def resolve_sleep_counterspell(db, session, reactor, pending, req, user_id
                 use=req.reaction_type == CHOICE, target_id=req.target_id)
         else:
             if req.reaction_type not in {'counterspell','decline'} or req.target_id is not None:
-                raise HTTPException(409, '所选反制与原睡眠术不符。')
+                raise HTTPException(409, f'所选反制与原{label}不符。')
             frame = window.stack[-1]
             if req.reaction_type == 'counterspell':
-                projected = await project_sleep_counterspell(db, session, reactor, pending)
+                projected = await project_area_counterspell(db, session, reactor, pending)
                 if not counterspell_option_matches(projected['options'], slot_level=req.spell_slot_level,
                                                   metamagic=req.metamagic):
                     raise HTTPException(409, '所选反制方式或法术位已不可用，请刷新或放弃。')
@@ -145,7 +162,7 @@ async def resolve_sleep_counterspell(db, session, reactor, pending, req, user_id
         else:
             next_prompt = None
             save(session, window, remove=True)
-            settled = await finish_sleep_cast(db, session, caster, cast_req, saved['facts'], window.outcome)
+            settled = await finish_area_cast(db, session, caster, cast_req, saved['facts'], window.outcome)
             if settled['status'] == 'interrupted':
                 window.outcome = 'cancelled'
             record_resolution(db, session, window)
@@ -155,7 +172,7 @@ async def resolve_sleep_counterspell(db, session, reactor, pending, req, user_id
                 payload=saved['request'], response=settled)
 
         response = {'type':'exploration_reaction', 'action':req.reaction_type,'reaction_type':'counterspell',
-            'narrative':settled['narration'] if settled else '等待原睡眠术的下一项反制选择。',
+            'narrative':settled['narration'] if settled else f'等待原{label}的下一项反制选择。',
             'exploration_reaction_prompt':next_prompt, 'pending_counterspell':settled is None}
         if settled:
             response['counterspell_outcome'] = window.outcome

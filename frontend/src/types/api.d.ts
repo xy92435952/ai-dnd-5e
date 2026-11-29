@@ -2024,6 +2024,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/color-spray": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cast Exploration Color Spray */
+        post: operations["cast_exploration_color_spray_game_sessions__session_id__color_spray_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/sessions/{session_id}/color-spray/{character_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Color Spray Aim */
+        get: operations["get_color_spray_aim_game_sessions__session_id__color_spray__character_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/sessions/{session_id}/encounter-template/select": {
         parameters: {
             query?: never;
@@ -4337,6 +4371,37 @@ export interface components {
             kind: "observation" | "preparation" | "narrative" | "weapon_bond" | "pact_tome";
             /** Remaining Seconds */
             remaining_seconds: number;
+        };
+        /** ExplorationColorSprayCommand */
+        ExplorationColorSprayCommand: {
+            /** Character Id */
+            character_id: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "-1_-1" | "0_-1" | "1_-1" | "-1_0" | "1_0" | "-1_1" | "0_1" | "1_1";
+            /** Expected Session Revision */
+            expected_session_revision: number;
+            /** Expected World Tick */
+            expected_world_tick: number;
+            /**
+             * Include Origin
+             * @default false
+             */
+            include_origin: boolean;
+            /** Metamagic */
+            metamagic?: "subtle" | null;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Resource
+             * @default slot
+             * @enum {string}
+             */
+            resource: "slot" | "magic_initiate";
+            /** Spell Level */
+            spell_level: number;
         };
         /** ExplorationCounterCheckOption */
         ExplorationCounterCheckOption: {
@@ -11124,6 +11189,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cast_exploration_color_spray_game_sessions__session_id__color_spray_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplorationColorSprayCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorationSleepResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_color_spray_aim_game_sessions__session_id__color_spray__character_id__get: {
+        parameters: {
+            query?: {
+                direction?: ("-1_-1" | "0_-1" | "1_-1" | "-1_0" | "1_0" | "-1_1" | "0_1" | "1_1") | null;
+                include_origin?: boolean;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorationSleepView"];
                 };
             };
             /** @description Validation Error */

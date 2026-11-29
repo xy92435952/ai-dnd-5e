@@ -43,13 +43,13 @@ def require_color_spray_plan(plan, snapshot):
         raise HTTPException(409, '原七彩喷射的朝向无效，请刷新。') from None
 
 
-def _in_cone(origin, direction, point, grid, include_origin):
-    return (sphere_board_position(point)
+def color_spray_in_cone(origin, direction, point, grid, include_origin, *, bounds=(20, 12)):
+    return (sphere_board_position(point, bounds=bounds)
         and burning_member(origin, direction, point, include_origin=include_origin, use_elevation=True)
         and not shatter_path_blocked(grid, origin, point))
 
 
-def _sees_flash(actor, point, origin, grid):
+def sees_color_spray_flash(actor, point, origin, grid):
     if (not actor or is_banished(actor) or field(actor, 'present', True) is False
             or get_life_state(actor) == 'dead'):
         return False
@@ -85,8 +85,8 @@ def ai_color_spray_options(caster, opponents, allies, positions, grid, spell_lev
         valid = []
         for creature in [*opponents, *allies]:
             position = positions.get(str(field(creature, 'id')))
-            if (_in_cone(origin, direction, position, grid, False) and plane_of(creature) == plane
-                    and _sees_flash(creature, position, origin, grid)):
+            if (color_spray_in_cone(origin, direction, position, grid, False) and plane_of(creature) == plane
+                    and sees_color_spray_flash(creature, position, origin, grid)):
                 valid.append(creature)
         expected = [actor for actor, reason, _ in allocate_hp_pool(valid, 11 * (spell_level + 2),
             lambda _, hp: None if hp > 0 else 'already_unconscious') if reason is None]
@@ -111,10 +111,10 @@ async def prepare_color_spray_area(db, *, session, combat, caster, caster_id, ce
     targets = []
     plane = plane_of(caster, session)
     for identity, point in positions.items():
-        if not _in_cone(origin, aim, point, grid, include_origin):
+        if not color_spray_in_cone(origin, aim, point, grid, include_origin):
             continue
         actor = await resolve_target(db, enemies, str(identity))
-        if not _sees_flash(actor, point, origin, grid) or plane_of(actor, session) != plane:
+        if not sees_color_spray_flash(actor, point, origin, grid) or plane_of(actor, session) != plane:
             continue
         if not isinstance(actor, dict):
             await assert_character_in_session(actor, session, db)
@@ -123,11 +123,10 @@ async def prepare_color_spray_area(db, *, session, combat, caster, caster_id, ce
         'include_origin': include_origin, 'creature_ids': targets, 'objects': [], 'inorganic_ids': []}
 
 
-def _blind(target, *, combat, caster_id, spell_level):
+def _blind(target, *, clock, caster_id, spell_level):
     from services.combat_concentration_effect_service import (
         _conditions, _durations, _set_conditions, _set_source_map, _source_map, track_concentration_condition,
     )
-    from services.combat_death_save_service import turn_token
     from services.condition_source_clock_service import project_source_clock
     from services.spell_effect_identity_service import effect_identity_fields
 
@@ -141,8 +140,7 @@ def _blind(target, *, combat, caster_id, spell_level):
             'clock': 'caster_turn', 'expires_on': 'caster_turn_end'})
     ledger = _source_map(target)
     ledger[CONDITION][-1].update(clock='caster_turn', color_spray_clock={
-        'version': 1, 'mode': 'combat', 'combat_id': str(combat.id), 'target_id': str(field(target, 'id')),
-        'applied_turn_token': turn_token(combat), 'next_caster_turn_token': None,
+        'version': 1, 'target_id': str(field(target, 'id')), **clock,
     })
     _set_source_map(target, ledger)
     _set_conditions(target, list(dict.fromkeys([*conditions, CONDITION])))
@@ -150,13 +148,21 @@ def _blind(target, *, combat, caster_id, spell_level):
 
 
 async def apply_color_spray(db, *, session, combat, caster, caster_id, spell_level, plan, enemies, roller=None):
-    from services.combat_spell_application_service import SpellApplicationResult
-    from services.dnd_rules import roll_dice
+    from services.combat_death_save_service import turn_token
 
     current = await prepare_color_spray_area(db, session=session, combat=combat, caster=caster,
         caster_id=caster_id, center=None, enemies=enemies, direction=plan['direction'],
         include_origin=plan['include_origin'])
     targets = [await resolve_target(db, enemies, identity) for identity in current['creature_ids']]
+    return resolve_color_spray(targets, caster_id=caster_id, spell_level=spell_level, roller=roller,
+        clock={'mode': 'combat', 'combat_id': str(combat.id), 'applied_turn_token': turn_token(combat),
+               'next_caster_turn_token': None})
+
+
+def resolve_color_spray(targets, *, caster_id, spell_level, clock, roller=None):
+    from services.combat_spell_application_service import SpellApplicationResult
+    from services.dnd_rules import roll_dice
+
     dice = (roller or roll_dice)(f'{6 + 2 * (spell_level - 1)}d10')
     remaining = dice['total']
     result = SpellApplicationResult()
@@ -164,7 +170,7 @@ async def apply_color_spray(db, *, session, combat, caster, caster_id, spell_lev
     for target, reason, remaining in allocate_hp_pool(targets, remaining,
             lambda _, hp: None if hp > 0 else 'already_unconscious'):
         if reason is None:
-            _blind(target, combat=combat, caster_id=caster_id, spell_level=spell_level)
+            _blind(target, clock=clock, caster_id=caster_id, spell_level=spell_level)
             result.enemies_changed |= isinstance(target, dict)
         result.aoe_results.append({'target_id': str(field(target, 'id')), 'target_name': field(target, 'name'),
             'hp_current': field(target, 'hp_current'), 'applied': reason is None, 'reason': reason,

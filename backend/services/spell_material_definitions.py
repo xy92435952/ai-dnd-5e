@@ -73,6 +73,12 @@ ORDINARY_MATERIALS = {
         'focus_classes': ['Sorcerer', 'Warlock', 'Wizard'],
         'item_sets': [[item('Bitumen', '沥青'), item('Spider', '蜘蛛')]],
     },
+    'Color Spray': {
+        'label': '少许红黄蓝三色粉末或沙',
+        'material_text': 'a pinch of powder or sand that is colored red, yellow, and blue',
+        'focus_classes': ['Sorcerer', 'Wizard'],
+        'item_sets': [[item('Tricolor Powder', 'Tricolor Sand', '三色粉末', '三色沙')]],
+    },
     'Sleep': {
         'label': '少许细沙、玫瑰花瓣或一只蟋蟀',
         'material_text': 'a pinch of fine sand, rose petals, or a cricket',

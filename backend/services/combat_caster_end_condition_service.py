@@ -22,8 +22,13 @@ def caster_end_clock(row, spell_name=None):
         clock = row.get(key)
         if (spell_name not in (None, name) or not isinstance(clock, dict)
                 or type(clock.get('version')) is not int or clock['version'] != 1
-                or clock.get('mode') not in {'combat', 'world'} or not clock.get('combat_id')
-                or not clock.get('target_id') or not clock.get('applied_turn_token')):
+                or clock.get('mode') not in {'combat', 'world'} or not clock.get('target_id')):
+            continue
+        exploration_cast = key == 'color_spray_clock' and clock.get('origin') == 'exploration'
+        if exploration_cast:
+            if not clock.get('action_id') or _world_deadline(clock) is None:
+                continue
+        elif not clock.get('combat_id') or not clock.get('applied_turn_token'):
             continue
         if key == 'ray_sickness_clock' and (
                 not isinstance(clock.get('hit_instance_id'), str) or not clock['hit_instance_id']):

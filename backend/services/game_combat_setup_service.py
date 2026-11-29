@@ -249,9 +249,11 @@ async def init_combat(
         explicit_world_npc_id, sync_explicit_npc_health,
         reconcile_retained_stoneskin, retain_encounter_stoneskin,
     )
+    from services.physical_space_service import is_authored_module
+    use_authored_health = is_authored_module(module)
     for enemy in enemies:
         if npc_id := explicit_world_npc_id(world, enemy, enemies):
-            sync_explicit_npc_health(enemy, world.world.entities[npc_id])
+            sync_explicit_npc_health(enemy, world.world.entities[npc_id], authored_statistics=use_authored_health)
     living_enemies = [enemy for enemy in enemies if not enemy.get('dead')]
     if enemies and not living_enemies:
         from fastapi import HTTPException

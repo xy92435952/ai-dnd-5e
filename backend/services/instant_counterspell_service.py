@@ -38,6 +38,7 @@ EXPLORATION_COUNTERSPELL_MARKERS = {
     'exploration_feather_fall': '_exploration_feather_fall_counterspell',
     'exploration_mage_armor': '_exploration_mage_armor_counterspell',
     'exploration_sleep': '_exploration_sleep_counterspell',
+    'exploration_color_spray': '_exploration_color_spray_counterspell',
 }
 EXPLORATION_SPELL_ENGINES = frozenset(EXPLORATION_COUNTERSPELL_MARKERS)
 
@@ -60,9 +61,9 @@ def save(session, window, *, remove=False):
 
 
 def root_pending(combat, window):
-    if window.engine == 'exploration_sleep':
-        from services.exploration_sleep_counterspell import root_pending as sleep_root
-        return sleep_root(window)
+    if window.engine in {'exploration_sleep', 'exploration_color_spray'}:
+        from services.exploration_sleep_counterspell import root_pending as area_root
+        return area_root(window)
     if window.engine == 'exploration_mage_armor':
         from services.exploration_mage_armor_counterspell import root_pending as armor_root
         return armor_root(window)
@@ -761,7 +762,8 @@ def record_resolution(db, session, window):
         return
     if window.mode == 'exploration':
         name = {'exploration_feather_fall': '羽落术', 'exploration_trap_shield': '护盾术',
-                'exploration_mage_armor': '魔法护甲', 'exploration_sleep': '睡眠术'}.get(window.engine, '吸收元素')
+                'exploration_mage_armor': '魔法护甲', 'exploration_sleep': '睡眠术',
+                'exploration_color_spray': '七彩喷射'}.get(window.engine, '吸收元素')
         db.add(GameLog(session_id=session.id, role='system', log_type='system',
             content=f'探索{name}的反制结算完成。' + ('原法术生效。' if window.outcome == 'resolved' else '原法术未生效。'),
             dice_result={'type': 'instant_counterspell', 'outcome': window.outcome,
@@ -820,7 +822,7 @@ async def advance(db, session, combat, window):
     boss_shield_absent = (window.cast_state.get('parent_kind') == ENEMY_BOSS_SHIELD
         and not participants_present(session, combat, window))
     from services.combat_action_rules_service import action_blocking_reasons
-    root_blocked = (bool(action_blocking_reasons(root)) if window.engine in {'player', 'ai', 'ready', 'exploration_sleep'}
+    root_blocked = (bool(action_blocking_reasons(root)) if window.engine in {'player', 'ai', 'ready', 'exploration_sleep', 'exploration_color_spray'}
         else not can_take_reaction(root))
     if (not matches(session,combat,window) or root is None or not present_in_scene(root, session)
             or boss_shield_absent or active_absorb_absent or absent_ai_rebuke or weapon_hit_absent or enemy_weapon_absent or spell_shield_absent

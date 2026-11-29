@@ -1,9 +1,9 @@
 // Retain one exact command across an uncertain response or Counterspell.
-export function createExplorationSleepCommands(api, storage = () => sessionStorage) {
+export function createExplorationAreaCommands(api, storage = () => sessionStorage, spell = 'sleep') {
   const drafts = new Map()
   const running = new Set()
-  const key = (session, actor, user) => ['exploration-sleep', user, session, actor].join(':')
-  const path = session => '/game/sessions/' + session + '/sleep'
+  const key = (session, actor, user) => ['exploration-' + spell, user, session, actor].join(':')
+  const path = session => '/game/sessions/' + session + '/' + spell
   const read = id => {
     try { return drafts.has(id) ? drafts.get(id) : storage().getItem(id) } catch { return null }
   }
@@ -42,7 +42,7 @@ export function createExplorationSleepCommands(api, storage = () => sessionStora
     recover(session, actor, user) {
       const id = key(session, actor, user)
       const raw = read(id)
-      if (!raw) throw new Error('没有待恢复的睡眠术。')
+      if (!raw) throw new Error('没有待恢复的探索施法。')
       let body
       try {
         body = JSON.parse(raw)

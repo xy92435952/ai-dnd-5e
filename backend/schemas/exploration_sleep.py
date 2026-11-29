@@ -1,5 +1,5 @@
-"""Public Sleep aiming for the current exploration character."""
-from typing import Literal
+"""Public area spell aiming for the current exploration character."""
+from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -33,16 +33,36 @@ class ExplorationSleepView(BaseModel):
 
 
 
-class ExplorationSleepCommand(BaseModel):
+class ExplorationAreaSpellCommand(BaseModel):
+    spell_name: ClassVar[str]
+    receipt_prefix: ClassVar[str]
+    counter_engine: ClassVar[str]
     model_config = ConfigDict(extra='forbid', strict=True)
     character_id: str = Field(min_length=1, max_length=100)
     request_id: str = Field(min_length=1, max_length=128)
     expected_session_revision: int = Field(ge=0)
     expected_world_tick: int = Field(ge=0)
     spell_level: int = Field(ge=1, le=9)
-    center: TouchPosition
     resource: Literal['slot', 'magic_initiate'] = 'slot'
     metamagic: Literal['subtle'] | None = None
+
+
+class ExplorationSleepCommand(ExplorationAreaSpellCommand):
+    spell_name = '睡眠'
+    receipt_prefix = 'exploration-sleep'
+    counter_engine = 'exploration_sleep'
+    center: TouchPosition
+
+
+ConeDirection = Literal['-1_-1', '0_-1', '1_-1', '-1_0', '1_0', '-1_1', '0_1', '1_1']
+
+
+class ExplorationColorSprayCommand(ExplorationAreaSpellCommand):
+    spell_name = '七彩喷射'
+    receipt_prefix = 'exploration-color-spray'
+    counter_engine = 'exploration_color_spray'
+    direction: ConeDirection
+    include_origin: bool = False
 
 
 class ExplorationSleepResult(BaseModel):

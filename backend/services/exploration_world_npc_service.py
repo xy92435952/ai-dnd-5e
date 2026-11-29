@@ -98,6 +98,9 @@ def authored_world_npc(session, entity, source, scene):
         'immunities':_immunities(statblock.get('immunities')),
         'class_resources':{'current_location_id':scene.location_id,'current_plane':scene.plane},
     }
+    for key in ('senses', 'blindsight', 'darkvision', 'truesight', 'blind_beyond_blindsight'):
+        if key in facts or key in statblock:
+            actor[key] = deepcopy(facts.get(key, statblock.get(key)))
     if isinstance(statblock.get('equipment'), dict):
         actor['equipment'] = deepcopy(statblock['equipment'])
     if facts.get('magic_sleep_immune') is True or statblock.get('magic_sleep_immune') is True:
@@ -106,7 +109,7 @@ def authored_world_npc(session, entity, source, scene):
     return WorldSceneNpc(actor, offboard=True, authored_only=True)
 
 
-def save_world_npc_sleep(session, selected, affected_ids):
+def save_affected_world_npcs(session, selected, affected_ids):
     updates = {actor_id:{'actor':candidate.actor, 'world_entity_id':world_id,
         **({'authored_only':True} if candidate.authored_only else {})}
         for actor_id, (world_id, candidate) in selected.items() if actor_id in affected_ids}

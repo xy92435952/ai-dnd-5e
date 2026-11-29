@@ -4460,6 +4460,89 @@
         "title": "ExplorationActivitySummary",
         "type": "object"
       },
+      "ExplorationColorSprayCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "-1_-1",
+              "0_-1",
+              "1_-1",
+              "-1_0",
+              "1_0",
+              "-1_1",
+              "0_1",
+              "1_1"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "expected_session_revision": {
+            "minimum": 0.0,
+            "title": "Expected Session Revision",
+            "type": "integer"
+          },
+          "expected_world_tick": {
+            "minimum": 0.0,
+            "title": "Expected World Tick",
+            "type": "integer"
+          },
+          "include_origin": {
+            "default": false,
+            "title": "Include Origin",
+            "type": "boolean"
+          },
+          "metamagic": {
+            "anyOf": [
+              {
+                "const": "subtle",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "resource": {
+            "default": "slot",
+            "enum": [
+              "slot",
+              "magic_initiate"
+            ],
+            "title": "Resource",
+            "type": "string"
+          },
+          "spell_level": {
+            "maximum": 9.0,
+            "minimum": 1.0,
+            "title": "Spell Level",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "character_id",
+          "request_id",
+          "expected_session_revision",
+          "expected_world_tick",
+          "spell_level",
+          "direction"
+        ],
+        "title": "ExplorationColorSprayCommand",
+        "type": "object"
+      },
       "ExplorationCounterCheckOption": {
         "properties": {
           "cost": {
@@ -18598,6 +18681,145 @@
           }
         },
         "summary": "Save Checkpoint",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/color-spray": {
+      "post": {
+        "operationId": "cast_exploration_color_spray_game_sessions__session_id__color_spray_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplorationColorSprayCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorationSleepResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cast Exploration Color Spray",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/color-spray/{character_id}": {
+      "get": {
+        "operationId": "get_color_spray_aim_game_sessions__session_id__color_spray__character_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "-1_-1",
+                    "0_-1",
+                    "1_-1",
+                    "-1_0",
+                    "1_0",
+                    "-1_1",
+                    "0_1",
+                    "1_1"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Direction"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_origin",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Origin",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorationSleepView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Color Spray Aim",
         "tags": [
           "game"
         ]

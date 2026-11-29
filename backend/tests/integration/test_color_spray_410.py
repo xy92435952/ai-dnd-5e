@@ -20,6 +20,7 @@ async def test_color_spray_selects_actual_seeing_creatures_and_upcasts_one_pool(
         client, db_session, spell_battle, combat_server_dice, monkeypatch, direct):
     session, caster, combat, headers, body = spell_battle
     caster.known_spells = caster.prepared_spells = ['Color Spray']
+    caster.equipment = {'gear': ['Component Pouch']}
     caster.spell_slots = {'1st': 2, '2nd': 1}
     caster.hp_current = 40
     facts = {
@@ -82,6 +83,7 @@ async def test_color_spray_ends_on_original_casters_next_turn_end(
         client, db_session, spell_battle, combat_server_dice, monkeypatch):
     session, caster, combat, headers, body = spell_battle
     caster.known_spells = caster.prepared_spells = ['Color Spray']
+    caster.equipment = {'gear': ['Component Pouch']}
     enemies = deepcopy(session.game_state['enemies'])
     enemies[0].update(hp_current=9, conditions=['poisoned'])
     session.game_state = {**session.game_state, 'enemies': enemies}
@@ -126,6 +128,7 @@ async def test_color_spray_source_is_independent_on_dispel_and_exit(
 
     session, caster, combat, headers, body = spell_battle
     caster.known_spells = caster.prepared_spells = ['Color Spray']
+    caster.equipment = {'gear': ['Component Pouch']}
     enemies = deepcopy(session.game_state['enemies'])
     enemies[0].update(hp_current=9, conditions=['poisoned'])
     session.game_state = {**session.game_state, 'enemies': enemies}
@@ -154,8 +157,8 @@ async def test_ready_color_spray_releases_from_live_origin_and_keeps_trigger_ind
         client, db_session, ice_battle, combat_server_dice, monkeypatch):
     session, caster, combat, headers, _, mover = ice_battle
     caster.known_spells = caster.prepared_spells = ['Color Spray']
-    caster.spell_slots = {'1st': 2}
     caster.equipment = {'gear': ['Component Pouch']}
+    caster.spell_slots = {'1st': 2}
     enemies = deepcopy(session.game_state['enemies'])
     enemies[0]['hp_current'] = 3
     session.game_state = {**session.game_state, 'enemies': enemies}
@@ -206,6 +209,7 @@ async def test_color_spray_uses_original_direction_after_counterspell_window(
         client, db_session, counter_battle, combat_server_dice, monkeypatch, nested):
     session, caster, combat, headers, body = counter_battle
     caster.known_spells = caster.prepared_spells = ['Color Spray', 'Counterspell']
+    caster.equipment = {'gear': ['Component Pouch']}
     caster.spell_slots = {'1st': 2, '3rd': 2}
     enemies = deepcopy(session.game_state['enemies'])
     enemies[0].update(hp_current=9, spell_slots={'3rd': 2})
@@ -241,6 +245,7 @@ async def test_automatic_color_spray_selects_a_direction_and_applies_the_shared_
 
     session, caster, combat, headers, _ = spell_battle
     caster.known_spells = caster.prepared_spells = ['Color Spray']
+    caster.equipment = {'gear': ['Component Pouch']}
     enemies = deepcopy(session.game_state['enemies'])
     enemies[0].update(hp_current=8)
     session.game_state = {**session.game_state, 'enemies': enemies}
@@ -307,3 +312,19 @@ async def test_paid_enemy_ready_color_spray_releases_original_direction_once(
     assert session.game_state['enemies'][0]['spell_slots'] == {'1st': 1}
     assert combat.turn_states['target']['reaction_used']
     assert not combat.turn_states['target'].get('ready_action')
+
+
+async def test_combat_color_spray_requires_material_before_action_or_slot(
+        client, db_session, spell_battle):
+    session, caster, combat, headers, body = spell_battle
+    caster.known_spells = caster.prepared_spells = ['Color Spray']
+    caster.equipment = {}
+    await db_session.commit()
+    initial_slots = deepcopy(caster.spell_slots)
+    result = await client.post(f'/game/combat/{session.id}/spell', headers=headers,
+        json={**body, 'spell_name': 'Color Spray', 'aoe_center': '8_5'})
+    assert result.status_code == 400, result.text
+    await db_session.refresh(caster)
+    await db_session.refresh(combat)
+    assert caster.spell_slots == initial_slots
+    assert not combat.turn_states.get(caster.id, {}).get('action_used')

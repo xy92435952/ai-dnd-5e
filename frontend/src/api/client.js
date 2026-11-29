@@ -3,7 +3,7 @@ import { createCharacterCommands } from './characterCommands'
 import { createAdventureCommands } from './adventureCommands'
 import { createLongCastingCommands } from './longCastingCommands'
 import { createExplorationApproachCommands } from './explorationApproachCommands'
-import { createExplorationSleepCommands } from './explorationSleepCommands'
+import { createExplorationAreaCommands } from './explorationSleepCommands'
 import { createWorldBanishmentReturnCommands } from './worldBanishmentReturnCommands'
 import { createWorldBanishmentSiteCommands } from './worldBanishmentSiteCommands'
 import { spellReactionMetamagic } from '../utils/metamagic'
@@ -74,7 +74,8 @@ export const modulesApi = {
 const characterCommands = createCharacterCommands(api)
 const adventureCommands = createAdventureCommands(api)
 const longCastingCommands = createLongCastingCommands(api)
-const explorationSleepCommands = createExplorationSleepCommands(api)
+const explorationSleepCommands = createExplorationAreaCommands(api)
+const explorationColorSprayCommands = createExplorationAreaCommands(api, undefined, 'color-spray')
 const approachCommands = createExplorationApproachCommands(api)
 const worldReturnCommands = createWorldBanishmentReturnCommands(api)
 const worldSiteCommands = createWorldBanishmentSiteCommands(api)
@@ -133,6 +134,10 @@ export const gameApi = {
   castExplorationSleep: explorationSleepCommands.cast,
   recoverExplorationSleep: explorationSleepCommands.recover,
   pendingExplorationSleep: explorationSleepCommands.pending,
+  explorationColorSprayView: explorationColorSprayCommands.view,
+  castExplorationColorSpray: explorationColorSprayCommands.cast,
+  recoverExplorationColorSpray: explorationColorSprayCommands.recover,
+  pendingExplorationColorSpray: explorationColorSprayCommands.pending,
   approachView: approachCommands.view,
   approachTarget: approachCommands.run,
   recoverApproach: approachCommands.recover,
