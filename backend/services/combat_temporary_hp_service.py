@@ -251,7 +251,11 @@ async def apply_armor_of_agathys_retaliation_to_character(
                 ready_clear = await clear_ready_spell_for_lost_concentration(db, session, attacker,
                     concentration_spell_name=check.dice_result['spell_name'], reason='concentration_lost',
                     triggered_by=defender.id)
+    from services.combat_hideous_laughter_service import settle_laughter_damage_save
+    damage_save = await settle_laughter_damage_save(db, session, attacker, damage, combat=combat)
     target_state = build_character_target_state(attacker)
+    if damage_save:
+        target_state['condition_damage_save'] = damage_save
     if updates:
         target_state['concentration_effect_updates'] = updates
     if ready_clear and ready_clear.ready_action_failed:

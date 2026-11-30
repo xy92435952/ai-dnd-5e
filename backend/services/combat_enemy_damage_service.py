@@ -37,11 +37,13 @@ def apply_enemy_hit_points(enemy, damage):
 
 
 async def apply_enemy_injury(db, *, enemy, damage, session=None, session_id=None, enemies=None,
-        combat=None, injury=None, defer_concentration=False):
+        combat=None, injury=None, defer_concentration=False, roll_damage_save_for_injury=False):
     """Settle an injury once inside the caller's transaction; never commit here.
 
     Sync environmental/retaliation calculators can pass their HP receipt in
     injury so this phase checks concentration without applying damage twice.
+    Fresh HP deductions also settle their repeat save. Only synchronous HP
+    receipts that bypassed this service need that save when they are finished.
     The supplied enemies list is the caller's authoritative working snapshot.
     """
     from services.combat_condition_service import check_concentration
@@ -51,6 +53,7 @@ async def apply_enemy_injury(db, *, enemy, damage, session=None, session_id=None
     if enemies is None and session is not None:
         enemies = [enemy if str(item.get('id')) == str(enemy['id']) else item
             for item in (session.game_state or {}).get('enemies') or []]
+    resolve_damage_save = injury is None or roll_damage_save_for_injury
     injury = deepcopy(injury) if injury is not None else apply_enemy_hit_points(enemy, damage)
     damage = injury['damage']
     identity = str(session_id or getattr(session, 'id', '') or '')
@@ -89,6 +92,10 @@ async def apply_enemy_injury(db, *, enemy, damage, session=None, session_id=None
                 log = GameLog(session_id=identity, role='system', log_type='dice',
                     content=f"{enemy.get('name', '敌人')}{outcome}了【{spell}】的专注{detail}。", dice_result=deepcopy(check))
                 db.add(log)
+    damage_save = None
+    if resolve_damage_save:
+        from services.combat_hideous_laughter_service import settle_laughter_damage_save
+        damage_save = await settle_laughter_damage_save(db, session, enemy, damage, combat=combat, enemies=enemies)
     if session is not None:
         current = list((session.game_state or {}).get('enemies') or []) if enemies is None else enemies
         if enemies is None:
@@ -96,6 +103,8 @@ async def apply_enemy_injury(db, *, enemy, damage, session=None, session_id=None
         session.game_state = {**(session.game_state or {}), 'enemies': current}
         if hasattr(session, '_sa_instance_state'): flag_modified(session, 'game_state')
     target = enemy_target_state(enemy)
+    if damage_save:
+        target['condition_damage_save'] = damage_save
     if injury['temporary_hp_before'] or injury['damage_to_temporary_hp']:
         target['damage_result'] = injury
     if check: target['concentration_check'] = deepcopy(check)
@@ -112,7 +121,8 @@ async def finish_enemy_injury_result(db, session, enemies, result, *, combat=Non
     if enemy is None:
         return result
     injury = await apply_enemy_injury(db, session=session, enemy=enemy, enemies=enemies,
-        combat=combat, damage=result['damage_result']['damage'], injury=result['damage_result'])
+        combat=combat, damage=result['damage_result']['damage'], injury=result['damage_result'],
+        roll_damage_save_for_injury=True)
     result.update(target_state=injury['target_state'], concentration_check=injury['concentration_check'])
     if injury['target_state'].get('concentration_effect_updates'):
         result['concentration_effect_updates'] = injury['target_state']['concentration_effect_updates']

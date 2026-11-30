@@ -171,3 +171,129 @@ async def test_laughter_initial_ai_cast_uses_same_source_and_original_turn_recei
     assert set(session.game_state['enemies'][0]['conditions']) == {'poisoned','prone','incapacitated'}
     assert caster.spell_slots == {'1st':2} and caster.concentration
     assert sum(call.args == (1,20) for call in dice.call_args_list)==1
+
+
+@pytest.mark.parametrize('kind', ['enemy', 'character', 'immune', 'enemy_low_hp', 'enemy_lost_response'])
+async def test_laughter_damage_save_uses_one_advantage_pair_per_positive_missile(
+        client, db_session, spell_battle, combat_server_dice, monkeypatch, sample_user, kind):
+    from sqlalchemy import select
+    from models import GameLog
+    from services.character_control_service import set_character_control
+    from services.dnd_character_rules import set_temporary_hp
+    from tests.integration.test_mending_targets import companion
+
+    session, caster, combat, headers, command = await setup_laughter(db_session, spell_battle, 10)
+    striker = await companion(db_session, session, caster)
+    striker.is_player, striker.user_id, striker.char_class = True, sample_user.id, 'Wizard'
+    striker.known_spells = striker.prepared_spells = ['魔法飞弹']
+    striker.spell_slots = {'1st': 2}
+    striker.equipment = {'gear': ['Component Pouch']}
+    set_character_control(session, striker, user_id=sample_user.id)
+    combat.turn_order = [combat.turn_order[0],
+        {'character_id': striker.id, 'name': striker.name, 'is_player': True}, combat.turn_order[1]]
+    combat.entity_positions = {**combat.entity_positions, striker.id: {'x': 5, 'y': 6}}
+    target = None
+    if kind == 'character':
+        target = await companion(db_session, session, caster)
+        target.ability_scores = {**target.ability_scores, 'int': 10}
+        target.conditions = ['poisoned']
+        combat.turn_order = [*combat.turn_order, {'character_id': target.id, 'name': target.name}]
+        combat.entity_positions = {**combat.entity_positions, target.id: {'x': 6, 'y': 6}}
+    enemies = deepcopy(session.game_state['enemies'])
+    if kind == 'immune':
+        enemies[0]['immunities'] = ['force']
+    if kind == 'enemy_low_hp':
+        enemies[0]['hp_current'] = 2
+    victim = target if target is not None else enemies[0]
+    target_id = target.id if target is not None else enemies[0]['id']
+    initial_hp = target.hp_current if target is not None else enemies[0]['hp_current']
+    set_temporary_hp(victim, 6, source='test')
+    session.game_state = {**session.game_state, 'enemies': enemies,
+        'companion_ids': [striker.id, *([target.id] if target is not None else [])]}
+    await db_session.commit()
+
+    monkeypatch.setattr('api.combat.spell_rolls.narrate_action', AsyncMock(return_value=None))
+    combat_server_dice(d20=[2, 2, 4, 3, 20], damage=[2])
+    dice = dice_spy(monkeypatch)
+    applied = await post(client, session, headers, 'spell', {**command, 'target_ids': [target_id]})
+    await db_session.refresh(target if target is not None else session)
+    initial_target_conditions = target.conditions if target is not None else session.game_state['enemies'][0]['conditions']
+    assert 'incapacitated' in initial_target_conditions, applied
+    await post(client, session, headers, 'end-turn', {**turn(combat), 'request_id': str(uuid4())})
+    await db_session.refresh(combat)
+    missile = {**turn(combat), 'caster_id': striker.id, 'spell_name': '魔法飞弹',
+        'spell_level': 1, 'target_ids': [target_id], 'request_id': str(uuid4())}
+    if kind == 'enemy_lost_response':
+        from api.combat import spell_rolls
+        original_commit = spell_rolls.commit_revisioned
+        commits = []
+
+        async def lose_confirm_response(*args, **kwargs):
+            await original_commit(*args, **kwargs)
+            commits.append(1)
+            if len(commits) == 2:
+                raise RuntimeError('lost missile result after commit')
+
+        with monkeypatch.context() as fault:
+            fault.setattr(spell_rolls, 'commit_revisioned', lose_confirm_response)
+            with pytest.raises(RuntimeError, match='lost missile result'):
+                await post(client, session, headers, 'spell', missile)
+        await db_session.refresh(session)
+        assert session.game_state['enemies'][0]['hp_current'] == 97
+    result = await post(client, session, headers, 'spell', missile)
+    assert result['damage'] == (0 if kind == 'immune' else 9)
+    assert await post(client, session, headers, 'spell', missile) == result
+    for actor in (session, caster, striker, *([target] if target is not None else [])):
+        await db_session.refresh(actor)
+    victim = target if target is not None else session.game_state['enemies'][0]
+    from services.combat_core_spell_service import field
+    assert field(victim, 'hp_current') == max(0, initial_hp - (0 if kind == 'immune' else 3))
+    assert striker.spell_slots == {'1st': 1} and caster.spell_slots == {'1st': 2}
+    assert sum(call.args == (1, 4) for call in dice.call_args_list) == 1
+    logs = await db_session.scalars(select(GameLog).where(GameLog.session_id == session.id).order_by(GameLog.created_at))
+    saves = [row.dice_result for row in logs
+        if (row.dice_result or {}).get('type') == 'condition_damage_save']
+    if kind == 'immune':
+        assert sum(c.args == (1, 20) for c in dice.call_args_list) == 1
+        assert not saves and caster.concentration and 'incapacitated' in field(victim, 'conditions')
+    else:
+        assert sorted((row['save']['d20'], row['save']['other_roll'], row['ended']) for row in saves) == [
+            (4, 2, False), (20, 3, True)]
+        assert all(row['save']['advantage'] and row['save']['ability'] == 'wis'
+            and row['actor_id'] == target_id and '_condition_save_source' not in row for row in saves)
+        assert [dart.get('condition_damage_save') for dart in result['dice_detail']['missiles']] == [
+            next(row for row in saves if not row['ended']), next(row for row in saves if row['ended']), None]
+        assert sum(c.args == (1, 20) for c in dice.call_args_list) == 5
+        assert not caster.concentration and set(field(victim, 'conditions')) == {'poisoned', 'prone'}
+
+
+async def test_laughter_damage_save_on_hidden_enemy_does_not_add_public_dice(
+        client, db_session, spell_battle, combat_server_dice, monkeypatch):
+    from sqlalchemy import select
+    from models import GameLog
+    from services.combat_enemy_damage_service import apply_enemy_injury
+
+    session, caster, combat, headers, command = await setup_laughter(db_session, spell_battle, 10)
+    monkeypatch.setattr('api.combat.spell_rolls.narrate_action', AsyncMock(return_value=None))
+    combat_server_dice(d20=[2, 3, 20])
+    dice = dice_spy(monkeypatch)
+    await post(client, session, headers, 'spell', command)
+    await db_session.refresh(session)
+    await db_session.refresh(caster)
+    assert caster.concentration
+    enemies = deepcopy(session.game_state['enemies'])
+    enemy = enemies[0]
+    assert 'incapacitated' in enemy['conditions']
+    enemy['conditions'].append('hidden')
+
+    settled = await apply_enemy_injury(db_session, session=session, enemy=enemy, enemies=enemies,
+        combat=combat, damage=3)
+    await db_session.commit()
+    await db_session.refresh(session)
+    await db_session.refresh(caster)
+    assert not caster.concentration
+    assert set(session.game_state['enemies'][0]['conditions']) == {'prone', 'poisoned', 'hidden'}
+    assert 'condition_damage_save' not in settled['target_state']
+    assert sum(c.args == (1, 20) for c in dice.call_args_list) == 3
+    logs = await db_session.scalars(select(GameLog).where(GameLog.session_id == session.id))
+    assert not any((row.dice_result or {}).get('type') == 'condition_damage_save' for row in logs)

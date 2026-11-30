@@ -191,6 +191,10 @@ async def _apply_mapped_landing(db, session, target, event):
         await finish_enemy_injury_result(db, session, enemies, result)
     else:
         wake_magical_sleep(target, result['final_damage'])
+        from services.combat_hideous_laughter_service import settle_laughter_damage_save
+        damage_save = await settle_laughter_damage_save(db, session, target, result['final_damage'])
+        if damage_save:
+            result['condition_damage_save'] = damage_save
     result.update(trigger='feather_fall_expiration', conditions=list(field(target, 'conditions') or []))
     return result
 

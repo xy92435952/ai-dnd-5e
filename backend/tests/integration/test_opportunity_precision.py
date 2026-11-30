@@ -145,8 +145,17 @@ async def test_precision_hit_applies_stop_damage_and_resistance_once(client, db_
     enemy = session.game_state['enemies'][0]
     assert enemy['hp_current'] == (0 if mode == 'lethal' else 97 if mode == 'resistance' else 94)
     assert combat.entity_positions['target'] == {'x': 6 if mode == 'resistance' else 7, 'y': 5}
-    # The resumed AI turn has ended; Sentinel's stop expires at that boundary.
-    if mode == 'sentinel': assert combat.turn_states['target']['movement_max'] == 6
+    if mode == 'sentinel':
+        assert done.json()['next_turn_index'] == 0
+        # The old turn snapshot still records the stop. Verify the next turn's
+        # movement allowance when the monster becomes the active combatant.
+        for next_id in (actor.id, 'target'):
+            advanced = await client.post(url + '/end-turn', headers=headers,
+                json=await combat_turn_intent(session.id))
+            assert advanced.status_code == 200, advanced.text
+            await db_session.refresh(combat)
+            assert combat.turn_order[combat.current_turn_index]['character_id'] == next_id
+        assert combat.turn_states['target']['movement_max'] == 6
 
 
 @pytest.mark.parametrize('after_commit', [False, True])

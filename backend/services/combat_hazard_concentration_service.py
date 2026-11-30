@@ -66,6 +66,10 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
     if continuation.get('hazard_absorption_effect'):
         result['absorb_elements'] = deepcopy(continuation['hazard_absorption_effect'])
     wake_magical_sleep(character, result['final_damage'])
+    from services.combat_hideous_laughter_service import settle_laughter_damage_save
+    damage_save = await settle_laughter_damage_save(db, session, character, result['final_damage'], combat=combat)
+    if damage_save:
+        result['condition_damage_save'] = damage_save
     result['conditions'] = list(character.conditions or [])
     if hazard.get('trigger') != 'fall_damage' and continuation['source'] in {
             'pushing', 'area_push', 'reaction_move', 'turn_start', 'banishment_return'}:

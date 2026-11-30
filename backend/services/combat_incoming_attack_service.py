@@ -143,6 +143,8 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         from services.combat_absorb_elements_service import consume_enemy_absorb_rider
         consume_enemy_absorb_rider(session, combat, attacker, effects['absorb_elements'])
     damage_result = apply_character_damage(character, damage, is_critical=bool(event.get("is_crit")))
+    from services.combat_hideous_laughter_service import settle_laughter_damage_save
+    damage_save = await settle_laughter_damage_save(db, session, character, damage, combat=combat, enemies=enemies)
     maneuver_effect = None
     maneuver = (pending.get('deferred_hit_effects') or {}).get('movement_hit_maneuver')
     if maneuver and not hit_blocked:
@@ -156,6 +158,7 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         **{key: pending[key] for key in ('movement_sweep_id', 'movement_sweep_actor_id',
             'active_sweep_id', 'active_sweep_retaliation') if key in pending},
         **({'maneuver_effect': maneuver_effect} if maneuver_effect else {}),
+        **({'condition_damage_save': damage_save} if damage_save else {}),
         "damage_basis": pending.get("damage_basis", "defended_legacy"),
         "hit_blocked": bool(hit_blocked), "damage_application": damage_result}
 
@@ -241,6 +244,8 @@ async def finish_incoming_hit(db, session, combat, character, pending, settled, 
                 concentration_spell_name=spell, reason="concentration_lost", triggered_by=pending["attacker_id"])
     target = build_character_target_state(character)
     target["target_name"] = character.name
+    if settled.get('condition_damage_save'):
+        target['condition_damage_save'] = settled['condition_damage_save']
     if retaliation:
         target["retaliation"] = retaliation
     if updates:

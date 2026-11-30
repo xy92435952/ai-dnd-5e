@@ -291,6 +291,8 @@ async def apply_magic_missile_targets(db, *, pending, cast_state, caster,
     damage = sum(row['damage'] for row in rows)
     darts = [{'index': checkpoint['index'] + 1, 'target_id': checkpoint['target_id'],
         'damage': checkpoint['application']['target_state']['damage'],
+        **({'condition_damage_save': deepcopy(checkpoint['application']['target_state']['condition_damage_save'])}
+            if checkpoint['application']['target_state'].get('condition_damage_save') else {}),
         **({'spell_blocked': True, 'blocked_by': 'shield'} if checkpoint['target_id'] in sequence['blocked'] else {}),
         **(_ABSENT_TARGET if checkpoint['target_id'] in cancelled else {})}
         for checkpoint in sequence['dart_checkpoints']]

@@ -760,8 +760,12 @@ async def settle_boss_save_damage(db, *, session, combat, frame):
                 state = injury['target_state']
             else:
                 apply_character_damage(target, damage)
+                from services.combat_hideous_laughter_service import settle_laughter_damage_save
+                damage_save = await settle_laughter_damage_save(db, session, target, damage, combat=combat, enemies=enemies)
                 state = {**build_character_target_state(target), 'target_name': target.name,
                     'is_enemy': False, 'is_player': bool(target.is_player), 'is_companion': not target.is_player}
+                if damage_save:
+                    state['condition_damage_save'] = damage_save
             save = {**deepcopy(event['save_result']), 'target_id': event['target_id'],
                 'target_name': event['target_snapshot'].get('name') or state.get('target_name')}
             state['save'] = save
@@ -1024,6 +1028,9 @@ async def _resolve_legendary_save_target(
                 'damage_type': damage_type, 'magical': magical_origin(action)}])
             applied_damage = resolution['damage']
             apply_character_damage(target_character, applied_damage)
+            from services.combat_hideous_laughter_service import settle_laughter_damage_save
+            damage_save = await settle_laughter_damage_save(db, session, target_character, applied_damage,
+                combat=combat, enemies=enemies)
             concentration_log = await do_concentration_check(target_character, applied_damage, session_id)
             if concentration_log and concentration_log.dice_result and concentration_log.dice_result.get("broke"):
                 concentration_spell_name = concentration_log.dice_result.get("spell_name")
@@ -1043,6 +1050,8 @@ async def _resolve_legendary_save_target(
             else:
                 ready_spell_clear = None
             target_state = build_character_target_state(target_character)
+            if damage_save:
+                target_state['condition_damage_save'] = damage_save
             target_state["target_name"] = target_name
             target_state["is_enemy"] = False
             target_state["is_player"] = bool(getattr(target_character, "is_player", False))

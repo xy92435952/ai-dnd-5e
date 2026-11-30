@@ -261,6 +261,7 @@ async def apply_confirmed_spell_effects(
                     spell=spell,
                     damage_components=save_components,
                     session=session,
+                    combat=combat,
                 )
                 if applied:
                     applied.update({
@@ -488,6 +489,7 @@ async def apply_confirmed_spell_effects(
             spell=spell,
             damage_components=save_components,
             session=session,
+            combat=combat,
             damage_resolution=damage_resolution,
             defer_concentration=defer_concentration or after_damage is not None,
             defer_enemy_concentration=defer_enemy_concentration,

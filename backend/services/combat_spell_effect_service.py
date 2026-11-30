@@ -520,6 +520,7 @@ async def apply_spell_damage_to_target(
     spell: dict[str, Any] | None = None,
     damage_components: list[dict[str, Any]] | None = None,
     session=None,
+    combat=None,
     damage_resolution=None,
     defer_concentration=False,
     defer_enemy_concentration=False,
@@ -558,7 +559,7 @@ async def apply_spell_damage_to_target(
             resistance_applied = applied_damage != damage_before_resistance
         from services.combat_enemy_damage_service import apply_enemy_injury
         injury = await apply_enemy_injury(db, session=session, session_id=session_id,
-            enemy=target_enemy, enemies=enemies, damage=applied_damage,
+            enemy=target_enemy, enemies=enemies, damage=applied_damage, combat=combat,
             defer_concentration=defer_enemy_concentration)
         if _is_guiding_bolt(spell_name):
             _apply_condition_to_enemy(target_enemy, "guiding_bolt", 1)
@@ -624,6 +625,9 @@ async def apply_spell_damage_to_target(
         )
     if _is_guiding_bolt(spell_name):
         _apply_condition_to_character(target_character, "guiding_bolt", 1)
+    from services.combat_hideous_laughter_service import settle_laughter_damage_save
+    damage_save = await settle_laughter_damage_save(db, session, target_character, applied_damage,
+        combat=combat, enemies=enemies)
     result = {
         "target_id": target_id,
         "target_name": target_character.name,
@@ -638,6 +642,8 @@ async def apply_spell_damage_to_target(
         "class_resources": target_character.class_resources or {},
         "save": save_result,
     }
+    if damage_save:
+        result['condition_damage_save'] = damage_save
     if damage_type:
         result.update({
             "damage_before_resistance": damage_before_resistance,

@@ -93,7 +93,7 @@ async def _apply(db, session, event, target):
         from services.combat_enemy_damage_service import apply_enemy_injury
         await apply_enemy_injury(db, session=session, enemy=target,
             enemies=list((session.game_state or {}).get('enemies') or []),
-            damage=result['damage_result']['damage'], injury=result['damage_result'])
+            damage=result['damage_result']['damage'], injury=result['damage_result'], roll_damage_save_for_injury=True)
         prompt = None
     else:
         from services.exploration_concentration_service import check_exploration_damage

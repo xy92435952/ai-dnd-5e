@@ -145,8 +145,14 @@ async def apply_ai_damage_spell(
                         damage_components=target_components,
                     )
                     apply_character_damage(target_character, damage_this)
-                    resolution.aoe_results.append(_character_damage_target_state(target_character,
-                        damage=damage_this, save_result=save_damage['save_result']))
+                    from services.combat_hideous_laughter_service import settle_laughter_damage_save
+                    damage_save = await settle_laughter_damage_save(db, session, target_character, damage_this,
+                        combat=combat, enemies=enemies)
+                    target_state = _character_damage_target_state(target_character,
+                        damage=damage_this, save_result=save_damage['save_result'])
+                    if damage_save:
+                        target_state['condition_damage_save'] = damage_save
+                    resolution.aoe_results.append(target_state)
             resolution.damage += damage_this
 
         state["enemies"] = enemies
@@ -230,6 +236,9 @@ async def apply_ai_damage_spell(
             )
             apply_character_damage(target_character, total_damage,
                 is_critical=bool((resolution.attack_roll or {}).get("is_crit")))
+            from services.combat_hideous_laughter_service import settle_laughter_damage_save
+            damage_save = await settle_laughter_damage_save(db, session, target_character, total_damage,
+                combat=combat, enemies=enemies)
             resolution.target_new_hp = target_character.hp_current
             resolution.save_result = save_damage["save_result"]
             resolution.target_state = _character_damage_target_state(
@@ -237,6 +246,8 @@ async def apply_ai_damage_spell(
                 damage=total_damage,
                 save_result=save_damage["save_result"],
             )
+            if damage_save:
+                resolution.target_state['condition_damage_save'] = damage_save
             resolution.target_name = target_character.name
 
     if resolution.target_state and (resolution.attack_roll or {}).get('hit') is True and combat is not None:
