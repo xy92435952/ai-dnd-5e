@@ -7,6 +7,7 @@ import pytest
 
 from tests.integration.test_authoritative_combat_spells import spell_battle  # noqa: F401
 from tests.integration.test_burning_hands_147_acceptance import dice_spy
+from tests.integration.test_instant_counterspell import counter_battle  # noqa: F401
 from tests.integration.test_slow_ai_spell_delay import turn
 
 pytestmark = pytest.mark.integration
@@ -297,3 +298,97 @@ async def test_laughter_damage_save_on_hidden_enemy_does_not_add_public_dice(
     assert sum(c.args == (1, 20) for c in dice.call_args_list) == 3
     logs = await db_session.scalars(select(GameLog).where(GameLog.session_id == session.id))
     assert not any((row.dice_result or {}).get('type') == 'condition_damage_save' for row in logs)
+
+
+@pytest.mark.parametrize('mode', ['release', 'decline', 'out_of_range', 'behind_wall', 'intelligence_4', 'save_success'])
+async def test_laughter_ready_release_uses_live_target_and_original_payment(
+        client, db_session, spell_battle, combat_server_dice, monkeypatch, sample_user, mode):
+    from services.character_control_service import set_character_control
+    from services.combat_turn_state_service import get_turn_state
+    from tests.integration.test_mending_targets import companion
+
+    session, caster, combat, headers, _ = await setup_laughter(db_session, spell_battle, 10)
+    mover = await companion(db_session, session, caster)
+    mover.is_player, mover.user_id = True, sample_user.id
+    mover.ability_scores = {**mover.ability_scores, 'int': 4 if mode == 'intelligence_4' else 10, 'wis': 10}
+    mover.derived = {**mover.derived, 'saving_throws': {'wis': 0}}
+    set_character_control(session, mover, user_id=sample_user.id)
+    session.game_state = {**session.game_state, 'companion_ids': [mover.id]}
+    combat.turn_order = [combat.turn_order[0],
+        {'character_id': mover.id, 'name': mover.name, 'is_player': True}, combat.turn_order[1]]
+    destination = 12 if mode == 'out_of_range' else 11
+    combat.entity_positions = {**combat.entity_positions, mover.id: {'x': destination + 1, 'y': 5}}
+    if mode == 'behind_wall':
+        combat.grid_data = {'8_5': 'wall'}
+    await db_session.commit()
+
+    combat_server_dice(d20=[20 if mode == 'save_success' else 2])
+    spy = dice_spy(monkeypatch)
+    ready = {**turn(combat), 'request_id': str(uuid4()), 'entity_id': caster.id, 'action_type': 'spell',
+        'target_id': mover.id, 'trigger': 'target_moves', 'trigger_match': 'any_movement',
+        'spell_name': "Tasha's Hideous Laughter", 'spell_level': 1}
+    declaration = await post(client, session, headers, 'ready-action', ready)
+    assert declaration['ready_action'] and not spy.call_args_list
+    await db_session.refresh(caster)
+    assert caster.spell_slots == {'1st': 2} and caster.concentration.startswith('准备法术:')
+    await post(client, session, headers, 'end-turn', {**turn(combat), 'request_id': str(uuid4())})
+    await db_session.refresh(combat)
+    move = {**turn(combat), 'request_id': str(uuid4()), 'entity_id': mover.id, 'to_x': destination, 'to_y': 5}
+    opened = await post(client, session, headers, 'move', move)
+    assert opened['pending_movement'] and not spy.call_args_list, opened
+    state = (await client.get(f'/game/combat/{session.id}', headers=headers)).json()['turn_states']
+    prompt = state[caster.id]['pending_ready_trigger']
+    answer = {'character_id': caster.id, 'combat_id': str(combat.id), 'target_id': mover.id,
+        'pending_reaction_id': prompt['pending_reaction_id'],
+        'reaction_type': 'decline' if mode == 'decline' else 'ready_spell'}
+    resolved = await post(client, session, headers, 'reaction', answer)
+    finished = await post(client, session, headers, 'move', move)
+    assert await post(client, session, headers, 'reaction', answer) == resolved
+    assert await post(client, session, headers, 'ready-action', ready) == declaration
+    assert await post(client, session, headers, 'move', move) == finished
+    for row in (caster, mover, combat):
+        await db_session.refresh(row)
+    outcome, = finished['ready_action_results']
+    assert caster.spell_slots == {'1st': 2}
+    assert combat.entity_positions[mover.id] == {'x': destination, 'y': 5}
+    assert sum(call.args == (1, 20) for call in spy.call_args_list) == int(mode in {'release', 'save_success'})
+    state = get_turn_state(combat, caster.id)
+    if mode == 'release':
+        assert outcome['applied'] and state['reaction_used']
+        assert {'incapacitated', 'prone'} <= set(mover.conditions)
+        assert caster.concentration and '准备法术' not in caster.concentration
+        assert caster.class_resources['_concentration_instance']['expires_at_tick'] == 10
+    elif mode == 'decline':
+        assert outcome['reason'] == 'declined_trigger' and not state.get('reaction_used')
+        assert caster.concentration.startswith('准备法术:') and state['ready_action']
+    elif mode in {'intelligence_4', 'save_success'}:
+        assert outcome['applied'] and state['reaction_used']
+        assert outcome['concentration_ended'] and not outcome.get('concentration_started')
+        assert not mover.conditions and not caster.concentration
+    else:
+        assert not outcome['applied'] and not state.get('reaction_used')
+        assert not mover.conditions and not caster.concentration
+
+
+async def test_laughter_ready_countered_before_any_target_roll(
+        client, db_session, counter_battle, monkeypatch):
+    from tests.integration.test_ready_counterspell import command, declare
+
+    session, caster, combat, _, _ = counter_battle
+    caster.known_spells = caster.prepared_spells = ["Tasha's Hideous Laughter"]
+    caster.ability_scores = {**caster.ability_scores, 'int': 16}
+    enemies = deepcopy(session.game_state['enemies'])
+    enemies[0]['ability_scores'] = {'int': 10, 'wis': 10}
+    session.game_state = {**session.game_state, 'enemies': enemies}
+    await db_session.commit()
+    dice = dice_spy(monkeypatch)
+    ready = command(caster, combat, spell_name="Tasha's Hideous Laughter")
+    resolved, _ = await declare(client, counter_battle, ready)
+    replay, _ = await declare(client, counter_battle, ready)
+    assert resolved == replay and resolved['dice_result']['counterspelled']
+    assert not resolved['ready_action'] and not dice.call_args_list
+    for row in (caster, combat, session):
+        await db_session.refresh(row)
+    assert caster.spell_slots['1st'] == 2 and not caster.concentration
+    assert session.game_state['enemies'][0]['spell_slots'] == {'3rd': 1}
+    assert not session.game_state['enemies'][0].get('conditions')

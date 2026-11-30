@@ -225,6 +225,11 @@ async def cast_direct_spell(
         target_ids=target_ids,
     )
     from services.combat_core_spell_service import validate_core_spell, core_spell_kind
+    from services.combat_hideous_laughter_service import is_hideous_laughter, validate_laughter_target
+    if is_hideous_laughter(spell):
+        resolved_target_ids = await validate_laughter_target(db, caster=caster, caster_id=caster_id,
+            session=session, combat=combat_obj, targets=target_ids or ([target_id] if target_id else []),
+            enemies=enemies)
     if core_spell_kind(spell_name, spell) in {'mage_armor', 'stoneskin'} and target_ids:
         resolved_target_ids = list(target_ids)
     resolved_target_ids = await validate_core_spell(db, session=session, name=spell_name, spell=spell, caster=caster,

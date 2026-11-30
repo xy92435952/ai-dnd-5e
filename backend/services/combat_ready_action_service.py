@@ -1917,7 +1917,7 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
         actor_state = build_ready_spell_actor_state(actor)
     concentration_transition = {}
     if actor_state:
-        if spell.get("concentration"):
+        if spell.get("concentration") and actor.concentration:
             concentration_transition = {
                 "concentration_started": True,
                 "concentration_spell_name": actor.concentration,
