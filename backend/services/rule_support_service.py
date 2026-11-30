@@ -138,6 +138,9 @@ def spell_support(name, spell):
                 '普通与AI施法的专注、回合末感知豁免、速度减半、护甲和敏捷豁免减2、禁止反应已接入。',
                 '战棋可选立方原点与出发面，再逐个勾选受术者。迟缓中的动作与附赠动作互斥，整回合武器和法术攻击合计至多一次。',
                 '动作法术的延后与准备释放仍待完成。'])
+    if canonical == 'Hideous Laughter':
+        return support_entry('simplified', '用一个动作选择30尺内一个可见生物。智力4或更低无效。感知豁免失败后倒地、失能且无法起身，专注至多一分钟。', combat_mode='action',
+            limitations=['战斗施法和回合末再次豁免已接入。受伤触发的优势豁免、准备与反制专项验收及探索施法待完成。'])
     if canonical == 'Color Spray':
         return support_entry('complete', '用一个动作沿选定方向放出15尺锥形闪光。以6d10的共享生命池按当前生命值从低到高结算，每升一环增加2d10。', combat_mode='action',
             limitations=['需要言语、姿势和红黄蓝三色粉末或沙，可用合格材料包或法器。三维格中心与边界计入，完全掩护阻挡。',

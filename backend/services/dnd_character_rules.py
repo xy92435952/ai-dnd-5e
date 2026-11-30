@@ -583,10 +583,15 @@ def get_saving_throw_auto_fail_reasons(character: dict | object | None, ability:
 
 def has_speed_zero_condition(character: dict | object | None) -> bool:
     """Return whether current conditions reduce a creature's speed to 0."""
-    return (
-        any(condition in SPEED_ZERO_CONDITIONS for condition in _condition_list(character))
-        or has_exhaustion_effect(character, "speed_zero")
-    )
+    conditions = _condition_list(character)
+    if 'incapacitated' in conditions:
+        from services.combat_hideous_laughter_service import laughter_prevents_standing
+        durations = (character.get('condition_durations') if isinstance(character, dict)
+            else getattr(character, 'condition_durations', None))
+        if laughter_prevents_standing(conditions, durations):
+            conditions = [condition for condition in conditions if condition != 'incapacitated']
+    return (any(condition in SPEED_ZERO_CONDITIONS for condition in conditions)
+        or has_exhaustion_effect(character, "speed_zero"))
 
 
 def _set_death_saves(character: object, death_saves: dict) -> None:

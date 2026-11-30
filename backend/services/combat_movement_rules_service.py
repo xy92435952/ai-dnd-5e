@@ -82,6 +82,8 @@ def apply_stand_up_from_prone(
     turn_state: dict[str, Any],
     conditions: list[str] | None,
     condition_durations: dict[str, Any] | None = None,
+    *,
+    allow_laughter_crawl: bool = False,
 ) -> StandUpResult:
     """Apply 5e standing-up cost if the creature is prone."""
     updated_turn_state = dict(turn_state or {})
@@ -93,6 +95,11 @@ def apply_stand_up_from_prone(
         )
     if movement_is_speed_zero(current_conditions, condition_durations):
         raise MovementRuleError("speed_zero_condition_blocks_standing")
+    from services.combat_hideous_laughter_service import laughter_prevents_standing
+    if laughter_prevents_standing(current_conditions, condition_durations):
+        if allow_laughter_crawl:
+            return StandUpResult(turn_state=updated_turn_state, conditions=current_conditions)
+        raise MovementRuleError("hideous_laughter_blocks_standing")
 
     movement_max = max(0, int(updated_turn_state.get("movement_max", 0) or 0))
     base_movement_max = max(0, int(updated_turn_state.get("base_movement_max", movement_max) or 0))

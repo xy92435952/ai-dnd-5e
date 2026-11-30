@@ -66,6 +66,7 @@ def build_movement_cost_breakdown(
     to_pos: dict[str, Any] | None,
     *,
     base_cost: int | None = None,
+    crawling: bool = False,
     ignore_difficult_terrain: bool = False,
 ) -> dict[str, Any]:
     path = build_movement_path_cells(from_pos, to_pos)
@@ -95,7 +96,8 @@ def build_movement_cost_breakdown(
     return {
         "steps": len(path),
         "base_cost": base,
-        "movement_cost": base + difficult_extra,
+        "movement_cost": base + difficult_extra + (len(path) if crawling else 0),
+        **({"crawl_extra": len(path)} if crawling else {}),
         "difficult_terrain_extra": difficult_extra,
         "difficult_terrain_cells": difficult_cells,
         "ignores_difficult_terrain": bool(ignore_difficult_terrain and difficult_cells),

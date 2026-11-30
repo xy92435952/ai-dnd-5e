@@ -31,6 +31,7 @@ from services.combat_hazard_service import (
 from services.combat_movement_rules_service import (
     MovementRuleError,
     apply_stand_up_from_prone,
+    has_condition_alias,
     validate_displacement_allowed,
     validate_frightened_movement,
 )
@@ -163,7 +164,10 @@ async def _execute_combat_move_segment(
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
     if not continuation and not (route_context or {}).get('authorized_resume'):
-        await assert_can_act(session, user_id, req.entity_id, db)
+        from services.combat_hideous_laughter_service import laughter_allows_movement
+        actor = await load_movement_actor(db, session, req.entity_id)
+        await assert_can_act(session, user_id, req.entity_id, db,
+            allow_incapacitated=laughter_allows_movement(actor))
     else:
         # A different character's authorized child decision can resume only the
         # exact saved move, without giving that user control of the mover.
@@ -213,7 +217,10 @@ async def _execute_combat_move_segment(
         stand_result = StandUpResult(turn_state=ts, conditions=list(movement_value(mover, 'conditions', []) or []),
             stood_up=saved_stand['stood_up'], movement_cost=saved_stand['movement_cost'])
     else:
-        stand_result = await _apply_stand_up_for_moving_entity(db, session, req.entity_id, ts)
+        origin = positions.get(str(req.entity_id))
+        moving = bool(origin and (origin['x'], origin['y']) != (req.to_x, req.to_y))
+        stand_result = await _apply_stand_up_for_moving_entity(db, session, req.entity_id, ts,
+            allow_laughter_crawl=moving and not req.jump_mode)
     ts = stand_result.turn_state
     cur = positions.get(str(req.entity_id))
     if req.jump_mode and not cur and not continuation:
@@ -273,6 +280,7 @@ async def _execute_combat_move_segment(
             base_movement_cost = int(grapple_drag.get('movement_cost', dist) if grapple_drag else dist)
             movement_cost_breakdown = build_movement_cost_breakdown(
                 dict(combat.grid_data or {}), cur, destination, base_cost=base_movement_cost,
+                crawling=has_condition_alias(stand_result.conditions, 'prone'),
                 ignore_difficult_terrain=bool(ts.get('mobile_ignores_difficult_terrain')))
             if req.jump_mode:
                 from services.combat_jump_service import plan_long_jump
@@ -307,8 +315,10 @@ async def _execute_combat_move_segment(
         from services.combat_ai_movement_service import actor_ignores_opportunity_attacks
         ignores_opportunities = isinstance(mover, dict) and actor_ignores_opportunity_attacks(mover)
         from services.combat_action_rules_service import incapacitating_reasons
+        from services.combat_hideous_laughter_service import laughter_allows_movement
+        crawling = has_condition_alias(stand_result.conditions, 'prone') and laughter_allows_movement(mover)
         previously_stopped = any((entry.get('result') or {}).get('movement_stop') for entry in opp_results)
-        if dist > 0 and not ignores_opportunities and not previously_stopped and not incapacitating_reasons(mover):
+        if dist > 0 and not ignores_opportunities and not previously_stopped and (crawling or not incapacitating_reasons(mover)):
             new_opportunities = await _resolve_opportunity_attacks(
                 db       = db,
                 session  = session,
@@ -361,7 +371,8 @@ async def _execute_combat_move_segment(
             from services.combat_action_rules_service import validate_can_take_action, CombatActionRuleError
             try:validate_can_take_action(mover)
             except CombatActionRuleError:
-                movement_stop={'reason':'incapacitated','to':dict(cur)}
+                if not (crawling and laughter_allows_movement(mover)):
+                    movement_stop={'reason':'incapacitated','to':dict(cur)}
             from services.dnd_rules import normalize_conditions
             if (not movement_stop and 'prone' in normalize_conditions(movement_value(mover, 'conditions', []) or [])
                     and 'prone' not in normalize_conditions(stand_result.conditions)):
@@ -827,7 +838,7 @@ async def _execute_combat_move_segment(
     }
 
 
-async def _apply_stand_up_for_moving_entity(db, session, entity_id: str, turn_state: dict):
+async def _apply_stand_up_for_moving_entity(db, session, entity_id: str, turn_state: dict, *, allow_laughter_crawl=False):
     state = session.game_state or {}
     for enemy in state.get("enemies", []) or []:
         if str(enemy.get("id")) != str(entity_id):
@@ -837,6 +848,7 @@ async def _apply_stand_up_for_moving_entity(db, session, entity_id: str, turn_st
                 turn_state,
                 enemy.get("conditions", []),
                 enemy.get("condition_durations") or {},
+                allow_laughter_crawl=allow_laughter_crawl,
             )
         except MovementRuleError as exc:
             raise HTTPException(400, _movement_rule_error_detail(exc)) from exc
@@ -854,6 +866,7 @@ async def _apply_stand_up_for_moving_entity(db, session, entity_id: str, turn_st
             turn_state,
             character.conditions or [],
             getattr(character, "condition_durations", None) or {},
+            allow_laughter_crawl=allow_laughter_crawl,
         )
     except MovementRuleError as exc:
         raise HTTPException(400, _movement_rule_error_detail(exc)) from exc
@@ -996,6 +1009,8 @@ def _grapple_drag_error_detail(drag_result: dict | None) -> str:
 
 
 def _movement_rule_error_detail(exc: MovementRuleError) -> str:
+    if str(exc) == 'hideous_laughter_blocks_standing':
+        return '塔莎狂笑术期间不能起身或跳跃，可以匍匐移动。'
     if str(exc).startswith("speed_zero_condition_blocks"):
         return "Cannot stand up or move while speed is 0"
     if str(exc).startswith("frightened_source_blocks"):

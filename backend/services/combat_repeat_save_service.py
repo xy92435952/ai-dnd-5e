@@ -25,6 +25,11 @@ REPEAT_SAVE_CONDITIONS: dict[str, dict[str, Any]] = {
         "spell_label": "Confusion",
         "handled_by_confusion_service": True,
     },
+    "incapacitated": {
+        "save_ability": "wis",
+        "timing": "end_of_turn",
+        "spell_label": "Hideous Laughter",
+    },
     "paralyzed": {
         "save_ability": "wis",
         "timing": "end_of_turn",
@@ -61,6 +66,10 @@ def build_repeat_save_condition_metadata(
     config = REPEAT_SAVE_CONDITIONS.get(condition_key)
     if not config:
         return None
+    if condition_key == 'incapacitated':
+        from services.combat_hideous_laughter_service import laughter_spell_name
+        if not laughter_spell_name(spell_name):
+            return None
 
     metadata: dict[str, Any] = {
         "repeat_save": config.get("timing", "end_of_turn"),
@@ -107,6 +116,10 @@ def resolve_repeat_save_end_of_turn_saves(
         if not config or config.get("handled_by_confusion_service"):
             continue
         metadata = _repeat_save_metadata(actor, condition_key)
+        if condition_key == 'incapacitated':
+            from services.combat_hideous_laughter_service import laughter_spell_name
+            if not laughter_spell_name(metadata.get('spell_name')) or not _has_bound_source_projection(actor, condition_key, metadata):
+                continue
         if not _has_repeat_save_metadata(metadata):
             continue
 
@@ -201,6 +214,10 @@ def has_repeat_save(actor, *, combat, entity_id):
         key = normalize_condition(condition)
         config = REPEAT_SAVE_CONDITIONS.get(key) or {}
         metadata = _repeat_save_metadata(actor, key)
+        if key == 'incapacitated':
+            from services.combat_hideous_laughter_service import laughter_spell_name
+            if not laughter_spell_name(metadata.get('spell_name')) or not _has_bound_source_projection(actor, key, metadata):
+                continue
         if (config and not config.get('handled_by_confusion_service')
                 and _has_repeat_save_metadata(metadata)
                 and _repeat_save_eligible(key, metadata, combat=combat, entity_id=entity_id)[0]):

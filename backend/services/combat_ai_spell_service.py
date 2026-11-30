@@ -642,6 +642,14 @@ async def resolve_ai_spell_action(
                     require_visible=bool(orb_plan or toll_cast))
             except HTTPException:
                 return None
+        from services.combat_hideous_laughter_service import is_hideous_laughter, validate_laughter_target
+        if is_hideous_laughter(spell_data):
+            try:
+                core_targets = await validate_laughter_target(db, session=session, combat=combat,
+                    caster=caster, caster_id=_caster_id(caster), targets=[str(spell_target)] if spell_target else [],
+                    enemies=enemies)
+            except HTTPException:
+                return None
         if spell_data.get('name_en') in {'Acid Splash', 'Poison Spray', 'Ray of Frost', 'Chill Touch', 'Shocking Grasp'} and combat is not None:
             chosen = (decision.get('_acid_targets') if is_acid_splash(spell_data) else None)
             if chosen is None:

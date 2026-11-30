@@ -269,6 +269,10 @@ async def prepare_spell_roll(
         else:
             await validate_blight_creature(db, session=session, combat=combat_obj, caster=caster,
                 caster_id=caster_id, target_ids=raw_ids, enemies=enemies)
+    from services.combat_hideous_laughter_service import is_hideous_laughter, validate_laughter_target
+    if is_hideous_laughter(spell):
+        await validate_laughter_target(db, session=session, combat=combat_obj,
+            caster=caster, caster_id=caster_id, targets=raw_ids, enemies=enemies)
     from services.combat_ray_spell_service import ray_targets
     if ray_targeting and spell.get('name_en') != 'Scorching Ray':
         raise CombatSpellRollError(400, '只有灼热射线可以选择逐束目标模式。')

@@ -101,16 +101,22 @@ async def _plan(db, session, combat, req, actor):
         raise HTTPException(400, '移动路线超出地图或被障碍阻挡。')
     ts = await refresh_form_turn_limits(db, session, combat, req.entity_id, get_turn_state(combat, req.entity_id))
     try:
-        stand = apply_stand_up_from_prone(ts, movement_value(actor, 'conditions', []) or [], movement_value(actor, 'condition_durations', {}) or {})
+        stand = apply_stand_up_from_prone(ts, movement_value(actor, 'conditions', []) or [],
+            movement_value(actor, 'condition_durations', {}) or {},
+            allow_laughter_crawl=start!=end and not req.jump_mode)
         validate_displacement_allowed(stand.conditions, max(abs(end['x'] - start['x']), abs(end['y'] - start['y'])), movement_value(actor, 'condition_durations', {}) or {})
     except MovementRuleError as exc:
+        if str(exc) == 'hideous_laughter_blocks_standing':
+            raise HTTPException(400, '塔莎狂笑术期间不能起身或跳跃，可以匍匐移动。') from exc
         raise HTTPException(400, '当前状态或移动力不足以完成移动及起身。') from exc
     targets = await _get_grapple_drag_candidates(db, session, req.entity_id, positions)
     drag = build_grapple_drag_result(actor_id=req.entity_id, actor_from=start, actor_to=end, positions=positions,
         targets=targets, grid_data=grid)
     if drag and not drag.get('applied'):
         raise HTTPException(400, _grapple_drag_error_detail(drag))
+    from services.dnd_rules import normalize_conditions
     plan = build_movement_cost_breakdown(grid, start, end, base_cost=drag.get('movement_cost') if drag else None,
+        crawling='prone' in normalize_conditions(stand.conditions),
         ignore_difficult_terrain=bool(ts.get('mobile_ignores_difficult_terrain')))
     if req.jump_mode:
         plan = plan_long_jump(actor, req.jump_mode, start, end, grid, positions,
@@ -293,7 +299,9 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         if not session.combat_active:
             raise HTTPException(400, '当前不在战斗中')
         if not ai_controlled:
-            await assert_can_act(session, user_id, req.entity_id, db)
+            from services.combat_hideous_laughter_service import laughter_allows_movement
+            await assert_can_act(session, user_id, req.entity_id, db,
+                allow_incapacitated=laughter_allows_movement(actor))
         _assert_expected_turn_token(combat, req.expected_turn_token, detail_prefix='Move')
         if get_turn_state(combat, req.entity_id).get('sentinel_stop_turn_token') == turn_token(combat):
             raise HTTPException(400, '哨兵攻击令你的速度降为0，持续至当前回合结束。')
@@ -538,8 +546,11 @@ async def _next_leg_error(db, session, combat, actor, leg):
         targets=await _get_grapple_drag_candidates(db, session, movement_value(actor, 'id', None), positions), grid_data=combat.grid_data or {})
     if drag and not drag.get('applied'):
         return 'route_changed'
+    from services.combat_hideous_laughter_service import laughter_allows_movement
+    from services.combat_movement_rules_service import has_condition_alias
     detail = leg.get('jump_breakdown') or build_movement_cost_breakdown(combat.grid_data, old, point,
         base_cost=drag.get('movement_cost') if drag else None,
+        crawling=laughter_allows_movement(actor) and has_condition_alias(movement_value(actor, 'conditions', []), 'prone'),
         ignore_difficult_terrain=bool(ts.get('mobile_ignores_difficult_terrain')))
     if detail.get('jump') and not (leg.get('air_step') or {}).get('index'):
         jump, profile = detail['jump'], jump_profile(actor)

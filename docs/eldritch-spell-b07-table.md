@@ -30,6 +30,7 @@
 | 1 · 魔法飞弹 / Magic Missile | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
 | 1 · 致病射线 / Ray of Sickness | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |
 | 1 · 护盾 / Shield | PHB2014 | simplified | 被攻击命中或成为魔法飞弹目标时，可按实际环位或资源施放。加5点AC并免疫飞弹，至施法者实际下一回合开始。传奇回合末、分投飞弹、混乱术强制近战（涵盖旧AI首回合及合资格NPC受击）及敌方多段回执已验。移动借机、传奇与巢穴攻击的真人护盾回执保存实际AC及命中结果。作者限定的传奇、巢穴直击已支持合资格NPC施放护盾、反制及原伤害续行。 原动作重放按当前资源和参与者显示可用反制选项。 已保存原武器攻击关系的文字命令可重取盾后命中及伤害。 同一文字攻击的真人护盾已在桌面及390像素现场恢复，原攻击与反应可精确重取。同职业术士魔法学徒的法术位和专长次数独立。退战期限及横扫次目标的新护盾触发仍待项目裁定。 [退出复核](eldritch-e02-exit-evidence-343.md) |
+| 1 · 塔莎狂笑术 / Hideous Laughter | PHB2014 | simplified | 战斗单目标与回合末豁免已接入；待伤后优势豁免、准备／反制续行和探索与真实界面验收。 |
 | 1 · 七彩喷射 / Color Spray | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e06-color-spray-complete-413.md) |
 | 1 · 睡眠 / Sleep | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e06-sleep-complete-409.md) |
 | 1 · 雷鸣波 / Thunderwave | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-thunderwave-148.md) |
@@ -77,7 +78,6 @@
 | 1 | Floating Disk | 咒法 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2110-floating-disk) |
 | 1 | Fog Cloud | 咒法 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2112-fog-cloud) |
 | 1 | Grease | 咒法 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2127-grease) |
-| 1 | Hideous Laughter | 惑控 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2145-hideous-laughter) |
 | 1 | Identify | 占卜 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2152-identify) |
 | 1 | Illusory Script | 幻术 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2153-illusory-script) |
 | 1 | Jump | 变化 | 需不限学派名额 | [条目](https://www.dndbeyond.com/spells/2161-jump) |
@@ -301,7 +301,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 1 · Floating Disk | Goal3.1-E/E05 | 1–2 | 跟随/承重/高度限制和地形不能通过时的状态 | SRD5.1可读，实施前逐项复核 |
 | 1 · Fog Cloud | Goal3.1-E/E04 | 1–2 | 遮蔽区域、风力驱散与升环半径 | SRD5.1可读，实施前逐项复核 |
 | 1 · Grease | Goal3.1-E/E07 | 1–2 | 区域困难地形、进入/回合倒地和到期 | SRD5.1可读，实施前逐项复核 |
-| 1 · Hideous Laughter | Goal3.1-E/E06 | 1–2 | 智力门槛/失能倒地、回合与受伤豁免 | SRD5.1可读，实施前逐项复核 |
+| 1 · Hideous Laughter | Goal3.1-E/E06 | 1–2 | 智力门槛/失能倒地、回合与受伤豁免 | SRD 5.1 正文已核，[正文](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=154) |
 | 1 · Ice Knife | Goal12/E01 | 1–2 | 先攻击后爆炸的两个阶段及友军目标 | 官方EEPC正文与XGE重印、勘误已核 |
 | 1 · Identify | Goal3.1-E/E08 | 1–2 | 触及目标、施法时间/材料、物品/生物来源信息范围 | SRD5.1可读，实施前逐项复核 |
 | 1 · Illusory Script | Goal3.1-E/E09 | 1–2 | 材料、两类观察者文本、到期/驱散与隐藏原文 | SRD5.1可读，实施前逐项复核 |

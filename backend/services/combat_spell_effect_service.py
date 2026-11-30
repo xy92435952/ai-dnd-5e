@@ -768,6 +768,17 @@ async def apply_control_spell_to_target(
     target_enemy = next((enemy for enemy in enemies if enemy["id"] == target_id), None)
     target_character = None if target_enemy else await db.get(Character, target_id)
 
+    from services.combat_hideous_laughter_service import laughter_spell_name, laughter_unaffected
+    from services.combat_core_spell_service import field, resolve_target
+    laughter = laughter_spell_name(spell_name) and normalize_condition(condition_name) == 'incapacitated'
+    target = target_enemy if target_enemy is not None else target_character
+    no_effect = False
+    if laughter:
+        no_effect = (laughter_unaffected(target) if resolved_saves is None else
+            (resolved_saves.get(str(target_id)) or {}).get('unaffected') == 'intelligence_4_or_lower')
+        saved = no_effect
+        shared_time = True
+
     # Save each cast's complete metadata before source selection. A later write
     # to the visible duration could overwrite a stronger, older source's DC.
     from services.combat_repeat_save_service import build_repeat_save_condition_metadata
@@ -778,7 +789,7 @@ async def apply_control_spell_to_target(
         if spell_level is not None:
             condition_metadata['spell_level'] = spell_level
 
-    if save_ability:
+    if save_ability and not saved:
         save_detail = await roll_spell_save(
             db,
             enemies,
@@ -850,10 +861,18 @@ async def apply_control_spell_to_target(
                 concentration_log = break_concentration_if_incapacitated(target_character, session_id)
 
     target_enemy_hp = target_enemy.get("hp_current") if target_enemy else None
+    if laughter and saved and caster_id:
+        source = await resolve_target(db, enemies, caster_id)
+        if source is not None and laughter_spell_name(field(source, 'concentration')):
+            from services.concentration_identity_service import end_concentration_identity
+            end_concentration_identity(source)
     if not saved:
-        from services.combat_core_spell_service import field
-        from services.dnd_rules import is_incapacitated
-        target = target_enemy if target_enemy is not None else target_character
+        from services.dnd_rules import is_incapacitated, normalize_conditions
+        if laughter and target is not None and not is_condition_immune(target, 'prone'):
+            from services.combat_concentration_effect_service import _conditions, _set_conditions
+            before = _conditions(target)
+            if 'prone' not in normalize_conditions(before):
+                _set_conditions(target, [*before, 'prone'])
         if target is not None and is_incapacitated(target):
             from services.concentration_identity_service import end_concentration_identity
             previous = field(target, 'concentration') or (concentration_log.dice_result if concentration_log else {}).get('spell_name')
@@ -867,7 +886,7 @@ async def apply_control_spell_to_target(
         "saved": saved,
         "applied": not saved,
         "immune": bool(
-            (target_enemy and is_condition_immune(target_enemy, condition_name))
+            no_effect or (target_enemy and is_condition_immune(target_enemy, condition_name))
             or (target_character and is_condition_immune(target_character, condition_name))
         ),
         "target_state": (

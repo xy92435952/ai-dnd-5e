@@ -629,10 +629,10 @@ async def ai_combat_turn(
                         special.get(field) for field in ('push_distance_ft', 'pull_distance_ft'))
                     woke_sleeper = any(step.get('action') == 'wake' for step in action_results)
                     from services.spell_effect_identity_service import effect_spell_name
-                    color_spray_cast = any(effect_spell_name((step.get('spell_result') or {}).get('spell') or {})
-                        == 'Color Spray' for step in action_results)
+                    tracked_control_cast = any(effect_spell_name((step.get('spell_result') or {}).get('spell') or {})
+                        in {'Color Spray', 'Hideous Laughter'} for step in action_results)
                     if (defense_wait or defense_effect or hazard_wait or hazard_effect or agathys_wait or agathys_effect
-                            or weapon_defense_wait or weapon_defense_effect or woke_sleeper or color_spray_cast):
+                            or weapon_defense_wait or weapon_defense_effect or woke_sleeper or tracked_control_cast):
                         result['ai_counter_complete'] = not session.combat_active or turn_token(combat) != original_token
                     if agathys_wait or weapon_defense_wait:
                         result['ai_turn_continues'] = False
@@ -646,7 +646,7 @@ async def ai_combat_turn(
                         allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement or expiry or area_fall_wait
                             or defense_wait or defense_effect or hazard_wait or hazard_effect or agathys_wait or agathys_effect
                             or return_fall_wait or return_fall or weapon_reaction_finished or weapon_defense_wait
-                            or weapon_defense_effect or riposte_wait or woke_sleeper or color_spray_cast))
+                            or weapon_defense_effect or riposte_wait or woke_sleeper or tracked_control_cast))
                     if agathys_wait:
                         from services.ai_agathys_absorb_parent_service import bind_paid_agathys_parent
 
@@ -825,11 +825,23 @@ async def _ai_combat_turn_locked(
             state.pop('ai_attack_continuation', None)
             save_turn_state(combat, actor_id, state)
         skipped_reasons = action_blocking_reasons(actor_rule_state)
+        actor = e if is_enemy else achar
+        from services.combat_hideous_laughter_service import laughter_prevents_standing
+        from services.combat_core_spell_service import field
+        laughter = laughter_prevents_standing(field(actor, 'conditions'), field(actor, 'condition_durations'))
+        saves = []
+        if laughter:
+            logs = await resolve_ai_end_of_turn(db, session_id=session.id, session=session, combat=combat,
+                actor_name=actor_name, is_enemy=is_enemy, enemy=e, character=achar, enemies=enemies)
+            db.add_all(logs)
+            saves = [log.dice_result for log in logs
+                if isinstance(log.dice_result, dict) and log.dice_result.get('type') == 'condition_end_save']
+        original_token = req.expected_turn_token
         advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index)
-        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-        return await _broadcast_ai_turn_result(session, combat, db, {
+        response = {
             "actor_name": actor_name,
             "narration": f"{actor_name} cannot act ({', '.join(skipped_reasons)}), skipping turn.",
+            **({'condition_end_saves': saves} if laughter else {}),
             "actor_id": actor_id,
             "attack_result": {},
             "damage": 0,
@@ -841,7 +853,13 @@ async def _ai_combat_turn_locked(
             "outcome": None,
             "entity_positions": dict(combat.entity_positions or {}),
             **advance_result,
-        }, user_id)
+        }
+        if laughter and original_token:
+            from services.ai_counterspell_service import remember_result as remember_end_save_result
+            response = remember_end_save_result(session, combat, actor_id, original_token, response,
+                allow_new_defense=True, complete=True)
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+        return await _broadcast_ai_turn_result(session, combat, db, response, user_id)
 
     if resume_attack:
         begin_ai_action(combat, actor_id, kind=(resume_attack.get('decision') or {}).get('action_type'))

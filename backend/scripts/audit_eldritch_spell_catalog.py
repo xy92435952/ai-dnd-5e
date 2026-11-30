@@ -111,6 +111,7 @@ OFFICIAL_SRD_BODY_PAGES = {
     'Confusion': (127,),
     'Sleep': (180,),
     'Color Spray': (125,),
+    'Hideous Laughter': (154,),
     'Slow': (180, 181),
     'Enlarge/Reduce': (140,),
     'False Life': (142,),

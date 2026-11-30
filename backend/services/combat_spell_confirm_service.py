@@ -218,6 +218,10 @@ async def confirm_pending_spell(
                     target_ids=resolved_core_targets, enemies=enemies,
                     positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                     grid=dict(getattr(combat_obj, 'grid_data', None) or {}))
+                from services.combat_hideous_laughter_service import is_hideous_laughter, validate_laughter_target
+                if is_hideous_laughter(spell):
+                    await validate_laughter_target(db, session=session, combat=combat_obj,
+                        caster=caster, caster_id=caster_entity_id, targets=resolved_core_targets, enemies=enemies)
                 if is_magic_missile(spell_name, spell):
                     pending['magic_missile_plan'] = await prepare_magic_missile_plan(db,
                         session=session, caster=caster, caster_id=caster_entity_id,

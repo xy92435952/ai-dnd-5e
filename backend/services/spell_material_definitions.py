@@ -73,6 +73,12 @@ ORDINARY_MATERIALS = {
         'focus_classes': ['Sorcerer', 'Warlock', 'Wizard'],
         'item_sets': [[item('Bitumen', '沥青'), item('Spider', '蜘蛛')]],
     },
+    'Hideous Laughter': {
+        'label': '小馅饼和一根羽毛',
+        'material_text': 'tiny tarts and a feather that is waved in the air',
+        'focus_classes': ['Bard', 'Wizard', 'Warlock'],
+        'item_sets': [[item('Tiny Tarts', '小馅饼'), item('Feather', '羽毛')]],
+    },
     'Color Spray': {
         'label': '少许红黄蓝三色粉末或沙',
         'material_text': 'a pinch of powder or sand that is colored red, yellow, and blue',
