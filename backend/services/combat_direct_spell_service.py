@@ -80,6 +80,7 @@ class DirectSpellResult:
     concentration_logs: list[Any] = field(default_factory=list)
     caster_state: dict[str, Any] | None = None
     spell_resource: dict[str, Any] | None = None
+    target_results: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def log_dice_result(self) -> dict[str, Any]:
@@ -191,8 +192,15 @@ async def cast_direct_spell(
         raise CombatDirectSpellError(400, slot_error)
 
     spell_turn_state = get_turn_state(combat_obj, caster_id) if combat_obj else dict(DEFAULT_TURN_STATE)
-    from services.metamagic_service import distant_touch_spell, tune_spell
-    spell = distant_touch_spell(spell) if (ready_cast or {}).get('metamagic') == 'distant' else tune_spell(caster, spell)
+    from services.metamagic_service import distant_touch_spell, tune_spell, twinned_cure_wounds
+    from services.combat_ready_spell_targets_service import READY_TWINNED_CAST, is_twinned_ready
+    twinned = is_twinned_ready(ready_cast or {})
+    if twinned:
+        spell = twinned_cure_wounds(spell)
+    elif (ready_cast or {}).get('metamagic') == 'distant':
+        spell = distant_touch_spell(spell)
+    else:
+        spell = tune_spell(caster, spell)
     is_cantrip = spell["level"] == 0
     action_cost = spell_action_cost(spell)
     if not skip_turn_state_validation:
@@ -208,7 +216,8 @@ async def cast_direct_spell(
     from services.dnd_rules import get_effective_derived
     from services.cantrip_source_service import bind_spell, spell_derived, CAST_KEY
     spell = bind_spell(caster, spell, spell_name=spell_name, saved=(ready_cast or {}).get(CAST_KEY), paid=bool(ready_cast))
-    spell_context = build_spell_resolution_context(spell_derived(caster, spell))
+    spell_context = (ready_cast[READY_TWINNED_CAST]['spell_context'] if twinned
+        else build_spell_resolution_context(spell_derived(caster, spell)))
     state = session.game_state or {}
     enemies = list(state.get("enemies", []))
     is_aoe = spell.get("aoe", False)
@@ -230,8 +239,8 @@ async def cast_direct_spell(
         resolved_target_ids = await validate_control_targets(db, spell=spell, spell_level=spell_level, caster=caster, caster_id=caster_id,
             session=session, combat=combat_obj, targets=target_ids or ([target_id] if target_id else []),
             enemies=enemies)
-    if core_spell_kind(spell_name, spell) in {'mage_armor', 'stoneskin'} and target_ids:
-        resolved_target_ids = list(target_ids)
+    if twinned or core_spell_kind(spell_name, spell) in {'mage_armor', 'stoneskin'} and target_ids:
+        resolved_target_ids = list(target_ids or [])
     resolved_target_ids = await validate_core_spell(db, session=session, name=spell_name, spell=spell, caster=caster,
         caster_id=caster_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
         grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
@@ -324,6 +333,7 @@ async def cast_direct_spell(
     target_new_hp = None
     target_state = None
     aoe_results: list[dict[str, Any]] = []
+    target_results: list[dict[str, Any]] = []
     resurrection_results: list[dict[str, Any]] = []
     concentration_logs: list[Any] = []
 
@@ -368,6 +378,7 @@ async def cast_direct_spell(
         target_new_hp = spell_application.target_new_hp
         target_state = spell_application.target_state
         aoe_results = spell_application.aoe_results
+        target_results = spell_application.target_results
         resurrection_results = spell_application.resurrection_results
         concentration_logs = spell_application.concentration_logs
         if spell_application.enemies_changed:
@@ -437,6 +448,7 @@ async def cast_direct_spell(
             spell_slots=new_slots,
         ),
         spell_resource=spell_resource,
+        target_results=target_results,
     )
 
 

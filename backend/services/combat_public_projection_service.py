@@ -52,7 +52,7 @@ def public_combat_payload(prompt, *, viewer_character_id=None):
         '_combat_fall_event', '_authored_fall_cells', 'area_roll_origin', 'ready_declaration_origin',
         '_movement_sweep_choice', '_movement_sweep_source',
         '_ready_release_origin', '_ready_automatic_release', '_pushing_maneuver_origin', '_sweeping_maneuver_origin',
-        READY_PAYMENT, *ROLL_ORIGINS.values(),
+        READY_PAYMENT, 'ready_twinned_cast', *ROLL_ORIGINS.values(),
         '_ai_pushing_hit', '_ai_pushing_fall',
         'ray_roll_origin', 'ray_defense_origins', 'pending_enemy_spell_absorb',
         'enemy_absorb_effect', 'enemy_spell_absorb_effects', 'deferred_hit_effects', '_absorb_elements_damage_types',

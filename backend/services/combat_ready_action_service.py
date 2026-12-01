@@ -1766,6 +1766,7 @@ async def _resolve_ready_spell(
             )
         return None
     from services.ready_counterspell_service import require_ready_metamagic_receipt
+    from services.combat_ready_spell_targets_service import is_twinned_ready, ready_twinned_hold_matches
 
     require_ready_metamagic_receipt(session, combat, actor_id, ready_action)
     if int(actor.hp_current or 0) <= 0:
@@ -1784,7 +1785,9 @@ async def _resolve_ready_spell(
     spell_name = str(ready_action.get("spell_name") or "")
     spell_level = int(ready_action.get("spell_level") or 0)
     concentration_marker = ready_action.get("concentration_spell_name") or build_ready_spell_concentration_name(spell_name)
-    if ready_action.get("requires_concentration", True) and not ready_spell_concentration_matches(ready_action, actor.concentration):
+    if ready_action.get("requires_concentration", True) and (
+            not ready_spell_concentration_matches(ready_action, actor.concentration)
+            or not ready_twinned_hold_matches(actor, ready_action)):
         from services.combat_ready_trigger_service import clear_ready_trigger
         clear_ready_trigger(combat, actor_id)
         turn_state = get_turn_state(combat, actor_id)
@@ -1919,6 +1922,16 @@ async def _resolve_ready_spell(
                 original_illusion=original_illusion,
             )
         else:
+            release_targets = [moving_id]
+            if is_twinned_ready(ready_action):
+                release_targets = ready_action.get('_release_target_ids') or []
+                if not release_targets:
+                    from services.character_control_service import is_ai_controlled
+                    from services.combat_ready_spell_targets_service import auto_ready_twinned_targets
+                    if is_ai_controlled(session, actor):
+                        release_targets = await auto_ready_twinned_targets(db, session, combat, actor, spell)
+                    if not release_targets:
+                        return None
             result = await cast_direct_spell(
                 db,
                 session_id=str(session.id),
@@ -1928,8 +1941,8 @@ async def _resolve_ready_spell(
                 caster_id=actor_id,
                 spell_name=spell_name,
                 spell_level=spell_level,
-                target_id=moving_id,
-                target_ids=[moving_id],
+                target_id=release_targets[0],
+                target_ids=release_targets,
                 skip_turn_state_validation=True,
                 skip_turn_state_consumption=True,
                 skip_slot_consumption=bool(ready_action.get("slot_already_consumed") or initiate_payment),
@@ -1942,6 +1955,10 @@ async def _resolve_ready_spell(
         raise
     except (CombatDirectSpellError, CombatSpellRollError, CombatSpellResolutionError, HTTPException) as exc:
         detail = getattr(exc, "detail", str(exc))
+        if is_twinned_ready(ready_action):
+            if isinstance(exc, HTTPException):
+                raise
+            raise HTTPException(getattr(exc, 'status_code', 400), detail) from exc
         actor_state = clear_ready_spell_concentration_hold(actor, ready_action)
         turn_state.pop("ready_action", None)
         turn_state["ready_action_failed"] = {**visibility, "reason": detail, "triggered_by": moving_id}
@@ -1998,6 +2015,8 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
     visibility = subtle_disguise_ready_visibility(ready_action, actor_id)
     target_name = (actor.name if is_armor_of_agathys(spell_name, spell) or is_disguise_self(spell)
         else ready_action.get('spell_target_name') or ready_action.get('target_name') or moving_id)
+    if ready_action.get('metamagic') == 'twinned' and result.target_state:
+        target_name = result.target_state.get('target_name') or target_name
     spell_level = int(ready_action.get('spell_level') or 0)
     concentration_marker = ready_action.get('concentration_spell_name') or build_ready_spell_concentration_name(spell_name)
     for concentration_log in result.concentration_logs:
@@ -2048,7 +2067,7 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
     save_turn_state(combat, actor_id, updated_turn_state)
 
     damage_text = f"，造成 {result.damage} 伤害" if result.damage else ""
-    heal_text = f"，恢复 {result.heal} HP" if result.heal else ""
+    heal_text = f"，恢复 {result.heal} HP" if result.heal and ready_action.get('metamagic') != 'twinned' else ""
     object_text = ''
     if ready_action.get('spell_target_id'):
         object_text = '，对场景植物施法' if ready_action.get('blight_spell_policy') == 1 else '，攻击物体' + target_name

@@ -11297,7 +11297,8 @@
                 "enum": [
                   "subtle",
                   "extended",
-                  "distant"
+                  "distant",
+                  "twinned"
                 ],
                 "type": "string"
               },

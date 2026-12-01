@@ -15,6 +15,8 @@ from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.concentration_identity_service import INSTANCE_KEY
 from services.instant_counterspell_service import advance, save, matches, root_pending, project, prompt, record_resolution
 
+READY_METAMAGIC = ('subtle', 'extended', 'distant', 'twinned')
+
 
 def hold_matches(caster, window):
     return bool(caster and window.concentration_id
@@ -30,13 +32,17 @@ def require_ready_metamagic_receipt(session, combat, caster_id, ready, *, window
     payload = payload if isinstance(payload, dict) else {}
     metamagic = payload.get('metamagic')
     if (ready.get('metamagic') is None and 'sorcery_points_paid' not in ready and metamagic is None
-            and (window is None or not {'ready_subtle_fingerprint', 'ready_extended_fingerprint', 'ready_distant_fingerprint'}.intersection(window.cast_state))):
+            and (window is None or not any(f'ready_{mode}_fingerprint' in window.cast_state for mode in READY_METAMAGIC))):
         return
     key = origin.get('key')
     record = combat_receipt(session, key) if isinstance(key, str) and key else None
     response = (record.response or {}) if record else {}
-    valid = (metamagic in ('subtle', 'extended', 'distant') and ready.get('metamagic') == metamagic
-        and type(ready.get('sorcery_points_paid')) is int and ready['sorcery_points_paid'] == 1
+    level = ready.get('spell_level')
+    paid_cost = level if metamagic == 'twinned' else 1
+    valid = (metamagic in READY_METAMAGIC and ready.get('metamagic') == metamagic
+        and type(ready.get('sorcery_points_paid')) is int and ready['sorcery_points_paid'] == paid_cost
+        and (metamagic != 'twinned' or (type(level) is int and 1 <= level <= 9 and level == (payload.get('spell_level') or 1)
+            and ready.get('ready_twinned_cast')))
         and bool(payload.get('request_id')) and key == f"ready:{payload['request_id']}"
         and ready.get('action_type') == payload.get('action_type') == 'spell'
         and ready.get('actor_id') == payload.get('entity_id') == str(caster_id)
@@ -56,7 +62,7 @@ def require_ready_metamagic_receipt(session, combat, caster_id, ready, *, window
         declared = response.get('ready_action') or {}
         valid = bool(declared and all(ready.get(field) == value for field, value in declared.items()))
     if not valid:
-        label = {'extended': '延时', 'distant': '远程'}.get(metamagic, '精妙')
+        label = {'extended': '延时', 'distant': '远程', 'twinned': '孪生'}.get(metamagic, '精妙')
         raise HTTPException(409, f'原{label}准备法术的声明或费用已改变，请刷新。')
 
 

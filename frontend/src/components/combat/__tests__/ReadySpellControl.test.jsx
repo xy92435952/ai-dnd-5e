@@ -12,6 +12,23 @@ const subtleCaster = { name: '术士', char_class: 'Sorcerer', level: 3, conditi
   spell_material_status: { [rayId]: '此法术需要言语成分' }, spell_subtle_material_status: { [rayId]: null } }
 
 describe('Ready spell declaration', () => {
+  it('pays the actual rank for Twinned Cure Wounds and defers recipient choice', () => {
+    const onReady = vi.fn()
+    const spell = { name: '治愈创伤', name_en: 'Cure Wounds', level: 1, type: 'heal', range: 1, casting_time: 'action' }
+    const actor = points => ({ name: '术士', char_class: 'Sorcerer', level: 3,
+      class_resources: { sorcery_points: points, metamagic_known: ['twinned'] } })
+    const makeCombat = points => ({ entities: { ...base.combat.entities, hero: actor(points) },
+      entity_positions: { hero: { x: 4, y: 5 }, foe: { x: 9, y: 5 } } })
+    const view = render(<ReadySpellControl {...base} spell={spell} metamagic="twinned" combat={makeCombat(1)} onReady={onReady} />)
+    const button = screen.getByRole('button', { name: '准备【治愈创伤】' })
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('title', '术法点不足')
+    view.rerender(<ReadySpellControl {...base} spell={spell} metamagic="twinned" combat={makeCombat(2)} onReady={onReady} />)
+    expect(button).toBeEnabled()
+    expect(screen.getByText(/另消耗 2 点术法点/)).toHaveTextContent('移动生物只负责触发')
+    fireEvent.click(button)
+    expect(onReady).toHaveBeenCalledExactlyOnceWith(spell, 2, 'foe', { metamagic: 'twinned' })
+  })
   it('keeps an exact visible movement trigger separate from the Minor Illusion placement', () => {
     const onReady = vi.fn()
     const spell = { name: '次级幻象', name_en: 'Minor Illusion', level: 0, casting_time: 'action' }

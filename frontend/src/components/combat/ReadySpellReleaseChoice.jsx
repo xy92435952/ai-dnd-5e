@@ -6,7 +6,8 @@ export default function ReadySpellReleaseChoice({ prompt, option, busy, onReact 
   const [selected, setSelected] = useState(() => requiredId ? Array(dartCount || 1).fill(requiredId) : [])
   return <div className="reaction-prompt-action">
     <fieldset disabled={busy}>
-      <legend>{dartCount ? `释放 ${dartCount} 枚魔法飞弹` : `释放目标（最多 ${maxTargets} 个）`}</legend>
+      <legend>{dartCount ? `释放 ${dartCount} 枚魔法飞弹`
+        : minTargets === maxTargets ? `选择 ${minTargets} 个释放目标` : `释放目标（最多 ${maxTargets} 个）`}</legend>
       <p>{dartCount ? '第一枚指向触发目标，其余可分配给可见生物；全部同时命中。'
         : requiredId ? '触发移动的目标已选定，可追加其他可见目标。'
         : '从当前范围内选择受术生物。'}</p>

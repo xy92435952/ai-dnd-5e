@@ -10,7 +10,10 @@ import { isFireBolt, fireBoltObject, fireBoltObjectError } from '../../utils/fir
 import { isBlight, blightPlant, blightPlantError } from '../../utils/blightPlants'
 import { burningHandsDirection, confusionPoint, fireballSpreadRule, slowCubeFaces, slowTurnError, spellNameMatches, thunderwaveAimIssue, thunderwaveDirection } from '../../utils/combat'
 import { hasIceStormCylinder, parseIceStormCenter } from '../../utils/iceStorm'
-import { availableSorceryPoints, knownMetamagic, subtleMetamagicReason, supportsDistantSpell } from '../../utils/metamagic'
+import {
+  availableSorceryPoints, knownMetamagic, metamagicPointCost, subtleMetamagicReason,
+  supportsDistantSpell, supportsTwinnedSpell,
+} from '../../utils/metamagic'
 import { MASK_OF_MANY_FACES } from '../../utils/disguise'
 import { ARTIFICER_INITIATE_FREE } from '../../utils/artificerInitiate'
 import { minorIllusionPointError } from '../../utils/minorIllusion'
@@ -83,6 +86,8 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const subtle = metamagic === 'subtle'
   const extended = disguise && metamagic === 'extended'
   const distant = supportsDistantSpell(spell) && metamagic === 'distant'
+  const twinned = supportsTwinnedSpell(spell) && metamagic === 'twinned'
+  const metamagicCost = metamagicPointCost(metamagic, level)
   const components = spell.component_definition?.components
   const needsVerbal = Array.isArray(components) ? components.includes('V') : !illusion
   const unobservable = subtle && Array.isArray(components) && !components.includes('M') && !spell.material_component
@@ -106,10 +111,10 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : iceStorm && !iceStormCenter ? '先选择冰风暴的固定圆心'
     : (burningHands || lightningBolt || colorSpray) && !direction ? '先选择不同于施法者所在格的方向点'
     : thunderwave && thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt) ? thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt)
-    : metamagic === 'twinned' ? '准备施法尚未接入孪生法术'
-    : metamagic && !subtle && !extended && !distant ? '此准备法术仅支持精妙超魔，请选择普通施法或精妙法术'
-    : (extended || distant) && !knownMetamagic(actor).includes(metamagic) ? `尚未学会${distant ? '远程' : '延时'}法术`
-    : (extended || distant) && availableSorceryPoints(actor) < 1 ? '术法点不足'
+    : metamagic && !subtle && !extended && !distant && !twinned ? '此准备法术仅支持精妙超魔，请选择普通施法或精妙法术'
+    : (extended || distant || twinned) && !knownMetamagic(actor).includes(metamagic)
+      ? `尚未学会${twinned ? '孪生' : distant ? '远程' : '延时'}法术`
+    : (extended || distant || twinned) && availableSorceryPoints(actor) < metamagicCost ? '术法点不足'
     : slowReason ? slowReason
     : turn.action_used ? '本回合动作已使用'
     : spell.level > 0 && turn.bonus_spell_cast ? '本回合施放附赠动作法术后只能再施放动作戏法'
@@ -165,6 +170,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       {isArmorOfAgathys(spell) && ' 释放时只为你自己提供临时生命，移动生物只是触发目标。'}
       {disguise && ' 释放时只改变自己的外观，移动生物只是触发者。'}
       {distant && ' 释放时重新检查 30 尺射程。'}
+      {twinned && ' 释放时选择两个可触及的生物，移动生物只负责触发。'}
       {illusion && ' 保留幻象表现和落点，释放时检查当时的射程与路径。'}
       {isAcidSplash(spell) && ' 释放时保留移动触发目标，可再选一个与其相距不超过 5 尺的可见生物。'}
       {sleep && ' 保留所选球心，释放时按当时范围内生物的生命值结算。'}
@@ -178,7 +184,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       {thunderwave && direction && ` 保存方向 (${direction.replace('_', ', ')}) 和范围侧向偏移 ${areaFaceOffsetFt} 尺；释放时以你当时的位置为原点，结算立方内全部生物和完全在范围内的未固定物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；你不被自己推离，移动生物只是触发者。`}
       {objectId && ` 释放时攻击物体【${object?.name || '原物体'}】；${target?.name || '当前生物'}仅作为移动触发者。`}
       {plantId && ` 释放时作用于植物【${plant?.name || '原植物'}】，届时检查视线与射程；${target?.name || '当前生物'}仅作为移动触发者。`}
-      {' '}现在消耗动作{resourceNote}{metamagic ? '，另消耗 1 点术法点' : ''}，并开始专注；触发时消耗反应。
+      {' '}现在消耗动作{resourceNote}{metamagicCost ? `，另消耗 ${metamagicCost} 点术法点` : ''}，并开始专注；触发时消耗反应。
       射程在释放时检查。{spentResource && `未释放或失去专注不会退还${spentResource}。`}
       {unobservable ? '准备时的施法成分已免除，无法被察觉或反制。' : '准备时可能被反制；后续释放不会再次触发施法反制。'}
       {isBanishment(spell) && ' 当前准备放逐只作用于移动触发目标，升环不会自动追加目标。'}

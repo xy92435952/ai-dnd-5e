@@ -6632,7 +6632,7 @@ export interface components {
              */
             is_ranged: boolean;
             /** Metamagic */
-            metamagic?: ("subtle" | "extended" | "distant") | null;
+            metamagic?: ("subtle" | "extended" | "distant" | "twinned") | null;
             /** Move To X */
             move_to_x?: number | null;
             /** Move To Y */

@@ -261,9 +261,10 @@ async def ready_action_before_release(db, session, combat, actor, moving_id, rea
     target = await db.get(Character, moving_id)
     target = SimpleNamespace(id=moving_id, name=target.name if target else ready.get('target_name') or moving_id,
         is_enemy=target is None)
-    from services.combat_ready_spell_targets_service import is_slow_ready, release_target_prompt
+    from services.combat_ready_spell_targets_service import is_slow_ready, is_twinned_ready, release_target_prompt
     selection = await release_target_prompt(db, session, combat, actor, ready)
-    if is_slow_ready(ready) and not selection['candidates']:
+    if ((is_slow_ready(ready) or is_twinned_ready(ready))
+            and len(selection['candidates']) < selection['min_targets']):
         raise ReadyTriggerPending(None)
     await offer_ready_trigger(session, combat, actor, target, ready, old_pos, release_targets=selection)
 
@@ -361,10 +362,12 @@ async def resolve_ready_trigger(db, *, session, combat, character, req):
             or (ready.get('_return_event_id') and not arrival) or not parent):
         raise HTTPException(409, '这次准备动作机会已经改变，请刷新。')
     from services.combat_ready_spell_concentration_service import ready_spell_concentration_matches
+    from services.combat_ready_spell_targets_service import ready_twinned_hold_matches
     held = {key: value for key, value in ready.items() if not key.startswith('_')}
     available = (positions_match and can_take_reaction(character) and not state.get('reaction_used')
         and state.get('ready_action') == held
-        and (action_type != 'spell' or ready_spell_concentration_matches(ready, character.concentration)))
+        and (action_type != 'spell' or ready_spell_concentration_matches(ready, character.concentration))
+        and ready_twinned_hold_matches(character, ready))
     accepted = req.reaction_type == reaction_type
     if accepted and not available:
         raise HTTPException(409, '当前无法发动准备动作，可以放弃这次机会。')
@@ -382,7 +385,11 @@ async def resolve_ready_trigger(db, *, session, combat, character, req):
             if origin:
                 frame['ready_move_origin'] = origin
         if action_type == 'spell':
-            from services.combat_ready_spell_targets_service import validate_release_targets
+            from services.combat_ready_spell_targets_service import is_twinned_ready, validate_release_targets
+            if is_twinned_ready(ready):
+                offered = {row['id'] for row in (prompt.get('release_targets') or {}).get('candidates', [])}
+                if any(identity not in offered for identity in req.ready_spell_target_ids or ()):
+                    raise HTTPException(409, '请选择原提示中可触及的目标。')
             frame['spell_target_ids'] = await validate_release_targets(db, session, combat, character,
                 ready, req.ready_spell_target_ids)
             if movement_ready_spell(combat, ready):

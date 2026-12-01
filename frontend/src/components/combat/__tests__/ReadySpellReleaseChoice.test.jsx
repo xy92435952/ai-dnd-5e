@@ -9,6 +9,24 @@ const prompt = { pending_reaction_id: 'release-1', combat_id: 'combat', trigger:
     candidates: [{ id: 'mover', name: '移动者' }, { id: 'other', name: '另一目标' }, { id: 'third', name: '第三目标' }] } }
 
 describe('readied spell release targets', () => {
+  it('requires exactly two Twinned recipients independently of the trigger', () => {
+    const onReact = vi.fn()
+    const twin = { ...prompt, options: [{ type: 'ready_spell', label: '释放孪生治愈创伤' }],
+      release_targets: { min_targets: 2, max_targets: 2, candidates: [
+        { id: 'caster', name: '术士' }, { id: 'patient', name: '队友' }, { id: 'other', name: '守卫' },
+      ] } }
+    render(<ReactionPrompt prompt={twin} currentCharacterId="caster" onReact={onReact} />)
+    expect(screen.getByRole('group', { name: '选择 2 个释放目标' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: '移动者' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: '队友' }))
+    expect(screen.getByRole('button', { name: '释放孪生治愈创伤（1 个目标）' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('checkbox', { name: '术士' }))
+    expect(screen.getByRole('checkbox', { name: '守卫' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '释放孪生治愈创伤（2 个目标）' }))
+    expect(onReact).toHaveBeenCalledExactlyOnceWith('ready_spell', 'mover', 'caster', expect.objectContaining({
+      ready_spell_target_ids: ['patient', 'caster'], pending_reaction_id: 'release-1', combat_id: 'combat',
+    }))
+  })
   it('lets Slow release on a creature other than the movement trigger', () => {
     const onReact = vi.fn()
     const slow = { ...prompt, options: [{ type: 'ready_spell', label: '释放缓慢术' }],

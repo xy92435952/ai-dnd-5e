@@ -252,7 +252,7 @@ class ReadyActionRequest(BaseModel):
     area_face_offset_ft: Optional[float] = Field(default=None, strict=True, ge=-7.5, le=7.5, allow_inf_nan=False)
     spell_damage_type: Optional[Literal['acid', 'cold', 'fire', 'lightning', 'poison', 'thunder']] = None
     ray_targeting: Optional[Literal['planned', 'sequential']] = None
-    metamagic: Optional[Literal['subtle', 'extended', 'distant']] = None
+    metamagic: Optional[Literal['subtle', 'extended', 'distant', 'twinned']] = None
     move_to_x: Optional[int] = None
     move_to_y: Optional[int] = None
     condition_text: Optional[str] = None

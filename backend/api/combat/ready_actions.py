@@ -89,6 +89,8 @@ async def ready_action(
 
     if req.action_type not in {"attack", "spell", "move"}:
         raise HTTPException(400, "当前仅支持准备攻击或准备法术")
+    if req.metamagic == 'twinned' and (req.action_type != 'spell' or not receipt_key):
+        raise HTTPException(400, '准备孪生法术需要可保存回执的准备施法。')
     if req.spell_damage_type is not None and req.action_type != 'spell':
         raise HTTPException(400, '只有准备繁彩球可以选择元素伤害类型。')
     dodge_trigger = req.trigger == READY_TRIGGER_TARGET_DODGES
@@ -207,7 +209,7 @@ async def ready_action(
         validate_action_selection(actor, spell, effective_spell_level, initiate_source)
         from services.third_caster_learning_service import third_caster_spell_access_error
         from services.rule_support_service import spell_admission_error
-        from services.metamagic_service import spend_metamagic, tune_spell
+        from services.metamagic_service import metamagic_cost, spend_metamagic, tune_spell
         from services.combat_spell_roll_service import validate_spell_turn_state, CombatSpellRollError
         error = spell_admission_error(spell_name, spell, has_illusion_placement=req.illusion_placement is not None,
             has_disguise_cast=req.disguise_cast is not None) or (
@@ -215,7 +217,7 @@ async def ready_action(
                 if not initiate_source else None)
         if error:
             raise HTTPException(400, error)
-        spell = tune_spell(actor, spell, req.metamagic)
+        spell = tune_spell(actor, spell, req.metamagic, spell_level=effective_spell_level)
         from services.combat_core_spell_service import core_spell_kind
         if core_spell_kind(spell_name, spell) == 'stoneskin':
             from services.stoneskin_service import validate_stoneskin_willingness
@@ -286,7 +288,7 @@ async def ready_action(
             slots_remaining = int(new_slots.get(slot_key, 0) or 0)
             slot_already_consumed = True
         pay_spell_material(actor, material_plan, session=session)
-        spend_metamagic(actor, req.metamagic)
+        spend_metamagic(actor, req.metamagic, spell_level=effective_spell_level)
         concentration_spell_name, concentration_effect_updates = await set_ready_spell_concentration_hold(
             db,
             session,
@@ -321,7 +323,11 @@ async def ready_action(
             ready_payload[READY_PAYMENT] = {**paid, 'spell_level': effective_spell_level,
                 'hold_id': actor.class_resources[INSTANCE_KEY]['id']}
         if req.metamagic:
-            ready_payload.update(metamagic=req.metamagic, sorcery_points_paid=1)
+            ready_payload.update(metamagic=req.metamagic,
+                sorcery_points_paid=metamagic_cost(req.metamagic, effective_spell_level))
+        if req.metamagic == 'twinned':
+            from services.combat_ready_spell_targets_service import capture_twinned_ready
+            ready_payload.update(capture_twinned_ready(actor, spell))
         if material_plan:
             ready_payload['material_cost'] = material_receipt(material_plan)
         if area_snapshot:
@@ -419,7 +425,7 @@ async def ready_action(
         from services.combat_ready_trigger_service import is_ordinary_ready_single_attack
         from services.combat_acid_splash_service import is_acid_splash
 
-        if (held_illusion or req.spell_resource or req.metamagic in {'subtle', 'distant'}
+        if (held_illusion or req.spell_resource or req.metamagic in {'subtle', 'distant', 'twinned'}
                 or spell.get('name_en') in {'Fire Bolt', 'Magic Missile', 'Scorching Ray'}
                 or area_snapshot and spell.get('rules_version', '5e_2014') == '5e_2014'
                 or is_acid_splash(spell) and spell.get('rules_version', '5e_2014') == '5e_2014'
