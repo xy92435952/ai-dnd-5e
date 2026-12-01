@@ -79,6 +79,10 @@ async def retain_combat_touch_scene(db, session, combat, contact_anchor, *, reta
     retain_disguise = bound and any(present_in_scene(actor, session)
         and (effect := state.adjudication.disguises.get(str(actor.id))) is not None
         and effect.expires_at_tick > tick for actor in party)
+    if bound and not retain_disguise:
+        from services.exploration_disguise_service import named_battle_npc, subject_disguise
+        retain_disguise = any(named_battle_npc(session, state, actor)
+            and subject_disguise(session, state, actor, combat) is not None for actor in enemies)
     if not (constructs or retain_sleep or retain_ground or illusions or retain_disguise):
         return
     retain_contact = retain_sleep or retain_ground or bool(illusions) or retain_disguise

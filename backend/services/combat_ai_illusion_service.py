@@ -15,7 +15,7 @@ from services.combat_fear_service import can_see_fear_source
 from services.combat_minor_illusion_service import (
     apply_minor_illusion, is_minor_illusion, require_illusion_placement, validate_illusion_aim, validate_illusion_placement,
 )
-from services.exploration_disguise_service import OUTFITS, active_disguise, disguise_owner_key
+from services.exploration_disguise_service import OUTFITS, battle_disguise_owner, subject_disguise
 from services.exploration_illusion_service import battle_position, live_illusions
 from services.exploration_sleep_service import slot_access
 from services.gameplay_domain import read_gameplay_state
@@ -91,7 +91,7 @@ def illusion_sources(session, combat, caster, *, participants=()):
                 payments.append((0, None, None))
             if payments:
                 sources[MINOR_ILLUSION] = payments
-        if active_disguise(session, state, disguise_owner_key(caster, combat)) is None:
+        if subject_disguise(session, state, caster, combat) is None:
             learned, free = (False, False) if enemy else slot_access(caster, 1, '易容术')
             spell = spell_service.get('易容术')
             payments = _monster_grant_choices(session,caster,spell,participants)
@@ -215,7 +215,7 @@ def apply_ai_illusion(session, combat, caster, *, name, level, spell, dc, facts,
             saved_dc = facts.get('disguise_save_dc')
             if type(saved_dc) is not int or saved_dc != dc:
                 raise HTTPException(409, '原易容术缺少施法难度。')
-            apply_battle_disguise(session,disguise_owner_key(caster, combat),
+            apply_battle_disguise(session,battle_disguise_owner(session, caster, combat),
                 {'spell_level':level,'disguise_save_dc':saved_dc},disguise)
             result.spell_target = caster_id
             result.target_name = caster_name

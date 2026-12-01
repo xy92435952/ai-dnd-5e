@@ -153,6 +153,9 @@ def build_enemy_from_module(monster: dict, *, authored_physical=False) -> dict:
     if authored_physical and monster.get('spellcasting_grants'):
         from services.monster_spellcasting_service import authored_spell_grants
         enemy['spellcasting_grants'] = [grant.model_dump(mode='json') for grant in authored_spell_grants(monster['spellcasting_grants'])]
+    appearance = monster.get('appearance_description')
+    if authored_physical and isinstance(appearance, str) and 0 < len(appearance.strip()) <= 1000:
+        enemy['appearance_description'] = appearance.strip()
     enemy["legendary_resistances"] = monster.get(
         "legendary_resistances",
         monster.get("legendary_resistance_uses", monster.get("legendary_resistance", 0)),

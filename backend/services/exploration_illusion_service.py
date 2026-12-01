@@ -337,7 +337,10 @@ async def interact_illusion(db, session, actor, command, user_id):
 
     def exploration_target(state):
         if appearance:
-            return interaction_target(session, state, actor, subject, command)
+            current_subject = subject
+            if current_subject is None and command.operation != 'dismiss':
+                current_subject = state.world.entities.get(command.subject_id)
+            return interaction_target(session, state, actor, current_subject, command)
         assert_ready(session, actor)
         scene, origin = positioned_scene(session, actor, state)
         return illusion_target(session, state, actor, command, scene, origin)

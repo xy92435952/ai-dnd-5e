@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from schemas.gameplay import CreatureStatistics, FactVisibility, WorldEntity, WorldEvent
+from schemas.gameplay import CreatureStatistics, FactVisibility, WorldEntity, WorldEvent, WorldPatch
 from services.character_control_service import set_character_control
 from services.combat_death_save_service import turn_token
 from services.combat_turn_state_service import get_turn_state, save_turn_state
@@ -17,7 +17,7 @@ from tests.integration.test_burning_hands_147_acceptance import dice_spy
 from tests.integration.test_combat_disguise import battle_action, enable, open_battle
 from tests.integration.test_combat_minor_illusion import send
 from tests.integration.test_exploration_illusion_interaction import observe, two_observers  # noqa: F401
-from tests.integration.test_exploration_disguise import apparent, submit
+from tests.integration.test_exploration_disguise import apparent, interaction, submit
 from tests.integration.test_exploration_narrative_cantrips import cantrip_scene  # noqa: F401
 from tests.integration.test_long_casting_counterspell import choice, prompt
 from tests.integration.test_ready_illusions import movement
@@ -558,6 +558,162 @@ async def test_authored_npc_long_rest_restores_paid_cast_via_the_world_clock(
     assert (await send(client, rest_route, guest, confirmation)).json() == complete.json()
     await db_session.refresh(session)
     assert read_gameplay_state(session).adjudication.npc_spell_grant_spent[npc_id] == spent
+
+
+@pytest.mark.parametrize('legacy', [False, True])
+async def test_named_enemy_disguise_survives_exit_and_reentry(
+        client, db_session, two_observers, sample_module, monkeypatch, combat_server_dice, legacy):
+    from sqlalchemy import select
+    from models import CombatState
+    from services.game_combat_setup_service import init_combat
+    from services.long_casting_clock_service import advance_clock_interval, world_tick
+    from services.world_state_service import advance_world_time
+
+    session, caster, visitor, owner, guest = two_observers
+    location, identity = 'inn-yard', 'sentry'
+    session.game_state = {**session.game_state, 'location_graph':{'current_location_id':location}}
+    state = read_gameplay_state(session)
+    state.world.physical_scene.location_id = location
+    state.world.entities[location] = WorldEntity(id=location, kind='location', name='院落')
+    write_gameplay_state(session, state)
+    await db_session.commit()
+    combat, enemy_id = await enemy_turn(client, db_session, two_observers, 'Disguise Self')
+    state = read_gameplay_state(session)
+    npc = state.world.entities[identity]
+    npc.statistics = CreatureStatistics(hp_current=13)
+    write_gameplay_state(session, state)
+    await db_session.commit()
+    route = f'/game/combat/{session.id}'
+    cast_request = command(combat)
+    model, _ = pick(monkeypatch,'一身旅行斗篷')
+    cast = await send(client, route+'/ai-turn', owner, cast_request)
+    assert cast.json()['dice_result']['dice']['illusion_applied']
+    await db_session.refresh(session)
+    await db_session.refresh(combat)
+    state = read_gameplay_state(session)
+    assert state.adjudication.combat_clock.contact_anchor.location_id == location
+    world_key = disguise_owner_key(npc)
+    saved = state.adjudication.disguises[world_key]
+    assert saved.spell_save_dc == 17 and saved.expires_at_tick == 600
+    if legacy:
+        state.adjudication.disguises[disguise_owner_key(session.game_state['enemies'][0], combat)] = (
+            state.adjudication.disguises.pop(world_key))
+        write_gameplay_state(session, state)
+        await db_session.commit()
+
+    battlefield = SimpleNamespace(id=enemy_id)
+    combat_server_dice(d20=[17])
+    dice = dice_spy(monkeypatch)
+    if not legacy:
+        current = await observe(client, session, visitor, guest)
+        inspect = battle_action(current, visitor, battlefield, 'examine')
+        identified = await submit(client, session, guest, inspect)
+        assert identified.json()['elapsed_seconds'] == 0
+    untouched = await observe(client, session, caster, owner)
+    assert apparent(untouched, battlefield)['description'] == '一身旅行斗篷'
+    exit_request = {'request_id':str(uuid4()),'combat_id':str(combat.id)}
+    ended = await send(client, route+'/end', owner, exit_request)
+    assert (await send(client, route+'/end', owner, exit_request)).content == ended.content
+    await db_session.refresh(session)
+    state = read_gameplay_state(session)
+    assert not session.combat_active and set(state.adjudication.disguises) == {world_key}
+    assert state.adjudication.disguises[world_key].cast_id == saved.cast_id
+    assert state.world.physical_scene.positions[identity].model_dump() == {'x':8,'y':5,'z':0}
+
+    untouched = await observe(client, session, caster, owner)
+    assert apparent(untouched, npc)['description'] == '一身旅行斗篷'
+    assert '铜面具' not in (await client.get(f'/game/sessions/{session.id}', headers=owner)).text
+    current = await observe(client, session, visitor, guest)
+    if legacy:
+        assert apparent(current, npc)['description'] == '一身旅行斗篷'
+        inspect = interaction(current, visitor, npc, 'examine')
+        identified = await submit(client, session, guest, inspect)
+        assert identified.json()['elapsed_seconds'] == 6
+    assert identified.json()['investigation'] == {'dc':17,'d20':17,'total':17,'success':True}
+    assert (await submit(client, session, guest, inspect)).content == identified.content
+    assert sum(call.args == (1,20) for call in dice.call_args_list) == 1
+    blocked = await client.post(f'/game/sessions/{session.id}/narrative-cantrip', headers=owner, json=inspect)
+    assert blocked.status_code == 403
+    known = apparent(await observe(client, session, visitor, guest), npc)
+    assert known['discerned'] and known['description'] == '戴着铜面具'
+
+    await db_session.refresh(session)
+    sample_module.file_type = 'json'
+    sample_module.parsed_content = {'authored_schema_version':1,'ruleset_id':'dnd5e-2014',
+        'monsters':[{'id':identity,'name':npc.name,'hp':13,'appearance_description':'戴着铜面具'}]}
+    combat_server_dice(d20=[14,12,10])
+    await init_combat(session=session, initial_enemies=[{'monster_id':identity,'name':npc.name}],
+        characters=[caster, visitor], module=sample_module, db=db_session)
+    next_battle = (await db_session.scalars(select(CombatState).where(CombatState.session_id == session.id))).one()
+    current_enemy = session.game_state['enemies'][0]
+    assert str(next_battle.id) != str(combat.id) and current_enemy['id'] != enemy_id
+    await db_session.commit()
+    rebound = SimpleNamespace(id=current_enemy['id'])
+    first_view = await observe(client, session, caster, owner)
+    second_view = await observe(client, session, visitor, guest)
+    assert apparent(first_view, rebound)['description'] == '一身旅行斗篷'
+    assert '铜面具' not in str(first_view)
+    assert apparent(second_view, rebound)['description'] == '戴着铜面具'
+    assert apparent(second_view, rebound)['discerned'] and model.ainvoke.await_count == 1
+    await db_session.refresh(session)
+    active = read_gameplay_state(session).adjudication.disguises[world_key]
+    assert (active.cast_id, active.expires_at_tick, active.discerned_by) == (saved.cast_id, 600, [str(visitor.id)])
+    advance_world_time(session, 59, source_action_id='before-disguise-expiry')
+    while world_tick(session) < 599:
+        await advance_clock_interval(db_session, session, 'disguise-last-minute')
+    assert world_key in read_gameplay_state(session).adjudication.disguises
+    await advance_clock_interval(db_session, session, 'disguise-deadline')
+    assert world_tick(session) == 600 and not read_gameplay_state(session).adjudication.disguises
+    await db_session.commit()
+    expired = apparent(await observe(client, session, caster, owner), rebound)
+    assert expired['description'] == '戴着铜面具' and not expired.get('discerned')
+
+
+@pytest.mark.parametrize('block', ['dm', 'foreign_plane', 'wall', 'ambiguous', 'departure_at_action'])
+async def test_exploration_npc_appearance_revalidates_world_presence_and_private_sight(
+        client, db_session, two_observers, monkeypatch, block):
+    from schemas.narrative_cantrip import DisguiseAppearance
+    from schemas.physical_damage import TouchPosition
+    from services.exploration_disguise_service import record_disguise
+
+    session, _, observer, _, guest = two_observers
+    target_id = 'quest-mage'
+    state = read_gameplay_state(session)
+    scene = state.world.physical_scene
+    npc = WorldEntity(id=target_id, kind='npc', name='行商法师', location_id=scene.location_id,
+        state={'current_plane':'ethereal'} if block == 'foreign_plane' else {},
+        visibility=FactVisibility(scope='dm' if block == 'dm' else 'party'))
+    scene.positions[target_id] = TouchPosition(x=8, y=5)
+    if block == 'wall':
+        scene.grid_data['7_5'] = 'wall'
+    if block == 'ambiguous':
+        session.game_state = {**session.game_state,'enemies':[
+            {'id':actor_id,'source_monster_id':target_id,'hp_current':8} for actor_id in ('first','second')]}
+    if block == 'departure_at_action':
+        state.world.events['depart'] = WorldEvent(id='depart', due_minute=0, description='法师离开',
+            effects=WorldPatch(entities=[npc.model_copy(update={'location_id':'away'})]))
+    state.world.entities[target_id] = npc
+    write_gameplay_state(session, state)
+    record_disguise(session, disguise_owner_key(npc), 1, 19,
+        DisguiseAppearance(height_inches=0, build='same', outfit='traveler'))
+    await db_session.commit()
+
+    view = await observe(client, session, observer, guest)
+    command_body = interaction(view, observer, npc, 'examine')
+    dice = dice_spy(monkeypatch)
+    response = await client.post(f'/game/sessions/{session.id}/narrative-cantrip', headers=guest, json=command_body)
+    if block == 'departure_at_action':
+        assert apparent(view, npc)['description'] == '一身旅行斗篷'
+        assert response.status_code == 200 and response.json()['status'] == 'interrupted'
+        assert response.json()['elapsed_seconds'] == 0 and response.json()['world_tick'] == view['world_tick']
+        projection = await observe(client, session, observer, guest)
+        assert target_id not in {row['subject_id'] for row in projection.get('visible_appearances', [])}
+    else:
+        assert target_id not in {row['subject_id'] for row in view.get('visible_appearances', [])}
+        assert response.status_code == 409
+    assert not dice.call_count and 'investigation' not in response.json()
+    await db_session.refresh(session)
+    assert not read_gameplay_state(session).adjudication.disguises[disguise_owner_key(npc)].discerned_by
 
 
 async def test_observable_innate_ready_uses_the_authored_fixed_level(

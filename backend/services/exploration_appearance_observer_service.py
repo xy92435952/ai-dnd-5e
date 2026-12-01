@@ -107,7 +107,7 @@ async def observe_active_disguises(db, session, *, activity_id=None, resolved_ch
     observers = list(eligible_observers(session, state, scene))
     for caster_id, effect in sorted(state.adjudication.disguises.items(), key=lambda entry: (
             entry[1].expires_at_tick, entry[0])):
-        if effect.expires_at_tick <= tick:
+        if effect.expires_at_tick <= tick or caster_id.startswith(('world-npc:', 'combat-npc:')):
             continue
         caster = await db.get(Character, caster_id)
         if (point := caster_position(session, caster, scene)) is None:

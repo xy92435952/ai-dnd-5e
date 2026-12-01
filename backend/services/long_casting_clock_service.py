@@ -289,6 +289,8 @@ async def leave_combat_clock(db, session, combat):
             row.schedule = LongCastingSchedule(mode='exploration', last_world_tick=world_tick(session))
     active_clock = state.adjudication.combat_clock
     contact_anchor = active_clock.contact_anchor if active_clock else None
+    from services.exploration_disguise_service import retain_legacy_enemy_disguises
+    retain_legacy_enemy_disguises(session, state, combat)
     state.adjudication.combat_clock = CombatWorldClock(combat_id=str(combat.id),
         round_number=int(combat.round_number or 1), closed=True, condition_clock_version=1)
     state.world.physical_scene = None

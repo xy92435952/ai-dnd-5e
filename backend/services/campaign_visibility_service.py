@@ -124,6 +124,7 @@ def public_game_state(
             viewer_character_id=viewer_character_id, known_fact_ids=known_facts)
         enemy.pop("portrait", None)
         enemy.pop("source_monster_id", None)
+        enemy.pop('appearance_description', None)
         enemy.pop('ai_behavior', None)
         enemy.pop('guard_position', None)
         enemy.pop('_shield_paid_slot_levels', None)
