@@ -34,8 +34,9 @@ export default function CombatDeathSavePanel({
   const saves = character?.death_saves || {}
   const successes = saves.successes || 0
   const failures = saves.failures || 0
-  const awaitingNextTurn = Boolean(turnState.death_save_resolved_token) || turnState.turn_start_hp > 0
-    || (turnState.turn_start_life_state != null && turnState.turn_start_life_state !== 'dying')
+  const startLifeState = turnState?.turn_start_life_state
+  const awaitingNextTurn = Boolean(turnState?.death_save_resolved_token) || turnState?.turn_start_hp > 0
+    || (startLifeState != null && startLifeState !== 'dying')
   const canRoll = !awaitingNextTurn && lifeState === 'dying' && isPlayerTurn && !isProcessing && !syncBlocked
   const bardic = getBardicInspiration(classResources || character)
   const canToggleBardic = Boolean(bardic) && canRoll && typeof onToggleBardicDeathSave === 'function'

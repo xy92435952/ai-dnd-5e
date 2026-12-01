@@ -109,6 +109,19 @@ describe('CombatDeathSavePanel', () => {
     expect(onDeathSave).not.toHaveBeenCalled()
   })
 
+  it('shows a dying character before their first turn state is available', () => {
+    const character = { hp_current: 0, life_state: 'dying', death_saves: { successes: 1, failures: 1 } }
+    const { rerender } = render(<CombatDeathSavePanel character={character} turnState={null} isPlayerTurn={false} />)
+
+    expect(screen.getByRole('region', { name: '死亡豁免状态' })).toBeVisible()
+    expect(screen.getByRole('button', { name: '掷死亡豁免' })).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent('等待你的回合后进行死亡豁免。')
+
+    rerender(<CombatDeathSavePanel character={character} turnState={{ turn_start_hp: 0, turn_start_life_state: 'dying' }}
+      isPlayerTurn />)
+    expect(screen.getByRole('button', { name: '掷死亡豁免' })).toBeEnabled()
+  })
+
   it('explains sync-blocked death saves', () => {
     render(
       <CombatDeathSavePanel
