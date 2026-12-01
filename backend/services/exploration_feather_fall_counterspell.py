@@ -9,6 +9,8 @@ from schemas.instant_counterspell import InstantCounterWindow
 from schemas.long_casting_reaction import LongCounterFrame
 from services.combat_command_service import combat_command_fingerprint
 from services.exploration_counter_context import ExplorationCounterContext
+from services.feather_fall_service import FEATHER_FALL_FREE_SOURCES
+from services.artificer_initiate_service import SLOT_SOURCE
 from services.exploration_reaction_service import pending_exploration_reaction
 
 ENGINE = 'exploration_feather_fall'
@@ -25,14 +27,16 @@ def root_pending(session, window):
     payment = window.cast_state.get('payment')
     request = window.cast_state.get('request')
     material = (payment or {}).get('material_cost') or {}
+    source = (payment or {}).get('feather_fall_source')
     if (not saved or not payment or not request or saved['id'] != request.get('prompt_id')
             or payment.get('caster_id') != window.caster_id or payment.get('metamagic') != request.get('metamagic')
             or (request.get('spell_slot_level') is not None
                 and payment.get('slot_level_number') != request['spell_slot_level'])
-            or payment.get('feather_fall_source') != request.get('feather_fall_source')
-            or (payment.get('feather_fall_source') == 'magic_initiate'
-                and (payment.get('resource_source') != 'magic_initiate'
-                    or payment.get('slot_level') is not None or payment.get('slot_level_number') != 1))
+            or source != request.get('feather_fall_source')
+            or (source in FEATHER_FALL_FREE_SOURCES and (payment.get('resource_source') != source
+                or payment.get('slot_level') is not None or payment.get('slot_level_number') != 1))
+            or (source == SLOT_SOURCE and (payment.get('resource_source') != source
+                or not payment.get('slot_level') or request.get('spell_slot_level') is None))
             or not payment.get('reaction_spent') or material.get('spell_id') != '5e_2014:spell:feather-fall'
             or (payment.get('metamagic') == 'subtle' and payment.get('sorcery_points_paid') != 1)
             or window.pending_snapshot.get('paid_fingerprint') != combat_command_fingerprint([saved, payment, request])):

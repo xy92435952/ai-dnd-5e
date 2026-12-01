@@ -6038,14 +6038,18 @@
           "feather_fall_source": {
             "anyOf": [
               {
-                "const": "magic_initiate",
+                "enum": [
+                  "magic_initiate",
+                  "artificer_initiate",
+                  "artificer_initiate_slot"
+                ],
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "使用魔法学徒次数施放一环羽落术。",
+            "description": "选择羽落术的免费专长次数或奇械师入门法术位。",
             "title": "Feather Fall Source"
           },
           "indomitable_die": {
@@ -10628,14 +10632,18 @@
           "feather_fall_source": {
             "anyOf": [
               {
-                "const": "magic_initiate",
+                "enum": [
+                  "magic_initiate",
+                  "artificer_initiate",
+                  "artificer_initiate_slot"
+                ],
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "使用魔法学徒次数施放一环羽落术。",
+            "description": "选择羽落术的免费专长次数或奇械师入门法术位。",
             "title": "Feather Fall Source"
           },
           "feather_fall_target_ids": {

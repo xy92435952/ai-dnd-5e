@@ -12,7 +12,7 @@
  *
  * 抽出后，Adventure 只负责把 state/setter 传进来并把返回的 handler 塞回现有子组件。
  */
-import { isCounterspellCheck } from '../utils/combatReactionPrompt'
+import { featherFallUsesSlot, isCounterspellCheck, selectedFeatherFallSource } from '../utils/combatReactionPrompt'
 import { useCallback, useRef, useState } from 'react'
 import { useRestCommands } from './useRestCommands'
 import { gameApi, charactersApi } from '../api/client'
@@ -271,9 +271,8 @@ export function useAdventureActions({
     const shieldSource = reactionType === 'shield' && option.shield_source === 'magic_initiate' ? option.shield_source : null
     const absorbElementsSource = reactionType === 'absorb_elements' && option.absorb_elements_source === 'magic_initiate'
       ? option.absorb_elements_source : null
-    const featherFallSource = reactionType === 'feather_fall' && option.feather_fall_source === 'magic_initiate'
-      ? option.feather_fall_source : null
-    const hasSlot = !shieldSource && !absorbElementsSource && !featherFallSource && reactionType !== 'decline'
+    const featherFallSource = selectedFeatherFallSource(reactionType, option.feather_fall_source)
+    const hasSlot = !shieldSource && !absorbElementsSource && featherFallUsesSlot(featherFallSource) && reactionType !== 'decline'
       && option.spell_slot_level != null
     const options = {
       ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),

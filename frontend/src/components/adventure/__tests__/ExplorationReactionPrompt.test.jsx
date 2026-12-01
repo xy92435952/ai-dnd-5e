@@ -173,6 +173,24 @@ describe('ExplorationReactionPrompt', () => {
     expect(onResolve).toHaveBeenLastCalledWith('feather_fall', legacy, { feather_fall_source: 'magic_initiate' })
   })
 
+  it('presents free Artificer Initiate and each of its Feather Fall slot ranks separately', () => {
+    const onResolve = vi.fn()
+    const free = { type: 'feather_fall', feather_fall_source: 'artificer_initiate' }
+    const slot = { type: 'feather_fall', feather_fall_source: 'artificer_initiate_slot' }
+    const prompt = { id: 'fall', type: 'feather_fall', falling_targets: [{ id: 'ally', name: '同伴' }],
+      options: [free, { ...slot, spell_slot_level: 1 }, { ...slot, spell_slot_level: 4 }] }
+    render(<ExplorationReactionPrompt prompt={prompt} onResolve={onResolve} />)
+    fireEvent.click(screen.getByRole('checkbox', { name: '同伴' }))
+    fireEvent.click(screen.getByRole('button', { name: /奇械师入门免费次数/ }))
+    expect(onResolve).toHaveBeenLastCalledWith('feather_fall', prompt,
+      { target_ids: ['ally'], feather_fall_source: 'artificer_initiate' })
+    for (const level of [1, 4]) {
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`奇械师入门） · ${level}环`) }))
+      expect(onResolve).toHaveBeenLastCalledWith('feather_fall', prompt,
+        { target_ids: ['ally'], feather_fall_source: 'artificer_initiate_slot', spell_slot_level: level })
+    }
+  })
+
   it('shows a saved exploration Counterspell and submits its exact slot or decline', () => {
     const onResolve = vi.fn()
     const saved = { id: 'world-counter', type: 'counterspell', reactor_character_name: 'Lyra',

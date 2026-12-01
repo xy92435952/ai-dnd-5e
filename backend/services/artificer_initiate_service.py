@@ -74,6 +74,10 @@ def remaining(caster):
     return int(value == 1 and type(value) is int)
 
 
+def resource_result(caster):
+    return {'resource_source': SOURCE_ID, 'resource_key': RESOURCE_KEY, 'uses_remaining': remaining(caster)}
+
+
 def spend(caster, spell_name):
     if not knows(caster, spell_name) or not remaining(caster):
         raise HTTPException(400, '没有可用的奇械师入门施法次数。')

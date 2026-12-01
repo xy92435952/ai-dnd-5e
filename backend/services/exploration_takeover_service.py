@@ -133,19 +133,32 @@ async def execute_takeover(*, db, session, user_id, request):
             if not reactor or controller_for(session, reactor).kind != "ai" or await character_operator(db, session, reactor) != user_id:
                 return response or _waiting_response()
             from api.game_routes.exploration_reactions import resolve_exploration_reaction_locked
-            from services.feather_fall_service import build_feather_fall_reaction_option
+            from services.feather_fall_service import build_feather_fall_reaction_options
+            from services.exploration_reaction_service import has_saved_feather_fall_injury
             target = await db.get(Character, reaction.get("target_character_id"))
-            option = build_feather_fall_reaction_option(reactor, {
+            groups = reaction.get('falling_targets', []) if reaction.get('_feather_fall_group') else []
+            explicit_source = bool(groups or has_saved_feather_fall_injury(reaction))
+            options = build_feather_fall_reaction_options(reactor, {
                 **(reaction.get("trap") or {}), "final_damage": (reaction.get("trap_resolution") or {}).get("final_damage", 0),
-            }, targets=[target] if target else [],
-                component_others=[*party, *((session.game_state or {}).get('enemies') or [])])
+            }, targets=groups[:5] or ([target] if target else []), session=session,
+                component_others=[*party, *((session.game_state or {}).get('enemies') or [])]) if reaction.get('type') == 'feather_fall' else []
+            option = next((row for row in options if not row.get('metamagic') and
+                (explicit_source or not row.get('feather_fall_source'))), None)
             decision = "feather_fall" if option else "decline"
             if reaction.get('type') == 'indomitable':
                 from services.indomitable_service import can_reroll_save
                 save = (reaction.get('_concentration_check') or {}).get('roll_result', {}) if reaction.get('save_kind') == 'concentration' else (reaction.get('trap_resolution') or {}).get('save', {})
                 decision = 'indomitable' if can_reroll_save(reactor, save) else 'decline'
+            selection = {}
+            if decision == 'feather_fall':
+                if groups:
+                    selection['target_ids'] = option['target_ids']
+                if option.get('feather_fall_source'):
+                    selection['feather_fall_source'] = option['feather_fall_source']
+                    if 'spell_slot_level' in option:
+                        selection['spell_slot_level'] = option['spell_slot_level']
             return await resolve_exploration_reaction_locked(session.id, ExplorationReactionRequest(
-                prompt_id=reaction["id"], character_id=reactor.id, reaction_type=decision,
+                prompt_id=reaction["id"], character_id=reactor.id, reaction_type=decision, **selection,
             ), db, user_id, before_commit=remember)
         continuation_id = None
         if active:

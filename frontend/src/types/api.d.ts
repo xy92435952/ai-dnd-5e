@@ -4928,9 +4928,9 @@ export interface components {
             character_id?: string | null;
             /**
              * Feather Fall Source
-             * @description 使用魔法学徒次数施放一环羽落术。
+             * @description 选择羽落术的免费专长次数或奇械师入门法术位。
              */
-            feather_fall_source?: "magic_initiate" | null;
+            feather_fall_source?: ("magic_initiate" | "artificer_initiate" | "artificer_initiate_slot") | null;
             /** Indomitable Die */
             indomitable_die?: ("used" | "other") | null;
             /** Metamagic */
@@ -6465,9 +6465,9 @@ export interface components {
             evasive_footwork?: boolean | null;
             /**
              * Feather Fall Source
-             * @description 使用魔法学徒次数施放一环羽落术。
+             * @description 选择羽落术的免费专长次数或奇械师入门法术位。
              */
-            feather_fall_source?: "magic_initiate" | null;
+            feather_fall_source?: ("magic_initiate" | "artificer_initiate" | "artificer_initiate_slot") | null;
             /**
              * Feather Fall Target Ids
              * @description 羽落术选中的正在坠落的生物。省略时沿用原单目标反应。

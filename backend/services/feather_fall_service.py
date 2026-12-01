@@ -4,6 +4,10 @@ from typing import Any
 
 from sqlalchemy.orm.attributes import flag_modified
 
+from services.artificer_initiate_service import (
+    FEAT_SOURCES, SLOT_SOURCE, SOURCE_ID, knows as initiate_knows, remaining as initiate_remaining,
+    resource_result as initiate_resource_result, spend as spend_initiate,
+)
 from services.dnd_rules import _normalize_class
 from services.magic_initiate_spell_service import (
     MAGIC_INITIATE_RESOURCE_SOURCE, MagicInitiateSpellError, build_magic_initiate_resource_result,
@@ -27,6 +31,10 @@ FEATHER_FALL_NAMES = {
 
 FEATHER_FALL_CLASSES = {"Bard", "Sorcerer", "Wizard"}
 FEATHER_FALL_COMPONENT_SPELL = {'name_en': 'Feather Fall', 'level': 1}
+FEATHER_FALL_FREE_SOURCES = {MAGIC_INITIATE_RESOURCE_SOURCE, SOURCE_ID}
+FEATHER_FALL_SOURCE_LABELS = {
+    MAGIC_INITIATE_RESOURCE_SOURCE: '魔法学徒', SOURCE_ID: '奇械师入门', SLOT_SOURCE: '奇械师入门',
+}
 
 FALL_DAMAGE_TYPES = {"fall", "falling"}
 FALL_TEXT_TOKENS = {
@@ -138,20 +146,30 @@ def _feather_fall_cost(character, source, spell_slot_level=None):
         if not origin or not magic_initiate_spell_uses_remaining(character):
             raise FeatherFallError('魔法学徒的羽落术次数不可用。')
         return None, 1, origin
-    if source is not None:
+    if source in FEAT_SOURCES:
+        if not initiate_knows(character, 'Feather Fall'):
+            raise FeatherFallError('尚未通过奇械师入门学习羽落术。')
+        if source == SOURCE_ID:
+            if spell_slot_level is not None or not initiate_remaining(character):
+                raise FeatherFallError('奇械师入门的羽落术免费次数不可用。')
+            return None, 1, 'Artificer'
+        if spell_slot_level is None:
+            raise FeatherFallError('请选择奇械师入门羽落术使用的法术位环级。')
+    elif source is None:
+        if not _has_feather_fall_class_access(character):
+            raise FeatherFallError("This character cannot cast Feather Fall.")
+        cls = _normalize_class(getattr(character, 'char_class', ''))
+        if not character_knows_feather_fall(character) and not (
+                cls in {'Bard', 'Sorcerer'} and cls == _feather_fall_initiate_class(character)):
+            raise FeatherFallError("Feather Fall is not known or prepared.")
+    else:
         raise FeatherFallError('羽落术的施法来源无效。')
-    if not _has_feather_fall_class_access(character):
-        raise FeatherFallError("This character cannot cast Feather Fall.")
-    cls = _normalize_class(getattr(character, 'char_class', ''))
-    if not character_knows_feather_fall(character) and not (
-            cls in {'Bard', 'Sorcerer'} and cls == _feather_fall_initiate_class(character)):
-        raise FeatherFallError("Feather Fall is not known or prepared.")
     available = _available_feather_fall_slots(getattr(character, 'spell_slots', None))
     slot = next((item for item in available if spell_slot_level is None or item[1] == spell_slot_level), None)
     if not slot:
         raise FeatherFallError('所选羽落术法术位已不可用，可重新选择或放弃。')
     slot_key, slot_level = slot
-    return slot_key, slot_level, None
+    return slot_key, slot_level, 'Artificer' if source == SLOT_SOURCE else None
 
 
 def character_can_cast_feather_fall(
@@ -177,7 +195,8 @@ def character_can_cast_feather_fall(
         return False
     try:
         _, _, origin = _feather_fall_cost(character, feather_fall_source, spell_slot_level)
-        _material_plan(character, component_others, session=session, metamagic=metamagic, origin=origin)
+        _material_plan(character, component_others, session=session, metamagic=metamagic, origin=origin,
+            source=feather_fall_source)
     except FeatherFallError:
         return False
     return True
@@ -201,7 +220,7 @@ def build_feather_fall_reaction_option(
             component_others=component_others, session=session, metamagic=metamagic,
             feather_fall_source=feather_fall_source, spell_slot_level=spell_slot_level):
         return None
-    slot_key, slot_level, origin = _feather_fall_cost(character, feather_fall_source, spell_slot_level)
+    slot_key, slot_level, _ = _feather_fall_cost(character, feather_fall_source, spell_slot_level)
     damage = fall_damage_amount(fall_event)
     option = {
         "id": "feather_fall",
@@ -217,15 +236,21 @@ def build_feather_fall_reaction_option(
         "max_targets": 5,
         "target_ids": [_entity_id(target) for target in (targets or []) if _entity_id(target)],
     }
-    if origin:
-        resource = build_magic_initiate_resource_result(character)
-        option.update(resource, feather_fall_source=feather_fall_source,
-            name='羽落术 · 魔法学徒', cost=f"反应 + 魔法学徒次数（剩余{resource['uses_remaining']}，长休恢复）")
+    label = FEATHER_FALL_SOURCE_LABELS.get(feather_fall_source)
+    if feather_fall_source:
+        option.update(feather_fall_source=feather_fall_source, resource_source=feather_fall_source)
+        option['name'] = f'羽落术 · {label}'
+    if feather_fall_source in FEATHER_FALL_FREE_SOURCES:
+        resource = (initiate_resource_result(character) if feather_fall_source == SOURCE_ID
+            else build_magic_initiate_resource_result(character))
+        option.update(resource, cost=f"反应 + {label}次数（剩余{resource['uses_remaining']}，长休恢复）")
     else:
         option['spell_slot_level'] = slot_level
         option['slots_remaining'] = (getattr(character, 'spell_slots', None) or {}).get(slot_key, 0)
+        if feather_fall_source == SLOT_SOURCE:
+            option.update(name=f'羽落术 · {label} · {slot_level}环', cost=f'反应 + {slot_level}环法术位')
     if metamagic == 'subtle':
-        name = '精妙羽落术 · 魔法学徒' if origin else '精妙羽落术'
+        name = f'精妙{option["name"]}' if label else '精妙羽落术'
         option.update(name=name, metamagic='subtle', cost=option['cost'] + ' + 1术法点',
             effect='仍需材料，符合可见条件时可被反制')
     return option
@@ -236,8 +261,8 @@ def build_feather_fall_reaction_options(character, fall_event, *, targets=None,
     slot_levels = [level for _, level in _available_feather_fall_slots(getattr(character, 'spell_slots', None))]
     return [
         option for mode in (None, 'subtle')
-        for source in (None, MAGIC_INITIATE_RESOURCE_SOURCE)
-        for level in ((None,) if source else slot_levels)
+        for source in (None, MAGIC_INITIATE_RESOURCE_SOURCE, SOURCE_ID, SLOT_SOURCE)
+        for level in ((None,) if source in FEATHER_FALL_FREE_SOURCES else slot_levels)
         if (option := build_feather_fall_reaction_option(character, fall_event, targets=targets,
             reaction_state=reaction_state, component_others=component_others, session=session,
             metamagic=mode, feather_fall_source=source, spell_slot_level=level))
@@ -268,7 +293,8 @@ def resolve_feather_fall_reaction(
         if not session.combat_active and _entity_id(caster) in budget(session).used:
             raise FeatherFallError("Reaction already used in this six-second interval.")
     slot_key, slot_level, origin = _feather_fall_cost(caster, feather_fall_source, spell_slot_level)
-    material_plan = _material_plan(caster, component_others, session=session, metamagic=metamagic, origin=origin)
+    material_plan = _material_plan(caster, component_others, session=session, metamagic=metamagic, origin=origin,
+        source=feather_fall_source)
     spell_slots = dict(getattr(caster, "spell_slots", None) or {})
     new_slots = spell_slots
     if slot_key:
@@ -285,7 +311,9 @@ def resolve_feather_fall_reaction(
 
     from services.spell_material_service import pay_spell_material, material_receipt
     pay_spell_material(caster, material_plan)
-    if origin:
+    if feather_fall_source == SOURCE_ID:
+        spend_initiate(caster, 'Feather Fall')
+    elif feather_fall_source == MAGIC_INITIATE_RESOURCE_SOURCE:
         try:
             consume_magic_initiate_spell_use(caster)
         except MagicInitiateSpellError as exc:
@@ -321,8 +349,12 @@ def resolve_feather_fall_reaction(
         "material_cost": material_receipt(material_plan),
     }
     if origin:
-        result.update(build_magic_initiate_resource_result(caster),
-            feather_fall_source=feather_fall_source, spellcasting_class=origin)
+        result.update(feather_fall_source=feather_fall_source, resource_source=feather_fall_source,
+            spellcasting_class=origin)
+        if feather_fall_source == SOURCE_ID:
+            result.update(initiate_resource_result(caster))
+        elif feather_fall_source == MAGIC_INITIATE_RESOURCE_SOURCE:
+            result.update(build_magic_initiate_resource_result(caster))
     if metamagic == 'subtle':
         result.update(metamagic='subtle', sorcery_points_paid=1)
     if reaction_state is not None:
@@ -335,7 +367,7 @@ def resolve_feather_fall_reaction(
     return result
 
 
-def _material_plan(character, others, *, session=None, metamagic=None, origin=None):
+def _material_plan(character, others, *, session=None, metamagic=None, origin=None, source=None):
     from fastapi import HTTPException
     from services.spell_material_service import material_requirement, plan_spell_material
     if material_requirement(FEATHER_FALL_COMPONENT_SPELL) is None:
@@ -344,13 +376,13 @@ def _material_plan(character, others, *, session=None, metamagic=None, origin=No
         if metamagic is not None:
             _require_subtle_feather_fall(character, session, metamagic)
         learning_source = None
-        if origin:
+        if source == MAGIC_INITIATE_RESOURCE_SOURCE:
             from schemas.mending_source import MendingSource
             from services.dnd_data import SPELLCASTING_ABILITY
             learning_source = MendingSource(id=f'magic_initiate:{origin}', spellcasting_class=origin,
                 ability=SPELLCASTING_ABILITY[origin])
         return plan_spell_material(character, FEATHER_FALL_COMPONENT_SPELL, others=others,
-            omit_verbal_somatic=metamagic == 'subtle', learning_source=learning_source)
+            omit_verbal_somatic=metamagic == 'subtle', learning_source=learning_source, spell_resource=source)
     except HTTPException as exc:
         raise FeatherFallError(f'{exc.detail} 未消耗反应或法术位，可整理材料后重试或放弃。') from exc
 

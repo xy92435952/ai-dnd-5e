@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { gameApi } from '../api/client'
 import { applyActionResultEntityStates } from '../utils/combat'
-import { resolveReactionPromptTargetId } from '../utils/combatReactionPrompt'
+import { featherFallUsesSlot, resolveReactionPromptTargetId, selectedFeatherFallSource } from '../utils/combatReactionPrompt'
 import { formatCombatError } from '../utils/combatErrors'
 import { combatReactionStorageKey } from '../utils/combatReactionJournal'
 import { spellReactionMetamagic } from '../utils/metamagic'
@@ -46,9 +46,8 @@ export function useCombatReactionFlow({ sessionId, userId, playerId, combat, rea
       }
       const absorbElementsSource = type === 'absorb_elements' && option.absorb_elements_source === 'magic_initiate'
         ? option.absorb_elements_source : null
-      const featherFallSource = type === 'feather_fall' && option.feather_fall_source === 'magic_initiate'
-        ? option.feather_fall_source : null
-      const hasSlot = !absorbElementsSource && !featherFallSource && type !== 'decline' && option.spell_slot_level != null
+      const featherFallSource = selectedFeatherFallSource(type, option.feather_fall_source)
+      const hasSlot = !absorbElementsSource && featherFallUsesSlot(featherFallSource) && type !== 'decline' && option.spell_slot_level != null
       current = { type, targetId: targetId || resolveReactionPromptTargetId(prompt),
         characterId: characterId || prompt.reactor_character_id || playerId, prompt,
         options: pendingSpellId ? { pendingSpellId } : {

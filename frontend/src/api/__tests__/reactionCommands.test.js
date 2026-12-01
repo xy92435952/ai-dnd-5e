@@ -105,6 +105,23 @@ it('serializes explicit Magic Initiate Feather Fall source only on its original 
   expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('feather_fall_source')
 })
 
+it.each([['artificer_initiate', {}], ['artificer_initiate_slot', { spell_slot_level: 4 }]])(
+  'preserves the %s Feather Fall payment on both reaction endpoints', async (source, expected) => {
+    const payment = { featherFallSource: source, spellSlotLevel: 4 }
+    await gameApi.useReaction('s', 'feather_fall', 'target', 'caster', {
+      pendingReactionId: 'fall', combatId: 'battle', ...payment,
+    })
+    expect(post).toHaveBeenLastCalledWith('/game/combat/s/reaction', {
+      reaction_type: 'feather_fall', target_id: 'target', character_id: 'caster', pending_reaction_id: 'fall',
+      combat_id: 'battle', feather_fall_source: source, ...expected,
+    })
+    await gameApi.useExplorationReaction('s', 'feather_fall', 'caster', 'fall', payment)
+    expect(post).toHaveBeenLastCalledWith('/game/sessions/s/exploration-reaction', {
+      reaction_type: 'feather_fall', character_id: 'caster', prompt_id: 'fall', feather_fall_source: source, ...expected,
+    })
+  },
+)
+
 it('keeps exploration Shield feat and slot payments exclusive on the original prompt', async () => {
   const endpoint = '/game/sessions/s/exploration-reaction'
   const identity = { character_id: 'hero', prompt_id: 'dart-shield' }

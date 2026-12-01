@@ -7,6 +7,7 @@ import { createExplorationAreaCommands } from './explorationSleepCommands'
 import { createWorldBanishmentReturnCommands } from './worldBanishmentReturnCommands'
 import { createWorldBanishmentSiteCommands } from './worldBanishmentSiteCommands'
 import { spellReactionMetamagic } from '../utils/metamagic'
+import { featherFallUsesSlot, selectedFeatherFallSource } from '../utils/combatReactionPrompt'
 import { setUser } from '../hooks/useUser'
 
 const api = axios.create({
@@ -225,9 +226,8 @@ export const gameApi = {
     const shieldSource = reactionType === 'shield' && options.shieldSource === 'magic_initiate' ? options.shieldSource : null
     const absorbElementsSource = reactionType === 'absorb_elements' && options.absorbElementsSource === 'magic_initiate'
       ? options.absorbElementsSource : null
-    const featherFallSource = reactionType === 'feather_fall' && options.featherFallSource === 'magic_initiate'
-      ? options.featherFallSource : null
-    const hasSlot = !shieldSource && !absorbElementsSource && !featherFallSource && reactionType !== 'decline'
+    const featherFallSource = selectedFeatherFallSource(reactionType, options.featherFallSource)
+    const hasSlot = !shieldSource && !absorbElementsSource && featherFallUsesSlot(featherFallSource) && reactionType !== 'decline'
       && options.spellSlotLevel != null
     return api.post(`/game/sessions/${sessionId}/exploration-reaction`, {
       reaction_type: reactionType,
@@ -437,9 +437,8 @@ export const gameApi = {
   useReaction: (sessionId, reactionType, targetId = null, characterId = null, options = {}) => {
     const absorbElementsSource = reactionType === 'absorb_elements' && options.absorbElementsSource === 'magic_initiate'
       ? options.absorbElementsSource : null
-    const featherFallSource = reactionType === 'feather_fall' && options.featherFallSource === 'magic_initiate'
-      ? options.featherFallSource : null
-    const hasSlot = !absorbElementsSource && !featherFallSource && reactionType !== 'decline' && options.spellSlotLevel != null
+    const featherFallSource = selectedFeatherFallSource(reactionType, options.featherFallSource)
+    const hasSlot = !absorbElementsSource && featherFallUsesSlot(featherFallSource) && reactionType !== 'decline' && options.spellSlotLevel != null
     return api.post(`/game/combat/${sessionId}/reaction`, {
       reaction_type: reactionType,
       ...(options.automaticReaction === true ? { automatic_reaction: true } : {}),

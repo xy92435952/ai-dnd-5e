@@ -148,8 +148,8 @@ class ReactionRequest(BaseModel):
         default=None, exclude_if=lambda value: value is None,
         description='选择原伤害事件中的一种元素。旧请求省略时沿用首项。',
     )
-    feather_fall_source: Literal['magic_initiate'] | None = Field(default=None,
-        exclude_if=lambda value: value is None, description='使用魔法学徒次数施放一环羽落术。')
+    feather_fall_source: Literal['magic_initiate', 'artificer_initiate', 'artificer_initiate_slot'] | None = Field(
+        default=None, exclude_if=lambda value: value is None, description='选择羽落术的免费专长次数或奇械师入门法术位。')
     rebuke_source: Optional[Literal['infernal_legacy']] = None
     metamagic: Literal['subtle'] | None = Field(default=None, exclude_if=lambda value: value is None)
     attack_maneuver: Optional[Literal['none', 'precision', 'lunging']] = None
@@ -188,8 +188,9 @@ class ReactionRequest(BaseModel):
             raise ValueError('地狱传承仅可用于固定二环地狱斥责')
         if self.feather_fall_source is not None and (
                 self.reaction_type != 'feather_fall' or not self.pending_reaction_id or not self.combat_id
-                or 'spell_slot_level' in self.model_fields_set):
-            raise ValueError('魔法学徒羽落必须绑定原战斗坠落反应并省略法术位环级')
+                or (self.spell_slot_level is None if self.feather_fall_source == 'artificer_initiate_slot'
+                    else 'spell_slot_level' in self.model_fields_set)):
+            raise ValueError('羽落术专长来源须绑定原坠落反应，且按所选来源提供或省略法术位环级')
         if self.ready_spell_target_ids is not None and self.reaction_type != 'ready_spell':
             raise ValueError('只有释放准备法术时可以指定额外目标')
         fall_targets = self.feather_fall_target_ids

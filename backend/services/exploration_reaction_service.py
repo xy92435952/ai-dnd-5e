@@ -279,9 +279,11 @@ def feather_fall_choice_rows(options, *, group=False):
         if row.get('metamagic'):
             choice.update(metamagic=row['metamagic'], effect=row['effect'])
         if row.get('feather_fall_source'):
-            choice.update(label=f'{label} · 魔法学徒', feather_fall_source=row['feather_fall_source'],
-                resource_source=row['resource_source'], uses_remaining=row['uses_remaining'],
-                slot_level_number=row['slot_level_number'])
+            source = row['feather_fall_source']
+            choice.update(label=f'{label} · 魔法学徒' if source == 'magic_initiate' else row['name'], feather_fall_source=source,
+                resource_source=row['resource_source'], slot_level_number=row['slot_level_number'])
+            if 'uses_remaining' in row:
+                choice['uses_remaining'] = row['uses_remaining']
         choices.append(choice)
     return choices
 

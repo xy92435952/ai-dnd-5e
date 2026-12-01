@@ -1,4 +1,5 @@
 import { supportsSubtleSpellReaction } from './metamagic'
+import { ARTIFICER_INITIATE_FREE, ARTIFICER_INITIATE_SLOT } from './artificerInitiate'
 
 export function isReactionPromptForCharacter(prompt, characterId) {
   if (!prompt) return false
@@ -12,10 +13,19 @@ export function resolveReactionPromptTargetId(prompt = {}) {
   return prompt.target_id || prompt.attacker_id || prompt.caster_id || prompt.spell_target_id || null
 }
 
+export function selectedFeatherFallSource(type, source) {
+  return type === 'feather_fall' && ['magic_initiate', ARTIFICER_INITIATE_FREE, ARTIFICER_INITIATE_SLOT].includes(source)
+    ? source : null
+}
+
+export function featherFallUsesSlot(source) {
+  return !source || source === ARTIFICER_INITIATE_SLOT
+}
+
 export function spellReactionOptionKey(option, type = option.type) {
   if (!supportsSubtleSpellReaction(type)) return null
   const source = option.shield_source ?? option.rebuke_source ?? option.feather_fall_source ?? option.absorb_elements_source ?? ''
-  const slot = option.absorb_elements_source || option.feather_fall_source ? '' : option.spell_slot_level ?? ''
+  const slot = option.absorb_elements_source || !featherFallUsesSlot(option.feather_fall_source) ? '' : option.spell_slot_level ?? ''
   const element = type === 'absorb_elements' && option.absorb_elements_damage_type
     ? `:${option.absorb_elements_damage_type}` : ''
   return `${type}:${slot}:${source}:${option.metamagic ?? ''}${element}`
@@ -24,7 +34,9 @@ export function spellReactionOptionKey(option, type = option.type) {
 export function featherFallCastLabel(option) {
   const label = option.metamagic === 'subtle' ? '施放精妙羽落术' : '施放羽落术'
   if (option.feather_fall_source === 'magic_initiate') return `${label}（魔法学徒）`
-  return Number.isInteger(option.spell_slot_level) ? `${label} · ${option.spell_slot_level}环` : label
+  if (option.feather_fall_source === ARTIFICER_INITIATE_FREE) return `${label}（奇械师入门免费次数）`
+  const source = option.feather_fall_source === ARTIFICER_INITIATE_SLOT ? `${label}（奇械师入门）` : label
+  return Number.isInteger(option.spell_slot_level) ? `${source} · ${option.spell_slot_level}环` : source
 }
 
 export function normalizeReactionOptions(prompt = {}) {

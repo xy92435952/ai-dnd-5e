@@ -62,8 +62,8 @@ class ExplorationReactionRequest(BaseModel):
     indomitable_die: Optional[Literal['used', 'other']] = None
     spell_slot_level: int | None = Field(default=None, ge=1, le=9, strict=True)
     metamagic: Literal['subtle'] | None = Field(default=None, exclude_if=lambda value: value is None)
-    feather_fall_source: Literal['magic_initiate'] | None = Field(default=None,
-        exclude_if=lambda value: value is None, description='使用魔法学徒次数施放一环羽落术。')
+    feather_fall_source: Literal['magic_initiate', 'artificer_initiate', 'artificer_initiate_slot'] | None = Field(
+        default=None, exclude_if=lambda value: value is None, description='选择羽落术的免费专长次数或奇械师入门法术位。')
     shield_source: Literal['magic_initiate'] | None = Field(default=None,
         exclude_if=lambda value: value is None, description='使用魔法学徒次数施放探索反应护盾术。')
     absorb_elements_source: Literal['magic_initiate'] | None = Field(default=None,
@@ -82,8 +82,9 @@ class ExplorationReactionRequest(BaseModel):
             raise ValueError('魔法学徒吸收元素必须绑定原探索反应并省略法术位环级')
         if self.feather_fall_source is not None and (
                 self.reaction_type != 'feather_fall' or not self.prompt_id
-                or 'spell_slot_level' in self.model_fields_set):
-            raise ValueError('魔法学徒羽落必须绑定原探索坠落反应并省略法术位环级')
+                or (self.spell_slot_level is None if self.feather_fall_source == 'artificer_initiate_slot'
+                    else 'spell_slot_level' in self.model_fields_set)):
+            raise ValueError('羽落术专长来源须绑定原坠落反应，且按所选来源提供或省略法术位环级')
         if self.metamagic is not None:
             if self.reaction_type not in {'counterspell', 'shield', 'absorb_elements', 'feather_fall'}:
                 raise ValueError('This reaction does not support Subtle Spell')

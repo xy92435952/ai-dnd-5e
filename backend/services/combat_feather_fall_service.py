@@ -376,7 +376,9 @@ def cancel_combat_feather_fall_payment(session, combat, cast_id, caster_id, snap
 def feather_fall_payment_summary(payment, *extra_fields):
     fields = ('slot_level', 'slot_level_number', 'reaction_spent', *extra_fields)
     if payment.get('feather_fall_source'):
-        fields += ('feather_fall_source', 'resource_source', 'uses_remaining')
+        fields += ('feather_fall_source', 'resource_source')
+        if 'uses_remaining' in payment:
+            fields += ('uses_remaining',)
     return {key: deepcopy(payment[key]) for key in fields}
 
 
