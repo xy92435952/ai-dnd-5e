@@ -29,7 +29,7 @@ def assert_no_exploration_counterspell(session):
     state = read_gameplay_state(session).adjudication
     long_spell = any(row.counter_window and row.counter_window.mode == 'exploration'
                      for row in state.long_castings.values())
-    instant_spell = any(row.engine in {'world_absorb', 'exploration_sleep', 'exploration_color_spray'} for row in state.instant_counter_windows.values())
+    instant_spell = any(row.engine in {'world_absorb', 'exploration_sleep', 'exploration_color_spray', 'exploration_narrative_cantrip'} for row in state.instant_counter_windows.values())
     if long_spell or instant_spell:
         raise HTTPException(409, '请先处理探索中的反制选择；尚未推进时间。')
 

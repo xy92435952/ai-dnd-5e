@@ -1,0 +1,120 @@
+import { useEffect, useState } from 'react'
+import { gameApi } from '../api/client'
+import './ExplorationApproachPanel.css'
+import './ExplorationSleepPanel.css'
+
+const spells = {
+  'minor-illusion': { label: '次级幻象', effect: '制造声响', prompt: '例如一串脚步声' },
+  prestidigitation: { label: '魔法伎俩', effect: '清洁小物件', prompt: '例如让污痕慢慢褪去' },
+  'mage-hand': { label: '法师之手', effect: '显现幽灵手', prompt: '例如手掌朝上' },
+}
+const axes = [['x', '横向格'], ['y', '纵向格'], ['z', '高度（尺）']]
+
+export default function ExplorationNarrativeCantripPanel({ sessionId, characterId, userId, revision, disabled, onChanged }) {
+  const [view, setView] = useState(null)
+  const [chosen, setChosen] = useState('')
+  const [pointDraft, setPointDraft] = useState({})
+  const [objectId, setObjectId] = useState('')
+  const [intent, setIntent] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState(() => gameApi.pendingNarrativeCantrip(sessionId, characterId, userId))
+  const [expanded, setExpanded] = useState(pending)
+  const [result, setResult] = useState(null)
+  const [error, setError] = useState('')
+  const [refresh, setRefresh] = useState(0)
+
+  useEffect(() => {
+    let current = true
+    gameApi.narrativeCantripView(sessionId, characterId)
+      .then(value => { if (current) setView(value) })
+      .catch(cause => { if (current) setError(cause.message || '暂时无法读取探索戏法。') })
+    return () => { current = false }
+  }, [sessionId, characterId, revision, refresh])
+
+  if (!view?.spells?.length && !pending && !result && !error) return null
+
+  const spell = view?.spells?.includes(chosen) ? chosen : view?.spells?.[0]
+  const cleaning = spell === 'prestidigitation'
+  const currentObject = view?.cleanable_objects?.some(item => item.id === objectId) ? objectId : ''
+  const point = Object.fromEntries(axes.map(([axis]) => [axis, pointDraft[axis] ?? view?.board?.origin?.[axis] ?? 0]))
+  const blocked = disabled || busy || pending || Boolean(view?.disabled_reason) || view?.session_revision !== revision
+
+  async function settle(recover) {
+    setBusy(true)
+    setError('')
+    try {
+      const outcome = recover
+        ? await gameApi.recoverNarrativeCantrip(sessionId, characterId, userId)
+        : await gameApi.castNarrativeCantrip(sessionId, characterId, userId, {
+          spell, intent: intent.trim(),
+          expected_session_revision: view.session_revision, expected_world_tick: view.world_tick,
+          ...(cleaning ? { object_id: currentObject } : {
+            point: Object.fromEntries(axes.map(([axis]) => [axis, Number(point[axis])]))
+          }),
+        })
+      setResult(outcome)
+      await onChanged?.()
+    } catch (cause) {
+      setError(cause.message || '无法确认戏法结果。')
+    } finally {
+      setPending(gameApi.pendingNarrativeCantrip(sessionId, characterId, userId))
+      setRefresh(value => value + 1)
+      setBusy(false)
+    }
+  }
+
+  return <details className="exploration-approach exploration-sleep" open={expanded}
+    onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary>探索戏法 · AI 主持</summary>
+    <div className="approach-content">
+      <p>AI 根据你的意图选择表现。施法、物品和计时由游戏规则结算。</p>
+      {error && <p role="alert">{error}</p>}
+      {result && <p role="status">{result.narration}</p>}
+      {pending && <button type="button" className="btn-gold" disabled={disabled || busy}
+        onClick={() => settle(true)}>取回原施法结果</button>}
+      {view?.disabled_reason && !pending && <p role="status">{view.disabled_reason}</p>}
+      {view?.active?.length > 0 && <ul aria-label="仍在生效的戏法">
+        {view.active.map(effect => <li key={effect.spell}>
+          {spells[effect.spell].label}，位置 ({effect.point.x}, {effect.point.y})，
+          高 {effect.point.z} 尺，剩 {(effect.expires_at_tick - view.world_tick) * 6} 秒
+        </li>)}
+      </ul>}
+      {spell && view?.board && <form onSubmit={event => {
+        event.preventDefault()
+        if (!blocked && (!cleaning || currentObject)) settle(false)
+      }}>
+        <div className="sleep-aim-actions">
+          <label>探索戏法
+            <select value={spell} disabled={blocked} onChange={event => {
+              setChosen(event.target.value)
+              setIntent('')
+            }}>
+              {view.spells.map(id => <option key={id} value={id}>{spells[id].label} · {spells[id].effect}</option>)}
+            </select>
+          </label>
+          {cleaning && <label>清洁物件
+            <select value={currentObject} required disabled={blocked} onChange={event => setObjectId(event.target.value)}>
+              <option value="">{view.cleanable_objects.length ? '选择物件' : '附近无可清洁的物件'}</option>
+              {view.cleanable_objects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>}
+        </div>
+        {!cleaning && <div className="sleep-aim-controls">
+          {axes.map(([axis, label]) => <label key={axis}>{label}
+            <input type="number" min={0} required step={axis === 'z' ? 'any' : 1}
+              max={axis === 'x' ? view.board.width - 1 : axis === 'y' ? view.board.height - 1 : 10000}
+              value={point[axis]} disabled={blocked}
+              onChange={event => setPointDraft(previous => ({ ...previous, [axis]: event.target.value }))} />
+          </label>)}
+        </div>}
+        <div className="sleep-aim-actions">
+          <label>表现意图（可选）
+            <input value={intent} maxLength={200} placeholder={spells[spell].prompt} disabled={blocked}
+              onChange={event => setIntent(event.target.value)} />
+          </label>
+          <button type="submit" className="btn-gold" disabled={blocked || (cleaning && !currentObject)}>施放戏法</button>
+        </div>
+      </form>}
+    </div>
+  </details>
+}

@@ -3,6 +3,7 @@ import LongCastingPanel from '../components/LongCastingPanel'
 import FeatherFallDescents from '../components/FeatherFallDescents'
 import ExplorationApproachPanel from '../components/ExplorationApproachPanel'
 import ExplorationAreaSpellPanel from '../components/ExplorationSleepPanel'
+import ExplorationNarrativeCantripPanel from '../components/ExplorationNarrativeCantripPanel'
 import WorldBanishmentReturnsPanel from '../components/WorldBanishmentReturnsPanel'
 import AiTurnRecoveryPanel from '../components/AiTurnRecoveryPanel'
 import { aiTurnCommands, subscribeAiTurn } from '../api/aiTurnCommands'
@@ -602,6 +603,10 @@ export default function Adventure() {
             sessionId={sessionId} characterId={actingCharacter.id} userId={myUserId}
             revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked || aiNeedsRecovery}
             onChanged={() => loadSession({ throwOnError: true })} />)}
+        {actingCharacter && <ExplorationNarrativeCantripPanel key={['narrative-cantrip', sessionId, myUserId, actingCharacter.id].join(':')}
+          sessionId={sessionId} characterId={actingCharacter.id} userId={myUserId}
+          revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked || aiNeedsRecovery}
+          onChanged={() => loadSession({ throwOnError: true })} />}
         {actingCharacter && <LongCastingPanel key={`${sessionId}:${myUserId}:${actingCharacter.id}`}
           sessionId={sessionId} characterId={actingCharacter.id} userId={myUserId}
           revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked || aiNeedsRecovery}

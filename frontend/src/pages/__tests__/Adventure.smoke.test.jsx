@@ -81,6 +81,8 @@ vi.mock('../../api/client', () => ({
     longCastingView: vi.fn().mockResolvedValue({ known: false, casting: null }),
     explorationSleepView: vi.fn().mockResolvedValue({ slot_levels: [] }),
     pendingExplorationSleep: vi.fn().mockReturnValue(false),
+    narrativeCantripView: vi.fn().mockResolvedValue({ spells: [] }),
+    pendingNarrativeCantrip: vi.fn().mockReturnValue(false),
     explorationColorSprayView: vi.fn().mockResolvedValue({ slot_levels: [] }),
     pendingExplorationColorSpray: vi.fn().mockReturnValue(false),
     getSession: getSessionMock,

@@ -77,7 +77,7 @@ async def test_upload_create_touch_repair_reload_and_private_geometry(
     await db_session.refresh(c)
     bell = read_gameplay_state(s).world.entities['bell']
     assert [entry.repaired for entry in bell.physical_damage.breaks] == [True, False]
-    assert bell.state == {'charges': 0, 'magic_lost': True}
+    assert bell.state == {'charges': 0, 'magic_lost': True, 'soiled': True}
     assert world_tick(s) == 10 and c.spell_slots == {'1st': 4, '2nd': 2}
     assert c.equipment['gear'][0]['quantity'] == 2 and c.equipment['gold'] == 5
     assert await post(client, s, headers, 'start', req) == completed

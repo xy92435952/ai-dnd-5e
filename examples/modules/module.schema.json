@@ -2139,6 +2139,19 @@
             }
           ],
           "default": null
+        },
+        "cleanable_volume_cu_inches": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cleanable Volume Cu Inches"
         }
       },
       "required": [

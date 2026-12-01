@@ -20,7 +20,8 @@ class InstantCounterWindow(BaseModel):
     version: Literal[1] = 1
     engine: Literal['player', 'ai', 'ready', 'defense', 'spell_defense', 'world_absorb',
                     'exploration_trap_absorb', 'exploration_trap_shield', 'exploration_feather_fall',
-                    'exploration_mage_armor', 'exploration_sleep', 'exploration_color_spray'] = 'player'
+                    'exploration_mage_armor', 'exploration_sleep', 'exploration_color_spray',
+                    'exploration_narrative_cantrip'] = 'player'
     mode: Literal['combat', 'exploration'] = 'combat'
     exploration_anchor: list[str | None] | None = Field(default=None, min_length=3, max_length=3)
     combat_id: str

@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from models import Character
 from schemas.exploration_sleep import ExplorationColorSprayCommand, ExplorationSleepCommand
 from schemas.instant_counterspell import InstantCounterWindow
+from schemas.narrative_cantrip import CantripIntent
 from schemas.long_casting_reaction import LongCounterFrame
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.database_savepoint_service import transactional_savepoint
@@ -20,8 +21,15 @@ from services.exploration_sleep_service import spell_label
 
 
 AREA_COMMANDS = {command.counter_engine: command
-    for command in (ExplorationSleepCommand, ExplorationColorSprayCommand)}
+    for command in (ExplorationSleepCommand, ExplorationColorSprayCommand, CantripIntent)}
 AREA_COUNTERSPELL_MARKERS = {engine: f'_{engine}_counterspell' for engine in AREA_COMMANDS}
+
+
+def cast_label(request):
+    if isinstance(request, CantripIntent):
+        from services.exploration_narrative_cantrip_service import CANTRIPS
+        return CANTRIPS[request.spell].label
+    return spell_label(request.spell_name)
 
 
 def _pending_window(session, pending):
@@ -46,7 +54,7 @@ def root_pending(window):
         return None
     facts = saved.get('facts')
     if (window.mode == 'exploration'
-            and root.spell_name == spell_label(req.spell_name) and root.side == 'party'
+            and root.spell_name == cast_label(req) and root.side == 'party'
             and root.caster_id == window.caster_id == req.character_id and root.spell_level == req.spell_level
             and isinstance(facts, dict) and set(facts) == {'anchor','origin','actual_center'}):
         return saved
@@ -89,9 +97,10 @@ async def begin_area_counterspell(db, session, caster, req, user_id, facts):
     window = InstantCounterWindow(engine=req.counter_engine, mode='exploration', exploration_anchor=context.anchor,
         combat_id=context.id, turn_token=context.id, caster_id=str(caster.id), pending_spell_id=str(uuid4()),
         cast_state={'caster_name':caster.name, 'trigger_user_id':user_id},
-        pending_snapshot={'request':req.model_dump(), 'facts':facts},
+        pending_snapshot={'request':req.model_dump(mode='json' if isinstance(req, CantripIntent) else 'python'),
+                          'facts':facts},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
-                                spell_name=spell_label(req.spell_name), spell_level=req.spell_level)])
+                                spell_name=cast_label(req), spell_level=req.spell_level)])
     await advance(db, session, context, window)
     if window.reactor_id:
         persist_pending_exploration_reaction(session, await _prompt(db, session, window))
@@ -106,7 +115,6 @@ async def resolve_area_counterspell(db, session, reactor, pending, req, user_id,
         resolve_instant_counterspell_check, resolve_instant_cutting_words_check, save,
     )
     from services.counterspell_bardic_service import CHOICE
-    from services.exploration_sleep_command_service import finish_area_cast, receipt_key
     from services.long_casting_counterspell_service import _spend, counterspell_option_matches
     from services.state_revision_service import advance_revisions
 
@@ -117,7 +125,11 @@ async def resolve_area_counterspell(db, session, reactor, pending, req, user_id,
             or pending.get('target_character_id') != window.caster_id or session.combat_active):
         raise HTTPException(409, '所选反制与原探索法术不符，请刷新。')
     cast_req = AREA_COMMANDS[window.engine].model_validate(saved['request'])
-    label = spell_label(cast_req.spell_name)
+    label = cast_label(cast_req)
+    if isinstance(cast_req, CantripIntent):
+        from services.exploration_narrative_cantrip_service import finish_cantrip as finish_cast, receipt_key
+    else:
+        from services.exploration_sleep_command_service import finish_area_cast as finish_cast, receipt_key
     key = receipt_key(cast_req)
     origin = combat_receipt(session, key)
     caster = await db.get(Character, cast_req.character_id)
@@ -162,7 +174,7 @@ async def resolve_area_counterspell(db, session, reactor, pending, req, user_id,
         else:
             next_prompt = None
             save(session, window, remove=True)
-            settled = await finish_area_cast(db, session, caster, cast_req, saved['facts'], window.outcome)
+            settled = await finish_cast(db, session, caster, cast_req, saved['facts'], window.outcome)
             if settled['status'] == 'interrupted':
                 window.outcome = 'cancelled'
             record_resolution(db, session, window)

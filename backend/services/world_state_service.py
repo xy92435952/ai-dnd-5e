@@ -20,6 +20,7 @@ def initialize_module_world(session, module_content: dict, *, authored_physical=
             entity.pop('physical_creature', None)
             entity.pop('object_combat', None)
             entity.pop('plant', None)
+            entity.pop('cleanable_volume_cu_inches', None)
     state = read_gameplay_state(session)
     state.world = WorldState.model_validate(raw)
     write_gameplay_state(session, state)
@@ -59,7 +60,9 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
             values.pop('physical_creature', None)
             values.pop('object_combat', None)
             values.pop('plant', None)
-            if current.object_combat is not None or current.plant is not None:
+            values.pop('cleanable_volume_cu_inches', None)
+            if (current.object_combat is not None or current.plant is not None
+                    or current.cleanable_volume_cu_inches is not None):
                 # A narrative rename/mood cannot convert an authoritative object
                 # into a creature or erase its HP/ignition/application ledger.
                 values['kind'] = current.kind
@@ -69,6 +72,11 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
                 if combat_clock and not combat_clock.closed:
                     combat_clock.contact_anchor = None
             values["state"] = {**current.state, **entity.state}
+            if current.cleanable_volume_cu_inches is not None:
+                if "soiled" in current.state:
+                    values["state"]["soiled"] = current.state["soiled"]
+                else:
+                    values["state"].pop("soiled", None)
             if current.state.get('banishment_status') in {'active', 'return_pending', 'departed'}:
                 # Narrative patches cannot undo an authoritative planar absence.
                 from services.banishment_world_service import PRESENCE_FIELDS, HEALTH_FIELDS

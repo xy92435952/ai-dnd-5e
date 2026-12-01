@@ -12,7 +12,7 @@
 from fastapi import APIRouter
 
 from api.game_routes import actions, campaign, checks, controllers, encounters, exploration_reactions, loot, sessions, long_casting
-from api.game_routes import exploration_approach, exploration_sleep
+from api.game_routes import exploration_approach, exploration_narrative_cantrips, exploration_sleep
 from api.game_routes import banishment_returns
 from api.game_routes import banishment_site_review
 from schemas.game_requests import (
@@ -53,6 +53,7 @@ router.include_router(controllers.router)
 router.include_router(long_casting.router)
 router.include_router(exploration_approach.router)
 router.include_router(exploration_sleep.router)
+router.include_router(exploration_narrative_cantrips.router)
 router.include_router(banishment_returns.router)
 router.include_router(banishment_site_review.router)
 

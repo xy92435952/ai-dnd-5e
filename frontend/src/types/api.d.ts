@@ -2146,6 +2146,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/narrative-cantrip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cast Narrative Cantrip */
+        post: operations["cast_narrative_cantrip_game_sessions__session_id__narrative_cantrip_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/sessions/{session_id}/narrative-cantrip/{character_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Narrative Cantrips */
+        get: operations["get_narrative_cantrips_game_sessions__session_id__narrative_cantrip__character_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/sessions/{session_id}/progression/import": {
         parameters: {
             query?: never;
@@ -2602,6 +2636,19 @@ export interface components {
             /** Wis */
             wis: number;
         };
+        /** ActiveCantrip */
+        ActiveCantrip: {
+            /** Expires At Tick */
+            expires_at_tick: number;
+            /** Option Id */
+            option_id: string;
+            point: components["schemas"]["TouchPosition"];
+            /**
+             * Spell
+             * @enum {string}
+             */
+            spell: "minor-illusion" | "prestidigitation" | "mage-hand";
+        };
         /** AiCompanionInfo */
         AiCompanionInfo: {
             /**
@@ -2932,6 +2979,91 @@ export interface components {
         CancelExplorationActivity: {
             /** Activity Id */
             activity_id: string;
+        };
+        /** CantripBoard */
+        CantripBoard: {
+            /** Height */
+            height: number;
+            origin: components["schemas"]["TouchPosition"];
+            /** Width */
+            width: number;
+        };
+        /** CantripIntent */
+        CantripIntent: {
+            /** Character Id */
+            character_id: string;
+            /** Expected Session Revision */
+            expected_session_revision: number;
+            /** Expected World Tick */
+            expected_world_tick: number;
+            /**
+             * Intent
+             * @default
+             */
+            intent: string;
+            /** Object Id */
+            object_id?: string | null;
+            point?: components["schemas"]["TouchPosition"] | null;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Spell
+             * @enum {string}
+             */
+            spell: "minor-illusion" | "prestidigitation" | "mage-hand";
+        };
+        /** CantripResult */
+        CantripResult: {
+            /**
+             * Elapsed Seconds
+             * @default 0
+             */
+            elapsed_seconds: number;
+            /** Expires At Tick */
+            expires_at_tick?: number | null;
+            /** Narration */
+            narration: string;
+            /**
+             * Object Cleaned
+             * @default false
+             */
+            object_cleaned: boolean;
+            /** Option Id */
+            option_id?: string | null;
+            /** Request Id */
+            request_id: string;
+            /** Selection */
+            selection?: ("model" | "fallback") | null;
+            /** Session Revision */
+            session_revision: number;
+            /**
+             * Spell
+             * @enum {string}
+             */
+            spell: "minor-illusion" | "prestidigitation" | "mage-hand";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "resolved" | "interrupted" | "pending_counterspell" | "countered";
+            /** World Tick */
+            world_tick: number;
+        };
+        /** CantripView */
+        CantripView: {
+            /** Active */
+            active?: components["schemas"]["ActiveCantrip"][];
+            board?: components["schemas"]["CantripBoard"] | null;
+            /** Cleanable Objects */
+            cleanable_objects?: components["schemas"]["CleanableObject"][];
+            /** Disabled Reason */
+            disabled_reason?: string | null;
+            /** Session Revision */
+            session_revision: number;
+            /** Spells */
+            spells?: ("minor-illusion" | "prestidigitation" | "mage-hand")[];
+            /** World Tick */
+            world_tick: number;
         };
         /** CastingClockView */
         CastingClockView: {
@@ -3540,6 +3672,13 @@ export interface components {
             target_id?: string | null;
             /** Weapon Id */
             weapon_id?: string | null;
+        };
+        /** CleanableObject */
+        CleanableObject: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** ClearGroupActionsRequest */
         ClearGroupActionsRequest: {
@@ -11426,6 +11565,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cast_narrative_cantrip_game_sessions__session_id__narrative_cantrip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CantripIntent"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CantripResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_narrative_cantrips_game_sessions__session_id__narrative_cantrip__character_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CantripView"];
                 };
             };
             /** @description Validation Error */

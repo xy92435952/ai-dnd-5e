@@ -147,7 +147,8 @@ async def resolve_pending_exploration_choice(db, session, reactor, target, pendi
             raise HTTPException(409, str(exc)) from exc
     if req.target_ids is not None:
         raise HTTPException(409, '当前羽落术提示没有多目标选择。')
-    if pending.get('_exploration_sleep_counterspell') or pending.get('_exploration_color_spray_counterspell'):
+    if any(pending.get(marker) for marker in ('_exploration_sleep_counterspell',
+            '_exploration_color_spray_counterspell', '_exploration_narrative_cantrip_counterspell')):
         from services.exploration_sleep_counterspell import resolve_area_counterspell
         return await resolve_area_counterspell(db, session, reactor, pending, req, user_id,
             before_commit=before_commit, automatic=automatic)

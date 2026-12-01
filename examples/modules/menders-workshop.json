@@ -37,7 +37,8 @@
         "gallery": {"id":"gallery","kind":"location","name":"工坊陈列室"},
         "bell": {
           "id":"bell","kind":"object","name":"黄铜小铃","location_id":"workshop",
-          "state":{"charges":0,"magic_lost":true},
+          "cleanable_volume_cu_inches":24,
+          "state":{"charges":0,"magic_lost":true,"soiled":true},
           "physical_damage":{"breaks":[
             {"id":"split","description":"铃沿一道两英寸裂口，边缘齐全。","dimensions_inches":[2,0,0],"parts_present":true},
             {"id":"handle","description":"另一处铃柄断口，部件齐全。","dimensions_inches":[1,1,0],"parts_present":true}

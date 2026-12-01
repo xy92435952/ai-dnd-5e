@@ -1,0 +1,66 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, expect, it, vi } from 'vitest'
+import ExplorationNarrativeCantripPanel from '../ExplorationNarrativeCantripPanel'
+import { gameApi } from '../../api/client'
+
+vi.mock('../../api/client', () => ({ gameApi: {
+  narrativeCantripView: vi.fn(), castNarrativeCantrip: vi.fn(),
+  recoverNarrativeCantrip: vi.fn(), pendingNarrativeCantrip: vi.fn(),
+} }))
+
+const props = { sessionId: 'save', characterId: 'hero', userId: 'user', revision: 7 }
+const initial = {
+  session_revision: 7, world_tick: 3, board: { width: 12, height: 8, origin: { x: 2, y: 3, z: 5 } },
+  spells: ['minor-illusion', 'prestidigitation', 'mage-hand'], active: [],
+  cleanable_objects: [{ id: 'bell', name: '黄铜小铃' }],
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  gameApi.narrativeCantripView.mockResolvedValue(initial)
+})
+
+it.each([
+  ['minor-illusion', '一声铃响', { point: { x: 4, y: 3, z: 5 } }],
+  ['prestidigitation', '污渍褪去', { object_id: 'bell' }],
+  ['mage-hand', '手掌摊开', { point: { x: 4, y: 3, z: 5 } }],
+])('submits the authorized target and selected effect for %s', async (spell, intent, target) => {
+  const onChanged = vi.fn()
+  gameApi.castNarrativeCantrip.mockResolvedValue({ status: 'resolved', narration: '戏法生效。' })
+  render(<ExplorationNarrativeCantripPanel {...props} onChanged={onChanged} />)
+  fireEvent.click(await screen.findByText('探索戏法 · AI 主持'))
+  fireEvent.change(screen.getByLabelText('探索戏法'), { target: { value: spell } })
+  const submit = screen.getByRole('button', { name: '施放戏法' })
+  if (spell === 'prestidigitation') {
+    expect(submit).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('清洁物件'), { target: { value: 'bell' } })
+  } else {
+    fireEvent.change(screen.getByLabelText('横向格'), { target: { value: '4' } })
+  }
+  fireEvent.change(screen.getByLabelText('表现意图（可选）'), { target: { value: ' ' + intent + ' ' } })
+  fireEvent.click(submit)
+  expect(await screen.findByText('戏法生效。')).toBeVisible()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', {
+    spell, intent, expected_session_revision: 7, expected_world_tick: 3, ...target,
+  })
+  expect(onChanged).toHaveBeenCalledOnce()
+})
+
+it('refreshes by reading and uses explicit original receipt recovery', async () => {
+  gameApi.pendingNarrativeCantrip.mockReturnValue(true)
+  gameApi.recoverNarrativeCantrip.mockResolvedValue({ status: 'countered', narration: '法师之手被反制。' })
+  render(<ExplorationNarrativeCantripPanel {...props} />)
+  const recover = await screen.findByRole('button', { name: '取回原施法结果' })
+  await waitFor(() => expect(gameApi.narrativeCantripView).toHaveBeenCalledWith('save', 'hero'))
+  expect(gameApi.recoverNarrativeCantrip).not.toHaveBeenCalled()
+  expect(gameApi.castNarrativeCantrip).not.toHaveBeenCalled()
+  fireEvent.click(recover)
+  expect(await screen.findByText('法师之手被反制。')).toBeVisible()
+  expect(gameApi.recoverNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user')
+})
+
+it('blocks stale scene coordinates', async () => {
+  render(<ExplorationNarrativeCantripPanel {...props} revision={8} />)
+  fireEvent.click(await screen.findByText('探索戏法 · AI 主持'))
+  expect(screen.getByRole('button', { name: '施放戏法' })).toBeDisabled()
+})

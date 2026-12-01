@@ -76,6 +76,7 @@ const adventureCommands = createAdventureCommands(api)
 const longCastingCommands = createLongCastingCommands(api)
 const explorationSleepCommands = createExplorationAreaCommands(api)
 const explorationColorSprayCommands = createExplorationAreaCommands(api, undefined, 'color-spray')
+const narrativeCantripCommands = createExplorationAreaCommands(api, undefined, 'narrative-cantrip')
 const approachCommands = createExplorationApproachCommands(api)
 const worldReturnCommands = createWorldBanishmentReturnCommands(api)
 const worldSiteCommands = createWorldBanishmentSiteCommands(api)
@@ -138,6 +139,10 @@ export const gameApi = {
   castExplorationColorSpray: explorationColorSprayCommands.cast,
   recoverExplorationColorSpray: explorationColorSprayCommands.recover,
   pendingExplorationColorSpray: explorationColorSprayCommands.pending,
+  narrativeCantripView: narrativeCantripCommands.view,
+  castNarrativeCantrip: narrativeCantripCommands.cast,
+  recoverNarrativeCantrip: narrativeCantripCommands.recover,
+  pendingNarrativeCantrip: narrativeCantripCommands.pending,
   approachView: approachCommands.view,
   approachTarget: approachCommands.run,
   recoverApproach: approachCommands.recover,

@@ -30,8 +30,27 @@ def write_gameplay_state(session, state: GameplayState, *, contact_grant_actor: 
         from services.mending_contact_service import invalidate_geometry_contacts
         invalidate_geometry_contacts(read_gameplay_state(session), validated, contact_grant_actor=contact_grant_actor,
                                      contact_relocations=contact_relocations)
+    if validated.adjudication.narrative_cantrips:
+        _expire_narrative_cantrips(session, validated)
     session.game_state = {**(session.game_state or {}), "gameplay": validated.model_dump(mode="json")}
     flag_modified(session, "game_state")
+
+
+def _expire_narrative_cantrips(session, state):
+    from services.banishment_continuation_service import scope
+
+    clock = state.world.clock
+    tick = clock.elapsed_minutes * 10 + clock.subminute_rounds
+    anchor = scope(session)
+    scene = state.world.physical_scene
+    for key, row in list(state.adjudication.narrative_cantrips.items()):
+        if row.expires_at_tick <= tick or row.anchor.model_dump() != anchor:
+            del state.adjudication.narrative_cantrips[key]
+        elif row.spell == 'mage-hand' and scene is not None:
+            origin = scene.positions.get(row.caster_id) if scene.model_dump(include=set(anchor)) == anchor else None
+            if origin is None or max(5 * abs(origin.x - row.point.x), 5 * abs(origin.y - row.point.y),
+                                     abs(origin.z - row.point.z)) > 30:
+                del state.adjudication.narrative_cantrips[key]
 
 
 def invalidate_physical_scene(session):
@@ -107,6 +126,7 @@ def public_gameplay_state(session, *, viewer_character_id: CharacterView = None)
         entity.pop('physical_creature', None)
         entity.pop('object_combat', None)
         entity.pop('plant', None)
+        entity.pop('cleanable_volume_cu_inches', None)
         if entity.get('state', {}).get('banishment_status') in {'active', 'return_pending', 'departed'}:
             entity['state'].pop('current_plane', None)
             entity['state'].pop('native_plane', None)

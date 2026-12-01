@@ -172,12 +172,14 @@ def project_exploration_reaction_prompt(
                '_exploration_feather_fall_counterspell', '_exploration_mage_armor_counterspell',
                '_feather_fall_group', '_feather_fall_expiration', '_exploration_trap_absorb_counterspell',
                '_world_return_feather_fall', '_exploration_sleep_counterspell', '_exploration_color_spray_counterspell',
+               '_exploration_narrative_cantrip_counterspell',
                '_exploration_trap_shield', '_exploration_trap_shield_counterspell'}
     if prompt.get('_exploration_trap_absorb') or prompt.get('_exploration_trap_shield'):
         private.add('trap')
     if any(prompt.get(key) for key in ('_world_absorb_counterspell', '_exploration_trap_absorb_counterspell',
             '_exploration_trap_shield_counterspell', '_exploration_mage_armor_counterspell',
-            '_exploration_sleep_counterspell', '_exploration_color_spray_counterspell')):
+            '_exploration_sleep_counterspell', '_exploration_color_spray_counterspell',
+            '_exploration_narrative_cantrip_counterspell')):
         private.add('instant_spell_id')
     return deepcopy({key: value for key, value in prompt.items() if key not in private})
 
@@ -231,7 +233,8 @@ async def refresh_exploration_spell_prompt(db, session, projected):
     if not any(pending.get(marker) for marker in ('_world_absorb_counterspell',
             '_exploration_trap_absorb_counterspell', '_exploration_trap_shield_counterspell',
             '_exploration_feather_fall_counterspell', '_exploration_mage_armor_counterspell',
-            '_exploration_sleep_counterspell', '_exploration_color_spray_counterspell')):
+            '_exploration_sleep_counterspell', '_exploration_color_spray_counterspell',
+            '_exploration_narrative_cantrip_counterspell')):
         return projected
     actor = await db.get(Character, pending['reactor_character_id'])
     refreshed = {}
@@ -244,8 +247,8 @@ async def refresh_exploration_spell_prompt(db, session, projected):
     elif actor is not None and pending.get('_exploration_feather_fall_counterspell'):
         from services.exploration_feather_fall_counterspell import project_feather_counterspell
         refreshed = await project_feather_counterspell(db, session, actor, pending)
-    elif actor is not None and (pending.get('_exploration_sleep_counterspell')
-            or pending.get('_exploration_color_spray_counterspell')):
+    elif actor is not None and any(pending.get(marker) for marker in ('_exploration_sleep_counterspell',
+            '_exploration_color_spray_counterspell', '_exploration_narrative_cantrip_counterspell')):
         from services.exploration_sleep_counterspell import project_area_counterspell
         refreshed = await project_area_counterspell(db, session, actor, pending)
     elif actor is not None and pending.get('_exploration_mage_armor_counterspell'):

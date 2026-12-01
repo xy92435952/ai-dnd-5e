@@ -120,6 +120,39 @@
         "title": "AbilityScores",
         "type": "object"
       },
+      "ActiveCantrip": {
+        "properties": {
+          "expires_at_tick": {
+            "minimum": 0.0,
+            "title": "Expires At Tick",
+            "type": "integer"
+          },
+          "option_id": {
+            "title": "Option Id",
+            "type": "string"
+          },
+          "point": {
+            "$ref": "#/components/schemas/TouchPosition"
+          },
+          "spell": {
+            "enum": [
+              "minor-illusion",
+              "prestidigitation",
+              "mage-hand"
+            ],
+            "title": "Spell",
+            "type": "string"
+          }
+        },
+        "required": [
+          "spell",
+          "point",
+          "option_id",
+          "expires_at_tick"
+        ],
+        "title": "ActiveCantrip",
+        "type": "object"
+      },
       "AiCompanionInfo": {
         "properties": {
           "appearance_revision": {
@@ -978,6 +1011,263 @@
           "activity_id"
         ],
         "title": "CancelExplorationActivity",
+        "type": "object"
+      },
+      "CantripBoard": {
+        "properties": {
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TouchPosition"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "origin"
+        ],
+        "title": "CantripBoard",
+        "type": "object"
+      },
+      "CantripIntent": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "expected_session_revision": {
+            "minimum": 0.0,
+            "title": "Expected Session Revision",
+            "type": "integer"
+          },
+          "expected_world_tick": {
+            "minimum": 0.0,
+            "title": "Expected World Tick",
+            "type": "integer"
+          },
+          "intent": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Intent",
+            "type": "string"
+          },
+          "object_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Id"
+          },
+          "point": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TouchPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "request_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "spell": {
+            "enum": [
+              "minor-illusion",
+              "prestidigitation",
+              "mage-hand"
+            ],
+            "title": "Spell",
+            "type": "string"
+          }
+        },
+        "required": [
+          "character_id",
+          "request_id",
+          "expected_world_tick",
+          "expected_session_revision",
+          "spell"
+        ],
+        "title": "CantripIntent",
+        "type": "object"
+      },
+      "CantripResult": {
+        "properties": {
+          "elapsed_seconds": {
+            "default": 0,
+            "title": "Elapsed Seconds",
+            "type": "integer"
+          },
+          "expires_at_tick": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At Tick"
+          },
+          "narration": {
+            "title": "Narration",
+            "type": "string"
+          },
+          "object_cleaned": {
+            "default": false,
+            "title": "Object Cleaned",
+            "type": "boolean"
+          },
+          "option_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Option Id"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "enum": [
+                  "model",
+                  "fallback"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selection"
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          },
+          "spell": {
+            "enum": [
+              "minor-illusion",
+              "prestidigitation",
+              "mage-hand"
+            ],
+            "title": "Spell",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "resolved",
+              "interrupted",
+              "pending_counterspell",
+              "countered"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "world_tick": {
+            "title": "World Tick",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "request_id",
+          "status",
+          "spell",
+          "narration",
+          "world_tick",
+          "session_revision"
+        ],
+        "title": "CantripResult",
+        "type": "object"
+      },
+      "CantripView": {
+        "properties": {
+          "active": {
+            "items": {
+              "$ref": "#/components/schemas/ActiveCantrip"
+            },
+            "title": "Active",
+            "type": "array"
+          },
+          "board": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CantripBoard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cleanable_objects": {
+            "items": {
+              "$ref": "#/components/schemas/CleanableObject"
+            },
+            "title": "Cleanable Objects",
+            "type": "array"
+          },
+          "disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled Reason"
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          },
+          "spells": {
+            "items": {
+              "enum": [
+                "minor-illusion",
+                "prestidigitation",
+                "mage-hand"
+              ],
+              "type": "string"
+            },
+            "title": "Spells",
+            "type": "array"
+          },
+          "world_tick": {
+            "title": "World Tick",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "world_tick",
+          "session_revision"
+        ],
+        "title": "CantripView",
         "type": "object"
       },
       "CastingClockView": {
@@ -2293,6 +2583,24 @@
           "feature_name"
         ],
         "title": "ClassFeatureRequest",
+        "type": "object"
+      },
+      "CleanableObject": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "CleanableObject",
         "type": "object"
       },
       "ClearGroupActionsRequest": {
@@ -19053,6 +19361,109 @@
           }
         },
         "summary": "Claim Session Loot",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/narrative-cantrip": {
+      "post": {
+        "operationId": "cast_narrative_cantrip_game_sessions__session_id__narrative_cantrip_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CantripIntent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CantripResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cast Narrative Cantrip",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/narrative-cantrip/{character_id}": {
+      "get": {
+        "operationId": "get_narrative_cantrips_game_sessions__session_id__narrative_cantrip__character_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CantripView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Narrative Cantrips",
         "tags": [
           "game"
         ]
