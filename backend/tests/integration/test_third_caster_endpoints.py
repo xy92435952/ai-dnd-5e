@@ -46,6 +46,18 @@ async def test_arcane_trickster_cannot_start_with_two_out_of_school_spells(clien
     assert saved is None
 
 
+async def test_arcane_trickster_can_learn_disguise_self_as_an_illusion_choice(client, created_knight):
+    _, headers, knight_payload = created_knight
+    payload = {key:value for key,value in knight_payload.items() if key!='fighting_style'}
+    payload.update(name='Arcane Trickster appearance',char_class='Rogue',subclass='Arcane Trickster',
+        cantrips=['法师之手','火焰射线','光明术'],known_spells=['睡眠','易容术','魔法飞弹'],
+        unrestricted_spells=['魔法飞弹'])
+    response = await client.post('/characters/create',headers=headers,json=payload)
+    assert response.status_code==200,response.text
+    assert '易容术' in response.json()['known_spells']
+    assert response.json()['class_resources']['third_caster_unrestricted_spells']==['魔法飞弹']
+
+
 async def test_knight_http_learning_reaches_twenty_and_replays_unrestricted_replacement(client, db_session,
                                                                                        created_knight):
     hero, headers, _ = created_knight

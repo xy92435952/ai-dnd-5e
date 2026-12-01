@@ -9,7 +9,7 @@ from schemas.instant_counterspell import InstantCounterWindow
 from schemas.exploration_activity import ExplorationActivity
 from schemas.physical_damage import PhysicalDamage, PhysicalScene, PhysicalPart, PhysicalCreature, MendingContactPreparation
 from schemas.exploration_observer import ExplorationObserver
-from schemas.narrative_cantrip import StoredCantrip
+from schemas.narrative_cantrip import StoredCantrip, StoredDisguise
 from schemas.object_combat import ObjectCombatProfile
 from schemas.plant import PlantProfile
 
@@ -242,6 +242,7 @@ class ExplorationConsequences(DomainModel):
 
 class AdjudicationState(DomainModel):
     narrative_cantrips: dict[str, StoredCantrip] = Field(default_factory=dict)
+    disguises: dict[str, StoredDisguise] = Field(default_factory=dict, exclude_if=lambda value: not value)
     exploration_consequences: ExplorationConsequences | None = None
     mending_contacts: dict[str, MendingContactPreparation] = Field(default_factory=dict, max_length=300)
     exploration_reaction_clock: ExplorationReactionClock | None = None

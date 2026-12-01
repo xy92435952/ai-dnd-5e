@@ -311,6 +311,71 @@
         "title": "AmmoUpdateResult",
         "type": "object"
       },
+      "AppearanceInteraction": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "effect_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effect Id"
+          },
+          "expected_session_revision": {
+            "minimum": 0.0,
+            "title": "Expected Session Revision",
+            "type": "integer"
+          },
+          "expected_world_tick": {
+            "minimum": 0.0,
+            "title": "Expected World Tick",
+            "type": "integer"
+          },
+          "operation": {
+            "enum": [
+              "touch",
+              "examine",
+              "dismiss"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "subject_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Subject Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "character_id",
+          "request_id",
+          "expected_world_tick",
+          "expected_session_revision",
+          "subject_id"
+        ],
+        "title": "AppearanceInteraction",
+        "type": "object"
+      },
       "AppearanceResult": {
         "additionalProperties": false,
         "properties": {
@@ -1211,13 +1276,21 @@
             "type": "integer"
           },
           "spell": {
-            "enum": [
-              "minor-illusion",
-              "prestidigitation",
-              "mage-hand"
+            "anyOf": [
+              {
+                "enum": [
+                  "minor-illusion",
+                  "prestidigitation",
+                  "mage-hand"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "disguise-self",
+                "type": "string"
+              }
             ],
-            "title": "Spell",
-            "type": "string"
+            "title": "Spell"
           },
           "status": {
             "enum": [
@@ -1292,6 +1365,24 @@
             ],
             "title": "Disabled Reason"
           },
+          "disguise_slots": {
+            "items": {
+              "$ref": "#/components/schemas/DisguiseSlot"
+            },
+            "title": "Disguise Slots",
+            "type": "array"
+          },
+          "dismissible_disguise_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismissible Disguise Id"
+          },
           "dismissible_illusion_id": {
             "anyOf": [
               {
@@ -1331,6 +1422,13 @@
               "type": "string"
             },
             "title": "Spells",
+            "type": "array"
+          },
+          "visible_appearances": {
+            "items": {
+              "$ref": "#/components/schemas/VisibleAppearance"
+            },
+            "title": "Visible Appearances",
             "type": "array"
           },
           "world_tick": {
@@ -4291,6 +4389,143 @@
           "expected_turn_token"
         ],
         "title": "DelayTurnRequest",
+        "type": "object"
+      },
+      "DisguiseAppearance": {
+        "additionalProperties": false,
+        "properties": {
+          "build": {
+            "enum": [
+              "same",
+              "slimmer",
+              "broader"
+            ],
+            "title": "Build",
+            "type": "string"
+          },
+          "height_inches": {
+            "maximum": 12.0,
+            "minimum": -12.0,
+            "title": "Height Inches",
+            "type": "integer"
+          },
+          "outfit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ordinary",
+                  "traveler",
+                  "formal",
+                  "plain"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outfit"
+          }
+        },
+        "required": [
+          "height_inches",
+          "build"
+        ],
+        "title": "DisguiseAppearance",
+        "type": "object"
+      },
+      "DisguiseSelfCast": {
+        "additionalProperties": false,
+        "properties": {
+          "appearance": {
+            "$ref": "#/components/schemas/DisguiseAppearance"
+          },
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "expected_session_revision": {
+            "minimum": 0.0,
+            "title": "Expected Session Revision",
+            "type": "integer"
+          },
+          "expected_world_tick": {
+            "minimum": 0.0,
+            "title": "Expected World Tick",
+            "type": "integer"
+          },
+          "intent": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Intent",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "resource": {
+            "default": "slot",
+            "enum": [
+              "slot",
+              "magic_initiate"
+            ],
+            "title": "Resource",
+            "type": "string"
+          },
+          "spell": {
+            "const": "disguise-self",
+            "title": "Spell",
+            "type": "string"
+          },
+          "spell_level": {
+            "maximum": 9.0,
+            "minimum": 1.0,
+            "title": "Spell Level",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spell",
+          "character_id",
+          "request_id",
+          "expected_world_tick",
+          "expected_session_revision",
+          "spell_level",
+          "appearance"
+        ],
+        "title": "DisguiseSelfCast",
+        "type": "object"
+      },
+      "DisguiseSlot": {
+        "properties": {
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "remaining": {
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "resource": {
+            "enum": [
+              "slot",
+              "magic_initiate"
+            ],
+            "title": "Resource",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "resource",
+          "remaining"
+        ],
+        "title": "DisguiseSlot",
         "type": "object"
       },
       "EndCombatRequest": {
@@ -13305,6 +13540,43 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VisibleAppearance": {
+        "properties": {
+          "can_touch": {
+            "title": "Can Touch",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "discerned": {
+            "default": false,
+            "title": "Discerned",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "point": {
+            "$ref": "#/components/schemas/TouchPosition"
+          },
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject_id",
+          "name",
+          "point",
+          "description",
+          "can_touch"
+        ],
+        "title": "VisibleAppearance",
+        "type": "object"
+      },
       "WeaponBondRequest": {
         "properties": {
           "combat_id": {
@@ -19759,6 +20031,12 @@
                   },
                   {
                     "$ref": "#/components/schemas/IllusionInteraction"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DisguiseSelfCast"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AppearanceInteraction"
                   }
                 ],
                 "title": "Request"

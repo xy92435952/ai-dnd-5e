@@ -28,7 +28,6 @@ from services.exploration_world_npc_service import (
 
 
 SPELL_NAME = '睡眠'
-SPELL_IDS = {SPELL_NAME: '5e_2014:spell:sleep', COLOR_SPRAY: '5e_2014:spell:color-spray'}
 
 
 @dataclass
@@ -82,7 +81,8 @@ def slot_access(caster, level, spell_name=SPELL_NAME):
         names = caster.prepared_spells if preparation in {'spellbook', 'prepared'} else caster.known_spells
         try:
             index = character_spell_index(caster)
-            learned = any(index.identity_id(name) == SPELL_IDS[spell_name] for name in names or [])
+            spell_id = index.identity_id(spell_name)
+            learned = bool(spell_id and any(index.identity_id(name) == spell_id for name in names or []))
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
         if learned and third:

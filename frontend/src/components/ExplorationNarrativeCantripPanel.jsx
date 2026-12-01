@@ -19,6 +19,11 @@ export default function ExplorationNarrativeCantripPanel({
   const [illusionMode, setIllusionMode] = useState('sound')
   const [objectId, setObjectId] = useState('')
   const [intent, setIntent] = useState('')
+  const [disguiseSlotKey, setDisguiseSlotKey] = useState('')
+  const [heightChange, setHeightChange] = useState('0')
+  const [disguiseBuild, setDisguiseBuild] = useState('same')
+  const [disguiseOutfit, setDisguiseOutfit] = useState('traveler')
+  const [disguiseIntent, setDisguiseIntent] = useState('')
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState(() => gameApi.pendingNarrativeCantrip(sessionId, characterId, userId))
   const [expanded, setExpanded] = useState(pending)
@@ -35,6 +40,7 @@ export default function ExplorationNarrativeCantripPanel({
   }, [sessionId, characterId, revision, combatRevision, refresh])
 
   if (!view?.spells?.length && !view?.observed_images?.length && !view?.observed_sounds?.length && !view?.dismissible_illusion_id
+      && !view?.visible_appearances?.length && !view?.disguise_slots?.length && !view?.dismissible_disguise_id
       && !pending && !result && (combatMode || !error)) return null
 
   const spell = combatMode ? undefined : view?.spells?.includes(chosen) ? chosen : view?.spells?.[0]
@@ -43,10 +49,20 @@ export default function ExplorationNarrativeCantripPanel({
   const currentObject = view?.cleanable_objects?.some(item => item.id === objectId) ? objectId : ''
   const point = Object.fromEntries(axes.map(([axis]) => [axis, pointDraft[axis] ?? view?.board?.origin?.[axis] ?? 0]))
   const battle = view?.battle
-  const blocked = disabled || busy || pending || Boolean(view?.disabled_reason) || view?.session_revision !== revision
+  // Room presence can advance the session before the parent refreshes its snapshot.
+  // Exploration posts the actor view's own world tick and revision for server validation.
+  const staleView = !view || !Number.isInteger(revision)
+    || (combatMode ? view.session_revision !== revision : view.session_revision < revision)
+  const blocked = disabled || busy || pending || Boolean(view?.disabled_reason) || staleView
     || (combatMode && (!battle || battle.expected_combat_revision !== combatRevision))
   const actionBlocked = blocked || (combatMode && !battle?.action_available)
   const touchCostsAction = combatMode && battle?.touch_cost === 'action'
+  const disguiseSlots = view?.disguise_slots || []
+  const slotKey = slot => `${slot.resource}:${slot.level}`
+  const disguiseSlot = disguiseSlots.find(slot => slotKey(slot) === disguiseSlotKey) || disguiseSlots[0]
+  const validHeightChange = heightChange.trim() !== '' && Number.isInteger(Number(heightChange))
+    && Math.abs(Number(heightChange)) <= 12
+  const hasAppearance = Boolean(disguiseSlot || view?.dismissible_disguise_id || view?.visible_appearances?.length)
 
   async function settle(recover, interaction) {
     setBusy(true)
@@ -89,7 +105,7 @@ export default function ExplorationNarrativeCantripPanel({
 
   return <details className="exploration-approach exploration-sleep" open={expanded}
     onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary>{combatMode ? '战场物件 · 你的视角' : '探索戏法 · AI 主持'}</summary>
+    <summary>{combatMode ? '战场物件 · 你的视角' : hasAppearance ? '探索施法与外观' : '探索戏法 · AI 主持'}</summary>
     <div className="approach-content">
       {spell && <p>AI 根据你的意图选择表现。施法、物品和计时由游戏规则结算。</p>}
       {error && <p role="alert">{error}</p>}
@@ -124,6 +140,62 @@ export default function ExplorationNarrativeCantripPanel({
             {combatMode ? '仔细辨听（动作）' : '仔细辨听'}</button>}
         </li>)}
       </ul>}
+      {view?.visible_appearances?.length > 0 && <ul aria-label="可见的队伍角色">
+        {view.visible_appearances.map(person => <li key={person.subject_id}>
+          <span>{person.name} · {person.description}{person.discerned && ' · 已识破易容'}</span>
+          {!person.discerned && <div className="sleep-aim-actions">
+            <button type="button" className="btn-ghost" disabled={blocked}
+              onClick={() => settle(false, { subject_id: person.subject_id, operation: 'examine' })}>
+              仔细查看外观</button>
+            <button type="button" className="btn-ghost" disabled={blocked || !person.can_touch}
+              onClick={() => settle(false, { subject_id: person.subject_id, operation: 'touch' })}>
+              接触检查</button>
+          </div>}
+        </li>)}
+      </ul>}
+      {view?.dismissible_disguise_id && <button type="button" className="btn-ghost" disabled={blocked}
+        onClick={() => settle(false, { subject_id: characterId, operation: 'dismiss', effect_id: view.dismissible_disguise_id })}>
+        解消易容术</button>}
+      {disguiseSlot && <form aria-label="易容术" onSubmit={event => {
+        event.preventDefault()
+        if (!blocked && validHeightChange) settle(false, { spell: 'disguise-self', spell_level: disguiseSlot.level,
+          resource: disguiseSlot.resource, intent: disguiseOutfit === 'ai' ? disguiseIntent.trim() : '',
+          appearance: { height_inches: Number(heightChange), build: disguiseBuild,
+            outfit: disguiseOutfit === 'ai' ? null : disguiseOutfit } })
+      }}>
+        <div className="sleep-aim-controls">
+          <label>易容术资源
+            <select value={slotKey(disguiseSlot)} disabled={blocked} onChange={event => setDisguiseSlotKey(event.target.value)}>
+              {disguiseSlots.map(slot => <option key={slotKey(slot)} value={slotKey(slot)}>
+                {slot.resource === 'magic_initiate' ? '魔法学徒' : `${slot.level} 环法术位`}（剩 {slot.remaining}）
+              </option>)}
+            </select>
+          </label>
+          <label>高度变化（英寸）
+            <input type="number" min={-12} max={12} required value={heightChange} disabled={blocked}
+              onChange={event => setHeightChange(event.target.value)} />
+          </label>
+          <label>体态
+            <select value={disguiseBuild} disabled={blocked} onChange={event => setDisguiseBuild(event.target.value)}>
+              <option value="same">原体态</option><option value="slimmer">纤细</option><option value="broader">宽厚</option>
+            </select>
+          </label>
+          <label>装束
+            <select value={disguiseOutfit} disabled={blocked} onChange={event => setDisguiseOutfit(event.target.value)}>
+              <option value="ordinary">原装束</option><option value="traveler">旅行斗篷</option>
+              <option value="formal">整洁礼服</option><option value="plain">朴素便装</option>
+              <option value="ai">让 AI 选择装束</option>
+            </select>
+          </label>
+        </div>
+        <div className="sleep-aim-actions">
+          {disguiseOutfit === 'ai' && <label>装束意图（可选）
+            <input value={disguiseIntent} maxLength={200} disabled={blocked}
+              onChange={event => setDisguiseIntent(event.target.value)} />
+          </label>}
+          <button type="submit" className="btn-gold" disabled={blocked || !validHeightChange}>施放易容术</button>
+        </div>
+      </form>}
       {view?.dismissible_illusion_id && <button type="button" className="btn-ghost" disabled={actionBlocked}
         onClick={() => settle(false, { operation: 'dismiss', illusion_id: view.dismissible_illusion_id })}>
         {combatMode ? '解消次级幻象（动作）' : '解消次级幻象'}</button>}

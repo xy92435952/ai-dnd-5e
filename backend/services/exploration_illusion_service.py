@@ -3,7 +3,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from models import CombatState, GameLog
-from schemas.narrative_cantrip import IllusionCombatOptions, ObservedImage, ObservedSound
+from schemas.narrative_cantrip import AppearanceInteraction, IllusionCombatOptions, ObservedImage, ObservedSound
 from schemas.physical_damage import TouchPosition
 from services.banishment_continuation_service import scope
 from services.combat_action_rules_service import action_blocking_reasons, slow_action_error
@@ -290,7 +290,9 @@ async def interact_illusion(db, session, actor, command, user_id):
     key = f'illusion-interaction:{command.request_id}'
     payload = command.model_dump(mode='json')
     actor_id = str(actor.id)
-    combat_id = command.battle.combat_id if command.battle else 'exploration'
+    appearance = isinstance(command, AppearanceInteraction)
+    battle = None if appearance else command.battle
+    combat_id = battle.combat_id if battle else 'exploration'
     old = combat_receipt(session, key)
     if old is not None:
         if old.actor_character_id != actor_id or old.combat_id != combat_id:
@@ -301,8 +303,17 @@ async def interact_illusion(db, session, actor, command, user_id):
         raise HTTPException(409, '场景或游戏时间已变化，请重新选择。')
     narration, check = None, None
     elapsed_seconds = 0
+    subject = None
+    if appearance:
+        from services.character_roster import CharacterRoster
+        from services.exploration_disguise_service import apply_appearance_interaction, interaction_target
+        if command.operation != 'dismiss':
+            subject = next((member for member in await CharacterRoster(db, session).party()
+                if str(member.id) == command.subject_id), None)
 
     def exploration_target(state):
+        if appearance:
+            return interaction_target(session, state, actor, subject, command)
         assert_ready(session, actor)
         scene, origin = positioned_scene(session, actor, state)
         return illusion_target(session, state, actor, command, scene, origin)
@@ -318,11 +329,14 @@ async def interact_illusion(db, session, actor, command, user_id):
         await stop_casting_for_activity(db, session, actor, activity='other_action')
         state = read_gameplay_state(session)
         effect = exploration_target(state)
-        narration, check = apply_interaction(state, actor, effect, command.operation)
+        if appearance:
+            narration, check = apply_appearance_interaction(state, actor, effect, command)
+        else:
+            narration, check = apply_interaction(state, actor, effect, command.operation)
         write_gameplay_state(session, state)
         return True
 
-    if command.battle:
+    if battle:
         narration, check = await combat_interaction(db, session, actor, command)
     else:
         exploration_target(read_gameplay_state(session))
@@ -337,7 +351,7 @@ async def interact_illusion(db, session, actor, command, user_id):
     response = result(session, command, 'resolved' if narration else 'interrupted',
         narration or '互动前场景已经变化，本次未完成。', elapsed_seconds=elapsed_seconds,
         investigation=check)
-    stamp = await advance_revisions(db, session, session_changed=True, combat_changed=command.battle is not None)
+    stamp = await advance_revisions(db, session, session_changed=True, combat_changed=battle is not None)
     response['session_revision'] = stamp.session_revision
     remember_combat_response(session, key=key, combat_id=combat_id, actor_id=actor_id,
         payload=payload, response=response)

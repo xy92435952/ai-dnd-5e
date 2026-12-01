@@ -93,6 +93,74 @@ class IllusionInteraction(BaseModel):
         return self
 
 
+DisguiseOutfit = Literal['ordinary', 'traveler', 'formal', 'plain']
+
+
+class DisguiseAppearance(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+
+    height_inches: int = Field(ge=-12, le=12)
+    build: Literal['same', 'slimmer', 'broader']
+    outfit: DisguiseOutfit | None = None
+
+
+class DisguiseSelfCast(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    counter_engine: ClassVar[str] = CantripIntent.counter_engine
+    spell: Literal['disguise-self']
+    character_id: str = Field(min_length=1, max_length=100)
+    request_id: str = Field(min_length=1, max_length=80)
+    expected_world_tick: int = Field(ge=0)
+    expected_session_revision: int = Field(ge=0)
+    spell_level: int = Field(ge=1, le=9)
+    resource: Literal['slot', 'magic_initiate'] = 'slot'
+    appearance: DisguiseAppearance
+    intent: str = Field(default='', max_length=200)
+
+
+class AppearanceInteraction(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    spell: ClassVar[str] = 'disguise-self'
+    operation: Literal['touch', 'examine', 'dismiss']
+    character_id: str = Field(min_length=1, max_length=100)
+    request_id: str = Field(min_length=1, max_length=80)
+    expected_world_tick: int = Field(ge=0)
+    expected_session_revision: int = Field(ge=0)
+    subject_id: str = Field(min_length=1, max_length=100)
+    effect_id: str | None = Field(default=None, min_length=1, max_length=80)
+
+    @model_validator(mode='after')
+    def validate_dismissal(self):
+        if (self.effect_id is not None) != (self.operation == 'dismiss'):
+            raise ValueError('Only dismissal must name the current effect')
+        return self
+
+
+class StoredDisguise(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    cast_id: str
+    spell_level: int = Field(ge=1, le=9)
+    spell_save_dc: int = Field(ge=0)
+    expires_at_tick: int = Field(ge=0)
+    appearance: DisguiseAppearance
+    discerned_by: list[str] = Field(default_factory=list)
+
+
+class VisibleAppearance(BaseModel):
+    subject_id: str
+    name: str
+    point: TouchPosition
+    description: str
+    can_touch: bool
+    discerned: bool = Field(default=False, exclude_if=lambda value: not value)
+
+
+class DisguiseSlot(BaseModel):
+    level: int
+    resource: Literal['slot', 'magic_initiate']
+    remaining: int
+
+
 class IllusionInvestigation(BaseModel):
     d20: int
     total: int
@@ -103,7 +171,7 @@ class IllusionInvestigation(BaseModel):
 class CantripResult(BaseModel):
     request_id: str
     status: Literal['resolved', 'interrupted', 'pending_counterspell', 'countered']
-    spell: NarrativeSpell
+    spell: NarrativeSpell | Literal['disguise-self']
     narration: str
     world_tick: int
     session_revision: int
@@ -155,6 +223,9 @@ class CantripView(BaseModel):
     active: list[ActiveCantrip] = Field(default_factory=list)
     observed_images: list[ObservedImage] = Field(default_factory=list, exclude_if=lambda value: not value)
     observed_sounds: list[ObservedSound] = Field(default_factory=list, exclude_if=lambda value: not value)
+    visible_appearances: list[VisibleAppearance] = Field(default_factory=list, exclude_if=lambda value: not value)
+    disguise_slots: list[DisguiseSlot] = Field(default_factory=list, exclude_if=lambda value: not value)
+    dismissible_disguise_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     dismissible_illusion_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     battle: IllusionCombatOptions | None = Field(default=None, exclude_if=lambda value: value is None)
     disabled_reason: str | None = None

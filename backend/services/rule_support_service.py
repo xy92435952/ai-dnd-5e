@@ -13,7 +13,7 @@ CONDITIONS = {'Guidance', 'Resistance', 'Bless', 'Hold Person', 'Entangle', 'Web
               'Command', 'Faerie Fire', 'Blindness/Deafness', 'Fear', 'Silence',
               'Hex', "Hunter's Mark", 'Divine Favor', 'Bane'}
 NARRATIVE = {'Mage Hand', 'Light', 'Prestidigitation', 'Druidcraft',
-             'Thaumaturgy', 'Message', 'Detect Magic', 'Disguise Self', 'Speak with Animals'}
+             'Thaumaturgy', 'Message', 'Detect Magic', 'Speak with Animals'}
 # These descriptions promise specific mechanics which a generic status cannot
 # reproduce. Enable each only when its own executor and persistence are present.
 MISSING = {
@@ -45,6 +45,10 @@ def spell_support(name, spell):
                       if key.casefold() == canonical.casefold()), canonical)
     if canonical in MISSING:
         return support_entry('unsupported', MISSING[canonical])
+    if canonical == 'Disguise Self':
+        return support_entry('simplified', '在探索中使用动作改变自己的外观。形体轮廓保持原结构，最多显得高或矮一尺，一小时后结束。', limitations=[
+            '按观察者显示外观，限可信场景中的队伍角色；可接触检查、调查辨析和主动解消。',
+            '战斗施放、NPC的社会反应、特殊来源与完整外观选项仍待接入。'])
     if canonical == 'Minor Illusion':
         return support_entry('simplified', '在30尺内的有路径落点创造声响或五尺物体图像，持续一分钟。图像可被穿过、触碰或辨析。', combat_mode='action',
             limitations=['战斗普通施法选择一项预设声响或图像；探索可由主持从相同范围的表现中选择。',

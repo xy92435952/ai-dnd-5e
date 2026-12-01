@@ -20,6 +20,56 @@ beforeEach(() => {
   gameApi.narrativeCantripView.mockResolvedValue(initial)
 })
 
+it('uses an owned slot and sends a bounded appearance choice without a target actor', async () => {
+  gameApi.narrativeCantripView.mockResolvedValue({ ...initial, spells: [],
+    disguise_slots: [{ level: 2, resource: 'slot', remaining: 1 }] })
+  gameApi.castNarrativeCantrip.mockResolvedValue({ narration: '易容术生效。' })
+  render(<ExplorationNarrativeCantripPanel {...props} />)
+  fireEvent.click(await screen.findByText('探索施法与外观'))
+  fireEvent.change(screen.getByLabelText('高度变化（英寸）'), { target: { value: '-13' } })
+  const cast = screen.getByRole('button', { name: '施放易容术' })
+  expect(cast).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('高度变化（英寸）'), { target: { value: '-12' } })
+  fireEvent.change(screen.getByLabelText('体态'), { target: { value: 'slimmer' } })
+  fireEvent.change(screen.getByLabelText('装束'), { target: { value: 'ai' } })
+  fireEvent.change(screen.getByLabelText('装束意图（可选）'), { target: { value: '普通旅人' } })
+  fireEvent.click(cast)
+  expect(await screen.findByText('易容术生效。')).toBeVisible()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save','hero','user',{
+    spell:'disguise-self', spell_level:2, resource:'slot', intent:'普通旅人',
+    appearance:{ height_inches:-12, build:'slimmer', outfit:null }, expected_session_revision:7, expected_world_tick:3,
+  })
+})
+
+it('selects a visible character for examination without treating an unavailable touch as an action', async () => {
+  gameApi.narrativeCantripView.mockResolvedValue({ ...initial, spells: [], visible_appearances: [
+    { subject_id:'visitor', name:'来客', description:'一套朴素的便装', can_touch:false },
+  ] })
+  gameApi.castNarrativeCantrip.mockResolvedValue({ narration:'你仔细查看，一时没发现异常。' })
+  render(<ExplorationNarrativeCantripPanel {...props} />)
+  fireEvent.click(await screen.findByText('探索施法与外观'))
+  expect(screen.getByRole('button',{name:'接触检查'})).toBeDisabled()
+  fireEvent.click(screen.getByRole('button',{name:'仔细查看外观'}))
+  expect(await screen.findByRole('status')).toHaveTextContent('一时没发现异常')
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save','hero','user',{
+    subject_id:'visitor', operation:'examine', expected_session_revision:7, expected_world_tick:3,
+  })
+})
+
+it('uses a newer actor view revision after room presence changes', async () => {
+  gameApi.narrativeCantripView.mockResolvedValue({ ...initial, session_revision:8, spells:[],
+    disguise_slots:[{ level:1, resource:'slot', remaining:1 }] })
+  gameApi.castNarrativeCantrip.mockResolvedValue({ narration:'易容术生效。' })
+  render(<ExplorationNarrativeCantripPanel {...props} />)
+  fireEvent.click(await screen.findByText('探索施法与外观'))
+  const button = screen.getByRole('button',{name:'施放易容术'})
+  expect(button).toBeEnabled()
+  fireEvent.click(button)
+  expect(await screen.findByText('易容术生效。')).toBeVisible()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledWith('save','hero','user',
+    expect.objectContaining({ expected_session_revision:8, expected_world_tick:3 }))
+})
+
 it.each([
   ['minor-illusion', '一声铃响', { point: { x: 4, y: 3, z: 5 } }],
   ['prestidigitation', '污渍褪去', { object_id: 'bell' }],

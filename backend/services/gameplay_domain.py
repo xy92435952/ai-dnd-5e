@@ -32,6 +32,11 @@ def write_gameplay_state(session, state: GameplayState, *, contact_grant_actor: 
                                      contact_relocations=contact_relocations)
     if validated.adjudication.narrative_cantrips:
         _expire_narrative_cantrips(session, validated)
+    if validated.adjudication.disguises:
+        clock = validated.world.clock
+        tick = clock.elapsed_minutes * 10 + clock.subminute_rounds
+        validated.adjudication.disguises = {key: row for key, row in validated.adjudication.disguises.items()
+                                           if row.expires_at_tick > tick}
     session.game_state = {**(session.game_state or {}), "gameplay": validated.model_dump(mode="json")}
     flag_modified(session, "game_state")
 

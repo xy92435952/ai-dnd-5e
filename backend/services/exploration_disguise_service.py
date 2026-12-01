@@ -1,0 +1,264 @@
+"""Actor-bound Disguise Self with a private, current-scene appearance view."""
+from uuid import uuid4
+
+from fastapi import HTTPException
+
+from models import GameLog
+from schemas.narrative_cantrip import DisguiseSlot, StoredDisguise, VisibleAppearance
+from services.banishment_continuation_service import scope
+from services.banishment_world_service import present_in_scene
+from services.cantrip_source_service import bind_spell, spell_derived
+from services.character_roster import CharacterRoster
+from services.combat_command_service import combat_receipt, remember_combat_response, replay_combat_response
+from services.combat_fear_service import _sense_range, can_see_fear_source
+from services.combat_held_item_service import can_reach_adjacent
+from services.dnd_rules import get_effective_derived, normalize_conditions
+from services.exploration_interval_service import advance_exploration_interval
+from services.exploration_sleep_service import slot_access
+from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+from services.long_casting_action_service import stop_casting_for_activity
+from services.long_casting_clock_service import interrupt_casts_for_events, world_tick
+from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
+from services.spell_material_service import pay_spell_material, plan_session_spell_material
+from services.spell_service import spell_service
+from services.state_revision_service import advance_revisions
+from services.world_state_service import advance_world_time
+
+
+SPELL_NAME = '易容术'
+SLOT_KEYS = ('1st','2nd','3rd','4th','5th','6th','7th','8th','9th')
+OUTFITS = {'traveler':'一身旅行斗篷', 'formal':'一件整洁的礼服', 'plain':'一套朴素的便装'}
+
+
+def receipt_key(command):
+    return f'exploration-disguise:{command.request_id}'
+
+
+def active_disguise(session, state, actor_id):
+    effect = state.adjudication.disguises.get(str(actor_id))
+    return effect if effect and effect.expires_at_tick > world_tick(session) else None
+
+
+def apparent_description(subject, effect):
+    real = subject.appearance_description or '惯常装束'
+    if effect is None:
+        return real
+    appearance = effect.appearance
+    parts = [OUTFITS.get(appearance.outfit, '常见装束')]
+    if appearance.height_inches:
+        parts.append('身形高挑' if appearance.height_inches > 0 else '身形矮小')
+    if appearance.build != 'same':
+        parts.append('体态纤细' if appearance.build == 'slimmer' else '体态宽厚')
+    return '，'.join(parts) if len(parts) > 1 or appearance.outfit != 'ordinary' else real
+
+
+def sight_of_subject(session, viewer, scene, origin, subject):
+    if str(subject.session_id) != str(session.id) or not present_in_scene(subject, session):
+        return None
+    target = scene.positions.get(str(subject.id))
+    if target is None or target.x >= scene.width or target.y >= scene.height:
+        return None
+    if {'unconscious', 'petrified'}.intersection(normalize_conditions(viewer.conditions or [])):
+        return None
+    return target if can_see_fear_source(viewer, subject, origin.model_dump(), target.model_dump(),
+        scene.grid_data, optical_only=True) else None
+
+
+def already_discerned(viewer, origin, target, effect):
+    distance = max(5 * abs(origin.x - target.x), 5 * abs(origin.y - target.y), abs(origin.z - target.z))
+    return str(viewer.id) in effect.discerned_by or 0 < _sense_range(viewer, 'truesight') >= distance
+
+
+async def project_appearances(db, session, viewer, view):
+    from services.exploration_narrative_cantrip_service import assert_ready, positioned_scene
+
+    if session.combat_active:
+        return
+    state = read_gameplay_state(session)
+    if own := active_disguise(session, state, viewer.id):
+        view.dismissible_disguise_id = own.cast_id
+    try:
+        scene, origin = positioned_scene(session, viewer, state)
+    except HTTPException:
+        return
+    learned, free = slot_access(viewer, 1, SPELL_NAME)
+    if free:
+        view.disguise_slots.append(DisguiseSlot(level=1, resource='magic_initiate', remaining=1))
+    if learned:
+        view.disguise_slots.extend(DisguiseSlot(level=level, resource='slot', remaining=remaining)
+            for level, key in enumerate(SLOT_KEYS, 1)
+            if (remaining := (viewer.spell_slots or {}).get(key, 0)) > 0)
+    for subject in await CharacterRoster(db, session).party():
+        if subject.id == viewer.id or not (target := sight_of_subject(session, viewer, scene, origin, subject)):
+            continue
+        effect = active_disguise(session, state, subject.id)
+        discerned = effect is not None and already_discerned(viewer, origin, target, effect)
+        view.visible_appearances.append(VisibleAppearance(subject_id=str(subject.id), name=subject.name,
+            point=target, description=apparent_description(subject, None if discerned else effect),
+            can_touch=can_reach_adjacent(scene.grid_data, origin.model_dump(), target.model_dump()),
+            discerned=discerned))
+    if view.disguise_slots or view.dismissible_disguise_id or view.visible_appearances:
+        try:
+            assert_ready(session, viewer)
+        except HTTPException as exc:
+            view.disabled_reason = exc.detail
+
+
+def interaction_target(session, state, actor, subject, command):
+    from services.exploration_narrative_cantrip_service import assert_ready, positioned_scene
+
+    assert_ready(session, actor)
+    if command.operation == 'dismiss':
+        if str(actor.id) != command.subject_id:
+            raise HTTPException(403, '只能解消自己施放的易容术。')
+        effect = active_disguise(session, state, actor.id)
+        if not effect or effect.cast_id != command.effect_id or not present_in_scene(actor, session):
+            raise HTTPException(409, '当前可解消的易容已变化。')
+        return effect
+    if subject is None or str(actor.id) == str(subject.id):
+        raise HTTPException(409, '当前无法观察该角色。')
+    scene, origin = positioned_scene(session, actor, state)
+    target = sight_of_subject(session, actor, scene, origin, subject)
+    if target is None:
+        raise HTTPException(409, '当前无法观察该角色。')
+    if command.operation == 'touch' and not can_reach_adjacent(scene.grid_data, origin.model_dump(), target.model_dump()):
+        raise HTTPException(409, '角色超出触及范围或被实体阻隔。')
+    effect = active_disguise(session, state, subject.id)
+    if effect and already_discerned(actor, origin, target, effect):
+        raise HTTPException(409, '你已辨认出这次易容。')
+    return effect
+
+
+def apply_appearance_interaction(state, actor, effect, command):
+    from services.exploration_illusion_service import investigate
+
+    if command.operation == 'dismiss':
+        del state.adjudication.disguises[str(actor.id)]
+        return '你解消了易容术。', None
+    if command.operation == 'touch':
+        if effect and (effect.appearance.height_inches or effect.appearance.build != 'same'):
+            effect.discerned_by.append(str(actor.id))
+            return '触碰时，实际轮廓与看到的不吻合。你识破了易容。', None
+        return '触碰没有提供足够线索。', None
+    check = investigate(state, actor, effect) if effect else None
+    return ('你识破了这次易容。' if check and check['success'] else '你仔细查看，一时没发现异常。'), check
+
+
+def _save_dc(caster, spell, resource):
+    if resource == 'magic_initiate':
+        from services.character_feat_service import magic_initiate_learning
+        from services.dnd_data import SPELLCASTING_ABILITY
+        from services.spell_reference_service import character_spell_index
+
+        index = character_spell_index(caster)
+        spell_id = index.identity_id(SPELL_NAME)
+        for entry in magic_initiate_learning(caster.feats or []):
+            if spell_id and index.identity_id(entry.get('spell')) == spell_id and (
+                    ability := SPELLCASTING_ABILITY.get(entry['spellcasting_class'])):
+                derived = get_effective_derived(caster)
+                return 8 + derived['proficiency_bonus'] + (int(caster.ability_scores.get(ability, 10)) - 10) // 2
+        raise HTTPException(400, '原魔法学徒来源缺少可核实的施法属性。')
+    return spell_derived(caster, bind_spell(caster, spell, spell_name=SPELL_NAME))['spell_save_dc']
+
+
+async def _prepare(db, session, caster, req):
+    from services.exploration_narrative_cantrip_service import assert_ready, positioned_scene
+
+    assert_ready(session, caster)
+    _, origin = positioned_scene(session, caster, read_gameplay_state(session))
+    spell = spell_service.get(SPELL_NAME)
+    learned, free = slot_access(caster, req.spell_level, SPELL_NAME)
+    slots = None
+    if req.resource == 'magic_initiate':
+        if not free:
+            raise HTTPException(400, '没有可用的魔法学徒易容术次数。')
+    else:
+        if not learned:
+            raise HTTPException(400, '尚未学习或准备易容术。')
+        slots, error = spell_service.consume_slot(dict(caster.spell_slots or {}), req.spell_level)
+        if error:
+            raise HTTPException(400, error)
+    material = await plan_session_spell_material(db, session, caster, spell)
+    return origin.model_dump(), slots, material, _save_dc(caster, spell, req.resource)
+
+
+async def finish_disguise_cast(db, session, caster, req, saved, outcome):
+    from services.exploration_narrative_cantrip_service import positioned_scene, presentation, result
+    from services.combat_action_rules_service import action_blocking_reasons
+
+    timing = await advance_exploration_interval(db, session, receipt_key(req), casting=True)
+    elapsed = timing['elapsed_rounds'] * 6
+    state = read_gameplay_state(session)
+    status = 'countered' if outcome == 'countered' else 'interrupted'
+    narration = '易容术被反制。' if status == 'countered' else '施法条件已变化，易容术未生效。'
+    details = {}
+    if (outcome == 'resolved' and elapsed and not timing['interrupted'] and not session.combat_active
+            and not action_blocking_reasons(caster) and scope(session) == saved['anchor']):
+        try:
+            _, origin = positioned_scene(session, caster, state)
+        except HTTPException:
+            origin = None
+        if origin is not None and origin.model_dump() == saved['origin']:
+            outfit = req.appearance.outfit
+            if outfit is None:
+                outfit, source = await presentation(req.intent, OUTFITS)
+                details['selection'] = source
+            effect = StoredDisguise(cast_id=str(uuid4()), spell_level=req.spell_level,
+                spell_save_dc=saved['spell_save_dc'], expires_at_tick=world_tick(session) + 600,
+                appearance=req.appearance.model_copy(update={'outfit':outfit}))
+            state.adjudication.disguises[str(caster.id)] = effect
+            write_gameplay_state(session, state)
+            status, narration = 'resolved', '易容术生效，持续一小时。'
+            details['expires_at_tick'] = effect.expires_at_tick
+    db.add(GameLog(session_id=session.id, role='system', log_type='system', content=narration))
+    return result(session, req, status, narration, elapsed_seconds=elapsed, **details)
+
+
+async def cast_disguise(db, session, caster, req, user_id):
+    from services.exploration_narrative_cantrip_service import result
+    from services.exploration_sleep_counterspell import begin_area_counterspell
+    from services.instant_counterspell_service import record_resolution
+
+    key, payload = receipt_key(req), req.model_dump(mode='json')
+    if old := combat_receipt(session, key):
+        if old.actor_character_id != str(caster.id) or old.combat_id != 'exploration':
+            raise HTTPException(403, '该角色不能取回此施法。')
+        return replay_combat_response(old, payload), None
+    if (req.expected_world_tick, req.expected_session_revision) != (world_tick(session), int(session.session_revision or 0)):
+        raise HTTPException(409, '场景或游戏时间已变化，请刷新。')
+    original = await _prepare(db, session, caster, req)
+    anchor = scope(session)
+    due = advance_world_time(session, 0, source_action_id=key, coordinated=True, casting=True)
+    await interrupt_casts_for_events(db, session, due['event_ids'])
+    current = None
+    if not due['interrupted'] and anchor == scope(session):
+        try:
+            current = await _prepare(db, session, caster, req) if due['event_ids'] else original
+        except HTTPException as exc:
+            if exc.status_code not in {400, 409}:
+                raise
+    if current is None or current[0] != original[0]:
+        settled = result(session, req, 'interrupted', '施法前场景已变化，本次未支付资源。')
+    else:
+        origin, slots, material, dc = current
+        await stop_casting_for_activity(db, session, caster, activity='other_action')
+        if slots is None:
+            consume_magic_initiate_spell_use(caster)
+        else:
+            caster.spell_slots = slots
+        pay_spell_material(caster, material, session=session)
+        saved = {'anchor':anchor, 'origin':origin, 'actual_center':origin, 'spell_save_dc':dc}
+        window = await begin_area_counterspell(db, session, caster, req, user_id, saved)
+        if window and window.reactor_id:
+            settled = result(session, req, 'pending_counterspell', '易容术等待反制选择。')
+        else:
+            settled = await finish_disguise_cast(db, session, caster, req, saved, window.outcome if window else 'resolved')
+            if window:
+                if settled['status'] == 'interrupted':
+                    window.outcome = 'cancelled'
+                record_resolution(db, session, window)
+    stamp = await advance_revisions(db, session, session_changed=True, combat_changed=False)
+    settled['session_revision'] = stamp.session_revision
+    remember_combat_response(session, key=key, combat_id='exploration', actor_id=str(caster.id),
+        payload=payload, response=settled)
+    return settled, stamp

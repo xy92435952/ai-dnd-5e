@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from models import Character
 from schemas.exploration_sleep import ExplorationColorSprayCommand, ExplorationSleepCommand
 from schemas.instant_counterspell import InstantCounterWindow
-from schemas.narrative_cantrip import CantripIntent
+from schemas.narrative_cantrip import CantripIntent, DisguiseSelfCast
 from schemas.long_casting_reaction import LongCounterFrame
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.database_savepoint_service import transactional_savepoint
@@ -26,10 +26,19 @@ AREA_COUNTERSPELL_MARKERS = {engine: f'_{engine}_counterspell' for engine in ARE
 
 
 def cast_label(request):
+    if isinstance(request, DisguiseSelfCast):
+        return '易容术'
     if isinstance(request, CantripIntent):
         from services.exploration_narrative_cantrip_service import CANTRIPS
         return CANTRIPS[request.spell].label
     return spell_label(request.spell_name)
+
+
+def window_command(engine, value):
+    command = AREA_COMMANDS[engine]
+    if command is CantripIntent and isinstance(value, dict) and value.get('spell') == 'disguise-self':
+        command = DisguiseSelfCast
+    return command.model_validate(value)
 
 
 def _pending_window(session, pending):
@@ -49,15 +58,16 @@ def root_pending(window):
     if command is None or not isinstance(saved, dict):
         return None
     try:
-        req = command.model_validate(saved.get('request'))
+        req = window_command(window.engine, saved.get('request'))
     except ValidationError:
         return None
     facts = saved.get('facts')
     if not isinstance(facts, dict):
         return None
     fields = set(facts)
-    if isinstance(req, CantripIntent) and req.spell == 'minor-illusion' and 'spell_save_dc' in fields:
-        if type(facts['spell_save_dc']) is not int:
+    if isinstance(req, DisguiseSelfCast) or (isinstance(req, CantripIntent)
+            and req.spell == 'minor-illusion' and 'spell_save_dc' in fields):
+        if type(facts.get('spell_save_dc')) is not int:
             return None
         fields.remove('spell_save_dc')
     if (window.mode == 'exploration'
@@ -104,7 +114,7 @@ async def begin_area_counterspell(db, session, caster, req, user_id, facts):
     window = InstantCounterWindow(engine=req.counter_engine, mode='exploration', exploration_anchor=context.anchor,
         combat_id=context.id, turn_token=context.id, caster_id=str(caster.id), pending_spell_id=str(uuid4()),
         cast_state={'caster_name':caster.name, 'trigger_user_id':user_id},
-        pending_snapshot={'request':req.model_dump(mode='json' if isinstance(req, CantripIntent) else 'python'),
+        pending_snapshot={'request':req.model_dump(mode='json' if isinstance(req, (CantripIntent, DisguiseSelfCast)) else 'python'),
                           'facts':facts},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
                                 spell_name=cast_label(req), spell_level=req.spell_level)])
@@ -131,9 +141,11 @@ async def resolve_area_counterspell(db, session, reactor, pending, req, user_id,
             or window.reaction_id != req.prompt_id or window.reaction_id != pending.get('id')
             or pending.get('target_character_id') != window.caster_id or session.combat_active):
         raise HTTPException(409, '所选反制与原探索法术不符，请刷新。')
-    cast_req = AREA_COMMANDS[window.engine].model_validate(saved['request'])
+    cast_req = window_command(window.engine, saved['request'])
     label = cast_label(cast_req)
-    if isinstance(cast_req, CantripIntent):
+    if isinstance(cast_req, DisguiseSelfCast):
+        from services.exploration_disguise_service import finish_disguise_cast as finish_cast, receipt_key
+    elif isinstance(cast_req, CantripIntent):
         from services.exploration_narrative_cantrip_service import finish_cantrip as finish_cast, receipt_key
     else:
         from services.exploration_sleep_command_service import finish_area_cast as finish_cast, receipt_key

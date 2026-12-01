@@ -2,11 +2,11 @@
   "audit_phase": "source_code_dependency_and_effort_audit",
   "goal_complete": false,
   "rules_target": "5e_2014",
-  "registry_count": 104,
-  "wizard_0_to_4_count": 48,
+  "registry_count": 105,
+  "wizard_0_to_4_count": 49,
   "level_counts": {
     "0": 13,
-    "1": 11,
+    "1": 12,
     "2": 9,
     "3": 8,
     "4": 7
@@ -14,7 +14,7 @@
   "support_counts": {
     "complete": 20,
     "narrative": 4,
-    "simplified": 14,
+    "simplified": 15,
     "unsupported": 10
   },
   "missing_source_metadata_count": 45,
@@ -4119,31 +4119,61 @@
       ],
       "srd_5_1": true,
       "school": "幻术",
-      "catalog_state": "missing",
+      "catalog_state": "wizard_entry",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
       "rule_text_review": "official_SRD_5_1_available",
       "official_restricted_candidate": false,
-      "catalog": null,
-      "runtime_support": null,
+      "catalog": {
+        "name": "易容术",
+        "level": 1,
+        "school": "幻术",
+        "classes": [
+          "Bard",
+          "Sorcerer",
+          "Wizard"
+        ],
+        "can_use_restricted_slot": false
+      },
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "在探索中使用动作改变自己的外观。形体轮廓保持原结构，最多显得高或矮一尺，一小时后结束。",
+        "combat_mode": "unavailable",
+        "limitations": [
+          "按观察者显示外观，限可信场景中的队伍角色；可接触检查、调查辨析和主动解消。",
+          "战斗施放、NPC的社会反应、特殊来源与完整外观选项仍待接入。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
       "catalog_source_metadata": {},
       "metadata_mismatches": [],
-      "review_status": "not_implemented",
+      "review_status": "code_review_requires_work",
       "bounded_acceptance": null,
-      "executor": [],
-      "evidence": [],
+      "executor": [
+        "backend/services/rule_support_service.py",
+        "backend/services/exploration_disguise_service.py",
+        "backend/services/exploration_illusion_service.py"
+      ],
+      "evidence": [
+        "backend/tests/unit/test_rule_support.py",
+        "backend/tests/integration/test_exploration_disguise.py",
+        "backend/tests/integration/test_third_caster_endpoints.py",
+        "docs/eldritch-ai-exploration-adjudication.md"
+      ],
       "behavior_review": {
-        "target_cost": "未接入可学习并执行的法术流程；须实施后验证。",
-        "duration_end": "未接入可学习并执行的法术流程；须实施后验证。",
-        "persistence_replay": "未接入可学习并执行的法术流程；须实施后验证。",
-        "multiplayer": "未接入可学习并执行的法术流程；须实施后验证。",
-        "ui": "未接入可学习并执行的法术流程；须实施后验证。"
+        "target_cost": "只对自己施放，花费动作，校验言语和姿势及实际法术位或魔法学徒次数。外观高度变化最大为上下各一英尺。",
+        "duration_end": "原法术随角色跨场景，六百个六秒时段，主动解消或成功重施后结束；人物卡、装备与实体位置保持原数据。",
+        "persistence_replay": "保存原施法DC、法术环级、有效期和逐观察者辨识。沿用探索反制栈及原请求。",
+        "multiplayer": "同场具备视线的当前角色才获得外观投影。接触或调查的识破结果只保存到该角色。",
+        "ui": "探索场景的外观面板可施放、读取他人的外观、接触检查、辨析或解消。"
       },
       "gaps": [
-        "缺法师目录条目；专属执行器、目标/成本/结束、恢复/多人及UI待逐机制拆批。"
+        "可信探索已接自施、装束、轮廓差异、调查、个人识破与反制；战斗、NPC反应、外观资产与其余特殊来源仍待验收。"
       ],
       "estimate_days": [
-        1,
-        2
+        0.5,
+        1.0
       ],
       "estimate_status": "engineering_range_not_elapsed_time",
       "implementation_plan": {
@@ -4152,8 +4182,8 @@
         "acceptance_focus": "外观与实际体型分离、调查识破和物理接触",
         "phase": "Goal3.1-E",
         "estimate_days": [
-          1,
-          2
+          0.5,
+          1.0
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
         "estimate_confidence": "medium_dependency_sensitive",
@@ -20797,9 +20827,9 @@
         "3": 29,
         "4": 23
       },
-      "existing_wizard_entries": 45,
+      "existing_wizard_entries": 46,
       "catalog_metadata_errors": 1,
-      "missing": 86
+      "missing": 85
     },
     "XGE": {
       "index_entries": 45,
@@ -20834,9 +20864,9 @@
   "metadata_mismatch_count": 1,
   "review_counts": {
     "bounded_acceptance": 2,
-    "code_review_requires_work": 27,
+    "code_review_requires_work": 28,
     "complete_acceptance": 20,
-    "not_implemented": 143
+    "not_implemented": 142
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {

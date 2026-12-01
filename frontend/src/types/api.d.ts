@@ -2711,6 +2711,26 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** AppearanceInteraction */
+        AppearanceInteraction: {
+            /** Character Id */
+            character_id: string;
+            /** Effect Id */
+            effect_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision: number;
+            /** Expected World Tick */
+            expected_world_tick: number;
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "touch" | "examine" | "dismiss";
+            /** Request Id */
+            request_id: string;
+            /** Subject Id */
+            subject_id: string;
+        };
         /** AppearanceResult */
         AppearanceResult: {
             /**
@@ -3041,11 +3061,8 @@ export interface components {
             selection?: ("model" | "fallback") | null;
             /** Session Revision */
             session_revision: number;
-            /**
-             * Spell
-             * @enum {string}
-             */
-            spell: "minor-illusion" | "prestidigitation" | "mage-hand";
+            /** Spell */
+            spell: ("minor-illusion" | "prestidigitation" | "mage-hand") | "disguise-self";
             /**
              * Status
              * @enum {string}
@@ -3064,6 +3081,10 @@ export interface components {
             cleanable_objects?: components["schemas"]["CleanableObject"][];
             /** Disabled Reason */
             disabled_reason?: string | null;
+            /** Disguise Slots */
+            disguise_slots?: components["schemas"]["DisguiseSlot"][];
+            /** Dismissible Disguise Id */
+            dismissible_disguise_id?: string | null;
             /** Dismissible Illusion Id */
             dismissible_illusion_id?: string | null;
             /** Observed Images */
@@ -3074,6 +3095,8 @@ export interface components {
             session_revision: number;
             /** Spells */
             spells?: ("minor-illusion" | "prestidigitation" | "mage-hand")[];
+            /** Visible Appearances */
+            visible_appearances?: components["schemas"]["VisibleAppearance"][];
             /** World Tick */
             world_tick: number;
         };
@@ -4312,6 +4335,60 @@ export interface components {
             expected_turn_token: string;
             /** Request Id */
             request_id: string;
+        };
+        /** DisguiseAppearance */
+        DisguiseAppearance: {
+            /**
+             * Build
+             * @enum {string}
+             */
+            build: "same" | "slimmer" | "broader";
+            /** Height Inches */
+            height_inches: number;
+            /** Outfit */
+            outfit?: ("ordinary" | "traveler" | "formal" | "plain") | null;
+        };
+        /** DisguiseSelfCast */
+        DisguiseSelfCast: {
+            appearance: components["schemas"]["DisguiseAppearance"];
+            /** Character Id */
+            character_id: string;
+            /** Expected Session Revision */
+            expected_session_revision: number;
+            /** Expected World Tick */
+            expected_world_tick: number;
+            /**
+             * Intent
+             * @default
+             */
+            intent: string;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Resource
+             * @default slot
+             * @enum {string}
+             */
+            resource: "slot" | "magic_initiate";
+            /**
+             * Spell
+             * @constant
+             */
+            spell: "disguise-self";
+            /** Spell Level */
+            spell_level: number;
+        };
+        /** DisguiseSlot */
+        DisguiseSlot: {
+            /** Level */
+            level: number;
+            /** Remaining */
+            remaining: number;
+            /**
+             * Resource
+             * @enum {string}
+             */
+            resource: "slot" | "magic_initiate";
         };
         /** EndCombatRequest */
         EndCombatRequest: {
@@ -7421,6 +7498,23 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VisibleAppearance */
+        VisibleAppearance: {
+            /** Can Touch */
+            can_touch: boolean;
+            /** Description */
+            description: string;
+            /**
+             * Discerned
+             * @default false
+             */
+            discerned: boolean;
+            /** Name */
+            name: string;
+            point: components["schemas"]["TouchPosition"];
+            /** Subject Id */
+            subject_id: string;
         };
         /** WeaponBondRequest */
         WeaponBondRequest: {
@@ -11693,7 +11787,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CantripIntent"] | components["schemas"]["IllusionInteraction"];
+                "application/json": components["schemas"]["CantripIntent"] | components["schemas"]["IllusionInteraction"] | components["schemas"]["DisguiseSelfCast"] | components["schemas"]["AppearanceInteraction"];
             };
         };
         responses: {
