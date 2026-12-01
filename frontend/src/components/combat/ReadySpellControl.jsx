@@ -17,7 +17,7 @@ import { minorIllusionPointError } from '../../utils/minorIllusion'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
   metamagic, disabled, onReady, rayTargeting, spellDamageType, spellTargetId, aoeCenter, areaIncludeOrigin = false, areaFaceOffsetFt = 0,
-  illusionPlacement, disguiseCast, disguiseResourceError = '' }) {
+  illusionPlacement, disguiseCast, disguiseResourceError = '', spellResource = null, spellResourceError = '' }) {
   const [movementMatch, setMovementMatch] = useState('any_movement')
   const [square, setSquare] = useState({ x: '', y: '', z: '0' })
   if (!spell || !onReady) return null
@@ -45,15 +45,16 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     enters_square: `进入 (${point.x}, ${point.y}) 高度 ${point.z} 尺`, target_dodges: '完成闪避后',
   }[triggerMatch]
   const featDisguise = disguise && disguiseCast?.resource === 'magic_initiate'
-  const initiateDisguise = disguise && disguiseCast?.resource === ARTIFICER_INITIATE_FREE
+  const initiateFree = spellResource === ARTIFICER_INITIATE_FREE
+    || (disguise && disguiseCast?.resource === ARTIFICER_INITIATE_FREE)
   const atWillDisguise = disguise && disguiseCast?.resource === MASK_OF_MANY_FACES
   const resourceNote = featDisguise ? '和一次魔法学徒施法'
-    : initiateDisguise ? '和一次奇械师入门免费施法'
+    : initiateFree ? '和一次奇械师入门免费施法'
     : atWillDisguise ? '，由万面大师随意施放'
     : spell.level > 0 && (!disguise || disguiseCast) ? '和一个所选环级法术位' : ''
   const spentResource = metamagic ? '已支付的施法资源'
     : featDisguise ? '魔法学徒次数'
-    : initiateDisguise ? '奇械师入门免费次数'
+    : initiateFree ? '奇械师入门免费次数'
     : spell.level > 0 && !atWillDisguise && (!disguise || disguiseCast) ? '法术位' : ''
   const illusionError = illusion ? minorIllusionPointError(illusionPlacement) : ''
   const shatter = spellNameMatches(spell, 'Shatter')
@@ -94,6 +95,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : /bonus|reaction|附赠|反应/i.test(spell.casting_time || '') ? '准备法术的施法时间必须为一个动作'
     : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
     : invalidSquare ? '请选择战场内有效的触发格和高度'
+    : spellResourceError ? spellResourceError
     : disguise && !disguiseCast ? disguiseResourceError || '请选择有效的外观和施法资源'
     : illusionError ? illusionError
     : slow && !validSlowAim ? '先选择缓慢术的立方原点和出发面'
@@ -111,11 +113,11 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : spell.level > 0 && turn.bonus_spell_cast ? '本回合施放附赠动作法术后只能再施放动作戏法'
     : needsVerbal && !subtle && actor?.conditions?.includes('silenced') ? '沉默中无法准备需要言语成分的法术'
     : actor?.class_resources?.wild_shape_active && (actor.level || 1) < 18 ? '野性变身中不能准备法术'
-    : spell.level > 0 && !disguise && !(slots?.[slot] > 0) ? '没有所选环级的法术位'
+    : spell.level > 0 && !disguise && !initiateFree && !(slots?.[slot] > 0) ? '没有所选环级的法术位'
     : (plantId ? blightPlantError({ combat, id: plantId, playerId, checkRange: false })
       : objectId ? fireBoltObjectError({ combat, id: objectId, playerId, checkRange: false }) : '')
       || chromaticOrbChoiceError(spell, spellDamageType) || (subtle ? subtleMetamagicReason(actor) : '')
-      || spellMaterialReason(spell, actor, metamagic) || spellConsentReason(spell, combat, playerId, targetId)
+      || spellMaterialReason(spell, actor, metamagic, spellResource) || spellConsentReason(spell, combat, playerId, targetId)
   const declare = () => {
     const castLevel = spell.level === 0 ? 0 : level
     const placement = illusion ? { illusion_placement: illusionPlacement }
@@ -128,6 +130,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       : spellDamageType ? { spell_damage_type: spellDamageType }
       : rays && rayTargeting ? { ray_targeting: rayTargeting } : null
     const options = { ...placement, ...(metamagic && { metamagic }),
+      ...(spellResource && { spell_resource: spellResource }),
       ...(usesDodge && { trigger: 'target_dodges' }),
       ...(!usesDodge && triggerMatch !== 'any_movement' && { trigger_match: triggerMatch }),
       ...(usesSquare && { trigger_square: point }),

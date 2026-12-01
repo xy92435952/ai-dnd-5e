@@ -11115,6 +11115,21 @@
             ],
             "title": "Spell Name"
           },
+          "spell_resource": {
+            "anyOf": [
+              {
+                "enum": [
+                  "artificer_initiate",
+                  "artificer_initiate_slot"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spell Resource"
+          },
           "spell_target_id": {
             "anyOf": [
               {

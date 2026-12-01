@@ -1871,6 +1871,8 @@ async def _resolve_ready_spell(
         spell = original_cast['spell'] if original_cast else validate_ready_spell(spell_name, spell_level)
         if supports_ready_area_spell(spell) and not saved_area:
             raise HTTPException(400, '旧准备范围法术没有完整原始快照，不能从当前目录补齐。')
+        from services.artificer_initiate_service import require_ready_payment
+        initiate_payment = require_ready_payment(session, combat, actor, ready_action)
         from services.combat_minor_illusion_service import is_minor_illusion
         from services.combat_disguise_service import is_disguise_self
         minor_illusion = is_minor_illusion(spell)
@@ -1930,7 +1932,7 @@ async def _resolve_ready_spell(
                 target_ids=[moving_id],
                 skip_turn_state_validation=True,
                 skip_turn_state_consumption=True,
-                skip_slot_consumption=bool(ready_action.get("slot_already_consumed")),
+                skip_slot_consumption=bool(ready_action.get("slot_already_consumed") or initiate_payment),
                 ready_cast=ready_action,
                 character_level=ready_action.get('character_level'),
             )

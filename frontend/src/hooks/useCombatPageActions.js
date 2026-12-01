@@ -888,6 +888,7 @@ export function useCombatPageActions({
       spellName: spell.name, spellLevel: spell.level === 0 ? 0 : level,
       ...(placement.illusion_placement ? { illusionPlacement: placement.illusion_placement } : {}),
       ...(placement.disguise_cast ? { disguiseCast: placement.disguise_cast } : {}),
+      ...(placement.spell_resource ? { spellResource: placement.spell_resource } : {}),
       ...(placement.trigger ? { trigger: placement.trigger } : {}),
       ...(placement.trigger_match ? { triggerMatch: placement.trigger_match } : {}),
       ...(placement.trigger_square ? { triggerSquare: placement.trigger_square } : {}),

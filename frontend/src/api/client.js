@@ -416,6 +416,7 @@ export const gameApi = {
       ...(options.spellTargetId ? { spell_target_id: options.spellTargetId } : {}),
       ...(options.illusionPlacement ? { illusion_placement: options.illusionPlacement } : {}),
       ...(options.disguiseCast ? { disguise_cast: options.disguiseCast } : {}),
+      ...(options.spellResource ? { spell_resource: options.spellResource } : {}),
       ...(options.aoeCenter ? { aoe_center: options.aoeCenter } : {}),
       ...(options.aoeDirection ? { aoe_direction: options.aoeDirection } : {}),
       ...(typeof options.areaIncludeOrigin === 'boolean' ? { area_include_origin: options.areaIncludeOrigin } : {}),

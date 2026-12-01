@@ -623,13 +623,16 @@ export default function SpellModal({
           illusionPlacement={illusionPlacement}
           disguiseCast={disguisePayment}
           disguiseResourceError={disguiseResourceError}
+          spellResource={explicitInitiate ? chosenActionResource.resource : null}
+          spellResourceError={initiateError || (initiateAction && chosenActionResource?.resource === 'magic_initiate'
+            ? '请选择可用于准备施法的资源' : '')}
           spellTargetId={plantId || fireBoltObjectId || undefined}
           aoeCenter={slow && !lockedCenter ? null : effectiveAoe}
           areaIncludeOrigin={slow ? slowPlacement.includeOrigin : includeOrigin}
           areaFaceOffsetFt={faceOffsetFt}
           rayTargeting={rayMode}
           spellDamageType={orb ? orbDamageType : undefined}
-          combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled || selectionUnavailable || (initiateAction && chosenActionResource?.resource !== 'slot')} onReady={onReady} />
+          combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled || selectionUnavailable} onReady={onReady} />
       </section>
     </div>
   )

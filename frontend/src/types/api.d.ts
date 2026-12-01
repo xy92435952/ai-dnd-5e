@@ -6563,6 +6563,8 @@ export interface components {
             spell_level: number;
             /** Spell Name */
             spell_name?: string | null;
+            /** Spell Resource */
+            spell_resource?: ("artificer_initiate" | "artificer_initiate_slot") | null;
             /** Spell Target Id */
             spell_target_id?: string | null;
             /** Target Id */

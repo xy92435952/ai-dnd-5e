@@ -12,6 +12,7 @@ SLOT_SOURCE = 'artificer_initiate_slot'
 RESOURCE_KEY = 'artificer_initiate_spell_uses_remaining'
 FEAT_SOURCES = {SOURCE_ID, SLOT_SOURCE}
 ACTION_SPELLS = {'Cure Wounds'}
+READY_PAYMENT = 'artificer_initiate_ready_payment'
 
 
 def choice_catalog(spell_service):
@@ -121,6 +122,38 @@ def validate_action_resource(caster, spell, level, resource):
         raise HTTPException(400, '当前不能通过奇械师入门施放所选法术。')
     if resource == SOURCE_ID and (level != 1 or not remaining(caster)):
         raise HTTPException(400, '没有可用的奇械师入门一环免费次数。')
+
+
+def require_ready_payment(session, combat, actor, ready):
+    """Verify the held spell against the paid declaration and original concentration."""
+    from services.cantrip_source_service import CAST_KEY
+    from services.combat_command_service import combat_command_fingerprint, combat_receipt
+    from services.concentration_identity_service import INSTANCE_KEY
+
+    payment = ready.get(READY_PAYMENT)
+    origin = ready.get('ready_declaration_origin') or {}
+    request = origin.get('payload') or {}
+    casting = ready.get(CAST_KEY) or {}
+    source = request.get('spell_resource')
+    if payment is None and source is None and (
+            ready.get('spell_level') == 0 or (casting.get('source') or {}).get('id') != SOURCE_ID):
+        return None
+    key = origin.get('key')
+    record = combat_receipt(session, key) if key else None
+    original = ((record.response or {}).get('ready_action') or {}) if record else {}
+    hold = (actor.class_resources or {}).get(INSTANCE_KEY) or {}
+    if (source not in FEAT_SOURCES or not isinstance(payment, dict)
+            or key != f"ready:{request.get('request_id')}" or not request.get('request_id')
+            or request.get('combat_id') != str(combat.id) or request.get('entity_id') != str(actor.id)
+            or record is None or record.actor_character_id != str(actor.id) or record.combat_id != str(combat.id)
+            or record.fingerprint != combat_command_fingerprint(request)
+            or payment.get('resource_source') != source or payment.get('spell_level') != ready.get('spell_level')
+            or not payment.get('hold_id') or payment['hold_id'] != hold.get('id')
+            or (casting.get('source') or {}).get('id') != SOURCE_ID
+            or any(ready.get(field) != original.get(field) for field in (
+                READY_PAYMENT, CAST_KEY, 'spell_name', 'spell_level', 'target_id', 'slot_already_consumed', 'slot_key'))):
+        raise HTTPException(409, '奇械师入门的原准备施法、资源或专注已改变，请刷新。')
+    return payment
 
 
 def resource_result(caster):

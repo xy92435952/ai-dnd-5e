@@ -245,6 +245,7 @@ class ReadyActionRequest(BaseModel):
     spell_target_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
     illusion_placement: IllusionPlacement | None = None
     disguise_cast: BattleDisguiseCast | None = None
+    spell_resource: Literal['artificer_initiate', 'artificer_initiate_slot'] | None = None
     aoe_center: Optional[str] = Field(default=None, min_length=3, max_length=40)
     aoe_direction: Optional[str] = Field(default=None, min_length=3, max_length=5)
     area_include_origin: Optional[StrictBool] = None
@@ -272,6 +273,8 @@ class ReadyActionRequest(BaseModel):
         if (self.illusion_placement is not None or self.disguise_cast is not None) and (
                 self.action_type != 'spell' or not self.request_id):
             raise ValueError('外观与幻象落点只适用于绑定请求 ID 的准备法术')
+        if self.spell_resource and (self.action_type != 'spell' or not self.request_id):
+            raise ValueError('奇械师入门施法资源只适用于绑定请求 ID 的准备法术')
         if (self.aoe_center is not None or self.aoe_direction is not None or self.area_include_origin is not None or self.area_face_offset_ft is not None) and self.action_type != 'spell':
             raise ValueError('法术中心只适用于准备法术')
         if self.spell_target_id is not None and self.action_type != 'spell':

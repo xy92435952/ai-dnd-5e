@@ -199,15 +199,20 @@ async def ready_action(
         orb_plan = prepare_chromatic_orb_plan(spell, effective_spell_level, req.spell_damage_type)
         if orb_plan:
             spell = bind_chromatic_orb_plan(spell, orb_plan)
-        from services.artificer_initiate_service import validate_action_selection
-        validate_action_selection(actor, spell, effective_spell_level, None)
+        from services.artificer_initiate_service import (
+            READY_PAYMENT, SOURCE_ID as INITIATE_FREE, SLOT_SOURCE as INITIATE_SLOT,
+            resource_result as initiate_resource_result, spend as spend_initiate, validate_action_selection,
+        )
+        initiate_source = req.spell_resource
+        validate_action_selection(actor, spell, effective_spell_level, initiate_source)
         from services.third_caster_learning_service import third_caster_spell_access_error
         from services.rule_support_service import spell_admission_error
         from services.metamagic_service import spend_metamagic, tune_spell
         from services.combat_spell_roll_service import validate_spell_turn_state, CombatSpellRollError
         error = spell_admission_error(spell_name, spell, has_illusion_placement=req.illusion_placement is not None,
-            has_disguise_cast=req.disguise_cast is not None) or third_caster_spell_access_error(
-            actor, spell_name, spell, effective_spell_level)
+            has_disguise_cast=req.disguise_cast is not None) or (
+                third_caster_spell_access_error(actor, spell_name, spell, effective_spell_level)
+                if not initiate_source else None)
         if error:
             raise HTTPException(400, error)
         spell = tune_spell(actor, spell, req.metamagic)
@@ -223,7 +228,7 @@ async def ready_action(
         from services.spell_material_service import plan_session_spell_material, pay_spell_material, material_receipt
         from services.cantrip_source_service import bind_spell, CAST_KEY
         from services.cantrip_scaling_service import spell_damage_level
-        spell = bind_spell(actor, spell, spell_name=spell_name)
+        spell = bind_spell(actor, spell, spell_name=spell_name, source_id=INITIATE_FREE if initiate_source else None)
         from services.combat_ready_illusion_service import capture_ready_illusion
         held_illusion = capture_ready_illusion(session, combat, actor, spell, req, effective_spell_level)
         if dodge_trigger and not held_illusion:
@@ -257,7 +262,7 @@ async def ready_action(
             single_snapshot = {'spell': deepcopy(spell), 'derived': deepcopy(original_derived),
                 'spell_context': build_spell_resolution_context(original_derived)}
         material_plan = await plan_session_spell_material(db, session, actor, spell, target_ids=[req.target_id],
-            omit_verbal_somatic=req.metamagic == 'subtle', spell_resource=disguise_resource)
+            omit_verbal_somatic=req.metamagic == 'subtle', spell_resource=initiate_source or disguise_resource)
         if disguise_resource is not None and req.disguise_cast.appearance.item_changes:
             from services.disguise_belongings_service import validate_disguise_belongings
             appearance = validate_disguise_belongings(actor, req.disguise_cast.appearance, bind=True)
@@ -265,8 +270,7 @@ async def ready_action(
         slot_already_consumed = False
         slot_key = None
         slots_remaining = None
-        from services.artificer_initiate_service import SOURCE_ID as INITIATE_FREE, spend as spend_initiate
-        if disguise_resource == INITIATE_FREE:
+        if initiate_source == INITIATE_FREE or disguise_resource == INITIATE_FREE:
             spend_initiate(actor, spell_name)
         elif disguise_resource == 'magic_initiate':
             from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
@@ -311,6 +315,11 @@ async def ready_action(
             trigger_square=trigger_square,
         )
         ready_payload.update(held_illusion)
+        if initiate_source:
+            from services.concentration_identity_service import INSTANCE_KEY
+            paid = initiate_resource_result(actor) if initiate_source == INITIATE_FREE else {'resource_source': INITIATE_SLOT}
+            ready_payload[READY_PAYMENT] = {**paid, 'spell_level': effective_spell_level,
+                'hold_id': actor.class_resources[INSTANCE_KEY]['id']}
         if req.metamagic:
             ready_payload.update(metamagic=req.metamagic, sorcery_points_paid=1)
         if material_plan:
@@ -410,7 +419,8 @@ async def ready_action(
         from services.combat_ready_trigger_service import is_ordinary_ready_single_attack
         from services.combat_acid_splash_service import is_acid_splash
 
-        if (held_illusion or req.metamagic == 'subtle' or spell.get('name_en') in {'Fire Bolt', 'Magic Missile', 'Scorching Ray'}
+        if (held_illusion or req.spell_resource or req.metamagic == 'subtle'
+                or spell.get('name_en') in {'Fire Bolt', 'Magic Missile', 'Scorching Ray'}
                 or area_snapshot and spell.get('rules_version', '5e_2014') == '5e_2014'
                 or is_acid_splash(spell) and spell.get('rules_version', '5e_2014') == '5e_2014'
                 or not req.spell_target_id and is_ordinary_ready_single_attack(spell_name, spell)):

@@ -60,6 +60,7 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
             action_type: 'spell', spell_name: intent.spellName, spell_level: intent.spellLevel })
           if (intent.illusionPlacement) body.illusion_placement = intent.illusionPlacement
           if (intent.disguiseCast) body.disguise_cast = intent.disguiseCast
+          if (intent.spellResource) body.spell_resource = intent.spellResource
           if (intent.trigger) body.trigger = intent.trigger
           if (intent.triggerMatch) body.trigger_match = intent.triggerMatch
           if (intent.triggerSquare) body.trigger_square = intent.triggerSquare
@@ -112,6 +113,7 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
             spellLevel: command.body.spell_level,
             ...(command.body.illusion_placement ? { illusionPlacement: command.body.illusion_placement } : {}),
             ...(command.body.disguise_cast ? { disguiseCast: command.body.disguise_cast } : {}),
+            ...(command.body.spell_resource ? { spellResource: command.body.spell_resource } : {}),
             ...(command.body.trigger ? { trigger: command.body.trigger } : {}),
             ...(command.body.trigger_match ? { triggerMatch: command.body.trigger_match } : {}),
             ...(command.body.trigger_square ? { triggerSquare: command.body.trigger_square } : {}),

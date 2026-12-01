@@ -6,10 +6,11 @@ from typing import Any
 from sqlalchemy import select
 
 from models import Character, CombatState, GameLog
+from services.artificer_initiate_service import READY_PAYMENT
 from services.combat_concentration_effect_service import set_concentration_with_cleanup
 from services.combat_core_spell_service import field
 from services.combat_turn_state_service import get_turn_state, save_turn_state
-from services.concentration_identity_service import end_concentration_identity
+from services.concentration_identity_service import INSTANCE_KEY, end_concentration_identity
 
 
 READY_SPELL_CONCENTRATION_PREFIX = "准备法术: "
@@ -83,6 +84,11 @@ async def set_ready_spell_concentration_hold(
 def clear_ready_spell_concentration_hold(actor: Character, ready_action: dict[str, Any]) -> dict[str, Any] | None:
     if not ready_spell_concentration_matches(ready_action, actor.concentration):
         return None
+    payment = ready_action.get(READY_PAYMENT)
+    if payment:
+        hold = (actor.class_resources or {}).get(INSTANCE_KEY) or {}
+        if payment.get('hold_id') != hold.get('id'):
+            return None
     end_concentration_identity(actor)
     return build_ready_spell_actor_state(actor, concentration=None)
 

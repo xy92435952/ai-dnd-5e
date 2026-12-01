@@ -61,6 +61,7 @@ it('restores the exact Ready spell declaration after a network loss and changed 
 it.each([
   ['次级幻象', 0, { illusionPlacement:{ mode:'sound', option_id:'bell', point:{ x:5,y:4,z:10 } },
     triggerMatch:'enters_square', triggerSquare:{ x:7,y:4,z:5 } }],
+  ['治愈创伤', 2, { spellResource:'artificer_initiate_slot' }],
   ['易容术', 1, { trigger:'target_dodges', disguiseCast:{ resource:'magic_initiate',
     appearance:{ outfit:'custom', height_inches:12, build:'same', appearance_description:'披灰蓝色斗篷' } } }],
 ])('recovers the same prepared settings for %s', async (spellName, spellLevel, settings) => {

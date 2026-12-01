@@ -1,5 +1,6 @@
 """Pure recursive removal of private combat frames from public payloads."""
 
+from services.artificer_initiate_service import READY_PAYMENT
 from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED
 
 
@@ -50,6 +51,7 @@ def public_combat_payload(prompt, *, viewer_character_id=None):
         '_combat_fall_event', '_authored_fall_cells', 'area_roll_origin', 'ready_declaration_origin',
         '_movement_sweep_choice', '_movement_sweep_source',
         '_ready_release_origin', '_ready_automatic_release', '_pushing_maneuver_origin', '_sweeping_maneuver_origin',
+        READY_PAYMENT,
         '_ai_pushing_hit', '_ai_pushing_fall',
         'ray_roll_origin', 'ray_defense_origins', 'pending_enemy_spell_absorb',
         'enemy_absorb_effect', 'enemy_spell_absorb_effects', 'deferred_hit_effects', '_absorb_elements_damage_types',
@@ -67,6 +69,9 @@ def public_combat_payload(prompt, *, viewer_character_id=None):
         'wild_magic_declaration_snapshot', '_slow_delayed_spell', '_slow_spell_proposal',
         '_slow_spell_resume', '_slow_spell_roll', '_slow_ai_roll', '_slow_area_aim',
         '_slow_ai_completion', '_slow_ai_player_completion', '_slow_manual_ai_completion', '_slow_scene_application_id'}
+    if READY_PAYMENT in prompt:
+        from services.cantrip_source_service import CAST_KEY
+        private_fields.add(CAST_KEY)
     if prompt.get('ready_illusion_cast'):
         private_fields |= {'metamagic', 'sorcery_points_paid'}
     private_fields.add('_subtle_disguise_ready_owner')
