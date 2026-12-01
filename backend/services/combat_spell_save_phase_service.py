@@ -79,9 +79,10 @@ async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name
             raise HTTPException(403, '法术目标不属于当前战役。')
         if character is None and enemy is None:
             raise HTTPException(409, '待处理法术目标已不存在，请刷新。')
-        from services.combat_hideous_laughter_service import is_hideous_laughter, laughter_unaffected
-        if not resuming_bardic and is_hideous_laughter(spell) and laughter_unaffected(enemy or character):
-            phase['results'][target_id] = {'success': True, 'unaffected': 'intelligence_4_or_lower'}
+        from services.combat_control_rules_service import control_immunity, spell_control_rule
+        control_rule = spell_control_rule(spell)
+        if not resuming_bardic and control_rule and (immunity := control_immunity(control_rule, enemy or character)):
+            phase['results'][target_id] = {'success': True, 'unaffected': immunity}
             continue
         immune = bool(condition and is_condition_immune(enemy or character, condition))
         bardic_state = {'spent': phase['bardic_spent']}

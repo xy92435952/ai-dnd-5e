@@ -95,8 +95,8 @@ def apply_stand_up_from_prone(
         )
     if movement_is_speed_zero(current_conditions, condition_durations):
         raise MovementRuleError("speed_zero_condition_blocks_standing")
-    from services.combat_hideous_laughter_service import laughter_prevents_standing
-    if laughter_prevents_standing(current_conditions, condition_durations):
+    from services.combat_control_rules_service import control_prevents_standing
+    if control_prevents_standing(current_conditions, condition_durations):
         if allow_laughter_crawl:
             return StandUpResult(turn_state=updated_turn_state, conditions=current_conditions)
         raise MovementRuleError("hideous_laughter_blocks_standing")

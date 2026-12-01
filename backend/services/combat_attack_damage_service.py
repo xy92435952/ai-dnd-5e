@@ -281,8 +281,8 @@ async def apply_attack_damage_to_target(
         ready_clear = await clear_ready_spell_for_lost_concentration(db, session, target_character,
             concentration_spell_name=concentration_log.dice_result.get('spell_name'),
             reason='concentration_lost', triggered_by=attacker_id)
-    from services.combat_hideous_laughter_service import settle_laughter_damage_save
-    damage_save = await settle_laughter_damage_save(db, session, target_character, damage, combat=combat, enemies=enemies)
+    from services.combat_control_damage_save_service import settle_control_damage_save
+    damage_save = await settle_control_damage_save(db, session, target_character, damage, combat=combat, enemies=enemies)
     target_state = build_character_target_state(target_character)
     if damage_save:
         target_state['condition_damage_save'] = damage_save

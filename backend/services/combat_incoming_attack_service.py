@@ -143,8 +143,8 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         from services.combat_absorb_elements_service import consume_enemy_absorb_rider
         consume_enemy_absorb_rider(session, combat, attacker, effects['absorb_elements'])
     damage_result = apply_character_damage(character, damage, is_critical=bool(event.get("is_crit")))
-    from services.combat_hideous_laughter_service import settle_laughter_damage_save
-    damage_save = await settle_laughter_damage_save(db, session, character, damage, combat=combat, enemies=enemies)
+    from services.combat_control_damage_save_service import settle_control_damage_save
+    damage_save = await settle_control_damage_save(db, session, character, damage, combat=combat, enemies=enemies)
     maneuver_effect = None
     maneuver = (pending.get('deferred_hit_effects') or {}).get('movement_hit_maneuver')
     if maneuver and not hit_blocked:

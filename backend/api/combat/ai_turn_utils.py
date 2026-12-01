@@ -323,8 +323,8 @@ async def resolve_ai_end_of_turn(db, **kwargs):
         return []
     sources = await load_spell_sources(db, kwargs['session'], actor, kwargs.get('enemies', []))
     logs = tick_ai_actor_conditions(**kwargs, spell_sources=sources)
-    from services.combat_hideous_laughter_service import end_laughter_concentration_if_applied_save
-    await end_laughter_concentration_if_applied_save(db, kwargs['session'],
+    from services.combat_control_rules_service import end_control_concentration_after_saves
+    await end_control_concentration_after_saves(db, kwargs['session'],
         [log.dice_result for log in logs if log.dice_result], enemies=kwargs.get('enemies'))
     if actor:
         from services.stoneskin_service import advance_stoneskin_clock

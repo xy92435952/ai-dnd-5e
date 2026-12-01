@@ -642,10 +642,10 @@ async def resolve_ai_spell_action(
                     require_visible=bool(orb_plan or toll_cast))
             except HTTPException:
                 return None
-        from services.combat_hideous_laughter_service import is_hideous_laughter, validate_laughter_target
-        if is_hideous_laughter(spell_data):
+        from services.combat_control_rules_service import spell_control_rule, validate_control_targets
+        if spell_control_rule(spell_data):
             try:
-                core_targets = await validate_laughter_target(db, session=session, combat=combat,
+                core_targets = await validate_control_targets(db, spell=spell_data, spell_level=spell_level, session=session, combat=combat,
                     caster=caster, caster_id=_caster_id(caster), targets=[str(spell_target)] if spell_target else [],
                     enemies=enemies)
             except HTTPException:

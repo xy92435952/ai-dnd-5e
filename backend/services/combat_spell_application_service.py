@@ -195,8 +195,10 @@ async def apply_confirmed_spell_effects(
             use_bardic_inspiration=use_bardic_inspiration, bardic_inspiration_roll=bardic_inspiration_roll,
             bardic_target_id=bardic_target_id)
     bardic_spend_state: dict[str, Any] | None = {"spent": False} if use_bardic_inspiration else None
+    from services.combat_control_rules_service import spell_control_rule
+    control_rule = spell_control_rule(spell)
 
-    if is_aoe:
+    if is_aoe or (control_rule and len(target_ids) > 1):
         if spell_type == "damage":
             result.result_damage, result.dice_detail = resolve_spell_roll_amount(
                 spell_type=spell_type,
@@ -278,7 +280,7 @@ async def apply_confirmed_spell_effects(
         elif spell_applies_condition(spell_type, spell_name, spell):
             from services.combat_confusion_cast_service import is_confusion
             from services.combat_slow_cast_service import is_slow
-            shared_time = is_confusion(spell) or is_slow(spell)
+            shared_time = bool(control_rule) or is_confusion(spell) or is_slow(spell)
             result.condition_name, save_ability = resolve_spell_condition(spell_name, spell)
             duration_rounds = resolve_spell_condition_duration(spell_name, spell)
 
@@ -306,6 +308,7 @@ async def apply_confirmed_spell_effects(
                     bardic_spend_state=bardic_spend_state,
                     resolved_saves=resolved_saves,
                     shared_time=shared_time,
+                    defer_empty_concentration=bool(control_rule),
                 )
                 if result.save_detail is None and control_result.get("save_detail"):
                     result.save_detail = control_result["save_detail"]
@@ -317,6 +320,10 @@ async def apply_confirmed_spell_effects(
                 if control_result.get("concentration_log"):
                     result.concentration_logs.append(control_result["concentration_log"])
 
+            if control_rule and spell.get('concentration'):
+                from services.combat_control_rules_service import end_empty_control_concentrations
+                await end_empty_control_concentrations(db, session, {spell['name_en']},
+                    enemies=enemies, caster_id=caster_id)
             result.enemies_changed = any(enemy["id"] in set(target_ids) for enemy in enemies)
 
         elif spell_type == "heal":

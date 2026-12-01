@@ -1,0 +1,10 @@
+{
+  "Hideous Laughter": {
+    "label": "塔莎狂笑术",
+    "condition": "incapacitated",
+    "immune_intelligence_at_most": 4,
+    "add_condition": "prone",
+    "prevents_standing": true,
+    "damage_save": "advantage"
+  }
+}

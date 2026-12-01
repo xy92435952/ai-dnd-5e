@@ -459,8 +459,8 @@ async def _apply_recharge_damage_to_target(
             'damage_type': damage_type, 'magical': magical_origin(ability)}])
         applied_damage = resolution['damage']
         apply_character_damage(target_character, applied_damage)
-        from services.combat_hideous_laughter_service import settle_laughter_damage_save
-        damage_save = await settle_laughter_damage_save(db, session, target_character, applied_damage,
+        from services.combat_control_damage_save_service import settle_control_damage_save
+        damage_save = await settle_control_damage_save(db, session, target_character, applied_damage,
             combat=combat, enemies=enemies)
         condition_result = None if defer_consequences else await _apply_recharge_condition_to_target(
             db,

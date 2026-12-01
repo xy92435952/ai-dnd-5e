@@ -94,8 +94,8 @@ async def apply_enemy_injury(db, *, enemy, damage, session=None, session_id=None
                 db.add(log)
     damage_save = None
     if resolve_damage_save:
-        from services.combat_hideous_laughter_service import settle_laughter_damage_save
-        damage_save = await settle_laughter_damage_save(db, session, enemy, damage, combat=combat, enemies=enemies)
+        from services.combat_control_damage_save_service import settle_control_damage_save
+        damage_save = await settle_control_damage_save(db, session, enemy, damage, combat=combat, enemies=enemies)
     if session is not None:
         current = list((session.game_state or {}).get('enemies') or []) if enemies is None else enemies
         if enemies is None:

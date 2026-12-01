@@ -1,0 +1,65 @@
+"""Resolve repeat saves on actual, paid damage events."""
+from services.combat_control_rules_service import active_control_effects, end_control_concentration_after_saves
+from services.combat_core_spell_service import field
+from services.spell_effect_identity_service import effect_spell_name
+
+
+async def settle_control_damage_save(db, session, actor, damage, *, combat=None, enemies=None):
+    """Settle one paid damage event against its configured control source."""
+    if session is None or damage <= 0:
+        return None
+
+    from models import GameLog
+    from services.combat_repeat_save_service import _saving_throw_actor, apply_end_save_result
+    from services.condition_save_source_service import REFERENCE_KEY, bind_condition_save
+    from services.dnd_character_rules import is_dead
+    from services.dnd_rules import roll_saving_throw
+    from services.eldritch_knight_service import consume_repeat_save_strike, load_spell_sources
+    from services.indomitable_service import maybe_auto_reroll_save
+
+    if is_dead(actor) or (isinstance(actor, dict) and int(actor.get('hp_current') or 0) <= 0):
+        return None
+    damage_rules = ((rule, metadata) for rule, metadata in active_control_effects(
+        field(actor, 'conditions'), field(actor, 'condition_durations')) if rule.damage_save)
+    selection = next(damage_rules, None)
+    if selection is None:
+        return None
+    rule, metadata = selection
+    ability = metadata.get('save_ability')
+    if ability not in {'str', 'dex', 'con', 'int', 'wis', 'cha'}:
+        return None
+    dc = metadata.get('save_dc')
+    if type(dc) is not int:
+        return None
+    reference = bind_condition_save(actor, rule.condition, metadata)
+    if reference['kind'] != 'tracked':
+        return None
+
+    actor_id = str(field(actor, 'id'))
+    actor_name = field(actor, 'name') or '目标'
+    current_enemies = (session.game_state or {}).get('enemies', []) if enemies is None else enemies
+    sources = await load_spell_sources(db, session, actor, current_enemies) if combat is not None else {}
+    strike = consume_repeat_save_strike(sources, metadata, combat, actor_id)
+    save = roll_saving_throw(_saving_throw_actor(actor), ability, dc, advantage=rule.damage_save == 'advantage', disadvantage=strike)
+    if strike:
+        save['eldritch_strike'] = True
+    is_enemy = isinstance(actor, dict)
+    save = maybe_auto_reroll_save(actor, save, session=session, is_enemy=is_enemy)
+    if is_enemy:
+        from services.combat_legendary_resistance_service import maybe_use_legendary_resistance
+        save = maybe_use_legendary_resistance(actor, save, reason=effect_spell_name(metadata).lower().replace(' ', '_'))
+
+    result = apply_end_save_result(actor, {'condition': rule.condition, 'spell_name': metadata['spell_name'],
+        'save': save, 'target_state': {}, REFERENCE_KEY: reference})
+    await end_control_concentration_after_saves(db, session, [result], enemies=enemies)
+    from services.combat_visibility_service import is_hidden_target
+    if is_enemy and is_hidden_target(field(actor, 'conditions')):
+        return None
+    event = {'type': 'condition_damage_save', 'condition': rule.condition, 'actor_id': actor_id,
+        'actor_name': actor_name, 'spell_name': metadata['spell_name'], 'save': save,
+        'ended': result['ended'], 'damage': damage}
+    outcome = '结束' if event['ended'] else '维持'
+    db.add(GameLog(session_id=str(session.id), role='system', log_type='dice',
+        content=f"{actor_name} 受伤后进行{('感知' if ability == 'wis' else ability.upper())}豁免（{save['total']} vs DC{dc}），{outcome}{rule.label}效果。",
+        dice_result=event))
+    return event

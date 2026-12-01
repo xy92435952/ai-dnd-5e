@@ -269,9 +269,9 @@ async def prepare_spell_roll(
         else:
             await validate_blight_creature(db, session=session, combat=combat_obj, caster=caster,
                 caster_id=caster_id, target_ids=raw_ids, enemies=enemies)
-    from services.combat_hideous_laughter_service import is_hideous_laughter, validate_laughter_target
-    if is_hideous_laughter(spell):
-        await validate_laughter_target(db, session=session, combat=combat_obj,
+    from services.combat_control_rules_service import spell_control_rule, validate_control_targets
+    if spell_control_rule(spell):
+        await validate_control_targets(db, spell=spell, spell_level=spell_level, session=session, combat=combat_obj,
             caster=caster, caster_id=caster_id, targets=raw_ids, enemies=enemies)
     from services.combat_ray_spell_service import ray_targets
     if ray_targeting and spell.get('name_en') != 'Scorching Ray':

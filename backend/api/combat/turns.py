@@ -235,8 +235,8 @@ async def _end_player_turn_locked(
                 return await _project_ai_control_prompts_for_user(db, session, user_id, response)
             confusion_end_save = next((r for r in phase['results'] if r['type'] == 'confusion_end_save'), None)
             condition_end_saves = [r for r in phase['results'] if r['type'] == 'condition_end_save']
-            from services.combat_hideous_laughter_service import end_laughter_concentration_if_applied_save
-            await end_laughter_concentration_if_applied_save(db, session, condition_end_saves)
+            from services.combat_control_rules_service import end_control_concentration_after_saves
+            await end_control_concentration_after_saves(db, session, condition_end_saves)
             for result in phase['results']:
                 formatter = build_confusion_end_save_log if result['type'] == 'confusion_end_save' else build_condition_end_save_log
                 log = GameLog(id=str(uuid.uuid4()), session_id=session_id, role='system', log_type='combat',

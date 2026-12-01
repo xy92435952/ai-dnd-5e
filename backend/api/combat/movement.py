@@ -164,10 +164,10 @@ async def _execute_combat_move_segment(
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
     if not continuation and not (route_context or {}).get('authorized_resume'):
-        from services.combat_hideous_laughter_service import laughter_allows_movement
+        from services.combat_control_rules_service import control_allows_movement
         actor = await load_movement_actor(db, session, req.entity_id)
         await assert_can_act(session, user_id, req.entity_id, db,
-            allow_incapacitated=laughter_allows_movement(actor))
+            allow_incapacitated=control_allows_movement(actor))
     else:
         # A different character's authorized child decision can resume only the
         # exact saved move, without giving that user control of the mover.
@@ -315,8 +315,8 @@ async def _execute_combat_move_segment(
         from services.combat_ai_movement_service import actor_ignores_opportunity_attacks
         ignores_opportunities = isinstance(mover, dict) and actor_ignores_opportunity_attacks(mover)
         from services.combat_action_rules_service import incapacitating_reasons
-        from services.combat_hideous_laughter_service import laughter_allows_movement
-        crawling = has_condition_alias(stand_result.conditions, 'prone') and laughter_allows_movement(mover)
+        from services.combat_control_rules_service import control_allows_movement
+        crawling = has_condition_alias(stand_result.conditions, 'prone') and control_allows_movement(mover)
         previously_stopped = any((entry.get('result') or {}).get('movement_stop') for entry in opp_results)
         if dist > 0 and not ignores_opportunities and not previously_stopped and (crawling or not incapacitating_reasons(mover)):
             new_opportunities = await _resolve_opportunity_attacks(
@@ -371,7 +371,7 @@ async def _execute_combat_move_segment(
             from services.combat_action_rules_service import validate_can_take_action, CombatActionRuleError
             try:validate_can_take_action(mover)
             except CombatActionRuleError:
-                if not (crawling and laughter_allows_movement(mover)):
+                if not (crawling and control_allows_movement(mover)):
                     movement_stop={'reason':'incapacitated','to':dict(cur)}
             from services.dnd_rules import normalize_conditions
             if (not movement_stop and 'prone' in normalize_conditions(movement_value(mover, 'conditions', []) or [])

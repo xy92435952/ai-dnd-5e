@@ -67,8 +67,8 @@ def build_repeat_save_condition_metadata(
     if not config:
         return None
     if condition_key == 'incapacitated':
-        from services.combat_hideous_laughter_service import laughter_spell_name
-        if not laughter_spell_name(spell_name):
+        from services.combat_control_rules_service import effect_control_rule
+        if not effect_control_rule({'spell_name': spell_name}, condition_key):
             return None
 
     metadata: dict[str, Any] = {
@@ -117,8 +117,8 @@ def resolve_repeat_save_end_of_turn_saves(
             continue
         metadata = _repeat_save_metadata(actor, condition_key)
         if condition_key == 'incapacitated':
-            from services.combat_hideous_laughter_service import laughter_spell_name
-            if not laughter_spell_name(metadata.get('spell_name')) or not _has_bound_source_projection(actor, condition_key, metadata):
+            from services.combat_control_rules_service import effect_control_rule
+            if not effect_control_rule(metadata, condition_key) or not _has_bound_source_projection(actor, condition_key, metadata):
                 continue
         if not _has_repeat_save_metadata(metadata):
             continue
@@ -215,8 +215,8 @@ def has_repeat_save(actor, *, combat, entity_id):
         config = REPEAT_SAVE_CONDITIONS.get(key) or {}
         metadata = _repeat_save_metadata(actor, key)
         if key == 'incapacitated':
-            from services.combat_hideous_laughter_service import laughter_spell_name
-            if not laughter_spell_name(metadata.get('spell_name')) or not _has_bound_source_projection(actor, key, metadata):
+            from services.combat_control_rules_service import effect_control_rule
+            if not effect_control_rule(metadata, key) or not _has_bound_source_projection(actor, key, metadata):
                 continue
         if (config and not config.get('handled_by_confusion_service')
                 and _has_repeat_save_metadata(metadata)

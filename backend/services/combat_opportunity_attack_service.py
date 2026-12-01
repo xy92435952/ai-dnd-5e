@@ -221,8 +221,8 @@ async def resolve_opportunity_attacks(
                                 spell_name=concentration_log.dice_result.get("spell_name"),
                             )
                         db.add(concentration_log)
-                    from services.combat_hideous_laughter_service import settle_laughter_damage_save
-                    damage_save = await settle_laughter_damage_save(db, session, moving_char, result.damage,
+                    from services.combat_control_damage_save_service import settle_control_damage_save
+                    damage_save = await settle_control_damage_save(db, session, moving_char, result.damage,
                         combat=combat, enemies=enemies)
                     if damage_save:
                         damage_evidence['condition_damage_save'] = damage_save

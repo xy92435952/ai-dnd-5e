@@ -760,8 +760,8 @@ async def settle_boss_save_damage(db, *, session, combat, frame):
                 state = injury['target_state']
             else:
                 apply_character_damage(target, damage)
-                from services.combat_hideous_laughter_service import settle_laughter_damage_save
-                damage_save = await settle_laughter_damage_save(db, session, target, damage, combat=combat, enemies=enemies)
+                from services.combat_control_damage_save_service import settle_control_damage_save
+                damage_save = await settle_control_damage_save(db, session, target, damage, combat=combat, enemies=enemies)
                 state = {**build_character_target_state(target), 'target_name': target.name,
                     'is_enemy': False, 'is_player': bool(target.is_player), 'is_companion': not target.is_player}
                 if damage_save:
@@ -1028,8 +1028,8 @@ async def _resolve_legendary_save_target(
                 'damage_type': damage_type, 'magical': magical_origin(action)}])
             applied_damage = resolution['damage']
             apply_character_damage(target_character, applied_damage)
-            from services.combat_hideous_laughter_service import settle_laughter_damage_save
-            damage_save = await settle_laughter_damage_save(db, session, target_character, applied_damage,
+            from services.combat_control_damage_save_service import settle_control_damage_save
+            damage_save = await settle_control_damage_save(db, session, target_character, applied_damage,
                 combat=combat, enemies=enemies)
             concentration_log = await do_concentration_check(target_character, applied_damage, session_id)
             if concentration_log and concentration_log.dice_result and concentration_log.dice_result.get("broke"):

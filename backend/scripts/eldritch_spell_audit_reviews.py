@@ -634,7 +634,7 @@ REVIEWS = {
         multiplayer='战斗及探索施法、反制及唤醒使用当前角色控制权。可见目标的状态共享，未知位置或身份不可自动结算。原战斗响应和快照按操作者投影，旁观者不能重放角色攻击与伤害。',
         ui='桌面与390px浏览器验证普通和准备施放、掉落、接触和受伤唤醒及冷启动取回。战外地图支持选点、触及与拾取，复用现有六秒交互。'),
     'Hideous Laughter': review('condition', ['战斗单目标与回合末豁免已接入；待伤后优势豁免、准备／反制续行和探索与真实界面验收。'],
-        executor=['backend/services/combat_hideous_laughter_service.py', 'backend/services/combat_spell_effect_service.py',
+        executor=['backend/services/combat_control_rules_service.py', 'backend/services/combat_control_damage_save_service.py', 'backend/services/combat_spell_effect_service.py',
             'backend/services/combat_repeat_save_service.py'],
         evidence=['backend/tests/integration/test_hideous_laughter_414.py', 'docs/eldritch-e06-hideous-laughter-414.md'],
         target_cost='30尺内一个可见生物，动作、环位和V/S/M。智力4或更低不掷豁免；其余目标进行感知豁免。',
@@ -864,6 +864,20 @@ REVIEWS = {
         multiplayer='战内意愿按操作者授权或作者NPC策略，未签收所有来源及战外目标。',
         ui='生产目录保持未支持，尚待真实桌面及390像素宽的施法、同意和恢复验收。'),
 }
+
+
+def _configured_reviews():
+    from services.combat_control_rules_service import CONTROL_RULES
+    return {
+        name: review('condition', list(rule.audit_gaps),
+            executor=['backend/services/combat_control_rules_service.py'],
+            evidence=rule.audit_evidence)
+        for name, rule in CONTROL_RULES.items() if rule.audit_gaps and rule.audit_evidence
+    }
+
+
+for name, configured_review in _configured_reviews().items():
+    REVIEWS.setdefault(name, configured_review)
 
 
 def resolved_review(name):

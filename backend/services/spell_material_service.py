@@ -57,7 +57,14 @@ def material_requirement(spell):
         return deepcopy(REQUIREMENTS[name])
     ordinary = ORDINARY_MATERIALS.get(name)
     if ordinary is None:
-        return None
+        from services.combat_control_rules_service import spell_control_rule
+        control = spell_control_rule(spell)
+        material = control.ordinary_material if control else None
+        if material is None:
+            return None
+        ordinary = {'label': material.label, 'material_text': material.material_text,
+            'focus_classes': list(spell.get('classes', ())),
+            'item_sets': [[{'names': material.item_names, 'quantity': 1}]]}
     if definition['material_text'] != ordinary['material_text']:
         raise HTTPException(409, '施法材料定义与已核实来源不一致；未消耗施法资源。')
     return {'version': 2, 'ruleset': '5e_2014', 'spell_id': identity['spell_id'],

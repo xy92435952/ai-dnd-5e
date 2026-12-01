@@ -121,7 +121,9 @@ async def apply_ai_control_spell(
     from services.spell_effect_identity_service import effect_identity_fields
     condition, save = resolve_spell_condition(resolution.spell_name, resolution.spell_data)
     from services.combat_slow_cast_service import is_slow
-    shared_time = is_confusion(resolution.spell_data) or is_slow(resolution.spell_data)
+    from services.combat_control_rules_service import spell_control_rule
+    control_rule = spell_control_rule(resolution.spell_data)
+    shared_time = bool(control_rule) or is_confusion(resolution.spell_data) or is_slow(resolution.spell_data)
     target_ids = area_targets if area_targets is not None else (
         [resolution.spell_target] if resolution.spell_target else [])
     if area_targets is not None:
@@ -139,7 +141,8 @@ async def apply_ai_control_spell(
             caster_id=caster_id, spell_name=resolution.spell_name,
             is_concentration=bool(resolution.spell_data.get('concentration')),
             spell_level=resolution.spell_level,
-            d20_roller=roll_dice_func, session=session, combat=combat, resolved_saves=resolved_saves, shared_time=shared_time)
+            d20_roller=roll_dice_func, session=session, combat=combat, resolved_saves=resolved_saves,
+            shared_time=shared_time, defer_empty_concentration=bool(control_rule and len(target_ids) > 1))
         target_state = applied['target_state']
         target_name = (target_state or {}).get('target_name', '')
         if area_targets is None:
@@ -150,6 +153,10 @@ async def apply_ai_control_spell(
             resolution.aoe_results.append({**target_state, 'save': applied['save_detail']})
         description = f'陷入{condition}状态' if applied['applied'] else '免疫该状态' if applied['immune'] else '通过豁免'
         resolution.narration_parts.append(f'{target_name}：{description}。')
+    if control_rule and len(target_ids) > 1 and resolution.spell_data.get('concentration'):
+        from services.combat_control_rules_service import end_empty_control_concentrations
+        await end_empty_control_concentrations(db, session, {resolution.spell_data['name_en']},
+            enemies=enemies, caster_id=caster_id)
     state['enemies'] = enemies
     session.game_state = {**(session.game_state or state), 'enemies': enemies}
     flag_modified_func(session, 'game_state')

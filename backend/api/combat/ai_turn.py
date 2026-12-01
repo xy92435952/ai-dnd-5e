@@ -826,11 +826,11 @@ async def _ai_combat_turn_locked(
             save_turn_state(combat, actor_id, state)
         skipped_reasons = action_blocking_reasons(actor_rule_state)
         actor = e if is_enemy else achar
-        from services.combat_hideous_laughter_service import laughter_prevents_standing
+        from services.combat_control_rules_service import active_control_effects
         from services.combat_core_spell_service import field
-        laughter = laughter_prevents_standing(field(actor, 'conditions'), field(actor, 'condition_durations'))
+        controlled = any(active_control_effects(field(actor, 'conditions'), field(actor, 'condition_durations')))
         saves = []
-        if laughter:
+        if controlled:
             logs = await resolve_ai_end_of_turn(db, session_id=session.id, session=session, combat=combat,
                 actor_name=actor_name, is_enemy=is_enemy, enemy=e, character=achar, enemies=enemies)
             db.add_all(logs)
@@ -841,7 +841,7 @@ async def _ai_combat_turn_locked(
         response = {
             "actor_name": actor_name,
             "narration": f"{actor_name} cannot act ({', '.join(skipped_reasons)}), skipping turn.",
-            **({'condition_end_saves': saves} if laughter else {}),
+            **({'condition_end_saves': saves} if controlled else {}),
             "actor_id": actor_id,
             "attack_result": {},
             "damage": 0,
@@ -854,7 +854,7 @@ async def _ai_combat_turn_locked(
             "entity_positions": dict(combat.entity_positions or {}),
             **advance_result,
         }
-        if laughter and original_token:
+        if controlled and original_token:
             from services.ai_counterspell_service import remember_result as remember_end_save_result
             response = remember_end_save_result(session, combat, actor_id, original_token, response,
                 allow_new_defense=True, complete=True)

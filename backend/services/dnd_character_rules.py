@@ -585,10 +585,10 @@ def has_speed_zero_condition(character: dict | object | None) -> bool:
     """Return whether current conditions reduce a creature's speed to 0."""
     conditions = _condition_list(character)
     if 'incapacitated' in conditions:
-        from services.combat_hideous_laughter_service import laughter_prevents_standing
+        from services.combat_control_rules_service import control_prevents_standing
         durations = (character.get('condition_durations') if isinstance(character, dict)
             else getattr(character, 'condition_durations', None))
-        if laughter_prevents_standing(conditions, durations):
+        if control_prevents_standing(conditions, durations):
             conditions = [condition for condition in conditions if condition != 'incapacitated']
     return (any(condition in SPEED_ZERO_CONDITIONS for condition in conditions)
         or has_exhaustion_effect(character, "speed_zero"))

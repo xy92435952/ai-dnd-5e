@@ -625,8 +625,8 @@ async def apply_spell_damage_to_target(
         )
     if _is_guiding_bolt(spell_name):
         _apply_condition_to_character(target_character, "guiding_bolt", 1)
-    from services.combat_hideous_laughter_service import settle_laughter_damage_save
-    damage_save = await settle_laughter_damage_save(db, session, target_character, applied_damage,
+    from services.combat_control_damage_save_service import settle_control_damage_save
+    damage_save = await settle_control_damage_save(db, session, target_character, applied_damage,
         combat=combat, enemies=enemies)
     result = {
         "target_id": target_id,
@@ -765,6 +765,7 @@ async def apply_control_spell_to_target(
     resolved_saves=None,
     spell_identity=None,
     shared_time: bool = False,
+    defer_empty_concentration: bool = False,
 ):
     """Resolve a control spell save and apply its condition if the target fails."""
     saved = False
@@ -774,14 +775,16 @@ async def apply_control_spell_to_target(
     target_enemy = next((enemy for enemy in enemies if enemy["id"] == target_id), None)
     target_character = None if target_enemy else await db.get(Character, target_id)
 
-    from services.combat_hideous_laughter_service import laughter_spell_name, laughter_unaffected
+    from services.combat_control_rules_service import control_immunity, effect_control_rule
     from services.combat_core_spell_service import field, resolve_target
-    laughter = laughter_spell_name(spell_name) and normalize_condition(condition_name) == 'incapacitated'
+    from services.spell_effect_identity_service import same_effect_spell
+    control_rule = effect_control_rule({'spell_name': spell_name, 'spell_identity': spell_identity},
+        normalize_condition(condition_name))
     target = target_enemy if target_enemy is not None else target_character
     no_effect = False
-    if laughter:
-        no_effect = (laughter_unaffected(target) if resolved_saves is None else
-            (resolved_saves.get(str(target_id)) or {}).get('unaffected') == 'intelligence_4_or_lower')
+    if control_rule:
+        no_effect = bool(control_immunity(control_rule, target) if resolved_saves is None else
+            (resolved_saves.get(str(target_id)) or {}).get('unaffected'))
         saved = no_effect
         shared_time = True
 
@@ -867,18 +870,20 @@ async def apply_control_spell_to_target(
                 concentration_log = break_concentration_if_incapacitated(target_character, session_id)
 
     target_enemy_hp = target_enemy.get("hp_current") if target_enemy else None
-    if laughter and saved and caster_id:
+    if control_rule and saved and caster_id and not defer_empty_concentration:
         source = await resolve_target(db, enemies, caster_id)
-        if source is not None and laughter_spell_name(field(source, 'concentration')):
+        if source is not None and same_effect_spell({'spell_name': field(source, 'concentration')},
+                {'spell_name': spell_name, 'spell_identity': spell_identity}):
             from services.concentration_identity_service import end_concentration_identity
             end_concentration_identity(source)
     if not saved:
         from services.dnd_rules import is_incapacitated, normalize_conditions
-        if laughter and target is not None and not is_condition_immune(target, 'prone'):
+        extra = control_rule.add_condition if control_rule else None
+        if extra and target is not None and not is_condition_immune(target, extra):
             from services.combat_concentration_effect_service import _conditions, _set_conditions
             before = _conditions(target)
-            if 'prone' not in normalize_conditions(before):
-                _set_conditions(target, [*before, 'prone'])
+            if extra not in normalize_conditions(before):
+                _set_conditions(target, [*before, extra])
         if target is not None and is_incapacitated(target):
             from services.concentration_identity_service import end_concentration_identity
             previous = field(target, 'concentration') or (concentration_log.dice_result if concentration_log else {}).get('spell_name')

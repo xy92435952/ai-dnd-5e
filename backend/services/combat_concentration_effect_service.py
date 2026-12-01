@@ -482,12 +482,13 @@ async def set_concentration_with_cleanup(
             caster.concentration = spell_name
         from services.combat_confusion_cast_service import CONFUSION_DURATION_ROUNDS, is_confusion
         from services.combat_slow_cast_service import SLOW_DURATION_ROUNDS, is_slow
-        from services.combat_hideous_laughter_service import DURATION_ROUNDS as LAUGHTER_DURATION, is_hideous_laughter
+        from services.combat_control_rules_service import spell_control_rule
         expires_at_tick = None
-        if session is not None and (is_confusion(spell) or is_slow(spell) or is_hideous_laughter(spell)):
+        control_rule = spell_control_rule(spell)
+        if session is not None and (is_confusion(spell) or is_slow(spell) or control_rule):
             from services.long_casting_clock_service import world_tick
             duration = (spell.get('_metamagic_duration') or SLOW_DURATION_ROUNDS if is_slow(spell)
-                else spell.get('_metamagic_duration') or LAUGHTER_DURATION if is_hideous_laughter(spell)
+                else spell.get('_metamagic_duration') or spell['duration_rounds'] if control_rule
                 else CONFUSION_DURATION_ROUNDS)
             expires_at_tick = world_tick(session) + duration
         record_concentration_transition(caster, spell_name, spell=spell, expires_at_tick=expires_at_tick)
