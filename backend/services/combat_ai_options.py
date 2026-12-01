@@ -195,12 +195,12 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
             if name in sensory_spells:
                 continue
             sensory_spells.add(name)
-            from services.combat_ai_illusion_service import can_automate_ready_illusion, illusion_options
+            from services.combat_ai_illusion_service import illusion_options
             for choice in illusion_options(spell,actor.get('_illusion_sources') or {},origin,targets,positions,grid_data):
                 options.append({'action_type':'spell','action_name':name,'move_first':False,
                     'target_id':str(actor['id']) if is_disguise_self(spell) else None,**choice})
                 trigger = actor.get('_illusion_ready_trigger')
-                if trigger and can_automate_ready_illusion(actor, choice['spell_level']):
+                if trigger:
                     options.append({**choice, 'action_type':'ready_spell', 'action_name':name,
                         'target_id':trigger, '_score':choice['_score'] - 2,
                         'reason':choice['reason'] + '，等待所选生物发生可见移动'})

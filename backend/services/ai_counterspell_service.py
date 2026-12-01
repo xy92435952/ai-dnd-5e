@@ -162,6 +162,9 @@ async def replay_turn(db, session, combat, req, user_id):
     if record.combat_id != combat_id:
         raise HTTPException(409, '原AI施法所属战斗已改变，请刷新。')
     response = replay_combat_response(record, {'combat_id': combat_id, 'expected_turn_token': token})
+    from services.combat_wild_magic_ready_service import AI_READY_WILD_RECEIPT, replay_ai_ready_wild_wait
+    if binding := response.get(AI_READY_WILD_RECEIPT):
+        return replay_ai_ready_wild_wait(session, combat, record, token, binding)
     from services.combat_slow_spell_delay_service import MANUAL_AI_COMPLETION, player_spell_is_waiting
     if response.get(MANUAL_AI_COMPLETION) and not player_spell_is_waiting(response):
         return None  # A completed player action is not the whole AI turn after another handoff.

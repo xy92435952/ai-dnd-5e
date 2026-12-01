@@ -112,6 +112,8 @@ async def continue_cast(db, session, combat, window):
     valid = owned and parent_owned and matches(session, combat, window) and not context.get('closing_combat')
     origin = context['origin']
     parent_origin = context['parent_frame']['cast_state']['origin']
+    from services.combat_wild_magic_ready_service import ai_ready_wild_turn
+    delegated_ready = ai_ready_wild_turn(parent_origin)
     payment = context['payment']
     effect = {'hit_blocked': False, **{key: value for key, value in payment.items() if key != 'absorption'}}
     if window.reactor_id:
@@ -165,6 +167,17 @@ async def continue_cast(db, session, combat, window):
                 'turn_state': public_move_state(get_turn_state(combat, context['parent_id'])),
                 'narration': '原法术或防御等待已失效，不再造成伤害；保留已付动作、反应与法术位。',
                 'combat_over': bool(context.get('closing_combat') or not session.combat_active)}
+            if delegated_ready and parent_owned and parent_response['combat_over']:
+                from services.combat_wild_magic_ready_service import close_ready_wild_hold, settle_ai_ready_wild
+                from services.combat_ready_spell_concentration_service import build_ready_spell_actor_state
+                ready_parent = context['parent_pending']['wild_magic_parent']['pending']['wild_magic_ready_parent']
+                updates = await close_ready_wild_hold(db, session, combat, caster, ready_parent)
+                actor_state = build_ready_spell_actor_state(caster)
+                parent_response.update(ready_action=None, concentration_ended=True,
+                    concentration_effect_updates=updates, actor_state=actor_state, caster_state=actor_state,
+                    turn_state=public_move_state(get_turn_state(combat, caster.id)))
+                parent_response, _ = await settle_ai_ready_wild(db, session=session, combat=combat,
+                    caster=caster, origin=parent_origin, response=parent_response, event=None, closing=True)
             response = {**parent_response, 'reaction_resolved': True}
         parent_response['pending_counterspell'] = False
         remember_parent(session, window, parent_response)
@@ -179,4 +192,7 @@ async def continue_cast(db, session, combat, window):
     remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
         actor_id=window.caster_id, payload=origin['payload'], response=response,
         follow_spell_receipt=parent_origin['receipt_key'])
+    if delegated_ready:
+        from services.instant_counterspell_service import replay_following_spell
+        response = await replay_following_spell(db, session, combat_receipt(session, origin['receipt_key']), response)
     return response, event

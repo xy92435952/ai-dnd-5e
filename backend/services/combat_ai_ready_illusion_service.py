@@ -8,7 +8,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from schemas.monster_spellcasting import MonsterSpellGrant
 from services.cantrip_source_service import CAST_KEY, bind_spell, spell_derived
 from services.combat_ai_budget_service import decision_allowed
-from services.combat_ai_illusion_service import can_automate_ready_illusion, capture_ai_illusion, planned_illusion_trigger
+from services.combat_ai_illusion_service import capture_ai_illusion, planned_illusion_trigger
 from services.combat_core_spell_service import field, put
 from services.combat_death_save_service import turn_token
 from services.combat_disguise_service import is_disguise_self
@@ -57,8 +57,6 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
         if not enemy:
             spell = bind_spell(caster, spell, spell_name=spell_name)
         derived = (caster.get('derived') or {}) if enemy else spell_derived(caster, spell)
-        if not can_automate_ready_illusion(derived, level):
-            return None
         facts, dc = capture_ai_illusion(session, combat, caster, spell, level, decision,
             actor_id if is_disguise_self(spell) else None, derived.get('spell_save_dc'))
         if type(dc) is not int or dc <= 0:
@@ -122,27 +120,31 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
     return result
 
 
-async def finish_ai_ready_declaration(db, session, combat, caster, window, response, *, advance):
+async def finish_ai_ready_declaration(db, session, combat, caster, response, *, actor_id, token,
+        advance, closing=False):
     from services.ai_counterspell_service import remember_result
     from services.combat_banishment_return_ai_spell_service import finish_ai_spell_turn
 
     result = {key:value for key,value in response.items() if key != 'combat'}
-    result.update(damage=0, next_turn_index=combat.current_turn_index, round_number=combat.round_number,
-        entity_positions=dict(combat.entity_positions or {}), player_can_react=bool(window.reactor_id))
-    if window.cast_state.get('closing_combat'):
+    result.update(actor_id=actor_id, damage=result.get('damage') or 0,
+        next_turn_index=combat.current_turn_index, round_number=combat.round_number,
+        entity_positions=dict(combat.entity_positions or {}),
+        player_can_react=bool(result.get('reaction_prompt')))
+    result.setdefault('actor_name', field(caster, 'name') or actor_id)
+    if closing:
         result['combat_over'] = True
     if advance:
         from api.combat.ai_turn_utils import resolve_ai_end_of_turn
         enemies = list((session.game_state or {}).get('enemies') or ())
         is_enemy = isinstance(caster, dict)
         if is_enemy:
-            caster = next((row for row in enemies if str(row['id']) == window.caster_id), caster)
-        name = field(caster, 'name') or window.caster_id
+            caster = next((row for row in enemies if str(row['id']) == actor_id), caster)
+        name = field(caster, 'name') or actor_id
         logs = await resolve_ai_end_of_turn(db, session_id=str(session.id), session=session, combat=combat,
             actor_name=name, is_enemy=is_enemy, enemy=caster if is_enemy else None,
             character=None if is_enemy else caster, enemies=enemies)
         db.add_all(logs)
-        result = await finish_ai_spell_turn(db, session=session, combat=combat, actor_id=window.caster_id,
-            actor_name=name, saved={'turn_token':window.turn_token}, result=result)
-    return remember_result(session, combat, window.caster_id, window.turn_token, result,
-        allow_new_defense=True, complete=bool(window.cast_state.get('closing_combat')))
+        result = await finish_ai_spell_turn(db, session=session, combat=combat, actor_id=actor_id,
+            actor_name=name, saved={'turn_token':token}, result=result)
+    return remember_result(session, combat, actor_id, token, result,
+        allow_new_defense=True, complete=closing or result.get('combat_over', False))

@@ -2,6 +2,95 @@
 from copy import deepcopy
 from dataclasses import asdict
 
+from fastapi import HTTPException
+
+AI_READY_WILD_RECEIPT = 'ai_ready_wild_receipt'
+
+
+def ai_ready_wild_turn(origin):
+    if (origin or {}).get('source') == 'ready_wild_magic':
+        return origin.get('ai_ready_turn_token')
+    return None
+
+
+async def close_ready_wild_hold(db, session, combat, caster, ready_parent):
+    from services.concentration_identity_service import INSTANCE_KEY
+    from services.combat_concentration_effect_service import set_concentration_with_cleanup
+    from services.combat_turn_state_service import get_turn_state, save_turn_state
+
+    ready = ready_parent['ready']
+    current = (caster.class_resources or {}).get(INSTANCE_KEY) or {}
+    updates = []
+    if current.get('id') == ready_parent['hold_id'] and caster.concentration == ready['concentration_spell_name']:
+        updates = await set_concentration_with_cleanup(db, session, caster, None)
+    state = get_turn_state(combat, caster.id)
+    if state.get('ready_action') == ready:
+        state.pop('ready_action')
+        save_turn_state(combat, caster.id, state)
+    return updates
+
+
+def _ai_ready_response(combat, actor_id, response, prompt=None):
+    from services.counterspell_cutting_words_service import CHECK_CHOICES
+    result = {key: value for key, value in response.items() if key != 'combat'}
+    prompt = prompt or result.get('reaction_prompt')
+    result.update(action='ready_action', actor_id=actor_id, reaction_prompt=prompt,
+        player_can_react=bool(prompt), next_turn_index=combat.current_turn_index, round_number=combat.round_number,
+        entity_positions=deepcopy(combat.entity_positions),
+        concentration_effect_updates=result.get('concentration_effect_updates') or [])
+    if (prompt or {}).get('trigger') in {'spell_cast', *CHECK_CHOICES}:
+        result['pending_counterspell'] = True
+    return result
+
+
+def replay_ai_ready_wild_wait(session, combat, record, token, binding):
+    from services.combat_command_service import combat_receipt
+    from services.combat_death_save_service import turn_token
+    from services.combat_slow_spell_delay_service import player_spell_is_waiting
+
+    key = binding.get('key') if isinstance(binding, dict) else None
+    original = combat_receipt(session, key) if isinstance(key, str) and key.startswith('ready:') else None
+    if (combat is None or not session.combat_active or str(combat.id) != record.combat_id
+            or turn_token(combat) != token or not original or original.fingerprint != binding.get('fingerprint')
+            or original.actor_character_id != record.actor_character_id or original.combat_id != record.combat_id
+            or not original.response or not player_spell_is_waiting(original.response)):
+        raise HTTPException(409, '原托管准备施法的涌动回执已经改变，请刷新。')
+    return _ai_ready_response(combat, record.actor_character_id, original.response)
+
+
+async def settle_ai_ready_wild(db, *, session, combat, caster, origin, response, event, closing=False):
+    token = ai_ready_wild_turn(origin)
+    if not token:
+        return response, event
+    from services.ai_counterspell_service import identity
+    from services.combat_ai_ready_illusion_service import finish_ai_ready_declaration
+    from services.combat_command_service import combat_command_fingerprint, combat_receipt
+    from services.combat_death_save_service import turn_token
+    from services.combat_slow_spell_delay_service import player_spell_is_waiting
+
+    actor_id = str(caster.id)
+    payload = origin['payload']
+    if (token != payload.get('expected_turn_token') or actor_id != payload.get('entity_id')
+            or str(combat.id) != payload.get('combat_id') or origin['receipt_key'] != f"ready:{payload.get('request_id')}"):
+        raise HTTPException(409, '原托管准备施法的声明身份已经改变，请刷新。')
+    old = combat_receipt(session, identity(str(combat.id), token))
+    if old and old.response and old.response.get('ai_counter_complete'):
+        return response, event  # A synchronously resolved return already finished this turn.
+    waiting = (not closing and (player_spell_is_waiting(response) or bool(event and event.reaction_prompt)))
+    adapted = _ai_ready_response(combat, actor_id, response, event.reaction_prompt if event else None)
+    if waiting:
+        adapted[AI_READY_WILD_RECEIPT] = {
+            'key': origin['receipt_key'], 'fingerprint': combat_command_fingerprint(payload)}
+    result = await finish_ai_ready_declaration(db, session, combat, caster, adapted,
+        actor_id=actor_id, token=token, advance=not (waiting or adapted.get('combat_over') or closing)
+        and session.combat_active and turn_token(combat) == token, closing=closing)
+    if event:
+        event = event.model_copy(update={key: value for key, value in result.items()
+            if key in type(event).model_fields})
+    # Only the machine-turn receipt needs a pointer to the declaration.
+    result.pop(AI_READY_WILD_RECEIPT, None)
+    return result, event
+
 
 def capture_ready_wild_magic(caster, ready):
     from services.combat_area_cast_service import is_supported_area_spell
@@ -25,14 +114,16 @@ async def begin_ready_wild_magic(db, *, session, combat, caster, ready, window):
     snapshot = window.cast_state.get('wild_magic_declaration_snapshot')
     if not snapshot or not is_supported_area_spell({'name_en': 'Fireball'}) or ready.get('wild_magic_declared'):
         return None
-    from fastapi import HTTPException
     if (snapshot.get('version') != 1 or snapshot.get('spell_level') != ready['spell_level']
             or not isinstance(snapshot.get('spell'), dict) or not isinstance(snapshot.get('derived'), dict)):
         raise HTTPException(409, '原准备施法的狂野魔法快照已丢失，请刷新。')
     spell, derived = deepcopy(snapshot['spell']), deepcopy(snapshot['derived'])
+    from services.magic_initiate_spell_service import MAGIC_INITIATE_RESOURCE_SOURCE
+    from_feat = (ready.get('disguise_cast') or {}).get('resource') == 'magic_initiate'
     wild = resolve_combat_wild_magic_for_cast(caster=caster, spell=spell,
         spell_level=ready['spell_level'], combat=combat, derived=derived,
-        roll_dice=roll_dice, roll_wild_magic_surge=roll_wild_magic_surge)
+        roll_dice=roll_dice, roll_wild_magic_surge=roll_wild_magic_surge,
+        resource_source=MAGIC_INITIATE_RESOURCE_SOURCE if from_feat else None)
     if wild.updated_class_resources is not None:
         caster.class_resources = wild.updated_class_resources
     ready['wild_magic_declared'] = True
@@ -54,6 +145,8 @@ async def begin_ready_wild_magic(db, *, session, combat, caster, ready, window):
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     origin = {**deepcopy(window.cast_state['origin']), 'source': 'ready_wild_magic',
         'pending_spell_id': window.pending_spell_id}
+    if window.cast_state.get('ai_ready_turn'):
+        origin['ai_ready_turn_token'] = window.turn_token
     pending = build_pending_spell(caster_id=str(caster.id), spell_name=ready['spell_name'],
         spell_level=ready['spell_level'], target_ids=[], is_cantrip=False, is_aoe=False,
         spell_type='ready', action_cost='none')
@@ -77,8 +170,12 @@ async def begin_ready_wild_magic(db, *, session, combat, caster, ready, window):
     except (SpellHitPending, SpellSavePending) as waiting:
         response, event = build_waiting_spell_response(session=session, combat=combat,
             caster=caster, pending=pending, prompt=waiting.prompt)
+        if ai_ready_wild_turn(origin):
+            response['concentration_effect_updates'] = deepcopy(window.cast_state.get('concentration_effect_updates', []))
     except RayReturnPending as waiting:
         response, event = waiting.response, ray_return_event(caster, waiting.response)
+    response, event = await settle_ai_ready_wild(db, session=session, combat=combat,
+        caster=caster, origin=origin, response=response, event=event)
     remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
         actor_id=str(caster.id), payload=origin['payload'], response=response)
     return response, event

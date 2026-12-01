@@ -138,6 +138,11 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         event.dice_result = {'type': 'spell', 'dice': dice, 'damage': damage}
         if ready_shield or enemy_push_defense:
             response['dice_result'] = deepcopy(event.dice_result)
+    from services.combat_wild_magic_ready_service import ai_ready_wild_turn
+    wild_origin = ((pending.get('wild_magic_parent') or {}).get('cast_state') or {}).get('origin')
+    if ai_ready_wild_turn(wild_origin):
+        # The transport projects this live prompt for its authorized reactor.
+        response['reaction_prompt'] = prompt
     return response, event
 
 

@@ -91,9 +91,11 @@ async def begin_wild_magic_fireball(db, *, session, combat, caster, pending, spe
     origin = cast_state.get('origin') or {}
     if origin.get('source') not in {'spell_confirm', 'ready_wild_magic'} or origin.get('pending_spell_id') != pending.get('pending_spell_id'):
         raise HTTPException(409, '狂野魔法缺少原施法命令，不能重新支付或猜测母术。')
-    center = deepcopy((combat.entity_positions or {}).get(str(caster.id)))
-    if not isinstance(center, dict):
+    position = (combat.entity_positions or {}).get(str(caster.id))
+    if not isinstance(position, dict):
         raise HTTPException(409, '狂野魔法火球术缺少原施法者位置。')
+    from services.combat_fireball_target_service import fireball_point
+    center = fireball_point(position)
     # Table 07–08 fixes this child at third level. It is not an upcast or
     # a new choice from the caster's current learned/prepared spell list.
     child_spell = {'name': '火球术', 'name_en': 'Fireball', 'rules_version': '5e_2014',
@@ -202,12 +204,17 @@ async def finish_countered_child(db, *, session, combat, caster, pending, window
     if original is None:
         raise HTTPException(409, '狂野魔法的原子反制窗口已经改变，请刷新。')
     parent, _, _ = require_wild_magic_parent(combat, caster, original)
+    updates = deepcopy(parent['concentration_effect_updates'])
+    ready_parent = parent['pending'].get('wild_magic_ready_parent')
+    if ready_parent and window.cast_state.get('closing_combat'):
+        from services.combat_wild_magic_ready_service import close_ready_wild_hold
+        updates.extend(await close_ready_wild_hold(db, session, combat, caster, ready_parent))
     return await finish_unavailable_child(db, session=session, combat=combat, caster=caster,
         pending=deepcopy(parent['pending']), spell=deepcopy(parent['spell']),
         application=_load_application(parent['application']),
         wild_magic=WildMagicResolution(**deepcopy(parent['wild_magic'])),
         spell_resource=deepcopy(parent['spell_resource']),
-        concentration_effect_updates=deepcopy(parent['concentration_effect_updates']),
+        concentration_effect_updates=updates,
         status='countered' if window.outcome == 'countered' else 'cancelled',
         reason='counterspell' if window.outcome == 'countered' else 'casting_interrupted',
         detail='子火球术被反制或施法中断，母术已经产生的效果及原费用保留。',

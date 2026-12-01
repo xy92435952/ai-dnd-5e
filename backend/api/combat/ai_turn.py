@@ -424,6 +424,8 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
             target_results=result.get("target_results") or [],
             aoe_results=result.get("aoe_results") or [],
             dc_source=result.get("dc_source"),
+            wild_magic_surge=result.get('wild_magic_surge'),
+            wild_magic_check=result.get('wild_magic_check'),
             concentration_check=result.get("concentration_check"),
             concentration_checks=result.get("concentration_checks") or [],
             skirmisher_reposition=result.get("skirmisher_reposition"),

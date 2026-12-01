@@ -54,6 +54,7 @@ def public_combat_payload(prompt):
         '_monster_spell_grant_id', '_monster_spell_grant_spent', 'npc_spell_grant_spent', 'spellcasting_grants',
         'wild_magic_parent', 'wild_magic_cast_state', 'wild_magic_check_turn',
         'wild_magic_declared', 'wild_magic_ready_parent', 'wild_magic_deferred_resolution',
+        'ai_ready_wild_receipt', 'ai_ready_turn_token',
         'wild_magic_declaration_snapshot', '_slow_delayed_spell', '_slow_spell_proposal',
         '_slow_spell_resume', '_slow_spell_roll', '_slow_ai_roll', '_slow_area_aim',
         '_slow_ai_completion', '_slow_ai_player_completion', '_slow_manual_ai_completion', '_slow_scene_application_id'}

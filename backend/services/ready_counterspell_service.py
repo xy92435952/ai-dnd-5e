@@ -170,7 +170,9 @@ async def continue_cast(db, session, combat, window):
         actor_id=window.caster_id, payload=origin['payload'], response=response)
     if window.cast_state.get('ai_ready_turn'):
         from services.combat_ai_ready_illusion_service import finish_ai_ready_declaration
-        response = await finish_ai_ready_declaration(db, session, combat, caster, window, response,
-            advance=owns_turn and not waiting and not window.cast_state.get('closing_combat'))
+        response = await finish_ai_ready_declaration(db, session, combat, caster, response,
+            actor_id=window.caster_id, token=window.turn_token,
+            advance=owns_turn and not waiting and not window.cast_state.get('closing_combat'),
+            closing=bool(window.cast_state.get('closing_combat')))
     event = CombatUpdate(**{key: value for key, value in response.items() if key != 'combat'})
     return response, event

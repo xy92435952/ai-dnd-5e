@@ -17,7 +17,11 @@ def spell_return_fields(response):
         'combat_over', 'outcome', 'combat', 'combat_revision', 'entity_positions')}
 
 
-async def begin_spell_return(db, *, session, combat, caster, origin, response, event):
+async def begin_spell_return(db, *, session, combat, caster, origin, response, event, closing=False):
+    from services.combat_wild_magic_ready_service import ai_ready_wild_turn, settle_ai_ready_wild
+    if ai_ready_wild_turn(origin):
+        return await settle_ai_ready_wild(db, session=session, combat=combat, caster=caster,
+            origin=origin, response=response, event=event, closing=closing)
     if (origin or {}).get('source') not in {'spell_confirm', 'ready_wild_magic'} or not has_unfinished_returns(combat):
         return response, event
     from services.combat_banishment_return_command_service import start_return_command, finish_return_command, save_command_frame

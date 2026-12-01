@@ -1027,7 +1027,8 @@ async def continue_cast(db, session, combat, window):
             response.update(pending_save=False, pending_defense=False, reaction_prompt=None,
                 pending_spell_id=window.pending_spell_id)
             response, event = await begin_spell_return(db, session=session, combat=combat, caster=caster,
-                origin=window.cast_state['origin'], response=response, event=event)
+                origin=window.cast_state['origin'], response=response, event=event,
+                closing=bool(window.cast_state.get('closing_combat')))
         except (SpellHitPending, SpellSavePending) as waiting:
             response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
                 pending=pending, prompt=waiting.prompt)
@@ -1488,11 +1489,13 @@ async def resume_ai(db, session, combat):
 
 
 async def close_windows(db, session, combat):
+    from services.combat_wild_magic_ready_service import ai_ready_wild_turn
     for window in list(windows(session).values()):
         if window.combat_id != str(combat.id):
             continue
         clear_prompt(combat, window)
-        if window.engine in {'ai', 'defense', 'spell_defense'} or window.cast_state.get('ai_ready_turn'):
+        if (window.engine in {'ai', 'defense', 'spell_defense'} or window.cast_state.get('ai_ready_turn')
+                or ai_ready_wild_turn(window.cast_state.get('origin'))):
             window.cast_state['closing_combat'] = True
         window.outcome = 'cancelled'
         response, _ = await continue_cast(db, session, combat, window)

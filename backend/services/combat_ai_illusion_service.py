@@ -49,11 +49,6 @@ def planned_illusion_trigger(session, combat, caster, participants):
     return None
 
 
-def can_automate_ready_illusion(derived, spell_level):
-    # A leveled Wild Magic Ready can open a second reaction tree on declaration.
-    return spell_level == 0 or not (derived.get('subclass_effects') or {}).get('wild_magic')
-
-
 def _enemy_spell_dc(caster):
     dc = (caster.get('derived') or {}).get('spell_save_dc', caster.get('spell_save_dc'))
     return dc if type(dc) is int and dc > 0 else None
