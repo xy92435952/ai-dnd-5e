@@ -53,10 +53,17 @@ def root_pending(window):
     except ValidationError:
         return None
     facts = saved.get('facts')
+    if not isinstance(facts, dict):
+        return None
+    fields = set(facts)
+    if isinstance(req, CantripIntent) and req.spell == 'minor-illusion' and 'spell_save_dc' in fields:
+        if type(facts['spell_save_dc']) is not int:
+            return None
+        fields.remove('spell_save_dc')
     if (window.mode == 'exploration'
             and root.spell_name == cast_label(req) and root.side == 'party'
             and root.caster_id == window.caster_id == req.character_id and root.spell_level == req.spell_level
-            and isinstance(facts, dict) and set(facts) == {'anchor','origin','actual_center'}):
+            and fields == {'anchor','origin','actual_center'}):
         return saved
     return None
 

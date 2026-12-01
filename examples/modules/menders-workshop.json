@@ -63,6 +63,7 @@
         "sentinel": {
           "id":"sentinel","kind":"npc","name":"黄铜构装守卫","location_id":"workshop",
           "state":{"creature_type":"construct"},"statistics":{"hp_current":3},
+          "exploration_observer":{"hearing_ft":25,"sight_ft":30,"investigation_modifier":2,"may_speak":true,"disposition":"guarded"},
           "physical_damage":{"breaks":[{"id":"shell","description":"外壳上一条三英寸裂口。","dimensions_inches":[3,0,0],"parts_present":true}]}
         },
         "mirror": {

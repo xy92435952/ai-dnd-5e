@@ -3,6 +3,7 @@ from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from schemas.exploration_observer import ObserverRuling
 from schemas.physical_damage import PhysicalSceneAnchor, TouchPosition
 
 NarrativeSpell = Literal['minor-illusion', 'prestidigitation', 'mage-hand']
@@ -33,6 +34,7 @@ class ActiveCantrip(BaseModel):
 class StoredCantrip(ActiveCantrip):
     caster_id: str
     anchor: PhysicalSceneAnchor
+    observer_rulings: dict[str, ObserverRuling] = Field(default_factory=dict, exclude_if=lambda value: not value)
 
 
 class CantripResult(BaseModel):

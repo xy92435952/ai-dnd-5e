@@ -9,12 +9,13 @@ from schemas.narrative_cantrip import ActiveCantrip, CantripBoard, CantripResult
 from services.adjudication_service import assert_no_pending_adjudication
 from services.banishment_continuation_service import scope
 from services.banishment_world_service import present_in_scene
-from services.cantrip_source_service import bind_spell, source_options
+from services.cantrip_source_service import bind_spell, source_options, spell_derived
 from services.combat_action_rules_service import action_blocking_reasons
 from services.combat_boss_command_service import assert_no_pending_boss_window
 from services.combat_command_service import combat_receipt, remember_combat_response, replay_combat_response
 from services.combat_core_spell_service import sight_blocked
 from services.exploration_interval_service import advance_exploration_interval
+from services.exploration_npc_ruling_service import rule_observers
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_action_service import stop_casting_for_activity
 from services.long_casting_clock_service import interrupt_casts_for_events, world_tick
@@ -190,6 +191,11 @@ async def finish_cantrip(db, session, caster, request, saved, outcome):
                         option_id=option, anchor=saved['anchor'], expires_at_tick=expiry)
                     state.adjudication.narrative_cantrips[f'{caster.id}:{request.spell}'] = row
                     details['expires_at_tick'] = expiry
+                    if request.spell in {'minor-illusion', 'mage-hand'} and (
+                            request.spell != 'minor-illusion' or 'spell_save_dc' in saved):
+                        observed = await rule_observers(session, caster, state, row, spec.choices[option],
+                            spell_save_dc=saved.get('spell_save_dc'))
+                        narration += ''.join(observed)
                 else:
                     entity.state['soiled'] = False
                     details['object_cleaned'] = True
@@ -238,6 +244,8 @@ async def cast_cantrip(db, session, caster, request, user_id):
         await stop_casting_for_activity(db, session, caster, activity='other_action')
         pay_spell_material(caster, material, session=session)
         saved = {'anchor': anchor, 'origin': origin.model_dump(), 'actual_center': point.model_dump()}
+        if request.spell == 'minor-illusion':
+            saved['spell_save_dc'] = spell_derived(caster, spell)['spell_save_dc']
         window = await begin_area_counterspell(db, session, caster, request, user_id, saved)
         if window and window.reactor_id:
             settled = result(session, request, 'pending_counterspell', f'{spec.label}等待反制选择。')

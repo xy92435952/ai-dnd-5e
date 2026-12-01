@@ -2152,6 +2152,17 @@
           ],
           "default": null,
           "title": "Cleanable Volume Cu Inches"
+        },
+        "exploration_observer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExplorationObserver"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -2759,6 +2770,70 @@
         }
       },
       "title": "EnemyBehavior",
+      "type": "object"
+    },
+    "ExplorationObserver": {
+      "additionalProperties": false,
+      "properties": {
+        "hearing_ft": {
+          "anyOf": [
+            {
+              "maximum": 300,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hearing Ft"
+        },
+        "sight_ft": {
+          "anyOf": [
+            {
+              "maximum": 300,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sight Ft"
+        },
+        "investigation_modifier": {
+          "anyOf": [
+            {
+              "maximum": 30,
+              "minimum": -20,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Investigation Modifier"
+        },
+        "may_speak": {
+          "default": false,
+          "title": "May Speak",
+          "type": "boolean"
+        },
+        "disposition": {
+          "default": "guarded",
+          "enum": [
+            "guarded",
+            "curious",
+            "conversational"
+          ],
+          "title": "Disposition",
+          "type": "string"
+        }
+      },
+      "title": "ExplorationObserver",
       "type": "object"
     }
   },

@@ -9,9 +9,11 @@ import pytest
 
 from api.auth import create_token
 from models import User
-from schemas.gameplay import FactVisibility, WorldEntity
+from schemas.exploration_observer import ExplorationObserver
+from schemas.gameplay import CreatureStatistics, FactVisibility, WorldEntity
 from schemas.physical_damage import PhysicalScene, TouchPosition
 from services import exploration_narrative_cantrip_service as cantrips
+from services import exploration_npc_ruling_service as npc_rulings
 from services.banishment_continuation_service import scope
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_clock_service import world_tick
@@ -44,6 +46,18 @@ async def cantrip_scene(db_session, sample_session, sample_character, sample_use
     await db_session.commit()
     headers = {'Authorization': f'Bearer {create_token(sample_user.id, sample_user.username)}'}
     return sample_session, caster, headers
+
+
+def add_observer(state, identity, point, *, hidden=False, hearing=25, sight=None, **flags):
+    scene = state.world.physical_scene
+    state.world.entities[identity] = WorldEntity(id=identity, kind='npc',
+        name='暗哨' if hidden else '工坊守卫', location_id=scene.location_id,
+        visibility=FactVisibility(scope='dm' if hidden else 'party'),
+        statistics=CreatureStatistics(hp_current=7),
+        exploration_observer=ExplorationObserver(hearing_ft=hearing, sight_ft=sight,
+            investigation_modifier=2 if hearing else None, may_speak=sight is not None, disposition='curious'),
+        state=flags)
+    scene.positions[identity] = TouchPosition.model_validate(point)
 
 
 def make_request(session, actor, kind, intent):
@@ -181,18 +195,10 @@ async def test_recast_replaces_timed_effect_and_it_expires_on_the_shared_clock(
     assert model.await_count == 2
 
 
-@pytest.mark.skipif(not os.environ.get('DND_PILOT_LIVE_SETTINGS'), reason='Explicit synthetic online probe only')
-@pytest.mark.parametrize('kind, intent, option', [
-    ('minor-illusion', '请制造一串脚步声。', 'footsteps'),
-    ('prestidigitation', '让污痕从表面褪去。', 'stain_fades'),
-    ('mage-hand', '让手指微微弯曲。', 'curled_fingers'),
-])
-async def test_configured_model_through_production_http(client, db_session, cantrip_scene, monkeypatch,
-        kind, intent, option):
+def enable_synthetic_provider(monkeypatch):
     from dotenv import dotenv_values
     from langchain_openai import ChatOpenAI
     from services import llm
-    import time
 
     configured = dotenv_values(Path(os.environ['DND_PILOT_LIVE_SETTINGS']), interpolate=False)
     key = configured.get('LLM_API_KEY')
@@ -207,6 +213,20 @@ async def test_configured_model_through_production_http(client, db_session, cant
             model=model, max_retries=0, timeout=7, **options, **optional)
 
     monkeypatch.setattr(llm, 'get_llm', live_factory)
+    return model
+
+
+@pytest.mark.skipif(not os.environ.get('DND_PILOT_LIVE_SETTINGS'), reason='Explicit synthetic online probe only')
+@pytest.mark.parametrize('kind, intent, option', [
+    ('minor-illusion', '请制造一串脚步声。', 'footsteps'),
+    ('prestidigitation', '让污痕从表面褪去。', 'stain_fades'),
+    ('mage-hand', '让手指微微弯曲。', 'curled_fingers'),
+])
+async def test_configured_model_through_production_http(client, db_session, cantrip_scene, monkeypatch,
+        kind, intent, option):
+    import time
+
+    model = enable_synthetic_provider(monkeypatch)
     original = cantrips.request_presentation
     calls = []
     async def counted(*args, **kwargs):
@@ -229,7 +249,7 @@ async def test_configured_model_through_production_http(client, db_session, cant
 
 @pytest.mark.parametrize('answer', ['counterspell', 'decline'])
 async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
-        client, db_session, cantrip_scene, monkeypatch, sample_user, answer):
+        client, db_session, cantrip_scene, monkeypatch, sample_user, combat_server_dice, answer):
     from datetime import UTC, datetime
 
     from models import SessionMember
@@ -252,6 +272,8 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
     set_character_control(session, reactor, user_id=guest.id)
     state = read_gameplay_state(session)
     state.world.physical_scene.positions[str(reactor.id)] = TouchPosition(x=5, y=6)
+    add_observer(state, 'sentinel', {'x': 7, 'y': 6})
+    add_observer(state, 'secret', {'x': 8, 'y': 6}, hidden=True)
     write_gameplay_state(session, state)
     now = datetime.now(UTC).replace(tzinfo=None)
     db_session.add_all([
@@ -262,13 +284,17 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
     model = AsyncMock(return_value='{"option_id":"footsteps"}')
     monkeypatch.setattr(cantrips, 'request_presentation', model)
 
+    npc = AsyncMock(return_value='{"choices":{"1":"examine_sound","2":"listen"}}')
+    combat_server_dice(d20=[15] if answer == 'decline' else [])
+    monkeypatch.setattr(npc_rulings, 'request_reactions', npc)
+
     body = make_request(session, caster, 'minor-illusion', '脚步声')
     path = f'/game/sessions/{session.id}'
     cast = await client.post(endpoint(session), headers=headers, json=body)
     assert cast.status_code == 200, cast.text
     waiting = cast.json()
     assert waiting['status'] == 'pending_counterspell' and waiting['world_tick'] == 0
-    assert not model.await_count
+    assert not model.await_count and not npc.await_count
     assert (await client.post(endpoint(session), headers=headers, json=body)).json() == waiting
     assert (await client.post(endpoint(session), headers=headers, json={**body, 'request_id': str(uuid4())})).status_code == 409
 
@@ -281,6 +307,10 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
     prompt = observed.json()['game_state']['pending_exploration_reaction']
     assert prompt['type'] == 'counterspell'
     assert '_exploration_narrative_cantrip_counterspell' not in observed.text and 'instant_spell_id' not in prompt
+    # A changed sheet cannot substitute for the chance/DC frozen by the paid cast.
+    await db_session.refresh(caster)
+    caster.derived = {**caster.derived, 'spell_save_dc': 20}
+    await db_session.commit()
     request = {'prompt_id': prompt['id'], 'character_id': reactor.id, 'reaction_type': answer}
     if answer == 'counterspell':
         request['spell_slot_level'] = 3
@@ -291,7 +321,17 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
     terminal = (await client.post(endpoint(session), headers=headers, json=body)).json()
     assert terminal['world_tick'] == 1 and terminal['elapsed_seconds'] == 6
     assert terminal['status'] == ('resolved' if answer == 'decline' else 'countered')
-    assert model.await_count == (answer == 'decline')
+    assert model.await_count == npc.await_count == (answer == 'decline')
+    assert '暗哨' not in reaction.text and '暗哨' not in terminal['narration']
+    await db_session.refresh(session)
+    effects = read_gameplay_state(session).adjudication.narrative_cantrips
+    if answer == 'decline':
+        assert '工坊守卫仔细辨听' in terminal['narration']
+        rulings = next(iter(effects.values())).observer_rulings
+        assert set(rulings) == {'sentinel', 'secret'}
+        assert rulings['sentinel'].check.model_dump() == {'dc': 10, 'd20': 15, 'total': 17, 'discerned': True}
+    else:
+        assert not effects
     await db_session.refresh(reactor)
     assert reactor.spell_slots == {'3rd': int(answer == 'decline')}
 
@@ -376,3 +416,187 @@ async def test_authored_workshop_exposes_and_cleans_bell_without_repairing_it(
     bell = read_gameplay_state(session).world.entities['bell']
     assert bell.state == {'charges': 0, 'magic_lost': True, 'soiled': False}
     assert not any(entry.repaired for entry in bell.physical_damage.breaks)
+
+@pytest.mark.parametrize('face,discerned', [(12, False), (13, True)])
+async def test_minor_illusion_audible_npcs_use_bound_investigation(
+        client, db_session, cantrip_scene, monkeypatch, combat_server_dice, face, discerned):
+    session, caster, auth = cantrip_scene
+    from services.dnd_rules import calc_derived
+
+    caster.ability_scores = {**caster.ability_scores, 'int': 20}
+    caster.derived = calc_derived(caster.char_class, caster.level, caster.ability_scores)
+    state = read_gameplay_state(session)
+    add_observer(state, 'sentinel', {'x': 7, 'y': 6})
+    add_observer(state, 'secret', {'x': 8, 'y': 5}, hidden=True)
+    add_observer(state, 'deaf', {'x': 8, 'y': 4}, deafened=True)
+    add_observer(state, 'behind-wall', {'x': 10, 'y': 5})
+    add_observer(state, 'above', {'x': 7, 'y': 5, 'z': 26})
+    add_observer(state, 'busy', {'x': 7, 'y': 7}, busy=True)
+    state.world.physical_scene.grid_data = {'9_5': 'wall'}
+    write_gameplay_state(session, state)
+    await db_session.commit()
+    from tests.integration.test_burning_hands_147_acceptance import dice_spy
+
+    combat_server_dice(d20=[face])
+    dice = dice_spy(monkeypatch)
+    model = AsyncMock(return_value='{"choices":{"1":"examine_sound","2":"listen"}}')
+    monkeypatch.setattr(npc_rulings, 'request_reactions', model)
+
+    url = endpoint(session)
+    command = make_request(session, caster, 'minor-illusion', '')
+    response = await client.post(url, headers=auth, json=command)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['status'] == 'resolved' and body['world_tick'] == 1
+    assert '工坊守卫仔细辨听' in body['narration']
+    assert '暗哨' not in response.text and 'discerned' not in response.text and 'd20' not in response.text
+    assert (await client.post(url, headers=auth, json=command)).json() == body
+    public = await client.get(f'/game/sessions/{session.id}', headers=auth)
+    assert public.status_code == 200 and 'observer_rulings' not in public.text
+    assert 'exploration_observer' not in public.text and '暗哨' not in public.text
+    active = await client.get(f'{url}/{caster.id}', headers=auth)
+    assert active.status_code == 200 and 'observer_rulings' not in active.text
+    await db_session.refresh(session)
+    effect, = read_gameplay_state(session).adjudication.narrative_cantrips.values()
+    reactions = effect.observer_rulings
+    assert set(reactions) == {'sentinel', 'secret', 'busy'}
+    assert reactions['sentinel'].check.model_dump() == {'dc': 15, 'd20': face, 'total': face + 2, 'discerned': discerned}
+    assert reactions['secret'].option_id == 'listen' and reactions['secret'].check is None
+    assert reactions['busy'].selection == 'forced_by_scene'
+    assert model.await_count == 1 and sum(call.args == (1, 20) for call in dice.call_args_list) == 1
+    stimulus, menus = model.call_args.args
+    assert stimulus == '一声铃响' and set(menus) == {'1', '2'}
+    assert '暗哨' not in json.dumps(menus, ensure_ascii=False)
+    assert read_gameplay_state(session).world.physical_scene.positions['sentinel'] == TouchPosition(x=7, y=6)
+
+
+@pytest.mark.parametrize('proposed', [
+    '{"choices":{"1":"ask"}}',
+    '{"choices":{"1":"examine_sound"},"damage":20}',
+    '{"choices":{"999":"examine_sound","1":"examine_sound"}}',
+    TimeoutError(),
+])
+async def test_invalid_or_unavailable_observer_choices_use_default(
+        client, db_session, cantrip_scene, monkeypatch, proposed):
+    session, caster, auth = cantrip_scene
+    state = read_gameplay_state(session)
+    add_observer(state, 'sentinel', {'x': 7, 'y': 6})
+    write_gameplay_state(session, state)
+    await db_session.commit()
+    model = AsyncMock(side_effect=proposed) if isinstance(proposed, Exception) else AsyncMock(return_value=proposed)
+    monkeypatch.setattr(npc_rulings, 'request_reactions', model)
+
+    response = await client.post(endpoint(session), headers=auth, json=make_request(session, caster, 'minor-illusion', ''))
+    assert response.status_code == 200 and response.json()['status'] == 'resolved'
+    assert '工坊守卫留意着这阵声响' in response.json()['narration']
+    await db_session.refresh(session)
+    effect, = read_gameplay_state(session).adjudication.narrative_cantrips.values()
+    reaction = effect.observer_rulings['sentinel']
+    assert reaction.option_id == 'listen' and reaction.selection == 'fallback' and reaction.check is None
+    assert model.await_count == 1 and world_tick(session) == 1
+
+
+async def test_mage_hand_uses_same_choices_with_distinct_visual_rules(
+        client, db_session, cantrip_scene, monkeypatch, combat_server_dice):
+    session, caster, auth = cantrip_scene
+    state = read_gameplay_state(session)
+    add_observer(state, 'sentinel', {'x': 7, 'y': 6}, hearing=None, sight=25, deafened=True)
+    add_observer(state, 'hidden', {'x': 8, 'y': 6}, hearing=None, sight=25, hidden=True)
+    add_observer(state, 'blind', {'x': 6, 'y': 4}, hearing=None, sight=25, blinded=True)
+    add_observer(state, 'covered', {'x': 10, 'y': 5}, hearing=None, sight=25)
+    add_observer(state, 'occupied', {'x': 6, 'y': 4}, hearing=None, sight=25, busy=True)
+    state.world.physical_scene.grid_data = {'9_5': 'wall'}
+    write_gameplay_state(session, state)
+    await db_session.commit()
+    from tests.integration.test_burning_hands_147_acceptance import dice_spy
+
+    combat_server_dice(d20=[20])
+    dice = dice_spy(monkeypatch)
+    model = AsyncMock(return_value='{"choices":{"1":"ask","2":"ask"}}')
+    monkeypatch.setattr(npc_rulings, 'request_reactions', model)
+    url = endpoint(session)
+    command = make_request(session, caster, 'mage-hand', '')
+    response = await client.post(url, headers=auth, json=command)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['status'] == 'resolved' and body['world_tick'] == 1
+    assert '工坊守卫开口询问' in body['narration'] and '暗哨' not in response.text
+    assert (await client.post(url, headers=auth, json=command)).json() == body
+    await db_session.refresh(session)
+    effect, = read_gameplay_state(session).adjudication.narrative_cantrips.values()
+    assert {name: ruling.option_id for name, ruling in effect.observer_rulings.items()} == {
+        'sentinel': 'ask', 'hidden': 'ask', 'occupied': 'watch'}
+    assert all(ruling.check is None for ruling in effect.observer_rulings.values())
+    assert model.await_count == 1 and not dice.call_args_list
+
+
+async def test_narrative_world_patch_cannot_author_npc_observer_profile():
+    from pydantic import ValidationError
+    from schemas.gameplay import WorldPatch
+
+    with pytest.raises(ValidationError, match='trusted author data'):
+        WorldPatch(entities=[WorldEntity(id='fake', kind='npc', name='假守卫',
+            exploration_observer=ExplorationObserver(hearing_ft=25))])
+
+
+async def test_authored_workshop_admits_observer_without_runtime_seed(
+        client, db_session, sample_user, sample_character, upload_env, monkeypatch):
+    from tests.integration.test_authored_physical_space import auth, create, imported
+
+    module_id = await imported(client, sample_user)
+    session = await create(client, db_session, sample_user, sample_character, module_id)
+    caster = sample_character
+    caster.char_class, caster.cantrips = 'Wizard', ['Minor Illusion', 'Mage Hand']
+    caster.equipment = {'gear': ['Component Pouch']}
+    await db_session.commit()
+    model = AsyncMock(side_effect=['{"choices":{"1":"listen"}}', '{"choices":{"1":"ask"}}'])
+    monkeypatch.setattr(npc_rulings, 'request_reactions', model)
+    for spell, expected in [('minor-illusion', '黄铜构装守卫留意'), ('mage-hand', '黄铜构装守卫开口询问')]:
+        payload = {**make_request(session, caster, spell, ''), 'point': {'x': 2, 'y': 4}}
+        result = await client.post(endpoint(session), headers=auth(sample_user), json=payload)
+        assert result.status_code == 200, result.text
+        assert expected in result.json()['narration']
+        await db_session.refresh(session)
+    assert world_tick(session) == 2 and model.await_count == 2
+
+@pytest.mark.skipif(not os.environ.get('DND_PILOT_LIVE_SETTINGS'), reason='Explicit synthetic online probe only')
+@pytest.mark.parametrize('spell, allowed', [
+    ('minor-illusion', {'listen', 'examine_sound'}),
+    ('mage-hand', {'watch', 'ask'}),
+])
+async def test_configured_npc_model_through_actual_spell(
+        client, db_session, cantrip_scene, monkeypatch, spell, allowed):
+    model = enable_synthetic_provider(monkeypatch)
+    session, caster, auth = cantrip_scene
+    state = read_gameplay_state(session)
+    add_observer(state, 'synthetic-example', {'x': 7, 'y': 6}, sight=20)
+    write_gameplay_state(session, state)
+    await db_session.commit()
+
+    from time import perf_counter
+
+    original = npc_rulings.request_reactions
+
+    async def report_provider(*args):
+        start = perf_counter()
+        try:
+            raw = await original(*args)
+            print('NPC_PROVIDER_RESPONSE', round(perf_counter() - start, 2), repr(raw)[:240])
+            return raw
+        except BaseException as error:
+            print('NPC_PROVIDER_ERROR', round(perf_counter() - start, 2), type(error).__name__)
+            raise
+
+    provider = AsyncMock(wraps=report_provider)
+    monkeypatch.setattr(npc_rulings, 'request_reactions', provider)
+    url = endpoint(session)
+    body = make_request(session, caster, spell, '')
+    response = await client.post(url, headers=auth, json=body)
+    assert response.status_code == 200 and response.json()['status'] == 'resolved'
+    assert (await client.post(url, headers=auth, json=body)).json() == response.json()
+    await db_session.refresh(session)
+    effect, = read_gameplay_state(session).adjudication.narrative_cantrips.values()
+    choice = effect.observer_rulings['synthetic-example']
+    assert choice.selection == 'model' and choice.option_id in allowed
+    assert provider.await_count == 1 and world_tick(session) == 1
+    print('NPC_LIVE_RESULT', model, spell, choice.option_id)

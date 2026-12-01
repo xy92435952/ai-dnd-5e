@@ -20,6 +20,7 @@ def initialize_module_world(session, module_content: dict, *, authored_physical=
             entity.pop('physical_creature', None)
             entity.pop('object_combat', None)
             entity.pop('plant', None)
+            entity.pop('exploration_observer', None)
             entity.pop('cleanable_volume_cu_inches', None)
     state = read_gameplay_state(session)
     state.world = WorldState.model_validate(raw)
@@ -60,9 +61,10 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
             values.pop('physical_creature', None)
             values.pop('object_combat', None)
             values.pop('plant', None)
+            values.pop('exploration_observer', None)
             values.pop('cleanable_volume_cu_inches', None)
             if (current.object_combat is not None or current.plant is not None
-                    or current.cleanable_volume_cu_inches is not None):
+                    or current.cleanable_volume_cu_inches is not None or current.exploration_observer is not None):
                 # A narrative rename/mood cannot convert an authoritative object
                 # into a creature or erase its HP/ignition/application ledger.
                 values['kind'] = current.kind

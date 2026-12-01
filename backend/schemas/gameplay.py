@@ -8,6 +8,7 @@ from schemas.long_casting_reaction import ExplorationReactionClock
 from schemas.instant_counterspell import InstantCounterWindow
 from schemas.exploration_activity import ExplorationActivity
 from schemas.physical_damage import PhysicalDamage, PhysicalScene, PhysicalPart, PhysicalCreature, MendingContactPreparation
+from schemas.exploration_observer import ExplorationObserver
 from schemas.narrative_cantrip import StoredCantrip
 from schemas.object_combat import ObjectCombatProfile
 from schemas.plant import PlantProfile
@@ -80,10 +81,13 @@ class WorldEntity(DomainModel):
     physical_creature: PhysicalCreature | None = None
     object_combat: ObjectCombatProfile | None = None
     plant: PlantProfile | None = None
+    exploration_observer: ExplorationObserver | None = Field(default=None, exclude_if=lambda value: value is None)
     cleanable_volume_cu_inches: int | None = Field(default=None, strict=True, gt=0)
 
     @model_validator(mode='after')
     def object_profile_kind(self):
+        if self.exploration_observer is not None and self.kind != 'npc':
+            raise ValueError('Exploration observers must be NPCs')
         if self.cleanable_volume_cu_inches is not None and self.kind != 'object':
             raise ValueError('Cleanable volume requires a world object')
         if self.object_combat is not None and self.kind != 'object':
@@ -114,6 +118,8 @@ class WorldPatch(DomainModel):
 
     @model_validator(mode='after')
     def no_inferred_physical_damage(self):
+        if any(entity.exploration_observer is not None for entity in self.entities):
+            raise ValueError('Exploration observer profiles must be trusted author data')
         if any(entity.cleanable_volume_cu_inches is not None for entity in self.entities):
             raise ValueError('Cleanable volume must come from trusted mechanics or authored world data')
         if any(entity.plant is not None for entity in self.entities):
