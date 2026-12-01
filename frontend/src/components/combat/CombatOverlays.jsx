@@ -18,6 +18,7 @@ function formatCuttingWordsAction(actionType) {
 }
 
 export default function CombatOverlays({
+  sessionId,
   smitePrompt,
   smiteRetryPending,
   isProcessing,
@@ -88,6 +89,7 @@ export default function CombatOverlays({
       {spellModalOpen && (
         <SpellModal
           key={playerId}
+          sessionId={sessionId}
           spells={playerAvailableSpells}
           identityIssues={spellIdentityIssues}
           cantrips={playerCantrips}

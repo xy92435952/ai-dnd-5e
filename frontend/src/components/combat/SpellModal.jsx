@@ -27,6 +27,7 @@ import { spellRayCount, spellRayTargets, spellRayDisabledReason } from '../../ut
  *   onSpellHover - (spell|null, lockedCenter?) => void  可选，用于地图范围预览
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { gameApi } from '../../api/client'
 import { SpellIcon } from '../Icons'
 import SpellModalTabs from './SpellModalTabs'
 import SpellModalList from './SpellModalList'
@@ -64,6 +65,7 @@ import { requiresSpellConsent } from '../../utils/spellConsent'
 import SpellConsentRequest from './SpellConsentRequest'
 
 export default function SpellModal({
+  sessionId,
   spells = [],
   identityIssues = [],
   cantrips = [],
@@ -111,6 +113,7 @@ export default function SpellModal({
   const [attachedSoundDraft, setAttachedSoundDraft] = useState(initialAccompanyingSoundDraft)
   const [illusionDraft, setIllusionDraft] = useState({})
   const [disguiseDraft, setDisguiseDraft] = useState(defaultDisguiseDraft)
+  const [belongings, setBelongings] = useState([])
   const [disguiseResource, setDisguiseResource] = useState('')
   const caster = (playerId ? combat?.entities?.[playerId] : combat?.player) || null
   const illusion = spellNameMatches(selectedSpell, 'Minor Illusion')
@@ -119,6 +122,14 @@ export default function SpellModal({
   const baseIllusionMode = illusionMode === 'combined' ? 'image' : illusionMode
   const attachedSound = combined ? parseAccompanyingSound(attachedSoundDraft) : null
   const disguise = spellNameMatches(selectedSpell, 'Disguise Self')
+  useEffect(() => {
+    if (!disguise || !sessionId || !playerId) return
+    let current = true
+    gameApi.narrativeCantripView(sessionId, playerId)
+      .then(view => { if (current) setBelongings(view.disguise_item_options || []) })
+      .catch(() => { if (current) setBelongings([]) })
+    return () => { current = false }
+  }, [disguise, sessionId, playerId, combat?.session_revision, combat?.combat_revision])
   const illusionOrigin = combat?.entity_positions?.[playerId]
   const illusionAxes = [['x', '横格', 19], ['y', '纵格', 11], ['z', '高度（尺）', 10000]]
   const illusionPoint = Object.fromEntries(illusionAxes.map(([axis]) => [axis, illusionDraft[axis] ?? illusionOrigin?.[axis] ?? 0]))
@@ -203,7 +214,7 @@ export default function SpellModal({
   const mask = hasMaskOfManyFaces(caster)
   const tabAvailable = (lvl) => slotAvailable(lvl) + (magicInitiateAvailable(lvl) ? 1 : 0)
     + (mask && lvl === 1 ? 1 : 0)
-  const disguiseAppearance = disguise ? parseDisguiseAppearance(disguiseDraft) : null
+  const disguiseAppearance = disguise ? parseDisguiseAppearance(disguiseDraft, belongings) : null
   const disguiseResources = []
   if (disguise && mask && level === 1) {
     disguiseResources.push({ key: MASK_OF_MANY_FACES, label: '万面大师 · 随意施法' })
@@ -256,7 +267,7 @@ export default function SpellModal({
   const illusionError = illusion
     ? combined && !attachedSound ? '请填写有效的伴随声响' : minorIllusionPlacementError(illusionPlacement, illusionOrigin)
     : ''
-  const disguiseError = disguise ? disguiseAppearanceError(disguiseDraft) : ''
+  const disguiseError = disguise ? disguiseAppearanceError(disguiseDraft, belongings) : ''
   const effectiveCastDisabledReason = disguiseError || illusionError || orbError || slowError || (missileCount
     ? (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || missileError
     : castDisabledReason)
@@ -365,7 +376,7 @@ export default function SpellModal({
               {disguiseResources.map(resource => <option key={resource.key} value={resource.key}>{resource.label}</option>)}
             </select>
           </label>}
-          <DisguiseAppearanceFields draft={disguiseDraft} onChange={setDisguiseDraft} />
+          <DisguiseAppearanceFields draft={disguiseDraft} onChange={setDisguiseDraft} items={belongings} />
         </div>}
         {illusion && <div className="spell-metamagic">
           <label>幻象形式

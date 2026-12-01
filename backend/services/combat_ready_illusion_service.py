@@ -72,8 +72,14 @@ def require_held_illusion(session, combat, actor_id, ready, spell):
         and ready.get('trigger_square') == original.get('trigger_square') == payload.get('trigger_square'))
     if not valid:
         raise HTTPException(409, '原准备法术的外观、施法难度或费用已经改变。')
-    return snapshot, (
-        require_illusion_placement(ready) if choice_key == 'illusion_placement' else require_disguise_cast(ready))
+    if choice_key == 'illusion_placement':
+        return snapshot, require_illusion_placement(ready)
+    disguise = require_disguise_cast(ready)
+    if disguise.appearance.item_changes:
+        from services.disguise_belongings_service import disguise_binding_matches
+        if not disguise_binding_matches(disguise.appearance, snapshot.get('appearance')):
+            raise HTTPException(409, '原准备易容术的随身物品记录已改变。')
+    return snapshot, disguise
 
 
 async def perceives_illusion_trigger(db, combat, caster, moving_id, enemies, old_pos, ready):

@@ -70,6 +70,11 @@ def root_pending(window):
         if type(facts.get('spell_save_dc')) is not int:
             return None
         fields.remove('spell_save_dc')
+    if isinstance(req, DisguiseSelfCast) and req.appearance.item_changes:
+        from services.disguise_belongings_service import disguise_binding_matches
+        if not disguise_binding_matches(req.appearance, facts.get('disguise_appearance')):
+            return None
+        fields.remove('disguise_appearance')
     if (window.mode == 'exploration'
             and root.spell_name == cast_label(req) and root.side == 'party'
             and root.caster_id == window.caster_id == req.character_id and root.spell_level == req.spell_level

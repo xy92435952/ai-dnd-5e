@@ -2,7 +2,7 @@
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from schemas.narrative_cantrip import BattleDisguiseCast
+from schemas.narrative_cantrip import BattleDisguiseAppearance, BattleDisguiseCast
 from services.banishment_world_service import present_in_scene
 from services.combat_spell_application_service import SpellApplicationResult
 from services.eldritch_invocation_service import MASK_OF_MANY_FACES, require_mask_of_many_faces
@@ -57,6 +57,8 @@ def paid_disguise_dc(caster, spell, pending, choice):
 
 
 def apply_battle_disguise(session, caster_id, pending, choice):
-    record_disguise(session, caster_id, pending['spell_level'], pending['disguise_save_dc'], choice.appearance)
+    held_appearance = (pending.get('ready_illusion_cast') or {}).get('appearance')
+    appearance = BattleDisguiseAppearance.model_validate(held_appearance) if held_appearance else choice.appearance
+    record_disguise(session, caster_id, pending['spell_level'], pending['disguise_save_dc'], appearance)
     mark_session_revision_changed(session)
     return SpellApplicationResult()

@@ -200,6 +200,9 @@ async def confirm_pending_spell(
     )
     disguise_self = is_disguise_self(spell)
     disguise_cast = None
+    from services.disguise_belongings_service import validate_disguise_belongings
+    paid_disguise = (resolution or pending.get('cast_costs_paid') or pending.get('slot_already_consumed')
+        or pending.get('ready_illusion_cast'))
     from services.rule_support_service import spell_admission_error
     from services.third_caster_learning_service import third_caster_spell_access_error
     support_error = spell_admission_error(runtime_spell_name, spell,
@@ -233,6 +236,8 @@ async def confirm_pending_spell(
                 validate_disguise_battle(session, combat_obj, caster,
                     target_ids=resolved_core_targets, destination=pending.get('destination'), aoe_center=pending.get('aoe_center'))
                 pending['disguise_save_dc'] = paid_disguise_dc(caster, spell, pending, disguise_cast)
+                if not paid_disguise:
+                    validate_disguise_belongings(caster, disguise_cast.appearance)
             if not resolution and not pending.get('cast_costs_paid') and not pending.get('slot_already_consumed'):
                 resolved_core_targets = await validate_first_cantrip_targets(db, spell=spell,
                     session=session, caster=caster, caster_id=caster_entity_id,
@@ -367,6 +372,10 @@ async def confirm_pending_spell(
         bardic_target_id=bardic_target_id,
     )
 
+    if disguise_cast is not None and not paid_disguise and disguise_cast.appearance.item_changes:
+        appearance = validate_disguise_belongings(caster, disguise_cast.appearance, bind=True)
+        disguise_cast = disguise_cast.model_copy(update={'appearance': appearance})
+        pending['disguise_cast'] = disguise_cast.model_dump(mode='json')
     spell_resource = (resolution or slow_resume or {}).get('spell_resource')
     at_will_disguise = disguise_cast is not None and disguise_cast.resource == MASK_OF_MANY_FACES
     if (pending.get("slot_already_consumed") or (disguise_self and pending.get('ready_illusion_cast'))

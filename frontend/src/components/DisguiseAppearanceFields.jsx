@@ -1,4 +1,9 @@
-export default function DisguiseAppearanceFields({ draft, onChange, disabled, allowModel = false }) {
+export default function DisguiseAppearanceFields({ draft, onChange, disabled, allowModel = false, items = [] }) {
+  const changes = draft.item_changes || []
+  const setItem = (itemId, change) => {
+    const others = changes.filter(item => item.item_id !== itemId)
+    onChange({ ...draft, item_changes: change ? [...others, { item_id: itemId, ...change }] : others })
+  }
   return <>
     <label>高度变化（英寸）
       <input type="number" min={-12} max={12} required value={draft.height_inches} disabled={disabled}
@@ -24,5 +29,30 @@ export default function DisguiseAppearanceFields({ draft, onChange, disabled, al
         placeholder="脸部、衣物、护甲或随身物品"
         onChange={event => onChange({ ...draft, appearance_description: event.target.value })} />
     </label>}
+    {(items.length > 0 || changes.length > 0) && <details>
+      <summary>改变随身物品外观</summary>
+      {items.map(item => {
+        const change = changes.find(row => row.item_id === item.item_id)
+        return <div key={item.item_id}>
+          <label>{item.name}的外观轮廓
+            <select value={change?.outline || ''} disabled={disabled || (!change && changes.length >= 12)}
+              onChange={event => setItem(item.item_id, event.target.value
+                ? { outline: event.target.value, description: change?.description || '' } : null)}>
+              <option value="">保持原样</option>
+              <option value="same">只改变外观细节</option>
+              <option value="larger">看起来更大</option>
+              <option value="smaller">看起来更小</option>
+            </select>
+          </label>
+          {change && <label>{item.name}的外观描述
+            <input type="text" maxLength={200} required value={change.description} disabled={disabled}
+              onChange={event => setItem(item.item_id, { outline: change.outline, description: event.target.value })} />
+          </label>}
+        </div>
+      })}
+      {changes.filter(change => !items.some(item => item.item_id === change.item_id)).map(change =>
+        <button key={change.item_id} type="button" className="btn-ghost" disabled={disabled}
+          onClick={() => setItem(change.item_id, null)}>移除已变化的物品选择</button>)}
+    </details>}
   </>
 }

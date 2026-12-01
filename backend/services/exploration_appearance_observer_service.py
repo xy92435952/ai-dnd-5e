@@ -8,6 +8,7 @@ from services.banishment_world_service import present_in_scene
 from services.character_control_service import character_operator
 from services.combat_fear_service import _sense_range, can_see_fear_source
 from services.dnd_rules import normalize_conditions
+from services.disguise_belongings_service import visible_disguise_belongings
 from services.exploration_disguise_service import active_disguise, apparent_description
 from services.exploration_npc_ruling_service import (
     eligible_observers, occupied_observer_actions, roll_observer_investigation, sound_blocked, within_range,
@@ -143,7 +144,7 @@ async def observe_active_disguises(db, session, *, activity_id=None, resolved_ch
             if len(options) > 1:
                 # The visual description is observed data. The engine grants the reaction choices.
                 menus[key] = {'disposition': profile.disposition,
-                    'appearance': apparent_description(caster, effect, use_real=False),
+                    'appearance': _apparent_npc_view(caster, effect, use_real=False),
                     'options': {option: REACTIONS[option] for option in options}}
 
     async def propose():
@@ -176,6 +177,12 @@ async def observe_active_disguises(db, session, *, activity_id=None, resolved_ch
         write_gameplay_state(session, state)
 
 
+def _apparent_npc_view(caster, effect, *, use_real=True):
+    description = apparent_description(caster, effect, use_real=use_real)
+    altered = [name for _, name, change in visible_disguise_belongings(caster.id, caster, effect) if change]
+    return '，'.join([description, *altered])
+
+
 def npc_appearance_context(session, state, caster):
     """Give the narrative DM each known interlocutor's view, without private rolls."""
     scene = trusted_scene(session, state)
@@ -190,7 +197,7 @@ def npc_appearance_context(session, state, caster):
             continue
         observation = effect.npc_observations.get(entity.id)
         recognized = truesight or (observation is not None and observation.recognized)
-        views[entity.id] = {'appearance': apparent_description(caster, None if recognized else effect)}
+        views[entity.id] = {'appearance': _apparent_npc_view(caster, None if recognized else effect)}
         if observation and observation.option_id == 'address_appearance':
             views[entity.id]['addressed_actor'] = True
     return views

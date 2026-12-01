@@ -2759,6 +2759,8 @@ export interface components {
             expected_session_revision: number;
             /** Expected World Tick */
             expected_world_tick: number;
+            /** Item Key */
+            item_key?: string | null;
             /**
              * Operation
              * @enum {string}
@@ -3004,6 +3006,8 @@ export interface components {
             build: "same" | "slimmer" | "broader";
             /** Height Inches */
             height_inches: number;
+            /** Item Changes */
+            item_changes?: components["schemas"]["DisguiseItemChange"][];
             /**
              * Outfit
              * @enum {string}
@@ -3153,6 +3157,8 @@ export interface components {
             cleanable_objects?: components["schemas"]["CleanableObject"][];
             /** Disabled Reason */
             disabled_reason?: string | null;
+            /** Disguise Item Options */
+            disguise_item_options?: components["schemas"]["DisguiseItemOption"][];
             /** Disguise Slots */
             disguise_slots?: components["schemas"]["DisguiseSlot"][];
             /** Dismissible Disguise Id */
@@ -4423,8 +4429,29 @@ export interface components {
             build: "same" | "slimmer" | "broader";
             /** Height Inches */
             height_inches: number;
+            /** Item Changes */
+            item_changes?: components["schemas"]["DisguiseItemChange"][];
             /** Outfit */
             outfit?: ("ordinary" | "traveler" | "formal" | "plain" | "custom") | null;
+        };
+        /** DisguiseItemChange */
+        DisguiseItemChange: {
+            /** Description */
+            description: string;
+            /** Item Id */
+            item_id: string;
+            /**
+             * Outline
+             * @enum {string}
+             */
+            outline: "same" | "larger" | "smaller";
+        };
+        /** DisguiseItemOption */
+        DisguiseItemOption: {
+            /** Item Id */
+            item_id: string;
+            /** Name */
+            name: string;
         };
         /** DisguiseSelfCast */
         DisguiseSelfCast: {
@@ -7657,11 +7684,20 @@ export interface components {
              * @default false
              */
             discerned: boolean;
+            /** Items */
+            items?: components["schemas"]["VisibleBelonging"][];
             /** Name */
             name: string;
             point: components["schemas"]["TouchPosition"];
             /** Subject Id */
             subject_id: string;
+        };
+        /** VisibleBelonging */
+        VisibleBelonging: {
+            /** Description */
+            description: string;
+            /** Key */
+            key: string;
         };
         /** WeaponBondRequest */
         WeaponBondRequest: {

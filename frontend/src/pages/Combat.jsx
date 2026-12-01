@@ -680,6 +680,7 @@ export default function Combat() {
       />
 
       <CombatOverlays
+        sessionId={sessionId}
         consentCommand={consentCommand}
         smitePrompt={smitePrompt || smiteRecoveryPrompt}
         smiteRetryPending={smiteRetryPending}

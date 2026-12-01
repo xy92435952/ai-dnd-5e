@@ -172,7 +172,9 @@ async def prepare_spell_roll(
             target_ids=[*(target_ids or []), *([target_id] if target_id is not None else [])],
             destination=destination, aoe_center=aoe_center)
         if not paid_cast:
+            from services.disguise_belongings_service import validate_disguise_belongings
             validate_disguise_resource(caster, spell_level, disguise_cast.resource)
+            validate_disguise_belongings(caster, disguise_cast.appearance)
     from services.rule_support_service import spell_admission_error
     support_error = spell_admission_error(spell_name, spell, has_illusion_placement=illusion_placement is not None,
         has_disguise_cast=disguise_cast is not None) or (

@@ -176,6 +176,19 @@ class IllusionInteraction(BaseModel):
 DisguiseOutfit = Literal['ordinary', 'traveler', 'formal', 'plain', 'custom']
 
 
+class DisguiseItemChange(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+
+    item_id: str = Field(min_length=1, max_length=100)
+    description: IllusionDescription
+    outline: Literal['same', 'larger', 'smaller']
+
+
+class DisguiseItemOption(BaseModel):
+    item_id: str
+    name: str
+
+
 class DisguiseAppearance(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
 
@@ -183,11 +196,14 @@ class DisguiseAppearance(BaseModel):
     build: Literal['same', 'slimmer', 'broader']
     outfit: DisguiseOutfit | None = None
     appearance_description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
+    item_changes: list[DisguiseItemChange] = Field(default_factory=list, max_length=12, exclude_if=lambda value: not value)
 
     @model_validator(mode='after')
     def validate_appearance_description(self):
         if (self.outfit == 'custom') != (self.appearance_description is not None):
             raise ValueError('Choose a custom appearance with a visual description or an outfit preset')
+        if len({change.item_id for change in self.item_changes}) != len(self.item_changes):
+            raise ValueError('Each belonging can have only one appearance')
         return self
 
 
@@ -234,6 +250,7 @@ class AppearanceInteraction(BaseModel):
     expected_world_tick: int = Field(ge=0)
     expected_session_revision: int = Field(ge=0)
     subject_id: str = Field(min_length=1, max_length=100)
+    item_key: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$', exclude_if=lambda value: value is None)
     effect_id: str | None = Field(default=None, min_length=1, max_length=80)
     battle: IllusionCombatTurn | None = Field(default=None, exclude_if=lambda value: value is None)
 
@@ -241,6 +258,8 @@ class AppearanceInteraction(BaseModel):
     def validate_dismissal(self):
         if (self.effect_id is not None) != (self.operation == 'dismiss'):
             raise ValueError('Only dismissal must name the current effect')
+        if self.item_key is not None and self.operation != 'touch':
+            raise ValueError('An item key is only valid for a touch')
         return self
 
 
@@ -255,12 +274,18 @@ class StoredDisguise(BaseModel):
     npc_observations: dict[str, AppearanceObservation] = Field(default_factory=dict, exclude_if=lambda value: not value)
 
 
+class VisibleBelonging(BaseModel):
+    key: str
+    description: str
+
+
 class VisibleAppearance(BaseModel):
     subject_id: str
     name: str
     point: TouchPosition
     description: str
     can_touch: bool
+    items: list[VisibleBelonging] = Field(default_factory=list, exclude_if=lambda value: not value)
     discerned: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
@@ -336,6 +361,7 @@ class CantripView(BaseModel):
     observed_sounds: list[ObservedSound] = Field(default_factory=list, exclude_if=lambda value: not value)
     visible_appearances: list[VisibleAppearance] = Field(default_factory=list, exclude_if=lambda value: not value)
     disguise_slots: list[DisguiseSlot] = Field(default_factory=list, exclude_if=lambda value: not value)
+    disguise_item_options: list[DisguiseItemOption] = Field(default_factory=list, exclude_if=lambda value: not value)
     dismissible_disguise_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     dismissible_illusion_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     battle: IllusionCombatOptions | None = Field(default=None, exclude_if=lambda value: value is None)

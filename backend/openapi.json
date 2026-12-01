@@ -353,6 +353,18 @@
             "title": "Expected World Tick",
             "type": "integer"
           },
+          "item_key": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Key"
+          },
           "operation": {
             "enum": [
               "touch",
@@ -993,6 +1005,14 @@
             "title": "Height Inches",
             "type": "integer"
           },
+          "item_changes": {
+            "items": {
+              "$ref": "#/components/schemas/DisguiseItemChange"
+            },
+            "maxItems": 12,
+            "title": "Item Changes",
+            "type": "array"
+          },
           "outfit": {
             "enum": [
               "ordinary",
@@ -1506,6 +1526,13 @@
               }
             ],
             "title": "Disabled Reason"
+          },
+          "disguise_item_options": {
+            "items": {
+              "$ref": "#/components/schemas/DisguiseItemOption"
+            },
+            "title": "Disguise Item Options",
+            "type": "array"
           },
           "disguise_slots": {
             "items": {
@@ -4590,6 +4617,14 @@
             "title": "Height Inches",
             "type": "integer"
           },
+          "item_changes": {
+            "items": {
+              "$ref": "#/components/schemas/DisguiseItemChange"
+            },
+            "maxItems": 12,
+            "title": "Item Changes",
+            "type": "array"
+          },
           "outfit": {
             "anyOf": [
               {
@@ -4614,6 +4649,58 @@
           "build"
         ],
         "title": "DisguiseAppearance",
+        "type": "object"
+      },
+      "DisguiseItemChange": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}]+$",
+            "title": "Description",
+            "type": "string"
+          },
+          "item_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Item Id",
+            "type": "string"
+          },
+          "outline": {
+            "enum": [
+              "same",
+              "larger",
+              "smaller"
+            ],
+            "title": "Outline",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "description",
+          "outline"
+        ],
+        "title": "DisguiseItemChange",
+        "type": "object"
+      },
+      "DisguiseItemOption": {
+        "properties": {
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "name"
+        ],
+        "title": "DisguiseItemOption",
         "type": "object"
       },
       "DisguiseSelfCast": {
@@ -14121,6 +14208,13 @@
             "title": "Discerned",
             "type": "boolean"
           },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VisibleBelonging"
+            },
+            "title": "Items",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -14141,6 +14235,24 @@
           "can_touch"
         ],
         "title": "VisibleAppearance",
+        "type": "object"
+      },
+      "VisibleBelonging": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "description"
+        ],
+        "title": "VisibleBelonging",
         "type": "object"
       },
       "WeaponBondRequest": {

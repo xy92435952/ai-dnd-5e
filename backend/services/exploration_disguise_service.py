@@ -5,7 +5,7 @@ from fastapi import HTTPException
 
 from models import GameLog
 from schemas.gameplay import WorldEntity
-from schemas.narrative_cantrip import DisguiseSlot, StoredDisguise, VisibleAppearance
+from schemas.narrative_cantrip import DisguiseAppearance, DisguiseSlot, StoredDisguise, VisibleAppearance, VisibleBelonging
 from services.banishment_continuation_service import scope
 from services.banishment_world_service import AWAY, present_in_scene
 from services.cantrip_source_service import bind_spell, spell_derived
@@ -13,6 +13,9 @@ from services.character_roster import CharacterRoster
 from services.combat_command_service import combat_receipt, remember_combat_response, replay_combat_response
 from services.combat_fear_service import _sense_range, can_see_fear_source
 from services.combat_held_item_service import can_reach_adjacent
+from services.disguise_belongings_service import (
+    disguise_item_options, validate_disguise_belongings, visible_disguise_belongings,
+)
 from services.dnd_rules import get_effective_derived, normalize_conditions
 from services.eldritch_invocation_service import (
     MASK_OF_MANY_FACES, has_mask_of_many_faces, require_mask_of_many_faces,
@@ -202,6 +205,7 @@ async def project_appearances(db, session, viewer, view, combat=None):
             return
         if not any(str(row.get('character_id')) == str(viewer.id) for row in combat.turn_order or ()):
             return
+        view.disguise_item_options = disguise_item_options(viewer)
         if own := active_disguise(session, state, viewer.id):
             view.dismissible_disguise_id = own.cast_id
         if origin := battle_position(session, state, viewer, combat):
@@ -224,6 +228,8 @@ async def project_appearances(db, session, viewer, view, combat=None):
         view.disguise_slots.extend(DisguiseSlot(level=level, resource='slot', remaining=remaining)
             for level, key in enumerate(SLOT_KEYS, 1)
             if (remaining := (viewer.spell_slots or {}).get(key, 0)) > 0)
+    if view.disguise_slots:
+        view.disguise_item_options = disguise_item_options(viewer)
     await _project_visible_people(db, session, state, viewer, view, scene, origin)
     if view.disguise_slots or view.dismissible_disguise_id or view.visible_appearances:
         try:
@@ -256,9 +262,12 @@ async def _project_visible_people(db, session, state, viewer, view, scene, origi
             continue
         effect = subject_disguise(session, state, subject, combat)
         discerned = effect is not None and already_discerned(viewer, origin, target, effect)
+        visible_actor = world_actor if world_actor is not None else subject
+        visible_effect = None if discerned else effect
         view.visible_appearances.append(VisibleAppearance(subject_id=identity, name=field(subject, 'name') or '未知生物',
-            point=target, description=apparent_description(
-                world_actor if world_actor is not None else subject, None if discerned else effect),
+            point=target, description=apparent_description(visible_actor, visible_effect),
+            items=[VisibleBelonging(key=key, description=description)
+                   for key, description, _ in visible_disguise_belongings(identity, visible_actor, visible_effect)],
             can_touch=can_reach_adjacent(scene.grid_data, origin.model_dump(), target.model_dump()),
             discerned=discerned))
 
@@ -274,7 +283,7 @@ def interaction_target(session, state, actor, subject, command, *, combat=None, 
         effect = active_disguise(session, state, actor.id)
         if not effect or effect.cast_id != command.effect_id or not present_in_scene(actor, session):
             raise HTTPException(409, '当前可解消的易容已变化。')
-        return effect
+        return effect, None
     if subject is None or str(actor.id) == str(field(subject, 'id')):
         raise HTTPException(409, '当前无法观察该角色。')
     scene = combat
@@ -291,16 +300,29 @@ def interaction_target(session, state, actor, subject, command, *, combat=None, 
     effect = subject_disguise(session, state, subject, combat)
     if effect and already_discerned(actor, origin, target, effect):
         raise HTTPException(409, '你已辨认出这次易容。')
-    return effect
+    if command.item_key:
+        visible_actor = world_actor if world_actor is not None else subject
+        for key, _, change in visible_disguise_belongings(command.subject_id, visible_actor, effect):
+            if command.item_key == key:
+                return effect, change
+        raise HTTPException(409, '当前无法触碰这件随身物品，请重新选择。')
+    return effect, None
 
 
-def apply_appearance_interaction(state, actor, effect, command):
+def apply_appearance_interaction(state, actor, interaction, command):
     from services.exploration_illusion_service import investigate
 
+    effect, change = interaction
     if command.operation == 'dismiss':
         del state.adjudication.disguises[str(actor.id)]
         return '你解消了易容术。', None
     if command.operation == 'touch':
+        if command.item_key:
+            if change and change.outline != 'same':
+                effect.discerned_by.append(str(actor.id))
+                detail = '手穿过了所见边缘' if change.outline == 'larger' else '手提前碰到了实际边缘'
+                return f'{detail}。你识破了易容。', None
+            return '触碰没有提供足够线索。', None
         if effect and (effect.appearance.height_inches or effect.appearance.build != 'same'):
             effect.discerned_by.append(str(actor.id))
             return '触碰时，实际轮廓与看到的不吻合。你识破了易容。', None
@@ -335,6 +357,7 @@ async def _prepare(db, session, caster, req):
     assert_ready(session, caster)
     _, origin = positioned_scene(session, caster, read_gameplay_state(session))
     spell = spell_service.get(SPELL_NAME)
+    validate_disguise_belongings(caster, req.appearance)
     learned, free = slot_access(caster, req.spell_level, SPELL_NAME)
     slots = None
     if req.resource == MASK_OF_MANY_FACES:
@@ -375,8 +398,10 @@ async def finish_disguise_cast(db, session, caster, req, saved, outcome):
             if outfit is None:
                 outfit, source = await presentation(req.intent, OUTFITS)
                 details['selection'] = source
+            appearance = (DisguiseAppearance.model_validate(saved['disguise_appearance'])
+                if 'disguise_appearance' in saved else req.appearance)
             effect = record_disguise(session, caster.id, req.spell_level, saved['spell_save_dc'],
-                req.appearance.model_copy(update={'outfit':outfit}))
+                appearance.model_copy(update={'outfit':outfit}))
             status, narration = 'resolved', '易容术生效，持续一小时。'
             details['expires_at_tick'] = effect.expires_at_tick
     db.add(GameLog(session_id=session.id, role='system', log_type='system', content=narration))
@@ -413,12 +438,15 @@ async def cast_disguise(db, session, caster, req, user_id):
     else:
         origin, slots, material, dc = current
         await stop_casting_for_activity(db, session, caster, activity='other_action')
+        appearance = validate_disguise_belongings(caster, req.appearance, bind=True)
         if req.resource == 'magic_initiate':
             consume_magic_initiate_spell_use(caster)
         elif slots is not None:
             caster.spell_slots = slots
         pay_spell_material(caster, material, session=session)
         saved = {'anchor':anchor, 'origin':origin, 'actual_center':origin, 'spell_save_dc':dc}
+        if appearance.item_changes:
+            saved['disguise_appearance'] = appearance.model_dump(mode='json')
         window = await begin_area_counterspell(db, session, caster, req, user_id, saved)
         if window and window.reactor_id:
             settled = result(session, req, 'pending_counterspell', '易容术等待反制选择。')

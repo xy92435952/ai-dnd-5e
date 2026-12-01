@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { gameApi } from '../api/client'
 import DisguiseAppearanceFields from './DisguiseAppearanceFields'
 import IllusionSoundScheduleFields, { IllusionAccompanyingSoundFields, IllusionSoundVolumeField } from './IllusionSoundScheduleFields'
-import { MASK_OF_MANY_FACES, defaultDisguiseDraft, parseDisguiseAppearance } from '../utils/disguise'
+import { MASK_OF_MANY_FACES, defaultDisguiseDraft, disguiseAppearanceError, parseDisguiseAppearance } from '../utils/disguise'
 import {
   initialAccompanyingSoundDraft, initialMinorIllusionSoundDraft, minorIllusionDescriptionLimit,
   minorIllusionSoundVolumes, parseAccompanyingSound, parseMinorIllusionSoundSchedule, validMinorIllusionDescription,
@@ -78,7 +78,8 @@ export default function ExplorationNarrativeCantripPanel({
   const disguiseSlots = view?.disguise_slots || []
   const slotKey = slot => `${slot.resource}:${slot.level}`
   const disguiseSlot = disguiseSlots.find(slot => slotKey(slot) === disguiseSlotKey) || disguiseSlots[0]
-  const disguiseAppearance = parseDisguiseAppearance(disguiseDraft)
+  const belongings = view?.disguise_item_options || []
+  const disguiseAppearance = parseDisguiseAppearance(disguiseDraft, belongings)
   const hasAppearance = Boolean(disguiseSlot || view?.dismissible_disguise_id || view?.visible_appearances?.length)
 
   async function settle(recover, interaction) {
@@ -173,6 +174,15 @@ export default function ExplorationNarrativeCantripPanel({
               onClick={() => settle(false, { subject_id: person.subject_id, operation: 'touch' })}>
               {combatMode ? '接触检查（动作）' : '接触检查'}</button>
           </div>}
+          {person.items?.length > 0 && <div role="group" aria-label="随身物品">
+            {person.items.map(item => <div key={item.key}>
+              <span>{item.description}</span>
+              {!person.discerned && <button type="button" className="btn-ghost"
+                disabled={actionBlocked || !person.can_touch}
+                onClick={() => settle(false, { subject_id: person.subject_id, operation: 'touch', item_key: item.key })}>
+                {combatMode ? '接触物品（动作）' : '接触物品'}：{item.description}</button>}
+            </div>)}
+          </div>}
         </li>)}
       </ul>}
       {view?.dismissible_disguise_id && <button type="button" className="btn-ghost" disabled={actionBlocked}
@@ -193,14 +203,15 @@ export default function ExplorationNarrativeCantripPanel({
               </option>)}
             </select>
           </label>
-          <DisguiseAppearanceFields draft={disguiseDraft} onChange={setDisguiseDraft} disabled={blocked} allowModel />
+          <DisguiseAppearanceFields draft={disguiseDraft} onChange={setDisguiseDraft} disabled={blocked} items={belongings} allowModel />
         </div>
         <div className="sleep-aim-actions">
           {disguiseDraft.outfit === 'ai' && <label>装束意图（可选）
             <input value={disguiseIntent} maxLength={200} disabled={blocked}
               onChange={event => setDisguiseIntent(event.target.value)} />
           </label>}
-          <button type="submit" className="btn-gold" disabled={blocked || !disguiseAppearance}>施放易容术</button>
+          <button type="submit" className="btn-gold" title={disguiseAppearanceError(disguiseDraft, belongings)}
+            disabled={blocked || !disguiseAppearance}>施放易容术</button>
         </div>
       </form>}
       {view?.dismissible_illusion_id && <button type="button" className="btn-ghost" disabled={actionBlocked}

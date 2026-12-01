@@ -256,6 +256,10 @@ async def ready_action(
                 'spell_context': build_spell_resolution_context(original_derived)}
         material_plan = await plan_session_spell_material(db, session, actor, spell, target_ids=[req.target_id],
             omit_verbal_somatic=req.metamagic == 'subtle')
+        if disguise_resource is not None and req.disguise_cast.appearance.item_changes:
+            from services.disguise_belongings_service import validate_disguise_belongings
+            appearance = validate_disguise_belongings(actor, req.disguise_cast.appearance, bind=True)
+            held_illusion['ready_illusion_cast']['appearance'] = appearance.model_dump(mode='json')
         slot_already_consumed = False
         slot_key = None
         slots_remaining = None
