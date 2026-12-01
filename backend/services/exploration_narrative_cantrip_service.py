@@ -14,7 +14,7 @@ from services.combat_action_rules_service import action_blocking_reasons
 from services.combat_boss_command_service import assert_no_pending_boss_window
 from services.combat_command_service import combat_receipt, remember_combat_response, replay_combat_response
 from services.combat_core_spell_service import sight_blocked
-from services.exploration_illusion_service import IMAGE_OBJECTS, observation_view
+from services.exploration_illusion_service import IMAGE_OBJECTS, battle_observations, observation_view
 from services.exploration_interval_service import advance_exploration_interval
 from services.exploration_npc_ruling_service import rule_observers
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
@@ -106,10 +106,12 @@ def eligible_spells(caster):
     return [spell for spell, spec in CANTRIPS.items() if source_options(caster, spec.catalog_name)]
 
 
-def view_cantrips(session, caster):
+def view_cantrips(session, caster, combat=None):
     view = CantripView(world_tick=world_tick(session), session_revision=int(session.session_revision or 0),
         spells=eligible_spells(caster))
     if session.combat_active:
+        view.spells = []
+        view.observed_images = battle_observations(session, read_gameplay_state(session), caster, combat)
         return view
     state = read_gameplay_state(session)
     try:

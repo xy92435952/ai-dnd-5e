@@ -33,3 +33,4 @@ class ObserverRuling(BaseModel):
     option_id: Literal['listen', 'examine_sound', 'watch_image', 'examine_image', 'watch', 'ask']
     selection: Literal['model', 'fallback', 'forced_by_scene']
     check: ObserverCheck | None = None
+    action_tick: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)

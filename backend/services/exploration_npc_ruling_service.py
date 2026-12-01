@@ -9,6 +9,7 @@ from services.combat_tactical_service import terrain_kind
 from services.dnd_rules import normalize_conditions, roll_skill_check
 from services.exploration_world_npc_service import npc_matches_scene, positioned_npc, world_npc_bindings
 from services.gameplay_domain import apply_ability_check_profile
+from services.long_casting_clock_service import world_tick
 from services.scene_option_service import select_options
 
 
@@ -73,11 +74,16 @@ async def rule_observers(session, caster, state, effect, stimulus):
     illusion = effect.spell == 'minor-illusion'
     sound = illusion and effect.illusion_mode != 'image'
     spell_save_dc = effect.spell_save_dc
-    caster_conditions = normalize_conditions(caster.conditions or [])
+    caster_conditions = normalize_conditions(caster.conditions or []) if caster is not None else []
+    tick = world_tick(session)
+    occupied_actions = {identity for row in state.adjudication.narrative_cantrips.values()
+        for identity, reply in row.observer_rulings.items() if reply.action_tick == tick}
     bindings = world_npc_bindings(session)
     candidates = {}
     menus = {}
     for entity in state.world.entities.values():
+        if entity.id in effect.observer_rulings or entity.id in effect.discerned_by:
+            continue
         profile = entity.exploration_observer
         if not profile or not positioned_npc(entity, scene) or entity.state.get('present_in_scene') is False:
             continue
@@ -90,7 +96,7 @@ async def rule_observers(session, caster, state, effect, stimulus):
             continue
         conditions = set(normalize_conditions(actor.get('conditions') or []))
         can_examine = (spell_save_dc is not None and profile.investigation_modifier is not None
-            and not entity.state.get('busy'))
+            and entity.id not in occupied_actions and not entity.state.get('busy'))
         if sound:
             if (not within_range(effect.point, target, profile.hearing_ft)
                     or conditions & {'deafened', 'silenced'} or entity.state.get('deafened') or entity.state.get('silenced')
@@ -131,10 +137,57 @@ async def rule_observers(session, caster, state, effect, stimulus):
             rolled = apply_ability_check_profile(roll_skill_check(roller, 'investigation', spell_save_dc), state.rules)
             check = ObserverCheck(dc=spell_save_dc, d20=rolled['d20'], total=rolled['total'],
                 discerned=rolled['success'])
-        effect.observer_rulings[entity.id] = ObserverRuling(option_id=option, selection=selection, check=check)
-        public = visible_response(caster, entity, actor, caster_conditions, scene, target)
+        effect.observer_rulings[entity.id] = ObserverRuling(
+            option_id=option, selection=selection, check=check, action_tick=tick if check else None)
+        public = caster is not None and visible_response(caster, entity, actor, caster_conditions, scene, target)
         if public and (option != 'ask'
                 or ('deafened' not in caster_conditions and 'silenced' not in caster_conditions
                     and not sound_blocked(scene, scene.positions[str(caster.id)], target))):
             observed.append(f'{entity.name}{REACTIONS[option][1]}。')
     return observed
+
+
+
+async def observe_active_images(db, session):
+    from fastapi import HTTPException
+    from models import Character, GameLog
+    from services.adjudication_service import assert_no_pending_adjudication
+    from services.banishment_continuation_service import scope
+    from services.banishment_world_service import present_in_scene
+    from services.exploration_illusion_service import IMAGE_OBJECTS, live_illusions
+    from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+
+    if session.combat_active:
+        return
+    state = read_gameplay_state(session)
+    scene = state.world.physical_scene
+    if scene is None or scene.width is None or scene.height is None:
+        return
+    anchor = scope(session)
+    if scene.model_dump(include=set(anchor)) != anchor:
+        return
+    active = sorted((effect for effect in live_illusions(session, state)
+        if effect.illusion_mode == 'image' and effect.option_id in IMAGE_OBJECTS),
+        key=lambda effect: (effect.expires_at_tick, effect.caster_id))
+    if not active:
+        return
+    try:
+        assert_no_pending_adjudication(session)
+    except HTTPException as exc:
+        if exc.status_code != 409:
+            raise
+        return
+    changed = False
+    for effect in active:
+        caster = await db.get(Character, effect.caster_id)
+        if (caster is None or caster.session_id != session.id or effect.caster_id not in scene.positions
+                or not present_in_scene(caster, session)):
+            caster = None
+        previous = len(effect.observer_rulings)
+        replies = await rule_observers(session, caster, state, effect,
+            f'场景里有{IMAGE_OBJECTS[effect.option_id][0]}的图像。')
+        changed = changed or len(effect.observer_rulings) != previous
+        if replies:
+            db.add(GameLog(session_id=session.id, role='system', log_type='system', content=''.join(replies)))
+    if changed:
+        write_gameplay_state(session, state)

@@ -60,6 +60,7 @@ class CombatWorldClock(BaseModel):
     closed: bool = False
     condition_clock_version: Literal[1] | None = None
     contact_anchor: PhysicalSceneAnchor | None = None
+    illusion_geometry_bound: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class LongCastingRecord(BaseModel):

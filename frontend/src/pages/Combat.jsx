@@ -27,6 +27,7 @@ import AiTurnRecoveryPanel from '../components/AiTurnRecoveryPanel'
 import SpellConsentPanel from '../components/combat/SpellConsentPanel'
 import DelayedSpellCompletion from '../components/combat/DelayedSpellCompletion'
 import LongCastingPanel from '../components/LongCastingPanel'
+import ExplorationNarrativeCantripPanel from '../components/ExplorationNarrativeCantripPanel'
 import FeatherFallDescents from '../components/FeatherFallDescents'
 import { useSpellConsentCommand } from '../hooks/useSpellConsentCommand'
 import PartyControlPanel from '../components/adventure/PartyControlPanel'
@@ -489,6 +490,11 @@ export default function Combat() {
             await loadSessionSnapshot()
             await runtime.reloadCombat({ throwOnError: true, scheduleAi: false })
           }} />}
+
+      {!combatOver && effectivePlayerId && (session.controlled_character_ids || [effectivePlayerId]).includes(effectivePlayerId) &&
+        <ExplorationNarrativeCantripPanel key={`battle-observation:${sessionId}:${myUserId}:${effectivePlayerId}`}
+          sessionId={sessionId} characterId={effectivePlayerId} userId={myUserId}
+          revision={`${session.session_revision}:${combat?.combat_revision}`} viewOnly />}
 
       <MultiplayerTurnBar
         room={room}

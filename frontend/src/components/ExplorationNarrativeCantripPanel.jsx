@@ -10,7 +10,7 @@ const spells = {
 }
 const axes = [['x', '横向格'], ['y', '纵向格'], ['z', '高度（尺）']]
 
-export default function ExplorationNarrativeCantripPanel({ sessionId, characterId, userId, revision, disabled, onChanged }) {
+export default function ExplorationNarrativeCantripPanel({ sessionId, characterId, userId, revision, disabled, onChanged, viewOnly = false }) {
   const [view, setView] = useState(null)
   const [chosen, setChosen] = useState('')
   const [pointDraft, setPointDraft] = useState({})
@@ -18,7 +18,7 @@ export default function ExplorationNarrativeCantripPanel({ sessionId, characterI
   const [objectId, setObjectId] = useState('')
   const [intent, setIntent] = useState('')
   const [busy, setBusy] = useState(false)
-  const [pending, setPending] = useState(() => gameApi.pendingNarrativeCantrip(sessionId, characterId, userId))
+  const [pending, setPending] = useState(() => !viewOnly && gameApi.pendingNarrativeCantrip(sessionId, characterId, userId))
   const [expanded, setExpanded] = useState(pending)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
@@ -32,6 +32,7 @@ export default function ExplorationNarrativeCantripPanel({ sessionId, characterI
     return () => { current = false }
   }, [sessionId, characterId, revision, refresh])
 
+  if (viewOnly && !view?.observed_images?.length) return null
   if (!view?.spells?.length && !view?.observed_images?.length && !view?.dismissible_illusion_id
       && !pending && !result && !error) return null
 
@@ -76,7 +77,7 @@ export default function ExplorationNarrativeCantripPanel({ sessionId, characterI
 
   return <details className="exploration-approach exploration-sleep" open={expanded}
     onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary>探索戏法 · AI 主持</summary>
+    <summary>{viewOnly ? '战场物件 · 你的视角' : '探索戏法 · AI 主持'}</summary>
     <div className="approach-content">
       {spell && <p>AI 根据你的意图选择表现。施法、物品和计时由游戏规则结算。</p>}
       {error && <p role="alert">{error}</p>}
@@ -93,7 +94,7 @@ export default function ExplorationNarrativeCantripPanel({ sessionId, characterI
       {view?.observed_images?.length > 0 && <ul aria-label="可见的场景物件">
         {view.observed_images.map(item => <li key={item.id}>
           <span>{item.object_name}，位置 ({item.point.x}, {item.point.y}){item.faint && ' · 微弱的幻象'}</span>
-          {!item.faint && <div className="sleep-aim-actions">
+          {!viewOnly && !item.faint && <div className="sleep-aim-actions">
             <button type="button" className="btn-ghost" disabled={blocked}
               onClick={() => settle(false, { operation: 'examine', illusion_id: item.id })}>仔细查看</button>
             <button type="button" className="btn-ghost" disabled={blocked || !item.can_touch}
@@ -101,9 +102,9 @@ export default function ExplorationNarrativeCantripPanel({ sessionId, characterI
           </div>}
         </li>)}
       </ul>}
-      {view?.dismissible_illusion_id && <button type="button" className="btn-ghost" disabled={blocked}
+      {!viewOnly && view?.dismissible_illusion_id && <button type="button" className="btn-ghost" disabled={blocked}
         onClick={() => settle(false, { operation: 'dismiss', illusion_id: view.dismissible_illusion_id })}>解消次级幻象</button>}
-      {spell && view?.board && <form onSubmit={event => {
+      {!viewOnly && spell && view?.board && <form onSubmit={event => {
         event.preventDefault()
         if (!blocked && (!cleaning || currentObject)) settle(false)
       }}>

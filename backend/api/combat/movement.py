@@ -462,6 +462,9 @@ async def _execute_combat_move_segment(
             *[{'target_id': entry['target_id'], 'from': dict(entry['from']), 'to': dict(entry['to'])}
                 for entry in (grapple_drag or {}).get('targets', []) if entry.get('applied')]]
             if moved_distance > 0 and cur else [])
+    if not resume_ready and not req.jump_mode and ready_triggers:
+        from services.exploration_illusion_service import mark_combat_image_contacts
+        mark_combat_image_contacts(session, combat, ready_triggers)
     trigger_index = (continuation or {}).get('ready_trigger_index', 0)
     from services.combat_move_continuation_service import jump_contact_payload, pause_move, save_paused_move
     from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame

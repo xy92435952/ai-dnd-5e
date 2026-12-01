@@ -56,7 +56,7 @@ def _sleeping(actor, session):
         and 'unconscious' in normalize_conditions(field(actor, 'conditions', []) or []))
 
 
-async def retain_combat_touch_scene(db, session, combat, contact_anchor):
+async def retain_combat_touch_scene(db, session, combat, contact_anchor, *, retain_illusion_geometry=False):
     """Use actual final cells for creatures and ground belongings that need contact."""
     state = read_gameplay_state(session)
     enemies = (session.game_state or {}).get('enemies') or []
@@ -71,9 +71,12 @@ async def retain_combat_touch_scene(db, session, combat, contact_anchor):
     retain_sleep = bound and (any(_sleeping(actor, session) and not is_dead(actor) for actor in party)
         or any(_sleeping(actor, session) and enemy_life_state(actor) != 'dead' for actor in enemies))
     retain_ground = bound and bool(combat_ground_in_scope(session,combat,anchor))
-    if not (constructs or retain_sleep or retain_ground):
+    retain_image = bound and retain_illusion_geometry and any(
+        effect.spell == 'minor-illusion' and effect.illusion_mode == 'image'
+        for effect in state.adjudication.narrative_cantrips.values())
+    if not (constructs or retain_sleep or retain_ground or retain_image):
         return
-    retain_contact = retain_sleep or retain_ground
+    retain_contact = retain_sleep or retain_ground or retain_image
     combat_positions = combat.entity_positions or {}
     actor_ids = [str(field(actor, 'id')) for actor in [*party, *enemies]]
     if retain_contact and (len(set(actor_ids)) != len(actor_ids) or combat_positions.keys() - set(actor_ids)):

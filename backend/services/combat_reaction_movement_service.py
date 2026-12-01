@@ -430,6 +430,8 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             step['triggers'] = [{'target_id': owner_id, 'from': old, 'to': reached},
                 *[{'target_id': t['target_id'], 'from': t['from'], 'to': t['to']}
                     for t in (drag or {}).get('targets', []) if t.get('applied')]]
+            from services.exploration_illusion_service import mark_combat_image_contacts
+            mark_combat_image_contacts(session, combat, step['triggers'])
         trigger_index = resuming['ready_trigger_index'] if resume_entered else 0
         for participant in range(trigger_index, len(step['triggers'])):
             trigger = step['triggers'][participant]

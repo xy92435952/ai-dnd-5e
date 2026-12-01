@@ -1,8 +1,10 @@
 """One escapable image per Minor Illusion cast, observed by individual actors."""
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from models import GameLog
 from schemas.narrative_cantrip import ObservedImage
+from schemas.physical_damage import TouchPosition
 from services.banishment_continuation_service import scope
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response, replay_combat_response
 from services.combat_core_spell_service import sight_blocked
@@ -66,15 +68,76 @@ def observation_view(session, state, actor, scene, origin):
 def discern_traversed_images(session, state, actor_id, origin, path):
     if not path:
         return False
-    traversed = [(origin['x'], origin['y']), *path]
+    traversed = [TouchPosition.model_validate(origin),
+        *(TouchPosition(x=x, y=y, z=origin['z']) for x, y in path)]
+    return discern_image_contacts(session, state, actor_id, traversed)
+
+
+def discern_image_contacts(session, state, actor_id, points):
     noticed = False
     for effect in live_illusions(session, state):
         point = effect.point
         if (effect.illusion_mode == 'image' and actor_id not in effect.discerned_by
-                and point.z <= origin['z'] < point.z + 5 and (point.x, point.y) in traversed):
+                and any(point.x == cell.x and point.y == cell.y and point.z <= cell.z < point.z + 5
+                    for cell in points)):
             effect.discerned_by.append(actor_id)
             noticed = True
     return noticed
+
+
+def bound_combat_illusion_geometry(session, state, combat):
+    clock = state.adjudication.combat_clock
+    return bool(combat and session.combat_active and str(combat.session_id) == str(session.id)
+        and clock and not clock.closed and clock.combat_id == str(combat.id) and clock.illusion_geometry_bound
+        and clock.contact_anchor and clock.contact_anchor.model_dump() == scope(session))
+
+
+def battle_observations(session, state, actor, combat):
+    from services.banishment_world_service import present_in_scene
+
+    if not bound_combat_illusion_geometry(session, state, combat) or not present_in_scene(actor, session):
+        return []
+    identity = str(actor.id)
+    if not any(str(row.get('character_id')) == identity for row in combat.turn_order or ()):
+        return []
+    position = (combat.entity_positions or {}).get(identity)
+    if not isinstance(position, dict):
+        return []
+    try:
+        origin = TouchPosition.model_validate({axis: position[axis] for axis in ('x', 'y', 'z') if axis in position})
+    except ValidationError:
+        return []
+    images, _ = observation_view(session, state, actor, combat, origin)
+    return images
+
+
+def mark_combat_image_contacts(session, combat, movements):
+    if not movements:
+        return
+    state = read_gameplay_state(session)
+    if not bound_combat_illusion_geometry(session, state, combat):
+        return
+    changed = False
+    enemies = (session.game_state or {}).get('enemies') or []
+    from services.stoneskin_presence_service import explicit_world_npc_id
+
+    for move in movements:
+        if move['from'] == move['to']:
+            continue
+        identity = str(move['target_id'])
+        try:
+            points = [TouchPosition.model_validate({axis: move[key][axis] for axis in ('x', 'y', 'z') if axis in move[key]})
+                for key in ('from', 'to')]
+        except ValidationError:
+            continue
+        changed = discern_image_contacts(session, state, identity, points) or changed
+        enemy = next((actor for actor in enemies if str(actor.get('id')) == identity), None)
+        if enemy and (world_id := explicit_world_npc_id(state, enemy, enemies)):
+            changed = discern_image_contacts(session, state, world_id, points) or changed
+    if changed:
+        from services.state_revision_service import mark_session_revision_changed
+        write_gameplay_state(session, state)
+        mark_session_revision_changed(session)
 
 
 def illusion_target(session, state, actor, command):

@@ -111,3 +111,15 @@ it('synchronizes the session after a stale illusion interaction without replayin
   expect(refreshSession).toHaveBeenCalledOnce()
   expect(gameApi.castNarrativeCantrip).toHaveBeenCalledOnce()
 })
+
+it('shows only the controlled character’s view in combat', async () => {
+  gameApi.narrativeCantripView.mockResolvedValue({ spells: [], observed_images: [
+    { id: 'battle-image', object_name: '木箱', point: { x: 4, y: 3, z: 0 }, faint: true, can_touch: true },
+  ] })
+  render(<ExplorationNarrativeCantripPanel {...props} viewOnly />)
+  fireEvent.click(await screen.findByText('战场物件 · 你的视角'))
+  expect(await screen.findByText(/微弱的幻象/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: '仔细查看' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '施放戏法' })).not.toBeInTheDocument()
+  expect(gameApi.pendingNarrativeCantrip).not.toHaveBeenCalled()
+})

@@ -20,4 +20,6 @@ async def advance_exploration_interval(db, session, source_id, *, casting=False,
     credit_exploration_casts(session, eligible, start_tick=tick, skip_id=casting_id)
     from services.exploration_counterspell_service import open_exploration_counterspells
     await open_exploration_counterspells(db, session)
+    from services.exploration_npc_ruling_service import observe_active_images
+    await observe_active_images(db, session)
     return timing

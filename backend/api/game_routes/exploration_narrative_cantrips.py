@@ -1,10 +1,11 @@
 """Explore an allowlisted cantrip, or read its actor-scoped effects and targets."""
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import assert_can_act, broadcast_to_session, get_session_or_404, get_user_id
 from database import get_db
-from models import Character
+from models import Character, CombatState
 from schemas.narrative_cantrip import CantripIntent, CantripResult, CantripView, IllusionInteraction
 from schemas.ws_events import GameplayUpdated
 from services.exploration_illusion_service import interact_illusion
@@ -27,7 +28,9 @@ async def caster_for(db, session, user_id, character_id):
 async def get_narrative_cantrips(session_id: str, character_id: str,
         db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
     session = await get_session_or_404(session_id, db)
-    return view_cantrips(session, await caster_for(db, session, user_id, character_id))
+    caster = await caster_for(db, session, user_id, character_id)
+    combat = await db.scalar(select(CombatState).where(CombatState.session_id == session.id)) if session.combat_active else None
+    return view_cantrips(session, caster, combat)
 
 
 @router.post('/{session_id}/narrative-cantrip', response_model=CantripResult)
