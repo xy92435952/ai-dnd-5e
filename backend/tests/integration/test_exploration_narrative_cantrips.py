@@ -195,8 +195,10 @@ async def test_recast_replaces_timed_effect_and_it_expires_on_the_shared_clock(
     assert model.await_count == 2
 
 
-def enable_synthetic_provider(monkeypatch):
+@pytest.fixture
+async def synthetic_provider(monkeypatch):
     from dotenv import dotenv_values
+    from httpx import AsyncClient
     from langchain_openai import ChatOpenAI
     from services import llm
 
@@ -208,12 +210,14 @@ def enable_synthetic_provider(monkeypatch):
     if configured.get('LLM_REASONING_EFFORT'):
         optional['reasoning_effort'] = configured['LLM_REASONING_EFFORT']
 
-    def live_factory(**options):
-        return ChatOpenAI(api_key=key, base_url=configured.get('LLM_BASE_URL') or 'https://aihubmix.com/v1',
-            model=model, max_retries=0, timeout=7, **options, **optional)
+    # Each async test owns an event loop. Do not inherit the provider's global HTTP pool.
+    async with AsyncClient(timeout=7) as http_client:
+        def live_factory(**options):
+            return ChatOpenAI(api_key=key, base_url=configured.get('LLM_BASE_URL') or 'https://aihubmix.com/v1',
+                model=model, max_retries=0, timeout=7, http_async_client=http_client, **options, **optional)
 
-    monkeypatch.setattr(llm, 'get_llm', live_factory)
-    return model
+        monkeypatch.setattr(llm, 'get_llm', live_factory)
+        yield model
 
 
 @pytest.mark.skipif(not os.environ.get('DND_PILOT_LIVE_SETTINGS'), reason='Explicit synthetic online probe only')
@@ -223,10 +227,9 @@ def enable_synthetic_provider(monkeypatch):
     ('mage-hand', '让手指微微弯曲。', 'curled_fingers'),
 ])
 async def test_configured_model_through_production_http(client, db_session, cantrip_scene, monkeypatch,
-        kind, intent, option):
+        kind, intent, option, synthetic_provider):
     import time
 
-    model = enable_synthetic_provider(monkeypatch)
     original = cantrips.request_presentation
     calls = []
     async def counted(*args, **kwargs):
@@ -242,7 +245,7 @@ async def test_configured_model_through_production_http(client, db_session, cant
     clock = time.perf_counter()
     result = await verify_cast(client, db_session, cantrip_scene, kind, intent, None)
     assert len(calls) == 1
-    print('LIVE_RESULT', json.dumps({'model': model, 'spell': kind, 'option_id': result['option_id'],
+    print('LIVE_RESULT', json.dumps({'model': synthetic_provider, 'spell': kind, 'option_id': result['option_id'],
         'expected_option': option, 'matches_requested_style': result['option_id'] == option,
         'elapsed_ms_with_replay': round(1000 * (time.perf_counter()-clock)), 'elapsed_world_s': result['elapsed_seconds'],
         'model_calls_including_replay': 1}))
@@ -565,14 +568,14 @@ async def test_authored_workshop_admits_observer_without_runtime_seed(
     ('mage-hand', {'watch', 'ask'}),
 ])
 async def test_configured_npc_model_through_actual_spell(
-        client, db_session, cantrip_scene, monkeypatch, spell, allowed):
-    model = enable_synthetic_provider(monkeypatch)
+        client, db_session, cantrip_scene, monkeypatch, spell, allowed, synthetic_provider):
     session, caster, auth = cantrip_scene
     state = read_gameplay_state(session)
     add_observer(state, 'synthetic-example', {'x': 7, 'y': 6}, sight=20)
     write_gameplay_state(session, state)
     await db_session.commit()
 
+    from asyncio import CancelledError
     from time import perf_counter
 
     original = npc_rulings.request_reactions
@@ -583,7 +586,7 @@ async def test_configured_npc_model_through_actual_spell(
             raw = await original(*args)
             print('NPC_PROVIDER_RESPONSE', round(perf_counter() - start, 2), repr(raw)[:240])
             return raw
-        except BaseException as error:
+        except (Exception, CancelledError) as error:
             print('NPC_PROVIDER_ERROR', round(perf_counter() - start, 2), type(error).__name__)
             raise
 
@@ -599,4 +602,4 @@ async def test_configured_npc_model_through_actual_spell(
     choice = effect.observer_rulings['synthetic-example']
     assert choice.selection == 'model' and choice.option_id in allowed
     assert provider.await_count == 1 and world_tick(session) == 1
-    print('NPC_LIVE_RESULT', model, spell, choice.option_id)
+    print('NPC_LIVE_RESULT', synthetic_provider, spell, choice.option_id)
