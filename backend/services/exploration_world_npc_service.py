@@ -16,6 +16,7 @@ class WorldSceneNpc:
     actor: dict
     offboard: bool
     authored_only: bool = False
+    preserve_identity: bool = False
 
 
 def world_npc_bindings(session):
@@ -31,7 +32,7 @@ def world_npc_bindings(session):
         world_id, actor = row.get('world_entity_id'), row['actor']
         if world_id and str(actor['id']) not in live_ids:
             bindings.setdefault(world_id, []).append(WorldSceneNpc(actor, offboard=True,
-                authored_only=row.get('authored_only', False)))
+                authored_only=row.get('authored_only', False), preserve_identity=row.get('preserve_identity', False)))
     return bindings
 
 
@@ -111,7 +112,8 @@ def authored_world_npc(session, entity, source, scene):
 
 def save_affected_world_npcs(session, selected, affected_ids):
     updates = {actor_id:{'actor':candidate.actor, 'world_entity_id':world_id,
-        **({'authored_only':True} if candidate.authored_only else {})}
+        **({'authored_only':True} if candidate.authored_only else {}),
+        **({'preserve_identity':True} if candidate.preserve_identity else {})}
         for actor_id, (world_id, candidate) in selected.items() if actor_id in affected_ids}
     if updates:
         save_retained(session, {**((session.game_state or {}).get(LEDGER) or {}), **updates})

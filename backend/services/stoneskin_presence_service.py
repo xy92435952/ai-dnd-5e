@@ -81,7 +81,8 @@ def save_retained(session, ledger=None):
 
 
 def _keep_retained(key, row, needed):
-    return key in needed or bool(row.get('world_entity_id') and 'prone' in (row['actor'].get('conditions') or []))
+    return key in needed or bool(row.get('world_entity_id') and (
+        row.get('preserve_identity') or 'prone' in (row['actor'].get('conditions') or [])))
 
 
 async def prune_retained(db, session, *, enemies=None):

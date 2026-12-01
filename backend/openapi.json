@@ -1404,6 +1404,16 @@
             ],
             "title": "Expires At Tick"
           },
+          "healing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplorationHealing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "investigation": {
             "anyOf": [
               {
@@ -1471,7 +1481,8 @@
               {
                 "enum": [
                   "disguise-self",
-                  "dispel-magic"
+                  "dispel-magic",
+                  "cure-wounds"
                 ],
                 "type": "string"
               }
@@ -1553,6 +1564,31 @@
               }
             ],
             "title": "Combat Disguise Slots"
+          },
+          "cure_wounds_disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cure Wounds Disabled Reason"
+          },
+          "cure_wounds_slots": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorationHealingSlot"
+            },
+            "title": "Cure Wounds Slots",
+            "type": "array"
+          },
+          "cure_wounds_targets": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorationHealingTarget"
+            },
+            "title": "Cure Wounds Targets",
+            "type": "array"
           },
           "disabled_reason": {
             "anyOf": [
@@ -5918,6 +5954,72 @@
         "title": "ExplorationCounterView",
         "type": "object"
       },
+      "ExplorationCureWoundsCast": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "expected_session_revision": {
+            "minimum": 0.0,
+            "title": "Expected Session Revision",
+            "type": "integer"
+          },
+          "expected_world_tick": {
+            "minimum": 0.0,
+            "title": "Expected World Tick",
+            "type": "integer"
+          },
+          "request_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "resource": {
+            "enum": [
+              "slot",
+              "magic_initiate",
+              "artificer_initiate",
+              "artificer_initiate_slot"
+            ],
+            "title": "Resource",
+            "type": "string"
+          },
+          "spell": {
+            "const": "cure-wounds",
+            "title": "Spell",
+            "type": "string"
+          },
+          "spell_level": {
+            "maximum": 9.0,
+            "minimum": 1.0,
+            "title": "Spell Level",
+            "type": "integer"
+          },
+          "target_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "spell",
+          "character_id",
+          "request_id",
+          "expected_world_tick",
+          "expected_session_revision",
+          "spell_level",
+          "target_id",
+          "resource"
+        ],
+        "title": "ExplorationCureWoundsCast",
+        "type": "object"
+      },
       "ExplorationDispelCast": {
         "additionalProperties": false,
         "properties": {
@@ -6007,6 +6109,78 @@
           "name"
         ],
         "title": "ExplorationDispelTarget",
+        "type": "object"
+      },
+      "ExplorationHealing": {
+        "properties": {
+          "dice": {
+            "additionalProperties": true,
+            "title": "Dice",
+            "type": "object"
+          },
+          "restored_hp": {
+            "minimum": 0.0,
+            "title": "Restored Hp",
+            "type": "integer"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_id",
+          "restored_hp",
+          "dice"
+        ],
+        "title": "ExplorationHealing",
+        "type": "object"
+      },
+      "ExplorationHealingSlot": {
+        "properties": {
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "remaining": {
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "resource": {
+            "enum": [
+              "slot",
+              "magic_initiate",
+              "artificer_initiate",
+              "artificer_initiate_slot"
+            ],
+            "title": "Resource",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "remaining",
+          "resource"
+        ],
+        "title": "ExplorationHealingSlot",
+        "type": "object"
+      },
+      "ExplorationHealingTarget": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ExplorationHealingTarget",
         "type": "object"
       },
       "ExplorationReactionRequest": {
@@ -21144,6 +21318,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/ExplorationDispelCast"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ExplorationCureWoundsCast"
                   }
                 ],
                 "title": "Request"

@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from models import Character
 from schemas.exploration_sleep import ExplorationColorSprayCommand, ExplorationSleepCommand
 from schemas.instant_counterspell import InstantCounterWindow
-from schemas.narrative_cantrip import CantripIntent, DisguiseSelfCast, ExplorationDispelCast
+from schemas.narrative_cantrip import CantripIntent, DisguiseSelfCast, ExplorationCureWoundsCast, ExplorationDispelCast
 from schemas.long_casting_reaction import LongCounterFrame
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.database_savepoint_service import transactional_savepoint
@@ -30,6 +30,8 @@ def cast_label(request):
         return '易容术'
     if isinstance(request, ExplorationDispelCast):
         return '消除魔法'
+    if isinstance(request, ExplorationCureWoundsCast):
+        return '治愈创伤'
     if isinstance(request, CantripIntent):
         from services.exploration_narrative_cantrip_service import CANTRIPS
         return CANTRIPS[request.spell].label
@@ -44,6 +46,8 @@ def window_command(engine, value):
                 command = DisguiseSelfCast
             case 'dispel-magic':
                 command = ExplorationDispelCast
+            case 'cure-wounds':
+                command = ExplorationCureWoundsCast
     return command.model_validate(value)
 
 
@@ -81,10 +85,15 @@ def root_pending(window):
         if not disguise_binding_matches(req.appearance, facts.get('disguise_appearance')):
             return None
         fields.remove('disguise_appearance')
-    if isinstance(req, ExplorationDispelCast):
+    if isinstance(req, (ExplorationDispelCast, ExplorationCureWoundsCast)):
         if type(facts.get('spell_modifier')) is not int:
             return None
         fields.remove('spell_modifier')
+    if isinstance(req, ExplorationCureWoundsCast):
+        if (not isinstance(facts.get('healing_target'), str) or not facts['healing_target']
+                or type(facts.get('bonus_healing')) is not bool):
+            return None
+        fields -= {'healing_target', 'bonus_healing'}
     if (window.mode == 'exploration'
             and root.spell_name == cast_label(req) and root.side == 'party'
             and root.caster_id == window.caster_id == req.character_id and root.spell_level == req.spell_level
@@ -129,7 +138,7 @@ async def begin_area_counterspell(db, session, caster, req, user_id, facts):
     window = InstantCounterWindow(engine=req.counter_engine, mode='exploration', exploration_anchor=context.anchor,
         combat_id=context.id, turn_token=context.id, caster_id=str(caster.id), pending_spell_id=str(uuid4()),
         cast_state={'caster_name':caster.name, 'trigger_user_id':user_id},
-        pending_snapshot={'request':req.model_dump(mode='json' if isinstance(req, (CantripIntent, DisguiseSelfCast, ExplorationDispelCast)) else 'python'),
+        pending_snapshot={'request':req.model_dump(mode='json' if isinstance(req, (CantripIntent, DisguiseSelfCast, ExplorationDispelCast, ExplorationCureWoundsCast)) else 'python'),
                           'facts':facts},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
                                 spell_name=cast_label(req), spell_level=req.spell_level)])
@@ -162,6 +171,8 @@ async def resolve_area_counterspell(db, session, reactor, pending, req, user_id,
         from services.exploration_disguise_service import finish_disguise_cast as finish_cast, receipt_key
     elif isinstance(cast_req, ExplorationDispelCast):
         from services.exploration_dispel_service import finish_dispel as finish_cast, receipt_key
+    elif isinstance(cast_req, ExplorationCureWoundsCast):
+        from services.exploration_cure_wounds_service import finish_cure_wounds as finish_cast, receipt_key
     elif isinstance(cast_req, CantripIntent):
         from services.exploration_narrative_cantrip_service import finish_cantrip as finish_cast, receipt_key
     else:

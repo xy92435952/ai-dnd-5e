@@ -39,6 +39,28 @@ it('casts Dispel Magic at the selected spell level and creature', async () => {
   })
 })
 
+it('casts exploration Cure Wounds with the selected source, rank and touch target', async () => {
+  gameApi.narrativeCantripView.mockResolvedValue({ ...initial, spells: [],
+    cure_wounds_slots: [{ level: 1, resource: 'artificer_initiate', remaining: 1 },
+      { level: 2, resource: 'artificer_initiate_slot', remaining: 1 }],
+    cure_wounds_targets: [{ id: 'ally', name: '可触及同伴' }],
+  })
+  gameApi.castNarrativeCantrip.mockResolvedValue({ status: 'resolved', narration: '可触及同伴恢复 12 HP。' })
+  render(<ExplorationNarrativeCantripPanel {...props} />)
+  fireEvent.click(await screen.findByText('探索施法与外观'))
+  const cast = screen.getByRole('button', { name: '施放治愈创伤' })
+  expect(cast).toBeDisabled()
+  expect(screen.getByLabelText('治愈创伤资源')).toHaveValue('artificer_initiate:1')
+  fireEvent.change(screen.getByLabelText('治愈创伤资源'), { target: { value: 'artificer_initiate_slot:2' } })
+  fireEvent.change(screen.getByLabelText('治愈创伤目标'), { target: { value: 'ally' } })
+  fireEvent.click(cast)
+  expect(await screen.findByText('可触及同伴恢复 12 HP。')).toBeVisible()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', {
+    spell: 'cure-wounds', spell_level: 2, target_id: 'ally', resource: 'artificer_initiate_slot',
+    expected_session_revision: 7, expected_world_tick: 3,
+  })
+})
+
 it('sends a sorted sound schedule without a continuous presentation', async () => {
   gameApi.castNarrativeCantrip.mockResolvedValue({ status: 'resolved', narration: '次级幻象生效。' })
   render(<ExplorationNarrativeCantripPanel {...props} />)

@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from functools import partial
 
 from fastapi import HTTPException
 
@@ -13,21 +14,17 @@ from services.banishment_world_service import present_in_scene
 from services.cantrip_source_service import bind_spell, spell_derived
 from services.character_roster import CharacterRoster
 from services.combat_action_rules_service import action_blocking_reasons
-from services.combat_command_service import combat_receipt, remember_combat_response, replay_combat_response
 from services.combat_spell_resolution_service import build_spell_resolution_context
 from services.dispel_magic_service import apply_dispel_magic, dispel_path_blocked
 from services.exploration_disguise_service import visible_subject_point, world_appearance_actor, SLOT_KEYS
 from services.exploration_interval_service import advance_exploration_interval
 from services.exploration_narrative_cantrip_service import assert_ready, positioned_scene, result
+from services.exploration_positioned_spell_service import PositionedCast, cast_positioned_spell
 from services.exploration_sleep_service import slot_access
 from services.exploration_world_npc_service import WorldSceneNpc, save_affected_world_npcs, world_npc_bindings
 from services.gameplay_domain import read_gameplay_state
-from services.long_casting_action_service import stop_casting_for_activity
-from services.long_casting_clock_service import interrupt_casts_for_events, world_tick
-from services.spell_material_service import pay_spell_material, plan_session_spell_material
+from services.spell_material_service import plan_session_spell_material
 from services.spell_service import spell_service
-from services.state_revision_service import advance_revisions
-from services.world_state_service import advance_world_time
 
 
 SPELL_NAME = '消除魔法'
@@ -109,7 +106,8 @@ async def _prepare(db, session, caster, request):
         raise HTTPException(400, error)
     material = await plan_session_spell_material(db, session, caster, spell, target_ids=[request.target_id])
     modifier = build_spell_resolution_context(spell_derived(caster, spell))['spell_mod']
-    return origin, target.point, slots, material, modifier
+    return PositionedCast(origin, target.point, material, {'spell_modifier': modifier},
+        partial(setattr, caster, 'spell_slots', slots))
 
 
 def _write_bound_npc(session, selection, actor):
@@ -162,48 +160,5 @@ async def finish_dispel(db, session, caster, request, saved, outcome):
 
 
 async def cast_dispel(db, session, caster, request, user_id):
-    from services.exploration_sleep_counterspell import begin_area_counterspell
-    from services.instant_counterspell_service import record_resolution
-
-    key, payload = receipt_key(request), request.model_dump(mode='json')
-    if previous := combat_receipt(session, key):
-        if previous.actor_character_id != str(caster.id) or previous.combat_id != 'exploration':
-            raise HTTPException(403, '该角色不能取回此施法。')
-        return replay_combat_response(previous, payload), None
-    if (request.expected_world_tick, request.expected_session_revision) != (
-            world_tick(session), int(session.session_revision or 0)):
-        raise HTTPException(409, '场景或游戏时间已变化，请重新选择。')
-    first = await _prepare(db, session, caster, request)
-    anchor = scope(session)
-    due = advance_world_time(session, 0, source_action_id=key, coordinated=True, casting=True)
-    await interrupt_casts_for_events(db, session, due['event_ids'])
-    current = None
-    if not due['interrupted'] and scope(session) == anchor:
-        try:
-            current = await _prepare(db, session, caster, request) if due['event_ids'] else first
-        except HTTPException as exc:
-            if exc.status_code not in {400, 409}:
-                raise
-    if current is None or current[:2] != first[:2]:
-        settled = result(session, request, 'interrupted', '施法前场景已变化，本次未支付施法资源。')
-    else:
-        origin, point, slots, material, modifier = current
-        await stop_casting_for_activity(db, session, caster, activity='other_action')
-        caster.spell_slots = slots
-        pay_spell_material(caster, material, session=session)
-        saved = {'anchor': anchor, 'origin': origin.model_dump(), 'actual_center': point.model_dump(),
-                 'spell_modifier': modifier}
-        window = await begin_area_counterspell(db, session, caster, request, user_id, saved)
-        if window and window.reactor_id:
-            settled = result(session, request, 'pending_counterspell', '消除魔法等待反制选择。')
-        else:
-            settled = await finish_dispel(db, session, caster, request, saved, window.outcome if window else 'cancelled')
-            if window:
-                if settled['status'] == 'interrupted':
-                    window.outcome = 'cancelled'
-                record_resolution(db, session, window)
-    stamp = await advance_revisions(db, session, session_changed=True, combat_changed=False)
-    settled['session_revision'] = stamp.session_revision
-    remember_combat_response(session, key=key, combat_id='exploration', actor_id=str(caster.id),
-        payload=payload, response=settled)
-    return settled, stamp
+    return await cast_positioned_spell(db, session, caster, request, user_id, key=receipt_key(request),
+        label=SPELL_NAME, prepare=_prepare, finish=finish_dispel)

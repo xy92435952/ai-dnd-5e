@@ -17,6 +17,16 @@ const spells = {
   'mage-hand': { label: '法师之手', effect: '显现幽灵手', prompt: '例如手掌朝上' },
 }
 const axes = [['x', '横向格'], ['y', '纵向格'], ['z', '高度（尺）']]
+const slotKey = slot => `${slot.resource}:${slot.level}`
+
+function spellResourceLabel(slot) {
+  if (slot.resource === MASK_OF_MANY_FACES) return '万面大师 · 随意施法'
+  const label = slot.resource === 'magic_initiate' ? '魔法学徒'
+    : slot.resource === ARTIFICER_INITIATE_FREE ? '奇械师入门免费施法'
+    : slot.resource === ARTIFICER_INITIATE_SLOT ? `奇械师入门 · ${slot.level} 环法术位`
+    : `${slot.level} 环法术位`
+  return `${label}（剩 ${slot.remaining}）`
+}
 
 export default function ExplorationNarrativeCantripPanel({
   sessionId, characterId, userId, revision, disabled, onChanged, combatMode = false, combatRevision,
@@ -37,6 +47,8 @@ export default function ExplorationNarrativeCantripPanel({
   const [disguiseMetamagic, setDisguiseMetamagic] = useState('')
   const [dispelSlotLevel, setDispelSlotLevel] = useState('')
   const [dispelTargetId, setDispelTargetId] = useState('')
+  const [healingSlotKey, setHealingSlotKey] = useState('')
+  const [healingTargetId, setHealingTargetId] = useState('')
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState(() => gameApi.pendingNarrativeCantrip(sessionId, characterId, userId))
   const [expanded, setExpanded] = useState(pending)
@@ -54,7 +66,8 @@ export default function ExplorationNarrativeCantripPanel({
 
   if (!view?.spells?.length && !view?.observed_images?.length && !view?.observed_sounds?.length && !view?.dismissible_illusion_id
       && !view?.visible_appearances?.length && !view?.disguise_slots?.length && !view?.dismissible_disguise_id
-      && !view?.dispel_slots?.length && !pending && !result && (combatMode || !error)) return null
+      && !view?.dispel_slots?.length && !view?.cure_wounds_slots?.length && !view?.cure_wounds_disabled_reason
+      && !pending && !result && (combatMode || !error)) return null
 
   const spell = combatMode ? undefined : view?.spells?.includes(chosen) ? chosen : view?.spells?.[0]
   const cleaning = spell === 'prestidigitation'
@@ -82,7 +95,6 @@ export default function ExplorationNarrativeCantripPanel({
   const disguiseSlots = view?.disguise_slots || []
   const disguiseMetamagicOptions = view?.disguise_metamagic_options || []
   const activeMetamagic = disguiseMetamagicOptions.includes(disguiseMetamagic) ? disguiseMetamagic : ''
-  const slotKey = slot => `${slot.resource}:${slot.level}`
   const disguiseSlot = disguiseSlots.find(slot => slotKey(slot) === disguiseSlotKey) || disguiseSlots[0]
   const belongings = view?.disguise_item_options || []
   const disguiseAppearance = parseDisguiseAppearance(disguiseDraft, belongings)
@@ -90,7 +102,13 @@ export default function ExplorationNarrativeCantripPanel({
   const dispelTargets = view?.dispel_targets || []
   const dispelSlot = dispelSlots.find(slot => String(slot.level) === dispelSlotLevel) || dispelSlots[0]
   const dispelTarget = dispelTargets.some(target => target.id === dispelTargetId) ? dispelTargetId : ''
-  const hasAppearance = Boolean(disguiseSlot || dispelSlot || view?.dismissible_disguise_id || view?.visible_appearances?.length)
+  const healingSlots = combatMode ? [] : view?.cure_wounds_slots || []
+  const healingSlot = healingSlots.find(slot => slotKey(slot) === healingSlotKey) || healingSlots[0]
+  const healingTargets = view?.cure_wounds_targets || []
+  const healingTarget = healingTargets.some(target => target.id === healingTargetId) ? healingTargetId : ''
+  const healingError = !combatMode && view?.cure_wounds_disabled_reason
+  const hasAppearance = Boolean(disguiseSlot || dispelSlot || healingSlot || healingError
+    || view?.dismissible_disguise_id || view?.visible_appearances?.length)
 
   async function settle(recover, interaction) {
     setBusy(true)
@@ -223,6 +241,30 @@ export default function ExplorationNarrativeCantripPanel({
           <button type="submit" className="btn-gold" disabled={blocked || !dispelTarget}>施放消除魔法</button>
         </div>
       </form>}
+      {healingError && <p role="status">治愈创伤 · {healingError}</p>}
+      {healingSlot && <form aria-label="治愈创伤" onSubmit={event => {
+        event.preventDefault()
+        if (!blocked && !healingError && healingTarget) settle(false, {
+          spell: 'cure-wounds', spell_level: healingSlot.level, target_id: healingTarget, resource: healingSlot.resource,
+        })
+      }}>
+        <div className="sleep-aim-controls">
+          <label>治愈创伤资源
+            <select value={slotKey(healingSlot)} disabled={blocked} onChange={event => setHealingSlotKey(event.target.value)}>
+              {healingSlots.map(slot => <option key={slotKey(slot)} value={slotKey(slot)}>{spellResourceLabel(slot)}</option>)}
+            </select>
+          </label>
+          <label>治愈创伤目标
+            <select value={healingTarget} disabled={blocked} onChange={event => setHealingTargetId(event.target.value)}>
+              <option value="">{healingTargets.length ? '选择可触及的生物' : '附近没有可治疗的生物'}</option>
+              {healingTargets.map(target => <option key={target.id} value={target.id}>{target.name}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="sleep-aim-actions">
+          <button type="submit" className="btn-gold" disabled={blocked || Boolean(healingError) || !healingTarget}>施放治愈创伤</button>
+        </div>
+      </form>}
       {disguiseSlot && <form aria-label="易容术" onSubmit={event => {
         event.preventDefault()
         if (!blocked && disguiseAppearance) settle(false, { spell: 'disguise-self', spell_level: disguiseSlot.level,
@@ -233,11 +275,7 @@ export default function ExplorationNarrativeCantripPanel({
           <label>易容术资源
             <select value={slotKey(disguiseSlot)} disabled={blocked} onChange={event => setDisguiseSlotKey(event.target.value)}>
               {disguiseSlots.map(slot => <option key={slotKey(slot)} value={slotKey(slot)}>
-                {slot.resource === MASK_OF_MANY_FACES ? '万面大师 · 随意施法'
-                  : `${slot.resource === 'magic_initiate' ? '魔法学徒'
-                    : slot.resource === ARTIFICER_INITIATE_FREE ? '奇械师入门免费施法'
-                    : slot.resource === ARTIFICER_INITIATE_SLOT ? `奇械师入门 · ${slot.level} 环法术位`
-                    : `${slot.level} 环法术位`}（剩 ${slot.remaining}）`}
+                {spellResourceLabel(slot)}
               </option>)}
             </select>
           </label>

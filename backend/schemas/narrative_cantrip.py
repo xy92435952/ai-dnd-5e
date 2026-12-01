@@ -244,6 +244,22 @@ class ExplorationDispelCast(BaseModel):
     target_id: str = Field(min_length=1, max_length=100)
 
 
+ExplorationHealingResource = Literal['slot', 'magic_initiate', 'artificer_initiate', 'artificer_initiate_slot']
+
+
+class ExplorationCureWoundsCast(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    counter_engine: ClassVar[str] = CantripIntent.counter_engine
+    spell: Literal['cure-wounds']
+    character_id: str = Field(min_length=1, max_length=100)
+    request_id: str = Field(min_length=1, max_length=80)
+    expected_world_tick: int = Field(ge=0)
+    expected_session_revision: int = Field(ge=0)
+    spell_level: int = Field(ge=1, le=9)
+    target_id: str = Field(min_length=1, max_length=100)
+    resource: ExplorationHealingResource
+
+
 class BattleDisguiseAppearance(DisguiseAppearance):
     outfit: DisguiseOutfit
 
@@ -316,10 +332,16 @@ class IllusionInvestigation(BaseModel):
     success: bool
 
 
+class ExplorationHealing(BaseModel):
+    target_id: str
+    restored_hp: int = Field(ge=0)
+    dice: dict
+
+
 class CantripResult(BaseModel):
     request_id: str
     status: Literal['resolved', 'interrupted', 'pending_counterspell', 'countered']
-    spell: NarrativeSpell | Literal['disguise-self', 'dispel-magic']
+    spell: NarrativeSpell | Literal['disguise-self', 'dispel-magic', 'cure-wounds']
     narration: str
     world_tick: int
     session_revision: int
@@ -330,6 +352,7 @@ class CantripResult(BaseModel):
     object_cleaned: bool = False
     investigation: IllusionInvestigation | None = Field(default=None, exclude_if=lambda value: value is None)
     dispel_results: list[dict] = Field(default_factory=list, exclude_if=lambda value: not value)
+    healing: ExplorationHealing | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class CantripBoard(BaseModel):
@@ -374,6 +397,17 @@ class ExplorationDispelTarget(BaseModel):
     name: str
 
 
+class ExplorationHealingSlot(BaseModel):
+    level: int
+    remaining: int
+    resource: ExplorationHealingResource
+
+
+class ExplorationHealingTarget(BaseModel):
+    id: str
+    name: str
+
+
 class CantripView(BaseModel):
     world_tick: int
     session_revision: int
@@ -391,6 +425,9 @@ class CantripView(BaseModel):
     disguise_item_options: list[DisguiseItemOption] = Field(default_factory=list, exclude_if=lambda value: not value)
     dispel_slots: list[ExplorationDispelSlot] = Field(default_factory=list, exclude_if=lambda value: not value)
     dispel_targets: list[ExplorationDispelTarget] = Field(default_factory=list, exclude_if=lambda value: not value)
+    cure_wounds_slots: list[ExplorationHealingSlot] = Field(default_factory=list, exclude_if=lambda value: not value)
+    cure_wounds_targets: list[ExplorationHealingTarget] = Field(default_factory=list, exclude_if=lambda value: not value)
+    cure_wounds_disabled_reason: str | None = Field(default=None, exclude_if=lambda value: value is None)
     dismissible_disguise_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     dismissible_illusion_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     battle: IllusionCombatOptions | None = Field(default=None, exclude_if=lambda value: value is None)

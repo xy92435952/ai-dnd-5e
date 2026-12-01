@@ -3127,6 +3127,7 @@ export interface components {
             elapsed_seconds: number;
             /** Expires At Tick */
             expires_at_tick?: number | null;
+            healing?: components["schemas"]["ExplorationHealing"] | null;
             investigation?: components["schemas"]["IllusionInvestigation"] | null;
             /** Narration */
             narration: string;
@@ -3144,7 +3145,7 @@ export interface components {
             /** Session Revision */
             session_revision: number;
             /** Spell */
-            spell: ("minor-illusion" | "prestidigitation" | "mage-hand") | ("disguise-self" | "dispel-magic");
+            spell: ("minor-illusion" | "prestidigitation" | "mage-hand") | ("disguise-self" | "dispel-magic" | "cure-wounds");
             /**
              * Status
              * @enum {string}
@@ -3163,6 +3164,12 @@ export interface components {
             cleanable_objects?: components["schemas"]["CleanableObject"][];
             /** Combat Disguise Slots */
             combat_disguise_slots?: components["schemas"]["DisguiseSlot"][] | null;
+            /** Cure Wounds Disabled Reason */
+            cure_wounds_disabled_reason?: string | null;
+            /** Cure Wounds Slots */
+            cure_wounds_slots?: components["schemas"]["ExplorationHealingSlot"][];
+            /** Cure Wounds Targets */
+            cure_wounds_targets?: components["schemas"]["ExplorationHealingTarget"][];
             /** Disabled Reason */
             disabled_reason?: string | null;
             /** Disguise Item Options */
@@ -4883,6 +4890,31 @@ export interface components {
             /** Pending Reaction Id */
             pending_reaction_id: string;
         };
+        /** ExplorationCureWoundsCast */
+        ExplorationCureWoundsCast: {
+            /** Character Id */
+            character_id: string;
+            /** Expected Session Revision */
+            expected_session_revision: number;
+            /** Expected World Tick */
+            expected_world_tick: number;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Resource
+             * @enum {string}
+             */
+            resource: "slot" | "magic_initiate" | "artificer_initiate" | "artificer_initiate_slot";
+            /**
+             * Spell
+             * @constant
+             */
+            spell: "cure-wounds";
+            /** Spell Level */
+            spell_level: number;
+            /** Target Id */
+            target_id: string;
+        };
         /** ExplorationDispelCast */
         ExplorationDispelCast: {
             /** Character Id */
@@ -4912,6 +4944,36 @@ export interface components {
         };
         /** ExplorationDispelTarget */
         ExplorationDispelTarget: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** ExplorationHealing */
+        ExplorationHealing: {
+            /** Dice */
+            dice: {
+                [key: string]: unknown;
+            };
+            /** Restored Hp */
+            restored_hp: number;
+            /** Target Id */
+            target_id: string;
+        };
+        /** ExplorationHealingSlot */
+        ExplorationHealingSlot: {
+            /** Level */
+            level: number;
+            /** Remaining */
+            remaining: number;
+            /**
+             * Resource
+             * @enum {string}
+             */
+            resource: "slot" | "magic_initiate" | "artificer_initiate" | "artificer_initiate_slot";
+        };
+        /** ExplorationHealingTarget */
+        ExplorationHealingTarget: {
             /** Id */
             id: string;
             /** Name */
@@ -12126,7 +12188,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CantripIntent"] | components["schemas"]["IllusionInteraction"] | components["schemas"]["DisguiseSelfCast"] | components["schemas"]["AppearanceInteraction"] | components["schemas"]["ExplorationDispelCast"];
+                "application/json": components["schemas"]["CantripIntent"] | components["schemas"]["IllusionInteraction"] | components["schemas"]["DisguiseSelfCast"] | components["schemas"]["AppearanceInteraction"] | components["schemas"]["ExplorationDispelCast"] | components["schemas"]["ExplorationCureWoundsCast"];
             };
         };
         responses: {
