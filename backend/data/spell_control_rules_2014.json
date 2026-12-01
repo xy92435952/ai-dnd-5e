@@ -6,5 +6,26 @@
     "add_condition": "prone",
     "prevents_standing": true,
     "damage_save": "advantage"
+  },
+  "Hold Person": {
+    "label": "人类定身术",
+    "condition": "paralyzed",
+    "target_type": "humanoid",
+    "extra_targets_per_slot": 1,
+    "target_separation_ft": 30,
+    "ordinary_material": {
+      "label": "一小段笔直的铁",
+      "material_text": "a small, straight piece of iron",
+      "item_names": [
+        "Small Straight Piece of Iron",
+        "小段直铁"
+      ]
+    },
+    "audit_gaps": [
+      "已核战斗施放、升环、独立回合末豁免、专注和原回执。准备、反制、探索及真实 UI 待单独验收。"
+    ],
+    "audit_evidence": [
+      "backend/tests/integration/test_configured_control_pilot.py"
+    ]
   }
 }
