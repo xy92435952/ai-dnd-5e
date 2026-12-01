@@ -3044,6 +3044,8 @@ export interface components {
             expected_session_revision: number;
             /** Expected World Tick */
             expected_world_tick: number;
+            /** Illusion Description */
+            illusion_description?: string | null;
             /** Illusion Mode */
             illusion_mode?: ("sound" | "image") | null;
             /**
@@ -3084,7 +3086,7 @@ export interface components {
             /** Request Id */
             request_id: string;
             /** Selection */
-            selection?: ("model" | "fallback") | null;
+            selection?: ("model" | "fallback" | "player") | null;
             /** Session Revision */
             session_revision: number;
             /** Spell */
@@ -5184,6 +5186,8 @@ export interface components {
         };
         /** IllusionPlacement */
         IllusionPlacement: {
+            /** Illusion Description */
+            illusion_description?: string | null;
             /**
              * Mode
              * @enum {string}
@@ -5193,7 +5197,7 @@ export interface components {
              * Option Id
              * @enum {string}
              */
-            option_id: "chest" | "chair" | "footprints" | "bell" | "footsteps" | "rustle";
+            option_id: "chest" | "chair" | "footprints" | "bell" | "footsteps" | "rustle" | "custom";
             point: components["schemas"]["TouchPosition"];
         };
         /** JoinRoomRequest */

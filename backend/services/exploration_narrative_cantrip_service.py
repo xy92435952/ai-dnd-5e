@@ -193,21 +193,30 @@ async def finish_cantrip(db, session, caster, request, saved, outcome):
             if (origin.model_dump() == saved['origin']
                     and point.model_dump() == saved['actual_center']):
                 image = request.illusion_mode == 'image'
-                choices = ILLUSION_IMAGES if image else spec.choices
-                option, source = await presentation(request.intent, choices)
-                status, narration = 'resolved', f'{spec.label}生效，{choices[option]}。'
+                custom = request.illusion_description
+                if custom is None:
+                    choices = ILLUSION_IMAGES if image else spec.choices
+                    option, source = await presentation(request.intent, choices)
+                    stimulus = choices[option]
+                    narration = f'{spec.label}生效，{stimulus}。'
+                else:
+                    option, source, stimulus = 'custom', 'player', custom
+                    # The description is visible through the actor-scoped sensory view.
+                    narration = f'{spec.label}生效。'
+                status = 'resolved'
                 details.update(option_id=option, selection=source)
                 if entity is None:
                     expiry = world_tick(session) + 10
                     # Images occupy one five-foot cube in the effect ledger, not the physical map.
                     row = StoredCantrip(caster_id=str(caster.id), spell=request.spell, point=point,
                         option_id=option, anchor=saved['anchor'], expires_at_tick=expiry,
-                        illusion_mode='image' if image else None, spell_save_dc=saved.get('spell_save_dc'))
+                        illusion_mode='image' if image else None, illusion_description=custom,
+                        spell_save_dc=saved.get('spell_save_dc'))
                     state.adjudication.narrative_cantrips[f'{caster.id}:{request.spell}'] = row
                     details['expires_at_tick'] = expiry
                     if request.spell in {'minor-illusion', 'mage-hand'} and (
                             request.spell != 'minor-illusion' or 'spell_save_dc' in saved):
-                        observed = await rule_observers(session, caster, state, row, choices[option])
+                        observed = await rule_observers(session, caster, state, row, stimulus)
                         narration += ''.join(observed)
                 else:
                     entity.state['soiled'] = False

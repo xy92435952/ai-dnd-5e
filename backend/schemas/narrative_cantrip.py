@@ -1,13 +1,16 @@
 """Exploration cantrips with a fixed mechanical effect and bounded narration."""
-from typing import ClassVar, Literal
+from typing import Annotated, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from schemas.exploration_observer import AppearanceObservation, ObserverRuling
 from schemas.physical_damage import PhysicalSceneAnchor, TouchPosition
 
 NarrativeSpell = Literal['minor-illusion', 'prestidigitation', 'mage-hand']
 IllusionMode = Literal['sound', 'image']
+IllusionDescription = Annotated[str, StringConstraints(
+    strip_whitespace=True, min_length=1, max_length=200, pattern=r'^[^\p{Cc}\p{Zl}\p{Zp}]+$',
+)]
 
 
 class CantripIntent(BaseModel):
@@ -25,11 +28,14 @@ class CantripIntent(BaseModel):
     intent: str = Field(default='', max_length=200)
     # Old request fingerprints omitted this field. Omission still means sound.
     illusion_mode: IllusionMode | None = Field(default=None, exclude_if=lambda value: value is None)
+    illusion_description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
-    def validate_illusion_mode(self):
-        if self.illusion_mode is not None and self.spell != 'minor-illusion':
-            raise ValueError('Only Minor Illusion accepts an illusion mode')
+    def validate_illusion_presentation(self):
+        if self.spell != 'minor-illusion' and (self.illusion_mode is not None or self.illusion_description is not None):
+            raise ValueError('Only Minor Illusion accepts an illusion presentation')
+        if self.illusion_description is not None and self.intent.strip():
+            raise ValueError('Choose a custom illusion description or an AI presentation, not both')
         return self
 
 
@@ -43,6 +49,7 @@ class ActiveCantrip(BaseModel):
 
 class StoredCantrip(ActiveCantrip):
     caster_id: str
+    illusion_description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
     anchor: PhysicalSceneAnchor
     spell_save_dc: int | None = Field(default=None, exclude_if=lambda value: value is None)
     cast_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -63,12 +70,17 @@ class IllusionPlacement(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
 
     mode: IllusionMode
-    option_id: Literal['chest', 'chair', 'footprints', 'bell', 'footsteps', 'rustle']
+    option_id: Literal['chest', 'chair', 'footprints', 'bell', 'footsteps', 'rustle', 'custom']
     point: TouchPosition
+    illusion_description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def validate_option(self):
-        if (self.option_id in {'chest', 'chair', 'footprints'}) != (self.mode == 'image'):
+        if self.option_id == 'custom':
+            if self.illusion_description is None:
+                raise ValueError('A custom illusion requires a sensory description')
+        elif self.illusion_description is not None or (
+                (self.option_id in {'chest', 'chair', 'footprints'}) != (self.mode == 'image')):
             raise ValueError('Choose a presentation of the requested illusion mode')
         return self
 
@@ -189,7 +201,7 @@ class CantripResult(BaseModel):
     world_tick: int
     session_revision: int
     elapsed_seconds: int = 0
-    selection: Literal['model', 'fallback'] | None = None
+    selection: Literal['model', 'fallback', 'player'] | None = None
     option_id: str | None = None
     expires_at_tick: int | None = None
     object_cleaned: bool = False

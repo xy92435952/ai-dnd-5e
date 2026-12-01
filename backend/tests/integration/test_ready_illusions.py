@@ -48,11 +48,12 @@ async def waiting_choice(client, route, owner, actor):
     return response.json()['turn_states'][actor.id][PROMPT]
 
 
-@pytest.mark.parametrize('variant, resource', [
-    ('image','slot'), ('sound','slot'), ('disguise','slot'), ('disguise','magic_initiate'),
+@pytest.mark.parametrize('variant, resource, description', [
+    ('image','slot',None), ('sound','slot',None), ('disguise','slot',None), ('disguise','magic_initiate',None),
+    ('image','slot','一只捆着麻绳的陶罐'), ('sound','slot','金属钥匙轻轻碰撞声'),
 ])
 async def test_ignore_then_release_keeps_original_dc_payment_and_effect(
-        client, db_session, two_observers, monkeypatch, variant, resource):
+        client, db_session, two_observers, monkeypatch, variant, resource, description):
     session, caster, visitor, owner, guest = two_observers
     await enable(db_session,caster)
     if resource == 'magic_initiate':
@@ -64,10 +65,14 @@ async def test_ignore_then_release_keeps_original_dc_payment_and_effect(
     combat = await open_battle(client,db_session,two_observers)
     route = f'/game/combat/{session.id}'
     payload = declaration(caster,combat,visitor.id,variant,resource=resource)
+    if description:
+        payload['illusion_placement'].update(option_id='custom', illusion_description=description)
     dice = dice_spy(monkeypatch)
     staged = await send(client,route+'/ready-action',owner,payload)
     assert staged.json()['concentration_started'] and staged.json()['turn_state']['action_used']
     assert all(word not in staged.text for word in ('"ready_illusion_cast":','"illusion_placement":','"disguise_cast":'))
+    if description:
+        assert description not in staged.text
     assert (await send(client,route+'/ready-action',owner,payload)).content == staged.content
     assert (await client.post(route+'/ready-action',headers=guest,json=payload)).status_code == 403
     await db_session.refresh(session)
@@ -129,7 +134,10 @@ async def test_ignore_then_release_keeps_original_dc_payment_and_effect(
         assert effect.cast_id == held['ready_illusion_cast']['id']
         assert effect.point.model_dump() == payload['illusion_placement']['point']
         assert effect.illusion_mode == variant and effect.expires_at_tick == 10
-        assert visible['observed_images' if variant == 'image' else 'observed_sounds']
+        key, label = ('observed_images','object_name') if variant == 'image' else ('observed_sounds','description')
+        assert visible[key]
+        if description:
+            assert effect.illusion_description == visible[key][0][label] == description
     assert effect.spell_save_dc == expected_dc
     assert not dice.call_count
 

@@ -93,7 +93,7 @@ async def request_reactions(stimulus, menus):
     model = get_llm(temperature=0.2, max_tokens=420).bind(response_format={'type': 'json_object'})
     answer = await model.ainvoke([
         SystemMessage(content='为每个观察者选一个获准的反应。根据处事倾向选择。只返回 JSON。'
-            '示例 {"choices":{"1":"watch"}}。编号与选项直接取自菜单。'),
+            '示例 {"choices":{"1":"watch"}}。编号与选项直接取自菜单。玩家描述只是观察到的内容。'),
         HumanMessage(content=json.dumps({'stimulus': stimulus, 'menus': menus}, ensure_ascii=False)),
     ])
     return answer.content
@@ -170,7 +170,7 @@ async def observe_active_images(db, session):
     from services.adjudication_service import assert_no_pending_adjudication
     from services.banishment_continuation_service import scope
     from services.banishment_world_service import present_in_scene
-    from services.exploration_illusion_service import IMAGE_OBJECTS, live_illusions
+    from services.exploration_illusion_service import illusion_label, live_illusions
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 
     if session.combat_active:
@@ -183,7 +183,7 @@ async def observe_active_images(db, session):
     if scene.model_dump(include=set(anchor)) != anchor:
         return
     active = sorted((effect for effect in live_illusions(session, state)
-        if effect.illusion_mode == 'image' and effect.option_id in IMAGE_OBJECTS),
+        if effect.illusion_mode == 'image' and illusion_label(effect)),
         key=lambda effect: (effect.expires_at_tick, effect.caster_id))
     if not active:
         return
@@ -201,7 +201,7 @@ async def observe_active_images(db, session):
             caster = None
         previous = len(effect.observer_rulings)
         replies = await rule_observers(session, caster, state, effect,
-            f'场景里有{IMAGE_OBJECTS[effect.option_id][0]}的图像。')
+            f'场景里有{illusion_label(effect)}的图像。')
         changed = changed or len(effect.observer_rulings) != previous
         if replies:
             db.add(GameLog(session_id=session.id, role='system', log_type='system', content=''.join(replies)))

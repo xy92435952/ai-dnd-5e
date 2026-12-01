@@ -251,9 +251,12 @@ async def test_configured_model_through_production_http(client, db_session, cant
         'model_calls_including_replay': 1}))
 
 @pytest.mark.parametrize('answer', ['counterspell', 'decline'])
-@pytest.mark.parametrize('mode', ['sound', 'image'])
+@pytest.mark.parametrize('mode, description', [
+    ('sound', None), ('image', None),
+    ('sound', '铁门后传来三下敲门声'), ('image', '覆着松针的小石碑'),
+])
 async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
-        client, db_session, cantrip_scene, monkeypatch, sample_user, combat_server_dice, answer, mode):
+        client, db_session, cantrip_scene, monkeypatch, sample_user, combat_server_dice, answer, mode, description):
     from datetime import UTC, datetime
 
     from models import SessionMember
@@ -294,7 +297,10 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
     combat_server_dice(d20=[15] if answer == 'decline' else [])
     monkeypatch.setattr(npc_rulings, 'request_reactions', npc)
 
-    body = make_request(session, caster, 'minor-illusion', '木箱' if mode == 'image' else '脚步声')
+    intent = '' if description else ('木箱' if mode == 'image' else '脚步声')
+    body = make_request(session, caster, 'minor-illusion', intent)
+    if description:
+        body['illusion_description'] = description
     if mode == 'image':
         body['illusion_mode'] = 'image'
     path = f'/game/sessions/{session.id}'
@@ -304,6 +310,9 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
     assert waiting['status'] == 'pending_counterspell' and waiting['world_tick'] == 0
     assert not model.await_count and not npc.await_count
     assert (await client.post(endpoint(session), headers=headers, json=body)).json() == waiting
+    if description:
+        changed = {**body, 'illusion_description': '改过的描述'}
+        assert (await client.post(endpoint(session), headers=headers, json=changed)).status_code == 409
     assert (await client.post(endpoint(session), headers=headers, json={**body, 'request_id': str(uuid4())})).status_code == 409
 
     guest_auth = {'Authorization': f'Bearer {create_token(guest.id, guest.username)}'}
@@ -329,7 +338,8 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
     terminal = (await client.post(endpoint(session), headers=headers, json=body)).json()
     assert terminal['world_tick'] == 1 and terminal['elapsed_seconds'] == 6
     assert terminal['status'] == ('resolved' if answer == 'decline' else 'countered')
-    assert model.await_count == npc.await_count == (answer == 'decline')
+    assert model.await_count == (answer == 'decline' and not description)
+    assert npc.await_count == (answer == 'decline')
     assert '暗哨' not in reaction.text and '暗哨' not in terminal['narration']
     await db_session.refresh(session)
     effects = read_gameplay_state(session).adjudication.narrative_cantrips
@@ -338,6 +348,13 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
         assert message in terminal['narration']
         effect, = effects.values()
         assert effect.illusion_mode == ('image' if mode == 'image' else None)
+        if description:
+            assert effect.illusion_description == description and terminal['selection'] == 'player'
+            assert npc.await_args.args[0] == description
+            sensed = await client.get(f'{endpoint(session)}/{reactor.id}', headers=guest_auth)
+            sensed_key, label_key = ('observed_images', 'object_name') if mode == 'image' else ('observed_sounds', 'description')
+            assert sensed.json()[sensed_key][0][label_key] == description
+            assert description not in (await client.get(path, headers=guest_auth)).text
         rulings = effect.observer_rulings
         assert set(rulings) == {'sentinel', 'secret'}
         assert rulings['sentinel'].check.model_dump() == {'dc': 10, 'd20': 15, 'total': 17, 'discerned': True}
@@ -668,7 +685,7 @@ async def test_image_cast_is_one_ephemeral_object_and_replaces_sound(
     assert set(image_menu) == {'watch_image', 'examine_image'}
 
 
-@pytest.mark.parametrize('failure', ['cover', 'range', 'size', 'other_spell'])
+@pytest.mark.parametrize('failure', ['cover', 'range', 'size', 'other_spell', 'description_and_intent'])
 async def test_image_requires_a_legal_cube_before_time_or_model(
         client, db_session, cantrip_scene, monkeypatch, failure):
     session, caster, headers = cantrip_scene
@@ -684,8 +701,11 @@ async def test_image_requires_a_legal_cube_before_time_or_model(
     elif failure == 'size':
         command['size_ft'] = 15
         expected = 422
-    else:
+    elif failure == 'other_spell':
         command['spell'] = 'mage-hand'
+        expected = 422
+    else:
+        command['illusion_description'] = '一座静止的小石像'
         expected = 422
     await db_session.commit()
     presentation = AsyncMock()

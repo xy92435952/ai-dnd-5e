@@ -1203,6 +1203,20 @@
             "title": "Expected World Tick",
             "type": "integer"
           },
+          "illusion_description": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Illusion Description"
+          },
           "illusion_mode": {
             "anyOf": [
               {
@@ -1330,7 +1344,8 @@
               {
                 "enum": [
                   "model",
-                  "fallback"
+                  "fallback",
+                  "player"
                 ],
                 "type": "string"
               },
@@ -6733,6 +6748,20 @@
       "IllusionPlacement": {
         "additionalProperties": false,
         "properties": {
+          "illusion_description": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Illusion Description"
+          },
           "mode": {
             "enum": [
               "sound",
@@ -6748,7 +6777,8 @@
               "footprints",
               "bell",
               "footsteps",
-              "rustle"
+              "rustle",
+              "custom"
             ],
             "title": "Option Id",
             "type": "string"

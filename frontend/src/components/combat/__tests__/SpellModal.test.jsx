@@ -50,9 +50,13 @@ describe('SpellModal', () => {
       illusion_placement: { mode: 'sound', option_id: 'footsteps', point: { x: 11, y: 5, z: 5.5 } },
     })
     fireEvent.change(screen.getByRole('spinbutton', { name: '横格' }), { target: { value: '12' } })
-    fireEvent.click(screen.getByRole('button', { name: '准备【次级幻象】' }))
+    const readyButton = screen.getByRole('button', { name: '准备【次级幻象】' })
+    fireEvent.change(presentation, { target: { value: 'custom' } })
+    expect(readyButton).toBeDisabled()
+    fireEvent.change(screen.getByRole('textbox', { name: '声响描述' }), { target: { value: '  钥匙碰撞声 ' } })
+    fireEvent.click(readyButton)
     expect(ready).toHaveBeenCalledExactlyOnceWith(spell,0,'enemy',{
-      illusion_placement: { mode:'sound', option_id:'footsteps',point:{x:12,y:5,z:5.5} },
+      illusion_placement: { mode:'sound', option_id:'custom', illusion_description:'钥匙碰撞声', point:{x:12,y:5,z:5.5} },
     })
   })
 

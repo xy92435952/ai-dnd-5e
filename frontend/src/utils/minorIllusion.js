@@ -3,9 +3,20 @@ export const minorIllusionOptions = {
   sound: { bell: '铃声', footsteps: '脚步声', rustle: '轻微窸窣声' },
 }
 
+export const minorIllusionDescriptionLimit = 200
+
+export function validMinorIllusionDescription(value) {
+  const text = typeof value === 'string' ? value.trim() : ''
+  return Boolean(text && text.length <= minorIllusionDescriptionLimit && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(text))
+}
+
 export function minorIllusionPointError(placement) {
-  if (!placement || !Object.hasOwn(minorIllusionOptions[placement.mode] || {}, placement.option_id)) {
+  if (!placement || !Object.hasOwn(minorIllusionOptions, placement.mode)
+      || (placement.option_id !== 'custom' && !Object.hasOwn(minorIllusionOptions[placement.mode], placement.option_id))) {
     return '请选择幻象形式和表现'
+  }
+  if (placement.option_id === 'custom' && !validMinorIllusionDescription(placement.illusion_description)) {
+    return '请输入一行有效的幻象描述'
   }
   const { point } = placement
   if (!point || !Number.isInteger(point.x) || point.x < 0 || point.x >= 20

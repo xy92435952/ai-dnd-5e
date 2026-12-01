@@ -55,11 +55,13 @@ async def two_observers(db_session, cantrip_scene, sample_user):
     return session, caster, actor, auth, observer_auth
 
 
-async def cast_image(client, db, setup, *, point=None):
+async def cast_image(client, db, setup, *, point=None, description=None):
     session, caster, _, auth, _ = setup
     command = {**make_request(session, caster, 'minor-illusion', ''), 'illusion_mode': 'image'}
     if point is not None:
         command['point'] = point
+    if description is not None:
+        command['illusion_description'] = description
     response = await client.post(endpoint(session), headers=auth, json=command)
     assert response.status_code == 200 and response.json()['status'] == 'resolved', response.text
     await db.refresh(session)

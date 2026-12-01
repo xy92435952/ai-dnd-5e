@@ -56,8 +56,16 @@ def live_illusions(session, state, combat=None):
         and (effect.combat_id == combat_id or (imported and effect.combat_id is None)))
 
 
+def illusion_label(effect):
+    if effect.option_id == 'custom':
+        return effect.illusion_description
+    if effect.illusion_mode == 'image':
+        return IMAGE_OBJECTS.get(effect.option_id, (None,))[0]
+    return ILLUSION_SOUNDS.get(effect.option_id)
+
+
 def sees_image(actor, scene, origin, effect):
-    return (effect.illusion_mode == 'image' and effect.option_id in IMAGE_OBJECTS
+    return (effect.illusion_mode == 'image' and illusion_label(effect)
         and 'blinded' not in normalize_conditions(actor.conditions or [])
         and not sight_blocked(scene.grid_data, origin.model_dump(), effect.point.model_dump()))
 
@@ -71,7 +79,7 @@ def reaches_image(scene, origin, effect):
 def hears_sound(actor, scene, origin, effect):
     from services.exploration_npc_ruling_service import sound_blocked, within_range
 
-    return (effect.illusion_mode != 'image' and effect.option_id in ILLUSION_SOUNDS
+    return (effect.illusion_mode != 'image' and illusion_label(effect)
         and not {'deafened', 'silenced', 'unconscious'}.intersection(normalize_conditions(actor.conditions or []))
         and within_range(effect.point, origin, PLAYER_SOUND_RANGE_FT)
         and not sound_blocked(scene, effect.point, origin))
@@ -84,11 +92,11 @@ def observation_view(session, state, actor, scene, origin, *, combat=None):
         if effect.caster_id == actor_id:
             own_id = illusion_identity(effect)
         if sees_image(actor, scene, origin, effect):
-            images.append(ObservedImage(id=illusion_identity(effect), object_name=IMAGE_OBJECTS[effect.option_id][0],
+            images.append(ObservedImage(id=illusion_identity(effect), object_name=illusion_label(effect),
                 point=effect.point, faint=actor_id in effect.discerned_by,
                 can_touch=reaches_image(scene, origin, effect)))
         elif hears_sound(actor, scene, origin, effect):
-            sounds.append(ObservedSound(id=illusion_identity(effect), description=ILLUSION_SOUNDS[effect.option_id],
+            sounds.append(ObservedSound(id=illusion_identity(effect), description=illusion_label(effect),
                 point=effect.point, faint=actor_id in effect.discerned_by))
     return images, sounds, own_id
 

@@ -48,7 +48,9 @@ import {
 } from '../../utils/combat'
 import { buildSpellCastPlan } from '../../utils/spellCastPlan'
 import { getBardicInspiration } from '../../utils/bardicInspiration'
-import { minorIllusionOptions, minorIllusionPlacementError } from '../../utils/minorIllusion'
+import {
+  minorIllusionDescriptionLimit, minorIllusionOptions, minorIllusionPlacementError,
+} from '../../utils/minorIllusion'
 import DisguiseAppearanceFields from '../DisguiseAppearanceFields'
 import { defaultDisguiseDraft, parseDisguiseAppearance } from '../../utils/disguise'
 
@@ -101,6 +103,7 @@ export default function SpellModal({
   const [iceStormOriginChoice, setIceStormOriginChoice] = useState(null)
   const [illusionMode, setIllusionMode] = useState('image')
   const [illusionOption, setIllusionOption] = useState('chest')
+  const [illusionDescription, setIllusionDescription] = useState('')
   const [illusionDraft, setIllusionDraft] = useState({})
   const [disguiseDraft, setDisguiseDraft] = useState(defaultDisguiseDraft)
   const [disguiseResource, setDisguiseResource] = useState('')
@@ -110,6 +113,7 @@ export default function SpellModal({
   const illusionAxes = [['x', '横格', 19], ['y', '纵格', 11], ['z', '高度（尺）', 10000]]
   const illusionPoint = Object.fromEntries(illusionAxes.map(([axis]) => [axis, illusionDraft[axis] ?? illusionOrigin?.[axis] ?? 0]))
   const illusionPlacement = illusion ? { mode: illusionMode, option_id: illusionOption,
+    ...(illusionOption === 'custom' && { illusion_description: illusionDescription.trim() }),
     point: Object.fromEntries(Object.entries(illusionPoint).map(([axis, value]) => [axis, value === '' ? NaN : Number(value)])) } : null
   const burningHands = spellNameMatches(selectedSpell, 'Burning Hands')
   const colorSpray = spellNameMatches(selectedSpell, 'Color Spray')
@@ -345,6 +349,7 @@ export default function SpellModal({
               const mode = event.target.value
               setIllusionMode(mode)
               setIllusionOption(Object.keys(minorIllusionOptions[mode])[0])
+              setIllusionDescription('')
             }}>
               <option value="image">物体图像</option>
               <option value="sound">声响</option>
@@ -353,8 +358,13 @@ export default function SpellModal({
           <label>幻象表现
             <select value={illusionOption} onChange={event => setIllusionOption(event.target.value)}>
               {Object.entries(minorIllusionOptions[illusionMode]).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              <option value="custom">自定义表现</option>
             </select>
           </label>
+          {illusionOption === 'custom' && <label>{illusionMode === 'image' ? '五尺立方内的物体描述' : '声响描述'}
+            <input value={illusionDescription} maxLength={minorIllusionDescriptionLimit}
+              onChange={event => setIllusionDescription(event.target.value)} />
+          </label>}
           {illusionAxes.map(([axis, label, max]) => <label key={axis}>{label}
             <input type="number" min={0} max={max} step={axis === 'z' ? 'any' : 1} value={illusionPoint[axis]}
               onChange={event => setIllusionDraft({ ...illusionDraft, [axis]: event.target.value })} />

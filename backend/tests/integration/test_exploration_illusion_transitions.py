@@ -20,8 +20,9 @@ from tests.integration.test_exploration_narrative_cantrips import cantrip_scene,
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.parametrize('description', [None, '刻着月牙的小石碑'])
 async def test_late_npc_reads_no_model_until_real_interval_and_examines_once(
-        client, db_session, two_observers, monkeypatch, combat_server_dice):
+        client, db_session, two_observers, monkeypatch, combat_server_dice, description):
     session, caster, visitor, owner, guest = two_observers
     state = read_gameplay_state(session)
     scene = state.world.physical_scene
@@ -35,7 +36,7 @@ async def test_late_npc_reads_no_model_until_real_interval_and_examines_once(
     monkeypatch.setattr(ruling, 'request_reactions', model)
     combat_server_dice(d20=[13])
     dice = dice_spy(monkeypatch)
-    await cast_image(client, db_session, two_observers)
+    await cast_image(client, db_session, two_observers, description=description)
     state = read_gameplay_state(session)
     effect, = state.adjudication.narrative_cantrips.values()
     assert not effect.observer_rulings and not model.await_count
@@ -65,6 +66,7 @@ async def test_late_npc_reads_no_model_until_real_interval_and_examines_once(
     assert examined.check.model_dump() == {'dc':15,'d20':13,'total':15,'discerned':True}
     assert sum(call.args == (1,20) for call in dice.call_args_list) == 1
     assert model.await_count == 1
+    assert (description or '木箱') in model.await_args.args[0]
     shared = await client.get(f'/game/sessions/{session.id}', headers=guest)
     assert shared.status_code == 200 and '后到守卫仔细辨察' in shared.text
     assert 'observer_rulings' not in shared.text and 'discerned' not in shared.text

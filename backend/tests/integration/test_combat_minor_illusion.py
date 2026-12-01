@@ -31,9 +31,9 @@ async def send(client, url, headers, body):
     return response
 
 
-@pytest.mark.parametrize('trusted', [True, False])
+@pytest.mark.parametrize('trusted, description', [(True, None), (False, None), (True, '镶着蓝瓷片的小木柜')])
 async def test_new_image_resolves_on_both_battle_maps_but_only_transfers_on_a_verified_board(
-        client, db_session, two_observers, monkeypatch, trusted):
+        client, db_session, two_observers, monkeypatch, trusted, description):
     session, caster, visitor, owner, guest = two_observers
     combat, _ = await enter_illusion_battle(client, db_session, two_observers, trusted=trusted, cast_before=False)
     combat.current_turn_index = 1
@@ -43,12 +43,16 @@ async def test_new_image_resolves_on_both_battle_maps_but_only_transfers_on_a_ve
     dice = dice_spy(monkeypatch)
     monkeypatch.setattr('api.combat.spell_rolls.narrate_action', AsyncMock(return_value=None))
     route = f'/game/combat/{session.id}'
-    declaration = spell_command(caster, combat)
+    declaration = spell_command(caster, combat, option='custom' if description else 'chest')
+    if description:
+        declaration['illusion_placement']['illusion_description'] = description
     staged = await send(client, route+'/spell-roll', owner, declaration)
     assert 'illusion_placement' not in staged.text
     assert 'observed_images' not in await observe(client, session, visitor, guest)
     public = await client.get(route, headers=guest)
     assert public.status_code == 200 and 'illusion_placement' not in public.text
+    if description:
+        assert description not in staged.text and description not in public.text
     confirmation = {'pending_spell_id':staged.json()['pending_spell_id']}
     done = await send(client, route+'/spell-confirm', owner, confirmation)
     assert not done.json().get('pending_counterspell')
@@ -64,7 +68,7 @@ async def test_new_image_resolves_on_both_battle_maps_but_only_transfers_on_a_ve
     assert stored.cast_id == confirmation['pending_spell_id'] and stored.combat_id == str(combat.id)
     assert stored.spell_save_dc == 15 and stored.expires_at_tick == 10
     item, = (await observe(client, session, visitor, guest))['observed_images']
-    assert item['object_name'] == '木箱' and not item['faint']
+    assert item['object_name'] == (description or '木箱') and not item['faint']
     assert not dice.call_count
 
     await send(client, route+'/end', owner, {'request_id':str(uuid4()), 'combat_id':str(combat.id)})
@@ -132,6 +136,12 @@ async def test_bad_illusion_declarations_never_consume_resources(client, db_sess
              ({**spell_command(caster, combat), 'spell_level':9}, 400),
              ({**spell_command(caster, combat), 'spell_name':'火焰箭'}, 400),
              ({**spell_command(caster, combat), 'illusion_placement':None}, 400)]
+    for option, description in [('custom', None), ('custom', '  '), ('custom', '两行\n描述'),
+            ('custom', '声' * 201), ('chair', '木椅')]:
+        body = spell_command(caster, combat, 'image', option)
+        if description is not None:
+            body['illusion_placement']['illusion_description'] = description
+        cases.append((body, 422))
     for payload, status in cases:
         result = await client.post(route, headers=owner, json=payload)
         assert result.status_code == status, result.text
