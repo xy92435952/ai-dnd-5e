@@ -51,6 +51,7 @@ export default function CombatOverlays({
   onCloseManeuver,
   reactionPrompt,
   reactionRetryPending,
+  reactionSyncMessage,
   cuttingWordsConfirm,
   lairActionPrompt,
   legendaryActionPrompt,
@@ -129,7 +130,8 @@ export default function CombatOverlays({
         combat={combat}
         prompt={reactionPrompt}
         retryPending={reactionRetryPending}
-        busy={isProcessing}
+        busy={isProcessing || Boolean(reactionSyncMessage)}
+        syncMessage={reactionSyncMessage}
         error={error}
         currentCharacterId={currentCharacterId}
         onReact={onReact}

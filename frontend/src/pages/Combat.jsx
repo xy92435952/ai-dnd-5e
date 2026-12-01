@@ -726,6 +726,7 @@ export default function Combat() {
         onCloseManeuver={() => setManeuverModalOpen(false)}
         reactionPrompt={returnNeedsRecovery || runtime.turnNeedsRecovery || runtime.checkNeedsRecovery ? null : displayedReaction}
         reactionRetryPending={reactionRetryPending}
+        reactionSyncMessage={combatSyncBlocked ? combatSyncBlockedReason : ''}
         cuttingWordsConfirm={cuttingWordsConfirm}
         lairActionPrompt={runtime.turnNeedsRecovery ? null : lairActionPrompt}
         legendaryActionPrompt={runtime.turnNeedsRecovery ? null : legendaryActionPrompt}

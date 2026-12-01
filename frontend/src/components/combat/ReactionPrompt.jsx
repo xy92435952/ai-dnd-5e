@@ -22,6 +22,7 @@ export default function ReactionPrompt({
   onCancel,
   retryPending = false,
   busy = false,
+  syncMessage = '',
   error,
 }) {
   const promptDomId = useId()
@@ -122,7 +123,7 @@ export default function ReactionPrompt({
 
         <div id={statusId} className="reaction-prompt-status">
           <span>{optionCountLabel}</span>
-          <span>{prompt.automatic_reaction ? '托管角色正在自动处理反应' : '等待你的裁定'}</span>
+          <span>{syncMessage || (prompt.automatic_reaction ? '托管角色正在自动处理反应' : '等待你的裁定')}</span>
         </div>
 
         {error && <p role="alert">{error}</p>}

@@ -50,6 +50,28 @@ it('wires the Ready spell declaration from the spell modal to its owner', async 
   expect(ready).toHaveBeenCalledWith(spell, 2, 'foe', { ray_targeting: 'sequential' })
 })
 
+it('disables the restored Ready prompt until multiplayer sync finishes', () => {
+  const onReact = vi.fn()
+  const reactionPrompt = { trigger: 'readied_spell', reactor_character_id: 'hero-1', pending_reaction_id: 'held',
+    options: [{ type: 'ready_spell', label: '发动准备法术', target_id: 'mover' }],
+    release_targets: { min_targets: 2, max_targets: 2, candidates: [{ id: 'hero-1', name: '自己' }, { id: 'ally', name: '同伴' }] } }
+  const props = { currentCharacterId: 'hero-1', reactionPrompt, onReact }
+  const message = '正在同步最新战斗状态，请稍候。'
+  const view = renderOverlays({ ...props, reactionSyncMessage: message })
+  expect(screen.getByText(message)).toBeVisible()
+  expect(screen.getByRole('checkbox', { name: '同伴' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: /忽略这次触发/ })).toBeDisabled()
+  expect(onReact).not.toHaveBeenCalled()
+
+  view.rerender(<CombatOverlays {...props} />)
+  expect(screen.queryByText(message)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('checkbox', { name: '同伴' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: '自己' }))
+  fireEvent.click(screen.getByRole('button', { name: /发动准备法术/ }))
+  expect(onReact).toHaveBeenCalledWith('ready_spell', 'mover', 'hero-1',
+    expect.objectContaining({ ready_spell_target_ids: ['ally', 'hero-1'], pending_reaction_id: 'held' }))
+})
+
 describe('CombatOverlays', () => {
   it('renders combat errors as a stable alert toast', () => {
     renderOverlays({ error: '目标超出法术射程' })
