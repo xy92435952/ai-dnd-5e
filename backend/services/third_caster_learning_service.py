@@ -43,13 +43,42 @@ def require_mage_hand(cls, cantrips, details):
         raise ValueError('诡术师的戏法必须包含法师之手。')
 
 
-def third_caster_spell_access_error(character, spell_name, spell, slot_level):
+def _unrestricted_cast_error(cls, level, resources, known, cantrips, index, spell_name):
+    capacity = third_caster_unrestricted_count(level)
+    if 'third_caster_unrestricted_spells' in resources:
+        grants = resources['third_caster_unrestricted_spells']
+        if not isinstance(grants, list):
+            return '已保存的不限学派名额格式无效，请先核实存档。'
+        from services.spell_reference_service import validate_saved_spell_identity
+        try:
+            validate_saved_spell_identity(resources, known, cantrips)
+        except ValueError as exc:
+            return str(exc)
+        if len(grants) <= capacity and spell_name in index.choices(grants):
+            return None
+        return '该法术需要此角色的不限学派名额；当前记录未授权本次施法。'
+
+    # Old sheets can infer the required exceptions when they fit their level.
+    # An overfilled sheet cannot tell which of those spells was really learned.
+    required = set()
+    for name in index.choices(known):
+        detail = index.catalog.get(name)
+        if detail and detail.get('level', 0) > 0 and 'Wizard' in detail.get('classes', []) and not school_is_allowed(cls, detail):
+            required.add(name)
+    if spell_name in required and len(required) <= capacity:
+        return None
+    return '旧存档的不限学派法术无法与当前名额匹配，请先核实。'
+
+
+def third_caster_spell_access_error(character, spell_name, spell, slot_level, *, allow_magic_initiate=True):
     """Apply learned-spell restrictions at execution, including legacy aliases."""
     from services.dnd_rules import _normalize_class
     from services.third_caster_service import is_third_caster
     from services.magic_initiate_spell_service import magic_initiate_spell_resource
     read = character.get if isinstance(character, dict) else lambda key, default=None: getattr(character, key, default)
-    if not is_third_caster(_normalize_class(read('char_class', '')), read('subclass'), read('level', 1)):
+    cls = _normalize_class(read('char_class', ''))
+    level = read('level', 1)
+    if not is_third_caster(cls, read('subclass'), level):
         return None
     from services.spell_reference_service import character_spell_index
     try:
@@ -65,10 +94,26 @@ def third_caster_spell_access_error(character, spell_name, spell, slot_level):
                 return None
         except (HTTPException, ValueError, TypeError) as exc:
             return str(getattr(exc, 'detail', exc))
-    learned = read('cantrips', []) if spell.get('level') == 0 else read('known_spells', [])
-    if names.intersection(index.canonical(name).casefold() for name in learned or []):
-        return None
-    resource = magic_initiate_spell_resource(character, spell_name=spell_name, spell=spell, spell_level=slot_level)
-    if resource and resource['uses_remaining'] > 0:
-        return None
-    return '尚未学习此法术；请从角色已知法术中选择。未消耗动作或法术位。'
+    cantrips = read('cantrips', []) or []
+    known = read('known_spells', []) or []
+    is_cantrip = spell.get('level') == 0
+    learned = cantrips if is_cantrip else known
+    error = '尚未学习此法术；请从角色已知法术中选择。未消耗动作或法术位。'
+    if names.intersection(index.canonical(name).casefold() for name in learned):
+        if is_cantrip:
+            return None
+        canonical = index.canonical(spell_name)
+        detail = index.catalog.get(canonical) or spell
+        if 'Wizard' not in detail.get('classes', []):
+            error = '该法术不在法师法术表，不能从此子职业施放。'
+        elif school_is_allowed(cls, detail):
+            return None
+        else:
+            error = _unrestricted_cast_error(cls, level, read('class_resources', {}) or {}, known, cantrips, index, canonical)
+            if error is None:
+                return None
+    if allow_magic_initiate:
+        resource = magic_initiate_spell_resource(character, spell_name=spell_name, spell=spell, spell_level=slot_level)
+        if resource and resource['uses_remaining'] > 0:
+            return None
+    return error

@@ -9,7 +9,7 @@ from services.magic_initiate_spell_service import (
     MAGIC_INITIATE_RESOURCE_SOURCE, MagicInitiateSpellError, build_magic_initiate_resource_result,
     consume_magic_initiate_spell_use, magic_initiate_spell_uses_remaining,
 )
-from services.spell_service import SpellService
+from services.spell_service import SpellService, spell_service
 
 
 class FeatherFallError(ValueError):
@@ -101,12 +101,9 @@ def _has_feather_fall_class_access(character: Any) -> bool:
     if not is_third_caster(cls, getattr(character, "subclass", None),
                            getattr(character, "level", 1)):
         return False
-    # Third casters must have learned this spell; a prepared/book entry does not grant it.
-    known = _character_spell_keys(character, ("known_spells",))
-    if not any(_normalize_spell_key(name) in known for name in FEATHER_FALL_NAMES):
-        return False
-    return third_caster_spell_access_error(
-        character, "Feather Fall", {"name_en": "Feather Fall", "level": 1}, 1,
+    spell = spell_service.get('跌落之羽')
+    return bool(spell) and third_caster_spell_access_error(
+        character, '跌落之羽', spell, 1, allow_magic_initiate=False,
     ) is None
 
 

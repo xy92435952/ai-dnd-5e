@@ -92,7 +92,7 @@ def slot_access(caster, level, spell_name=SPELL_NAME):
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
         if learned and third:
-            learned = not third_caster_spell_access_error(caster, spell_name, spell, level)
+            learned = not third_caster_spell_access_error(caster, spell_name, spell, level, allow_magic_initiate=False)
     return learned, bool(free and free['uses_remaining'] > 0)
 
 

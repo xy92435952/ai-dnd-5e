@@ -58,10 +58,28 @@ def test_reaction_checks_read_saved_ids_and_aliases_and_do_not_write():
         class_resources={RECORD_KEY: {'version': 1, 'bindings': {'旧反制': sid('Counterspell')}}})
     before = deepcopy(vars(actor))
     assert character_knows_shield(actor) and character_knows_counterspell(actor) and character_knows_absorb_elements(actor)
-    assert 'feather fall' in _character_spell_keys(actor)
+    assert 'feather fall' in _character_spell_keys(actor, ('known_spells',))
     assert vars(actor) == before
     actor.class_resources[RECORD_KEY]['bindings'] = {'Shield': sid('Sleep')}
     assert not character_knows_shield(actor) and not character_knows_counterspell(actor)
+
+
+def test_spell_school_source_keeps_legal_legacy_learning_without_guessing_overfilled_choices():
+    spell = SPELL_REGISTRY['易容术']
+    actor = hero(known_spells=['Disguise Self'])
+    before = deepcopy(vars(actor))
+    assert third_caster_spell_access_error(actor, '易容术', spell, 1) is None
+    assert vars(actor) == before
+
+    actor.known_spells.append('Sleep')
+    assert '无法与当前名额匹配' in third_caster_spell_access_error(actor, '易容术', spell, 1)
+    actor.class_resources['third_caster_unrestricted_spells'] = ['Sleep']
+    assert '未授权' in third_caster_spell_access_error(actor, '易容术', spell, 1)
+
+    actor.subclass, actor.char_class = 'Arcane Trickster', 'Rogue'
+    assert third_caster_spell_access_error(actor, '易容术', spell, 1) is None
+    actor.known_spells.append('Healing Word')
+    assert '不在法师法术表' in third_caster_spell_access_error(actor, '治愈之语', SPELL_REGISTRY['治愈之语'], 1)
 
 
 def test_preparation_accepts_identity_but_preserves_old_spellbook_labels():
