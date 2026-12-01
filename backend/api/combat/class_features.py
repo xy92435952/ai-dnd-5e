@@ -144,6 +144,14 @@ async def use_class_feature(
     except CombatClassFeatureError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
 
+    ready_results = []
+    if req.feature_name == 'ki_patient_defense':
+        from services.combat_dodge_ready_service import after_dodge
+
+        # The feature resolver has paid ki and the bonus action. Resolve any
+        # resulting Ready choices before the enclosing feature receipt commits.
+        ready_results = await after_dodge(db, session, combat, player, svc)
+
     concentration_exit = None
     if req.feature_name == 'rage' and (player.class_resources or {}).get('raging'):
         from services.combat_concentration_end_service import end_concentration_for_character
@@ -219,6 +227,7 @@ async def use_class_feature(
         "actor_state": actor_state,
         "dice_result": class_feature_payload,
         "special_action": class_feature_payload,
+        **({"ready_action_results": ready_results} if ready_results else {}),
     }
     hazard = (result.effects or {}).get('hazard_result') or {}
     if req.feature_name == 'arcane_charge' and hazard.get('trigger') == 'fall_damage' and not result.reaction_prompt:
@@ -274,6 +283,7 @@ async def use_class_feature(
             concentration_effect_updates=response.get('concentration_effect_updates', []),
             ready_action_failed=response.get('ready_action_failed'),
             banishment_return=response.get('banishment_return'),
+            ready_action_results=ready_results,
             combat_over=response.get('combat_over'),
             outcome=response.get('outcome'),
         ),

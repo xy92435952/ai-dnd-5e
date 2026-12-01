@@ -242,3 +242,138 @@ async def test_ai_can_select_dodge_for_appearance_ready(
     appearance, = read_gameplay_state(session).adjudication.narrative_cantrips.values()
     assert appearance.caster_id == caster_id and appearance.spell_save_dc == (17 if caster_kind == 'enemy' else 15)
     assert model.ainvoke.await_count == 1
+
+
+@pytest.mark.parametrize('entry, variant, automatic, verify_rollback', [
+    ('patient_defense', 'image', False, False),
+    ('patient_defense', 'disguise', True, True),
+    ('text', 'disguise', False, True),
+    ('text', 'image', True, False),
+])
+async def test_feature_and_text_dodge_share_paid_ready_trigger(
+        client, db_session, two_observers, monkeypatch, entry, variant, automatic, verify_rollback):
+    from unittest.mock import AsyncMock
+
+    from services.character_control_service import set_character_control
+    from services.dnd_rules import calc_derived
+
+    session, caster, dodger, owner, guest = two_observers
+    await enable(db_session, caster)
+    feature = entry == 'patient_defense'
+    if feature:
+        dodger.char_class, dodger.level = 'Monk', 2
+        dodger.derived = calc_derived('Monk', 2, dodger.ability_scores)
+        dodger.class_resources = {'ki_remaining': 0}
+        await db_session.commit()
+        monkeypatch.setattr('api.combat.class_features.narrate_action', AsyncMock(return_value=None))
+    else:
+        monkeypatch.setattr('services.input_guard.classify_player_input',
+            AsyncMock(return_value={'verdict': 'allowed'}))
+        parser = AsyncMock(return_value={'actions': [
+            {'type': 'move', 'target_pos': {'x': 3, 'y': 5}},
+            {'type': 'dodge', 'damage_dice': '100d100'},
+            *([] if automatic else [{'type': 'move', 'target_pos': {'x': 2, 'y': 5}}]),
+        ]})
+        monkeypatch.setattr('services.action_parser.parse_combat_action', parser)
+    combat = await open_battle(client, db_session, two_observers)
+    route = f'/game/combat/{session.id}'
+    await send(client, route+'/ready-action', owner,
+        {**declaration(caster, combat, dodger.id, variant), 'trigger': 'target_dodges'})
+    await db_session.refresh(combat)
+    await end_turn(client, route, owner, combat)
+    await db_session.refresh(combat)
+    expected_turn = turn_token(combat)
+    binding = {'combat_id': combat.id, 'expected_turn_token': expected_turn}
+    if feature:
+        path = route+'/class-feature'
+        command = {**binding, 'request_id': str(uuid4()), 'entity_id': dodger.id,
+            'feature_name': 'ki_patient_defense'}
+        rejected = await client.post(path, headers=guest, json=command)
+        assert rejected.status_code == 400 and 'ki points' in rejected.text
+        await db_session.refresh(combat)
+        assert not get_turn_state(combat, dodger.id)['bonus_action_used']
+        assert PROMPT not in get_turn_state(combat, caster.id)
+        await db_session.refresh(dodger)
+        dodger.class_resources = {'ki_remaining': 2}
+        await db_session.commit()
+    else:
+        path = '/game/action'
+        command = {**binding, 'idempotency_key': str(uuid4()), 'character_id': dodger.id,
+            'session_id': session.id, 'action_text': '后退一格，闪避。'}
+    if automatic:
+        await db_session.refresh(session)
+        set_character_control(session, caster, user_id=None, policy='automatic')
+        await db_session.commit()
+
+    dice = dice_spy(monkeypatch)
+    if verify_rollback:
+        from services import combat_dodge_ready_service
+
+        original = combat_dodge_ready_service.after_dodge
+
+        async def fail_after_resolution(*args, **kwargs):
+            await original(*args, **kwargs)
+            raise RuntimeError('Dodge trigger commit fault')
+
+        with monkeypatch.context() as probe:
+            probe.setattr(combat_dodge_ready_service, 'after_dodge', fail_after_resolution)
+            with pytest.raises(RuntimeError, match='Dodge trigger commit fault'):
+                await client.post(path, headers=guest, json=command)
+        await db_session.refresh(combat)
+        await db_session.refresh(session)
+        assert not get_turn_state(combat, dodger.id)['dodging']
+        assert combat.entity_positions[dodger.id]['x'] == 4
+        assert PROMPT not in get_turn_state(combat, caster.id)
+        assert not read_gameplay_state(session).adjudication.disguises
+        if feature:
+            await db_session.refresh(dodger)
+            assert dodger.class_resources['ki_remaining'] == 2
+    response = await send(client, path, guest, command)
+    assert (await send(client, path, guest, command)).content == response.content
+    assert '_dodge_ready_event' not in response.text and 'target_dodges' not in response.text
+    assert (await client.post(path, headers=owner, json=command)).status_code == (403 if feature else 409)
+    if feature:
+        assert response.json()['class_resources']['ki_remaining'] == 1
+        assert 'ready_action_results' not in response.json()['special_action']
+    else:
+        assert response.json()['awaiting_resolution'] is not automatic
+        assert response.json()['combat_update']['reaction_pending'] is not automatic
+        assert parser.await_count == 1 + int(verify_rollback)
+
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    state = get_turn_state(combat, dodger.id)
+    assert state['dodging']
+    assert state['bonus_action_used'] is feature
+    assert state['action_used'] is not feature
+    assert combat.entity_positions[dodger.id]['x'] == (4 if feature else 3)
+    if automatic:
+        assert response.json()['ready_action_results'][0]['applied']
+        assert PROMPT not in get_turn_state(combat, caster.id)
+    else:
+        pending = await waiting_choice(client, route, owner, caster)
+        assert pending['pending_reaction_id'] not in response.text
+        assert pending['pending_reaction_id'] not in (await client.get(route, headers=guest)).text
+        denied_turn = await client.post(route+'/end-turn', headers=guest,
+            json={**binding, 'request_id':str(uuid4())})
+        assert denied_turn.status_code == 409
+        request = choice(caster, combat, pending, 'ready_spell')
+        released = await send(client, route+'/reaction', owner, request)
+        assert released.json()['ready_action_results'][0]['applied']
+        assert (await send(client, route+'/reaction', owner, request)).content == released.content
+        assert (await send(client, path, guest, command)).content == response.content
+        await db_session.refresh(session)
+        await db_session.refresh(combat)
+
+    assert turn_token(combat) == expected_turn
+    assert get_turn_state(combat, caster.id)['reaction_used']
+    assert not get_turn_state(combat, dodger.id).get('_dodge_ready_event')
+    adjudication = read_gameplay_state(session).adjudication
+    instance, = (adjudication.narrative_cantrips if variant == 'image' else adjudication.disguises).values()
+    assert instance.spell_save_dc == 15
+    await db_session.refresh(caster)
+    assert caster.spell_slots['1st'] == (1 if variant == 'disguise' else 2)
+    if feature:
+        await db_session.refresh(dodger)
+        assert dodger.class_resources['ki_remaining'] == 1
+    dice.assert_not_called()

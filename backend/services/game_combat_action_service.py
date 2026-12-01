@@ -129,7 +129,7 @@ async def execute_natural_language_combat_action(
         raise HTTPException(400, "行动过于复杂，请分步声明")
     supported = {"move", "attack", "dodge", "dash", "disengage", "help"}
     unsupported = any(action.get("type") not in supported for action in actions)
-    messages, dice_display, hazards = [], [], []
+    messages, dice_display, hazards, ready_results = [], [], [], []
     errors, awaiting_resolution = [], False
     combat_over, outcome = False, None
     attack_receipt = None
@@ -198,6 +198,8 @@ async def execute_natural_language_combat_action(
                 result = await combat_action(session_id, CombatActionRequest(**envelope,
                     action_text=action_type, target_id=action.get("target_id")), db, user_id)
             messages.append(result.get("narration") or action_type)
+            if action_type == "dodge":
+                ready_results.extend(result.get("ready_action_results") or [])
             if result.get("hazard_result"):
                 hazards.append(result["hazard_result"])
             combat_over = bool(result.get("combat_over"))
@@ -224,7 +226,8 @@ async def execute_natural_language_combat_action(
             "dice_display": dice_display, "player_choices": [], "needs_check": {"required": False},
             "combat_triggered": False, "combat_ended": combat_over, "combat_end_result": outcome,
             "combat_update": snapshot, "action_results": messages, "errors": errors,
-            "hazard_results": hazards, "awaiting_resolution": awaiting_resolution}
+            "hazard_results": hazards, "awaiting_resolution": awaiting_resolution,
+            **({"ready_action_results": ready_results} if ready_results else {})}
         db.add(GameLog(session_id=session_id, role="dm", content=narrative, log_type="combat"))
         if before_commit:
             if attack_receipt is not None:
@@ -236,7 +239,8 @@ async def execute_natural_language_combat_action(
     try:
         await _broadcast_combat(session, None if combat_over else combat_state,
             CombatUpdate(actor_id=player_id, actor_name=player.name, action="natural_language",
-                         narration=narrative, combat_over=combat_over, outcome=outcome), db=db)
+                         narration=narrative, combat_over=combat_over, outcome=outcome,
+                         ready_action_results=ready_results), db=db)
     except Exception:
         pass
     return response

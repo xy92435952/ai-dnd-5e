@@ -1,4 +1,5 @@
 """Compatibility action endpoint; every weapon attack uses the shared command flow."""
+from contextlib import nullcontext
 from hashlib import sha256
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -21,7 +22,7 @@ from services.combat_command_service import (
 )
 from services.combat_reaction_command_service import assert_no_pending_reaction
 from services.combat_boss_command_service import assert_no_pending_boss_window
-from services.state_revision_service import atomic_combat_batch, commit_revisioned
+from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch, commit_revisioned
 
 router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
@@ -114,7 +115,8 @@ async def combat_action(session_id: str, req: CombatActionRequest,
     player = await db.get(Character, actor_id)
     if explicit_wake and player is None:
         raise HTTPException(403, '只能用当前控制的角色唤醒生物。')
-    with atomic_combat_batch(db):
+    # Text declarations already own the commit for all successfully executed steps.
+    with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         response = await maybe_handle_pre_attack_action(
             session_id=session_id, action_text=req.action_text, target_id=req.target_id, db=db,
             session=session, combat=combat, player=player, player_id=actor_id,
@@ -133,7 +135,8 @@ async def combat_action(session_id: str, req: CombatActionRequest,
     await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await _broadcast_combat(session, combat, CombatUpdate(actor_id=str(actor_id),
         actor_name=player.name if player else "你", narration=response.get("narration"),
-        action=response.get("action"), target_id=response.get("target_id")), db=db)
+        action=response.get("action"), target_id=response.get("target_id"),
+        ready_action_results=response.get("ready_action_results", [])), db=db)
     if response.get('ready_action_results'):
         return await _project_combat_event_for_user(db, session, user_id, response)
     return response
