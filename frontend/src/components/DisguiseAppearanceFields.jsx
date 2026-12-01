@@ -1,5 +1,9 @@
+import { maxDisguiseAccessories } from '../utils/disguise'
+
 export default function DisguiseAppearanceFields({ draft, onChange, disabled, allowModel = false, items = [] }) {
   const changes = draft.item_changes || []
+  const accessories = draft.illusory_accessories || []
+  const setAccessories = (next) => onChange({ ...draft, illusory_accessories: next })
   const setItem = (itemId, change) => {
     const others = changes.filter(item => item.item_id !== itemId)
     onChange({ ...draft, item_changes: change ? [...others, { item_id: itemId, ...change }] : others })
@@ -54,5 +58,19 @@ export default function DisguiseAppearanceFields({ draft, onChange, disabled, al
         <button key={change.item_id} type="button" className="btn-ghost" disabled={disabled}
           onClick={() => setItem(change.item_id, null)}>移除已变化的物品选择</button>)}
     </details>}
+    <details>
+      <summary>新增幻象配饰</summary>
+      {accessories.map((description, index) => <div key={index}>
+        <label>配饰 {index + 1} 的外观
+          <input type="text" maxLength={200} required value={description} disabled={disabled}
+            placeholder="例如一顶银边帽"
+            onChange={event => setAccessories(accessories.map((row, i) => i === index ? event.target.value : row))} />
+        </label>
+        <button type="button" className="btn-ghost" disabled={disabled} aria-label={`移除配饰 ${index + 1}`}
+          onClick={() => setAccessories(accessories.filter((_, i) => i !== index))}>移除</button>
+      </div>)}
+      <button type="button" className="btn-ghost" disabled={disabled || accessories.length >= maxDisguiseAccessories}
+        onClick={() => setAccessories([...accessories, ''])}>添加配饰</button>
+    </details>
   </>
 }

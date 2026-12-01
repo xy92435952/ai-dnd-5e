@@ -3006,6 +3006,8 @@ export interface components {
             build: "same" | "slimmer" | "broader";
             /** Height Inches */
             height_inches: number;
+            /** Illusory Accessories */
+            illusory_accessories?: string[];
             /** Item Changes */
             item_changes?: components["schemas"]["DisguiseItemChange"][];
             /**
@@ -4429,6 +4431,8 @@ export interface components {
             build: "same" | "slimmer" | "broader";
             /** Height Inches */
             height_inches: number;
+            /** Illusory Accessories */
+            illusory_accessories?: string[];
             /** Item Changes */
             item_changes?: components["schemas"]["DisguiseItemChange"][];
             /** Outfit */

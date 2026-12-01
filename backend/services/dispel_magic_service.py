@@ -24,7 +24,7 @@ def _identity(metadata):
             effect_spell_key(metadata))
 
 
-def spell_sources(target):
+def spell_sources(target, *, session=None, combat=None):
     """Internal groups contain cleanup references, not client-controlled instructions."""
     groups = {}
 
@@ -88,6 +88,12 @@ def spell_sources(target):
     for instance in _instances(target):
         add('Absorb Elements', field(target, 'id'), instance.get('slot_level'),
             ('absorb', None, instance), instance.get('cast_id', 'legacy'))
+    if session is not None and combat is not None and str(combat.session_id) == str(session.id):
+        from services.exploration_disguise_service import subject_disguise_entry
+        from services.gameplay_domain import read_gameplay_state
+        owner, disguise = subject_disguise_entry(session, read_gameplay_state(session), target, combat)
+        if disguise:
+            add('Disguise Self', field(target, 'id'), disguise.spell_level, ('disguise', None, (owner, disguise.cast_id)))
     for group in groups.values():
         levels = set(group.pop('levels'))
         group['spell_level'] = next(iter(levels)) if len(levels) == 1 else None
@@ -148,10 +154,20 @@ def _end_source(target, record):
             spell_identity=record.get('spell_identity'), condition_instance_id=instance)
 
 
-def end_spell_source(target, group):
+def end_spell_source(target, group, *, session=None):
     for kind, condition, record in group['refs']:
         if kind == 'source':
             _end_source(target, record)
+        elif kind == 'disguise' and session is not None:
+            from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+            from services.state_revision_service import mark_session_revision_changed
+            owner, cast_id = record
+            state = read_gameplay_state(session)
+            effect = state.adjudication.disguises.get(owner)
+            if effect and effect.cast_id == cast_id:
+                del state.adjudication.disguises[owner]
+                write_gameplay_state(session, state)
+                mark_session_revision_changed(session)
         elif kind == 'agathys':
             from services.dnd_character_rules import _clear_armor_of_agathys_state, set_temporary_hp
             resources = dict(field(target, 'class_resources', {}) or {})
@@ -255,17 +271,19 @@ def dispel_check(caster, dc, spell_mod, roller, *, use_guidance=True):
         'dc': dc, 'total': total, 'success': total >= dc}
 
 
-async def apply_dispel_magic(db, *, caster, target, spell_level, spell_mod, roller, session=None, enemies=None):
+async def apply_dispel_magic(db, *, caster, target, spell_level, spell_mod, roller, session=None, combat=None, enemies=None):
     from services.combat_spell_application_service import SpellApplicationResult
     from services.dnd_rules import get_effective_derived, get_temporary_hp
     outcomes, summaries = [], []
     guidance_available = True
-    for group in spell_sources(target):
+    for group in spell_sources(target, session=session, combat=combat):
         level = group['spell_level']
         outcome = {k: v for k, v in group.items() if k != 'refs'}
+        label = '持续法术' if any(ref[0] == 'disguise' for ref in group['refs']) else group['spell_name']
+        outcome['spell_name'] = label
         if level is None:
             outcome['status'] = 'unknown_level'
-            summaries.append(f"{group['spell_name']}：来源环级未知，保留效果")
+            summaries.append(f'{label}：来源环级未知，保留效果')
         else:
             check = None
             if level > spell_level:
@@ -277,9 +295,9 @@ async def apply_dispel_magic(db, *, caster, target, spell_level, spell_mod, roll
             success = check is None or check['success']
             outcome['status'] = 'ended' if success else 'failed'
             if success:
-                end_spell_source(target, group)
+                end_spell_source(target, group, session=session)
             detail = '自动解除' if check is None else f"检定 {check['total']} / DC {check['dc']}，{'解除' if success else '未解除'}"
-            summaries.append(f"{group['spell_name']}（{level}环）：{detail}")
+            summaries.append(f'{label}（{level}环）：{detail}')
         outcomes.append(outcome)
     if session is not None:
         from services.stoneskin_presence_service import resolve_stoneskin_entity

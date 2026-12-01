@@ -79,12 +79,18 @@ def named_battle_npc(session, state, subject):
     return npc
 
 
-def subject_disguise(session, state, subject, combat=None):
-    effect = active_disguise(session, state, disguise_owner_key(subject, combat))
+def subject_disguise_entry(session, state, subject, combat=None):
+    key = disguise_owner_key(subject, combat)
+    effect = active_disguise(session, state, key)
     if effect is None and combat and isinstance(subject, dict):
         if npc := named_battle_npc(session, state, subject):
-            effect = active_disguise(session, state, disguise_owner_key(npc))
-    return effect
+            key = disguise_owner_key(npc)
+            effect = active_disguise(session, state, key)
+    return key, effect
+
+
+def subject_disguise(session, state, subject, combat=None):
+    return subject_disguise_entry(session, state, subject, combat)[1]
 
 
 def battle_disguise_owner(session, subject, combat):
@@ -266,8 +272,8 @@ async def _project_visible_people(db, session, state, viewer, view, scene, origi
         visible_effect = None if discerned else effect
         view.visible_appearances.append(VisibleAppearance(subject_id=identity, name=field(subject, 'name') or '未知生物',
             point=target, description=apparent_description(visible_actor, visible_effect),
-            items=[VisibleBelonging(key=key, description=description)
-                   for key, description, _ in visible_disguise_belongings(identity, visible_actor, visible_effect)],
+            items=[VisibleBelonging(key=item.key, description=item.description)
+                   for item in visible_disguise_belongings(identity, visible_actor, visible_effect)],
             can_touch=can_reach_adjacent(scene.grid_data, origin.model_dump(), target.model_dump()),
             discerned=discerned))
 
@@ -302,9 +308,9 @@ def interaction_target(session, state, actor, subject, command, *, combat=None, 
         raise HTTPException(409, '你已辨认出这次易容。')
     if command.item_key:
         visible_actor = world_actor if world_actor is not None else subject
-        for key, _, change in visible_disguise_belongings(command.subject_id, visible_actor, effect):
-            if command.item_key == key:
-                return effect, change
+        for item in visible_disguise_belongings(command.subject_id, visible_actor, effect):
+            if command.item_key == item.key:
+                return effect, item.touch_evidence
         raise HTTPException(409, '当前无法触碰这件随身物品，请重新选择。')
     return effect, None
 
@@ -312,16 +318,15 @@ def interaction_target(session, state, actor, subject, command, *, combat=None, 
 def apply_appearance_interaction(state, actor, interaction, command):
     from services.exploration_illusion_service import investigate
 
-    effect, change = interaction
+    effect, touch_evidence = interaction
     if command.operation == 'dismiss':
         del state.adjudication.disguises[str(actor.id)]
         return '你解消了易容术。', None
     if command.operation == 'touch':
         if command.item_key:
-            if change and change.outline != 'same':
+            if effect and touch_evidence:
                 effect.discerned_by.append(str(actor.id))
-                detail = '手穿过了所见边缘' if change.outline == 'larger' else '手提前碰到了实际边缘'
-                return f'{detail}。你识破了易容。', None
+                return f'{touch_evidence}。你识破了易容。', None
             return '触碰没有提供足够线索。', None
         if effect and (effect.appearance.height_inches or effect.appearance.build != 'same'):
             effect.discerned_by.append(str(actor.id))

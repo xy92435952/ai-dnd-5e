@@ -3,7 +3,8 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import SpellModal from '../SpellModal'
 
 describe('SpellModal', () => {
-  it.each(['formal', 'custom'])('sends the %s Disguise Self appearance to Cast and Ready', async outfit => {
+  it.each(['formal', 'custom', 'accessories'])('sends the %s Disguise Self appearance to Cast and Ready', async variant => {
+    const outfit = variant === 'accessories' ? 'ordinary' : variant
     const spell = { name:'易容术', name_en:'Disguise Self', level:1, type:'utility', target_type:'self' }
     const p = { id:'p', hp_current:12, feats:[{name:'Magic Initiate',spell:'Disguise Self'}],
       class_resources:{ magic_initiate_spell_uses_remaining:1 } }
@@ -23,6 +24,14 @@ describe('SpellModal', () => {
       expect(readyButton).toBeDisabled()
       appearance.appearance_description = '面上淡色雀斑，披蓝布护肩'
       fireEvent.change(screen.getByLabelText('外观描述'), { target:{ value: ` ${appearance.appearance_description} ` } })
+    }
+    if (variant === 'accessories') {
+      fireEvent.click(screen.getByText('新增幻象配饰'))
+      fireEvent.click(screen.getByRole('button', { name: '添加配饰' }))
+      expect(button).toBeDisabled()
+      expect(readyButton).toBeDisabled()
+      appearance.illusory_accessories = ['一顶银边宽檐帽']
+      fireEvent.change(screen.getByLabelText('配饰 1 的外观'), { target: { value: '  一顶银边宽檐帽  ' } })
     }
     expect(button).toBeEnabled()
     fireEvent.click(button)

@@ -187,17 +187,22 @@ def illusion_options(spell, sources, origin, targets, positions, grid, *, actor)
             for _, _, grant in sources[MINOR_ILLUSION]
             for mode, option, label, sound in presentations
         ]
+    presentations = (
+        ('traveler', OUTFITS['traveler'], []),
+        ('plain', OUTFITS['plain'], []),
+        ('plain', '朴素便装与一顶窄檐软帽', ['窄檐软帽']),
+    )
     return [
         {'spell_level':level, '_disguise_cast':BattleDisguiseCast(
-            appearance={'height_inches':0,'build':'same','outfit':outfit},
+            appearance={'height_inches':0,'build':'same','outfit':outfit,'illusory_accessories':accessories},
             resource='slot' if grant else resource).model_dump(mode='json'),
-            'presentation':OUTFITS[outfit],
+            'presentation':label,
             'payment':{MASK_OF_MANY_FACES:'万面大师 · 随意施法', 'magic_initiate':'魔法学徒次数'}.get(
                 resource, f'{level}环法术位'),
-            'reason':f'只改变自己的装束，显现为{OUTFITS[outfit]}',
+            'reason':f'只改变自己的外观，显现为{label}',
             '_score':_disguise_score(resource, grant),
             **(_grant_payment(grant) if grant else {})}
-        for level, resource, grant in sources.get('易容术', []) for outfit in ('traveler','plain')
+        for level, resource, grant in sources.get('易容术', []) for outfit, label, accessories in presentations
     ]
 
 

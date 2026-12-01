@@ -200,9 +200,11 @@ async def test_paid_disguise_waits_for_original_exploration_counterspell(
     model=AsyncMock(return_value='{"option_id":"plain"}')
     monkeypatch.setattr(scenes,'request_presentation',model)
     initial=await observe(client,session,caster,owner)
-    body=cast_command(initial,caster,intent='朴素打扮',appearance={'height_inches':0,'build':'same'})
+    accessory = '一顶绣花软帽'
+    body=cast_command(initial,caster,intent='朴素打扮',appearance={'height_inches':0,'build':'same','illusory_accessories':[accessory]})
     waiting=(await submit(client,session,owner,body)).json()
     assert waiting['status']=='pending_counterspell' and waiting['world_tick']==0 and model.await_count==0
+    assert accessory not in str(waiting)
     await db_session.refresh(caster)
     assert caster.spell_slots['1st']==1
     shared=await client.get(f'/game/sessions/{session.id}',headers=guest)
@@ -218,6 +220,7 @@ async def test_paid_disguise_waits_for_original_exploration_counterspell(
     assert terminal['status']==('resolved' if choice=='decline' else 'countered') and terminal['elapsed_seconds']==6
     projected=apparent(await observe(client,session,reactor,guest),caster)
     assert projected['description']==('一套朴素的便装' if choice=='decline' else '深蓝头巾，着灰袍')
+    assert (accessory in str(projected.get('items', []))) is (choice == 'decline')
     assert model.await_count==int(choice=='decline')
 
 

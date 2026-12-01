@@ -254,7 +254,7 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
         from services.dispel_magic_service import apply_dispel_magic
         return await apply_dispel_magic(db, caster=caster or await resolve_target(db, enemies, caster_id),
             target=await resolve_target(db, enemies, target_ids[0]), spell_level=spell_level,
-            spell_mod=spell_mod, roller=roller or roll_dice, session=session, enemies=enemies)
+            spell_mod=spell_mod, roller=roller or roll_dice, session=session, combat=combat, enemies=enemies)
     if kind == 'stoneskin':
         from services.stoneskin_service import apply_stoneskin
         target = await resolve_target(db, enemies, target_ids[0])

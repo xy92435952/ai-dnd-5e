@@ -156,10 +156,11 @@ async def test_battle_counterspell_does_not_install_appearance_until_settled(
     await db_session.commit()
     body=command(caster,combat)
     description = '银色眉饰，铜扣护肩'
-    body['disguise_cast']['appearance'].update(outfit='custom',appearance_description=description)
+    accessory = '一顶红丝绒钟形帽'
+    body['disguise_cast']['appearance'].update(outfit='custom',appearance_description=description, illusory_accessories=[accessory])
     waiting,suffix,original=await start(client,(session,caster,combat,headers,body),direct=answer=='decline')
     assert waiting['action']=='reaction_prompt' and waiting['pending_save']
-    assert description not in str(waiting)
+    assert description not in str(waiting) and accessory not in str(waiting)
     await db_session.refresh(session)
     await db_session.refresh(caster)
     assert caster.spell_slots['1st']==slot-1

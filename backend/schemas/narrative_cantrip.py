@@ -197,6 +197,7 @@ class DisguiseAppearance(BaseModel):
     outfit: DisguiseOutfit | None = None
     appearance_description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
     item_changes: list[DisguiseItemChange] = Field(default_factory=list, max_length=12, exclude_if=lambda value: not value)
+    illusory_accessories: list[IllusionDescription] = Field(default_factory=list, max_length=8, exclude_if=lambda value: not value)
 
     @model_validator(mode='after')
     def validate_appearance_description(self):

@@ -1005,6 +1005,17 @@
             "title": "Height Inches",
             "type": "integer"
           },
+          "illusory_accessories": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}]+$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Illusory Accessories",
+            "type": "array"
+          },
           "item_changes": {
             "items": {
               "$ref": "#/components/schemas/DisguiseItemChange"
@@ -4616,6 +4627,17 @@
             "minimum": -12.0,
             "title": "Height Inches",
             "type": "integer"
+          },
+          "illusory_accessories": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}]+$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Illusory Accessories",
+            "type": "array"
           },
           "item_changes": {
             "items": {

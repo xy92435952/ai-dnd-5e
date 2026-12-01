@@ -1,13 +1,13 @@
-"""Keep a disguise's visual item changes attached to exact belongings."""
+"""Project real belongings and purely visual accessories from the same disguise."""
 
 from collections import Counter
 from copy import deepcopy
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 from uuid import uuid4
 
 from fastapi import HTTPException
-
 from pydantic import ValidationError
 
 from schemas.narrative_cantrip import DisguiseAppearance, DisguiseItemOption
@@ -95,11 +95,25 @@ def disguise_binding_matches(original, saved):
     return appearance.model_copy(update={'item_changes': restored}).model_dump() == original.model_dump()
 
 
+@dataclass(frozen=True)
+class ApparentBelonging:
+    key: str
+    description: str
+    altered: bool
+    touch_evidence: str | None = None
+
+
 def visible_disguise_belongings(subject_id, subject, effect):
-    """View and touch re-resolve the current equipment, with one opaque key per object."""
+    """Rebuild the view from the current wearer, equipment and cast identity."""
     changes = {change.item_id: change for change in effect.appearance.item_changes} if effect else {}
     equipment = field(subject, 'equipment') or {}
     for identity, item in _candidates(str(subject_id), equipment, exposed_only=True).items():
         # A visual alteration only belongs to the persisted physical instance.
         change = changes.get(identity) if item.get('instance_id') == identity else None
-        yield _digest(str(subject_id), identity), (change.description if change else item['name']), change
+        evidence = {'larger': '手穿过了所见边缘', 'smaller': '手提前碰到了实际边缘'}.get(change.outline) if change else None
+        yield ApparentBelonging(_digest(str(subject_id), identity), change.description if change else item['name'],
+            change is not None, evidence)
+    if effect:
+        for index, description in enumerate(effect.appearance.illusory_accessories):
+            key = _digest('disguise-accessory', str(subject_id), effect.cast_id, index)
+            yield ApparentBelonging(key, description, True, '手穿过了所见配饰，触不到对应的实物')

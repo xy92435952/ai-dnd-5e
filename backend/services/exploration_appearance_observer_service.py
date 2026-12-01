@@ -179,7 +179,7 @@ async def observe_active_disguises(db, session, *, activity_id=None, resolved_ch
 
 def _apparent_npc_view(caster, effect, *, use_real=True):
     description = apparent_description(caster, effect, use_real=use_real)
-    altered = [name for _, name, change in visible_disguise_belongings(caster.id, caster, effect) if change]
+    altered = [item.description for item in visible_disguise_belongings(caster.id, caster, effect) if item.altered]
     return '，'.join([description, *altered])
 
 

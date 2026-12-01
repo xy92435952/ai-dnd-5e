@@ -4,7 +4,11 @@ export function hasMaskOfManyFaces(character) {
   return character?.derived?.eldritch_invocations?.mask_of_many_faces === true
 }
 
-export const defaultDisguiseDraft = { height_inches: '0', build: 'same', outfit: 'traveler', appearance_description: '', item_changes: [] }
+export const maxDisguiseAccessories = 8
+export const defaultDisguiseDraft = {
+  height_inches: '0', build: 'same', outfit: 'traveler', appearance_description: '',
+  item_changes: [], illusory_accessories: [],
+}
 
 const validDescription = (value) => {
   const description = String(value || '').trim()
@@ -24,6 +28,10 @@ export function disguiseAppearanceError(draft, items = null) {
     return '所选随身物品已变化，请重新选择。'
   }
   if (changes.some(change => !validDescription(change.description))) return '请填写每件所选物品的外观描述。'
+  const accessories = draft.illusory_accessories || []
+  if (accessories.length > maxDisguiseAccessories || accessories.some(description => !validDescription(description))) {
+    return '请为每件幻象配饰填写 1 至 200 字的单行描述。'
+  }
   return ''
 }
 
@@ -34,6 +42,7 @@ export function parseDisguiseAppearance(draft, items = null) {
     build: draft.build,
     outfit: draft.outfit === 'ai' ? null : draft.outfit,
     ...(draft.outfit === 'custom' && { appearance_description: draft.appearance_description.trim() }),
+    ...(draft.illusory_accessories?.length && { illusory_accessories: draft.illusory_accessories.map(text => text.trim()) }),
     ...(draft.item_changes?.length && { item_changes: draft.item_changes.map(change => ({
       ...change, description: change.description.trim(),
     })) }),
