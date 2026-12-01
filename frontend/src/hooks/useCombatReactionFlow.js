@@ -104,7 +104,11 @@ export function useCombatReactionFlow({ sessionId, userId, playerId, combat, rea
         onAttackManeuverResolved?.(result)
       }
       setReactionPrompt(result.reaction_prompt || null)
+      const controlSave = result.reaction_effect?.type === 'condition_damage_save_choice' ? result.reaction_effect.save : null
+      const reroll = current.type === 'indomitable' ? controlSave?.indomitable : null
       if (result.dice_roll) showDice({ ...result.dice_roll, source: 'server' })
+      else if (reroll?.rolled_result != null) showDice({ source: 'server', faces: 20, result: reroll.rolled_result,
+        rolls: [reroll.rolled_result], count: 1, label: '不屈：受伤豁免' })
       if (result.reaction_effect?.evasive_footwork) {
         const die = result.reaction_effect.evasive_footwork
         showDice({ source: 'server', faces: die.faces, result: die.total, rolls: die.rolls,
@@ -115,7 +119,7 @@ export function useCombatReactionFlow({ sessionId, userId, playerId, combat, rea
           event => event.kind === 'resolved' && event.caster_id === current.characterId && event.bardic_inspiration)
         : null
       const bardic = counterCheck?.bardic_inspiration || result.target_state?.save?.bardic_inspiration
-        || result.reaction_effect?.bardic_inspiration
+        || result.reaction_effect?.bardic_inspiration || (current.type === 'bardic_spell_save' ? controlSave?.bardic_inspiration : null)
       if (bardic?.roll != null) showDice({ source: 'server', faces: Number(bardic.die.slice(1)),
         result: bardic.roll, rolls: [bardic.roll], count: 1, label: 'Bardic Inspiration' })
       if (!appendEndSaveLogs(addLog, result) && result.narration) addLog({

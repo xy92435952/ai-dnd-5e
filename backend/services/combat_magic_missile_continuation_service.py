@@ -76,6 +76,21 @@ async def after_missile_damage(db, *, session, combat, caster, pending, spell, c
             await stage_ray_returns(db, session=session, combat=combat, caster=caster,
                 pending=pending, spell=spell, origin=cast_state['origin'])
         return
+
+    async def suspend(prompt):
+        await refresh_missile_results(db, session=session, pending=pending,
+            enemies=list((session.game_state or {}).get('enemies') or []))
+        if stage_hook:
+            return await stage_hook(prompt)
+        return await stage_spell_hit(db, session=session, combat=combat, caster=caster,
+            pending=pending, spell=spell, cast_state=cast_state, after_prompt=prompt)
+
+    from services.combat_control_damage_choice_service import advance_control_damage_choice
+    control_prompt = await advance_control_damage_choice(db, session=session, combat=combat,
+        character=target, checkpoint=checkpoint, origin=origin)
+    if control_prompt:
+        return await suspend(control_prompt)
+
     if not checkpoint.get('concentration_started'):
         checkpoint['concentration_started'] = True
         log = await do_concentration_check(target, application.target_state['damage'], str(session.id),
@@ -110,15 +125,10 @@ async def after_missile_damage(db, *, session, combat, caster, pending, spell, c
                 await stage_ray_returns(db, session=session, combat=combat, caster=caster,
                     pending=pending, spell=spell, origin=cast_state['origin'])
     if prompt:
-        await refresh_missile_results(db, session=session, pending=pending,
-            enemies=list((session.game_state or {}).get('enemies') or []))
-        if stage_hook:
-            return await stage_hook(prompt)
-        await stage_spell_hit(db, session=session, combat=combat, caster=caster,
-            pending=pending, spell=spell, cast_state=cast_state, after_prompt=prompt)
+        await suspend(prompt)
 
 
-def require_missile_concentration(combat, character, req, continuation):
+def _require_missile_choice(combat, character, req, continuation):
     from services.combat_turn_state_service import get_turn_state
     from services.combat_death_save_service import turn_token
     state = get_turn_state(combat, continuation['caster_id'])
@@ -134,26 +144,54 @@ def require_missile_concentration(combat, character, req, continuation):
             or identity.get('pending_reaction_id') != req.pending_reaction_id
             or missile_target(pending) != str(character.id)
             or (pending.get('missile_sequence') or {}).get('index') != continuation['target_index']
-            or not checkpoint.get('concentration_started') or not checkpoint.get('application')):
+            or (pending.get('missile_sequence') or {}).get('phase') != 'aftermath'
+            or not checkpoint.get('application')):
+        raise HTTPException(409, '魔法飞弹的原伤害事件已改变，请刷新。')
+    return frame, pending, checkpoint
+
+
+def require_missile_concentration(combat, character, req, continuation):
+    frame, pending, checkpoint = _require_missile_choice(combat, character, req, continuation)
+    if not checkpoint.get('concentration_started'):
         raise HTTPException(409, '魔法飞弹原伤害的专注选择已改变，请刷新。')
     return frame, pending, checkpoint
 
 
+async def resolve_missile_control_save(db, *, session, combat, character, req, prompt, user_id):
+    from services.combat_control_damage_choice_service import accept_control_damage_choice
+
+    continuation = prompt['continuation']
+    frame, pending, checkpoint = _require_missile_choice(combat, character, req, continuation)
+    save = accept_control_damage_choice(combat, character, req, checkpoint, prompt)
+    return await _continue_missile_choice(db, session=session, combat=combat, character=character,
+        req=req, continuation=continuation, frame=frame, pending=pending, save=save,
+        effect={'type': 'condition_damage_save_choice', 'save': deepcopy(save)}, user_id=user_id)
+
+
 async def resume_missile_concentration(db, *, session, combat, character, req, continuation, save, user_id=None):
-    from models import Character
     from services.combat_concentration_absence_service import finish_saved_damage_concentration
     from services.combat_ray_concentration_service import finish_ray_concentration
-    from api.combat._shared import _project_combat_event_for_user
+
     frame, pending, checkpoint = require_missile_concentration(combat, character, req, continuation)
     _, log = finish_saved_damage_concentration(character, continuation, save, str(session.id))
     await finish_ray_concentration(db, session, combat, character, checkpoint, log, continuation['caster_id'])
+    return await _continue_missile_choice(db, session=session, combat=combat, character=character,
+        req=req, continuation=continuation, frame=frame, pending=pending, save=save,
+        effect={'save': deepcopy(save), 'concentration_check': deepcopy(log.dice_result)}, user_id=user_id)
+
+
+async def _continue_missile_choice(db, *, session, combat, character, req, continuation,
+        frame, pending, save, effect, user_id):
+    from models import Character
+    from api.combat._shared import _project_combat_event_for_user
+
     caster = await db.get(Character, continuation['caster_id'])
     if continuation.get('family') == 'missile_ai':
         from services.combat_ai_spell_save_decision_service import resume_paid_ai_cast
         frame['hit_resolution'] = pending
         response = await resume_paid_ai_cast(db, session=session, combat=combat, character=character,
             req=req, saved=frame, caster_id=continuation['caster_id'], user_id=user_id,
-            effect={'save': deepcopy(save), 'concentration_check': deepcopy(log.dice_result)}, save=save)
+            effect=effect, save=save)
         return await _project_combat_event_for_user(db, session, user_id, response)
     if continuation.get('family') in {'missile_ready', 'missile_ready_ai'}:
         from services.combat_ray_concentration_service import continue_ray_frame
@@ -166,13 +204,12 @@ async def resume_missile_concentration(db, *, session, combat, character, req, c
         # before resuming, so completion cannot carry it back in turn_state.
         # Any subsequent target choice installs its own fresh frame normally.
         response = await continue_ray_frame(db, session=session, combat=combat, character=character,
-            req=req, effect={'save': deepcopy(save), 'concentration_check': deepcopy(log.dice_result)},
-            frame=frame, context=context, pending=pending, origin=continuation,
+            req=req, effect=effect, frame=frame, context=context, pending=pending, origin=continuation,
             user_id=user_id, save=save)
         return await _project_combat_event_for_user(db, session, user_id, response)
     response = await resume_missile_reaction(db, session=session, combat=combat, caster=caster,
         character=character, pending=pending, req=req, cast_state=frame['cast_state'],
-        effect={'save': deepcopy(save), 'concentration_check': deepcopy(log.dice_result)})
+        effect=effect)
     return await _project_combat_event_for_user(db, session, user_id, response)
 
 

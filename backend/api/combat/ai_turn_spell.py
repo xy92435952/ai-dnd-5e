@@ -465,11 +465,12 @@ async def handle_ai_spell_action(
                 result.update(target_id=waiting.context['spell_target'],
                     attack_result=deepcopy(waiting.context['attack_roll']))
         result = remember_manual_ai_completion(db, session, combat, actor_id, cast_saved, result)
-        if enemy_cast_wait:
+        control_save_wait = missile and (waiting.prompt.get('continuation') or {}).get('kind') == 'control_damage_save'
+        if enemy_cast_wait or control_save_wait:
             remember_result(session, combat, actor_id, saved['turn_token'], result, saved=saved,
                 allow_new_defense=True)
-            if not (area_hazard or area_fall_counter) and resume_cast:
-                bind_ai_shield(session, combat, waiting.prompt)
+        if enemy_cast_wait and not (area_hazard or area_fall_counter) and resume_cast:
+            bind_ai_shield(session, combat, waiting.prompt)
         if (cast_saved.get('_slow_ai_completion') or cast_saved.get('_slow_ai_roll')
                 or 'ray_of_frost_damage_snapshot' in waiting.context.get('spell_data', {})):
             remember_result(session, combat, actor_id, saved['turn_token'], result,

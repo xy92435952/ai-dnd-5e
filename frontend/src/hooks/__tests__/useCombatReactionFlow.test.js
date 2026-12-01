@@ -6,6 +6,32 @@ import { useCombatReactionFlow } from '../useCombatReactionFlow'
 import { useCombatLog } from '../useCombatLog'
 import { mergeCombatSessionLogs } from '../../utils/combatSession'
 
+it.each([['bardic_spell_save', 6, 4], ['indomitable', 20, 17], ['decline', null, null]])(
+  'shows only the chosen control damage save die (%s)', async (type, faces, value) => {
+    sessionStorage.clear()
+    useReaction.mockReset().mockResolvedValueOnce({
+      reaction_resolved: true,
+      reaction_effect: { type: 'condition_damage_save_choice', save: {
+        bardic_inspiration: { die: 'd6', roll: 4 },
+        indomitable: { rolled_result: 17 },
+      } },
+    })
+    const prompt = { trigger: 'spell_save', pending_reaction_id: 'control-damage', combat_id: 'battle',
+      reactor_character_id: 'hero', target_id: 'hero', damage_applied: true, applied_damage: 3 }
+    const deps = props({ reactionPrompt: prompt })
+    const { result } = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => result.current.handleReaction(type, 'hero', 'hero'))
+    expect(useReaction).toHaveBeenCalledWith('session', type, 'hero', 'hero',
+      { pendingReactionId: 'control-damage', combatId: 'battle' })
+    if (faces) {
+      expect(deps.showDice).toHaveBeenCalledTimes(1)
+      expect(deps.showDice).toHaveBeenCalledWith(expect.objectContaining({ source: 'server', faces, result: value }))
+    } else {
+      expect(deps.showDice).not.toHaveBeenCalled()
+    }
+  },
+)
+
 it.each(['snapshot-first', 'response-first'])('keeps one durable end-save log after a lost response (%s)', async order => {
   sessionStorage.clear()
   useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))

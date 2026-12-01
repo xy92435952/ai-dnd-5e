@@ -266,7 +266,7 @@ async def apply_magic_missile_targets(db, *, pending, cast_state, caster,
                 'target_ids': [target_id], 'damage_checkpoint': checkpoint,
                 'before_damage': None, 'after_damage': None,
                 'defer_concentration': True, 'defer_enemy_concentration': True,
-                'use_bardic_inspiration': False})
+                'defer_control_damage_save': True, 'use_bardic_inspiration': False})
             checkpoint['application'] = {key: deepcopy(getattr(application, key)) for key in (
                 'result_damage', 'dice_detail', 'target_state', 'target_new_hp', 'enemies_changed')}
         await refresh_missile_results(db, session=session, pending=pending, enemies=kwargs['enemies'])
