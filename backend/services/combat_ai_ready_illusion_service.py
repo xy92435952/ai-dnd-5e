@@ -54,7 +54,8 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
     party = await CharacterRoster(db, session).party()
     participants = [*party, *enemies]
     trigger_id = decision.get('target_id')
-    selected = decision.get('_illusion_trigger', {'id': 'any_movement', 'target_id': trigger_id})
+    selected = (decision.get('_ready_spell_trigger') or decision.get('_illusion_trigger')
+        or {'id': 'any_movement', 'target_id': trigger_id})
     options = planned_illusion_triggers(session, combat, caster, participants)
     trigger = next((row for row in options if row['target_id'] == trigger_id
         and {key: value for key, value in row.items() if key != 'label'} == selected), None)
@@ -133,11 +134,16 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
         **({'trigger_match': trigger_match} if trigger_match not in {None, 'any_movement'} else {}),
         **({'trigger_square': trigger_square} if trigger_square is not None else {}),
         **{key: facts[key] for key in ('illusion_placement', 'disguise_cast', '_monster_spell_grant', 'metamagic') if key in facts}}
-    receipt_key = f'ready:{cast_id}'
-    ready['ready_declaration_origin'] = {'key':receipt_key, 'payload':payload}
+    return await stage_ai_ready_spell(db, session, combat, caster, ready, spell, payload, updates)
+
+
+async def stage_ai_ready_spell(db, session, combat, caster, ready, spell, payload, updates):
+    actor_id = ready['actor_id']
+    receipt_key = f"ready:{payload['request_id']}"
+    ready['ready_declaration_origin'] = {'key': receipt_key, 'payload': payload}
     state = get_turn_state(combat, actor_id)
     state['action_used'] = True
-    if level:
+    if ready['spell_level']:
         state['leveled_action_spell_cast'] = True
     save_turn_state(combat, actor_id, state)
     from services.ready_counterspell_service import stage

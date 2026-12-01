@@ -11,7 +11,7 @@ from services.combat_command_service import combat_receipt, remember_combat_resp
 from services.combat_core_spell_service import field, resolve_target
 from services.combat_death_save_service import turn_token
 from services.combat_ready_action_service import READY_TRIGGER_TARGET_DODGES, resolve_ready_action
-from services.combat_ready_illusion_service import matches_enemy_illusion_hold, perceives_illusion_trigger
+from services.combat_ready_illusion_service import matches_enemy_illusion_hold, perceives_ready_trigger
 from services.combat_ready_spell_concentration_service import ready_spell_concentration_matches
 from services.combat_ready_trigger_service import PROMPT
 from services.combat_turn_state_service import get_turn_state, save_turn_state
@@ -36,7 +36,7 @@ async def _can_release(db, session, combat, caster, dodger, ready):
         and (matches_enemy_illusion_hold(caster, ready) if isinstance(caster, dict)
             else ready_spell_concentration_matches(ready, caster.concentration))
         and plane_of(caster, session) == plane_of(dodger, session)
-        and await perceives_illusion_trigger(
+        and await perceives_ready_trigger(
             db, combat, caster, dodger_id, (session.game_state or {}).get('enemies', []), None, ready)
     )
 

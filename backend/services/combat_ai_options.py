@@ -206,7 +206,7 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                 if triggers and choice.get(METAMAGIC_CHOICE) != 'quickened':
                     options.append({**choice, 'action_type':'ready_spell', 'action_name':name,
                         'target_id':triggers[0]['target_id'], '_score':choice['_score'] - 2,
-                        '_illusion_ready_triggers':triggers,
+                        '_ready_spell_triggers':triggers,
                         'reason':choice['reason'] + '，等待所选生物满足准备条件'})
             continue
         from services.rule_support_service import spell_admission_error
@@ -439,7 +439,7 @@ def public_options(options):
         description = {key: value for key, value in option.items() if not key.startswith('_')}
         if '_destination' in option:
             description['destination'] = option['_destination']
-        if triggers := option.get('_illusion_ready_triggers'):
+        if triggers := option.get('_ready_spell_triggers'):
             description['ready_triggers'] = [{'id': row['id'], 'label': row['label']} for row in triggers]
         public.append(description)
     return public
@@ -452,11 +452,11 @@ def select_decision(options, response=None, *, fallback=False):
         fallback = True
     # Trust only the server candidate and its permitted trigger IDs.
     decision = {**choice, '_planned': True, '_fallback': fallback, '_tactical_role_override': 'planner'}
-    if triggers := decision.pop('_illusion_ready_triggers', None):
+    if triggers := decision.pop('_ready_spell_triggers', None):
         requested = (response or {}).get('trigger_id') if not fallback else None
         matched = next((row for row in triggers if row['id'] == requested), None)
         selected = matched or triggers[0]
-        decision['_illusion_trigger'] = {key: selected[key] for key in ('id', 'target_id', 'trigger_square') if key in selected}
+        decision['_ready_spell_trigger'] = {key: selected[key] for key in ('id', 'target_id', 'trigger_square') if key in selected}
         if requested is not None and matched is None:
             decision['_fallback'] = True
     return decision

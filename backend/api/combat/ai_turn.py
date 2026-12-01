@@ -1053,7 +1053,11 @@ async def _ai_combat_turn_locked(
     decided_reason = decision.get("reason", "")
     if decided_action == 'ready_spell':
         from services.combat_ai_ready_illusion_service import declare_ai_ready_illusion
-        prepared = await declare_ai_ready_illusion(db, session=session, combat=combat,
+        from services.combat_ai_ready_cure_wounds_service import declare_ai_ready_twinned
+        from services.metamagic_service import TWINNED_CURE_WOUNDS
+
+        declare = declare_ai_ready_twinned if decision.get(TWINNED_CURE_WOUNDS) else declare_ai_ready_illusion
+        prepared = await declare(db, session=session, combat=combat,
             caster=e if is_enemy else achar, enemies=enemies, decision=decision)
         if prepared is not None:
             await commit_revisioned(db, session, session_changed=True, combat_changed=True)

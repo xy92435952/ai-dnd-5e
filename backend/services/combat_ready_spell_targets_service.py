@@ -63,10 +63,10 @@ async def _twinned_candidates(db, session, combat, actor, spell):
 
 
 async def auto_ready_twinned_targets(db, session, combat, actor, spell):
-    from services.dnd_rules import get_effective_hp_max
+    from services.combat_ai_cure_wounds_service import healing_hp
 
     candidates = await _twinned_candidates(db, session, combat, actor, spell)
-    allies = [(identity, target.hp_current, get_effective_hp_max(target)) for identity, target in candidates.items()
+    allies = [(identity, *healing_hp(target)) for identity, target in candidates.items()
         if not isinstance(target, dict)]
     allies.sort(key=lambda row: (row[1] > 0, -(row[2] - row[1])))
     if len(allies) < 2 or not any(hp < maximum for _, hp, maximum in allies):

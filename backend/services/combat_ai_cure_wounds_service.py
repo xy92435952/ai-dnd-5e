@@ -28,7 +28,7 @@ def _healing_payment(resource, level):
     return f'{level}环法术位'
 
 
-def _healing_hp(target):
+def healing_hp(target):
     form = active_form(target)
     if form and (form_hp := get_wild_shape_hp(target)) > 0:
         return form_hp, form['hp']
@@ -69,7 +69,7 @@ async def cure_wounds_options(db, session, combat, caster, party, enemies):
     options = []
     touch_targets = []
     for target in party:
-        current, maximum = _healing_hp(target)
+        current, maximum = healing_hp(target)
         if str(target.id) not in combatants or current >= maximum:
             continue
         ids = [str(target.id)]
@@ -116,6 +116,49 @@ async def cure_wounds_options(db, session, combat, caster, party, enemies):
                 'payment': f'{payment} · 孪生法术（{level}点术法点）', 'reason': '治疗两个触及范围内的负伤同伴',
                 '_score': first_score + second_score // 2, TWINNED_CURE_WOUNDS: True,
                 **({AI_ACTION_SOURCE: resource} if resource else {})})
+    if twinned_payments and touch_targets:
+        options.extend(_twinned_ready_options(session, combat, caster, party, participants,
+            twinned, twinned_payments, touch_targets))
+    return options
+
+
+def _twinned_ready_options(session, combat, caster, party, participants, spell, payments, touch_targets):
+    from services.combat_ai_illusion_service import planned_illusion_triggers
+    from services.combat_ready_action_service import ready_grid_distance
+    from services.dnd_rules import can_receive_ordinary_healing
+    from services.weapon_bond_service import plane_of
+
+    triggers = [row for row in planned_illusion_triggers(session, combat, caster, participants)
+        if row['id'] in {'any_movement', 'enters_reach'}]
+    if not triggers:
+        return []
+    target_id = triggers[0]['target_id']
+    scores = [score for _, score in touch_targets[:2]]
+    if len(scores) == 1:
+        triggers = [row for row in triggers if row['id'] == 'enters_reach']
+        mover = next((target for target in party if str(target.id) == target_id), None)
+        if not triggers or mover is None or target_id == touch_targets[0][0] or not can_receive_ordinary_healing(mover):
+            return []
+        current, maximum = healing_hp(mover)
+        positions = combat.entity_positions or {}
+        distance = ready_grid_distance(positions[str(caster.id)], positions[target_id], include_elevation=True)
+        if (current >= maximum or distance is None or distance > 6
+                or plane_of(mover, session).casefold() != plane_of(caster, session).casefold()):
+            return []
+        scores.append(_healing_priority(current, maximum))
+    score = min(max(scores) + min(scores) // 2 - 2, 99)
+    options = []
+    for row in payments:
+        resource, level = row['resource'], row['level']
+        if material_error(caster, spell, others=participants, spell_resource=resource):
+            continue
+        payment = _healing_payment(resource, level)
+        options.append({'action_type': 'ready_spell', 'action_name': SPELL_NAME,
+            'target_id': target_id, 'spell_level': level, 'move_first': False, 'metamagic': 'twinned',
+            'payment': f'{payment} · 孪生法术（{level}点术法点）',
+            'reason': '等待指定生物移动，触发后再选择两个可触及的同伴',
+            '_score': score, TWINNED_CURE_WOUNDS: True, '_ready_spell_triggers': triggers,
+            **({AI_ACTION_SOURCE: resource} if resource else {})})
     return options
 
 

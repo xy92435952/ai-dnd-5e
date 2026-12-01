@@ -125,6 +125,13 @@ def validate_action_resource(caster, spell, level, resource):
         raise HTTPException(400, '没有可用的奇械师入门一环免费次数。')
 
 
+def capture_ready_payment(caster, resource, spell_level):
+    from services.concentration_identity_service import INSTANCE_KEY
+
+    paid = resource_result(caster) if resource == SOURCE_ID else {'resource_source': resource}
+    return {READY_PAYMENT: {**paid, 'spell_level': spell_level, 'hold_id': caster.class_resources[INSTANCE_KEY]['id']}}
+
+
 def require_ready_payment(session, combat, actor, ready):
     """Verify the held spell against the paid declaration and original concentration."""
     from services.cantrip_source_service import CAST_KEY

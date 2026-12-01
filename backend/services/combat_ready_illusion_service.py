@@ -82,7 +82,7 @@ def require_held_illusion(session, combat, actor_id, ready, spell):
     return snapshot, disguise
 
 
-async def perceives_illusion_trigger(db, combat, caster, moving_id, enemies, old_pos, ready):
+async def perceives_ready_trigger(db, combat, caster, moving_id, enemies, old_pos, ready):
     from services.combat_core_spell_service import resolve_target
 
     points = combat.entity_positions or {}

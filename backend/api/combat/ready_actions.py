@@ -202,8 +202,7 @@ async def ready_action(
         if orb_plan:
             spell = bind_chromatic_orb_plan(spell, orb_plan)
         from services.artificer_initiate_service import (
-            READY_PAYMENT, SOURCE_ID as INITIATE_FREE, SLOT_SOURCE as INITIATE_SLOT,
-            resource_result as initiate_resource_result, spend as spend_initiate, validate_action_selection,
+            SOURCE_ID as INITIATE_FREE, capture_ready_payment, spend as spend_initiate, validate_action_selection,
         )
         initiate_source = req.spell_resource
         validate_action_selection(actor, spell, effective_spell_level, initiate_source)
@@ -318,10 +317,7 @@ async def ready_action(
         )
         ready_payload.update(held_illusion)
         if initiate_source:
-            from services.concentration_identity_service import INSTANCE_KEY
-            paid = initiate_resource_result(actor) if initiate_source == INITIATE_FREE else {'resource_source': INITIATE_SLOT}
-            ready_payload[READY_PAYMENT] = {**paid, 'spell_level': effective_spell_level,
-                'hold_id': actor.class_resources[INSTANCE_KEY]['id']}
+            ready_payload.update(capture_ready_payment(actor, initiate_source, effective_spell_level))
         if req.metamagic:
             ready_payload.update(metamagic=req.metamagic,
                 sorcery_points_paid=metamagic_cost(req.metamagic, effective_spell_level))

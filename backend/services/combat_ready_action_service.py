@@ -1732,8 +1732,8 @@ async def _resolve_ready_spell(
     allow_incoming_reactions=False,
 ) -> dict[str, Any] | None:
     if ready_action.get('ready_illusion_cast') and (enemy := _ready_enemy_by_id(enemies, actor_id)):
-        from services.combat_ready_illusion_service import perceives_illusion_trigger
-        if not await perceives_illusion_trigger(db, combat, enemy, moving_id, enemies, old_pos, ready_action):
+        from services.combat_ready_illusion_service import perceives_ready_trigger
+        if not await perceives_ready_trigger(db, combat, enemy, moving_id, enemies, old_pos, ready_action):
             return None
     if turn_state.get("reaction_used"):
         return _ready_action_reaction_already_used_result(
@@ -1881,10 +1881,14 @@ async def _resolve_ready_spell(
         minor_illusion = is_minor_illusion(spell)
         disguise_self = is_disguise_self(spell)
         original_illusion = None
-        if minor_illusion or disguise_self:
-            from services.combat_ready_illusion_service import require_held_illusion, perceives_illusion_trigger
-            if not await perceives_illusion_trigger(db, combat, actor, moving_id, enemies, old_pos, ready_action):
+        if minor_illusion or disguise_self or is_twinned_ready(ready_action):
+            from services.combat_ready_illusion_service import perceives_ready_trigger
+
+            if not await perceives_ready_trigger(db, combat, actor, moving_id, enemies, old_pos, ready_action):
                 return None
+        if minor_illusion or disguise_self:
+            from services.combat_ready_illusion_service import require_held_illusion
+
             original_illusion = require_held_illusion(session, combat, actor_id, ready_action, spell)
         if allow_incoming_reactions:
             await ready_action_before_release(db, session, combat, actor, moving_id, ready_action, old_pos)

@@ -46,19 +46,20 @@ async def battle(client, db, two_observers, sample_module, sample_user, *, use_s
     return session, combat, caster, patient, owner, guest
 
 
-def model_select(monkeypatch, *, payment=None):
+def model_select(monkeypatch, *, payment=None, action='spell', trigger_id=None):
     seen = []
 
     async def reply(messages):
         raw = messages[-1].content.split('本轮候选行动（已经按策略优先级排列）：', 1)[1].split('\n', 1)[0]
         options = json.loads(raw)
         seen.extend(options)
-        picked = next((o for o in options if payment and o.get('payment') == payment), None)
+        picked = next((o for o in options if payment and o.get('payment') == payment
+            and o.get('action_type') == action), None)
         if picked is None:
             picked = next((o for o in options if o.get('action_type') == 'dodge'), None)
         return SimpleNamespace(content=json.dumps({'option_id': (picked or {}).get('option_id', 'unlisted'),
             'target_id': 'invented', 'target_ids': ['invented', 'other'], 'spell_level': 9, AI_ACTION_SOURCE: 'invented',
-            AI_DISTANT_CURE: False, 'metamagic': 'twinned', 'rolls': [8, 8, 8]}))
+            AI_DISTANT_CURE: False, 'metamagic': 'twinned', 'rolls': [8, 8, 8], 'trigger_id': trigger_id}))
 
     model = SimpleNamespace(ainvoke=AsyncMock(side_effect=reply))
     monkeypatch.setattr('services.ai_combat_agent.get_llm', lambda **_: model)
@@ -384,7 +385,7 @@ async def test_delegated_twinned_healing_uses_only_the_engine_pair_and_one_payme
     assert result['spell_result']['spell']['metamagic'] == 'twinned'
     assert result['spell_result']['spell']['spell_level'] == rank
     assert [(row['target_id'], row['heal']) for row in result['spell_result']['target_results']] == [(patient.id, healed), (caster.id, 1)]
-    options = [row for row in options if row.get('metamagic') == 'twinned']
+    options = [row for row in options if row.get('metamagic') == 'twinned' and row.get('action_type') == 'spell']
     assert options and all(row['target_ids'] == [patient.id, caster.id] for row in options)
     assert all(AI_ACTION_SOURCE not in row and '_twinned_cure_wounds' not in row for row in options)
     assert '_twinned_cure_wounds' not in json.dumps(result) and 'invented' not in json.dumps(result)
@@ -419,7 +420,8 @@ async def test_delegated_twinned_menu_filters_each_target_and_the_paid_rank(
     await db_session.commit()
     _, options = model_select(monkeypatch)
     await send(client, f'/game/combat/{session.id}/ai-turn', owner, command(combat))
-    assert {row['spell_level'] for row in options if row.get('metamagic') == 'twinned'} == (
+    assert {row['spell_level'] for row in options if row.get('metamagic') == 'twinned'
+        and row.get('action_type') == 'spell'} == (
         {1} if boundary == 'only_one_point' else set())
 
 
