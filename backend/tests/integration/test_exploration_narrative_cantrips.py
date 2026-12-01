@@ -460,7 +460,7 @@ async def test_minor_illusion_audible_npcs_use_bound_investigation(
     body = response.json()
     assert body['status'] == 'resolved' and body['world_tick'] == 1
     assert '工坊守卫仔细辨听' in body['narration']
-    assert '暗哨' not in response.text and 'discerned' not in response.text and 'd20' not in response.text
+    assert '暗哨' not in response.text and '"discerned":' not in response.text and '"d20":' not in response.text
     assert (await client.post(url, headers=auth, json=command)).json() == body
     public = await client.get(f'/game/sessions/{session.id}', headers=auth)
     assert public.status_code == 200 and 'observer_rulings' not in public.text

@@ -46,6 +46,36 @@ def observer_actor(session, entity, scene, bindings):
     return None
 
 
+def eligible_observers(session, state, scene):
+    bindings = world_npc_bindings(session)
+    for entity in state.world.entities.values():
+        profile = entity.exploration_observer
+        if not profile or not positioned_npc(entity, scene) or entity.state.get('present_in_scene') is False:
+            continue
+        target = scene.positions[entity.id]
+        if target.x >= scene.width or target.y >= scene.height:
+            continue
+        actor = observer_actor(session, entity, scene, bindings)
+        if (not actor or actor.get('hp_current', 0) <= 0 or action_blocking_reasons(actor)
+                or any(entity.state.get(flag) for flag in ('dead', 'unconscious', 'incapacitated'))):
+            continue
+        yield entity, actor, target
+
+
+def occupied_observer_actions(state, tick):
+    adjudication = state.adjudication
+    return {identity for observations in (
+        *(row.observer_rulings for row in adjudication.narrative_cantrips.values()),
+        *(row.npc_observations for row in adjudication.disguises.values()),
+    ) for identity, reply in observations.items() if reply.action_tick == tick}
+
+
+def roll_observer_investigation(actor, modifier, dc, rules):
+    roller = {**actor, 'proficient_skills': [], 'derived': {'ability_modifiers': {'int': modifier}}}
+    rolled = apply_ability_check_profile(roll_skill_check(roller, 'investigation', dc), rules)
+    return ObserverCheck(dc=dc, d20=rolled['d20'], total=rolled['total'], discerned=rolled['success'])
+
+
 def visible_response(caster, entity, actor, caster_conditions, scene, target):
     hidden = {'hidden', 'invisible'}
     return (entity.visibility.scope == 'party' and entity.physical_creature is None
@@ -76,24 +106,13 @@ async def rule_observers(session, caster, state, effect, stimulus):
     spell_save_dc = effect.spell_save_dc
     caster_conditions = normalize_conditions(caster.conditions or []) if caster is not None else []
     tick = world_tick(session)
-    occupied_actions = {identity for row in state.adjudication.narrative_cantrips.values()
-        for identity, reply in row.observer_rulings.items() if reply.action_tick == tick}
-    bindings = world_npc_bindings(session)
+    occupied_actions = occupied_observer_actions(state, tick)
     candidates = {}
     menus = {}
-    for entity in state.world.entities.values():
+    for entity, actor, target in eligible_observers(session, state, scene):
         if entity.id in effect.observer_rulings or entity.id in effect.discerned_by:
             continue
         profile = entity.exploration_observer
-        if not profile or not positioned_npc(entity, scene) or entity.state.get('present_in_scene') is False:
-            continue
-        target = scene.positions[entity.id]
-        if target.x >= scene.width or target.y >= scene.height:
-            continue
-        actor = observer_actor(session, entity, scene, bindings)
-        if (not actor or actor.get('hp_current', 0) <= 0 or action_blocking_reasons(actor)
-                or any(entity.state.get(flag) for flag in ('dead', 'unconscious', 'incapacitated'))):
-            continue
         conditions = set(normalize_conditions(actor.get('conditions') or []))
         can_examine = (spell_save_dc is not None and profile.investigation_modifier is not None
             and entity.id not in occupied_actions and not entity.state.get('busy'))
@@ -132,11 +151,8 @@ async def rule_observers(session, caster, state, effect, stimulus):
         option, selection = choices[key]
         check = None
         if option in {'examine_sound', 'examine_image'}:
-            roller = {**actor, 'proficient_skills': [], 'derived': {'ability_modifiers': {
-                'int': entity.exploration_observer.investigation_modifier}}}
-            rolled = apply_ability_check_profile(roll_skill_check(roller, 'investigation', spell_save_dc), state.rules)
-            check = ObserverCheck(dc=spell_save_dc, d20=rolled['d20'], total=rolled['total'],
-                discerned=rolled['success'])
+            check = roll_observer_investigation(actor, entity.exploration_observer.investigation_modifier,
+                spell_save_dc, state.rules)
         effect.observer_rulings[entity.id] = ObserverRuling(
             option_id=option, selection=selection, check=check, action_tick=tick if check else None)
         public = caster is not None and visible_response(caster, entity, actor, caster_conditions, scene, target)

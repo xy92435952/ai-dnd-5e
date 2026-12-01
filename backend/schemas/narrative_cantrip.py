@@ -3,7 +3,7 @@ from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from schemas.exploration_observer import ObserverRuling
+from schemas.exploration_observer import AppearanceObservation, ObserverRuling
 from schemas.physical_damage import PhysicalSceneAnchor, TouchPosition
 
 NarrativeSpell = Literal['minor-illusion', 'prestidigitation', 'mage-hand']
@@ -156,6 +156,7 @@ class StoredDisguise(BaseModel):
     expires_at_tick: int = Field(ge=0)
     appearance: DisguiseAppearance
     discerned_by: list[str] = Field(default_factory=list)
+    npc_observations: dict[str, AppearanceObservation] = Field(default_factory=dict, exclude_if=lambda value: not value)
 
 
 class VisibleAppearance(BaseModel):

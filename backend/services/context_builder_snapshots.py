@@ -180,6 +180,11 @@ def build_game_state_payload(
     gameplay = read_gameplay_state(session)
     state["rules_profile"] = gameplay.rules.model_dump(mode="json")
     state["world_state"] = gameplay.world.model_dump(mode="json")
+    if gameplay.adjudication.disguises and not session.combat_active:
+        from services.exploration_appearance_observer_service import npc_appearance_context
+        actor = next((char for char in present_characters if str(char.id) == str(current_actor_id)), None)
+        if views := npc_appearance_context(session, gameplay, actor):
+            state['npc_appearance_perceptions'] = views
     from services.world_state_service import effective_rest_conditions
     state["world_state"]["rest_conditions"] = effective_rest_conditions(session, gameplay).model_dump(mode="json")
     state["progression"] = {"milestones": [item.model_dump(mode="json") for item in gameplay.progression.milestones.values()], "achieved_ids": list(gameplay.progression.awards)}

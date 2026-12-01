@@ -7,7 +7,8 @@ from services.long_casting_clock_service import (world_tick, advance_clock_inter
     prepare_exploration_casts, credit_exploration_casts)
 
 
-async def advance_exploration_interval(db, session, source_id, *, casting=False, casting_id=None, activity_id=None, **time_options):
+async def advance_exploration_interval(db, session, source_id, *, casting=False, casting_id=None, activity_id=None,
+        defer_disguise_observation=False, **time_options):
     from services.exploration_activity_service import assert_activity_available
     assert_activity_available(session, activity_id=activity_id)
     eligible = await prepare_exploration_casts(db, session)
@@ -22,4 +23,7 @@ async def advance_exploration_interval(db, session, source_id, *, casting=False,
     await open_exploration_counterspells(db, session)
     from services.exploration_npc_ruling_service import observe_active_images
     await observe_active_images(db, session)
+    if not defer_disguise_observation:
+        from services.exploration_appearance_observer_service import observe_active_disguises
+        await observe_active_disguises(db, session, activity_id=activity_id)
     return timing

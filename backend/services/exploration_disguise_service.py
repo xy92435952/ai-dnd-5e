@@ -48,8 +48,8 @@ def record_disguise(session, caster_id, spell_level, dc, appearance):
     return effect
 
 
-def apparent_description(subject, effect):
-    real = subject.appearance_description or '惯常装束'
+def apparent_description(subject, effect, *, use_real=True):
+    real = (subject.appearance_description if use_real else None) or '惯常装束'
     if effect is None:
         return real
     appearance = effect.appearance
@@ -222,9 +222,11 @@ async def _prepare(db, session, caster, req):
 
 async def finish_disguise_cast(db, session, caster, req, saved, outcome):
     from services.exploration_narrative_cantrip_service import positioned_scene, presentation, result
+    from services.exploration_appearance_observer_service import observe_active_disguises
     from services.combat_action_rules_service import action_blocking_reasons
 
-    timing = await advance_exploration_interval(db, session, receipt_key(req), casting=True)
+    timing = await advance_exploration_interval(db, session, receipt_key(req), casting=True,
+        defer_disguise_observation=True)
     elapsed = timing['elapsed_rounds'] * 6
     state = read_gameplay_state(session)
     status = 'countered' if outcome == 'countered' else 'interrupted'
@@ -246,6 +248,8 @@ async def finish_disguise_cast(db, session, caster, req, saved, outcome):
             status, narration = 'resolved', '易容术生效，持续一小时。'
             details['expires_at_tick'] = effect.expires_at_tick
     db.add(GameLog(session_id=session.id, role='system', log_type='system', content=narration))
+    if elapsed:
+        await observe_active_disguises(db, session)
     return result(session, req, status, narration, elapsed_seconds=elapsed, **details)
 
 

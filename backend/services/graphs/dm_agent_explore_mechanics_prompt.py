@@ -18,6 +18,7 @@ EXPLORE_MECHANICS_SECTION = """
 - 检定结果由服务端裁定，玩家掷完骰后的下一轮由你叙述
 - 常见检定DC：简单10，中等15，困难20，极难25
 - 若不需要检定（纯叙事/对话/移动），设置 needs_check.required = false
+- game_state.npc_appearance_perceptions 给出已知 NPC 各自眼中的当前角色外观，键是世界 NPC ID。以该 NPC 的 appearance 为准；addressed_actor 只记录对方已开口询问来意。调查由引擎结算，从外观和询问推断的身份、通行权、态度或承诺须按当前行动和场景裁定。
 
 ## 世界事实与时间
 - 使用 game_state.world_state 作为持久事实；对象的开锁、移动、损坏等变化必须写入 state_delta.world_changes.entities。

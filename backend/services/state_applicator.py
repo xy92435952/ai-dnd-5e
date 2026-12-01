@@ -132,13 +132,15 @@ class StateApplicator:
             raise HTTPException(502, "DM 世界变化格式无效，当前行动未提交，请重试") from exc
         from services.banishment_world_service import present_in_scene
         present_characters = [character for character in characters if present_in_scene(character, session)]
+        elapsed_minutes = 0
         if time_paid_activity_id:
             from services.narrative_activity_service import assert_activity_time_paid
             assert_activity_time_paid(session, time_paid_activity_id, result_json, minutes)
         elif minutes and not session.combat_active:
             timing = advance_world_time(session, minutes, source_action_id=source_action_id)
+            elapsed_minutes = timing['elapsed_minutes']
             from services.condition_time_service import advance_world_condition_time
-            await advance_world_condition_time(self.db, session, elapsed_rounds=timing['elapsed_minutes'] * 10,
+            await advance_world_condition_time(self.db, session, elapsed_rounds=elapsed_minutes * 10,
                 actor_user_id=actor_user_id)
         if patch.entities or patch.facts or patch.rest_conditions is not None or patch.location_rest_conditions:
             if patch.entities:
@@ -159,6 +161,9 @@ class StateApplicator:
             from services.exploration_consequence_service import apply_exploration_consequences
             completed_ai_turns = await apply_exploration_consequences(self, session, data, present_characters, ar,
                 actor_user_id=actor_user_id, source_action_id=source_action_id, narrative_origin=narrative_origin)
+            if elapsed_minutes and not ar.combat_triggered and not (ar.needs_check or {}).get('required'):
+                from services.exploration_appearance_observer_service import observe_active_disguises
+                await observe_active_disguises(self.db, session, resolved_check_id=source_action_id)
             self._append_session_history(session, ar)
             # Each AI segment is logged only when its own effects have finished.
             await self._write_logs(session, ar, {**data, 'ai_turns': completed_ai_turns})

@@ -284,8 +284,17 @@ async def approach_view(db, session, actor, *, mode='walk', offset=0, limit=50):
 async def execute_approach(db, session, actor, request, *, user_id):
     from api.deps import assert_can_act
     from services.combat_command_service import combat_receipt, replay_combat_response, remember_combat_response
+    from services.state_revision_service import advance_revisions
     key = f'exploration-approach:{request.request_id}'
     payload = request.model_dump(exclude={'operation'} if request.operation == 'approach' else set())
+
+    async def save_result(result):
+        stamp = await advance_revisions(db, session, session_changed=True, combat_changed=False)
+        result['session_revision'] = stamp.session_revision
+        remember_combat_response(session, key=key, combat_id='exploration', actor_id=str(actor.id),
+            payload=payload, response=result)
+        return result
+
     old = combat_receipt(session, key)
     if old is not None:
         await assert_can_act(session, user_id, old.actor_character_id, db, require_current_turn=False, allow_incapacitated=True)
@@ -294,21 +303,14 @@ async def execute_approach(db, session, actor, request, *, user_id):
         raise HTTPException(409, '场景或时间已变化，请刷新后重新选择；本次没有移动。')
     if request.operation in {'wake', 'collect_ground'}:
         execute = _execute_wake if request.operation == 'wake' else _execute_ground_pickup
-        result = await execute(db, session, actor, request, key)
-        from services.state_revision_service import advance_revisions
-        stamp = await advance_revisions(db, session, session_changed=True, combat_changed=False)
-        result['session_revision'] = stamp.session_revision
-        remember_combat_response(session, key=key, combat_id='exploration', actor_id=str(actor.id),
-            payload=payload, response=deepcopy(result))
-        return result
+        return await save_result(await execute(db, session, actor, request, key))
     if request.operation == 'collect_part':
         from services.mending_part_service import collect_part
         result = await collect_part(db, session, actor, request, key)
         db.add(GameLog(session_id=session.id, role='system', log_type='system', content=result['narration'],
             visibility={'scope':'characters','character_ids':[str(actor.id)]},
             dice_result={'type':'physical_part_pickup','request_id':request.request_id,'actor_id':str(actor.id)}))
-        remember_combat_response(session, key=key, combat_id='exploration', actor_id=str(actor.id), payload=payload, response=deepcopy(result))
-        return result
+        return await save_result(result)
     context = await _context(db, session, actor, request.mode)
     plan = _plan(context, request.target)
     if plan['blocked_reason']:
@@ -331,7 +333,8 @@ async def execute_approach(db, session, actor, request, *, user_id):
                 live_ground = visible_exploration_ground(session, actor, current.physical_scene, context['start'])
                 valid = live_ground.get(request.target.id) == original_ground
             return valid
-        timing = await advance_exploration_interval(db, session, key, interval_valid=still_valid)
+        timing = await advance_exploration_interval(db, session, key, interval_valid=still_valid,
+            defer_disguise_observation=True)
         result['elapsed_seconds'] = timing['elapsed_rounds'] * 6
         state = read_gameplay_state(session)
         scene = state.world.physical_scene
@@ -373,15 +376,16 @@ async def execute_approach(db, session, actor, request, *, user_id):
                 result['narration'] += '经过时碰到了没有实体的图像，你识破了幻象。'
         else:
             result.update(status='interrupted', reached=False, narration='途中场景已变化，本次靠近中断，已经过的时间保留。')
+        if timing['elapsed_rounds']:
+            from services.exploration_appearance_observer_service import observe_active_disguises
+            await observe_active_disguises(db, session)
         visibility = {'scope': 'characters', 'character_ids': [str(actor.id)]}
         if valid and saw_through_image and session.is_multiplayer:
             visibility['visible_to_user_ids'] = [user_id]
         db.add(GameLog(session_id=session.id, role='system', log_type='system', content=result['narration'],
             visibility=visibility,
             dice_result={'type': 'exploration_approach', 'request_id': request.request_id, 'actor_id': str(actor.id)}))
-    remember_combat_response(session, key=key, combat_id='exploration', actor_id=str(actor.id),
-        payload=payload, response=deepcopy(result))
-    return result
+    return await save_result(result)
 
 
 def _sleepers(session, party, scene):
