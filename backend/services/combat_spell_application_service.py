@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from fastapi import HTTPException
+
 from models import Character
 from services.combat_spell_effect_service import (
     apply_armor_of_agathys_to_target,
@@ -25,6 +27,28 @@ from services.bardic_inspiration_service import (
     BardicInspirationError,
     get_bardic_inspiration_die,
 )
+
+
+async def apply_twinned_healing(db, target_ids, heal, enemies):
+    from services.combat_ai_spell_effect_service import apply_enemy_healing, enemy_heal_target_state
+    from services.dnd_rules import can_receive_ordinary_healing
+
+    creatures = {str(enemy.get('id')): enemy for enemy in enemies}
+    results = []
+    for recipient in target_ids:
+        enemy = creatures.get(recipient)
+        if enemy is not None and can_receive_ordinary_healing(enemy):
+            hp_before = enemy['hp_current']
+            apply_enemy_healing(enemy, heal)
+            applied = {**enemy_heal_target_state(enemy), 'heal': enemy['hp_current'] - hp_before}
+        elif enemy is not None:
+            applied = None
+        else:
+            applied = await apply_spell_heal_to_target(db, recipient, heal, report_restored=True)
+        if not applied or applied.get('healing_blocked'):
+            raise HTTPException(409, '孪生治愈创伤的原目标无法接受治疗。')
+        results.append(applied)
+    return results
 
 
 async def validate_bardic_spell_save_request(
@@ -552,27 +576,23 @@ async def apply_confirmed_spell_effects(
         )
         from services.combat_core_spell_service import is_cure_wounds
         from services.metamagic_service import TWINNED_CURE_WOUNDS
-        twinned = bool(spell.get(TWINNED_CURE_WOUNDS))
-        creatures = {str(enemy.get('id')): enemy for enemy in enemies} if is_cure_wounds(spell) else {}
-        for recipient in target_ids if twinned else [target_id]:
-            target_enemy = creatures.get(str(recipient))
+        if spell.get(TWINNED_CURE_WOUNDS):
+            result.target_results = await apply_twinned_healing(db, target_ids, result.result_heal, enemies)
+            applied = next(target for target in result.target_results if target['target_id'] == target_id)
+            result.enemies_changed = any(str(enemy.get('id')) in target_ids for enemy in enemies)
+            result.dice_detail['mechanical_summary'] = '孪生治疗的两个目标已结算。'
+        else:
+            target_enemy = next((enemy for enemy in enemies if str(enemy.get('id')) == str(target_id)), None) if is_cure_wounds(spell) else None
             if target_enemy is not None:
                 from services.combat_ai_spell_effect_service import apply_enemy_healing, enemy_heal_target_state
-                hp_before = target_enemy['hp_current']
                 apply_enemy_healing(target_enemy, result.result_heal)
                 applied = enemy_heal_target_state(target_enemy)
-                if twinned:
-                    applied['heal'] = target_enemy['hp_current'] - hp_before
                 result.enemies_changed = True
             else:
-                applied = await apply_spell_heal_to_target(db, recipient, result.result_heal, report_restored=twinned)
-            if applied and recipient == target_id:
-                result.target_new_hp = applied["new_hp"]
-                result.target_state = applied
-            if applied and twinned:
-                result.target_results.append(applied)
-        if twinned:
-            result.dice_detail['mechanical_summary'] = '孪生治疗的两个目标已结算。'
+                applied = await apply_spell_heal_to_target(db, target_id, result.result_heal)
+        if applied:
+            result.target_new_hp = applied['new_hp']
+            result.target_state = applied
 
     elif spell_type == "utility" and target_id and is_armor_of_agathys(spell_name, spell):
         if temporary_hp_decision:

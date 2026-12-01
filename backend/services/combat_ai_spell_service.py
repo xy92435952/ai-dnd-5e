@@ -386,7 +386,8 @@ async def resolve_ai_spell_action(
     from services.combat_ray_spell_service import is_ray_spell
     from services.combat_acid_splash_service import is_acid_splash, validate_first_cantrip_targets
     from services.artificer_initiate_service import AI_ACTION_SOURCE, SOURCE_ID as INITIATE_FREE, validate_action_selection
-    from services.combat_ai_cure_wounds_service import AI_DISTANT_CURE
+    from services.combat_ai_cure_wounds_service import AI_DISTANT_CURE, validate_twinned_ai_targets
+    from services.metamagic_service import TWINNED_CURE_WOUNDS
     from services.combat_core_spell_service import core_spell_kind, is_cure_wounds, is_sleep, validate_core_spell
     from services.combat_disguise_service import is_disguise_self
     from services.combat_minor_illusion_service import is_minor_illusion
@@ -506,7 +507,10 @@ async def resolve_ai_spell_action(
         spell_level = resolve_ai_spell_level(decision, spell_data)
         initiate_source = decision.get(AI_ACTION_SOURCE)
         distant_cure = decision.get(AI_DISTANT_CURE) is True
-        if initiate_source or distant_cure:
+        twinned_cure = decision.get(TWINNED_CURE_WOUNDS) is True
+        if distant_cure and twinned_cure:
+            return None
+        if initiate_source or distant_cure or twinned_cure:
             from services.character_control_service import is_ai_controlled
             if (is_enemy or not isinstance(caster, Character) or ready_cast or not decision.get('_planned')
                     or combat is None or counter_origin is None or not is_cure_wounds(spell_data)
@@ -517,13 +521,13 @@ async def resolve_ai_spell_action(
             from services.metamagic_service import tune_spell
             try:
                 metamagic = None if ready_cast else (
-                    'distant' if distant_cure else ai_disguise_metamagic(spell_data, decision))
-                if distant_cure and not initiate_source:
+                    'twinned' if twinned_cure else 'distant' if distant_cure else ai_disguise_metamagic(spell_data, decision))
+                if (distant_cure or twinned_cure) and not initiate_source:
                     from services.exploration_sleep_service import slot_access
                     if not slot_access(caster, spell_level, spell_name)[0]:
                         return None
                 if metamagic or not isinstance(caster, dict):
-                    spell_data = tune_spell(caster, spell_data, metamagic)
+                    spell_data = tune_spell(caster, spell_data, metamagic, spell_level=spell_level)
             except HTTPException:
                 return None
         if not ready_cast and isinstance(caster, Character) and is_cure_wounds(spell_data):
@@ -621,7 +625,15 @@ async def resolve_ai_spell_action(
         from fastapi import HTTPException
         core_kind = core_spell_kind(spell_name, spell_data)
         core_targets = []
-        if core_kind or is_cure_wounds(spell_data):
+        if twinned_cure:
+            try:
+                core_targets = await validate_twinned_ai_targets(db, session, combat, caster, spell_data,
+                    decision.get('target_ids'), enemies)
+            except HTTPException:
+                return None
+            if core_targets[0] != str(spell_target):
+                return None
+        elif core_kind or is_cure_wounds(spell_data):
             if core_kind == 'teleport' and combat is None:
                 return None
             center = (ready_cast or decision).get('aoe_center') or (positions or {}).get(str(spell_target))
@@ -821,10 +833,10 @@ async def resolve_ai_spell_action(
                 return None
             paid_slot = ai_spell_slot_key(spell_level)
         pay_spell_material(caster, material_plan, session=session)
-        metamagic = 'distant' if distant_cure else illusion_facts.get('metamagic')
+        metamagic = 'twinned' if twinned_cure else 'distant' if distant_cure else illusion_facts.get('metamagic')
         if metamagic:
             from services.metamagic_service import spend_metamagic
-            spend_metamagic(caster, metamagic)
+            spend_metamagic(caster, metamagic, spell_level=spell_level)
         if material_plan or paid_slot or metamagic or (grant and grant.uses_per_day is not None):
             _persist_enemy_caster_state(
                 session=session,
@@ -851,7 +863,7 @@ async def resolve_ai_spell_action(
     if starting_completion and spell_target and not spell_data.get('aoe'):
         from services.banishment_world_service import present_in_scene
         from services.combat_core_spell_service import resolve_target
-        targets = core_targets if missile_plan or is_acid_splash(spell_data) else [spell_target]
+        targets = core_targets if missile_plan or is_acid_splash(spell_data) or spell_data.get(TWINNED_CURE_WOUNDS) else [spell_target]
         for target_id in targets:
             target = await resolve_target(db, enemies, str(target_id))
             if target is None or not present_in_scene(target, session):
@@ -887,6 +899,7 @@ async def resolve_ai_spell_action(
             **({'_slow_area_aim': deepcopy(center)} if slow_roll >= 11 and (area_plan or core_kind == 'sleep') else {}),
             **illusion_facts,
             **({AI_DISTANT_CURE: True, 'metamagic': 'distant'} if distant_cure else {}),
+            **({'metamagic': 'twinned'} if twinned_cure else {}),
             **original_save_fields,
             **({'chromatic_orb_plan': deepcopy(orb_plan)} if orb_plan else {}),
             **({'single_attack': deepcopy(single_attack)} if single_attack else {}),
@@ -1161,6 +1174,19 @@ async def resolve_ai_spell_action(
                     flag_modified_func=flag_modified_func,
                     roll_dice_func=roll_dice_func,
                 )
+    elif spell_data.get(TWINNED_CURE_WOUNDS):
+        from services.combat_spell_application_service import apply_twinned_healing
+
+        amount, dice = spell_service_obj.resolve_heal(saved_spell_name({'spell_name': spell_name}, snapshot=spell_data),
+            spell_level, spell_mod, bonus_healing)
+        resolution.dice_detail = dice
+        resolution.target_results = await apply_twinned_healing(db, core_targets, amount, [])
+        resolution.target_state = resolution.target_results[0]
+        resolution.target_new_hp = resolution.target_state['new_hp']
+        resolution.target_name = resolution.target_state['target_name']
+        resolution.heal = resolution.target_state['heal']
+        recovered = '，'.join(f"{target['target_name']}恢复 {target['heal']} HP" for target in resolution.target_results)
+        resolution.narration_parts.append(f'孪生治疗：{recovered}。')
     elif spell_type == "heal":
         await _apply_ai_heal_spell(
             db,
@@ -1194,7 +1220,7 @@ async def resolve_ai_spell_action(
         spell_level=spell_level,
         is_cantrip=is_cantrip,
         damage=resolution.damage,
-        heal=resolution.heal,
+        heal=0 if spell_data.get(TWINNED_CURE_WOUNDS) else resolution.heal,
         narration_parts=resolution.narration_parts,
         decided_reason=decided_reason,
     )

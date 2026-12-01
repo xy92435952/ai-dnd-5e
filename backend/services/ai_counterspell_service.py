@@ -346,19 +346,27 @@ async def continue_cast(db, session, combat, window):
         if window.outcome == 'resolved' and context.get('spell_target') and not context['spell_data'].get('aoe'):
             from services.banishment_world_service import present_in_scene
             from services.combat_acid_splash_service import is_acid_splash
+            from services.metamagic_service import TWINNED_CURE_WOUNDS
+
+            twinned = context['spell_data'].get(TWINNED_CURE_WOUNDS)
             # Legacy non-core Acid contexts stored an empty target_ids list;
             # only their original spell_target may supply that single target.
             targets = ((context.get('target_ids') or [context['spell_target']])
-                if (is_acid_splash(context['spell_data'])
+                if (twinned or is_acid_splash(context['spell_data'])
                     or (context.get('magic_missile_plan') or {}).get('version') == 2)
                 else [context['spell_target']])
             if any(actors.get(str(identity)) is None or not present_in_scene(actors[str(identity)], session)
                     for identity in targets):
                 window.outcome = 'cancelled'
             elif caster is not None:
-                from services.combat_ai_cure_wounds_service import AI_DISTANT_CURE, paid_distant_target_valid
-                if context.get(AI_DISTANT_CURE) and not await paid_distant_target_valid(
-                        db, session, combat, caster, context, list((session.game_state or {}).get('enemies', []))):
+                from services.combat_ai_cure_wounds_service import (
+                    AI_DISTANT_CURE, paid_distant_target_valid, paid_twinned_targets_valid,
+                )
+                enemies = list((session.game_state or {}).get('enemies', []))
+                if twinned and not await paid_twinned_targets_valid(db, session, combat, caster, context, enemies):
+                    window.outcome = 'cancelled'
+                elif context.get(AI_DISTANT_CURE) and not await paid_distant_target_valid(
+                        db, session, combat, caster, context, enemies):
                     window.outcome = 'cancelled'
         save(session, window, remove=True)
         record_resolution(db, session, window)

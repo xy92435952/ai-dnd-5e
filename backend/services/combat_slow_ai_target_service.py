@@ -55,9 +55,13 @@ async def rebuild_manual_ai_spell(db, session, combat, caster, frame, **aim):
     target_ids = (missiles or {}).get('target_ids') or list(dict.fromkeys(
         rays['targets'] if rays else rebuilt['target_ids']))
     spell = aimed['spell_data']
-    if spell.get('type') == 'heal':
-        await validate_ordinary_healing_targets(db, target_ids, list((session.game_state or {}).get('enemies', [])),
-            session=session)
+    enemies = list((session.game_state or {}).get('enemies', []))
+    if aimed.get('metamagic') == 'twinned':
+        from services.combat_ai_cure_wounds_service import validate_twinned_ai_targets
+
+        await validate_twinned_ai_targets(db, session, combat, caster, spell, target_ids, enemies, paid=True)
+    elif spell.get('type') == 'heal':
+        await validate_ordinary_healing_targets(db, target_ids, enemies, session=session)
     aimed.update(spell_target=target_ids[0] if target_ids else None, target_ids=target_ids)
     for field in ('area_plan', 'magic_missile_plan', 'ray_sequence', 'fire_bolt_object_plan', 'blight_plant_snapshot'):
         if field in rebuilt:
@@ -89,7 +93,9 @@ async def choose_ai_delayed_aim(db, session, combat, caster, cast, enemies, host
                 raise
             return None
         return context
-    from services.combat_ai_cure_wounds_service import AI_DISTANT_CURE, paid_distant_target_valid
+    from services.combat_ai_cure_wounds_service import AI_DISTANT_CURE, paid_distant_target_valid, paid_twinned_targets_valid
+    if context.get('metamagic') == 'twinned':
+        return context if await paid_twinned_targets_valid(db, session, combat, caster, context, enemies) else None
     if context.get(AI_DISTANT_CURE):
         return context if await paid_distant_target_valid(db, session, combat, caster, context, enemies) else None
     if area is None and kind != 'sleep':
