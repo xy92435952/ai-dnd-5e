@@ -199,6 +199,8 @@ async def ready_action(
         orb_plan = prepare_chromatic_orb_plan(spell, effective_spell_level, req.spell_damage_type)
         if orb_plan:
             spell = bind_chromatic_orb_plan(spell, orb_plan)
+        from services.artificer_initiate_service import validate_action_selection
+        validate_action_selection(actor, spell, effective_spell_level, None)
         from services.third_caster_learning_service import third_caster_spell_access_error
         from services.rule_support_service import spell_admission_error
         from services.metamagic_service import spend_metamagic, tune_spell

@@ -61,10 +61,10 @@ async def apply_ai_heal_spell(
             return
 
         if target_enemy:
-            _apply_enemy_healing(target_enemy, total_heal)
+            apply_enemy_healing(target_enemy, total_heal)
             resolution.target_new_hp = target_enemy.get("hp_current", 0)
             resolution.target_name = target_enemy.get("name", "Enemy")
-            resolution.target_state = _enemy_heal_target_state(target_enemy)
+            resolution.target_state = enemy_heal_target_state(target_enemy)
             if session is not None and state is not None and enemies is not None:
                 state["enemies"] = enemies
                 session.game_state = {**(session.game_state or state), 'enemies': enemies}
@@ -72,7 +72,7 @@ async def apply_ai_heal_spell(
     resolution.heal = total_heal
 
 
-def _apply_enemy_healing(enemy: dict[str, Any], healing: int) -> None:
+def apply_enemy_healing(enemy: dict[str, Any], healing: int) -> None:
     if not can_receive_ordinary_healing(enemy):
         return
     hp_before = int(enemy.get("hp_current", 0) or 0)
@@ -88,7 +88,7 @@ def _apply_enemy_healing(enemy: dict[str, Any], healing: int) -> None:
         ]
 
 
-def _enemy_heal_target_state(enemy: dict[str, Any]) -> dict[str, Any]:
+def enemy_heal_target_state(enemy: dict[str, Any]) -> dict[str, Any]:
     hp_current = int(enemy.get("hp_current", 0) or 0)
     return {
         "target_id": enemy.get("id"),

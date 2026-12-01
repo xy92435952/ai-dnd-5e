@@ -16,7 +16,7 @@ def manifest():
 
 def test_reviewed_roster_remains_separate_from_pending_and_execution():
     data = manifest()
-    assert len(build_component_index(data)) == 127
+    assert len(build_component_index(data)) == 128
     assert len(data['pending']) == 8
     assert 'Creative Commons Attribution 4.0' in data['attribution']
     for name in ['Shadow Blade', 'Blade Ward', 'Made Up Spell']:

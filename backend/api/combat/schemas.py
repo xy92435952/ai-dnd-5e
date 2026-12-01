@@ -370,6 +370,7 @@ class SpellRequest(BaseModel):
     aoe_center: Optional[str] = None
     illusion_placement: IllusionPlacement | None = Field(default=None, exclude_if=lambda value: value is None)
     disguise_cast: BattleDisguiseCast | None = Field(default=None, exclude_if=lambda value: value is None)
+    spell_resource: Literal['artificer_initiate', 'artificer_initiate_slot'] | None = Field(default=None, exclude_if=lambda value: value is None)
     area_include_origin: Optional[StrictBool] = None
     area_face_offset_ft: Optional[float] = Field(default=None, strict=True, ge=-7.5, le=7.5, allow_inf_nan=False)
     destination: Optional[str] = None
@@ -398,6 +399,7 @@ class SpellRollRequest(BaseModel):
     aoe_center:  Optional[str]       = None
     illusion_placement: IllusionPlacement | None = Field(default=None, exclude_if=lambda value: value is None)
     disguise_cast: BattleDisguiseCast | None = Field(default=None, exclude_if=lambda value: value is None)
+    spell_resource: Literal['artificer_initiate', 'artificer_initiate_slot'] | None = Field(default=None, exclude_if=lambda value: value is None)
     area_include_origin: Optional[StrictBool] = None
     area_face_offset_ft: Optional[float] = Field(default=None, strict=True, ge=-7.5, le=7.5, allow_inf_nan=False)
     destination: Optional[str] = None

@@ -279,6 +279,7 @@ function getSpellTargetSide(spell = {}) {
   if (['self', 'self_only', 'self_target', 'selftarget'].includes(targetType)) return 'self'
   if (['ally', 'allies', 'friendly', 'friend', 'party', 'willing'].includes(targetType)) return 'ally'
   if (['enemy', 'enemies', 'hostile', 'foe'].includes(targetType)) return 'enemy'
+  if (spell.identity?.spell_id === '5e_2014:spell:cure-wounds') return 'any'
   if (String(spell.type || '').toLowerCase() === 'heal') return 'ally'
   return 'any'
 }
@@ -335,6 +336,7 @@ export function getSpellCastDisabledReason({
   playerId = null,
   combat = null,
   metamagic = '',
+  spellResource = null,
 } = {}) {
   if (!spell) return '请选择法术'
   if (spell.learning_error) return spell.learning_error
@@ -350,7 +352,7 @@ export function getSpellCastDisabledReason({
   }
 
   const isCantrip = spell.level === 0 || (cantrips || []).some(name => spellNameMatches(spell, name))
-  const materialReason = (metamagic === 'subtle' ? subtleMetamagicReason(caster) : '') || spellMaterialReason(spell, caster, metamagic)
+  const materialReason = (metamagic === 'subtle' ? subtleMetamagicReason(caster) : '') || spellMaterialReason(spell, caster, metamagic, spellResource)
   if (materialReason) return materialReason
   if (!isCantrip && typeof available === 'function' && available(level) <= 0) return `没有可用的 ${level} 环法术位`
   const turn = combat?.turn_states?.[playerId] || {}
@@ -384,6 +386,12 @@ export function getSpellCastDisabledReason({
     playerId,
   })
   if (targetIssue) return targetIssue
+  if (spell.identity?.spell_id === '5e_2014:spell:cure-wounds' && combat?.entity_positions && selectedTargetId) {
+    const origin = combat.entity_positions[playerId]
+    const target = combat.entity_positions[selectedTargetId]
+    if (origin && target && Math.max(Math.abs(origin.x - target.x), Math.abs(origin.y - target.y),
+      Math.abs((origin.z ?? 0) - (target.z ?? 0)) / 5) > 1) return '治愈创伤需要实际触及目标（5 尺内）'
+  }
   const firstCantripRange = spellNameMatches(spell, 'Poison Spray') || spellNameMatches(spell, '毒液喷射') ? 2
     : spellNameMatches(spell, 'Ray of Frost') || spellNameMatches(spell, '霜能射线') ? 12 : null
   if (firstCantripRange !== null && selectedTargetId) {
@@ -1445,7 +1453,7 @@ export function getPlayerAvailableSpells({
   const magicInitiateNames = getMagicInitiateSpellNames(feats)
   const [initiateCantrip, initiateSpell] = artificerInitiateSpellNames(feats)
   const initiateNames = [initiateCantrip].filter(Boolean)
-  if (initiateSpell && references.canonical(initiateSpell) === references.canonical('Disguise Self')) {
+  if (initiateSpell && ['Disguise Self', 'Cure Wounds'].some(name => references.canonical(initiateSpell) === references.canonical(name))) {
     initiateNames.push(initiateSpell)
   }
   const known = new Set([

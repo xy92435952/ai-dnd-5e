@@ -86,6 +86,17 @@ async def validate_core_spell(db, *, name, spell, caster, caster_id, positions, 
         if target_ids and target_ids != [str(caster_id)]:
             raise HTTPException(400, '寒冰护甲只能以施法者自身为目标。')
         return [str(caster_id)]
+    if spell.get('name_en') == 'Cure Wounds' and spell.get('rules_version', '5e_2014') == '5e_2014':
+        from services.combat_grid_service import distance_with_elevation
+        from services.combat_spell_target_service import validate_creature_spell_targets, validate_ordinary_healing_targets
+
+        ids = await validate_creature_spell_targets(db, session=session, caster=caster, caster_id=caster_id,
+            target_ids=target_ids, enemies=enemies, positions=positions, grid=grid, spell_range=1)
+        origin, point = positions[str(caster_id)], positions[str(ids[0])]
+        if distance_with_elevation(chebyshev_distance(origin, point), origin, point) > 1:
+            raise HTTPException(400, '治愈创伤需要实际触及目标（5 尺内）。')
+        await validate_ordinary_healing_targets(db, ids, enemies, session=session)
+        return ids
     kind = core_spell_kind(name, spell)
     if check_casting and kind and not omit_verbal_somatic:
         from services.spell_component_service import validate_verbal_component

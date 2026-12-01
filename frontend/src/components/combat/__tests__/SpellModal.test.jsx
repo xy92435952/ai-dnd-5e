@@ -470,6 +470,20 @@ describe('SpellModal', () => {
     expect(onCast).toHaveBeenCalledWith(cureWounds, 1)
   })
 
+  it('sends the exact Artificer Initiate Cure Wounds source, even with no ordinary slot', async () => {
+    const cast = vi.fn()
+    const spell = { name: '治愈创伤', name_en: 'Cure Wounds', level: 1, type: 'heal', heal: '1d8' }
+    const actor = { id: 'caster', hp_current: 10, derived: { artificer_initiate_casting: { spell: spell.name,
+      component_status: null, options: [{ level: 1, resource: 'artificer_initiate', remaining: 1 }],
+    } } }
+    const target = { id: 'target', hp_current: 1 }
+    render(<SpellModal spells={[spell]} slots={{}} playerId={actor.id} selectedTarget={target.id}
+      combat={{ entities: { caster: actor, target } }} quickPick="cure-wounds" onCast={cast} />)
+    expect(await screen.findByLabelText('治愈创伤资源')).toHaveValue('artificer_initiate')
+    fireEvent.click(screen.getByRole('button', { name: '施放【治愈创伤】' }))
+    expect(cast).toHaveBeenCalledExactlyOnceWith(spell, 1, { spell_resource: 'artificer_initiate' })
+  })
+
   it('explains why the cast button is disabled before selecting a spell', () => {
     const onCast = vi.fn()
 

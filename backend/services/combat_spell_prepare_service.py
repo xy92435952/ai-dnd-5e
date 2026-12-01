@@ -95,6 +95,7 @@ async def prepare_spell_roll(
     aoe_center: dict[str, Any] | None = None,
     illusion_placement=None,
     disguise_cast=None,
+    spell_resource=None,
     destination: str | None = None,
     metamagic: str | None = None,
     ray_targeting: str | None = None,
@@ -175,10 +176,13 @@ async def prepare_spell_roll(
             from services.disguise_belongings_service import validate_disguise_belongings
             validate_disguise_resource(caster, spell_level, disguise_cast.resource)
             validate_disguise_belongings(caster, disguise_cast.appearance)
+    from services.artificer_initiate_service import validate_action_selection
+    if not paid_cast:
+        validate_action_selection(caster, spell, spell_level, spell_resource)
     from services.rule_support_service import spell_admission_error
     support_error = spell_admission_error(spell_name, spell, has_illusion_placement=illusion_placement is not None,
         has_disguise_cast=disguise_cast is not None) or (
-        third_caster_spell_access_error(caster, spell_name, spell, spell_level) if not paid_cast else None)
+        third_caster_spell_access_error(caster, spell_name, spell, spell_level) if not paid_cast and not spell_resource else None)
     if support_error:
         raise CombatSpellRollError(400, support_error)
     try:
@@ -222,10 +226,10 @@ async def prepare_spell_roll(
     magic_initiate_resource = None
     use_magic_initiate_resource = False
     from services.artificer_initiate_service import RESOURCE_KEY as INITIATE_KEY, SOURCE_ID as INITIATE_FREE
-    free_initiate = disguise_cast is not None and disguise_cast.resource == INITIATE_FREE
+    free_initiate = spell_resource == INITIATE_FREE or (disguise_cast is not None and disguise_cast.resource == INITIATE_FREE)
     uses_slot_or_feat = (not is_cantrip and not skip_slot_validation
         and not free_initiate and (disguise_cast is None or disguise_cast.resource != MASK_OF_MANY_FACES))
-    if uses_slot_or_feat:
+    if uses_slot_or_feat and spell_resource is None:
         magic_initiate_resource = magic_initiate_spell_resource(
             caster,
             spell_name=spell_name,
@@ -341,7 +345,7 @@ async def prepare_spell_roll(
     if not paid_cast:
         from services.spell_material_service import plan_session_spell_material
         await plan_session_spell_material(db, session, caster, spell, enemies=enemies, target_ids=raw_ids,
-            omit_verbal_somatic=subtle, spell_resource=(disguise_cast.resource if disguise_cast else
+            omit_verbal_somatic=subtle, spell_resource=spell_resource or (disguise_cast.resource if disguise_cast else
                 'magic_initiate' if use_magic_initiate_resource else None))
 
     if planned_rays is not None:
@@ -364,7 +368,8 @@ async def prepare_spell_roll(
 
     from services.cantrip_source_service import bind_spell, spell_derived, CAST_KEY
     original_cast = saved_area or saved_single or saved_blight
-    spell = deepcopy(original_cast['spell']) if original_cast else bind_spell(caster, spell, spell_name=spell_name, paid=paid_cast)
+    spell = deepcopy(original_cast['spell']) if original_cast else bind_spell(caster, spell, spell_name=spell_name,
+        paid=paid_cast, source_id=INITIATE_FREE if spell_resource else None)
     ability_context = build_spell_ability_context(original_cast['derived'] if original_cast else spell_derived(caster, spell))
     spell_attack_required = (
         bool(raw_ids)
@@ -468,6 +473,8 @@ async def prepare_spell_roll(
         pending_spell['illusion_placement'] = illusion_placement.model_dump(mode='json')
     if disguise_cast is not None:
         pending_spell['disguise_cast'] = disguise_cast.model_dump(mode='json')
+    if spell_resource:
+        pending_spell['artificer_action_source'] = spell_resource
     if metamagic:
         pending_spell['metamagic'] = metamagic
     if combat_obj and store_pending_spell_result:

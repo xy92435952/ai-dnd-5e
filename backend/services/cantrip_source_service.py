@@ -28,7 +28,7 @@ def illusion_source(caster):
         return None
 
 
-def source_options(caster, spell_name):
+def source_options(caster, spell_name, *, include_initiate_action=False):
     index = character_spell_index(caster)
     spell_id = index.identity_id(spell_name)
     if not spell_id:
@@ -50,7 +50,7 @@ def source_options(caster, spell_name):
         result.append({'id': f'class:{cls}', 'spellcasting_class': spell_class,
             'ability': SPELLCASTING_ABILITY[spell_class], 'label': f'职业学习 · {LABELS.get(cls, cls)}'})
     from services.artificer_initiate_service import SOURCE_ID as INITIATE_SOURCE_ID, knows as initiate_knows
-    if initiate_knows(caster, spell_name, cantrip=True):
+    if initiate_knows(caster, spell_name, cantrip=not include_initiate_action):
         result.append({'id': INITIATE_SOURCE_ID, 'spellcasting_class': 'Artificer',
             'ability': 'int', 'label': '奇械师入门（智力）'})
     illusion = illusion_source(caster)
@@ -78,7 +78,7 @@ def source_options(caster, spell_name):
     return result
 
 
-def bind_spell(caster, spell, *, spell_name=None, saved=None, paid=False, derived=None):
+def bind_spell(caster, spell, *, spell_name=None, saved=None, paid=False, derived=None, source_id=None):
     """Return a copy. saved is only a trusted pending/Ready record, never a request."""
     result = deepcopy(spell)
     bound = deepcopy(saved if saved is not None else result.get(CAST_KEY))
@@ -86,11 +86,17 @@ def bind_spell(caster, spell, *, spell_name=None, saved=None, paid=False, derive
         result[CAST_KEY] = bound
         return result
     identity_name = spell_name or spell.get('name_en') or spell.get('name')
-    if result.get('level') != 0 and not bound and 'magical_secrets' not in (field(caster, 'class_resources', {}) or {}):
+    if result.get('level') != 0 and not bound and source_id is None and 'magical_secrets' not in (field(caster, 'class_resources', {}) or {}):
         from services.subclass_spell_service import cleric_domain_has_spell, ranger_bonus_has_spell
         if not (cleric_domain_has_spell(caster, identity_name) or ranger_bonus_has_spell(caster, identity_name)):
             return result
-    options = source_options(caster, identity_name)
+    from services.artificer_initiate_service import SOURCE_ID as INITIATE_SOURCE_ID
+    options = source_options(caster, identity_name,
+        include_initiate_action=source_id == INITIATE_SOURCE_ID and result.get('level') == 1)
+    if source_id is not None:
+        options = [row for row in options if row['id'] == source_id]
+        if not options:
+            raise HTTPException(409, '所选的法术学习来源已失效。')
     if not options:
         from services.pact_tome_service import record
         tome = record(caster)

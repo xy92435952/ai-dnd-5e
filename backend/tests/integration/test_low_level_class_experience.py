@@ -28,6 +28,11 @@ async def test_created_level_one_to_five_build_uses_core_action_and_rest(cls,cli
     if preferred in spells:spells.remove(preferred);spells.insert(0,preferred)
     options=subclass_options_for_class(cls)
     subclass=options[0] if subclass_unlock_level(cls)==1 and options else None
+    if cls == 'Cleric':
+        from services.spell_reference_service import SpellReferenceIndex
+        from services.subclass_spell_service import cleric_domain_choices
+        prepared = cleric_domain_choices(cls, subclass, 1, SpellReferenceIndex())
+        spells = [name for name in spells if name not in prepared]
     create={'module_id':sample_module.id,'name':f'Core {cls}','race':'Human','char_class':cls,'level':1,
             'background':'Soldier','alignment':'Neutral',
             'ability_scores':{'str':15,'dex':13,'con':14,'int':12,'wis':10,'cha':8},
@@ -56,6 +61,11 @@ async def test_created_level_one_to_five_build_uses_core_action_and_rest(cls,cli
     session=sample_session
     session.player_character_id=character.id;session.combat_active=True;character.session_id=session.id
     character.hp_current=max(1,character.derived['hp_max']-8)
+    if cls == 'Cleric':
+        gear = character.equipment or {}
+        character.equipment = {**gear, 'weapons': [
+            {**item, 'held': False, 'equipped': False} if isinstance(item, dict) else item
+            for item in gear.get('weapons', [])]}
     ally=Character(id=str(uuid4()),session_id=session.id,is_player=False,name='Ally',char_class='Fighter',level=1,
         race='Human',ability_scores=character.ability_scores,derived={'hp_max':12,'ac':12},hp_current=6,class_resources={})
     db_session.add(ally)

@@ -203,12 +203,18 @@ async def confirm_pending_spell(
     from services.disguise_belongings_service import validate_disguise_belongings
     paid_disguise = (resolution or pending.get('cast_costs_paid') or pending.get('slot_already_consumed')
         or pending.get('ready_illusion_cast'))
+    from services.artificer_initiate_service import (
+        SOURCE_ID as INITIATE_FREE, SLOT_SOURCE as INITIATE_SLOT, resource_result as initiate_resource_result,
+        spend as spend_initiate, validate_action_selection,
+    )
+    initiate_source = pending.get('artificer_action_source')
     from services.rule_support_service import spell_admission_error
     from services.third_caster_learning_service import third_caster_spell_access_error
     support_error = spell_admission_error(runtime_spell_name, spell,
         has_illusion_placement='illusion_placement' in pending, has_disguise_cast='disguise_cast' in pending) or (
         third_caster_spell_access_error(caster, runtime_spell_name, spell, pending['spell_level'])
-        if not resolution and not pending.get('cast_costs_paid') and not pending.get('slot_already_consumed') else None)
+        if not resolution and not initiate_source and not pending.get('cast_costs_paid')
+            and not pending.get('slot_already_consumed') else None)
     from services.combat_core_spell_service import validate_core_spell
     resolved_core_targets = pending.get('target_ids', [])
     core_error = None
@@ -282,8 +288,11 @@ async def confirm_pending_spell(
                     pending['area_plan'] = area_plan
                     resolved_core_targets = list(area_plan['creature_ids'])
             from services.cantrip_source_service import bind_spell, CAST_KEY
+            paid_cast = bool(resolution or pending.get('cast_costs_paid') or pending.get('slot_already_consumed'))
+            if not paid_cast:
+                validate_action_selection(caster, spell, pending['spell_level'], initiate_source)
             spell = bind_spell(caster, spell, spell_name=runtime_spell_name, saved=pending.get(CAST_KEY),
-                paid=bool(resolution or pending.get('cast_costs_paid') or pending.get('slot_already_consumed')))
+                paid=paid_cast, source_id=INITIATE_FREE if initiate_source else None)
             if CAST_KEY in spell:
                 pending[CAST_KEY] = spell[CAST_KEY]
             from services.combat_presence_service import require_present, require_entity_ids_present
@@ -322,7 +331,7 @@ async def confirm_pending_spell(
         try:
             material_plan = await plan_session_spell_material(db, session, caster, spell, enemies=enemies,
                 target_ids=resolved_core_targets, omit_verbal_somatic=subtle,
-                spell_resource=(disguise_cast.resource if disguise_cast else
+                spell_resource=initiate_source or (disguise_cast.resource if disguise_cast else
                     'magic_initiate' if pending.get('resource_source') == MAGIC_INITIATE_RESOURCE_SOURCE else None))
         except HTTPException as exc:
             core_error = support_error = str(exc.detail)
@@ -379,15 +388,14 @@ async def confirm_pending_spell(
         disguise_cast = disguise_cast.model_copy(update={'appearance': appearance})
         pending['disguise_cast'] = disguise_cast.model_dump(mode='json')
     spell_resource = (resolution or slow_resume or {}).get('spell_resource')
-    from services.artificer_initiate_service import RESOURCE_KEY as INITIATE_KEY, SOURCE_ID as INITIATE_FREE, spend as spend_initiate
     at_will_disguise = disguise_cast is not None and disguise_cast.resource == MASK_OF_MANY_FACES
     if (pending.get("slot_already_consumed") or (disguise_self and pending.get('ready_illusion_cast'))
             or at_will_disguise):
         new_slots = dict(caster.spell_slots or {})
-    elif disguise_cast is not None and disguise_cast.resource == INITIATE_FREE:
+    elif initiate_source == INITIATE_FREE or (disguise_cast is not None and disguise_cast.resource == INITIATE_FREE):
         spend_initiate(caster, runtime_spell_name)
         new_slots = dict(caster.spell_slots or {})
-        spell_resource = {'resource_source': INITIATE_FREE, 'resource_key': INITIATE_KEY, 'uses_remaining': 0}
+        spell_resource = initiate_resource_result(caster)
     elif pending.get("resource_source") == MAGIC_INITIATE_RESOURCE_SOURCE:
         try:
             consume_magic_initiate_spell_use(caster, flag_modified_func=flag_modified_func)
@@ -403,6 +411,8 @@ async def confirm_pending_spell(
             consume_slot=spell_service_obj.consume_slot,
         )
         caster.spell_slots = new_slots
+        if initiate_source == INITIATE_SLOT:
+            spell_resource = {'resource_source': INITIATE_SLOT}
 
     pay_spell_material(caster, material_plan, session=session)
     if material_plan:

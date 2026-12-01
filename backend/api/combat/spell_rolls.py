@@ -141,7 +141,7 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
             target_ids=req.target_ids,
             aoe_center=req.aoe_center,
             illusion_placement=req.illusion_placement,
-            disguise_cast=req.disguise_cast,
+            disguise_cast=req.disguise_cast, spell_resource=req.spell_resource,
             area_include_origin=req.area_include_origin,
             area_face_offset_ft=req.area_face_offset_ft,
             destination=req.destination, metamagic=req.metamagic,

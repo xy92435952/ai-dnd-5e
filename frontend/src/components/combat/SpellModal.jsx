@@ -117,6 +117,7 @@ export default function SpellModal({
   const [disguiseViewResult, setDisguiseViewResult] = useState(null)
   const [disguiseRefresh, setDisguiseRefresh] = useState(0)
   const [disguiseResource, setDisguiseResource] = useState(null)
+  const [initiatePayment, setInitiatePayment] = useState(null)
   const caster = (playerId ? combat?.entities?.[playerId] : combat?.player) || null
   const illusion = spellNameMatches(selectedSpell, 'Minor Illusion')
   const improvedIllusion = caster?.improved_minor_illusion === true
@@ -226,8 +227,17 @@ export default function SpellModal({
   const mask = hasMaskOfManyFaces(caster)
   const initiate = caster?.class_resources?.[ARTIFICER_INITIATE_USES] === 1
     && spells.some(spell => spellNameMatches(spell, 'Disguise Self'))
+  const actionOffer = caster?.derived?.artificer_initiate_casting
+  const initiateAction = Boolean(actionOffer?.spell && spellNameMatches(selectedSpell, actionOffer.spell))
+  const actionResources = (actionOffer?.options || []).filter(option => option.level === level)
+  const actionScope = JSON.stringify([playerId, actionOffer?.spell, level])
+  const remembered = initiatePayment?.scope === actionScope ? initiatePayment.resource : null
+  const chosenActionResource = remembered
+    ? actionResources.find(option => option.resource === remembered) : actionResources[0]
+  const explicitInitiate = [ARTIFICER_INITIATE_FREE, ARTIFICER_INITIATE_SLOT].includes(chosenActionResource?.resource)
   const tabAvailable = (lvl) => slotAvailable(lvl) + (magicInitiateAvailable(lvl) ? 1 : 0)
     + (mask && lvl === 1 ? 1 : 0) + (initiate && lvl === 1 ? 1 : 0)
+    + Number((actionOffer?.options || []).some(option => option.level === lvl && option.resource === ARTIFICER_INITIATE_FREE))
   const disguiseAppearance = disguise ? parseDisguiseAppearance(disguiseDraft, belongings) : null
   const disguiseResources = (disguiseView?.slots || []).filter(option => option.level === level)
   const disguiseChoiceScope = JSON.stringify([disguiseScope, level])
@@ -241,7 +251,8 @@ export default function SpellModal({
     : !disguiseView ? '正在核对易容术资源'
     : disguiseResources.length === 0 ? '当前环级没有可用的易容术资源'
     : !chosenDisguiseResource ? '原易容术资源已不可用，请重新选择' : ''
-  const selectedAvailable = (lvl) => disguise ? Number(Boolean(chosenDisguiseResource)) : slotAvailable(lvl) + (
+  const selectedAvailable = (lvl) => disguise ? Number(Boolean(chosenDisguiseResource))
+    : initiateAction ? Number(Boolean(chosenActionResource)) : slotAvailable(lvl) + (
     getMagicInitiateSpellCastInfo({ spell: selectedSpell, character: caster, castLevel: lvl }).canUse ? 1 : 0
   )
 
@@ -264,7 +275,8 @@ export default function SpellModal({
   const learnedMetamagic = knownMetamagic(caster)
   const sorceryPoints = availableSorceryPoints(caster)
   const metamagicCost = metamagicCosts[metamagic] || 0
-  const castOptions = { spell: effectiveSpell, level, available: selectedAvailable, playerId, combat, metamagic }
+  const castOptions = { spell: effectiveSpell, level, available: selectedAvailable, playerId, combat, metamagic,
+    spellResource: explicitInitiate ? chosenActionResource.resource : null }
   const selectionUnavailable = Boolean(selectedSpell && !spells.some(spell => spell.name === selectedSpell.name))
     || Boolean(metamagic && !learnedMetamagic.includes(metamagic))
   const castDisabledReason = (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (acidSplash ? acidSplashTargetError({ ids: acidIds, playerId, combat }) : '') || (banishing ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || (rayCount ? spellRayDisabledReason(castOptions, submittedRayTargets) : getSpellCastDisabledReason({
@@ -281,7 +293,8 @@ export default function SpellModal({
     ? combined && !attachedSound ? '请填写有效的伴随声响' : minorIllusionPlacementError(illusionPlacement, illusionOrigin)
     : ''
   const disguiseError = disguise ? disguiseAppearanceError(disguiseDraft, belongings) : ''
-  const effectiveCastDisabledReason = disguiseResourceError || disguiseError || illusionError || orbError || slowError || (missileCount
+  const initiateError = initiateAction && !chosenActionResource ? '请选择当前环级可用的施法资源' : ''
+  const effectiveCastDisabledReason = initiateError || disguiseResourceError || disguiseError || illusionError || orbError || slowError || (missileCount
     ? (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || missileError
     : castDisabledReason)
   const canCast = !effectiveCastDisabledReason
@@ -301,8 +314,9 @@ export default function SpellModal({
     destination: teleport ? selectedPoint : null,
     aoeLockedCenter: selectedPoint ? effectiveAoe : aoeLockedCenter,
     disguiseResource: disguise ? chosenDisguiseResource ?? null : undefined,
+    actionResource: initiateAction ? chosenActionResource ?? null : undefined,
     disabledReason: effectiveCastDisabledReason,
-  }), [effectiveAoe, aoeLockedCenter, cantrips, effectiveCastDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds, acidSplash, acidIds, slow, slowIds, disguise, chosenDisguiseResource])
+  }), [effectiveAoe, aoeLockedCenter, cantrips, effectiveCastDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds, acidSplash, acidIds, slow, slowIds, disguise, chosenDisguiseResource, initiateAction, chosenActionResource])
   const castPlanId = 'spell-modal-cast-plan'
   const showConsent = requiresSpellConsent(selectedSpell)
     && selectedSpell.support?.combat_mode !== 'unavailable'
@@ -542,6 +556,18 @@ export default function SpellModal({
           }} />包含施法者所在格</label>
           {includeOrigin && <p>你也承受正常伤害与豁免，但不会被自己推离。</p>}
         </div>}
+        {initiateAction && <label>治愈创伤资源
+          <select value={chosenActionResource?.resource || ''} onChange={event => setInitiatePayment({
+            scope: actionScope, resource: event.target.value,
+          })}>
+            {!chosenActionResource && <option value="">请选择</option>}
+            {actionResources.map(({ resource }) => <option key={resource} value={resource}>
+              {resource === ARTIFICER_INITIATE_FREE ? '奇械师入门 · 免费施法'
+                : resource === ARTIFICER_INITIATE_SLOT ? `奇械师入门 · ${level} 环法术位`
+                  : resource === 'magic_initiate' ? '魔法学徒' : `${level} 环法术位`}
+            </option>)}
+          </select>
+        </label>}
         {missileCount ? <SpellMissilePicker id={castPlanId} targets={missileTargets} combat={combat}
           bonus={metamagic === 'quickened'} onChange={(index, value) => setMissileChoice({ key: missileKey,
             targets: missileTargets.map((target, i) => i === index ? value : target) })} />
@@ -586,6 +612,8 @@ export default function SpellModal({
             ...(metamagic ? { metamagic } : {}),
           }) : illusion ? onCast(spell, 0, {
             illusion_placement: illusionPlacement, ...(metamagic ? { metamagic } : {}),
+          }) : explicitInitiate && initiateAction ? onCast(spell, castLevel, {
+            spell_resource: chosenActionResource.resource, ...(metamagic ? { metamagic } : {}),
           }) : needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash || orb || fireBoltObjectId || plantId
             ? onCast(spell, castLevel, { ...(plantId ? { target_ids: [plantId] } : {}), ...(fireBoltObjectId ? { target_ids: [fireBoltObjectId] } : {}), ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(slow ? { target_ids: slowIds, area_include_origin: slowPlacement.includeOrigin } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(directionalOrigin ? { area_include_origin: includeOrigin } : {}), ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
@@ -601,7 +629,7 @@ export default function SpellModal({
           areaFaceOffsetFt={faceOffsetFt}
           rayTargeting={rayMode}
           spellDamageType={orb ? orbDamageType : undefined}
-          combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled || selectionUnavailable} onReady={onReady} />
+          combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled || selectionUnavailable || (initiateAction && chosenActionResource?.resource !== 'slot')} onReady={onReady} />
       </section>
     </div>
   )

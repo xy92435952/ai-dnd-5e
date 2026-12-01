@@ -25,7 +25,8 @@ def build_identity_index(document):
             raise ValueError(f'Invalid or duplicate spell identity: {spell_id}')
         if not entry['books'] or not set(entry['books']) <= {'PHB2014', 'XGE', 'TCE'}:
             raise ValueError(f'Unreviewed source book: {spell_id}')
-        if entry['verification'] not in {'official_legacy_wizard_index_only', 'official_legacy_cantrip_source_only'}:
+        if entry['verification'] not in {'official_legacy_wizard_index_only', 'official_legacy_cantrip_source_only',
+                'official_legacy_spell_source_only'}:
             raise ValueError(f'Source metadata cannot claim rule implementation: {spell_id}')
         ids.add(spell_id)
         for name in [entry['canonical_name'], *entry['aliases']]:
@@ -41,9 +42,10 @@ def _identity_index():
     root = Path(__file__).resolve().parents[1] / 'data'
     base = json.loads((root/'spell_identities_2014.json').read_text(encoding='utf-8'))
     supplement = json.loads((root/'cantrip_identities_2014.json').read_text(encoding='utf-8'))
-    if supplement.get('manifest_version') != 1:
-        raise ValueError('Unknown cantrip identity supplement version')
-    return build_identity_index({**base, 'entries': [*base['entries'], *supplement['entries']]})
+    reviewed = json.loads((root/'reviewed_spell_identities_2014.json').read_text(encoding='utf-8'))
+    if supplement.get('manifest_version') != 1 or reviewed.get('manifest_version') != 1:
+        raise ValueError('Unknown identity supplement version')
+    return build_identity_index({**base, 'entries': [*base['entries'], *supplement['entries'], *reviewed['entries']]})
 
 
 def identity_for_catalog_spell(name, spell):

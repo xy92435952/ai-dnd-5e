@@ -98,7 +98,7 @@ _BUILTIN_REGISTRY: dict[str, dict] = {
         "classes": ["Sorcerer","Wizard"],
     },
     "治愈创伤": {
-        "type": "heal", "level": 1, "school": "咒法",
+        "type": "heal", "level": 1, "school": "塑能",
         "casting_time": "action", "range": 1, "concentration": False,
         "save": None,
         "heal_dice": "1d8",

@@ -182,12 +182,24 @@ async def _build_combat_snapshot(
             await add_character(character_id=str(character_id))
 
     from services.dnd_subclass_progression import has_improved_minor_illusion
-    from services.spell_material_service import material_status, subtle_material_status
+    from services.spell_material_service import material_error, material_status, subtle_material_status
+    from services.artificer_initiate_service import SOURCE_ID as INITIATE_SOURCE, action_options
+    from services.spell_service import spell_service
     component_others = [*material_actors, *enemies]
     for character in material_actors:
         entity = entities[str(character.id)]
         entity['spell_material_status'] = material_status(character, others=component_others)
         if not session.is_multiplayer or str(character.id) in viewer_ids:
+            try:
+                initiate = action_options(character)
+            except (HTTPException, ValueError, TypeError):
+                initiate = None
+            if initiate is not None:
+                spell = spell_service.get(initiate['spell'])
+                entity['derived']['artificer_initiate_casting'] = {**initiate,
+                    'component_status': material_error(character, spell, others=component_others, spell_resource=INITIATE_SOURCE),
+                    'subtle_component_status': material_error(character, spell, others=component_others,
+                        spell_resource=INITIATE_SOURCE, omit_verbal_somatic=True)}
             if has_improved_minor_illusion(character):
                 entity['improved_minor_illusion'] = True
             subtle_status = subtle_material_status(character, others=component_others)

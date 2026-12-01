@@ -56,5 +56,5 @@ def test_missing_definition_does_not_rebind_the_command_or_install_a_spell(monke
 
 
 def test_unreviewed_and_explicit_modern_spells_do_not_acquire_a_pin():
-    assert execution_identity_fields('Cure Wounds') == {}
+    assert execution_identity_fields('Healing Word') == {}
     assert execution_identity_fields('Magic Missile', {'rules_version': '5e_2024'}) == {}

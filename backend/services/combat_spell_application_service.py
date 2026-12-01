@@ -549,10 +549,21 @@ async def apply_confirmed_spell_effects(
             resolve_damage=resolve_damage,
             resolve_heal=resolve_heal,
         )
-        applied = await apply_spell_heal_to_target(db, target_id, result.result_heal)
-        if applied:
-            result.target_new_hp = applied["new_hp"]
-            result.target_state = applied
+        if spell.get('name_en') == 'Cure Wounds' and spell.get('rules_version', '5e_2014') == '5e_2014':
+            target_enemy = next((enemy for enemy in enemies if str(enemy.get('id')) == str(target_id)), None)
+        else:
+            target_enemy = None
+        if target_enemy is not None:
+            from services.combat_ai_spell_effect_service import apply_enemy_healing, enemy_heal_target_state
+            apply_enemy_healing(target_enemy, result.result_heal)
+            result.target_new_hp = target_enemy['hp_current']
+            result.target_state = enemy_heal_target_state(target_enemy)
+            result.enemies_changed = True
+        else:
+            applied = await apply_spell_heal_to_target(db, target_id, result.result_heal)
+            if applied:
+                result.target_new_hp = applied["new_hp"]
+                result.target_state = applied
 
     elif spell_type == "utility" and target_id and is_armor_of_agathys(spell_name, spell):
         if temporary_hp_decision:

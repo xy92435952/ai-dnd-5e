@@ -121,7 +121,7 @@ export function useCombatSpellFlow({
       const disguiseChoice = placement.disguise_cast
       // The picker already checked the chosen Disguise resource. The command
       // revalidates it on the server using current character state.
-      const available = !disguise && playerSpellSlots ? lvl => (playerSpellSlots[slotLabel(lvl)] || 0)
+      const available = !disguise && !placement.spell_resource && playerSpellSlots ? lvl => (playerSpellSlots[slotLabel(lvl)] || 0)
         + (getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel: lvl }).canUse ? 1 : 0) : null
       if (disguise && (!disguiseChoice?.resource || !parseDisguiseAppearance(disguiseChoice.appearance)?.outfit)) {
         setError('请选择易容术的外观与施法资源'); return
@@ -132,7 +132,7 @@ export function useCombatSpellFlow({
         ...(typeof placement.area_include_origin === 'boolean' ? { area_include_origin: placement.area_include_origin } : {}),
         ...(typeof placement.area_face_offset_ft === 'number' ? { area_face_offset_ft: placement.area_face_offset_ft } : {}) }
       const castOptions = { spell: placement.metamagic === 'quickened' ? { ...areaSpell, casting_time: 'bonus_action' } : areaSpell,
-        level, available, playerId, combat, metamagic: placement.metamagic }
+        level, available, playerId, combat, metamagic: placement.metamagic, spellResource: placement.spell_resource }
       const plannedRays = spellRayCount(spell, level) ? spellRayTargets(spell, level, placement.target_ids, selectedTarget) : null
       const rays = placement.ray_targeting === 'sequential' ? plannedRays?.slice(0, 1) : plannedRays
       const rayError = rays ? spellRayDisabledReason(castOptions, rays) : ''
@@ -171,6 +171,7 @@ export function useCombatSpellFlow({
         ...(spell.aoe && center ? { aoe_center: center } : {}),
         ...(illusion ? { illusion_placement: placement.illusion_placement } : {}),
         ...(disguise ? { disguise_cast: disguiseChoice } : {}),
+        ...(placement.spell_resource ? { spell_resource: placement.spell_resource } : {}),
         ...(typeof placement.area_include_origin === 'boolean' ? { area_include_origin: placement.area_include_origin } : {}),
         ...(typeof placement.area_face_offset_ft === 'number' ? { area_face_offset_ft: placement.area_face_offset_ft } : {}),
         ...(spell.teleport_range ? { destination: placement.destination } : {}),

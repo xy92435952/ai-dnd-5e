@@ -7425,7 +7425,7 @@ export interface components {
              * Verification
              * @enum {string}
              */
-            verification: "official_legacy_wizard_index_only" | "official_legacy_cantrip_source_only";
+            verification: "official_legacy_wizard_index_only" | "official_legacy_cantrip_source_only" | "official_legacy_spell_source_only";
         };
         /** SpellReplacementRequest */
         SpellReplacementRequest: {
@@ -7475,6 +7475,8 @@ export interface components {
             spell_level: number;
             /** Spell Name */
             spell_name: string;
+            /** Spell Resource */
+            spell_resource?: ("artificer_initiate" | "artificer_initiate_slot") | null;
             /** Target Id */
             target_id?: string | null;
             /** Target Ids */
@@ -7522,6 +7524,8 @@ export interface components {
             spell_level: number;
             /** Spell Name */
             spell_name: string;
+            /** Spell Resource */
+            spell_resource?: ("artificer_initiate" | "artificer_initiate_slot") | null;
             /** Target Id */
             target_id?: string | null;
             /** Target Ids */

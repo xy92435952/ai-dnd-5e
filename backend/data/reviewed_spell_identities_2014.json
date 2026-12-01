@@ -1,0 +1,15 @@
+{
+  "manifest_version": 1,
+  "scope": "Reviewed legacy spells outside the Wizard 0–4 index",
+  "entries": [
+    {
+      "spell_id": "5e_2014:spell:cure-wounds",
+      "canonical_name": "Cure Wounds",
+      "rules_version": "5e_2014",
+      "books": ["PHB2014"],
+      "aliases": ["治愈创伤", "cure-wounds"],
+      "source_urls": ["https://www.dndbeyond.com/spells/2056-cure-wounds"],
+      "verification": "official_legacy_spell_source_only"
+    }
+  ]
+}
