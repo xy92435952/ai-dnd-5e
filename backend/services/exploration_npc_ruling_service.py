@@ -15,6 +15,8 @@ from services.scene_option_service import select_options
 REACTIONS = {
     'listen': ('继续留意声响', '留意着这阵声响'),
     'examine_sound': ('用一个动作辨析声响的真伪', '仔细辨听这阵声响'),
+    'watch_image': ('继续观察出现的物体图像', '留意着出现的物体图像'),
+    'examine_image': ('用一个动作辨析物体图像的真伪', '仔细辨察这道图像'),
     'watch': ('继续观察显现的手', '注视着显现的幽灵手'),
     'ask': ('留在原地询问来意', '开口询问：「这只手是来做什么的？」'),
 }
@@ -66,9 +68,11 @@ async def request_reactions(stimulus, menus):
     return answer.content
 
 
-async def rule_observers(session, caster, state, effect, stimulus, *, spell_save_dc=None):
+async def rule_observers(session, caster, state, effect, stimulus):
     scene = state.world.physical_scene
-    sound = effect.spell == 'minor-illusion'
+    illusion = effect.spell == 'minor-illusion'
+    sound = illusion and effect.illusion_mode != 'image'
+    spell_save_dc = effect.spell_save_dc
     caster_conditions = normalize_conditions(caster.conditions or [])
     bindings = world_npc_bindings(session)
     candidates = {}
@@ -85,21 +89,25 @@ async def rule_observers(session, caster, state, effect, stimulus, *, spell_save
                 or any(entity.state.get(flag) for flag in ('dead', 'unconscious', 'incapacitated'))):
             continue
         conditions = set(normalize_conditions(actor.get('conditions') or []))
+        can_examine = (spell_save_dc is not None and profile.investigation_modifier is not None
+            and not entity.state.get('busy'))
         if sound:
             if (not within_range(effect.point, target, profile.hearing_ft)
                     or conditions & {'deafened', 'silenced'} or entity.state.get('deafened') or entity.state.get('silenced')
                     or sound_blocked(scene, effect.point, target)):
                 continue
             options = ('listen',)
-            if spell_save_dc is not None and profile.investigation_modifier is not None and not entity.state.get('busy'):
+            if can_examine:
                 options += ('examine_sound',)
         else:
             if (not within_range(effect.point, target, profile.sight_ft) or 'blinded' in conditions
                     or entity.state.get('blinded')
                     or sight_blocked(scene.grid_data, target.model_dump(), effect.point.model_dump())):
                 continue
-            options = ('watch',)
-            if (profile.may_speak and not conditions & {'silenced', 'gagged'}
+            options = ('watch_image',) if illusion else ('watch',)
+            if illusion and can_examine:
+                options += ('examine_image',)
+            elif (not illusion and profile.may_speak and not conditions & {'silenced', 'gagged'}
                     and not any(entity.state.get(flag) for flag in ('busy', 'silenced', 'gagged'))):
                 options += ('ask',)
         key = str(len(candidates) + 1)
@@ -117,7 +125,7 @@ async def rule_observers(session, caster, state, effect, stimulus, *, spell_save
     for key, (entity, actor, target, _) in candidates.items():
         option, selection = choices[key]
         check = None
-        if option == 'examine_sound':
+        if option in {'examine_sound', 'examine_image'}:
             roller = {**actor, 'proficient_skills': [], 'derived': {'ability_modifiers': {
                 'int': entity.exploration_observer.investigation_modifier}}}
             rolled = apply_ability_check_profile(roll_skill_check(roller, 'investigation', spell_save_dc), state.rules)

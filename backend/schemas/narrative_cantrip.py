@@ -1,12 +1,13 @@
 """Exploration cantrips with a fixed mechanical effect and bounded narration."""
 from typing import ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from schemas.exploration_observer import ObserverRuling
 from schemas.physical_damage import PhysicalSceneAnchor, TouchPosition
 
 NarrativeSpell = Literal['minor-illusion', 'prestidigitation', 'mage-hand']
+IllusionMode = Literal['sound', 'image']
 
 
 class CantripIntent(BaseModel):
@@ -22,6 +23,14 @@ class CantripIntent(BaseModel):
     point: TouchPosition | None = None
     object_id: str | None = Field(default=None, min_length=1, max_length=100)
     intent: str = Field(default='', max_length=200)
+    # Old request fingerprints omitted this field. Omission still means sound.
+    illusion_mode: IllusionMode | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode='after')
+    def validate_illusion_mode(self):
+        if self.illusion_mode is not None and self.spell != 'minor-illusion':
+            raise ValueError('Only Minor Illusion accepts an illusion mode')
+        return self
 
 
 class ActiveCantrip(BaseModel):
@@ -29,11 +38,13 @@ class ActiveCantrip(BaseModel):
     point: TouchPosition
     option_id: str
     expires_at_tick: int = Field(ge=0)
+    illusion_mode: IllusionMode | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class StoredCantrip(ActiveCantrip):
     caster_id: str
     anchor: PhysicalSceneAnchor
+    spell_save_dc: int | None = Field(default=None, exclude_if=lambda value: value is None)
     observer_rulings: dict[str, ObserverRuling] = Field(default_factory=dict, exclude_if=lambda value: not value)
 
 

@@ -17,8 +17,6 @@ class ExplorationObserver(BaseModel):
     def validate_options(self):
         if self.hearing_ft is None and self.sight_ft is None:
             raise ValueError('An exploration observer needs an authored hearing or sight range')
-        if self.hearing_ft is None and self.investigation_modifier is not None:
-            raise ValueError('Sound examination requires an authored hearing range')
         if self.sight_ft is None and self.may_speak:
             raise ValueError('Addressing a visible magical effect requires an authored sight range')
         return self
@@ -32,6 +30,6 @@ class ObserverCheck(BaseModel):
 
 
 class ObserverRuling(BaseModel):
-    option_id: Literal['listen', 'examine_sound', 'watch', 'ask']
+    option_id: Literal['listen', 'examine_sound', 'watch_image', 'examine_image', 'watch', 'ask']
     selection: Literal['model', 'fallback', 'forced_by_scene']
     check: ObserverCheck | None = None

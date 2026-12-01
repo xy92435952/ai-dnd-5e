@@ -64,3 +64,18 @@ it('blocks stale scene coordinates', async () => {
   fireEvent.click(await screen.findByText('探索戏法 · AI 主持'))
   expect(screen.getByRole('button', { name: '施放戏法' })).toBeDisabled()
 })
+
+it('submits the image mode without changing other cantrip requests', async () => {
+  gameApi.castNarrativeCantrip.mockResolvedValue({ status: 'resolved', narration: '出现一个木箱的幻象。' })
+  render(<ExplorationNarrativeCantripPanel {...props} />)
+  fireEvent.click(await screen.findByText('探索戏法 · AI 主持'))
+  fireEvent.change(screen.getByLabelText('幻象形式'), { target: { value: 'image' } })
+  expect(screen.getByPlaceholderText('例如一个木箱')).toBeVisible()
+  fireEvent.change(screen.getByLabelText('表现意图（可选）'), { target: { value: '一个木箱' } })
+  fireEvent.click(screen.getByRole('button', { name: '施放戏法' }))
+  expect(await screen.findByText('出现一个木箱的幻象。')).toBeVisible()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', {
+    spell: 'minor-illusion', illusion_mode: 'image', intent: '一个木箱',
+    expected_session_revision: 7, expected_world_tick: 3, point: { x: 2, y: 3, z: 5 },
+  })
+})

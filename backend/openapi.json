@@ -127,6 +127,21 @@
             "title": "Expires At Tick",
             "type": "integer"
           },
+          "illusion_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sound",
+                  "image"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Illusion Mode"
+          },
           "option_id": {
             "title": "Option Id",
             "type": "string"
@@ -1053,6 +1068,21 @@
             "minimum": 0.0,
             "title": "Expected World Tick",
             "type": "integer"
+          },
+          "illusion_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sound",
+                  "image"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Illusion Mode"
           },
           "intent": {
             "default": "",

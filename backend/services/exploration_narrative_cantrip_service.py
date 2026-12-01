@@ -44,6 +44,13 @@ CANTRIPS = {
 }
 
 
+ILLUSION_IMAGES = {
+    'chest': '一个木箱的幻象出现',
+    'chair': '一把木椅的幻象出现',
+    'footprints': '一处足迹的幻象出现',
+}
+
+
 def receipt_key(request):
     return f'narrative-cantrip:{request.request_id}'
 
@@ -114,7 +121,7 @@ def view_cantrips(session, caster):
         view.disabled_reason = exc.detail
         return view
     view.active = [ActiveCantrip(spell=row.spell, point=row.point, option_id=row.option_id,
-        expires_at_tick=row.expires_at_tick) for row in state.adjudication.narrative_cantrips.values()
+        expires_at_tick=row.expires_at_tick, illusion_mode=row.illusion_mode) for row in state.adjudication.narrative_cantrips.values()
         if row.caster_id == str(caster.id) and row.anchor.model_dump() == scope(session)
         and row.expires_at_tick > view.world_tick]
     view.board = CantripBoard(width=scene.width, height=scene.height, origin=origin)
@@ -182,19 +189,22 @@ async def finish_cantrip(db, session, caster, request, saved, outcome):
         else:
             if (origin.model_dump() == saved['origin']
                     and point.model_dump() == saved['actual_center']):
-                option, source = await presentation(request.intent, spec.choices)
-                status, narration = 'resolved', f'{spec.label}生效，{spec.choices[option]}。'
+                image = request.illusion_mode == 'image'
+                choices = ILLUSION_IMAGES if image else spec.choices
+                option, source = await presentation(request.intent, choices)
+                status, narration = 'resolved', f'{spec.label}生效，{choices[option]}。'
                 details.update(option_id=option, selection=source)
                 if entity is None:
                     expiry = world_tick(session) + 10
+                    # Images occupy one five-foot cube in the effect ledger, not the physical map.
                     row = StoredCantrip(caster_id=str(caster.id), spell=request.spell, point=point,
-                        option_id=option, anchor=saved['anchor'], expires_at_tick=expiry)
+                        option_id=option, anchor=saved['anchor'], expires_at_tick=expiry,
+                        illusion_mode='image' if image else None, spell_save_dc=saved.get('spell_save_dc'))
                     state.adjudication.narrative_cantrips[f'{caster.id}:{request.spell}'] = row
                     details['expires_at_tick'] = expiry
                     if request.spell in {'minor-illusion', 'mage-hand'} and (
                             request.spell != 'minor-illusion' or 'spell_save_dc' in saved):
-                        observed = await rule_observers(session, caster, state, row, spec.choices[option],
-                            spell_save_dc=saved.get('spell_save_dc'))
+                        observed = await rule_observers(session, caster, state, row, choices[option])
                         narration += ''.join(observed)
                 else:
                     entity.state['soiled'] = False

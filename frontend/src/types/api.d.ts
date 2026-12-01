@@ -2640,6 +2640,8 @@ export interface components {
         ActiveCantrip: {
             /** Expires At Tick */
             expires_at_tick: number;
+            /** Illusion Mode */
+            illusion_mode?: ("sound" | "image") | null;
             /** Option Id */
             option_id: string;
             point: components["schemas"]["TouchPosition"];
@@ -2996,6 +2998,8 @@ export interface components {
             expected_session_revision: number;
             /** Expected World Tick */
             expected_world_tick: number;
+            /** Illusion Mode */
+            illusion_mode?: ("sound" | "image") | null;
             /**
              * Intent
              * @default

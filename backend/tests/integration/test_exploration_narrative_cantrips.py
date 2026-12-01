@@ -251,8 +251,9 @@ async def test_configured_model_through_production_http(client, db_session, cant
         'model_calls_including_replay': 1}))
 
 @pytest.mark.parametrize('answer', ['counterspell', 'decline'])
+@pytest.mark.parametrize('mode', ['sound', 'image'])
 async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
-        client, db_session, cantrip_scene, monkeypatch, sample_user, combat_server_dice, answer):
+        client, db_session, cantrip_scene, monkeypatch, sample_user, combat_server_dice, answer, mode):
     from datetime import UTC, datetime
 
     from models import SessionMember
@@ -275,8 +276,8 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
     set_character_control(session, reactor, user_id=guest.id)
     state = read_gameplay_state(session)
     state.world.physical_scene.positions[str(reactor.id)] = TouchPosition(x=5, y=6)
-    add_observer(state, 'sentinel', {'x': 7, 'y': 6})
-    add_observer(state, 'secret', {'x': 8, 'y': 6}, hidden=True)
+    add_observer(state, 'sentinel', {'x': 7, 'y': 6}, sight=25)
+    add_observer(state, 'secret', {'x': 8, 'y': 6}, hidden=True, sight=25)
     write_gameplay_state(session, state)
     now = datetime.now(UTC).replace(tzinfo=None)
     db_session.add_all([
@@ -284,14 +285,18 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
         SessionMember(session_id=session.id, user_id=guest.id, character_id=reactor.id, role='player', last_seen_at=now),
     ])
     await db_session.commit()
-    model = AsyncMock(return_value='{"option_id":"footsteps"}')
+    appearance = 'chest' if mode == 'image' else 'footsteps'
+    model = AsyncMock(return_value=json.dumps({'option_id': appearance}))
     monkeypatch.setattr(cantrips, 'request_presentation', model)
 
-    npc = AsyncMock(return_value='{"choices":{"1":"examine_sound","2":"listen"}}')
+    examine, observe = ('examine_image', 'watch_image') if mode == 'image' else ('examine_sound', 'listen')
+    npc = AsyncMock(return_value=json.dumps({'choices': {'1': examine, '2': observe}}))
     combat_server_dice(d20=[15] if answer == 'decline' else [])
     monkeypatch.setattr(npc_rulings, 'request_reactions', npc)
 
-    body = make_request(session, caster, 'minor-illusion', '脚步声')
+    body = make_request(session, caster, 'minor-illusion', '木箱' if mode == 'image' else '脚步声')
+    if mode == 'image':
+        body['illusion_mode'] = 'image'
     path = f'/game/sessions/{session.id}'
     cast = await client.post(endpoint(session), headers=headers, json=body)
     assert cast.status_code == 200, cast.text
@@ -329,8 +334,11 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
     await db_session.refresh(session)
     effects = read_gameplay_state(session).adjudication.narrative_cantrips
     if answer == 'decline':
-        assert '工坊守卫仔细辨听' in terminal['narration']
-        rulings = next(iter(effects.values())).observer_rulings
+        message = '工坊守卫仔细辨察' if mode == 'image' else '工坊守卫仔细辨听'
+        assert message in terminal['narration']
+        effect, = effects.values()
+        assert effect.illusion_mode == ('image' if mode == 'image' else None)
+        rulings = effect.observer_rulings
         assert set(rulings) == {'sentinel', 'secret'}
         assert rulings['sentinel'].check.model_dump() == {'dc': 10, 'd20': 15, 'total': 17, 'discerned': True}
     else:
@@ -603,3 +611,87 @@ async def test_configured_npc_model_through_actual_spell(
     assert choice.selection == 'model' and choice.option_id in allowed
     assert provider.await_count == 1 and world_tick(session) == 1
     print('NPC_LIVE_RESULT', synthetic_provider, spell, choice.option_id)
+
+async def test_image_cast_is_one_ephemeral_object_and_replaces_sound(
+        client, db_session, cantrip_scene, monkeypatch, combat_server_dice):
+    from services.dnd_rules import calc_derived
+    from tests.integration.test_burning_hands_147_acceptance import dice_spy
+
+    session, caster, headers = cantrip_scene
+    caster.ability_scores = {**caster.ability_scores, 'int': 20}
+    caster.derived = calc_derived(caster.char_class, caster.level, caster.ability_scores)
+    state = read_gameplay_state(session)
+    add_observer(state, 'ear', {'x': 7, 'y': 7})
+    add_observer(state, 'eye', {'x': 7, 'y': 6}, hearing=None, sight=25)
+    state.world.entities['eye'].exploration_observer.investigation_modifier = 2
+    unchanged_world = state.world.physical_scene.model_dump()
+    unchanged_entities = set(state.world.entities)
+    write_gameplay_state(session, state)
+    await db_session.commit()
+
+    model = AsyncMock(side_effect=[
+        '{"choices":{"1":"listen"}}', '{"choices":{"1":"examine_image"}}',
+    ])
+    monkeypatch.setattr(npc_rulings, 'request_reactions', model)
+    combat_server_dice(d20=[13])
+    dice = dice_spy(monkeypatch)
+    url = endpoint(session)
+    legacy = make_request(session, caster, 'minor-illusion', '')
+    original = await client.post(url, headers=headers, json=legacy)
+    assert original.status_code == 200 and original.json()['option_id'] == 'bell'
+    await db_session.refresh(session)
+    image = {**make_request(session, caster, 'minor-illusion', ''), 'illusion_mode': 'image'}
+    created = await client.post(url, headers=headers, json=image)
+    assert created.status_code == 200, created.text
+    result = created.json()
+    assert result['option_id'] == 'chest' and result['world_tick'] == 2 and result['expires_at_tick'] == 12
+    assert '木箱' in result['narration'] and '仔细辨察' in result['narration']
+    assert (await client.post(url, headers=headers, json=image)).json() == result
+    assert (await client.post(url, headers=headers, json=legacy)).json() == original.json()
+    assert (await client.post(url, headers=headers, json={**image, 'illusion_mode': 'sound'})).status_code == 409
+
+    await db_session.refresh(session)
+    updated = read_gameplay_state(session)
+    active, = updated.adjudication.narrative_cantrips.values()
+    assert active.illusion_mode == 'image' and active.spell_save_dc == 15
+    assert set(active.observer_rulings) == {'eye'}
+    assert active.observer_rulings['eye'].check.model_dump() == {
+        'dc': 15, 'd20': 13, 'total': 15, 'discerned': True,
+    }
+    assert updated.world.physical_scene.model_dump() == unchanged_world
+    assert set(updated.world.entities) == unchanged_entities
+    visible = await client.get(f'{url}/{caster.id}', headers=headers)
+    assert visible.status_code == 200 and visible.json()['active'][0]['illusion_mode'] == 'image'
+    assert 'spell_save_dc' not in visible.text and 'observer_rulings' not in visible.text
+    assert model.await_count == 2 and sum(call.args == (1, 20) for call in dice.call_args_list) == 1
+    image_menu = model.await_args_list[1].args[1]['1']['options']
+    assert set(image_menu) == {'watch_image', 'examine_image'}
+
+
+@pytest.mark.parametrize('failure', ['cover', 'range', 'size', 'other_spell'])
+async def test_image_requires_a_legal_cube_before_time_or_model(
+        client, db_session, cantrip_scene, monkeypatch, failure):
+    session, caster, headers = cantrip_scene
+    command = {**make_request(session, caster, 'minor-illusion', '巨型物体'),
+        'illusion_mode': 'image'}
+    expected = 400
+    if failure == 'cover':
+        state = read_gameplay_state(session)
+        state.world.physical_scene.grid_data = {'6_5': 'wall'}
+        write_gameplay_state(session, state)
+    elif failure == 'range':
+        command['point'] = {'x': 12, 'y': 5}
+    elif failure == 'size':
+        command['size_ft'] = 15
+        expected = 422
+    else:
+        command['spell'] = 'mage-hand'
+        expected = 422
+    await db_session.commit()
+    presentation = AsyncMock()
+    monkeypatch.setattr(cantrips, 'request_presentation', presentation)
+    result = await client.post(endpoint(session), headers=headers, json=command)
+    assert result.status_code == expected, result.text
+    await db_session.refresh(session)
+    assert world_tick(session) == 0 and not presentation.await_count
+    assert not read_gameplay_state(session).adjudication.narrative_cantrips
