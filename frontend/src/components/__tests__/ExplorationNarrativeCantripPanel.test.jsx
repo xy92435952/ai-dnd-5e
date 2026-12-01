@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import ExplorationNarrativeCantripPanel from '../ExplorationNarrativeCantripPanel'
 import { gameApi } from '../../api/client'
@@ -58,6 +58,41 @@ it('casts exploration Cure Wounds with the selected source, rank and touch targe
   expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', {
     spell: 'cure-wounds', spell_level: 2, target_id: 'ally', resource: 'artificer_initiate_slot',
     expected_session_revision: 7, expected_world_tick: 3,
+  })
+})
+
+it('requires two distinct touch targets for the chosen exploration Twinned rank', async () => {
+  gameApi.narrativeCantripView.mockResolvedValue({ ...initial, spells: [],
+    cure_wounds_slots: [{ level: 1, resource: 'artificer_initiate', remaining: 1 },
+      { level: 2, resource: 'artificer_initiate_slot', remaining: 1 }],
+    cure_wounds_targets: [{ id: 'ally', name: '触及同伴' }, { id: 'guard', name: '可见卫兵' }],
+    cure_wounds_distant_targets: [{ id: 'far', name: '30 尺同伴' }],
+    cure_wounds_twinned_levels: [1],
+  })
+  gameApi.castNarrativeCantrip.mockResolvedValue({ status: 'resolved', narration: '两个原目标已治疗。' })
+  render(<ExplorationNarrativeCantripPanel {...props} />)
+  fireEvent.click(await screen.findByText('探索施法与外观'))
+  const cast = screen.getByRole('button', { name: '施放治愈创伤' })
+  const resource = screen.getByLabelText('治愈创伤资源')
+  const meta = screen.getByLabelText('治愈创伤超魔')
+  fireEvent.change(meta, { target: { value: 'twinned' } })
+  const second = screen.getByLabelText('第二个治疗目标')
+  expect(second).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('治愈创伤目标'), { target: { value: 'ally' } })
+  expect(within(second).queryByRole('option', { name: '触及同伴' })).not.toBeInTheDocument()
+  expect(within(second).queryByRole('option', { name: '30 尺同伴' })).not.toBeInTheDocument()
+  expect(cast).toBeDisabled()
+  fireEvent.change(second, { target: { value: 'guard' } })
+  expect(cast).toBeEnabled()
+  fireEvent.change(resource, { target: { value: 'artificer_initiate_slot:2' } })
+  expect(within(meta).getByRole('option', { name: '孪生 · 2 点 · 两个触及目标' })).toBeDisabled()
+  expect(cast).toBeDisabled()
+  fireEvent.change(resource, { target: { value: 'artificer_initiate:1' } })
+  fireEvent.click(cast)
+  expect(await screen.findByText('两个原目标已治疗。')).toBeVisible()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', {
+    spell: 'cure-wounds', spell_level: 1, target_id: 'ally', second_target_id: 'guard',
+    resource: 'artificer_initiate', metamagic: 'twinned', expected_session_revision: 7, expected_world_tick: 3,
   })
 })
 

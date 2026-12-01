@@ -258,7 +258,18 @@ class ExplorationCureWoundsCast(BaseModel):
     spell_level: int = Field(ge=1, le=9)
     target_id: str = Field(min_length=1, max_length=100)
     resource: ExplorationHealingResource
-    metamagic: Literal['distant'] | None = Field(default=None, exclude_if=lambda value: value is None)
+    metamagic: Literal['distant', 'twinned'] | None = Field(default=None, exclude_if=lambda value: value is None)
+    second_target_id: str | None = Field(default=None, min_length=1, max_length=100,
+        exclude_if=lambda value: value is None)
+
+    @model_validator(mode='after')
+    def distinct_twinned_targets(self):
+        if self.metamagic == 'twinned':
+            if self.second_target_id is None or self.second_target_id == self.target_id:
+                raise ValueError('孪生治愈创伤需要两个不同的生物目标。')
+        elif self.second_target_id is not None:
+            raise ValueError('第二个治疗目标需要孪生法术。')
+        return self
 
 
 class BattleDisguiseAppearance(DisguiseAppearance):
@@ -333,9 +344,17 @@ class IllusionInvestigation(BaseModel):
     success: bool
 
 
-class ExplorationHealing(BaseModel):
+class ExplorationHealingTargetResult(BaseModel):
     target_id: str
     restored_hp: int = Field(ge=0)
+
+
+class ExplorationHealing(ExplorationHealingTargetResult):
+    dice: dict
+
+
+class ExplorationTwinnedHealing(BaseModel):
+    targets: list[ExplorationHealingTargetResult] = Field(min_length=2, max_length=2)
     dice: dict
 
 
@@ -354,6 +373,7 @@ class CantripResult(BaseModel):
     investigation: IllusionInvestigation | None = Field(default=None, exclude_if=lambda value: value is None)
     dispel_results: list[dict] = Field(default_factory=list, exclude_if=lambda value: not value)
     healing: ExplorationHealing | None = Field(default=None, exclude_if=lambda value: value is None)
+    twinned_healing: ExplorationTwinnedHealing | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class CantripBoard(BaseModel):
@@ -429,6 +449,7 @@ class CantripView(BaseModel):
     cure_wounds_slots: list[ExplorationHealingSlot] = Field(default_factory=list, exclude_if=lambda value: not value)
     cure_wounds_targets: list[ExplorationHealingTarget] = Field(default_factory=list, exclude_if=lambda value: not value)
     cure_wounds_distant_targets: list[ExplorationHealingTarget] | None = Field(default=None, exclude_if=lambda value: value is None)
+    cure_wounds_twinned_levels: list[int] = Field(default_factory=list, exclude_if=lambda value: not value)
     cure_wounds_disabled_reason: str | None = Field(default=None, exclude_if=lambda value: value is None)
     dismissible_disguise_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     dismissible_illusion_id: str | None = Field(default=None, exclude_if=lambda value: value is None)

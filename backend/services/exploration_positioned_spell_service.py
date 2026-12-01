@@ -23,9 +23,11 @@ class PositionedCast:
     facts: dict
     pay: Callable[[], None]
     target_identity: str | None = None
+    additional_targets: tuple[tuple[str, TouchPosition], ...] = ()
 
     def same_target(self, other):
-        return (self.origin, self.point, self.target_identity) == (other.origin, other.point, other.target_identity)
+        return (self.origin, self.point, self.target_identity, self.additional_targets) == (
+            other.origin, other.point, other.target_identity, other.additional_targets)
 
 
 async def cast_positioned_spell(db, session, caster, request, user_id, *, key, label, prepare, finish):

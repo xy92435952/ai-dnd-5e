@@ -6,7 +6,10 @@ from functools import partial
 from fastapi import HTTPException
 
 from models import GameLog
-from schemas.narrative_cantrip import ExplorationHealing, ExplorationHealingSlot, ExplorationHealingTarget
+from schemas.narrative_cantrip import (
+    ExplorationHealing, ExplorationHealingSlot, ExplorationHealingTarget, ExplorationHealingTargetResult,
+    ExplorationTwinnedHealing,
+)
 from schemas.physical_damage import TouchPosition
 from services.artificer_initiate_service import FEAT_SOURCES, SOURCE_ID, action_options, spend
 from services.banishment_continuation_service import scope
@@ -124,13 +127,27 @@ async def _targets(db, session, caster, *, party=None, range_ft=5):
     return origin, found
 
 
-async def _select(db, session, caster, target_id, metamagic):
-    range_ft = DISTANT_TOUCH_RANGE_FT if metamagic == 'distant' else 5
+async def _select(db, session, caster, request):
+    range_ft = DISTANT_TOUCH_RANGE_FT if request.metamagic == 'distant' else 5
     origin, targets = await _targets(db, session, caster, range_ft=range_ft)
-    target = targets.get(target_id)
-    if target is None:
+    requested_ids = [request.target_id]
+    if request.second_target_id is not None:
+        requested_ids.append(request.second_target_id)
+    if any(identity not in targets for identity in requested_ids):
         raise HTTPException(400, f'请选择可治疗的生物（同位面、{range_ft} 尺内且没有实体阻隔）。')
-    return origin, target
+    selected = [(identity, targets[identity]) for identity in requested_ids]
+    if len({target.actor_id for _, target in selected}) != len(selected):
+        raise HTTPException(400, '孪生治愈创伤需要两个不同的生物目标。')
+    return origin, selected
+
+
+def _target_facts(origin, selected):
+    _, primary = selected[0]
+    facts = {'origin': origin.model_dump(), 'actual_center': primary.point.model_dump(), 'healing_target': primary.actor_id}
+    if len(selected) == 2:
+        _, second = selected[1]
+        facts['healing_second'] = {'actor_id': second.actor_id, 'point': second.point.model_dump()}
+    return facts
 
 
 async def project_cure_wounds(db, session, caster, view):
@@ -155,6 +172,12 @@ async def project_cure_wounds(db, session, caster, view):
     else:
         _, distant = await _targets(db, session, caster, party=party, range_ft=DISTANT_TOUCH_RANGE_FT)
         view.cure_wounds_distant_targets = [ExplorationHealingTarget(id=key, name=target.name) for key, target in distant.items()]
+    for level in sorted({slot.level for slot in slots}):
+        try:
+            require_metamagic_choice(caster, 'twinned', spell_level=level)
+        except HTTPException:
+            continue
+        view.cure_wounds_twinned_levels.append(level)
     component_errors = [material_error(caster, spell, others=others, spell_resource=slot.resource) for slot in slots]
     if all(component_errors):
         view.cure_wounds_disabled_reason = component_errors[0]
@@ -166,15 +189,17 @@ async def _prepare(db, session, caster, request):
     if not any(option.resource == resource and option.level == level for option in casting_options(caster)):
         raise HTTPException(400, '没有可用于本次治愈创伤的所选施法来源或资源。')
 
-    spell = tune_spell(caster, spell_service.get(SPELL_NAME), request.metamagic)
-    origin, target = await _select(db, session, caster, request.target_id, request.metamagic)
+    spell = tune_spell(caster, spell_service.get(SPELL_NAME), request.metamagic, spell_level=level)
+    origin, selected = await _select(db, session, caster, request)
+    _, primary = selected[0]
     spell = bind_spell(caster, spell, spell_name=SPELL_NAME,
         source_id=SOURCE_ID if resource in FEAT_SOURCES else None)
     derived = spell_derived(caster, spell)
     if resource == 'magic_initiate':
         derived = {**derived, 'spell_ability': _magic_initiate_ability(caster)}
     context = build_spell_resolution_context(derived)
-    material = await plan_session_spell_material(db, session, caster, spell, target_ids=[target.actor_id],
+    material = await plan_session_spell_material(db, session, caster, spell,
+        target_ids=[target.actor_id for _, target in selected],
         spell_resource=resource)
 
     if resource == SOURCE_ID:
@@ -189,11 +214,12 @@ async def _prepare(db, session, caster, request):
 
     def pay_cast():
         pay()
-        spend_metamagic(caster, request.metamagic)
+        spend_metamagic(caster, request.metamagic, spell_level=level)
 
-    facts = {'healing_target': target.actor_id, 'spell_modifier': context['spell_mod'],
+    facts = {**_target_facts(origin, selected), 'spell_modifier': context['spell_mod'],
         'bonus_healing': bool(context['bonus_healing'])}
-    return PositionedCast(origin, target.point, material, facts, pay_cast, target_identity=target.actor_id)
+    return PositionedCast(origin, primary.point, material, facts, pay_cast, target_identity=primary.actor_id,
+        additional_targets=tuple((target.actor_id, target.point) for _, target in selected[1:]))
 
 
 def _heal_npc(session, requested_id, target, amount):
@@ -216,6 +242,17 @@ def _heal_npc(session, requested_id, target, amount):
     return actor['hp_current'] - before
 
 
+def _apply_healing(session, identity, target, rolled):
+    if target.npc:
+        restored = _heal_npc(session, identity, target, rolled)
+    else:
+        applied = apply_character_healing(target.actor, rolled)
+        before = applied.get('wild_shape_hp_before', applied['hp_before'])
+        after = applied.get('wild_shape_hp_after', applied['hp_after'])
+        restored = after - before
+    return ExplorationHealingTargetResult(target_id=identity, restored_hp=max(0, restored))
+
+
 async def finish_cure_wounds(db, session, caster, request, saved, outcome):
     from services.exploration_appearance_observer_service import observe_active_disguises
 
@@ -224,32 +261,34 @@ async def finish_cure_wounds(db, session, caster, request, saved, outcome):
     elapsed = timing['elapsed_rounds'] * 6
     status = 'countered' if outcome == 'countered' else 'interrupted'
     narration = '治愈创伤被反制。' if status == 'countered' else '施法条件已变化，本次未产生治疗。'
-    healing = None
+    details = {}
     if (outcome == 'resolved' and elapsed and not timing['interrupted'] and not session.combat_active
             and not action_blocking_reasons(caster) and scope(session) == saved['anchor']):
         try:
-            origin, target = await _select(db, session, caster, request.target_id, request.metamagic)
+            origin, selected = await _select(db, session, caster, request)
         except HTTPException as exc:
             if exc.status_code not in {400, 409}:
                 raise
         else:
-            if (origin.model_dump(), target.point.model_dump(), target.actor_id) == (
-                    saved['origin'], saved['actual_center'], saved['healing_target']):
+            facts = _target_facts(origin, selected)
+            if all(saved.get(key) == value for key, value in facts.items()):
                 rolled, dice = spell_service.resolve_heal(SPELL_NAME, request.spell_level,
                     saved['spell_modifier'], saved['bonus_healing'])
-                if target.npc:
-                    restored = _heal_npc(session, request.target_id, target, rolled)
+                healed = [_apply_healing(session, identity, target, rolled) for identity, target in selected]
+                status = 'resolved'
+                if request.metamagic == 'twinned':
+                    details['twinned_healing'] = ExplorationTwinnedHealing(targets=healed, dice=dice)
+                    amounts = '，'.join(f'{target.name}恢复 {row.restored_hp} HP'
+                        for (_, target), row in zip(selected, healed, strict=True))
+                    narration = f'{caster.name}施放孪生治愈创伤，{amounts}。'
                 else:
-                    applied = apply_character_healing(target.actor, rolled)
-                    restored = (applied['wild_shape_hp_after'] - applied['wild_shape_hp_before']
-                        if 'wild_shape_hp_after' in applied else applied['hp_after'] - applied['hp_before'])
-                healing = ExplorationHealing(target_id=request.target_id, restored_hp=max(0, restored), dice=dice)
-                status, narration = 'resolved', f'{caster.name}施放治愈创伤，{target.name}恢复 {healing.restored_hp} HP。'
+                    details['healing'] = ExplorationHealing(**healed[0].model_dump(), dice=dice)
+                    narration = f'{caster.name}施放治愈创伤，{selected[0][1].name}恢复 {healed[0].restored_hp} HP。'
     db.add(GameLog(session_id=session.id, role='system', log_type='system',
         content='治愈创伤已结算。' if status == 'resolved' else narration))
     if elapsed:
         await observe_active_disguises(db, session)
-    return result(session, request, status, narration, elapsed_seconds=elapsed, healing=healing)
+    return result(session, request, status, narration, elapsed_seconds=elapsed, **details)
 
 
 async def cast_cure_wounds(db, session, caster, request, user_id):

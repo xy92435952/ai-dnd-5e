@@ -94,6 +94,19 @@ def root_pending(window):
                 or type(facts.get('bonus_healing')) is not bool):
             return None
         fields -= {'healing_target', 'bonus_healing'}
+        if req.metamagic == 'twinned':
+            from schemas.physical_damage import TouchPosition
+
+            second = facts.get('healing_second')
+            if (not isinstance(second, dict) or set(second) != {'actor_id', 'point'}
+                    or not isinstance(second['actor_id'], str) or not second['actor_id']
+                    or second['actor_id'] == facts['healing_target']):
+                return None
+            try:
+                TouchPosition.model_validate(second['point'])
+            except ValidationError:
+                return None
+            fields.remove('healing_second')
     if (window.mode == 'exploration'
             and root.spell_name == cast_label(req) and root.side == 'party'
             and root.caster_id == window.caster_id == req.character_id and root.spell_level == req.spell_level

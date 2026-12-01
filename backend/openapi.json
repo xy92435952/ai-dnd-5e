@@ -1499,6 +1499,16 @@
             "title": "Status",
             "type": "string"
           },
+          "twinned_healing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplorationTwinnedHealing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "world_tick": {
             "title": "World Tick",
             "type": "integer"
@@ -1602,6 +1612,13 @@
               "$ref": "#/components/schemas/ExplorationHealingTarget"
             },
             "title": "Cure Wounds Targets",
+            "type": "array"
+          },
+          "cure_wounds_twinned_levels": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Cure Wounds Twinned Levels",
             "type": "array"
           },
           "disabled_reason": {
@@ -5990,7 +6007,10 @@
           "metamagic": {
             "anyOf": [
               {
-                "const": "distant",
+                "enum": [
+                  "distant",
+                  "twinned"
+                ],
                 "type": "string"
               },
               {
@@ -6014,6 +6034,19 @@
             ],
             "title": "Resource",
             "type": "string"
+          },
+          "second_target_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second Target Id"
           },
           "spell": {
             "const": "cure-wounds",
@@ -6207,6 +6240,25 @@
           "name"
         ],
         "title": "ExplorationHealingTarget",
+        "type": "object"
+      },
+      "ExplorationHealingTargetResult": {
+        "properties": {
+          "restored_hp": {
+            "minimum": 0.0,
+            "title": "Restored Hp",
+            "type": "integer"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_id",
+          "restored_hp"
+        ],
+        "title": "ExplorationHealingTargetResult",
         "type": "object"
       },
       "ExplorationReactionRequest": {
@@ -6632,6 +6684,30 @@
           "session_revision"
         ],
         "title": "ExplorationSleepView",
+        "type": "object"
+      },
+      "ExplorationTwinnedHealing": {
+        "properties": {
+          "dice": {
+            "additionalProperties": true,
+            "title": "Dice",
+            "type": "object"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorationHealingTargetResult"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "targets",
+          "dice"
+        ],
+        "title": "ExplorationTwinnedHealing",
         "type": "object"
       },
       "FocusGroupRequest": {

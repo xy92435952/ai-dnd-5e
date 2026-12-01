@@ -49,7 +49,8 @@ export default function ExplorationNarrativeCantripPanel({
   const [dispelTargetId, setDispelTargetId] = useState('')
   const [healingSlotKey, setHealingSlotKey] = useState('')
   const [healingTargetId, setHealingTargetId] = useState('')
-  const [distantHealing, setDistantHealing] = useState(false)
+  const [healingMetamagic, setHealingMetamagic] = useState('')
+  const [secondHealingTargetId, setSecondHealingTargetId] = useState('')
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState(() => gameApi.pendingNarrativeCantrip(sessionId, characterId, userId))
   const [expanded, setExpanded] = useState(pending)
@@ -106,10 +107,20 @@ export default function ExplorationNarrativeCantripPanel({
   const healingSlots = combatMode ? [] : view?.cure_wounds_slots || []
   const healingSlot = healingSlots.find(slot => slotKey(slot) === healingSlotKey) || healingSlots[0]
   const distantHealingTargets = view?.cure_wounds_distant_targets
-  const useDistantHealing = distantHealing && Array.isArray(distantHealingTargets)
+  const distantAvailable = Array.isArray(distantHealingTargets)
+  const twinnedLevels = view?.cure_wounds_twinned_levels || []
+  const useDistantHealing = healingMetamagic === 'distant'
+  const useTwinnedHealing = healingMetamagic === 'twinned'
+  const twinnedAvailable = twinnedLevels.includes(healingSlot?.level)
   const healingTargets = (useDistantHealing ? distantHealingTargets : view?.cure_wounds_targets) || []
   const healingTarget = healingTargets.some(target => target.id === healingTargetId) ? healingTargetId : ''
+  const otherHealingTargets = useTwinnedHealing ? healingTargets.filter(target => target.id !== healingTarget) : []
+  const secondHealingTarget = otherHealingTargets.some(target => target.id === secondHealingTargetId) ? secondHealingTargetId : ''
   const healingError = !combatMode && view?.cure_wounds_disabled_reason
+  const healingMetamagicError = useTwinnedHealing && !twinnedAvailable ? '当前环级没有可用的孪生术法点。'
+    : useDistantHealing && !distantAvailable ? '当前没有可用的远程术法点。' : ''
+  const healingReady = !healingError && !healingMetamagicError && healingTarget
+    && (!useTwinnedHealing || secondHealingTarget)
   const hasAppearance = Boolean(disguiseSlot || dispelSlot || healingSlot || healingError
     || view?.dismissible_disguise_id || view?.visible_appearances?.length)
 
@@ -247,9 +258,10 @@ export default function ExplorationNarrativeCantripPanel({
       {healingError && <p role="status">治愈创伤 · {healingError}</p>}
       {healingSlot && <form aria-label="治愈创伤" onSubmit={event => {
         event.preventDefault()
-        if (!blocked && !healingError && healingTarget) settle(false, {
+        if (!blocked && healingReady) settle(false, {
           spell: 'cure-wounds', spell_level: healingSlot.level, target_id: healingTarget, resource: healingSlot.resource,
-          ...(useDistantHealing && { metamagic: 'distant' }),
+          ...(healingMetamagic && { metamagic: healingMetamagic }),
+          ...(useTwinnedHealing && { second_target_id: secondHealingTarget }),
         })
       }}>
         <div className="sleep-aim-controls">
@@ -258,11 +270,14 @@ export default function ExplorationNarrativeCantripPanel({
               {healingSlots.map(slot => <option key={slotKey(slot)} value={slotKey(slot)}>{spellResourceLabel(slot)}</option>)}
             </select>
           </label>
-          {Array.isArray(distantHealingTargets) && <label>治愈创伤超魔
-            <select value={useDistantHealing ? 'distant' : ''} disabled={blocked}
-              onChange={event => setDistantHealing(event.target.value === 'distant')}>
+          {(distantAvailable || twinnedLevels.length > 0 || healingMetamagic) && <label>治愈创伤超魔
+            <select value={healingMetamagic} disabled={blocked}
+              onChange={event => setHealingMetamagic(event.target.value)}>
               <option value="">普通施法 · 触及</option>
-              <option value="distant">远程 · 1 点 · 30 尺</option>
+              {(distantAvailable || useDistantHealing) && <option value="distant" disabled={!distantAvailable}>远程 · 1 点 · 30 尺</option>}
+              {(twinnedLevels.length > 0 || useTwinnedHealing) && <option value="twinned" disabled={!twinnedAvailable}>
+                {`孪生 · ${healingSlot.level} 点 · 两个触及目标`}
+              </option>}
             </select>
           </label>}
           <label>治愈创伤目标
@@ -271,9 +286,17 @@ export default function ExplorationNarrativeCantripPanel({
               {healingTargets.map(target => <option key={target.id} value={target.id}>{target.name}</option>)}
             </select>
           </label>
+          {useTwinnedHealing && <label>第二个治疗目标
+            <select value={secondHealingTarget} disabled={blocked || !healingTarget}
+              onChange={event => setSecondHealingTargetId(event.target.value)}>
+              <option value="">{otherHealingTargets.length ? '选择另一名可触及生物' : '附近没有第二个可治疗的生物'}</option>
+              {otherHealingTargets.map(target => <option key={target.id} value={target.id}>{target.name}</option>)}
+            </select>
+          </label>}
         </div>
+        {healingMetamagicError && <p role="status">{healingMetamagicError}</p>}
         <div className="sleep-aim-actions">
-          <button type="submit" className="btn-gold" disabled={blocked || Boolean(healingError) || !healingTarget}>施放治愈创伤</button>
+          <button type="submit" className="btn-gold" disabled={blocked || !healingReady}>施放治愈创伤</button>
         </div>
       </form>}
       {disguiseSlot && <form aria-label="易容术" onSubmit={event => {

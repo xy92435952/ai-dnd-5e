@@ -3151,6 +3151,7 @@ export interface components {
              * @enum {string}
              */
             status: "resolved" | "interrupted" | "pending_counterspell" | "countered";
+            twinned_healing?: components["schemas"]["ExplorationTwinnedHealing"] | null;
             /** World Tick */
             world_tick: number;
         };
@@ -3172,6 +3173,8 @@ export interface components {
             cure_wounds_slots?: components["schemas"]["ExplorationHealingSlot"][];
             /** Cure Wounds Targets */
             cure_wounds_targets?: components["schemas"]["ExplorationHealingTarget"][];
+            /** Cure Wounds Twinned Levels */
+            cure_wounds_twinned_levels?: number[];
             /** Disabled Reason */
             disabled_reason?: string | null;
             /** Disguise Item Options */
@@ -4901,7 +4904,7 @@ export interface components {
             /** Expected World Tick */
             expected_world_tick: number;
             /** Metamagic */
-            metamagic?: "distant" | null;
+            metamagic?: ("distant" | "twinned") | null;
             /** Request Id */
             request_id: string;
             /**
@@ -4909,6 +4912,8 @@ export interface components {
              * @enum {string}
              */
             resource: "slot" | "magic_initiate" | "artificer_initiate" | "artificer_initiate_slot";
+            /** Second Target Id */
+            second_target_id?: string | null;
             /**
              * Spell
              * @constant
@@ -4982,6 +4987,13 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** ExplorationHealingTargetResult */
+        ExplorationHealingTargetResult: {
+            /** Restored Hp */
+            restored_hp: number;
+            /** Target Id */
+            target_id: string;
         };
         /** ExplorationReactionRequest */
         ExplorationReactionRequest: {
@@ -5110,6 +5122,15 @@ export interface components {
             subtle: boolean;
             /** World Tick */
             world_tick: number;
+        };
+        /** ExplorationTwinnedHealing */
+        ExplorationTwinnedHealing: {
+            /** Dice */
+            dice: {
+                [key: string]: unknown;
+            };
+            /** Targets */
+            targets: components["schemas"]["ExplorationHealingTargetResult"][];
         };
         /** FocusGroupRequest */
         FocusGroupRequest: {
