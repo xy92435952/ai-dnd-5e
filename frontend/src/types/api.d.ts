@@ -3025,6 +3025,7 @@ export interface components {
             elapsed_seconds: number;
             /** Expires At Tick */
             expires_at_tick?: number | null;
+            investigation?: components["schemas"]["IllusionInvestigation"] | null;
             /** Narration */
             narration: string;
             /**
@@ -3062,6 +3063,10 @@ export interface components {
             cleanable_objects?: components["schemas"]["CleanableObject"][];
             /** Disabled Reason */
             disabled_reason?: string | null;
+            /** Dismissible Illusion Id */
+            dismissible_illusion_id?: string | null;
+            /** Observed Images */
+            observed_images?: components["schemas"]["ObservedImage"][];
             /** Session Revision */
             session_revision: number;
             /** Spells */
@@ -5017,6 +5022,35 @@ export interface components {
              */
             ability_check_critical_outcomes: boolean;
         };
+        /** IllusionInteraction */
+        IllusionInteraction: {
+            /** Character Id */
+            character_id: string;
+            /** Expected Session Revision */
+            expected_session_revision: number;
+            /** Expected World Tick */
+            expected_world_tick: number;
+            /** Illusion Id */
+            illusion_id: string;
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "touch" | "examine" | "dismiss";
+            /** Request Id */
+            request_id: string;
+        };
+        /** IllusionInvestigation */
+        IllusionInvestigation: {
+            /** D20 */
+            d20: number;
+            /** Dc */
+            dc: number;
+            /** Success */
+            success: boolean;
+            /** Total */
+            total: number;
+        };
         /** JoinRoomRequest */
         JoinRoomRequest: {
             /** Room Code */
@@ -5723,6 +5757,18 @@ export interface components {
             target: number;
             /** Title */
             title: string;
+        };
+        /** ObservedImage */
+        ObservedImage: {
+            /** Can Touch */
+            can_touch: boolean;
+            /** Faint */
+            faint: boolean;
+            /** Id */
+            id: string;
+            /** Object Name */
+            object_name: string;
+            point: components["schemas"]["TouchPosition"];
         };
         /** PactTomeLearningCommand */
         PactTomeLearningCommand: {
@@ -11593,7 +11639,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CantripIntent"];
+                "application/json": components["schemas"]["CantripIntent"] | components["schemas"]["IllusionInteraction"];
             };
         };
         responses: {

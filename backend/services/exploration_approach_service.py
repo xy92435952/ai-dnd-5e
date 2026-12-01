@@ -349,7 +349,9 @@ async def execute_approach(db, session, actor, request, *, user_id):
                 valid = False
         if valid:
             scene.positions[str(actor.id)] = TouchPosition.model_validate(plan['_end'])
+            from services.exploration_illusion_service import discern_traversed_images
             from services.mending_contact_walk_service import walk_contacts
+            saw_through_image = discern_traversed_images(session, state, str(actor.id), context['start'], plan['_path'])
             walk_contacts(session, actor_id=str(actor.id), before=before['positions'],
                 after={key: point.model_dump() for key, point in scene.positions.items()}, grid=scene.grid_data,
                 path=[{'x': x, 'y': y, 'z': context['start']['z']} for x, y in plan['_path']], state=state)
@@ -367,10 +369,15 @@ async def execute_approach(db, session, actor, request, *, user_id):
                     + ('现在可以触及。' if plan['reaches_this_step'] else '仍需继续靠近。')))
             if context['stands']:
                 result['narration'] = '已经起身。' + result['narration']
+            if saw_through_image:
+                result['narration'] += '经过时碰到了没有实体的图像，你识破了幻象。'
         else:
             result.update(status='interrupted', reached=False, narration='途中场景已变化，本次靠近中断，已经过的时间保留。')
+        visibility = {'scope': 'characters', 'character_ids': [str(actor.id)]}
+        if valid and saw_through_image and session.is_multiplayer:
+            visibility['visible_to_user_ids'] = [user_id]
         db.add(GameLog(session_id=session.id, role='system', log_type='system', content=result['narration'],
-            visibility={'scope': 'characters', 'character_ids': [str(actor.id)]},
+            visibility=visibility,
             dice_result={'type': 'exploration_approach', 'request_id': request.request_id, 'actor_id': str(actor.id)}))
     remember_combat_response(session, key=key, combat_id='exploration', actor_id=str(actor.id),
         payload=payload, response=deepcopy(result))

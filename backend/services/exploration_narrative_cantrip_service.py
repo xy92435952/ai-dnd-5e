@@ -14,6 +14,7 @@ from services.combat_action_rules_service import action_blocking_reasons
 from services.combat_boss_command_service import assert_no_pending_boss_window
 from services.combat_command_service import combat_receipt, remember_combat_response, replay_combat_response
 from services.combat_core_spell_service import sight_blocked
+from services.exploration_illusion_service import IMAGE_OBJECTS, observation_view
 from services.exploration_interval_service import advance_exploration_interval
 from services.exploration_npc_ruling_service import rule_observers
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
@@ -44,11 +45,7 @@ CANTRIPS = {
 }
 
 
-ILLUSION_IMAGES = {
-    'chest': '一个木箱的幻象出现',
-    'chair': '一把木椅的幻象出现',
-    'footprints': '一处足迹的幻象出现',
-}
+ILLUSION_IMAGES = {key: words[1] for key, words in IMAGE_OBJECTS.items()}
 
 
 def receipt_key(request):
@@ -112,18 +109,22 @@ def eligible_spells(caster):
 def view_cantrips(session, caster):
     view = CantripView(world_tick=world_tick(session), session_revision=int(session.session_revision or 0),
         spells=eligible_spells(caster))
-    if session.combat_active or not view.spells:
+    if session.combat_active:
         return view
     state = read_gameplay_state(session)
     try:
         scene, origin = positioned_scene(session, caster, state)
     except HTTPException as exc:
-        view.disabled_reason = exc.detail
+        if view.spells:
+            view.disabled_reason = exc.detail
         return view
     view.active = [ActiveCantrip(spell=row.spell, point=row.point, option_id=row.option_id,
         expires_at_tick=row.expires_at_tick, illusion_mode=row.illusion_mode) for row in state.adjudication.narrative_cantrips.values()
         if row.caster_id == str(caster.id) and row.anchor.model_dump() == scope(session)
         and row.expires_at_tick > view.world_tick]
+    view.observed_images, view.dismissible_illusion_id = observation_view(session, state, caster, scene, origin)
+    if not (view.spells or view.observed_images or view.dismissible_illusion_id):
+        return view
     view.board = CantripBoard(width=scene.width, height=scene.height, origin=origin)
     if 'prestidigitation' in view.spells:
         view.cleanable_objects = [CleanableObject(id=entity.id, name=entity.name) for entity in state.world.entities.values()

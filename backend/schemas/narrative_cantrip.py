@@ -46,6 +46,26 @@ class StoredCantrip(ActiveCantrip):
     anchor: PhysicalSceneAnchor
     spell_save_dc: int | None = Field(default=None, exclude_if=lambda value: value is None)
     observer_rulings: dict[str, ObserverRuling] = Field(default_factory=dict, exclude_if=lambda value: not value)
+    discerned_by: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
+
+
+class IllusionInteraction(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    spell: ClassVar[str] = 'minor-illusion'
+
+    character_id: str = Field(min_length=1, max_length=100)
+    request_id: str = Field(min_length=1, max_length=80)
+    expected_world_tick: int = Field(ge=0)
+    expected_session_revision: int = Field(ge=0)
+    illusion_id: str = Field(pattern=r'^[0-9a-f]{64}$')
+    operation: Literal['touch', 'examine', 'dismiss']
+
+
+class IllusionInvestigation(BaseModel):
+    d20: int
+    total: int
+    dc: int
+    success: bool
 
 
 class CantripResult(BaseModel):
@@ -60,6 +80,7 @@ class CantripResult(BaseModel):
     option_id: str | None = None
     expires_at_tick: int | None = None
     object_cleaned: bool = False
+    investigation: IllusionInvestigation | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class CantripBoard(BaseModel):
@@ -73,6 +94,14 @@ class CleanableObject(BaseModel):
     name: str
 
 
+class ObservedImage(BaseModel):
+    id: str
+    object_name: str
+    point: TouchPosition
+    faint: bool
+    can_touch: bool
+
+
 class CantripView(BaseModel):
     world_tick: int
     session_revision: int
@@ -80,4 +109,6 @@ class CantripView(BaseModel):
     board: CantripBoard | None = None
     cleanable_objects: list[CleanableObject] = Field(default_factory=list)
     active: list[ActiveCantrip] = Field(default_factory=list)
+    observed_images: list[ObservedImage] = Field(default_factory=list, exclude_if=lambda value: not value)
+    dismissible_illusion_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     disabled_reason: str | None = None

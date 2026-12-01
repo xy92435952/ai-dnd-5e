@@ -1157,6 +1157,16 @@
             ],
             "title": "Expires At Tick"
           },
+          "investigation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IllusionInvestigation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "narration": {
             "title": "Narration",
             "type": "string"
@@ -1271,6 +1281,24 @@
               }
             ],
             "title": "Disabled Reason"
+          },
+          "dismissible_illusion_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismissible Illusion Id"
+          },
+          "observed_images": {
+            "items": {
+              "$ref": "#/components/schemas/ObservedImage"
+            },
+            "title": "Observed Images",
+            "type": "array"
           },
           "session_revision": {
             "title": "Session Revision",
@@ -6201,6 +6229,85 @@
         "title": "HouseRules",
         "type": "object"
       },
+      "IllusionInteraction": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "expected_session_revision": {
+            "minimum": 0.0,
+            "title": "Expected Session Revision",
+            "type": "integer"
+          },
+          "expected_world_tick": {
+            "minimum": 0.0,
+            "title": "Expected World Tick",
+            "type": "integer"
+          },
+          "illusion_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Illusion Id",
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "touch",
+              "examine",
+              "dismiss"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "character_id",
+          "request_id",
+          "expected_world_tick",
+          "expected_session_revision",
+          "illusion_id",
+          "operation"
+        ],
+        "title": "IllusionInteraction",
+        "type": "object"
+      },
+      "IllusionInvestigation": {
+        "properties": {
+          "d20": {
+            "title": "D20",
+            "type": "integer"
+          },
+          "dc": {
+            "title": "Dc",
+            "type": "integer"
+          },
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "d20",
+          "total",
+          "dc",
+          "success"
+        ],
+        "title": "IllusionInvestigation",
+        "type": "object"
+      },
       "JoinRoomRequest": {
         "properties": {
           "room_code": {
@@ -8361,6 +8468,38 @@
           "condition_met"
         ],
         "title": "ObjectiveProgress",
+        "type": "object"
+      },
+      "ObservedImage": {
+        "properties": {
+          "can_touch": {
+            "title": "Can Touch",
+            "type": "boolean"
+          },
+          "faint": {
+            "title": "Faint",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "object_name": {
+            "title": "Object Name",
+            "type": "string"
+          },
+          "point": {
+            "$ref": "#/components/schemas/TouchPosition"
+          }
+        },
+        "required": [
+          "id",
+          "object_name",
+          "point",
+          "faint",
+          "can_touch"
+        ],
+        "title": "ObservedImage",
         "type": "object"
       },
       "PactTomeLearningCommand": {
@@ -19414,7 +19553,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CantripIntent"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CantripIntent"
+                  },
+                  {
+                    "$ref": "#/components/schemas/IllusionInteraction"
+                  }
+                ],
+                "title": "Request"
               }
             }
           },

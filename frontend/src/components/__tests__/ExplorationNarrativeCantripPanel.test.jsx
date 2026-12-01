@@ -79,3 +79,35 @@ it('submits the image mode without changing other cantrip requests', async () =>
     expected_session_revision: 7, expected_world_tick: 3, point: { x: 2, y: 3, z: 5 },
   })
 })
+
+it('shows a private observation to a character without spells and recovers interaction by the same command path', async () => {
+  const box = { id: 'image-id', object_name: '木箱', point: { x: 4, y: 3, z: 0 }, faint: false, can_touch: true }
+  const view = { ...initial, spells: [], observed_images: [box] }
+  gameApi.narrativeCantripView.mockResolvedValueOnce(view).mockResolvedValue({
+    ...view, observed_images: [{ ...box, faint: true }],
+  })
+  gameApi.castNarrativeCantrip.mockResolvedValue({ status: 'resolved', narration: '你识破了这道图像。' })
+  render(<ExplorationNarrativeCantripPanel {...props} />)
+  fireEvent.click(await screen.findByText('探索戏法 · AI 主持'))
+  expect(screen.queryByRole('button', { name: '施放戏法' })).not.toBeInTheDocument()
+  expect(screen.getByText('木箱，位置 (4, 3)')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '触摸' }))
+  expect(await screen.findByText(/微弱的幻象/)).toBeVisible()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', {
+    operation: 'touch', illusion_id: 'image-id', expected_session_revision: 7, expected_world_tick: 3,
+  })
+  expect(screen.queryByRole('button', { name: '触摸' })).not.toBeInTheDocument()
+})
+
+it('synchronizes the session after a stale illusion interaction without replaying it', async () => {
+  const image = { id: 'old-image', object_name: '木箱', point: { x: 2, y: 3, z: 0 }, faint: false, can_touch: true }
+  gameApi.narrativeCantripView.mockResolvedValue({ ...initial, observed_images: [image] })
+  gameApi.castNarrativeCantrip.mockRejectedValue(Object.assign(new Error('场景已更新'), { status: 409 }))
+  const refreshSession = vi.fn()
+  render(<ExplorationNarrativeCantripPanel {...props} onChanged={refreshSession} />)
+  fireEvent.click(await screen.findByText('探索戏法 · AI 主持'))
+  fireEvent.click(screen.getByRole('button', { name: '仔细查看' }))
+  expect(await screen.findByText('场景已更新')).toBeVisible()
+  expect(refreshSession).toHaveBeenCalledOnce()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledOnce()
+})

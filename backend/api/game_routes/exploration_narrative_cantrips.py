@@ -5,8 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.deps import assert_can_act, broadcast_to_session, get_session_or_404, get_user_id
 from database import get_db
 from models import Character
-from schemas.narrative_cantrip import CantripIntent, CantripResult, CantripView
+from schemas.narrative_cantrip import CantripIntent, CantripResult, CantripView, IllusionInteraction
 from schemas.ws_events import GameplayUpdated
+from services.exploration_illusion_service import interact_illusion
 from services.exploration_narrative_cantrip_service import cast_cantrip, view_cantrips
 from services.gameplay_lock import serialized_gameplay_mutation
 
@@ -31,12 +32,15 @@ async def get_narrative_cantrips(session_id: str, character_id: str,
 
 @router.post('/{session_id}/narrative-cantrip', response_model=CantripResult)
 @serialized_gameplay_mutation
-async def cast_narrative_cantrip(session_id: str, request: CantripIntent,
+async def cast_narrative_cantrip(session_id: str, request: CantripIntent | IllusionInteraction,
         db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
     session = await get_session_or_404(session_id, db)
     caster = await caster_for(db, session, user_id, request.character_id)
     try:
-        result, stamp = await cast_cantrip(db, session, caster, request, user_id)
+        if isinstance(request, IllusionInteraction):
+            result, stamp = await interact_illusion(db, session, caster, request, user_id)
+        else:
+            result, stamp = await cast_cantrip(db, session, caster, request, user_id)
         await db.commit()
     except BaseException:
         await db.rollback()
