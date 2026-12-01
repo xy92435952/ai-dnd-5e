@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from models import Character
 from schemas.exploration_sleep import ExplorationColorSprayCommand, ExplorationSleepCommand
 from schemas.instant_counterspell import InstantCounterWindow
-from schemas.narrative_cantrip import CantripIntent, DisguiseSelfCast
+from schemas.narrative_cantrip import CantripIntent, DisguiseSelfCast, ExplorationDispelCast
 from schemas.long_casting_reaction import LongCounterFrame
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.database_savepoint_service import transactional_savepoint
@@ -28,6 +28,8 @@ AREA_COUNTERSPELL_MARKERS = {engine: f'_{engine}_counterspell' for engine in ARE
 def cast_label(request):
     if isinstance(request, DisguiseSelfCast):
         return '易容术'
+    if isinstance(request, ExplorationDispelCast):
+        return '消除魔法'
     if isinstance(request, CantripIntent):
         from services.exploration_narrative_cantrip_service import CANTRIPS
         return CANTRIPS[request.spell].label
@@ -36,8 +38,12 @@ def cast_label(request):
 
 def window_command(engine, value):
     command = AREA_COMMANDS[engine]
-    if command is CantripIntent and isinstance(value, dict) and value.get('spell') == 'disguise-self':
-        command = DisguiseSelfCast
+    if command is CantripIntent and isinstance(value, dict):
+        match value.get('spell'):
+            case 'disguise-self':
+                command = DisguiseSelfCast
+            case 'dispel-magic':
+                command = ExplorationDispelCast
     return command.model_validate(value)
 
 
@@ -75,6 +81,10 @@ def root_pending(window):
         if not disguise_binding_matches(req.appearance, facts.get('disguise_appearance')):
             return None
         fields.remove('disguise_appearance')
+    if isinstance(req, ExplorationDispelCast):
+        if type(facts.get('spell_modifier')) is not int:
+            return None
+        fields.remove('spell_modifier')
     if (window.mode == 'exploration'
             and root.spell_name == cast_label(req) and root.side == 'party'
             and root.caster_id == window.caster_id == req.character_id and root.spell_level == req.spell_level
@@ -119,7 +129,7 @@ async def begin_area_counterspell(db, session, caster, req, user_id, facts):
     window = InstantCounterWindow(engine=req.counter_engine, mode='exploration', exploration_anchor=context.anchor,
         combat_id=context.id, turn_token=context.id, caster_id=str(caster.id), pending_spell_id=str(uuid4()),
         cast_state={'caster_name':caster.name, 'trigger_user_id':user_id},
-        pending_snapshot={'request':req.model_dump(mode='json' if isinstance(req, (CantripIntent, DisguiseSelfCast)) else 'python'),
+        pending_snapshot={'request':req.model_dump(mode='json' if isinstance(req, (CantripIntent, DisguiseSelfCast, ExplorationDispelCast)) else 'python'),
                           'facts':facts},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
                                 spell_name=cast_label(req), spell_level=req.spell_level)])
@@ -150,6 +160,8 @@ async def resolve_area_counterspell(db, session, reactor, pending, req, user_id,
     label = cast_label(cast_req)
     if isinstance(cast_req, DisguiseSelfCast):
         from services.exploration_disguise_service import finish_disguise_cast as finish_cast, receipt_key
+    elif isinstance(cast_req, ExplorationDispelCast):
+        from services.exploration_dispel_service import finish_dispel as finish_cast, receipt_key
     elif isinstance(cast_req, CantripIntent):
         from services.exploration_narrative_cantrip_service import finish_cantrip as finish_cast, receipt_key
     else:

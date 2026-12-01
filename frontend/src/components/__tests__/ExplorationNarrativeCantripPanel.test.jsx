@@ -20,6 +20,25 @@ beforeEach(() => {
   gameApi.narrativeCantripView.mockResolvedValue(initial)
 })
 
+it('casts Dispel Magic at the selected spell level and creature', async () => {
+  gameApi.narrativeCantripView.mockResolvedValue({ ...initial, spells: [],
+    dispel_slots: [{ level: 3, remaining: 2 }, { level: 5, remaining: 1 }],
+    dispel_targets: [{ id: 'hero', name: '自己' }, { id: 'guard', name: '值守卫兵' }],
+  })
+  gameApi.castNarrativeCantrip.mockResolvedValue({ status: 'resolved', narration: '持续法术（5环）：自动解除' })
+  render(<ExplorationNarrativeCantripPanel {...props} />)
+  fireEvent.click(await screen.findByText('探索施法与外观'))
+  const cast = screen.getByRole('button', { name: '施放消除魔法' })
+  expect(cast).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('消除魔法环位'), { target: { value: '5' } })
+  fireEvent.change(screen.getByLabelText('消除魔法目标'), { target: { value: 'guard' } })
+  fireEvent.click(cast)
+  expect(await screen.findByText('持续法术（5环）：自动解除')).toBeVisible()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', {
+    spell: 'dispel-magic', spell_level: 5, target_id: 'guard', expected_session_revision: 7, expected_world_tick: 3,
+  })
+})
+
 it('sends a sorted sound schedule without a continuous presentation', async () => {
   gameApi.castNarrativeCantrip.mockResolvedValue({ status: 'resolved', narration: '次级幻象生效。' })
   render(<ExplorationNarrativeCantripPanel {...props} />)

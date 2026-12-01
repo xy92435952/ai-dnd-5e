@@ -1378,6 +1378,14 @@
       },
       "CantripResult": {
         "properties": {
+          "dispel_results": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Dispel Results",
+            "type": "array"
+          },
           "elapsed_seconds": {
             "default": 0,
             "title": "Elapsed Seconds",
@@ -1459,7 +1467,10 @@
                 "type": "string"
               },
               {
-                "const": "disguise-self",
+                "enum": [
+                  "disguise-self",
+                  "dispel-magic"
+                ],
                 "type": "string"
               }
             ],
@@ -1573,6 +1584,20 @@
               }
             ],
             "title": "Dismissible Illusion Id"
+          },
+          "dispel_slots": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorationDispelSlot"
+            },
+            "title": "Dispel Slots",
+            "type": "array"
+          },
+          "dispel_targets": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorationDispelTarget"
+            },
+            "title": "Dispel Targets",
+            "type": "array"
           },
           "improved_minor_illusion": {
             "anyOf": [
@@ -5776,6 +5801,97 @@
           "options"
         ],
         "title": "ExplorationCounterView",
+        "type": "object"
+      },
+      "ExplorationDispelCast": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "expected_session_revision": {
+            "minimum": 0.0,
+            "title": "Expected Session Revision",
+            "type": "integer"
+          },
+          "expected_world_tick": {
+            "minimum": 0.0,
+            "title": "Expected World Tick",
+            "type": "integer"
+          },
+          "request_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "spell": {
+            "const": "dispel-magic",
+            "title": "Spell",
+            "type": "string"
+          },
+          "spell_level": {
+            "maximum": 9.0,
+            "minimum": 3.0,
+            "title": "Spell Level",
+            "type": "integer"
+          },
+          "target_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "spell",
+          "character_id",
+          "request_id",
+          "expected_world_tick",
+          "expected_session_revision",
+          "spell_level",
+          "target_id"
+        ],
+        "title": "ExplorationDispelCast",
+        "type": "object"
+      },
+      "ExplorationDispelSlot": {
+        "properties": {
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "remaining": {
+            "title": "Remaining",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "level",
+          "remaining"
+        ],
+        "title": "ExplorationDispelSlot",
+        "type": "object"
+      },
+      "ExplorationDispelTarget": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ExplorationDispelTarget",
         "type": "object"
       },
       "ExplorationReactionRequest": {
@@ -20838,6 +20954,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/AppearanceInteraction"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ExplorationDispelCast"
                   }
                 ],
                 "title": "Request"

@@ -97,6 +97,49 @@ async def test_real_cast_stores_separate_npc_knowledge_and_private_social_respon
     assert model.await_count == 1
 
 
+@pytest.mark.parametrize('legitimate', [True, False])
+async def test_npc_touch_uses_only_an_authored_reachable_item(
+        client, db_session, two_observers, monkeypatch, legitimate):
+    session, caster, visitor, owner, guest = two_observers
+    await enable(db_session, caster)
+    state = read_gameplay_state(session)
+    npc(state, 'near-guard', 6).exploration_observer.may_touch_appearance = True
+    npc(state, 'too-far', 8).exploration_observer.may_touch_appearance = True
+    npc(state, 'concealed', 4, hidden=True).exploration_observer.may_touch_appearance = True
+    write_gameplay_state(session, state)
+    await db_session.commit()
+    hat = '一顶红绒帽'
+
+    async def answer(stimulus, menus):
+        eligible = {key: options for key, options in menus.items()
+            if any(name.startswith('touch_belonging_') for name in options['options'])}
+        key, = eligible
+        choice, = [name for name, title in eligible[key]['options'].items() if hat in title]
+        assert caster.id not in str(menus) and 'near-guard' not in str(menus)
+        return json.dumps({'choices': {key: choice if legitimate else 'touch_belonging_999'}})
+
+    model = AsyncMock(side_effect=answer)
+    monkeypatch.setattr(rulings, 'request_reactions', model)
+    dice = dice_spy(monkeypatch)
+    command = cast_command(await observe(client, session, caster, owner), caster)
+    command['appearance'].update(illusory_accessories=[hat])
+    cast = await submit(client, session, owner, command)
+    assert (await submit(client, session, owner, command)).content == cast.content
+    await db_session.refresh(session)
+    observed = read_gameplay_state(session).adjudication.disguises[caster.id].npc_observations
+    assert observed['near-guard'].recognized is legitimate
+    assert (observed['near-guard'].action_tick == 1) is legitimate
+    assert observed['near-guard'].option_id == ('touch_appearance' if legitimate else 'watch_appearance')
+    assert not observed['too-far'].recognized and not observed['concealed'].recognized
+    assert not dice.call_count and model.await_count == 1
+    projected = apparent(await observe(client, session, visitor, guest), caster)
+    assert hat in str(projected) and not projected.get('discerned')
+    owner_logs = json.dumps(await view_logs(client, session, owner), ensure_ascii=False)
+    guest_logs = json.dumps(await view_logs(client, session, guest), ensure_ascii=False)
+    assert ('伸手碰了碰' in owner_logs) is legitimate
+    assert '伸手碰了碰' not in guest_logs
+
+
 @pytest.mark.parametrize('provider', ['{"choices":{"1":"grant_access"}}', '{"choices":{"unknown":"inspect_appearance"}}', 'bad JSON'])
 async def test_invalid_social_choice_falls_back_before_any_dice(
         client, db_session, two_observers, monkeypatch, combat_server_dice, provider):

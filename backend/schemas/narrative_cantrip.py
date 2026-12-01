@@ -231,6 +231,18 @@ class DisguiseSelfCast(BaseModel):
         return self
 
 
+class ExplorationDispelCast(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    counter_engine: ClassVar[str] = CantripIntent.counter_engine
+    spell: Literal['dispel-magic']
+    character_id: str = Field(min_length=1, max_length=100)
+    request_id: str = Field(min_length=1, max_length=80)
+    expected_world_tick: int = Field(ge=0)
+    expected_session_revision: int = Field(ge=0)
+    spell_level: int = Field(ge=3, le=9)
+    target_id: str = Field(min_length=1, max_length=100)
+
+
 class BattleDisguiseAppearance(DisguiseAppearance):
     outfit: DisguiseOutfit
 
@@ -306,7 +318,7 @@ class IllusionInvestigation(BaseModel):
 class CantripResult(BaseModel):
     request_id: str
     status: Literal['resolved', 'interrupted', 'pending_counterspell', 'countered']
-    spell: NarrativeSpell | Literal['disguise-self']
+    spell: NarrativeSpell | Literal['disguise-self', 'dispel-magic']
     narration: str
     world_tick: int
     session_revision: int
@@ -316,6 +328,7 @@ class CantripResult(BaseModel):
     expires_at_tick: int | None = None
     object_cleaned: bool = False
     investigation: IllusionInvestigation | None = Field(default=None, exclude_if=lambda value: value is None)
+    dispel_results: list[dict] = Field(default_factory=list, exclude_if=lambda value: not value)
 
 
 class CantripBoard(BaseModel):
@@ -350,6 +363,16 @@ class IllusionCombatOptions(IllusionCombatTurn):
     touch_cost: Literal['object_interaction', 'action'] | None
 
 
+class ExplorationDispelSlot(BaseModel):
+    level: int
+    remaining: int
+
+
+class ExplorationDispelTarget(BaseModel):
+    id: str
+    name: str
+
+
 class CantripView(BaseModel):
     world_tick: int
     session_revision: int
@@ -363,6 +386,8 @@ class CantripView(BaseModel):
     visible_appearances: list[VisibleAppearance] = Field(default_factory=list, exclude_if=lambda value: not value)
     disguise_slots: list[DisguiseSlot] = Field(default_factory=list, exclude_if=lambda value: not value)
     disguise_item_options: list[DisguiseItemOption] = Field(default_factory=list, exclude_if=lambda value: not value)
+    dispel_slots: list[ExplorationDispelSlot] = Field(default_factory=list, exclude_if=lambda value: not value)
+    dispel_targets: list[ExplorationDispelTarget] = Field(default_factory=list, exclude_if=lambda value: not value)
     dismissible_disguise_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     dismissible_illusion_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     battle: IllusionCombatOptions | None = Field(default=None, exclude_if=lambda value: value is None)

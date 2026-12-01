@@ -33,6 +33,8 @@ export default function ExplorationNarrativeCantripPanel({
   const [disguiseSlotKey, setDisguiseSlotKey] = useState('')
   const [disguiseDraft, setDisguiseDraft] = useState(defaultDisguiseDraft)
   const [disguiseIntent, setDisguiseIntent] = useState('')
+  const [dispelSlotLevel, setDispelSlotLevel] = useState('')
+  const [dispelTargetId, setDispelTargetId] = useState('')
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState(() => gameApi.pendingNarrativeCantrip(sessionId, characterId, userId))
   const [expanded, setExpanded] = useState(pending)
@@ -50,7 +52,7 @@ export default function ExplorationNarrativeCantripPanel({
 
   if (!view?.spells?.length && !view?.observed_images?.length && !view?.observed_sounds?.length && !view?.dismissible_illusion_id
       && !view?.visible_appearances?.length && !view?.disguise_slots?.length && !view?.dismissible_disguise_id
-      && !pending && !result && (combatMode || !error)) return null
+      && !view?.dispel_slots?.length && !pending && !result && (combatMode || !error)) return null
 
   const spell = combatMode ? undefined : view?.spells?.includes(chosen) ? chosen : view?.spells?.[0]
   const cleaning = spell === 'prestidigitation'
@@ -80,7 +82,11 @@ export default function ExplorationNarrativeCantripPanel({
   const disguiseSlot = disguiseSlots.find(slot => slotKey(slot) === disguiseSlotKey) || disguiseSlots[0]
   const belongings = view?.disguise_item_options || []
   const disguiseAppearance = parseDisguiseAppearance(disguiseDraft, belongings)
-  const hasAppearance = Boolean(disguiseSlot || view?.dismissible_disguise_id || view?.visible_appearances?.length)
+  const dispelSlots = view?.dispel_slots || []
+  const dispelTargets = view?.dispel_targets || []
+  const dispelSlot = dispelSlots.find(slot => String(slot.level) === dispelSlotLevel) || dispelSlots[0]
+  const dispelTarget = dispelTargets.some(target => target.id === dispelTargetId) ? dispelTargetId : ''
+  const hasAppearance = Boolean(disguiseSlot || dispelSlot || view?.dismissible_disguise_id || view?.visible_appearances?.length)
 
   async function settle(recover, interaction) {
     setBusy(true)
@@ -188,6 +194,31 @@ export default function ExplorationNarrativeCantripPanel({
       {view?.dismissible_disguise_id && <button type="button" className="btn-ghost" disabled={actionBlocked}
         onClick={() => settle(false, { subject_id: characterId, operation: 'dismiss', effect_id: view.dismissible_disguise_id })}>
         {combatMode ? '解消易容术（动作）' : '解消易容术'}</button>}
+      {dispelSlot && <form aria-label="消除魔法" onSubmit={event => {
+        event.preventDefault()
+        if (!blocked && dispelTarget) settle(false, {
+          spell: 'dispel-magic', spell_level: dispelSlot.level, target_id: dispelTarget,
+        })
+      }}>
+        <div className="sleep-aim-controls">
+          <label>消除魔法环位
+            <select value={dispelSlot.level} disabled={blocked} onChange={event => setDispelSlotLevel(event.target.value)}>
+              {dispelSlots.map(slot => <option key={slot.level} value={slot.level}>
+                {slot.level} 环法术位（剩 {slot.remaining}）
+              </option>)}
+            </select>
+          </label>
+          <label>消除魔法目标
+            <select value={dispelTarget} disabled={blocked} onChange={event => setDispelTargetId(event.target.value)}>
+              <option value="">选择生物</option>
+              {dispelTargets.map(target => <option key={target.id} value={target.id}>{target.name}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="sleep-aim-actions">
+          <button type="submit" className="btn-gold" disabled={blocked || !dispelTarget}>施放消除魔法</button>
+        </div>
+      </form>}
       {disguiseSlot && <form aria-label="易容术" onSubmit={event => {
         event.preventDefault()
         if (!blocked && disguiseAppearance) settle(false, { spell: 'disguise-self', spell_level: disguiseSlot.level,

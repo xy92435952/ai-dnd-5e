@@ -24,7 +24,7 @@ def _identity(metadata):
             effect_spell_key(metadata))
 
 
-def spell_sources(target, *, session=None, combat=None):
+def spell_sources(target, *, session=None, combat=None, disguise_subject=None):
     """Internal groups contain cleanup references, not client-controlled instructions."""
     groups = {}
 
@@ -88,10 +88,12 @@ def spell_sources(target, *, session=None, combat=None):
     for instance in _instances(target):
         add('Absorb Elements', field(target, 'id'), instance.get('slot_level'),
             ('absorb', None, instance), instance.get('cast_id', 'legacy'))
-    if session is not None and combat is not None and str(combat.session_id) == str(session.id):
+    if session is not None and (disguise_subject is not None
+            or combat is not None and str(combat.session_id) == str(session.id)):
         from services.exploration_disguise_service import subject_disguise_entry
         from services.gameplay_domain import read_gameplay_state
-        owner, disguise = subject_disguise_entry(session, read_gameplay_state(session), target, combat)
+        subject = target if disguise_subject is None else disguise_subject
+        owner, disguise = subject_disguise_entry(session, read_gameplay_state(session), subject, combat)
         if disguise:
             add('Disguise Self', field(target, 'id'), disguise.spell_level, ('disguise', None, (owner, disguise.cast_id)))
     for group in groups.values():
@@ -271,12 +273,13 @@ def dispel_check(caster, dc, spell_mod, roller, *, use_guidance=True):
         'dc': dc, 'total': total, 'success': total >= dc}
 
 
-async def apply_dispel_magic(db, *, caster, target, spell_level, spell_mod, roller, session=None, combat=None, enemies=None):
+async def apply_dispel_magic(db, *, caster, target, spell_level, spell_mod, roller, session=None, combat=None,
+        enemies=None, disguise_subject=None):
     from services.combat_spell_application_service import SpellApplicationResult
     from services.dnd_rules import get_effective_derived, get_temporary_hp
     outcomes, summaries = [], []
     guidance_available = True
-    for group in spell_sources(target, session=session, combat=combat):
+    for group in spell_sources(target, session=session, combat=combat, disguise_subject=disguise_subject):
         level = group['spell_level']
         outcome = {k: v for k, v in group.items() if k != 'refs'}
         label = '持续法术' if any(ref[0] == 'disguise' for ref in group['refs']) else group['spell_name']

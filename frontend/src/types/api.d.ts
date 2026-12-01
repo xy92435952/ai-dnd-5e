@@ -3116,6 +3116,10 @@ export interface components {
         };
         /** CantripResult */
         CantripResult: {
+            /** Dispel Results */
+            dispel_results?: {
+                [key: string]: unknown;
+            }[];
             /**
              * Elapsed Seconds
              * @default 0
@@ -3140,7 +3144,7 @@ export interface components {
             /** Session Revision */
             session_revision: number;
             /** Spell */
-            spell: ("minor-illusion" | "prestidigitation" | "mage-hand") | "disguise-self";
+            spell: ("minor-illusion" | "prestidigitation" | "mage-hand") | ("disguise-self" | "dispel-magic");
             /**
              * Status
              * @enum {string}
@@ -3167,6 +3171,10 @@ export interface components {
             dismissible_disguise_id?: string | null;
             /** Dismissible Illusion Id */
             dismissible_illusion_id?: string | null;
+            /** Dispel Slots */
+            dispel_slots?: components["schemas"]["ExplorationDispelSlot"][];
+            /** Dispel Targets */
+            dispel_targets?: components["schemas"]["ExplorationDispelTarget"][];
             /** Improved Minor Illusion */
             improved_minor_illusion?: true | null;
             /** Observed Images */
@@ -4842,6 +4850,40 @@ export interface components {
             options: components["schemas"]["ExplorationCounterOption"][];
             /** Pending Reaction Id */
             pending_reaction_id: string;
+        };
+        /** ExplorationDispelCast */
+        ExplorationDispelCast: {
+            /** Character Id */
+            character_id: string;
+            /** Expected Session Revision */
+            expected_session_revision: number;
+            /** Expected World Tick */
+            expected_world_tick: number;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Spell
+             * @constant
+             */
+            spell: "dispel-magic";
+            /** Spell Level */
+            spell_level: number;
+            /** Target Id */
+            target_id: string;
+        };
+        /** ExplorationDispelSlot */
+        ExplorationDispelSlot: {
+            /** Level */
+            level: number;
+            /** Remaining */
+            remaining: number;
+        };
+        /** ExplorationDispelTarget */
+        ExplorationDispelTarget: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** ExplorationReactionRequest */
         ExplorationReactionRequest: {
@@ -12044,7 +12086,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CantripIntent"] | components["schemas"]["IllusionInteraction"] | components["schemas"]["DisguiseSelfCast"] | components["schemas"]["AppearanceInteraction"];
+                "application/json": components["schemas"]["CantripIntent"] | components["schemas"]["IllusionInteraction"] | components["schemas"]["DisguiseSelfCast"] | components["schemas"]["AppearanceInteraction"] | components["schemas"]["ExplorationDispelCast"];
             };
         };
         responses: {

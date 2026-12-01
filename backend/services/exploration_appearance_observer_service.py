@@ -7,6 +7,7 @@ from services.banishment_continuation_service import scope
 from services.banishment_world_service import present_in_scene
 from services.character_control_service import character_operator
 from services.combat_fear_service import _sense_range, can_see_fear_source
+from services.combat_held_item_service import can_reach_adjacent
 from services.dnd_rules import normalize_conditions
 from services.disguise_belongings_service import visible_disguise_belongings
 from services.exploration_disguise_service import active_disguise, apparent_description
@@ -85,6 +86,13 @@ def can_address(entity, actor, target, caster, point, scene):
         and caster_can_see_npc(caster, point, entity, actor, target, scene))
 
 
+def can_touch_appearance(entity, actor, target, caster, point, scene, occupied):
+    return (entity.exploration_observer.may_touch_appearance and entity.id not in occupied
+        and not (entity.state.get('busy') or actor.get('busy'))
+        and caster_can_see_npc(caster, point, entity, actor, target, scene)
+        and can_reach_adjacent(scene.grid_data, target.model_dump(), point.model_dump()))
+
+
 async def observe_active_disguises(db, session, *, activity_id=None, resolved_check_id=None):
     """Settle an observation only within the transaction that advances play."""
     from services.adjudication_service import assert_no_pending_adjudication
@@ -130,35 +138,47 @@ async def observe_active_disguises(db, session, *, activity_id=None, resolved_ch
                 continue
             if entity.id in claimed:
                 continue
-            options = ['watch_appearance']
+            options = {'watch_appearance': REACTIONS['watch_appearance']}
             profile = entity.exploration_observer
             if (profile.investigation_modifier is not None and entity.id not in occupied
                     and not entity.state.get('busy') and not actor.get('busy')):
-                options.append('inspect_appearance')
+                options['inspect_appearance'] = REACTIONS['inspect_appearance']
             if can_address(entity, actor, target, caster, point, scene):
-                options.append('address_appearance')
+                options['address_appearance'] = REACTIONS['address_appearance']
+            contact = {}
+            if can_touch_appearance(entity, actor, target, caster, point, scene, occupied):
+                for index, item in enumerate(visible_disguise_belongings(caster.id, caster, effect), 1):
+                    option = f'touch_belonging_{index}'
+                    contact[option] = item.key
+                    options[option] = f'花一个动作触碰所见物品：{item.description}'
             key = str(len(candidates) + 1)
             claimed.add(entity.id)
-            candidates[key] = (caster, point, effect, entity, actor, target)
-            allowed[key] = options
+            candidates[key] = (caster, point, effect, entity, actor, target, contact)
+            allowed[key] = tuple(options)
             if len(options) > 1:
                 # The visual description is observed data. The engine grants the reaction choices.
                 menus[key] = {'disposition': profile.disposition,
                     'appearance': _apparent_npc_view(caster, effect, use_real=False),
-                    'options': {option: REACTIONS[option] for option in options}}
+                    'options': options}
 
     async def propose():
         return await request_reactions('有人经过，按可见的外观与平常待人的方式选择反应。', menus)
 
     operators = {}
     for key, (option, selection) in (await select_options(allowed, propose)).items():
-        caster, point, effect, entity, actor, target = candidates[key]
+        caster, point, effect, entity, actor, target, contact = candidates[key]
         check = None
+        tactile_discerned = False
         if option == 'inspect_appearance':
             check = roll_observer_investigation(actor, entity.exploration_observer.investigation_modifier,
                 effect.spell_save_dc, state.rules)
+        if item_key := contact.get(option):
+            option = 'touch_appearance'
+            tactile_discerned = any(item.key == item_key and item.touch_evidence
+                for item in visible_disguise_belongings(caster.id, caster, effect))
         effect.npc_observations[entity.id] = AppearanceObservation(option_id=option, selection=selection,
-            check=check, action_tick=tick if check else None)
+            check=check, action_tick=tick if check or option == 'touch_appearance' else None,
+            tactile_discerned=tactile_discerned)
         changed = True
         if option == 'watch_appearance' or not caster_can_see_npc(caster, point, entity, actor, target, scene):
             continue
@@ -170,7 +190,8 @@ async def observe_active_disguises(db, session, *, activity_id=None, resolved_ch
             if not operators[caster_id]:
                 continue
             visibility['visible_to_user_ids'] = [operators[caster_id]]
-        response = ('仔细打量了你的外观。' if check else '朝你开口：「你为何到此？」')
+        response = {'inspect_appearance': '仔细打量了你的外观。', 'touch_appearance': '伸手碰了碰你身上的饰物。',
+            'address_appearance': '朝你开口：「你为何到此？」'}[option]
         db.add(GameLog(session_id=session.id, role='system', log_type='system', content=f'{entity.name}{response}',
             visibility=visibility))
     if changed:
