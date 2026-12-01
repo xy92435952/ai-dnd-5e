@@ -9,6 +9,25 @@ import {
 } from '../levelUpSpellChoices'
 
 describe('buildLevelUpSpellChoicePlan', () => {
+  it('keeps Gloom Stalker grants outside the Ranger learning and replacement selectors', () => {
+    const disguise = { name: 'Disguise Self', level: 1, bonus_known: true }
+    const rope = { name: 'Rope Trick', level: 2, bonus_known: true, catalogued: false }
+    const options = {
+      spell_preparation_type: { Ranger: 'known' },
+      class_spell_details: { Ranger: [disguise, { name: 'Cure Wounds', level: 1 }, { name: 'Goodberry', level: 1 }] },
+      subclass_bonus_spell_details: { 'Gloom Stalker': { 3: [disguise], 5: [rope] } },
+    }
+    const ranger = { char_class: 'Ranger', subclass: 'Gloom Stalker', known_spells: ['Cure Wounds'] }
+    const unlock = buildLevelUpSpellChoicePlan({ ...ranger, level: 2 }, options)
+    expect(unlock.spellCapacity).toBe(1)
+    expect(unlock.spellOptions).toEqual(['Goodberry'])
+    expect(unlock.rangerGrants).toEqual([disguise])
+    const legacy = buildLevelUpSpellChoicePlan({ ...ranger, level: 4, known_spells: ['Cure Wounds', 'Disguise Self'] }, options)
+    expect(legacy.replacementKnownOptions).toEqual(['Cure Wounds'])
+    expect(legacy.replacementNewOptions).toEqual(['Goodberry'])
+    expect(legacy.rangerGrants).toEqual([rope])
+  })
+
   it('offers wizard spellbook choices and filters spell details by next-level slots', () => {
     const plan = buildLevelUpSpellChoicePlan({
       char_class: 'Wizard',

@@ -98,7 +98,7 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
             "guard_position": e.get('guard_position'),
         })
     elif achar:
-        from services.subclass_spell_service import prepared_spell_fields
+        from services.subclass_spell_service import known_spell_fields, prepared_spell_fields
         from services.cantrip_source_service import illusion_source
         bonus_cantrip = illusion_source(achar)
         effective_actor_derived = get_effective_derived(achar)
@@ -106,7 +106,7 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
             "hp_current": achar.hp_current, "hp_max": get_effective_hp_max(achar),
             "ac": effective_actor_derived.get("ac", 10), "char_class": achar.char_class, "level": achar.level,
             "subclass": achar.subclass, "class_resources": dict(achar.class_resources or {}),
-            "known_spells": achar.known_spells or [],
+            **known_spell_fields(achar),
             "cantrips": [*(achar.cantrips or []), *([bonus_cantrip['name']] if bonus_cantrip else [])],
             "spell_slots": achar.spell_slots or {}, "speed": effective_actor_derived.get('speed', 30),
             "conditions": achar.conditions or [],

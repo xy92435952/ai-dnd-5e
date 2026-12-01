@@ -1,4 +1,4 @@
-from services.dnd_data import CLERIC_DOMAIN_SPELLS, SUBCLASS_BONUS_SPELLS
+from services.dnd_data import CLERIC_DOMAIN_SPELLS, RANGER_BONUS_KNOWN_SPELLS, SUBCLASS_BONUS_SPELLS
 
 
 SUBCLASS_BONUS_SPELL_ALIASES = {
@@ -52,7 +52,7 @@ def cleric_domain_names(char_class, subclass, level):
     return raw_subclass_bonus_spell_names(key, level=level)
 
 
-def _resolved_domain_names(names, index):
+def _resolved_grant_names(names, index):
     by_english = {}
     for display_name, spell in index.catalog.items():
         if spell.get('rules_version', '5e_2014') == '5e_2014' and spell.get('name_en') in names:
@@ -62,7 +62,7 @@ def _resolved_domain_names(names, index):
         identity = index.identity_id(name)
         if identity in index.names_by_id:
             resolved[name] = index.names_by_id[identity]
-        # The PHB table verifies this particular grant. Match older entries
+        # The subclass table verifies this grant. Match older entries
         # without a shared identity only by a unique English catalogue name.
         elif len(by_english.get(name, ())) == 1:
             resolved[name] = by_english[name][0]
@@ -73,7 +73,52 @@ def cleric_domain_choices(char_class, subclass, level, index):
     names = cleric_domain_names(char_class, subclass, level)
     if not names:
         return set()
-    return set(index.choices(names)) | set(_resolved_domain_names(names, index).values())
+    return set(index.choices(names)) | set(_resolved_grant_names(names, index).values())
+
+
+def ranger_bonus_names(char_class, subclass, level):
+    from services.dnd_rules import _normalize_class
+    key = subclass_bonus_spell_key(subclass)
+    if _normalize_class(char_class or '') != 'Ranger' or key not in RANGER_BONUS_KNOWN_SPELLS:
+        return []
+    return raw_subclass_bonus_spell_names(key, level=level)
+
+
+def ranger_bonus_choices(char_class, subclass, level, index):
+    names = ranger_bonus_names(char_class, subclass, level)
+    if not names:
+        return set()
+    return set(index.choices(names)) | set(_resolved_grant_names(names, index).values())
+
+
+def known_spell_fields(character, *, index=None):
+    from services.spell_component_service import field
+    from services.spell_reference_service import character_spell_index
+    selected = list(field(character, 'known_spells') or [])
+    names = ranger_bonus_names(field(character, 'char_class'), field(character, 'subclass'), field(character, 'level', 0))
+    if not names:
+        return {'known_spells': selected}
+    try:
+        index = index if index is not None else character_spell_index(character)
+    except ValueError:
+        return {'known_spells': selected}
+    bonus = list(_resolved_grant_names(names, index).values())
+    if not bonus:
+        return {'known_spells': selected}
+    grant_names = set(index.choices(names)) | set(bonus)
+    selected = [name for name in selected if index.canonical(name) not in grant_names]
+    return {'known_spells': [*selected, *bonus], 'bonus_known_spells': bonus}
+
+
+def ranger_bonus_has_spell(character, spell_name, *, index=None):
+    from services.spell_component_service import field
+    from services.spell_reference_service import character_spell_index
+    names = ranger_bonus_names(field(character, 'char_class'), field(character, 'subclass'), field(character, 'level', 0))
+    if not names:
+        return False
+    index = index if index is not None else character_spell_index(character)
+    resolved = _resolved_grant_names(names, index)
+    return spell_name in resolved or index.canonical(spell_name) in resolved.values()
 
 
 def cleric_domain_spells(character, *, index=None):
@@ -83,7 +128,7 @@ def cleric_domain_spells(character, *, index=None):
         return []
     from services.spell_reference_service import character_spell_index
     index = index if index is not None else character_spell_index(character)
-    return list(_resolved_domain_names(names, index).values())
+    return list(_resolved_grant_names(names, index).values())
 
 
 def cleric_domain_has_spell(character, spell_name, *, index=None):
@@ -94,7 +139,7 @@ def cleric_domain_has_spell(character, spell_name, *, index=None):
         return False
     index = index if index is not None else character_spell_index(character)
     names = cleric_domain_names(field(character, 'char_class'), field(character, 'subclass'), field(character, 'level', 0))
-    resolved = _resolved_domain_names(names, index) if names else {}
+    resolved = _resolved_grant_names(names, index) if names else {}
     return spell_name in resolved or index.canonical(spell_name) in resolved.values()
 
 
@@ -110,7 +155,7 @@ def prepared_spell_fields(character):
         index = character_spell_index(character)
     except ValueError:
         return {'prepared_spells': selected}
-    domain = list(_resolved_domain_names(names, index).values())
+    domain = list(_resolved_grant_names(names, index).values())
     if not domain:
         return {'prepared_spells': selected}
     domain_choices = set(index.choices(names)) | set(domain)
@@ -175,11 +220,14 @@ def all_subclass_bonus_spell_details(spell_service) -> dict:
         details[subclass] = {}
         for level, spells in sorted(tiers.items()):
             available = resolved_spell_details_for_names(spell_service, spells)
-            if subclass in CLERIC_DOMAIN_SPELLS:
+            if subclass in CLERIC_DOMAIN_SPELLS or subclass in RANGER_BONUS_KNOWN_SPELLS:
+                domain = subclass in CLERIC_DOMAIN_SPELLS
                 by_name = {entry['name_en']: entry for entry in available
                     if registry[entry['name_en']].get('rules_version', '5e_2014') == '5e_2014'}
-                available = [{**by_name.get(name, {'name': name, 'name_en': name, 'level': (level + 1) // 2}),
-                    'always_prepared': True, 'catalogued': name in by_name} for name in spells]
+                spell_level = (level + 1) // 2 if domain else (level + 3) // 4
+                kind = 'always_prepared' if domain else 'bonus_known'
+                available = [{**by_name.get(name, {'name': name, 'name_en': name, 'level': spell_level}),
+                    kind: True, 'catalogued': name in by_name} for name in spells]
             details[subclass][str(level)] = available
 
     for alias, key in SUBCLASS_BONUS_SPELL_ALIASES.items():
@@ -198,7 +246,10 @@ def available_spells_with_subclass_bonus(
     from services.third_caster_service import spell_list_class
     spells = list(spell_service.get_for_class(spell_list_class(char_class, subclass, level or 1)))
     from services.dnd_rules import _normalize_class
-    domain = subclass_bonus_spell_key(subclass) in CLERIC_DOMAIN_SPELLS
+    key = subclass_bonus_spell_key(subclass)
+    if key in RANGER_BONUS_KNOWN_SPELLS:
+        return spells
+    domain = key in CLERIC_DOMAIN_SPELLS
     if domain and _normalize_class(char_class) != 'Cleric':
         return spells
     seen = {spell.get("name") for spell in spells if spell.get("name")}

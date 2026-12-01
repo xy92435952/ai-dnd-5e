@@ -1,4 +1,4 @@
-"""PHB domain grants through creation, progression, preparation and casting."""
+"""Subclass grants through creation, progression, preparation and casting."""
 from uuid import uuid4
 
 import pytest
@@ -126,21 +126,94 @@ async def test_old_daily_preparation_activity_finishes_with_original_timing(
     assert sample_character.prepared_spells == [bless]
 
 
+async def gloom_stalker(db, actor, *, subclass='Gloom Stalker', level=3):
+    actor.char_class, actor.subclass, actor.level = 'Ranger', subclass, level
+    actor.known_spells = actor.prepared_spells = actor.cantrips = []
+    actor.ability_scores = {**actor.ability_scores, 'wis': 16, 'int': 6, 'cha': 6}
+    actor.derived = calc_derived('Ranger', level, actor.ability_scores, subclass, race=actor.race)
+    actor.spell_slots = {'1st': 2}
+    await db.commit()
+
+
+async def test_ranger_creation_and_upgrade_keep_gloom_magic_outside_learning_and_replacement(
+        client, db_session, sample_module, sample_user):
+    auth = await headers(client, sample_user)
+    options = (await client.get('/characters/options')).json()
+    tiers = options['subclass_bonus_spell_details']['Gloom Stalker']
+    assert [(int(level), row[0]['name_en'], row[0]['level']) for level, row in
+        sorted(tiers.items(), key=lambda item: int(item[0]))] == [
+            (3, 'Disguise Self', 1), (5, 'Rope Trick', 2), (9, 'Fear', 3),
+            (13, 'Greater Invisibility', 4), (17, 'Seeming', 5),
+        ]
+    assert all(rows[0]['bonus_known'] for rows in tiers.values())
+    assert not tiers['5'][0]['catalogued'] and not tiers['17'][0]['catalogued']
+    assert options['starting_spell_progression']['Ranger']['3']['spells'] == 3
+
+    disguise = _spell_name_by_english('Disguise Self')
+    electives = [_spell_name_by_english(name) for name in ("Hunter's Mark", 'Cure Wounds', 'Entangle')]
+    request = {'module_id': sample_module.id, 'name': 'Domain Ranger', 'race': 'Human',
+        'char_class': 'Ranger', 'subclass': 'Gloom Stalker', 'level': 3, 'fighting_style': 'Archery',
+        'ability_scores': {'str': 10, 'dex': 15, 'con': 14, 'int': 8, 'wis': 13, 'cha': 10},
+        'proficient_skills': ['调查', '感知', '隐匿'], 'known_spells': [*electives[:2], disguise]}
+    rejected = await client.post('/characters/create', headers=auth, json=request)
+    assert rejected.status_code == 400 and '额外授予' in rejected.text, rejected.text
+    created = await client.post('/characters/create', headers=auth, json={**request, 'known_spells': electives})
+    assert created.status_code == 200, created.text
+    initial = created.json()
+    assert initial['known_spells'] == [*electives, disguise] and initial['bonus_known_spells'] == [disguise]
+
+    apprentice = await client.post('/characters/create', headers=auth, json={
+        **request, 'name': 'Ranger at level two', 'subclass': None, 'level': 2, 'known_spells': electives[:2],
+    })
+    assert apprentice.status_code == 200, apprentice.text
+    assert 'bonus_known_spells' not in apprentice.json()
+    actor_id = apprentice.json()['id']
+    upgrade_url = f'/characters/{actor_id}/level-up'
+    choice = {'expected_level': 2, 'request_id': str(uuid4()), 'subclass_choice': 'Gloom Stalker',
+        'learned_spells': [electives[2]], 'use_average_hp': True}
+    bad_learning = await client.post(upgrade_url, headers=auth, json={**choice, 'learned_spells': [disguise]})
+    assert bad_learning.status_code == 400 and '子职业授予' in bad_learning.text, bad_learning.text
+    new = await client.post(upgrade_url, headers=auth, json=choice)
+    assert new.status_code == 200, new.text
+    assert new.json()['character']['known_spells'] == [*electives, disguise]
+    assert new.json()['level_up_details']['bonus_known_spells'] == [disguise]
+    assert (await client.post(upgrade_url, headers=auth, json=choice)).content == new.content
+    stored = await db_session.get(Character, actor_id)
+    assert stored.known_spells == electives and stored.prepared_spells == electives
+
+    # A previously imported alias is a projection of the grant and cannot be traded.
+    stored.known_spells = [*electives, 'Disguise Self']
+    await db_session.commit()
+    replacement = _spell_name_by_english('Detect Magic')
+    further = {'expected_level': 3, 'request_id': str(uuid4()), 'use_average_hp': True,
+        'ability_score_increases': {'wis': 2},
+        'spell_replacements': [{'old_spell': 'Disguise Self', 'new_spell': replacement}]}
+    denied = await client.post(upgrade_url, headers=auth, json=further)
+    assert denied.status_code == 400 and '子职业授予' in denied.text, denied.text
+    further['spell_replacements'][0]['old_spell'] = electives[0]
+    improved = await client.post(upgrade_url, headers=auth, json=further)
+    assert improved.status_code == 200, improved.text
+    await db_session.refresh(stored)
+    assert stored.known_spells == [replacement, *electives[1:]]
+    assert improved.json()['character']['known_spells'] == [*stored.known_spells, disguise]
+
+
+@pytest.mark.parametrize('grant', [trickery, gloom_stalker])
 @pytest.mark.parametrize('mode', ['exploration', 'battle', 'ready', 'delegated'])
-async def test_trickery_disguise_uses_wisdom_and_one_slot_without_saved_spell_lists(
-        client, db_session, two_observers, monkeypatch, mode):
+async def test_subclass_disguise_uses_wisdom_and_one_slot_without_saved_spell_lists(
+        client, db_session, two_observers, monkeypatch, mode, grant):
     session, caster, visitor, owner, guest = two_observers
     route = f'/game/combat/{session.id}'
     if mode == 'delegated':
         combat = await setup(client, db_session, two_observers)
-        await trickery(db_session, caster)
+        await grant(db_session, caster)
         model, _ = pick(monkeypatch, '一身旅行斗篷')
         request = ai_command(combat)
         done = await send(client, route + '/ai-turn', owner, request)
         assert (await send(client, route + '/ai-turn', owner, request)).content == done.content
         assert model.ainvoke.await_count == 1
     else:
-        await trickery(db_session, caster)
+        await grant(db_session, caster)
         if mode == 'exploration':
             view = await observe(client, session, caster, owner)
             assert view['disguise_slots'] == [{'level': 1, 'resource': 'slot', 'remaining': 2}]
@@ -175,10 +248,13 @@ async def test_trickery_disguise_uses_wisdom_and_one_slot_without_saved_spell_li
     assert caster.known_spells == caster.prepared_spells == []
 
 
-async def test_other_domains_cannot_cast_disguise_using_legacy_spell_lists(
-        client, db_session, two_observers):
+@pytest.mark.parametrize('grant, selection', [
+    (trickery, {'subclass': 'Life'}), (gloom_stalker, {'subclass': 'Hunter'}), (gloom_stalker, {'level': 2}),
+])
+async def test_ineligible_subclasses_cannot_cast_disguise_using_legacy_spell_lists(
+        client, db_session, two_observers, grant, selection):
     session, caster, _, owner, _ = two_observers
-    await trickery(db_session, caster, subclass='Life')
+    await grant(db_session, caster, **selection)
     caster.prepared_spells = caster.known_spells = ['Disguise Self']
     await db_session.commit()
     view = await observe(client, session, caster, owner)

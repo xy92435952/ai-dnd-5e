@@ -290,6 +290,16 @@ def build_level_up_update(
         next_class_resources['feature_choices'] = next_choices
     if selected_feat_choice:
         next_class_resources.update(feat_resource_defaults([selected_feat_choice]))
+    if cls_key == 'Ranger':
+        from services.spell_reference_service import SpellReferenceIndex
+        from services.subclass_spell_service import ranger_bonus_choices
+        references = SpellReferenceIndex(record=(class_resources or {}).get(RECORD_KEY))
+        grants = ranger_bonus_choices(cls_key, next_subclass, new_level, references)
+        requested = [*(learned_spells or []),
+            *(name for replacement in spell_replacements or [] for name in replacement.values())]
+        if grants.intersection(references.choices(requested)):
+            raise CharacterLevelingError(400, '子职业授予的游侠法术不能作为普通学习或替换选项。')
+        known_spells = [name for name in known_spells or [] if references.canonical(name) not in grants]
     spell_learning = _advance_spell_learning(
         cls_key=cls_key,
         subclass=next_subclass,

@@ -15,6 +15,7 @@ import InventoryPanel from '../components/inventory/InventoryPanel'
 import CharacterCommandRecovery from '../components/inventory/CharacterCommandRecovery'
 import MagicInitiateChoiceFields from '../components/feats/MagicInitiateChoiceFields'
 import SubclassChoiceFields from '../components/SubclassChoiceFields'
+import GrantedSubclassSpells from '../components/GrantedSubclassSpells'
 import MetamagicChoices from '../components/MetamagicChoices'
 import RacialCantripLearningPanel from '../components/RacialCantripLearningPanel'
 import MetamagicLearningPanel from '../components/MetamagicLearningPanel'
@@ -33,7 +34,7 @@ import ThirdCasterSpellChoices from '../components/ThirdCasterSpellChoices'
 import { unrestrictedSelection } from '../utils/thirdCaster'
 import { spellReferencesForOptions } from '../utils/spellReferences'
 import { availableSubclassChoices } from '../utils/subclassChoices'
-import { getClassEnKey } from '../utils/characterCreate'
+import { getClassEnKey, subclassSpellDetailsForLevel } from '../utils/characterCreate'
 import {
   buildLevelUpAbilityChoicePlan,
   buildLevelUpFeatChoicePlan,
@@ -372,6 +373,12 @@ export default function CharacterSheet() {
   const passivePerception = 10 + (mods.wis || 0) + ((char.proficient_skills || []).includes('感知') || (char.proficient_skills || []).includes('Perception') ? profBonus : 0)
   const slotsMax = derived.spell_slots_max || {}
   const slotsCur = char.spell_slots || {}
+  const rangerGrants = getClassEnKey(char.char_class) === 'Ranger'
+    ? subclassSpellDetailsForLevel(characterOptions, char.subclass, char.level).filter(spell => spell.bonus_known) : []
+  const bonusKnown = rangerGrants.length ? rangerGrants : (char.bonus_known_spells || []).map(name => ({ name }))
+  const bonusNames = new Set(bonusKnown.map(spell => spellReferences.canonical(spell.name)))
+  const knownSpells = (char.known_spells || []).filter(name => !bonusNames.has(spellReferences.canonical(name)))
+  const preparedSpells = (char.prepared_spells || []).filter(name => !bonusNames.has(spellReferences.canonical(name)))
 
   const fmtMod = (v) => v >= 0 ? `+${v}` : `${v}`
   const coreStats = [
@@ -681,7 +688,7 @@ export default function CharacterSheet() {
         )}
 
         {/* ── Known / Prepared Spells ── */}
-        {((char.cantrips || []).length > 0 || (char.known_spells || []).length > 0) && (
+        {((char.cantrips || []).length > 0 || knownSpells.length > 0 || preparedSpells.length > 0 || bonusKnown.length > 0) && (
           <section className="panel character-sheet-spell-list-panel" aria-label="法术列表">
             <SectionTitle>
               <BookIcon size={14} className="character-sheet-section-icon" />
@@ -708,13 +715,14 @@ export default function CharacterSheet() {
               </div>
             )}
 
-            {(char.prepared_spells || []).length > 0 && (
+            <GrantedSubclassSpells spells={bonusKnown} label="子职业额外已知法术" />
+            {preparedSpells.length > 0 && (
               <div className="character-sheet-spell-group">
                 <p className="character-sheet-spell-group-title character-sheet-spell-group-title-prepared">
                   已准备法术
                 </p>
                 <div className="character-sheet-spell-tag-list" role="list" aria-label="已准备法术列表">
-                  {char.prepared_spells.map(s => (
+                  {preparedSpells.map(s => (
                     <span
                       key={s}
                       className="character-sheet-spell-tag character-sheet-spell-tag-prepared"
@@ -728,13 +736,13 @@ export default function CharacterSheet() {
               </div>
             )}
 
-            {(char.known_spells || []).length > 0 && (
+            {knownSpells.length > 0 && (
               <div className="character-sheet-spell-group">
                 <p className="character-sheet-spell-group-title character-sheet-spell-group-title-known">
                   已知法术
                 </p>
                 <div className="character-sheet-spell-tag-list" role="list" aria-label="已知法术列表">
-                  {char.known_spells.map(s => (
+                  {knownSpells.map(s => (
                     <span
                       key={s}
                       className="character-sheet-spell-tag character-sheet-spell-tag-known"
@@ -1243,6 +1251,7 @@ function LevelUpPanel({
         </div>
       )}
 
+      <GrantedSubclassSpells spells={spellPlan?.rangerGrants || []} label="升级额外学会的法术" />
       {hasSpellChoices && (
         <LevelUpChoiceGroup
           title={`Spells ${selectedSpellCount}/${spellPlan.spellCapacity}`}

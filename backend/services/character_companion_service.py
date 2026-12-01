@@ -39,6 +39,9 @@ def build_companion_character(payload: dict, *, fallback_level: int, spell_sourc
     from services.spell_reference_service import SpellReferenceIndex, with_spell_identity_record
     references = SpellReferenceIndex()
     known, cantrips = references.choices(payload.get('known_spells')), references.choices(payload.get('cantrips'))
+    from services.subclass_spell_service import ranger_bonus_choices
+    bonus = ranger_bonus_choices(cls_key, payload.get('subclass'), companion_level, references)
+    known = [name for name in known if name not in bonus]
     from services.improved_minor_illusion_learning_service import grant_generated_companion
     from services.spell_source_policy_service import POLICY_KEY
 

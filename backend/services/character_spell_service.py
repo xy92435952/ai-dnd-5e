@@ -40,11 +40,13 @@ def build_prepared_spells_update(
         raise CharacterSpellError(400, "准备法术列表不能包含重复法术")
 
     if preparation_type == "known":
-        if set(requested) != known or len(requested) != len(known):
+        from services.subclass_spell_service import ranger_bonus_choices
+        bonus = ranger_bonus_choices(cls_key, subclass, level, index)
+        if set(requested) - bonus != known - bonus:
             raise CharacterSpellError(400, "Known-spell casters do not prepare a daily subset")
         return {
             "prepared_spells": list(known_spells or []),
-            "max_prepared": len(known),
+            "max_prepared": len(known - bonus),
             "preparation_type": preparation_type,
         }
 

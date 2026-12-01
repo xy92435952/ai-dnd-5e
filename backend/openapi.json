@@ -1863,6 +1863,13 @@
             ],
             "title": "Base Hp Max"
           },
+          "bonus_known_spells": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bonus Known Spells",
+            "type": "array"
+          },
           "cantrips": {
             "default": [],
             "items": {
@@ -2157,6 +2164,13 @@
               }
             ],
             "title": "Backstory"
+          },
+          "bonus_known_spells": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bonus Known Spells",
+            "type": "array"
           },
           "cantrips": {
             "default": [],

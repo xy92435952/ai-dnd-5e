@@ -67,6 +67,9 @@ def character_spell_names(character, fields):
     names = []
     for field in fields:
         values = read(field)
+        if field == 'known_spells':
+            from services.subclass_spell_service import known_spell_fields
+            values = known_spell_fields(character, index=index)['known_spells']
         if field == 'prepared_spells':
             from services.subclass_spell_service import cleric_domain_spells
             values = [*(values or []), *cleric_domain_spells(character, index=index)]

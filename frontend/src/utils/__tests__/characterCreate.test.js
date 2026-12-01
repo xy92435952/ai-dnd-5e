@@ -355,6 +355,17 @@ describe('characterCreate helpers', () => {
     }).stepFeatValid).toBe(true)
   })
 
+  it('keeps Ranger automatic spells outside the starting choices', () => {
+    const disguise = { name: 'Disguise Self', level: 1, bonus_known: true }
+    const cure = { name: 'Cure Wounds', level: 1 }
+    const options = {
+      class_spell_details: { Ranger: [cure] },
+      subclass_bonus_spell_details: { 'Gloom Stalker': { 3: [disguise] } },
+    }
+    expect(buildStartingSpellOptions(options, 'Ranger', 'Gloom Stalker', 3)).toEqual(['Cure Wounds'])
+    expect(buildStartingSpellOptions(options, 'Wizard', 'Gloom Stalker', 3)).toEqual([])
+  })
+
   it('keeps automatic domain grants out of starting selections, including class-list overlaps', () => {
     const bless = { name: 'Bless', level: 1 }
     const cure = { name: 'Cure Wounds', level: 1 }

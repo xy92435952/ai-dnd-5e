@@ -601,8 +601,19 @@ CLERIC_DOMAIN_SPELLS = {
     },
 }
 
+RANGER_BONUS_KNOWN_SPELLS = {
+    "Gloom Stalker": {
+        3: ["Disguise Self"],
+        5: ["Rope Trick"],
+        9: ["Fear"],
+        13: ["Greater Invisibility"],
+        17: ["Seeming"],
+    },
+}
+
 SUBCLASS_BONUS_SPELLS = {
     **CLERIC_DOMAIN_SPELLS,
+    **RANGER_BONUS_KNOWN_SPELLS,
     "Devotion":        {3: ["Protection from Evil and Good", "Sanctuary"], 5: ["Lesser Restoration", "Zone of Truth"]},
     "Vengeance":       {3: ["Bane", "Hunter's Mark"], 5: ["Hold Person", "Misty Step"]},
     "The Fiend":       {1: ["Burning Hands", "Command"], 3: ["Blindness/Deafness", "Scorching Ray"]},

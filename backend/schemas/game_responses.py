@@ -62,6 +62,7 @@ class CharacterBrief(BaseModel):
     derived:           dict[str, Any] = {}
     concentration:     Optional[str] = None
     known_spells:      list[str]     = []
+    bonus_known_spells: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     always_prepared_spells: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     cantrips:          list[str]     = []
     equipment:         dict[str, Any] = {}
@@ -373,6 +374,7 @@ class CharacterDetail(BaseModel):
     spell_slots: dict[str, Any] = {}
     spell_slots_max: dict[str, Any] = {}
     known_spells: list[str] = []
+    bonus_known_spells: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     prepared_spells: list[str] = []
     always_prepared_spells: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     cantrips: list[str] = []

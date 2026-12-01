@@ -11,7 +11,7 @@ import CharacterCommandRecovery from '../inventory/CharacterCommandRecovery'
 import RuleSupportNote from '../RuleSupportNote'
 import { charactersApi } from '../../api/client'
 import { getClassEnKey, subclassSpellDetailsForLevel } from '../../utils/characterCreate'
-import ClericDomainSpells from '../ClericDomainSpells'
+import GrantedSubclassSpells from '../GrantedSubclassSpells'
 import Overlay from './Overlay'
 import { BookIcon } from '../Icons'
 import { spellReferencesForOptions } from '../../utils/spellReferences'
@@ -54,7 +54,7 @@ function buildAvailableSpellNames(player = {}, options = {}, classKey = '', prep
   const classSpells = options?.class_spell_details?.[classKey] || options?.class_spells?.[classKey] || []
   const subclassSpells = subclassSpellDetailsForLevel(options, player.subclass, level)
   const spellNames = uniqueSpellNames(
-    [...classSpells, ...subclassSpells.filter(spell => !spell.always_prepared)].filter(isLeveledSpell),
+    [...classSpells, ...subclassSpells.filter(spell => !spell.always_prepared && !spell.bonus_known)].filter(isLeveledSpell),
   )
 
   return spellNames.length ? spellNames : knownSpells
@@ -202,7 +202,7 @@ export default function PrepareSpellsModal({ player, onSave, onClose, onRecovere
       {identityIssues.length > 0 && <p role="alert" className="spell-identity-notice">{identityIssues.join(' ')}</p>}
       <CharacterCommandRecovery characterId={player.id} onRecovered={onRecovered} onError={setError} />
 
-      <ClericDomainSpells spells={domainSpells} />
+      <GrantedSubclassSpells spells={domainSpells} />
       <div className="prepare-spell-list" aria-label="可准备法术列表" aria-live="polite">
         {shownSpells.map(spell => {
           const selectedSpell = selected.has(spell)

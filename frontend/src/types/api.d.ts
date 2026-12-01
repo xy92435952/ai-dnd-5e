@@ -3264,6 +3264,8 @@ export interface components {
             appearance_revision: number;
             /** Base Hp Max */
             base_hp_max?: number | null;
+            /** Bonus Known Spells */
+            bonus_known_spells?: string[];
             /**
              * Cantrips
              * @default []
@@ -3418,6 +3420,8 @@ export interface components {
             background?: string | null;
             /** Backstory */
             backstory?: string | null;
+            /** Bonus Known Spells */
+            bonus_known_spells?: string[];
             /**
              * Cantrips
              * @default []

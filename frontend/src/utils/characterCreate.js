@@ -364,12 +364,11 @@ export function buildStartingSpellOptions(options = {}, classEnKey = '', subclas
   const maxSpellLevel = third?.maxSpellLevel || maxSpellLevelForClassLevel(classEnKey, characterLevel)
   const classSpells = options?.class_spell_details?.[spellClass] || options?.class_spells?.[spellClass] || []
   const subclassSpells = subclassSpellDetailsForLevel(options, subclass, characterLevel)
-  const domainNames = new Set(classEnKey === 'Cleric'
-    ? subclassSpells.filter(spell => spell.always_prepared).map(spellName)
-    : [])
-  const choices = [...classSpells, ...subclassSpells.filter(spell => !spell.always_prepared)]
+  const automaticNames = new Set(subclassSpells.filter(spell =>
+    (classEnKey === 'Cleric' && spell.always_prepared) || (classEnKey === 'Ranger' && spell.bonus_known)).map(spellName))
+  const choices = [...classSpells, ...subclassSpells.filter(spell => !spell.always_prepared && !spell.bonus_known)]
   return uniqueSpellNames(choices.filter(spell =>
-    !domainNames.has(spellName(spell)) && isAvailableAtSpellLevel(spell, maxSpellLevel)))
+    !automaticNames.has(spellName(spell)) && isAvailableAtSpellLevel(spell, maxSpellLevel)))
 }
 
 export function getStepLabels({ isSpellcaster, needsASI, isMultiplayerCreate }) {
@@ -429,8 +428,8 @@ export function buildCharacterCreateModel({
   )
 
   const thirdCaster = thirdCasterPlan(options, classEnKey, form?.subclass, Number(form?.level) || 1)
-  const isSpellcaster = !!thirdCaster || !!options?.spellcaster_classes?.includes(classEnKey)
   const initialProgression = options?.starting_spell_progression?.[classEnKey]?.[form?.level || 1]
+  const isSpellcaster = !!thirdCaster || !!options?.spellcaster_classes?.includes(classEnKey) || initialProgression?.spells > 0
   const cantripCount = thirdCaster?.cantripCount ?? initialProgression?.cantrips ?? options?.starting_cantrips_count?.[classEnKey] ?? 0
   const spellCount = thirdCaster?.knownCount ?? initialProgression?.spells ?? options?.starting_spells_count?.[classEnKey] ?? 0
   const sourceAllowed = name => spellSourceAllowed(name, options?.spell_source_catalog, rules?.spell_sources || options?.spell_source_default)

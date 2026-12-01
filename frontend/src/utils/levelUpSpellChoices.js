@@ -3,6 +3,7 @@ import {
   featRequiresAbilityChoice,
   getClassEnKey,
   getFeatPrerequisiteFailure,
+  subclassSpellDetailsForLevel,
 } from './characterCreate'
 import { thirdCasterPlan, unrestrictedSelection, schoolAllowed } from './thirdCaster'
 import { spellSourceAllowed, filterFeatSpellSources } from './spellSources'
@@ -142,24 +143,11 @@ function eligibleLeveledSpellNames(spells = [], maxSpellLevel = 9) {
     .map(getSpellName))
 }
 
-function subclassSpellDetailsForLevel(options = {}, subclass = '', level = 1) {
-  const subclassKey = (subclass || '').trim()
-  if (!subclassKey) return []
-  const spellDetails = options?.subclass_bonus_spell_details?.[subclassKey]
-  if (!spellDetails) return []
-
-  if (Array.isArray(spellDetails)) return spellDetails
-
-  return Object.entries(spellDetails || {})
-    .filter(([threshold]) => Number(threshold) <= level)
-    .flatMap(([, spells]) => spells || [])
-}
-
 function classAndSubclassSpellDetails(character, options = {}, classKey, nextLevel) {
   const spellClass = thirdCasterPlan(options, classKey, character?.subclass, nextLevel)?.spell_list_class || classKey
   const classSpells = options?.class_spell_details?.[spellClass] || options?.class_spells?.[spellClass] || []
   const subclassSpells = subclassSpellDetailsForLevel(options, character?.subclass, nextLevel)
-  return [...classSpells, ...subclassSpells]
+  return [...classSpells, ...subclassSpells.filter(spell => !spell.always_prepared && !spell.bonus_known)]
 }
 
 function asiLevelsForClass(classKey, options = {}) {
@@ -354,7 +342,14 @@ export function buildLevelUpSpellChoicePlan(character, options = {}, selections 
   const thirdCaster = thirdCasterPlan(options, classKey, character?.subclass, nextLevel)
   const preparationType = thirdCaster ? 'known' : options?.spell_preparation_type?.[classKey] || character?.preparation_type || ''
   const references = spellReferencesForOptions(options, character)
-  const originalKnown = character?.known_spells || []
+  const rangerSpells = classKey === 'Ranger'
+    ? subclassSpellDetailsForLevel(options, character?.subclass, nextLevel).filter(spell => spell.bonus_known) : []
+  const currentRangerSpells = new Set(classKey === 'Ranger'
+    ? subclassSpellDetailsForLevel(options, character?.subclass, currentLevel)
+      .filter(spell => spell.bonus_known).map(spell => spell.name) : [])
+  const automaticNames = new Set([...(character?.bonus_known_spells || []),
+    ...rangerSpells.map(spell => spell.name)].map(references.canonical))
+  const originalKnown = (character?.known_spells || []).filter(name => !automaticNames.has(references.canonical(name)))
   const knownSpells = originalKnown.map(references.canonical)
   const cantrips = (character?.cantrips || []).map(references.canonical)
   const identityIssues = [...references.issues(originalKnown), ...references.issues(character?.cantrips || [])]
@@ -384,7 +379,8 @@ export function buildLevelUpSpellChoicePlan(character, options = {}, selections 
     0,
     cantripCountForClass(classKey, nextLevel) - cantripCountForClass(classKey, currentLevel),
   )
-  const eligibleSpellOptions = eligibleLeveledSpellNames(classSpells, maxSpellLevel).filter(sourceAllowed)
+  const eligibleSpellOptions = eligibleLeveledSpellNames(classSpells, maxSpellLevel)
+    .filter(name => !automaticNames.has(references.canonical(name)) && sourceAllowed(name))
   const previousPlan = thirdCasterPlan(options, classKey, character?.subclass, currentLevel)
   const previousFree = (character?.class_resources?.third_caster_unrestricted_spells
     ?? unrestrictedSelection(previousPlan, knownSpells, classSpells).names).map(references.canonical)
@@ -406,6 +402,7 @@ export function buildLevelUpSpellChoicePlan(character, options = {}, selections 
     identityError: [...new Set([...identityIssues,
       ...(classKey === 'Bard' && character?.derived?.magical_secrets?.error ? [character.derived.magical_secrets.error] : [])])].join(' '),
     replacementLabels: Object.fromEntries(originalKnown.map(name => [name, references.canonical(name)])),
+    rangerGrants: rangerSpells.filter(spell => !currentRangerSpells.has(spell.name)),
     thirdCaster: thirdCaster ? { ...thirdCaster, unrestrictedCount: newFreeCount,
       required_cantrip: cantrips.includes(thirdCaster.required_cantrip) ? null : thirdCaster.required_cantrip } : null,
     thirdCasterDetails: classSpells,

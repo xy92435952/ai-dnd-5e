@@ -37,6 +37,8 @@
 
 ## 易容术
 
+暗域潜行者从游侠 3 级起额外学会易容术，照常使用感知及普通法术位。子职业法术独立于普通已知名额和升级换法选项。建卡、升级、角色面板、探索、战斗、准备和托管沿同一来源判定。XGE 第 41 页的后续授予随游侠等级显示。绳技与伪装术（Seeming）标明目录状态。 [XGE 第 41 页原书影印](https://fliphtml5.com/fqkpd/fcuz/D_and_D_5E_-_Xanathar%26%2339%3Bs_Guide_to_Everything/43/) · [XGE 官方勘误](https://media.wizards.com/2020/dnd/downloads/XGtE-Errata.pdf)
+
 诡术领域牧师从 1 级起常备易容术。创建角色、升级和每日备法从同一份 2014 领域表读取权限。领域法术不占每日准备名额，也不增加每日准备所需的时间。已收录的领域法术在达到规定牧师等级时进入可用列表。尚未收录的条目标明目录状态。易容术使用感知和所选环级的普通法术位，可在探索、普通战斗、准备动作及托管回合施放。功能与目录覆盖分开追踪。七个 PHB 领域表见玩家提供的中译手册 PDF 物理第 44–48 页，领域通则见第 43 页。 [2014 牧师领域法术](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes#DomainSpells)
 
 已选择万面大师的 2 级及以上邪术师可随意施放一环易容术，使用魅力计算施法难度，保留言语、姿势和动作要求，也可被反制。角色卡记录一次魔能祈唤选择，原职业已知法术及法术位维持原值。玩家可在探索、战斗或准备动作中选择该来源，托管可从对应候选选用。[2014 邪术师](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes#EldritchInvocations)

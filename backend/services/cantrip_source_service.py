@@ -39,10 +39,13 @@ def source_options(caster, spell_name):
     result = []
     from services.magical_secrets_learning_service import sources as secret_sources
     secrets = [row for row in secret_sources(caster) if row['spell_id'] == spell_id]
-    from services.subclass_spell_service import cleric_domain_has_spell
+    from services.subclass_spell_service import cleric_domain_has_spell, ranger_bonus_has_spell
     if cleric_domain_has_spell(caster, spell_name, index=index):
         result.append({'id': 'class:Cleric', 'spellcasting_class': 'Cleric',
             'ability': 'wis', 'label': '领域常备 · 牧师（感知）'})
+    elif ranger_bonus_has_spell(caster, spell_name, index=index):
+        result.append({'id': 'class:Ranger', 'spellcasting_class': 'Ranger',
+            'ability': 'wis', 'label': '子职业授予 · 游侠（感知）'})
     elif spell_class in SPELLCASTING_ABILITY and knows(field(caster, 'cantrips', [])) and not secrets:
         result.append({'id': f'class:{cls}', 'spellcasting_class': spell_class,
             'ability': SPELLCASTING_ABILITY[spell_class], 'label': f'职业学习 · {LABELS.get(cls, cls)}'})
@@ -80,8 +83,8 @@ def bind_spell(caster, spell, *, spell_name=None, saved=None, paid=False, derive
         return result
     identity_name = spell_name or spell.get('name_en') or spell.get('name')
     if result.get('level') != 0 and not bound and 'magical_secrets' not in (field(caster, 'class_resources', {}) or {}):
-        from services.subclass_spell_service import cleric_domain_has_spell
-        if not cleric_domain_has_spell(caster, identity_name):
+        from services.subclass_spell_service import cleric_domain_has_spell, ranger_bonus_has_spell
+        if not (cleric_domain_has_spell(caster, identity_name) or ranger_bonus_has_spell(caster, identity_name)):
             return result
     options = source_options(caster, identity_name)
     if not options:

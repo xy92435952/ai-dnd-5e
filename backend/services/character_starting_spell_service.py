@@ -6,7 +6,7 @@ from services.dnd_rules import (
     _normalize_class,
     get_cantrips_count,
 )
-from services.subclass_spell_service import available_spells_with_subclass_bonus, cleric_domain_choices
+from services.subclass_spell_service import available_spells_with_subclass_bonus, cleric_domain_choices, ranger_bonus_choices
 from services.third_caster_service import is_third_caster, third_caster_cantrips, third_caster_known, spell_list_class
 from services.third_caster_learning_service import assign_unrestricted_spells, require_mage_hand
 
@@ -63,7 +63,7 @@ def validate_starting_spell_choices(
     third_caster = is_third_caster(cls_key, subclass, level)
     if unrestricted_spells and not third_caster:
         raise CharacterStartingSpellError(400, '当前职业没有第三施法者的不限学派名额。')
-    if cls_key not in SPELLCASTER_CLASSES and not third_caster:
+    if cls_key not in SPELLCASTER_CLASSES and cls_key != 'Ranger' and not third_caster:
         if requested_cantrips or requested_spells:
             raise CharacterStartingSpellError(400, f"{cls_key} does not choose starting spells.")
         return {"cantrips": [], "known_spells": []}
@@ -74,11 +74,14 @@ def validate_starting_spell_choices(
     if any(spell in domain for spell in requested_spells):
         raise CharacterStartingSpellError(400, '领域法术已经常备，请将起始名额用于其他法术。')
 
+    if cls_key == 'Ranger' and set(requested_spells) & ranger_bonus_choices(cls_key, subclass, level, SpellReferenceIndex()):
+        raise CharacterStartingSpellError(400, '该法术由游侠子职业额外授予，请选择其他职业法术。')
+
     expected_cantrips = third_caster_cantrips(cls_key, level) if third_caster else get_cantrips_count(cls_key, level)
     expected_spells = third_caster_known(level) if third_caster else STARTING_SPELLS_COUNT.get(cls_key, 0)
-    if cls_key == 'Warlock':
+    if cls_key in ('Warlock', 'Ranger'):
         from services.character_leveling_service import SPELLS_KNOWN, _progression_count
-        expected_spells = _progression_count(SPELLS_KNOWN['Warlock'], level)
+        expected_spells = _progression_count(SPELLS_KNOWN[cls_key], level)
     if cls_key == 'Bard':
         from services.magical_secrets_learning_service import ordinary_capacity
         expected_spells = ordinary_capacity(level)['known_spells']

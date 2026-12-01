@@ -109,6 +109,25 @@ describe('CharacterSheet inventory integration', () => {
     })
   })
 
+  it('displays Ranger bonus spells separately and labels a missing catalogue entry', async () => {
+    charactersGetMock.mockResolvedValue({ ...characterFixture, char_class: 'Ranger', subclass: 'Gloom Stalker',
+      level: 5, known_spells: ['Cure Wounds', 'Disguise Self'], bonus_known_spells: ['Disguise Self'] })
+    charactersOptionsMock.mockResolvedValue({
+      spell_preparation_type: { Ranger: 'known' },
+      subclass_bonus_spell_details: { 'Gloom Stalker': {
+        3: [{ name: 'Disguise Self', level: 1, bonus_known: true }],
+        5: [{ name: 'Rope Trick', level: 2, bonus_known: true, catalogued: false }],
+      } },
+    })
+    render(<MemoryRouter initialEntries={['/character/char-1']}><Routes><Route path="/character/:characterId" element={<CharacterSheet />} /></Routes></MemoryRouter>)
+    const bonus = await screen.findByRole('list', { name: '子职业额外已知法术' })
+    expect(within(bonus).getByText('Rope Trick（暂未收录）')).toBeInTheDocument()
+    expect(within(bonus).getByText('Disguise Self')).toBeInTheDocument()
+    const normal = screen.getByRole('list', { name: '已知法术列表' })
+    expect(within(normal).getByText('Cure Wounds')).toBeInTheDocument()
+    expect(within(normal).queryByText('Disguise Self')).toBeNull()
+  })
+
   it('keeps legacy metamagic filling available at level twenty without offering level twenty-one', async () => {
     charactersGetMock.mockResolvedValue({ ...characterFixture, char_class: 'Sorcerer', level: 20,
       class_resources: { sorcery_points: 0 } })

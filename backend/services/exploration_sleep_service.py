@@ -82,12 +82,13 @@ def slot_access(caster, level, spell_name=SPELL_NAME):
         try:
             index = character_spell_index(caster)
             spell_id = index.identity_id(spell_name)
-            from services.subclass_spell_service import cleric_domain_has_spell
+            from services.subclass_spell_service import cleric_domain_has_spell, ranger_bonus_has_spell
             domain = cleric_domain_has_spell(caster, spell_name, index=index)
-            if cls == 'Cleric' and spell.get('name_en') == 'Disguise Self':
-                learned = domain
+            ranger_bonus = ranger_bonus_has_spell(caster, spell_name, index=index)
+            if cls in ('Cleric', 'Ranger') and spell.get('name_en') == 'Disguise Self':
+                learned = domain or ranger_bonus
             else:
-                learned = domain or bool(spell_id and any(index.identity_id(name) == spell_id for name in names or []))
+                learned = domain or ranger_bonus or bool(spell_id and any(index.identity_id(name) == spell_id for name in names or []))
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
         if learned and third:

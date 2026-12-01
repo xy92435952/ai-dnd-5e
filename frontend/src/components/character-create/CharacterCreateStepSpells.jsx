@@ -5,7 +5,7 @@ import CharacterCreateStepSpellsKnown from './CharacterCreateStepSpellsKnown'
 import ThirdCasterSpellChoices from '../ThirdCasterSpellChoices'
 import MagicalSecretsChoices from '../MagicalSecretsChoices'
 import IllusionCantripChoice from '../IllusionCantripChoice'
-import ClericDomainSpells from '../ClericDomainSpells'
+import GrantedSubclassSpells from '../GrantedSubclassSpells'
 import { subclassSpellDetailsForLevel } from '../../utils/characterCreate'
 
 export default function CharacterCreateStepSpells({ ctx }) {
@@ -25,10 +25,9 @@ export default function CharacterCreateStepSpells({ ctx }) {
   } = ctx
 
   if (!isSpellcaster) return null
-  const domainSpells = classEnKey === 'Cleric'
-    ? subclassSpellDetailsForLevel(options, ctx.form?.subclass, Number(ctx.form?.level) || 1)
-      .filter(spell => spell.always_prepared)
-    : []
+  const subclassSpells = subclassSpellDetailsForLevel(options, ctx.form?.subclass, Number(ctx.form?.level) || 1)
+  const domainSpells = classEnKey === 'Cleric' ? subclassSpells.filter(spell => spell.always_prepared) : []
+  const rangerSpells = classEnKey === 'Ranger' ? subclassSpells.filter(spell => spell.bonus_known) : []
 
   return (
     <div className="step-pane">
@@ -49,7 +48,8 @@ export default function CharacterCreateStepSpells({ ctx }) {
         availableCantrips={availableCantrips}
         toggleCantrip={toggleCantrip}
       />
-      <ClericDomainSpells spells={domainSpells} />
+      <GrantedSubclassSpells spells={domainSpells} />
+      <GrantedSubclassSpells spells={rangerSpells} label="子职业额外已知法术" />
       <CharacterCreateStepSpellsKnown
         supportCatalog={options.rules_support?.spells}
         spellCount={spellCount}

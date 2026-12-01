@@ -47,15 +47,16 @@ def build_character_options(spell_service) -> dict:
     from services.spell_component_service import component_definition
     from services.third_caster_service import third_caster_catalog
     from services.rule_support_service import class_support_catalog, spell_support
+    classes_with_spell_lists = [*SPELLCASTER_CLASSES, 'Ranger']
     spell_support_catalog = {s['name']: spell_support(s['name'], s)
-                             for cls in SPELLCASTER_CLASSES for s in spell_service.get_for_class(cls)}
+                             for cls in classes_with_spell_lists for s in spell_service.get_for_class(cls)}
     class_cantrips = {
         cls: [spell["name"] for spell in spell_service.get_cantrips_for_class(cls)]
         for cls in SPELLCASTER_CLASSES
     }
     class_spells = {
         cls: [spell["name"] for spell in spell_service.get_for_class(cls) if spell["level"] > 0]
-        for cls in SPELLCASTER_CLASSES
+        for cls in classes_with_spell_lists
     }
     class_spell_details = {
         cls: [
@@ -63,7 +64,7 @@ def build_character_options(spell_service) -> dict:
             for spell in spell_service.get_for_class(cls)
             if spell["level"] > 0
         ]
-        for cls in SPELLCASTER_CLASSES
+        for cls in classes_with_spell_lists
     }
     from services.bard_spell_learning_service import bard_spell_details
     from services.magical_secrets_learning_service import choice_catalog as secrets_catalog, ordinary_capacity
@@ -79,7 +80,7 @@ def build_character_options(spell_service) -> dict:
     return {
         'magical_secrets_rules': secrets_catalog(),
         'spell_source_default': SpellSourcePolicy().model_dump(),
-        'spell_source_catalog': {spell['name']: identity for cls in SPELLCASTER_CLASSES
+        'spell_source_catalog': {spell['name']: identity for cls in classes_with_spell_lists
             for spell in spell_service.get_for_class(cls)
             if (identity := public_spell_identity(spell['name'], spell)) is not None},
         "rules_support": {"classes": class_support_catalog(), "spells": spell_support_catalog,
@@ -103,9 +104,10 @@ def build_character_options(spell_service) -> dict:
         "starting_cantrips_count": starting_cantrips_count,
         "starting_spells_count": STARTING_SPELLS_COUNT,
         "starting_spell_progression": {"Bard":{str(level):{'cantrips':get_cantrips_count('Bard',level),
-            'spells':ordinary_capacity(level)['known_spells']} for level in range(1,21)}, "Warlock": {str(level): {
-            "cantrips": get_cantrips_count('Warlock', level),
-            "spells": _progression_count(SPELLS_KNOWN['Warlock'], level)} for level in range(1,21)}},
+            'spells':ordinary_capacity(level)['known_spells']} for level in range(1,21)},
+            **{cls: {str(level): {'cantrips': get_cantrips_count(cls, level),
+                'spells': _progression_count(SPELLS_KNOWN[cls], level)} for level in range(1, 21)}
+                for cls in ('Warlock', 'Ranger')}},
         "spellcaster_classes": SPELLCASTER_CLASSES,
         "fighting_styles": FIGHTING_STYLES,
         "fighting_style_classes": FIGHTING_STYLE_CLASSES,
