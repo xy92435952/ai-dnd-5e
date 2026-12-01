@@ -3,7 +3,7 @@ export const minorIllusionOptions = {
   sound: { bell: '铃声', footsteps: '脚步声', rustle: '轻微窸窣声' },
 }
 
-export function minorIllusionPlacementError(placement, origin) {
+export function minorIllusionPointError(placement) {
   if (!placement || !Object.hasOwn(minorIllusionOptions[placement.mode] || {}, placement.option_id)) {
     return '请选择幻象形式和表现'
   }
@@ -13,6 +13,13 @@ export function minorIllusionPlacementError(placement, origin) {
       || !Number.isFinite(point.z) || point.z < 0 || point.z > 10000) {
     return '请选择战场内有效的幻象落点'
   }
+  return ''
+}
+
+export function minorIllusionPlacementError(placement, origin) {
+  const pointError = minorIllusionPointError(placement)
+  if (pointError) return pointError
+  const { point } = placement
   if (!origin || !Number.isInteger(origin.x) || !Number.isInteger(origin.y)) return '当前角色缺少可信的战场位置'
   if (Math.max(5 * Math.abs(point.x - origin.x), 5 * Math.abs(point.y - origin.y), Math.abs(point.z - (origin.z ?? 0))) > 30) {
     return '次级幻象的落点须在30尺内'

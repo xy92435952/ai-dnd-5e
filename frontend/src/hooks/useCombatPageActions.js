@@ -886,6 +886,8 @@ export function useCombatPageActions({
     handleReadyAttack: options => handleCheckAction({ kind: 'ready_attack', targetId: selectedTarget, ...options }),
     handleReadySpell: (spell, level, targetId, placement = {}) => handleCheckAction({ kind: 'ready_spell', targetId,
       spellName: spell.name, spellLevel: spell.level === 0 ? 0 : level,
+      ...(placement.illusion_placement ? { illusionPlacement: placement.illusion_placement } : {}),
+      ...(placement.disguise_cast ? { disguiseCast: placement.disguise_cast } : {}),
       ...(placement.aoe_center ? { aoeCenter: placement.aoe_center } : {}),
       ...(placement.aoe_direction ? { aoeDirection: placement.aoe_direction } : {}),
       ...(typeof placement.area_include_origin === 'boolean' ? { areaIncludeOrigin: placement.area_include_origin } : {}),

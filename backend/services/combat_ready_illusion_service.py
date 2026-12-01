@@ -1,0 +1,75 @@
+"""Original paid choices for Ready spells that create a sensory effect."""
+from uuid import uuid4
+
+from fastapi import HTTPException
+
+from services.cantrip_source_service import bound_source, spell_derived
+from services.combat_command_service import combat_command_fingerprint, combat_receipt
+from services.combat_disguise_service import (
+    disguise_save_dc, is_disguise_self, require_disguise_cast, validate_disguise_battle, validate_disguise_resource,
+)
+from services.combat_fear_service import can_see_fear_source
+from services.combat_minor_illusion_service import illusion_board_point, is_minor_illusion, require_illusion_placement
+
+
+def capture_ready_illusion(session, combat, caster, spell, request, spell_level):
+    placement, disguise = request.illusion_placement, request.disguise_cast
+    if not placement and not disguise:
+        return {}
+    if (placement and disguise or placement and not is_minor_illusion(spell)
+            or disguise and not is_disguise_self(spell)):
+        raise HTTPException(400, '准备法术的表现选择与原法术不符。')
+    if str(request.target_id) == str(caster.id) or not any(
+            str(row.get('character_id')) == str(request.target_id) for row in combat.turn_order or ()):
+        raise HTTPException(400, '请选择另一名在场生物的移动作为触发。')
+    if placement:
+        if bound_source(spell) is None:
+            raise HTTPException(400, '当前角色缺少可施放次级幻象的戏法来源。')
+        illusion_board_point(placement)
+        return {
+            'illusion_placement': placement.model_dump(mode='json'),
+            'ready_illusion_cast': {'id': str(uuid4()), 'dc': spell_derived(caster, spell)['spell_save_dc']},
+        }
+    validate_disguise_battle(session, combat, caster)
+    validate_disguise_resource(caster, spell_level, disguise.resource)
+    return {
+        'disguise_cast': disguise.model_dump(mode='json'),
+        'ready_illusion_cast': {'id': str(uuid4()), 'dc': disguise_save_dc(caster, spell, disguise.resource)},
+    }
+
+
+def require_held_illusion(session, combat, actor_id, ready, spell):
+    """Use only the appearance and DC from this actor's original paid receipt."""
+    origin = ready.get('ready_declaration_origin') or {}
+    payload, key = origin.get('payload') or {}, origin.get('key')
+    record = combat_receipt(session, key) if key else None
+    original = (record.response or {}).get('ready_action') if record else None
+    snapshot = ready.get('ready_illusion_cast')
+    choice_key = 'illusion_placement' if is_minor_illusion(spell) else 'disguise_cast'
+    choice = ready.get(choice_key)
+    valid = (isinstance(snapshot, dict) and isinstance(snapshot.get('id'), str) and bool(snapshot['id'])
+        and type(snapshot.get('dc')) is int and snapshot['dc'] > 0
+        and isinstance(original, dict) and snapshot == original.get('ready_illusion_cast')
+        and isinstance(choice, dict) and choice == original.get(choice_key) == payload.get(choice_key)
+        and record.combat_id == payload.get('combat_id') == str(combat.id)
+        and record.actor_character_id == payload.get('entity_id') == str(actor_id)
+        and record.fingerprint == combat_command_fingerprint(payload)
+        and all(ready.get(field) == original.get(field) for field in (
+            'actor_id', 'trigger', 'trigger_match', 'target_id', 'spell_identity', 'spell_level',
+            'concentration_spell_name', 'slot_already_consumed'))
+        and ready.get('target_id') == payload.get('target_id'))
+    if not valid:
+        raise HTTPException(409, '原准备法术的外观、施法难度或费用已经改变。')
+    return snapshot, (
+        require_illusion_placement(ready) if choice_key == 'illusion_placement' else require_disguise_cast(ready))
+
+
+async def perceives_illusion_trigger(db, combat, caster, moving_id, enemies, old_pos):
+    from services.combat_core_spell_service import resolve_target
+
+    points = combat.entity_positions or {}
+    origin = points.get(str(caster.id))
+    mover = await resolve_target(db, enemies, moving_id)
+    return bool(origin and mover and any(
+        point and can_see_fear_source(caster, mover, origin, point, combat.grid_data)
+        for point in (old_pos, points.get(moving_id))))

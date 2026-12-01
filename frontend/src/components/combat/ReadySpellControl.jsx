@@ -10,11 +10,12 @@ import { isBlight, blightPlant, blightPlantError } from '../../utils/blightPlant
 import { burningHandsDirection, confusionPoint, fireballSpreadRule, slowCubeFaces, slowTurnError, spellNameMatches, thunderwaveAimIssue, thunderwaveDirection } from '../../utils/combat'
 import { hasIceStormCylinder, parseIceStormCenter } from '../../utils/iceStorm'
 import { subtleMetamagicReason } from '../../utils/metamagic'
+import { minorIllusionPointError } from '../../utils/minorIllusion'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
-  metamagic, disabled, onReady, rayTargeting, spellDamageType, spellTargetId, aoeCenter, areaIncludeOrigin = false, areaFaceOffsetFt = 0 }) {
+  metamagic, disabled, onReady, rayTargeting, spellDamageType, spellTargetId, aoeCenter, areaIncludeOrigin = false, areaFaceOffsetFt = 0,
+  illusionPlacement, disguiseCast }) {
   if (!spell || !onReady) return null
-  if (spellNameMatches(spell, 'Minor Illusion') || spellNameMatches(spell, 'Disguise Self')) return null
   if (spell.support?.combat_mode === 'long_casting') return <div className="spell-modal-actions">
     <button type="button" className="btn-fantasy" disabled>准备【{spell.name}】</button>
     <div className="spell-modal-action-status">准备法术的施法时间必须为一个动作；修复术需要一分钟。</div>
@@ -23,6 +24,10 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const turn = combat?.turn_states?.[playerId] || {}
   const target = combat?.entities?.[targetId]
   const rays = spellRayCount(spell, level)
+  const illusion = spellNameMatches(spell, 'Minor Illusion')
+  const disguise = spellNameMatches(spell, 'Disguise Self')
+  const freeDisguise = disguise && disguiseCast?.resource === 'magic_initiate'
+  const illusionError = illusion ? minorIllusionPointError(illusionPlacement) : ''
   const shatter = spellNameMatches(spell, 'Shatter')
   const confusion = spellNameMatches(spell, 'Confusion')
   const sleep = spellNameMatches(spell, 'Sleep')
@@ -48,6 +53,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const plant = blightPlant(combat, plantId)
   const subtle = metamagic === 'subtle'
   const components = spell.component_definition?.components
+  const needsVerbal = Array.isArray(components) ? components.includes('V') : !illusion
   const unobservable = subtle && Array.isArray(components) && !components.includes('M') && !spell.material_component
   const slot = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][level - 1]
   const slowReason = slowTurnError(actor, turn, 'action')
@@ -55,9 +61,11 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : isBanished(actor) || isBanished(target) ? '离场生物不能准备或成为触发目标'
     : spell.support?.combat_mode === 'unavailable' ? '此法术尚未接入战斗效果'
     : fireball && !fireballSpreadRule(spell) ? '当前尚未开放火球术准备'
-    : (spell.aoe && !shatter && !fireball && !burningHands && !thunderwave && !lightningBolt && !iceStorm && !confusion && !slow && !sleep && !colorSpray) || spell.teleport_range || (/self|自身/i.test(String(spell.range)) && !isArmorOfAgathys(spell) && !burningHands && !thunderwave && !lightningBolt && !colorSpray) ? '当前准备法术使用单个触发目标'
+    : (spell.aoe && !illusion && !shatter && !fireball && !burningHands && !thunderwave && !lightningBolt && !iceStorm && !confusion && !slow && !sleep && !colorSpray) || spell.teleport_range || (/self|自身/i.test(String(spell.range)) && !disguise && !isArmorOfAgathys(spell) && !burningHands && !thunderwave && !lightningBolt && !colorSpray) ? '当前准备法术使用单个触发目标'
     : /bonus|reaction|附赠|反应/i.test(spell.casting_time || '') ? '准备法术的施法时间必须为一个动作'
     : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
+    : disguise && !disguiseCast ? '请选择有效的外观和施法资源'
+    : illusionError ? illusionError
     : slow && !validSlowAim ? '先选择缓慢术的立方原点和出发面'
     : (confusion || sleep) && !confusionPoint(aoeCenter) ? '先选择固定球心'
     : shatter && !validCenter ? '先选择碎裂术的固定范围中心'
@@ -69,16 +77,18 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : slowReason ? slowReason
     : turn.action_used ? '本回合动作已使用'
     : spell.level > 0 && turn.bonus_spell_cast ? '本回合施放附赠动作法术后只能再施放动作戏法'
-    : !subtle && actor?.conditions?.includes('silenced') ? '沉默中无法准备需要言语成分的法术'
+    : needsVerbal && !subtle && actor?.conditions?.includes('silenced') ? '沉默中无法准备需要言语成分的法术'
     : actor?.class_resources?.wild_shape_active && (actor.level || 1) < 18 ? '野性变身中不能准备法术'
-    : spell.level > 0 && !(slots?.[slot] > 0) ? '没有所选环级的法术位'
+    : spell.level > 0 && !freeDisguise && !(slots?.[slot] > 0) ? '没有所选环级的法术位'
     : (plantId ? blightPlantError({ combat, id: plantId, playerId, checkRange: false })
       : objectId ? fireBoltObjectError({ combat, id: objectId, playerId, checkRange: false }) : '')
       || chromaticOrbChoiceError(spell, spellDamageType) || (subtle ? subtleMetamagicReason(actor) : '')
       || spellMaterialReason(spell, actor, metamagic) || spellConsentReason(spell, combat, playerId, targetId)
   const declare = () => {
     const castLevel = spell.level === 0 ? 0 : level
-    const placement = plantId || objectId ? { spell_target_id: plantId || objectId }
+    const placement = illusion ? { illusion_placement: illusionPlacement }
+      : disguise ? { disguise_cast: disguiseCast }
+      : plantId || objectId ? { spell_target_id: plantId || objectId }
       : slow ? { aoe_center: aoeCenter, area_include_origin: areaIncludeOrigin }
       : shatter || fireball || iceStorm || confusion || sleep ? { aoe_center: aoeCenter }
       : burningHands || thunderwave || lightningBolt || colorSpray ? { aoe_direction: direction, area_include_origin: areaIncludeOrigin,
@@ -95,6 +105,8 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     <div className="spell-modal-action-status">
       {reason || `等待${target.name || '目标'}移动时选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
       {isArmorOfAgathys(spell) && ' 释放时只为你自己提供临时生命，移动生物只是触发目标。'}
+      {disguise && ' 释放时只改变自己的外观，移动生物只是触发者。'}
+      {illusion && ' 保留幻象表现和落点，释放时检查当时的射程与路径。'}
       {isAcidSplash(spell) && ' 释放时保留移动触发目标，可再选一个与其相距不超过 5 尺的可见生物。'}
       {sleep && ' 保留所选球心，释放时按当时范围内生物的生命值结算。'}
       {slow && validSlowAim && ' 保留所选立方原点和出发面。释放时从范围内选择 1–6 名生物，移动生物只负责触发。'}
@@ -107,7 +119,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       {thunderwave && direction && ` 保存方向 (${direction.replace('_', ', ')}) 和范围侧向偏移 ${areaFaceOffsetFt} 尺；释放时以你当时的位置为原点，结算立方内全部生物和完全在范围内的未固定物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；你不被自己推离，移动生物只是触发者。`}
       {objectId && ` 释放时攻击物体【${object?.name || '原物体'}】；${target?.name || '当前生物'}仅作为移动触发者。`}
       {plantId && ` 释放时作用于植物【${plant?.name || '原植物'}】，届时检查视线与射程；${target?.name || '当前生物'}仅作为移动触发者。`}
-      {' '}现在消耗动作{spell.level > 0 ? '和一个所选环级法术位' : ''}{subtle ? '，另消耗 1 点术法点' : ''}，并开始专注；触发时消耗反应。
+      {' '}现在消耗动作{freeDisguise ? '和一次魔法学徒施法' : spell.level > 0 ? '和一个所选环级法术位' : ''}{subtle ? '，另消耗 1 点术法点' : ''}，并开始专注；触发时消耗反应。
       射程在释放时检查；未释放或失去专注不会退还{subtle ? '已支付的施法资源' : '法术位'}。
       {unobservable ? '准备时的施法成分已免除，无法被察觉或反制。' : '准备时可能被反制；后续释放不会再次触发施法反制。'}
       {isBanishment(spell) && ' 当前准备放逐只作用于移动触发目标，升环不会自动追加目标。'}

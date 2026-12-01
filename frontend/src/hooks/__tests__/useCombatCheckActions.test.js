@@ -58,6 +58,22 @@ it('restores the exact Ready spell declaration after a network loss and changed 
   expect(restored.deps.showDice).not.toHaveBeenCalled()
 })
 
+it.each([
+  ['次级幻象', 0, { illusionPlacement:{ mode:'sound', option_id:'bell', point:{ x:5,y:4,z:10 } } }],
+  ['易容术', 1, { disguiseCast:{ resource:'magic_initiate', appearance:{ outfit:'formal', height_inches:12,build:'same' } } }],
+])('recovers the same prepared settings for %s', async (spellName, spellLevel, settings) => {
+  gameApi.readyAction.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ narration:'已准备法术' })
+  const first = mount()
+  await act(async () => first.result.current.handleCheckAction({ kind:'ready_spell', targetId:'foe',
+    spellName, spellLevel, ...settings }))
+  const original = gameApi.readyAction.mock.calls[0]
+  expect(original[3]).toMatchObject(settings)
+  first.unmount()
+  const restored = mount({ canActThisTurn:false, actorId:'other' })
+  await act(async () => restored.result.current.handleRecoverCheck())
+  expect(gameApi.readyAction.mock.calls[1]).toEqual(original)
+})
+
 describe('persistent combat checks', () => {
   it('retains a declared lunge through a lost Ready response', async () => {
     gameApi.readyAction.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ narration: '已准备突刺' })

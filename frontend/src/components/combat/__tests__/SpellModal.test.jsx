@@ -7,10 +7,10 @@ describe('SpellModal', () => {
     const spell = { name:'易容术', name_en:'Disguise Self', level:1, type:'utility', target_type:'self' }
     const p = { id:'p', hp_current:12, feats:[{name:'Magic Initiate',spell:'Disguise Self'}],
       class_resources:{ magic_initiate_spell_uses_remaining:1 } }
-    const cast = vi.fn()
+    const cast = vi.fn(), ready = vi.fn()
     render(<SpellModal spells={[spell]} quickPick={spell.name} slots={{ '1st':1 }} playerId="p"
       selectedTarget="foe" combat={{ entities:{ p, foe:{ id:'foe', hp_current:12, is_enemy:true } } }}
-      onCast={cast} onReady={vi.fn()} />)
+      onCast={cast} onReady={ready} />)
     fireEvent.change(await screen.findByLabelText('易容术资源'),{target:{value:'slot'}})
     fireEvent.change(screen.getByLabelText('高度变化（英寸）'),{target:{value:'12'}})
     fireEvent.change(screen.getByLabelText('体态'),{target:{value:'broader'}})
@@ -21,16 +21,19 @@ describe('SpellModal', () => {
     expect(cast).toHaveBeenCalledExactlyOnceWith(spell,1,{
       disguise_cast:{ appearance:{ height_inches:12, build:'broader', outfit:'formal' }, resource:'slot' },
     })
-    expect(screen.queryByRole('button',{name:'准备【易容术】'})).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:'准备【易容术】'}))
+    expect(ready).toHaveBeenCalledExactlyOnceWith(spell,1,'foe',{
+      disguise_cast:{ appearance:{ height_inches:12, build:'broader', outfit:'formal' }, resource:'slot' },
+    })
   })
 
   it('chooses a single Minor Illusion mode and an exact elevated placement', async () => {
     const spell = { name: '次级幻象', name_en: 'Minor Illusion', level: 0, range: 6, type: 'utility', casting_time: 'action' }
-    const cast = vi.fn()
+    const cast = vi.fn(), ready = vi.fn()
     render(<SpellModal spells={[spell]} quickPick={spell.name} playerId="p"
       combat={{ entities: { p: { id: 'p', char_class: 'Wizard' }, enemy: { id: 'enemy' } },
         entity_positions: { p: { x: 5, y: 5, z: 0 } } }}
-      selectedTarget="enemy" onCast={cast} onReady={vi.fn()} />)
+      selectedTarget="enemy" onCast={cast} onReady={ready} />)
     const mode = await screen.findByRole('combobox', { name: '幻象形式' })
     fireEvent.change(mode, { target: { value: 'sound' } })
     const presentation = screen.getByRole('combobox', { name: '幻象表现' })
@@ -46,7 +49,11 @@ describe('SpellModal', () => {
     expect(cast).toHaveBeenCalledExactlyOnceWith(spell, 0, {
       illusion_placement: { mode: 'sound', option_id: 'footsteps', point: { x: 11, y: 5, z: 5.5 } },
     })
-    expect(screen.queryByRole('button', { name: '准备【次级幻象】' })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByRole('spinbutton', { name: '横格' }), { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('button', { name: '准备【次级幻象】' }))
+    expect(ready).toHaveBeenCalledExactlyOnceWith(spell,0,'enemy',{
+      illusion_placement: { mode:'sound', option_id:'footsteps',point:{x:12,y:5,z:5.5} },
+    })
   })
 
   it.each([

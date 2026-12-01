@@ -49,7 +49,7 @@ def public_combat_payload(prompt):
         'pending_shove_fall',
         'blight_plant_snapshot', 'blight_plant_save', '_plant_bindings', '_plant_visibility', 'blight_plant_applications',
         '_ice_storm_terrain_sources', 'toll_spell_policy', 'toll_cast_snapshot', 'toll_target_facts', 'illusion_placement',
-        'disguise_cast', 'disguise_save_dc',
+        'disguise_cast', 'disguise_save_dc', 'ready_illusion_cast',
         'wild_magic_parent', 'wild_magic_cast_state', 'wild_magic_check_turn',
         'wild_magic_declared', 'wild_magic_ready_parent', 'wild_magic_deferred_resolution',
         'wild_magic_declaration_snapshot', '_slow_delayed_spell', '_slow_spell_proposal',

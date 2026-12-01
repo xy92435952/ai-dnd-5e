@@ -367,7 +367,7 @@ async def confirm_pending_spell(
     )
 
     spell_resource = (resolution or slow_resume or {}).get('spell_resource')
-    if pending.get("slot_already_consumed"):
+    if pending.get("slot_already_consumed") or (disguise_self and pending.get('ready_illusion_cast')):
         new_slots = dict(caster.spell_slots or {})
     elif pending.get("resource_source") == MAGIC_INITIATE_RESOURCE_SOURCE:
         try:
@@ -584,7 +584,7 @@ async def confirm_pending_spell(
     if minor_illusion:
         async def apply_effects(db, **arguments):
             return apply_minor_illusion(session, combat_obj, caster_entity_id, pending, illusion_placement,
-                arguments['spell_save_dc'])
+                (pending.get('ready_illusion_cast') or {}).get('dc', arguments['spell_save_dc']))
     elif disguise_self:
         async def apply_effects(db, **arguments):
             return apply_battle_disguise(session, caster_entity_id, pending, disguise_cast)

@@ -157,16 +157,16 @@ async def prepare_spell_roll(
         raise CombatSpellRollError(409, str(exc)) from exc
     from services.combat_minor_illusion_service import is_minor_illusion, validate_illusion_placement
     if illusion_placement is not None:
-        if not is_minor_illusion(spell) or release_readied_spell:
-            raise HTTPException(400, '幻象落点仅用于次级幻象的普通施法。')
+        if not is_minor_illusion(spell):
+            raise HTTPException(400, '幻象落点仅用于次级幻象。')
         if spell_level != 0:
             raise HTTPException(400, '次级幻象的环级必须为0。')
         validate_illusion_placement(session, combat_obj, caster, illusion_placement,
             target_ids=target_ids or ([target_id] if target_id else []), destination=destination, aoe_center=aoe_center)
     if disguise_cast is not None:
         from services.combat_disguise_service import is_disguise_self, validate_disguise_battle, validate_disguise_resource
-        if not is_disguise_self(spell) or release_readied_spell:
-            raise HTTPException(400, '外观选择仅用于易容术的普通施法。')
+        if not is_disguise_self(spell):
+            raise HTTPException(400, '外观选择仅用于易容术。')
         validate_disguise_battle(session, combat_obj, caster,
             target_ids=[*(target_ids or []), *([target_id] if target_id is not None else [])],
             destination=destination, aoe_center=aoe_center)

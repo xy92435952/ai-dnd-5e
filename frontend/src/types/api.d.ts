@@ -6310,12 +6310,14 @@ export interface components {
             combat_id?: string | null;
             /** Condition Text */
             condition_text?: string | null;
+            disguise_cast?: components["schemas"]["BattleDisguiseCast"] | null;
             /** Entity Id */
             entity_id: string;
             /** Evasive Footwork */
             evasive_footwork?: boolean | null;
             /** Expected Turn Token */
             expected_turn_token?: string | null;
+            illusion_placement?: components["schemas"]["IllusionPlacement"] | null;
             /**
              * Is Ranged
              * @default false

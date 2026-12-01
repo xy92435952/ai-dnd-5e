@@ -408,6 +408,8 @@ export const gameApi = {
       ...(options.moveToX != null ? { move_to_x: options.moveToX, move_to_y: options.moveToY } : {}),
       ...(options.spellName ? { spell_name: options.spellName, spell_level: options.spellLevel || 0 } : {}),
       ...(options.spellTargetId ? { spell_target_id: options.spellTargetId } : {}),
+      ...(options.illusionPlacement ? { illusion_placement: options.illusionPlacement } : {}),
+      ...(options.disguiseCast ? { disguise_cast: options.disguiseCast } : {}),
       ...(options.aoeCenter ? { aoe_center: options.aoeCenter } : {}),
       ...(options.aoeDirection ? { aoe_direction: options.aoeDirection } : {}),
       ...(typeof options.areaIncludeOrigin === 'boolean' ? { area_include_origin: options.areaIncludeOrigin } : {}),

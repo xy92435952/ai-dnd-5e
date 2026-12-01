@@ -197,7 +197,8 @@ async def ready_action(
         from services.rule_support_service import spell_admission_error
         from services.metamagic_service import spend_metamagic, tune_spell
         from services.combat_spell_roll_service import validate_spell_turn_state, CombatSpellRollError
-        error = spell_admission_error(spell_name, spell) or third_caster_spell_access_error(
+        error = spell_admission_error(spell_name, spell, has_illusion_placement=req.illusion_placement is not None,
+            has_disguise_cast=req.disguise_cast is not None) or third_caster_spell_access_error(
             actor, spell_name, spell, effective_spell_level)
         if error:
             raise HTTPException(400, error)
@@ -215,6 +216,9 @@ async def ready_action(
         from services.cantrip_source_service import bind_spell, CAST_KEY
         from services.cantrip_scaling_service import spell_damage_level
         spell = bind_spell(actor, spell, spell_name=spell_name)
+        from services.combat_ready_illusion_service import capture_ready_illusion
+        held_illusion = capture_ready_illusion(session, combat, actor, spell, req, effective_spell_level)
+        free_disguise = bool(held_illusion and req.disguise_cast and req.disguise_cast.resource == 'magic_initiate')
         character_level = spell_damage_level(actor)
         native_frost = (receipt_key and spell.get('name_en') == 'Ray of Frost'
             and spell.get('rules_version', '5e_2014') == '5e_2014')
@@ -239,7 +243,11 @@ async def ready_action(
         slot_already_consumed = False
         slot_key = None
         slots_remaining = None
-        if effective_spell_level > 0:
+        if free_disguise:
+            from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
+            consume_magic_initiate_spell_use(actor)
+            remaining_slots = dict(actor.spell_slots or {})
+        elif effective_spell_level > 0:
             slot_key = spell_service.slot_key(effective_spell_level)
             new_slots, slot_error = spell_service.consume_slot(dict(actor.spell_slots or {}), effective_spell_level)
             if slot_error:
@@ -275,6 +283,7 @@ async def ready_action(
             concentration_spell_name=concentration_spell_name,
             trigger_match=req.trigger_match,
         )
+        ready_payload.update(held_illusion)
         if req.metamagic == 'subtle':
             ready_payload.update(metamagic='subtle', sorcery_points_paid=1)
         if material_plan:
@@ -373,7 +382,7 @@ async def ready_action(
         from services.combat_ready_trigger_service import is_ordinary_ready_single_attack
         from services.combat_acid_splash_service import is_acid_splash
 
-        if (req.metamagic == 'subtle' or spell.get('name_en') in {'Fire Bolt', 'Magic Missile', 'Scorching Ray'}
+        if (held_illusion or req.metamagic == 'subtle' or spell.get('name_en') in {'Fire Bolt', 'Magic Missile', 'Scorching Ray'}
                 or area_snapshot and spell.get('rules_version', '5e_2014') == '5e_2014'
                 or is_acid_splash(spell) and spell.get('rules_version', '5e_2014') == '5e_2014'
                 or not req.spell_target_id and is_ordinary_ready_single_attack(spell_name, spell)):

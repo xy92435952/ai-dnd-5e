@@ -1793,6 +1793,16 @@ async def _resolve_ready_spell(
         spell = original_cast['spell'] if original_cast else validate_ready_spell(spell_name, spell_level)
         if supports_ready_area_spell(spell) and not saved_area:
             raise HTTPException(400, '旧准备范围法术没有完整原始快照，不能从当前目录补齐。')
+        from services.combat_minor_illusion_service import is_minor_illusion
+        from services.combat_disguise_service import is_disguise_self
+        minor_illusion = is_minor_illusion(spell)
+        disguise_self = is_disguise_self(spell)
+        original_illusion = None
+        if minor_illusion or disguise_self:
+            from services.combat_ready_illusion_service import require_held_illusion, perceives_illusion_trigger
+            if not await perceives_illusion_trigger(db, combat, actor, moving_id, enemies, old_pos):
+                return None
+            original_illusion = require_held_illusion(session, combat, actor_id, ready_action, spell)
         if allow_incoming_reactions:
             await ready_action_before_release(db, session, combat, actor, moving_id, ready_action, old_pos)
             if movement_ready_spell(combat, ready_action):
@@ -1810,7 +1820,7 @@ async def _resolve_ready_spell(
         from services.combat_temporary_hp_service import is_armor_of_agathys
         self_ward = is_armor_of_agathys(spell_name, spell)
         if (spell.get('type') == 'damage' or spell_requires_attack_roll(spell_name, spell) or is_magic_missile(spell_name, spell)
-                or core_spell_kind(spell_name, spell) == 'banishment' or self_ward or saved_area):
+                or core_spell_kind(spell_name, spell) == 'banishment' or self_ward or saved_area or original_illusion):
             result = await _resolve_ready_spell_attack(
                 db=db,
                 session=session,
@@ -1820,11 +1830,13 @@ async def _resolve_ready_spell(
                 spell_name=spell_name,
                 spell_level=spell_level,
                 spell=spell,
-                target_id=actor_id if self_ward else ready_action.get('spell_target_id') or moving_id,
+                target_id=(None if minor_illusion else actor_id if self_ward or disguise_self
+                    else ready_action.get('spell_target_id') or moving_id),
                 enemies=enemies,
                 slot_already_consumed=bool(ready_action.get("slot_already_consumed")),
                 character_level=ready_action.get('character_level'),
                 ready_action=ready_action, allow_incoming_reactions=allow_incoming_reactions,
+                original_illusion=original_illusion,
             )
         else:
             result = await cast_direct_spell(
@@ -1903,7 +1915,8 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
     shield = (getattr(result, 'log_dice_result', None) or {}).get('reaction_effect') or {}
     enemy_shield = shield if shield.get('source') == ENEMY_SHIELD_SOURCE else None
     from services.combat_temporary_hp_service import is_armor_of_agathys
-    target_name = (actor.name if is_armor_of_agathys(spell_name, spell)
+    from services.combat_disguise_service import is_disguise_self
+    target_name = (actor.name if is_armor_of_agathys(spell_name, spell) or is_disguise_self(spell)
         else ready_action.get('spell_target_name') or ready_action.get('target_name') or moving_id)
     spell_level = int(ready_action.get('spell_level') or 0)
     concentration_marker = ready_action.get('concentration_spell_name') or build_ready_spell_concentration_name(spell_name)
@@ -2053,12 +2066,13 @@ async def _resolve_ready_spell_attack(
     spell_name: str,
     spell_level: int,
     spell: dict[str, Any],
-    target_id: str,
+    target_id: str | None,
     enemies: list[dict[str, Any]],
     slot_already_consumed: bool = False,
     character_level: int | None = None,
     ready_action=None,
     allow_incoming_reactions=False,
+    original_illusion=None,
 ):
     from services.cantrip_source_service import bind_spell, CAST_KEY
     spell = bind_spell(actor, spell, spell_name=spell_name, saved=(ready_action or {}).get(CAST_KEY), paid=True)
@@ -2068,8 +2082,11 @@ async def _resolve_ready_spell_attack(
     from services.combat_acid_splash_service import held_ready_acid_splash
     from services.combat_temporary_hp_service import is_armor_of_agathys
     from services.combat_slow_cast_service import is_slow
+    from services.combat_minor_illusion_service import is_minor_illusion
+    from services.combat_disguise_service import is_disguise_self
+    illusion_snapshot, sensory_choice = original_illusion or (None, None)
     release_targets = ([str(actor_id)] if is_armor_of_agathys(spell_name, spell)
-        else ready_action.get('_release_target_ids') or [target_id])
+        else ready_action.get('_release_target_ids') or ([target_id] if target_id is not None else []))
     if is_slow(spell) and not ready_action.get('_release_target_ids'):
         from services.combat_ready_spell_targets_service import auto_ready_slow_targets, release_target_prompt
 
@@ -2102,7 +2119,7 @@ async def _resolve_ready_spell_attack(
         consume_slot=spell_service.consume_slot,
         calc_upcast_dice=spell_service.calc_upcast_dice,
         skip_turn_state_validation=True,
-        skip_slot_validation=slot_already_consumed,
+        skip_slot_validation=slot_already_consumed or illusion_snapshot is not None,
         store_pending_spell_result=False,
         release_readied_spell=True,
         ray_targeting=(ready_action or {}).get('ray_targeting'),
@@ -2121,6 +2138,8 @@ async def _resolve_ready_spell_attack(
         aoe_direction=(ready_action or {}).get('aoe_direction'),
         area_include_origin=(ready_action or {}).get('area_include_origin'),
         area_face_offset_ft=(ready_action or {}).get('area_face_offset_ft'),
+        illusion_placement=sensory_choice if is_minor_illusion(spell) else None,
+        disguise_cast=sensory_choice if is_disguise_self(spell) else None,
     )
     pending_spell = dict(prepared.pending_spell)
     # Resolve/validate with today's catalog, but continue the paid declaration's
@@ -2128,6 +2147,10 @@ async def _resolve_ready_spell_attack(
     pending_spell['spell_name'] = ready_action['spell_name']
     pending_spell['action_cost'] = 'none'  # Ready paid its action at declaration; release is a reaction.
     pending_spell['cast_costs_paid'] = True
+    if illusion_snapshot:
+        pending_spell.update(pending_spell_id=illusion_snapshot['id'], ready_illusion_cast=illusion_snapshot)
+        if is_disguise_self(spell):
+            pending_spell['disguise_save_dc'] = illusion_snapshot['dc']
     if ready_action.get('wild_magic_declared'):
         pending_spell['wild_magic_declared'] = True
         pending_spell['wild_magic_deferred_resolution'] = deepcopy(ready_action.get('wild_magic_deferred_resolution'))
@@ -2135,7 +2158,7 @@ async def _resolve_ready_spell_attack(
         pending_spell['character_level'] = character_level
     if slot_already_consumed:
         pending_spell["slot_already_consumed"] = True
-    return await confirm_pending_spell(
+    confirmed = await confirm_pending_spell(
         db,
         session_id=str(session.id),
         combat_obj=combat,
@@ -2152,6 +2175,9 @@ async def _resolve_ready_spell_attack(
         save_origin={'source': 'ready_spell', 'caster_id': actor_id, 'ready_action': ready_action,
             'allow_hit_reactions': allow_incoming_reactions},
     )
+    if original_illusion and confirmed.cancelled:
+        raise HTTPException(409, confirmed.narration)
+    return confirmed
 
 
 def _ready_grid_distance(a: dict[str, Any] | None, b: dict[str, Any] | None, *,

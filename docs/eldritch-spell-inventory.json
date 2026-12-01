@@ -1919,8 +1919,8 @@
         "summary": "在30尺内的有路径落点创造声响或五尺物体图像，持续一分钟。图像可被穿过、触碰或辨析。",
         "combat_mode": "action",
         "limitations": [
-          "战斗普通施法选择一项预设声响或图像；探索可由主持从相同范围的表现中选择。",
-          "行动中可以解消，重新施放替换原幻象。可被反制，不消耗法术位。准备和托管施放尚未接入。"
+          "普通战斗及玩家准备选择一项预设声响或图像；探索可由主持从相同范围的表现中选择。",
+          "行动中可以解消，重新施放替换原幻象。可被反制，不消耗法术位。托管施放尚未接入。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
@@ -1933,23 +1933,25 @@
         "backend/services/rule_support_service.py",
         "backend/services/combat_minor_illusion_service.py",
         "backend/services/exploration_illusion_service.py",
-        "backend/services/exploration_narrative_cantrip_service.py"
+        "backend/services/exploration_narrative_cantrip_service.py",
+        "backend/services/combat_ready_illusion_service.py"
       ],
       "evidence": [
         "backend/tests/unit/test_rule_support.py",
         "backend/tests/integration/test_combat_minor_illusion.py",
         "backend/tests/integration/test_exploration_illusion_transitions.py",
+        "backend/tests/integration/test_ready_illusions.py",
         "docs/eldritch-ai-exploration-adjudication.md"
       ],
       "behavior_review": {
         "target_cost": "30尺内选择一个无完全掩护的三维点，核实戏法来源和姿势/材料，动作施放不扣法术位。",
         "duration_end": "单一声响或图像按十个共用六秒时段计时，成功重施替换，原施法者可用动作解消。可信战场位置跨阶段保留。",
         "persistence_replay": "复用战斗及探索的正式回执。落点、版本、反制后的原请求和个人检定由服务端持久化。",
-        "multiplayer": "操作者限定角色行动和回执，感知与识破按角色投影；本批不签收准备动作和托管施法。",
-        "ui": "战斗法术书选择形式、表现和落点；探索及战斗视角分别显示可感知内容，提供接触、辨析和解消。"
+        "multiplayer": "操作者限定角色行动和回执，感知与识破按角色投影；玩家决定释放或保留准备。",
+        "ui": "战斗法术书选择形式、表现和落点，可绑定另一生物移动来准备；视角面板提供接触、辨析和解消。"
       },
       "gaps": [
-        "普通战斗及可信探索已接预设声响/图像、接触穿透、原DC、个人识破与反制；准备、托管施放及自由表现仍待验收。"
+        "玩家普通战斗、准备和可信探索已接预设声响/图像、接触穿透、原DC、个人识破与反制；托管施放及自由表现仍待验收。"
       ],
       "estimate_days": [
         0.5,
@@ -4140,8 +4142,8 @@
         "summary": "使用动作改变自己的外观。形体轮廓保持原结构，最多显得高或矮一尺，一小时后结束。",
         "combat_mode": "action",
         "limitations": [
-          "普通战斗与可信探索可按观察者显示队伍外观，可接触检查、调查辨析和主动解消。",
-          "准备与托管施放、NPC的社会反应、特殊来源与完整外观选项仍待接入。"
+          "普通战斗、玩家准备与可信探索可按观察者显示队伍外观，可接触检查、调查辨析和主动解消。",
+          "具名探索NPC可按原施法难度调查或询问；托管施放、特殊来源与完整外观选项仍待接入。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
@@ -4155,7 +4157,8 @@
         "backend/services/exploration_disguise_service.py",
         "backend/services/combat_disguise_service.py",
         "backend/services/exploration_illusion_service.py",
-        "backend/services/exploration_appearance_observer_service.py"
+        "backend/services/exploration_appearance_observer_service.py",
+        "backend/services/combat_ready_illusion_service.py"
       ],
       "evidence": [
         "backend/tests/unit/test_rule_support.py",
@@ -4163,6 +4166,7 @@
         "backend/tests/integration/test_combat_disguise.py",
         "backend/tests/integration/test_exploration_disguise_observers.py",
         "backend/tests/integration/test_third_caster_endpoints.py",
+        "backend/tests/integration/test_ready_illusions.py",
         "docs/eldritch-ai-exploration-adjudication.md"
       ],
       "behavior_review": {
@@ -4173,7 +4177,7 @@
         "ui": "探索场景和战斗法术书可施放；视角面板可读取外观、接触检查、辨析或解消。"
       },
       "gaps": [
-        "探索和玩家普通战斗已接自施、装束、轮廓差异、调查、个人识破与反制；探索已接具名NPC观察及询问，准备、托管、外观素材及其余特殊来源仍待验收。"
+        "探索、玩家普通战斗和准备已接自施、装束、轮廓差异、调查、个人识破与反制；探索已接具名NPC观察及询问，托管、外观素材及其余特殊来源仍待验收。"
       ],
       "estimate_days": [
         0.5,

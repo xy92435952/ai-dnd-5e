@@ -516,7 +516,10 @@ export default function SpellModal({
             : onCast(spell, castLevel)}
           onClose={onClose}
         />}
-        <ReadySpellControl spell={selectedSpell} level={level} targetId={fireBolt || blight ? selectedTarget : primaryTarget} playerId={playerId}
+        <ReadySpellControl spell={selectedSpell} level={level} targetId={fireBolt || blight || illusion || disguise ? selectedTarget : primaryTarget} playerId={playerId}
+          illusionPlacement={illusionPlacement}
+          disguiseCast={disguiseAppearance && chosenDisguiseResource
+            ? { appearance: disguiseAppearance, resource: chosenDisguiseResource.key } : null}
           spellTargetId={plantId || fireBoltObjectId || undefined}
           aoeCenter={slow && !lockedCenter ? null : effectiveAoe}
           areaIncludeOrigin={slow ? slowPlacement.includeOrigin : includeOrigin}

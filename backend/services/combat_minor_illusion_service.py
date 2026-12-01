@@ -18,17 +18,22 @@ def is_minor_illusion(spell):
         and spell.get('rules_version', '5e_2014') == '5e_2014')
 
 
+def illusion_board_point(placement):
+    point = placement.point.model_dump()
+    if not sphere_board_position(point):
+        raise HTTPException(400, '请选择战场内有效的幻象落点。')
+    return point
+
+
 def validate_illusion_placement(session, combat, caster, placement, *, target_ids=(), destination=None, aoe_center=None):
     if target_ids or destination is not None or aoe_center is not None:
         raise HTTPException(400, '次级幻象只接受一个独立落点。')
     origin = battle_position(session, read_gameplay_state(session), caster, combat)
     if origin is None:
         raise HTTPException(409, '当前战斗没有可信的施法起点。')
-    start, point = origin.model_dump(), placement.point.model_dump()
+    start, point = origin.model_dump(), illusion_board_point(placement)
     if not sphere_board_position(start):
         raise HTTPException(409, '当前战斗没有可信的施法起点。')
-    if not sphere_board_position(point):
-        raise HTTPException(400, '请选择战场内有效的幻象落点。')
     if max(5 * abs(start['x'] - point['x']), 5 * abs(start['y'] - point['y']), abs(start['z'] - point['z'])) > 30:
         raise HTTPException(400, '次级幻象的落点须在30尺内。')
     grid = combat.grid_data or {}

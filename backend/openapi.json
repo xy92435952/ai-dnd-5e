@@ -10166,6 +10166,16 @@
             ],
             "title": "Condition Text"
           },
+          "disguise_cast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BattleDisguiseCast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "entity_id": {
             "title": "Entity Id",
             "type": "string"
@@ -10191,6 +10201,16 @@
               }
             ],
             "title": "Expected Turn Token"
+          },
+          "illusion_placement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IllusionPlacement"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "is_ranged": {
             "default": false,
