@@ -4,16 +4,32 @@ export const minorIllusionOptions = {
 }
 
 export const minorIllusionDescriptionLimit = 200
+export const minorIllusionSoundOffsets = Array.from({ length: 10 }, (_, index) => index)
+export const initialMinorIllusionSoundDraft = [{ offset_rounds: 0, description: '' }]
 
 export function validMinorIllusionDescription(value) {
   const text = typeof value === 'string' ? value.trim() : ''
   return Boolean(text && text.length <= minorIllusionDescriptionLimit && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(text))
 }
 
+export function parseMinorIllusionSoundSchedule(draft) {
+  if (!Array.isArray(draft) || !draft.length || draft.length > minorIllusionSoundOffsets.length) return null
+  const offsets = draft.map(cue => cue.offset_rounds)
+  if (new Set(offsets).size !== offsets.length || !offsets.every(offset => minorIllusionSoundOffsets.includes(offset))
+      || !draft.every(cue => validMinorIllusionDescription(cue.description))) return null
+  return draft.map(cue => ({ ...cue, description: cue.description.trim() }))
+    .sort((left, right) => left.offset_rounds - right.offset_rounds)
+}
+
 export function minorIllusionPointError(placement) {
   if (!placement || !Object.hasOwn(minorIllusionOptions, placement.mode)
-      || (placement.option_id !== 'custom' && !Object.hasOwn(minorIllusionOptions[placement.mode], placement.option_id))) {
+      || (!['custom', 'scheduled'].includes(placement.option_id)
+        && !Object.hasOwn(minorIllusionOptions[placement.mode], placement.option_id))) {
     return '请选择幻象形式和表现'
+  }
+  if (placement.option_id === 'scheduled'
+      && (placement.mode !== 'sound' || !parseMinorIllusionSoundSchedule(placement.sound_schedule))) {
+    return '请填写每一段声响，并选择不同的发声时点'
   }
   if (placement.option_id === 'custom' && !validMinorIllusionDescription(placement.illusion_description)) {
     return '请输入一行有效的幻象描述'

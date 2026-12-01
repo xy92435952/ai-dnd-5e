@@ -3058,6 +3058,8 @@ export interface components {
             point?: components["schemas"]["TouchPosition"] | null;
             /** Request Id */
             request_id: string;
+            /** Sound Schedule */
+            sound_schedule?: components["schemas"]["IllusionSoundCue"][] | null;
             /**
              * Spell
              * @enum {string}
@@ -5197,8 +5199,17 @@ export interface components {
              * Option Id
              * @enum {string}
              */
-            option_id: "chest" | "chair" | "footprints" | "bell" | "footsteps" | "rustle" | "custom";
+            option_id: "chest" | "chair" | "footprints" | "bell" | "footsteps" | "rustle" | "custom" | "scheduled";
             point: components["schemas"]["TouchPosition"];
+            /** Sound Schedule */
+            sound_schedule?: components["schemas"]["IllusionSoundCue"][] | null;
+        };
+        /** IllusionSoundCue */
+        IllusionSoundCue: {
+            /** Description */
+            description: string;
+            /** Offset Rounds */
+            offset_rounds: number;
         };
         /** JoinRoomRequest */
         JoinRoomRequest: {

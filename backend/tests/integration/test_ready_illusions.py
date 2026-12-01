@@ -51,6 +51,7 @@ async def waiting_choice(client, route, owner, actor):
 @pytest.mark.parametrize('variant, resource, description', [
     ('image','slot',None), ('sound','slot',None), ('disguise','slot',None), ('disguise','magic_initiate',None),
     ('image','slot','一只捆着麻绳的陶罐'), ('sound','slot','金属钥匙轻轻碰撞声'),
+    ('scheduled_sound','slot',None),
 ])
 async def test_ignore_then_release_keeps_original_dc_payment_and_effect(
         client, db_session, two_observers, monkeypatch, variant, resource, description):
@@ -64,7 +65,14 @@ async def test_ignore_then_release_keeps_original_dc_payment_and_effect(
         await db_session.commit()
     combat = await open_battle(client,db_session,two_observers)
     route = f'/game/combat/{session.id}'
+    scheduled = variant == 'scheduled_sound'
+    variant = 'sound' if scheduled else variant
     payload = declaration(caster,combat,visitor.id,variant,resource=resource)
+    if scheduled:
+        payload['illusion_placement'].update(option_id='scheduled', sound_schedule=[
+            {'offset_rounds': 0, 'description': '木耳坠叩在桌面上'},
+            {'offset_rounds': 2, 'description': '木耳坠第二声叩响'},
+        ])
     if description:
         payload['illusion_placement'].update(option_id='custom', illusion_description=description)
     dice = dice_spy(monkeypatch)
@@ -138,6 +146,10 @@ async def test_ignore_then_release_keeps_original_dc_payment_and_effect(
         assert visible[key]
         if description:
             assert effect.illusion_description == visible[key][0][label] == description
+        if scheduled:
+            assert effect.sound_schedule.start_tick == 0
+            assert visible[key][0][label] == '木耳坠叩在桌面上'
+            assert '木耳坠' not in staged.text and '木耳坠' not in released.text
     assert effect.spell_save_dc == expected_dc
     assert not dice.call_count
 

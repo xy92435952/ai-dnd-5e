@@ -254,6 +254,7 @@ async def test_configured_model_through_production_http(client, db_session, cant
 @pytest.mark.parametrize('mode, description', [
     ('sound', None), ('image', None),
     ('sound', '铁门后传来三下敲门声'), ('image', '覆着松针的小石碑'),
+    ('scheduled', '铜门沉闷地合上'),
 ])
 async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
         client, db_session, cantrip_scene, monkeypatch, sample_user, combat_server_dice, answer, mode, description):
@@ -299,7 +300,9 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
 
     intent = '' if description else ('木箱' if mode == 'image' else '脚步声')
     body = make_request(session, caster, 'minor-illusion', intent)
-    if description:
+    if mode == 'scheduled':
+        body['sound_schedule'] = [{'offset_rounds': 0, 'description': description}]
+    elif description:
         body['illusion_description'] = description
     if mode == 'image':
         body['illusion_mode'] = 'image'
@@ -311,7 +314,8 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
     assert not model.await_count and not npc.await_count
     assert (await client.post(endpoint(session), headers=headers, json=body)).json() == waiting
     if description:
-        changed = {**body, 'illusion_description': '改过的描述'}
+        changed = {**body, 'sound_schedule': [{'offset_rounds': 1, 'description': description}]} if mode == 'scheduled' else {
+            **body, 'illusion_description': '改过的描述'}
         assert (await client.post(endpoint(session), headers=headers, json=changed)).status_code == 409
     assert (await client.post(endpoint(session), headers=headers, json={**body, 'request_id': str(uuid4())})).status_code == 409
 
@@ -349,7 +353,12 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
         effect, = effects.values()
         assert effect.illusion_mode == ('image' if mode == 'image' else None)
         if description:
-            assert effect.illusion_description == description and terminal['selection'] == 'player'
+            assert terminal['selection'] == 'player'
+            if mode == 'scheduled':
+                assert effect.sound_schedule.start_tick == 1
+                assert effect.sound_schedule.cues[0].description == description
+            else:
+                assert effect.illusion_description == description
             assert npc.await_args.args[0] == description
             sensed = await client.get(f'{endpoint(session)}/{reactor.id}', headers=guest_auth)
             sensed_key, label_key = ('observed_images', 'object_name') if mode == 'image' else ('observed_sounds', 'description')

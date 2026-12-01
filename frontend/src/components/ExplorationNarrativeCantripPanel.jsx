@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react'
 import { gameApi } from '../api/client'
 import DisguiseAppearanceFields from './DisguiseAppearanceFields'
+import IllusionSoundScheduleFields from './IllusionSoundScheduleFields'
 import { defaultDisguiseDraft, parseDisguiseAppearance } from '../utils/disguise'
-import { minorIllusionDescriptionLimit, validMinorIllusionDescription } from '../utils/minorIllusion'
+import {
+  initialMinorIllusionSoundDraft, minorIllusionDescriptionLimit, parseMinorIllusionSoundSchedule,
+  validMinorIllusionDescription,
+} from '../utils/minorIllusion'
 import './ExplorationApproachPanel.css'
 import './ExplorationSleepPanel.css'
 
@@ -20,7 +24,8 @@ export default function ExplorationNarrativeCantripPanel({
   const [chosen, setChosen] = useState('')
   const [pointDraft, setPointDraft] = useState({})
   const [illusionMode, setIllusionMode] = useState('sound')
-  const [customIllusion, setCustomIllusion] = useState(false)
+  const [illusionPresentation, setIllusionPresentation] = useState('model')
+  const [illusionSoundDraft, setIllusionSoundDraft] = useState(initialMinorIllusionSoundDraft)
   const [objectId, setObjectId] = useState('')
   const [intent, setIntent] = useState('')
   const [disguiseSlotKey, setDisguiseSlotKey] = useState('')
@@ -49,8 +54,10 @@ export default function ExplorationNarrativeCantripPanel({
   const cleaning = spell === 'prestidigitation'
   const minorIllusion = spell === 'minor-illusion'
   const image = minorIllusion && illusionMode === 'image'
-  const custom = minorIllusion && customIllusion
-  const invalidDescription = custom && !validMinorIllusionDescription(intent)
+  const custom = minorIllusion && illusionPresentation === 'custom'
+  const scheduled = minorIllusion && !image && illusionPresentation === 'scheduled'
+  const soundSchedule = scheduled ? parseMinorIllusionSoundSchedule(illusionSoundDraft) : null
+  const invalidDescription = (custom && !validMinorIllusionDescription(intent)) || (scheduled && !soundSchedule)
   const currentObject = view?.cleanable_objects?.some(item => item.id === objectId) ? objectId : ''
   const point = Object.fromEntries(axes.map(([axis]) => [axis, pointDraft[axis] ?? view?.board?.origin?.[axis] ?? 0]))
   const battle = view?.battle
@@ -74,7 +81,8 @@ export default function ExplorationNarrativeCantripPanel({
     try {
       const command = interaction || {
         spell,
-        ...(custom ? { illusion_description: intent.trim() } : { intent: intent.trim() }),
+        ...(scheduled ? { sound_schedule: soundSchedule }
+          : custom ? { illusion_description: intent.trim() } : { intent: intent.trim() }),
         ...(image ? { illusion_mode: 'image' } : {}),
         ...(cleaning ? { object_id: currentObject } : {
           point: Object.fromEntries(axes.map(([axis]) => [axis, Number(point[axis])]))
@@ -112,7 +120,7 @@ export default function ExplorationNarrativeCantripPanel({
     onToggle={event => setExpanded(event.currentTarget.open)}>
     <summary>{combatMode ? '战场物件 · 你的视角' : hasAppearance ? '探索施法与外观' : '探索戏法 · AI 主持'}</summary>
     <div className="approach-content">
-      {spell && !custom && <p>AI 根据你的意图选择表现。施法、物品和计时由游戏规则结算。</p>}
+      {spell && !custom && !scheduled && <p>AI 根据你的意图选择表现。施法、物品和计时由游戏规则结算。</p>}
       {error && <p role="alert">{error}</p>}
       {result && <p role="status">{result.narration}</p>}
       {pending && <button type="button" className="btn-gold" disabled={disabled || busy}
@@ -196,7 +204,7 @@ export default function ExplorationNarrativeCantripPanel({
           <label>探索戏法
             <select value={spell} disabled={blocked} onChange={event => {
               setChosen(event.target.value)
-              setCustomIllusion(false)
+              setIllusionPresentation('model')
               setIntent('')
             }}>
               {view.spells.map(id => <option key={id} value={id}>{spells[id].label} · {spells[id].effect}</option>)}
@@ -205,6 +213,7 @@ export default function ExplorationNarrativeCantripPanel({
           {minorIllusion && <label>幻象形式
             <select value={illusionMode} disabled={blocked} onChange={event => {
               setIllusionMode(event.target.value)
+              if (event.target.value === 'image' && scheduled) setIllusionPresentation('model')
               setIntent('')
             }}>
               <option value="sound">声响</option>
@@ -212,12 +221,13 @@ export default function ExplorationNarrativeCantripPanel({
             </select>
           </label>}
           {minorIllusion && <label>幻象表现
-            <select value={customIllusion ? 'custom' : 'model'} disabled={blocked} onChange={event => {
-              setCustomIllusion(event.target.value === 'custom')
+            <select value={illusionPresentation} disabled={blocked} onChange={event => {
+              setIllusionPresentation(event.target.value)
               setIntent('')
             }}>
               <option value="model">AI 选择</option>
               <option value="custom">自定义表现</option>
+              {!image && <option value="scheduled">分段发声</option>}
             </select>
           </label>}
           {cleaning && <label>清洁物件
@@ -235,12 +245,13 @@ export default function ExplorationNarrativeCantripPanel({
               onChange={event => setPointDraft(previous => ({ ...previous, [axis]: event.target.value }))} />
           </label>)}
         </div>}
+        {scheduled && <IllusionSoundScheduleFields draft={illusionSoundDraft} onChange={setIllusionSoundDraft} disabled={blocked} />}
         <div className="sleep-aim-actions">
-          <label>{custom ? (image ? '五尺立方内的物体描述' : '声响描述') : '表现意图（可选）'}
+          {!scheduled && <label>{custom ? (image ? '五尺立方内的物体描述' : '声响描述') : '表现意图（可选）'}
             <input value={intent} maxLength={minorIllusionDescriptionLimit} required={custom}
               placeholder={image ? '例如一个木箱' : spells[spell].prompt} disabled={blocked}
               onChange={event => setIntent(event.target.value)} />
-          </label>
+          </label>}
           <button type="submit" className="btn-gold" disabled={blocked || invalidDescription || (cleaning && !currentObject)}>施放戏法</button>
         </div>
       </form>}

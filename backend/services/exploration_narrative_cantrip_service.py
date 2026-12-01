@@ -5,7 +5,9 @@ import json
 from fastapi import HTTPException
 
 from models import GameLog
-from schemas.narrative_cantrip import ActiveCantrip, CantripBoard, CantripResult, CantripView, CleanableObject, StoredCantrip
+from schemas.narrative_cantrip import (
+    ActiveCantrip, ActiveIllusionSound, CantripBoard, CantripResult, CantripView, CleanableObject, StoredCantrip,
+)
 from services.adjudication_service import assert_no_pending_adjudication
 from services.banishment_continuation_service import scope
 from services.banishment_world_service import present_in_scene
@@ -14,9 +16,9 @@ from services.combat_action_rules_service import action_blocking_reasons
 from services.combat_boss_command_service import assert_no_pending_boss_window
 from services.combat_command_service import combat_receipt, remember_combat_response, replay_combat_response
 from services.combat_core_spell_service import sight_blocked
-from services.exploration_illusion_service import IMAGE_OBJECTS, ILLUSION_SOUNDS, battle_observations, observation_view
+from services.exploration_illusion_service import IMAGE_OBJECTS, ILLUSION_SOUNDS, battle_observations, illusion_label, observation_view
 from services.exploration_interval_service import advance_exploration_interval
-from services.exploration_npc_ruling_service import rule_observers
+from services.exploration_npc_ruling_service import observe_active_illusions, rule_observers
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_action_service import stop_casting_for_activity
 from services.long_casting_clock_service import interrupt_casts_for_events, world_tick
@@ -173,7 +175,9 @@ def result(session, request, status, narration, **details):
 
 
 async def finish_cantrip(db, session, caster, request, saved, outcome):
-    timing = await advance_exploration_interval(db, session, receipt_key(request), casting=True)
+    replacing = str(caster.id) if outcome == 'resolved' and request.spell == 'minor-illusion' else None
+    timing = await advance_exploration_interval(db, session, receipt_key(request), casting=True,
+        replaced_illusion_caster=replacing)
     elapsed = timing['elapsed_rounds'] * 6
     spec = CANTRIPS[request.spell]
     status, narration = 'interrupted', f'{spec.label}中断。'
@@ -194,27 +198,33 @@ async def finish_cantrip(db, session, caster, request, saved, outcome):
                     and point.model_dump() == saved['actual_center']):
                 image = request.illusion_mode == 'image'
                 custom = request.illusion_description
-                if custom is None:
+                schedule = request.sound_schedule
+                if custom is None and schedule is None:
                     choices = ILLUSION_IMAGES if image else spec.choices
                     option, source = await presentation(request.intent, choices)
                     stimulus = choices[option]
                     narration = f'{spec.label}生效，{stimulus}。'
                 else:
-                    option, source, stimulus = 'custom', 'player', custom
+                    option = 'scheduled' if schedule is not None else 'custom'
+                    source, stimulus = 'player', custom
                     # The description is visible through the actor-scoped sensory view.
                     narration = f'{spec.label}生效。'
                 status = 'resolved'
                 details.update(option_id=option, selection=source)
                 if entity is None:
-                    expiry = world_tick(session) + 10
+                    now = world_tick(session)
+                    expiry = now + 10
+                    playback = ActiveIllusionSound(start_tick=now, cues=schedule) if schedule is not None else None
                     # Images occupy one five-foot cube in the effect ledger, not the physical map.
                     row = StoredCantrip(caster_id=str(caster.id), spell=request.spell, point=point,
                         option_id=option, anchor=saved['anchor'], expires_at_tick=expiry,
                         illusion_mode='image' if image else None, illusion_description=custom,
-                        spell_save_dc=saved.get('spell_save_dc'))
+                        sound_schedule=playback, spell_save_dc=saved.get('spell_save_dc'))
                     state.adjudication.narrative_cantrips[f'{caster.id}:{request.spell}'] = row
                     details['expires_at_tick'] = expiry
-                    if request.spell in {'minor-illusion', 'mage-hand'} and (
+                    if playback is not None:
+                        stimulus = illusion_label(row, now)
+                    if stimulus is not None and request.spell in {'minor-illusion', 'mage-hand'} and (
                             request.spell != 'minor-illusion' or 'spell_save_dc' in saved):
                         observed = await rule_observers(session, caster, state, row, stimulus)
                         narration += ''.join(observed)
@@ -223,6 +233,8 @@ async def finish_cantrip(db, session, caster, request, saved, outcome):
                     details['object_cleaned'] = True
                     narration = f'{spec.label}清洁了{entity.name}，{spec.choices[option]}。'
                 write_gameplay_state(session, state)
+    if replacing is not None and elapsed and status != 'resolved':
+        await observe_active_illusions(db, session)
     db.add(GameLog(session_id=session.id, role='system', log_type='system', content=narration))
     return result(session, request, status, narration, elapsed_seconds=elapsed, **details)
 

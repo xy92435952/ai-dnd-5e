@@ -1,7 +1,7 @@
 """Exploration cantrips with a fixed mechanical effect and bounded narration."""
 from typing import Annotated, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from schemas.exploration_observer import AppearanceObservation, ObserverRuling
 from schemas.physical_damage import PhysicalSceneAnchor, TouchPosition
@@ -11,6 +11,30 @@ IllusionMode = Literal['sound', 'image']
 IllusionDescription = Annotated[str, StringConstraints(
     strip_whitespace=True, min_length=1, max_length=200, pattern=r'^[^\p{Cc}\p{Zl}\p{Zp}]+$',
 )]
+
+MINOR_ILLUSION_ROUNDS = 10
+
+
+class IllusionSoundCue(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+
+    offset_rounds: int = Field(ge=0, lt=MINOR_ILLUSION_ROUNDS)
+    description: IllusionDescription
+
+
+def ordered_sound_cues(cues):
+    if len({cue.offset_rounds for cue in cues}) != len(cues):
+        raise ValueError('Choose distinct times for each sound')
+    return sorted(cues, key=lambda cue: cue.offset_rounds)
+
+
+IllusionSoundCues = Annotated[list[IllusionSoundCue],
+    Field(min_length=1, max_length=MINOR_ILLUSION_ROUNDS), AfterValidator(ordered_sound_cues)]
+
+
+class ActiveIllusionSound(BaseModel):
+    start_tick: int = Field(ge=0)
+    cues: IllusionSoundCues
 
 
 class CantripIntent(BaseModel):
@@ -30,8 +54,13 @@ class CantripIntent(BaseModel):
     illusion_mode: IllusionMode | None = Field(default=None, exclude_if=lambda value: value is None)
     illusion_description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
 
+    sound_schedule: IllusionSoundCues | None = Field(default=None, exclude_if=lambda value: value is None)
+
     @model_validator(mode='after')
     def validate_illusion_presentation(self):
+        if self.sound_schedule is not None and (self.spell != 'minor-illusion' or self.illusion_mode == 'image'
+                or self.illusion_description is not None or self.intent.strip()):
+            raise ValueError('A sound schedule is the entire presentation of a Minor Illusion sound')
         if self.spell != 'minor-illusion' and (self.illusion_mode is not None or self.illusion_description is not None):
             raise ValueError('Only Minor Illusion accepts an illusion presentation')
         if self.illusion_description is not None and self.intent.strip():
@@ -50,6 +79,7 @@ class ActiveCantrip(BaseModel):
 class StoredCantrip(ActiveCantrip):
     caster_id: str
     illusion_description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
+    sound_schedule: ActiveIllusionSound | None = Field(default=None, exclude_if=lambda value: value is None)
     anchor: PhysicalSceneAnchor
     spell_save_dc: int | None = Field(default=None, exclude_if=lambda value: value is None)
     cast_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -70,13 +100,18 @@ class IllusionPlacement(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
 
     mode: IllusionMode
-    option_id: Literal['chest', 'chair', 'footprints', 'bell', 'footsteps', 'rustle', 'custom']
+    option_id: Literal['chest', 'chair', 'footprints', 'bell', 'footsteps', 'rustle', 'custom', 'scheduled']
     point: TouchPosition
     illusion_description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
+    sound_schedule: IllusionSoundCues | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def validate_option(self):
-        if self.option_id == 'custom':
+        if self.option_id == 'scheduled' or self.sound_schedule is not None:
+            if (self.mode != 'sound' or self.option_id != 'scheduled' or self.sound_schedule is None
+                    or self.illusion_description is not None):
+                raise ValueError('A sound schedule is the entire presentation of a Minor Illusion sound')
+        elif self.option_id == 'custom':
             if self.illusion_description is None:
                 raise ValueError('A custom illusion requires a sensory description')
         elif self.illusion_description is not None or (

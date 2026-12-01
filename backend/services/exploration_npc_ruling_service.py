@@ -164,7 +164,7 @@ async def rule_observers(session, caster, state, effect, stimulus):
 
 
 
-async def observe_active_images(db, session):
+async def observe_active_illusions(db, session, *, excluded_caster=None):
     from fastapi import HTTPException
     from models import Character, GameLog
     from services.adjudication_service import assert_no_pending_adjudication
@@ -182,9 +182,12 @@ async def observe_active_images(db, session):
     anchor = scope(session)
     if scene.model_dump(include=set(anchor)) != anchor:
         return
-    active = sorted((effect for effect in live_illusions(session, state)
-        if effect.illusion_mode == 'image' and illusion_label(effect)),
-        key=lambda effect: (effect.expires_at_tick, effect.caster_id))
+    tick = world_tick(session)
+    active = sorted(((effect, label) for effect in live_illusions(session, state)
+        if effect.caster_id != excluded_caster
+        and (effect.illusion_mode == 'image' or effect.sound_schedule is not None)
+        and (label := illusion_label(effect, tick)) is not None),
+        key=lambda pair: (pair[0].expires_at_tick, pair[0].caster_id))
     if not active:
         return
     try:
@@ -194,14 +197,14 @@ async def observe_active_images(db, session):
             raise
         return
     changed = False
-    for effect in active:
+    for effect, label in active:
         caster = await db.get(Character, effect.caster_id)
         if (caster is None or caster.session_id != session.id or effect.caster_id not in scene.positions
                 or not present_in_scene(caster, session)):
             caster = None
         previous = len(effect.observer_rulings)
-        replies = await rule_observers(session, caster, state, effect,
-            f'场景里有{illusion_label(effect)}的图像。')
+        stimulus = f'场景里有{label}的图像。' if effect.illusion_mode == 'image' else label
+        replies = await rule_observers(session, caster, state, effect, stimulus)
         changed = changed or len(effect.observer_rulings) != previous
         if replies:
             db.add(GameLog(session_id=session.id, role='system', log_type='system', content=''.join(replies)))

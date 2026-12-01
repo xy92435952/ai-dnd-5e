@@ -2,7 +2,7 @@
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from schemas.narrative_cantrip import IllusionPlacement, StoredCantrip
+from schemas.narrative_cantrip import ActiveIllusionSound, IllusionPlacement, MINOR_ILLUSION_ROUNDS, StoredCantrip
 from services.banishment_continuation_service import scope
 from services.combat_area_target_service import SOLID_AREA_TERRAIN, shatter_path_blocked, sphere_board_position
 from services.combat_spell_application_service import SpellApplicationResult
@@ -56,10 +56,14 @@ def require_illusion_placement(pending):
 
 def apply_minor_illusion(session, combat, caster_id, pending, placement, spell_save_dc):
     state = read_gameplay_state(session)
+    now = world_tick(session)
+    playback = (ActiveIllusionSound(start_tick=now, cues=placement.sound_schedule)
+        if placement.sound_schedule is not None else None)
     effect = StoredCantrip(spell='minor-illusion', caster_id=str(caster_id), anchor=scope(session),
         combat_id=str(combat.id), cast_id=pending['pending_spell_id'], point=placement.point,
         spell_save_dc=spell_save_dc, option_id=placement.option_id, illusion_mode=placement.mode,
-        illusion_description=placement.illusion_description, expires_at_tick=world_tick(session) + 10)
+        illusion_description=placement.illusion_description, sound_schedule=playback,
+        expires_at_tick=now + MINOR_ILLUSION_ROUNDS)
     state.adjudication.narrative_cantrips[f'{caster_id}:minor-illusion'] = effect
     write_gameplay_state(session, state)
     mark_session_revision_changed(session)

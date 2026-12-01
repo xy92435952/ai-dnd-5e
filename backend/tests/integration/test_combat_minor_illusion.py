@@ -135,7 +135,8 @@ async def test_bad_illusion_declarations_never_consume_resources(client, db_sess
              ({**spell_command(caster, combat), 'target_id':str(caster.id)}, 400),
              ({**spell_command(caster, combat), 'spell_level':9}, 400),
              ({**spell_command(caster, combat), 'spell_name':'火焰箭'}, 400),
-             ({**spell_command(caster, combat), 'illusion_placement':None}, 400)]
+             ({**spell_command(caster, combat), 'illusion_placement':None}, 400),
+             (spell_command(caster, combat, 'sound', 'scheduled'), 422)]
     for option, description in [('custom', None), ('custom', '  '), ('custom', '两行\n描述'),
             ('custom', '声' * 201), ('chair', '木椅')]:
         body = spell_command(caster, combat, 'image', option)
@@ -156,22 +157,36 @@ async def test_bad_illusion_declarations_never_consume_resources(client, db_sess
     assert not read_gameplay_state(session).adjudication.narrative_cantrips and not dice.call_count
 
 
+@pytest.mark.parametrize('scheduled', [False, True])
 async def test_battle_created_sound_expires_after_ten_clock_intervals(
-        client, db_session, two_observers, monkeypatch):
+        client, db_session, two_observers, monkeypatch, scheduled):
     session, caster, visitor, owner, guest = two_observers
     combat, _ = await enter_illusion_battle(client, db_session, two_observers, cast_before=False)
     combat.current_turn_index = 1
     await db_session.commit()
     dice = dice_spy(monkeypatch)
     route = f'/game/combat/{session.id}/spell'
-    declaration = spell_command(caster, combat, 'sound', 'bell', z=30)
+    declaration = spell_command(caster, combat, 'sound', 'scheduled' if scheduled else 'bell', z=30)
+    if scheduled:
+        declaration['illusion_placement']['sound_schedule'] = [
+            {'offset_rounds': 1, 'description': '短促的鼓点'}, {'offset_rounds': 9, 'description': '一声回响'}]
     original = await send(client, route, owner, declaration)
     await db_session.refresh(session)
+    if scheduled:
+        assert 'observed_sounds' not in await observe(client, session, visitor, guest)
     for interval in range(1, 10):
         assert (await advance_clock_interval(db_session, session, f'illusion-round:{interval}'))['elapsed_rounds'] == 1
+        if scheduled and interval in {1, 2}:
+            await db_session.commit()
+            observation = await observe(client, session, visitor, guest)
+            if interval == 1:
+                assert observation['observed_sounds'][0]['description'] == '短促的鼓点'
+            else:
+                assert 'observed_sounds' not in observation
     await db_session.commit()
     remaining = await observe(client, session, visitor, guest)
-    assert remaining['world_tick'] == 9 and remaining['observed_sounds'][0]['description'] == '一声铃响'
+    assert remaining['world_tick'] == 9
+    assert remaining['observed_sounds'][0]['description'] == ('一声回响' if scheduled else '一声铃响')
     assert (await advance_clock_interval(db_session, session, 'illusion-round:10'))['elapsed_rounds'] == 1
     await db_session.commit()
     ended = await observe(client, session, visitor, guest)
@@ -181,8 +196,9 @@ async def test_battle_created_sound_expires_after_ten_clock_intervals(
     assert not read_gameplay_state(session).adjudication.narrative_cantrips and not dice.call_count
 
 
+@pytest.mark.parametrize('scheduled', [False, True])
 async def test_slow_completion_keeps_the_original_illusion_placement_and_dc(
-        client, db_session, two_observers, combat_server_dice):
+        client, db_session, two_observers, combat_server_dice, scheduled):
     session, caster, _, owner, _ = two_observers
     combat, _ = await enter_illusion_battle(client, db_session, two_observers, cast_before=False)
     combat.current_turn_index = 1
@@ -190,7 +206,10 @@ async def test_slow_completion_keeps_the_original_illusion_placement_and_dc(
     await db_session.commit()
     route = f'/game/combat/{session.id}'
     combat_server_dice(d20=[11])
-    declaration = spell_command(caster, combat, 'image', 'footprints', z=5)
+    declaration = (spell_command(caster, combat, 'sound', 'scheduled', z=5) if scheduled
+        else spell_command(caster, combat, 'image', 'footprints', z=5))
+    if scheduled:
+        declaration['illusion_placement']['sound_schedule'] = [{'offset_rounds': 0, 'description': '破碎的钟鸣'}]
     delay = (await send(client, route+'/spell', owner, declaration)).json()
     assert delay['dice_detail']['slow_spell_delayed'] and delay['turn_state']['action_used']
     await db_session.refresh(session)
@@ -211,7 +230,12 @@ async def test_slow_completion_keeps_the_original_illusion_placement_and_dc(
     await db_session.refresh(session)
     effect, = read_gameplay_state(session).adjudication.narrative_cantrips.values()
     assert effect.spell_save_dc == 15 and effect.expires_at_tick == 11
-    assert effect.option_id == 'footprints' and effect.point.model_dump() == declaration['illusion_placement']['point']
+    assert effect.point.model_dump() == declaration['illusion_placement']['point']
+    if scheduled:
+        assert effect.option_id == 'scheduled' and effect.sound_schedule.start_tick == 1
+        assert effect.sound_schedule.cues[0].description == '破碎的钟鸣'
+    else:
+        assert effect.option_id == 'footprints'
 
 
 @pytest.mark.parametrize('reply', ['decline', 'counterspell'])

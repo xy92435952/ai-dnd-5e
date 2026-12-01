@@ -1,5 +1,6 @@
 """Formal exploration entry for individual Minor Illusion interaction."""
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -14,7 +15,7 @@ from services.exploration_interval_service import advance_exploration_interval
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_clock_service import world_tick
 from tests.integration.test_burning_hands_147_acceptance import dice_spy
-from tests.integration.test_exploration_narrative_cantrips import cantrip_scene, endpoint, make_request  # noqa: F401
+from tests.integration.test_exploration_narrative_cantrips import add_observer, cantrip_scene, endpoint, make_request  # noqa: F401
 from tests.integration.test_mending_targets import companion
 
 pytestmark = pytest.mark.integration
@@ -191,3 +192,100 @@ async def test_recast_and_expiry_use_distinct_identities(client, db_session, two
     await db_session.commit()
     after = await observe(client, session, actor, visitor_auth)
     assert not after.get('observed_images') and after['world_tick'] == 12
+
+
+async def test_scheduled_sounds_follow_real_exploration_time_and_keep_each_observers_discernment(
+        client, db_session, two_observers, monkeypatch, combat_server_dice):
+    session, caster, visitor, owner, guest = two_observers
+    state = read_gameplay_state(session)
+    add_observer(state, 'listener', {'x': 8, 'y': 5})
+    write_gameplay_state(session, state)
+    await db_session.commit()
+    model = AsyncMock(return_value='{"choices":{"1":"listen"}}')
+    monkeypatch.setattr('services.exploration_npc_ruling_service.request_reactions', model)
+    combat_server_dice(d20=[15])
+    dice = dice_spy(monkeypatch)
+    url = endpoint(session)
+    command = {**make_request(session, caster, 'minor-illusion', ''), 'sound_schedule': [
+        {'offset_rounds': 3, 'description': '一串金属钥匙声'},
+        {'offset_rounds': 1, 'description': '石门响了一下'},
+    ]}
+    cast = await client.post(url, headers=owner, json=command)
+    assert cast.status_code == 200 and cast.json()['world_tick'] == 1
+    assert cast.json()['option_id'] == 'scheduled' and cast.json()['selection'] == 'player'
+    await db_session.refresh(session)
+    view = await observe(client, session, caster, owner)
+    assert 'observed_sounds' not in view and not model.called
+    hidden = interact(session, visitor, view['dismissible_illusion_id'], 'examine')
+    assert (await client.post(url, headers=guest, json=hidden)).status_code == 409
+    assert not dice.call_count
+
+    async def advance():
+        step = await client.post(url, headers=owner, json=make_request(session, caster, 'mage-hand', ''))
+        assert step.status_code == 200, step.text
+        await db_session.refresh(session)
+
+    await advance()
+    first, = (await observe(client, session, visitor, guest))['observed_sounds']
+    assert first['description'] == '石门响了一下' and world_tick(session) == 2
+    assert model.await_count == 1 and model.await_args.args[0] == first['description']
+    check = interact(session, visitor, first['id'], 'examine')
+    result = await client.post(url, headers=guest, json=check)
+    assert result.status_code == 200
+    assert result.json()['investigation'] == {'d20':15, 'total':15, 'dc':15, 'success':True}
+    assert (await client.post(url, headers=guest, json=check)).content == result.content
+    await db_session.refresh(session)
+    assert world_tick(session) == 3
+    assert 'observed_sounds' not in await observe(client, session, visitor, guest)
+
+    await advance()
+    guest_sound, = (await observe(client, session, visitor, guest))['observed_sounds']
+    own_sound, = (await observe(client, session, caster, owner))['observed_sounds']
+    assert guest_sound['id'] == own_sound['id'] == first['id']
+    assert guest_sound['description'] == own_sound['description'] == '一串金属钥匙声'
+    assert guest_sound['faint'] and not own_sound['faint']
+    assert model.await_count == 1 and sum(call.args == (1,20) for call in dice.call_args_list) == 1
+    assert (await client.post(url, headers=owner, json=command)).content == cast.content
+    public = await client.get(f'/game/sessions/{session.id}', headers=guest)
+    assert all(cue['description'] not in public.text for cue in command['sound_schedule'])
+    assert world_tick(session) == 4
+
+
+async def test_invalid_sound_schedules_fail_before_exploration_time(client, db_session, cantrip_scene):
+    session, caster, owner = cantrip_scene
+    url = endpoint(session)
+    cue = {'offset_rounds': 0, 'description': '开门声'}
+    command = {**make_request(session, caster, 'minor-illusion', ''), 'sound_schedule': [cue]}
+    cases = [
+        {'sound_schedule': []}, {'sound_schedule': [cue, cue]},
+        {'sound_schedule': [{**cue, 'offset_rounds': 10}]},
+        {'sound_schedule': [{**cue, 'offset_rounds': True}]},
+        {'illusion_mode': 'image'}, {'illusion_description': '预设的背景声'},
+        {'intent': '让主持选择一个铃声'}, {'spell': 'mage-hand'},
+    ]
+    for change in cases:
+        response = await client.post(url, headers=owner, json={**command, **change})
+        assert response.status_code == 422, (change, response.text)
+    await db_session.refresh(session)
+    assert not world_tick(session) and not read_gameplay_state(session).adjudication.narrative_cantrips
+
+
+async def test_successful_recast_replaces_sound_before_its_due_cue(
+        client, db_session, two_observers, monkeypatch):
+    session, caster, visitor, owner, guest = two_observers
+    state = read_gameplay_state(session)
+    add_observer(state, 'listener', {'x': 8, 'y': 5})
+    write_gameplay_state(session, state)
+    await db_session.commit()
+    model = AsyncMock(return_value='{"choices":{"1":"listen"}}')
+    monkeypatch.setattr('services.exploration_npc_ruling_service.request_reactions', model)
+    url = endpoint(session)
+    old = {**make_request(session, caster, 'minor-illusion', ''), 'sound_schedule': [
+        {'offset_rounds': 1, 'description': '将被替换的钟声'}]}
+    assert (await client.post(url, headers=owner, json=old)).json()['status'] == 'resolved'
+    await db_session.refresh(session)
+    fresh = {**make_request(session, caster, 'minor-illusion', ''), 'illusion_mode': 'image'}
+    assert (await client.post(url, headers=owner, json=fresh)).json()['status'] == 'resolved'
+    view = await observe(client, session, visitor, guest)
+    assert view['world_tick'] == 2 and view['observed_images'][0]['object_name'] == '木箱'
+    assert 'observed_sounds' not in view and not model.called

@@ -1267,6 +1267,22 @@
             "title": "Request Id",
             "type": "string"
           },
+          "sound_schedule": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/IllusionSoundCue"
+                },
+                "maxItems": 10,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound Schedule"
+          },
           "spell": {
             "enum": [
               "minor-illusion",
@@ -6778,13 +6794,30 @@
               "bell",
               "footsteps",
               "rustle",
-              "custom"
+              "custom",
+              "scheduled"
             ],
             "title": "Option Id",
             "type": "string"
           },
           "point": {
             "$ref": "#/components/schemas/TouchPosition"
+          },
+          "sound_schedule": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/IllusionSoundCue"
+                },
+                "maxItems": 10,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound Schedule"
           }
         },
         "required": [
@@ -6793,6 +6826,30 @@
           "point"
         ],
         "title": "IllusionPlacement",
+        "type": "object"
+      },
+      "IllusionSoundCue": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}]+$",
+            "title": "Description",
+            "type": "string"
+          },
+          "offset_rounds": {
+            "exclusiveMaximum": 10.0,
+            "minimum": 0.0,
+            "title": "Offset Rounds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offset_rounds",
+          "description"
+        ],
+        "title": "IllusionSoundCue",
         "type": "object"
       },
       "JoinRoomRequest": {

@@ -1,0 +1,16 @@
+.illusion-sound-schedule {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.illusion-sound-cue {
+  display: grid;
+  gap: 6px;
+}
+
+.illusion-sound-cue input,
+.illusion-sound-cue select {
+  box-sizing: border-box;
+  width: 100%;
+}

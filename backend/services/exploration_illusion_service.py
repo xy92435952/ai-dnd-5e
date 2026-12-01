@@ -1,4 +1,4 @@
-"""One escapable image per Minor Illusion cast, observed by individual actors."""
+"""Minor Illusion sensory projections and individual interactions."""
 from fastapi import HTTPException
 from pydantic import ValidationError
 
@@ -56,7 +56,10 @@ def live_illusions(session, state, combat=None):
         and (effect.combat_id == combat_id or (imported and effect.combat_id is None)))
 
 
-def illusion_label(effect):
+def illusion_label(effect, tick):
+    if effect.sound_schedule is not None:
+        offset = tick - effect.sound_schedule.start_tick
+        return next((cue.description for cue in effect.sound_schedule.cues if cue.offset_rounds == offset), None)
     if effect.option_id == 'custom':
         return effect.illusion_description
     if effect.illusion_mode == 'image':
@@ -65,7 +68,7 @@ def illusion_label(effect):
 
 
 def sees_image(actor, scene, origin, effect):
-    return (effect.illusion_mode == 'image' and illusion_label(effect)
+    return (effect.illusion_mode == 'image'
         and 'blinded' not in normalize_conditions(actor.conditions or [])
         and not sight_blocked(scene.grid_data, origin.model_dump(), effect.point.model_dump()))
 
@@ -79,7 +82,7 @@ def reaches_image(scene, origin, effect):
 def hears_sound(actor, scene, origin, effect):
     from services.exploration_npc_ruling_service import sound_blocked, within_range
 
-    return (effect.illusion_mode != 'image' and illusion_label(effect)
+    return (effect.illusion_mode != 'image'
         and not {'deafened', 'silenced', 'unconscious'}.intersection(normalize_conditions(actor.conditions or []))
         and within_range(effect.point, origin, PLAYER_SOUND_RANGE_FT)
         and not sound_blocked(scene, effect.point, origin))
@@ -87,16 +90,21 @@ def hears_sound(actor, scene, origin, effect):
 
 def observation_view(session, state, actor, scene, origin, *, combat=None):
     actor_id = str(actor.id)
+    tick = world_tick(session)
     images, sounds, own_id = [], [], None
     for effect in live_illusions(session, state, combat):
+        identity = illusion_identity(effect)
         if effect.caster_id == actor_id:
-            own_id = illusion_identity(effect)
+            own_id = identity
+        label = illusion_label(effect, tick)
+        if label is None:
+            continue
         if sees_image(actor, scene, origin, effect):
-            images.append(ObservedImage(id=illusion_identity(effect), object_name=illusion_label(effect),
+            images.append(ObservedImage(id=identity, object_name=label,
                 point=effect.point, faint=actor_id in effect.discerned_by,
                 can_touch=reaches_image(scene, origin, effect)))
         elif hears_sound(actor, scene, origin, effect):
-            sounds.append(ObservedSound(id=illusion_identity(effect), description=illusion_label(effect),
+            sounds.append(ObservedSound(id=identity, description=label,
                 point=effect.point, faint=actor_id in effect.discerned_by))
     return images, sounds, own_id
 
@@ -222,7 +230,8 @@ def illusion_target(session, state, actor, command, scene, origin, *, combat=Non
             raise HTTPException(403, '只有原施法者可以解消这个效果。')
         return effect
     sees = sees_image(actor, scene, origin, effect)
-    if not (sees or (command.operation == 'examine' and hears_sound(actor, scene, origin, effect))):
+    if (illusion_label(effect, world_tick(session)) is None
+            or not (sees or (command.operation == 'examine' and hears_sound(actor, scene, origin, effect)))):
         raise HTTPException(409, '当前没有可交互的对象，请刷新。')
     if actor_id in effect.discerned_by:
         raise HTTPException(409, '你已辨认出这个幻象。')

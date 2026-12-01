@@ -49,8 +49,10 @@ import {
 import { buildSpellCastPlan } from '../../utils/spellCastPlan'
 import { getBardicInspiration } from '../../utils/bardicInspiration'
 import {
-  minorIllusionDescriptionLimit, minorIllusionOptions, minorIllusionPlacementError,
+  initialMinorIllusionSoundDraft, minorIllusionDescriptionLimit, minorIllusionOptions,
+  minorIllusionPlacementError, parseMinorIllusionSoundSchedule,
 } from '../../utils/minorIllusion'
+import IllusionSoundScheduleFields from '../IllusionSoundScheduleFields'
 import DisguiseAppearanceFields from '../DisguiseAppearanceFields'
 import { defaultDisguiseDraft, parseDisguiseAppearance } from '../../utils/disguise'
 
@@ -104,6 +106,7 @@ export default function SpellModal({
   const [illusionMode, setIllusionMode] = useState('image')
   const [illusionOption, setIllusionOption] = useState('chest')
   const [illusionDescription, setIllusionDescription] = useState('')
+  const [illusionSoundDraft, setIllusionSoundDraft] = useState(initialMinorIllusionSoundDraft)
   const [illusionDraft, setIllusionDraft] = useState({})
   const [disguiseDraft, setDisguiseDraft] = useState(defaultDisguiseDraft)
   const [disguiseResource, setDisguiseResource] = useState('')
@@ -114,6 +117,7 @@ export default function SpellModal({
   const illusionPoint = Object.fromEntries(illusionAxes.map(([axis]) => [axis, illusionDraft[axis] ?? illusionOrigin?.[axis] ?? 0]))
   const illusionPlacement = illusion ? { mode: illusionMode, option_id: illusionOption,
     ...(illusionOption === 'custom' && { illusion_description: illusionDescription.trim() }),
+    ...(illusionOption === 'scheduled' && { sound_schedule: parseMinorIllusionSoundSchedule(illusionSoundDraft) }),
     point: Object.fromEntries(Object.entries(illusionPoint).map(([axis, value]) => [axis, value === '' ? NaN : Number(value)])) } : null
   const burningHands = spellNameMatches(selectedSpell, 'Burning Hands')
   const colorSpray = spellNameMatches(selectedSpell, 'Color Spray')
@@ -359,12 +363,15 @@ export default function SpellModal({
             <select value={illusionOption} onChange={event => setIllusionOption(event.target.value)}>
               {Object.entries(minorIllusionOptions[illusionMode]).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               <option value="custom">自定义表现</option>
+              {illusionMode === 'sound' && <option value="scheduled">分段发声</option>}
             </select>
           </label>
           {illusionOption === 'custom' && <label>{illusionMode === 'image' ? '五尺立方内的物体描述' : '声响描述'}
             <input value={illusionDescription} maxLength={minorIllusionDescriptionLimit}
               onChange={event => setIllusionDescription(event.target.value)} />
           </label>}
+          {illusionOption === 'scheduled' && <IllusionSoundScheduleFields draft={illusionSoundDraft}
+            onChange={setIllusionSoundDraft} />}
           {illusionAxes.map(([axis, label, max]) => <label key={axis}>{label}
             <input type="number" min={0} max={max} step={axis === 'z' ? 'any' : 1} value={illusionPoint[axis]}
               onChange={event => setIllusionDraft({ ...illusionDraft, [axis]: event.target.value })} />
