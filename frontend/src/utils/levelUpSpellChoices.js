@@ -360,7 +360,9 @@ export function buildLevelUpSpellChoicePlan(character, options = {}, selections 
   const identityIssues = [...references.issues(originalKnown), ...references.issues(character?.cantrips || [])]
   const classSpells = classAndSubclassSpellDetails(character, options, classKey, nextLevel)
   const sourceAllowed = name => spellSourceAllowed(name, options?.spell_source_catalog, character?.spell_source_policy)
-  const classCantrips = (options?.class_cantrips?.[thirdCaster?.spell_list_class || classKey] || []).filter(sourceAllowed)
+  const illusionCantrip = character?.derived?.illusion_cantrip?.selected?.spell_id
+  const classCantrips = (options?.class_cantrips?.[thirdCaster?.spell_list_class || classKey] || [])
+    .filter(name => sourceAllowed(name) && (!illusionCantrip || references.resolve(name)?.id !== illusionCantrip))
   const nextSpellSlotsMax = options?.spell_slots_by_class_level?.[classKey]?.[nextLevel]
     || character?.next_level_spell_slots_max
     || character?.derived_next?.spell_slots_max

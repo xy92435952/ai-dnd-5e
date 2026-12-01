@@ -3954,6 +3954,19 @@
             "title": "Gender Label",
             "type": "string"
           },
+          "illusion_cantrip": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Illusion Cantrip"
+          },
           "known_spells": {
             "default": [],
             "description": "建角已知法术；接受现有名、已核别名或已注册的2014稳定ID，不会解锁缺失法术。",
@@ -6672,6 +6685,76 @@
         "title": "IllusionAccompanyingSound",
         "type": "object"
       },
+      "IllusionCantripLearningCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_level": {
+            "maximum": 20.0,
+            "minimum": 2.0,
+            "title": "Expected Level",
+            "type": "integer"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "illusion_cantrip": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Illusion Cantrip"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "expected_level"
+        ],
+        "title": "IllusionCantripLearningCommand",
+        "type": "object"
+      },
       "IllusionCombatOptions": {
         "additionalProperties": false,
         "properties": {
@@ -7324,6 +7407,19 @@
               }
             ],
             "title": "Fighting Style Choice"
+          },
+          "illusion_cantrip": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Illusion Cantrip"
           },
           "learned_cantrips": {
             "default": [],
@@ -15269,6 +15365,57 @@
           }
         },
         "summary": "Set Holy Symbol",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
+    "/characters/{character_id}/illusion-cantrip": {
+      "post": {
+        "description": "Settle a legacy Illusion wizard's one unused subclass grant.",
+        "operationId": "learn_character_illusion_cantrip_characters__character_id__illusion_cantrip_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IllusionCantripLearningCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Learn Character Illusion Cantrip",
         "tags": [
           "characters"
         ]

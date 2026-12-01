@@ -98,12 +98,15 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
             "guard_position": e.get('guard_position'),
         })
     elif achar:
+        from services.cantrip_source_service import illusion_source
+        bonus_cantrip = illusion_source(achar)
         effective_actor_derived = get_effective_derived(achar)
         actor_full.update({
             "hp_current": achar.hp_current, "hp_max": get_effective_hp_max(achar),
             "ac": effective_actor_derived.get("ac", 10), "char_class": achar.char_class, "level": achar.level,
             "subclass": achar.subclass, "class_resources": dict(achar.class_resources or {}),
-            "known_spells": achar.known_spells or [], "cantrips": achar.cantrips or [],
+            "known_spells": achar.known_spells or [],
+            "cantrips": [*(achar.cantrips or []), *([bonus_cantrip['name']] if bonus_cantrip else [])],
             "spell_slots": achar.spell_slots or {}, "speed": effective_actor_derived.get('speed', 30),
             "conditions": achar.conditions or [],
             "condition_durations": achar.condition_durations or {},

@@ -70,11 +70,18 @@ def character_spell_names(character, fields):
         if field == 'cantrips':
             from services.racial_cantrip_service import names as racial_names
             from services.pact_tome_service import names as tome_names
+            from services.improved_minor_illusion_learning_service import learned as illusion_spell
             from fastapi import HTTPException
             try:
                 values = [*(values or []), *racial_names(character)]
             except HTTPException:
                 pass  # Invalid optional grant does not manufacture spell access.
+            try:
+                illusion = illusion_spell(character)
+                if illusion:
+                    values = [*(values or []), illusion['name']]
+            except HTTPException:
+                pass
             try:
                 values = [*(values or []), *tome_names(character)]
             except HTTPException:

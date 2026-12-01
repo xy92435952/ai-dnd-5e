@@ -18,6 +18,7 @@ class AbilityScores(BaseModel):
 
 
 class CreateCharacterRequest(CharacterAppearance):
+    illusion_cantrip: str | None = Field(default=None, min_length=1, max_length=120)
     magical_secrets: dict[GrantId, list[str]] | None = Field(default=None, max_length=4)
     model_config = ConfigDict(extra='ignore')
     module_id: str
@@ -83,6 +84,13 @@ class RacialCantripLearningCommand(CharacterCommand):
     racial_cantrip: str = Field(min_length=1, max_length=120)
 
 
+class IllusionCantripLearningCommand(CharacterCommand):
+    model_config = ConfigDict(extra='forbid')
+    request_id: str = Field(min_length=1, max_length=100)
+    expected_level: int = Field(ge=2, le=20)
+    illusion_cantrip: str | None = Field(default=None, min_length=1, max_length=120)
+
+
 class PactTomeLearningCommand(CharacterCommand):
     model_config = ConfigDict(extra='forbid')
     request_id: str = Field(min_length=1, max_length=100)
@@ -143,6 +151,7 @@ class ManeuverReplacementRequest(BaseModel):
 
 
 class LevelUpRequest(BaseModel):
+    illusion_cantrip: str | None = Field(default=None, min_length=1, max_length=120)
     magical_secrets: dict[GrantId, list[str]] | None = Field(default=None, max_length=4)
     tome_cantrips: list[str] | None = Field(default=None, min_length=3, max_length=3)
     expected_level: Optional[int] = Field(default=None, ge=1, le=20)

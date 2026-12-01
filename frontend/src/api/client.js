@@ -107,6 +107,7 @@ export const charactersApi = {
   get:            (id) => characterCommands.read(id),
   mageArmorOptions: id => api.get(`/characters/${id}/mage-armor`),
   learnRacialCantrip: (id, params) => characterCommands.run(id, 'post', 'racial-cantrip', params),
+  learnIllusionCantrip: (id, params) => characterCommands.run(id, 'post', 'illusion-cantrip', params),
   learnMetamagic: (id, params) => characterCommands.run(id, 'post', 'metamagic', params),
   learnPactTome: (id, params) => characterCommands.run(id, 'post', 'pact-tome', params),
   learnMagicalSecrets: (id, params) => characterCommands.run(id, 'post', 'magical-secrets', params),

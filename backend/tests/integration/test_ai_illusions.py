@@ -13,6 +13,8 @@ from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.dnd_rules import calc_derived
 from services.exploration_disguise_service import disguise_owner_key
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+from services.improved_minor_illusion_learning_service import KEY, grant_for
+from services.spell_source_policy_service import effective_spell_sources
 from tests.integration.test_burning_hands_147_acceptance import dice_spy
 from tests.integration.test_combat_disguise import battle_action, enable, open_battle
 from tests.integration.test_combat_minor_illusion import send
@@ -26,9 +28,15 @@ from tests.integration.test_ready_illusions import movement
 pytestmark = pytest.mark.integration
 
 
-async def setup(client, db, observers, *, feat=False, counters=False):
+async def setup(client, db, observers, *, feat=False, counters=False, illusion_grant=False):
     session,caster,visitor,owner,guest = observers
     await enable(db,caster)
+    if illusion_grant:
+        caster.level, caster.subclass = 2, 'Illusion'
+        caster.cantrips = [name for name in caster.cantrips if name != 'Minor Illusion']
+        grant = grant_for(caster, None, policy=effective_spell_sources(session, caster))
+        caster.class_resources = {**(caster.class_resources or {}), KEY: grant}
+        await db.commit()
     if feat:
         caster.known_spells = caster.prepared_spells = []
         caster.spell_slots = {}
@@ -84,10 +92,7 @@ def command(combat):
 async def test_model_chooses_only_authorized_appearance_and_payment(
         client,db_session,two_observers,monkeypatch,mode,presentation,feat):
     session,caster,visitor,owner,guest = two_observers
-    if mode == 'combined':
-        caster.level, caster.subclass = 2, 'Illusion'
-        await db_session.commit()
-    combat = await setup(client,db_session,two_observers,feat=feat)
+    combat = await setup(client,db_session,two_observers,feat=feat,illusion_grant=mode == 'combined')
     route = f'/game/combat/{session.id}'
     request = command(combat)
     model,seen = pick(monkeypatch,presentation,tag='魔法学徒次数' if feat else None)
@@ -184,10 +189,7 @@ async def test_counterspell_recovery_keeps_paid_disguise_and_original_dc(
 async def test_delegated_ready_releases_on_movement_with_original_effect_and_cost(
         client,db_session,two_observers,monkeypatch,mode,presentation,feat):
     session,caster,visitor,owner,guest = two_observers
-    if mode == 'combined':
-        caster.level, caster.subclass = 2, 'Illusion'
-        await db_session.commit()
-    combat = await setup(client,db_session,two_observers,feat=feat)
+    combat = await setup(client,db_session,two_observers,feat=feat,illusion_grant=mode == 'combined')
     route = f'/game/combat/{session.id}'
     request = command(combat)
     model,_ = pick(monkeypatch,presentation,tag='魔法学徒次数' if feat else None,action='ready_spell')

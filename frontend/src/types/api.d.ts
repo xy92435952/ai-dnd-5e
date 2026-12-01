@@ -398,6 +398,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/{character_id}/illusion-cantrip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Learn Character Illusion Cantrip
+         * @description Settle a legacy Illusion wizard's one unused subclass grant.
+         */
+        post: operations["learn_character_illusion_cantrip_characters__character_id__illusion_cantrip_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/know-your-enemy": {
         parameters: {
             query?: never;
@@ -4200,6 +4220,8 @@ export interface components {
              * @default
              */
             gender_label: string;
+            /** Illusion Cantrip */
+            illusion_cantrip?: string | null;
             /**
              * Known Spells
              * @description 建角已知法术；接受现有名、已核别名或已注册的2014稳定ID，不会解锁缺失法术。
@@ -5146,6 +5168,21 @@ export interface components {
             /** Sound Volume */
             sound_volume?: ("whisper" | "normal" | "scream") | null;
         };
+        /** IllusionCantripLearningCommand */
+        IllusionCantripLearningCommand: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Level */
+            expected_level: number;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /** Illusion Cantrip */
+            illusion_cantrip?: string | null;
+            /** Request Id */
+            request_id: string;
+        };
         /** IllusionCombatOptions */
         IllusionCombatOptions: {
             /** Action Available */
@@ -5320,6 +5357,8 @@ export interface components {
             };
             /** Fighting Style Choice */
             fighting_style_choice?: string | null;
+            /** Illusion Cantrip */
+            illusion_cantrip?: string | null;
             /**
              * Learned Cantrips
              * @description 本次新学戏法的现有名、已核别名或已注册2014稳定ID。
@@ -8408,6 +8447,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["HolySymbolRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    learn_character_illusion_cantrip_characters__character_id__illusion_cantrip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IllusionCantripLearningCommand"];
             };
         };
         responses: {

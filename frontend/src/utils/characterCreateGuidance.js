@@ -26,6 +26,9 @@ export function creationStepIssues({ form, model, chosenSkills, chosenCantrips, 
   if (model.spellStep > 0) issues[model.spellStep] = model.step4Valid ? []
     : [`完成法术选择：戏法 ${chosenCantrips.length}/${model.cantripCount}，法术 ${chosenSpells.length}/${model.spellCount}`]
   if (model.spellStep > 0 && model.spellSelectionError) issues[model.spellStep].push(model.spellSelectionError)
+  if (model.spellStep > 0 && model.illusionPlan?.active && !model.illusionPlan.valid) {
+    issues[model.spellStep].push('为精通次级幻影选择一项额外法师戏法')
+  }
   if (model.featStep > 0) issues[model.featStep] = model.stepFeatValid ? [] : ['补全所选专长的能力或法术选项，并满足先决条件']
   return issues
 }

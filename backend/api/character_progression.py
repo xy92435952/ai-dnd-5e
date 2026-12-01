@@ -119,6 +119,8 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
         payload.pop('tome_cantrips', None)
     if req.magical_secrets is None:
         payload.pop('magical_secrets', None)
+    if req.illusion_cantrip is None:
+        payload.pop('illusion_cantrip', None)
     from services.character_level_up_receipt_service import replay_level_up, remember_level_up
     cached = replay_level_up(char, req.request_id, payload)
     if cached is not None:
@@ -170,6 +172,7 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
             maneuver_choices=req.maneuver_choices,
             metamagic_choices=req.metamagic_choices,
             magical_secrets=req.magical_secrets,
+            illusion_cantrip=req.illusion_cantrip,
             multiclass_info=char.multiclass_info,
             maneuver_replacement=req.maneuver_replacement.model_dump() if req.maneuver_replacement else None,
             learned_spells=req.learned_spells,

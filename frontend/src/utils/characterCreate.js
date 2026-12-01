@@ -10,6 +10,7 @@ import { metamagicPlan as buildMetamagicPlan } from './metamagic'
 import { spellSourceAllowed, filterFeatSpellSources } from './spellSources'
 import { pactTomePlan } from './pactTome'
 import { magicalSecretsPlan } from './magicalSecrets'
+import { illusionCantripPlan } from './illusionCantrip'
 
 export const POINT_BUY_TOTAL = 27
 export const SCORE_COSTS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 }
@@ -473,6 +474,9 @@ export function buildCharacterCreateModel({
   const tomePlan = pactTomePlan(classEnKey, form.level, form.tome_cantrips, options, rules?.spell_sources || options?.spell_source_default)
   const secretsPlan = magicalSecretsPlan({ ...form, known_spells:chosenSpells, cantrips:chosenCantrips }, options,
     form.magical_secrets, { policy:rules?.spell_sources || options?.spell_source_default })
+  const illusionPlan = illusionCantripPlan(form, options, form.illusion_cantrip, {
+    cantrips: chosenCantrips, feats: chosenFeats, policy: rules?.spell_sources || options?.spell_source_default,
+  })
   const step1Valid = !!(
     form?.name?.trim()
     && form?.race
@@ -491,6 +495,7 @@ export function buildCharacterCreateModel({
     && choicesAreValid(chosenSpells, availableSpells, spellCount)
     && !unrestricted.error
     && secretsPlan.valid
+    && illusionPlan.valid
     && (!thirdCaster?.required_cantrip || chosenCantrips.includes(thirdCaster.required_cantrip))
   const stepFeatValid = (chosenFeats || []).every((feat) => {
     if (!feat || feat.name === '__ASI__') return true
@@ -526,6 +531,7 @@ export function buildCharacterCreateModel({
     racialCantripPlan,
     tomePlan,
     secretsPlan,
+    illusionPlan,
     thirdCasterDetails,
     unrestrictedSpells: unrestricted.names,
     spellSelectionError: unrestricted.error,

@@ -1,7 +1,7 @@
 """Server-owned cantrip / Magical Secrets provenance and ability snapshots.
 
 Old class lists remain authoritative; no missing class grants are invented.
-Default priority is class, Magic Initiate, Tome, then racial. Paid releases retain
+Default priority is class, Illusion wizard, Magic Initiate, Tome, then racial. Paid releases retain
 their original source and numbers even if a later character record changes.
 """
 from copy import deepcopy
@@ -13,11 +13,19 @@ from services.dnd_rules import _normalize_class
 from services.spell_component_service import field
 from services.spell_reference_service import character_spell_index
 from services.racial_cantrip_service import learned, SOURCE_ID
+from services.improved_minor_illusion_learning_service import learned as learned_illusion, SOURCE_ID as ILLUSION_SOURCE_ID
 
 LABELS = {'Wizard': '法师', 'Cleric': '牧师', 'Druid': '德鲁伊', 'Sorcerer': '术士',
           'Bard': '吟游诗人', 'Warlock': '邪术师', 'Fighter': '战士', 'Rogue': '游荡者',
           'Paladin': '圣武士', 'Ranger': '游侠'}
 CAST_KEY = 'cantrip_casting'
+
+
+def illusion_source(caster):
+    try:
+        return learned_illusion(caster)
+    except HTTPException:
+        return None
 
 
 def source_options(caster, spell_name):
@@ -34,6 +42,10 @@ def source_options(caster, spell_name):
     if spell_class in SPELLCASTING_ABILITY and knows(field(caster, 'cantrips', [])) and not secrets:
         result.append({'id': f'class:{cls}', 'spellcasting_class': spell_class,
             'ability': SPELLCASTING_ABILITY[spell_class], 'label': f'职业学习 · {LABELS.get(cls, cls)}'})
+    illusion = illusion_source(caster)
+    if illusion and illusion['spell_id'] == spell_id:
+        result.append({'id': ILLUSION_SOURCE_ID, 'spellcasting_class': 'Wizard',
+            'ability': 'int', 'label': '精通次级幻影 · 法师（智力）'})
     for secret in secrets:
         result.append({key:secret[key] for key in ('id','spellcasting_class','ability')} | {'label':'魔法奥秘 · 吟游诗人（魅力）'})
     for entry in magic_initiate_learning(field(caster, 'feats', [])):
@@ -90,7 +102,7 @@ def bind_spell(caster, spell, *, spell_name=None, saved=None, paid=False, derive
             'spell_save_dc': 8 + proficiency + modifiers[ability],
             'spell_attack_bonus': proficiency + modifiers[ability]}
         # Class effects already included in the current derived calculation.
-        if source['id'].startswith('class:') or (source['id'].startswith('magical_secrets:')
+        if source['id'].startswith('class:') or source['id'] == ILLUSION_SOURCE_ID or (source['id'].startswith('magical_secrets:')
                 and derived.get('spell_ability') == ability):
             for key in ('spell_save_dc', 'spell_attack_bonus'):
                 if derived.get(key) is not None:
@@ -118,6 +130,9 @@ def casting_previews(caster, derived):
     result = {}
     index = character_spell_index(caster)
     names = list(field(caster, 'cantrips', []) or [])
+    illusion = illusion_source(caster)
+    if illusion:
+        names.append(illusion['name'])
     for entry in magic_initiate_learning(field(caster, 'feats', [])):
         names.extend(entry['cantrips'])
     from services.pact_tome_service import names as tome_names

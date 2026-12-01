@@ -123,6 +123,7 @@ def build_level_up_update(
     metamagic_choices: list[str] | None = None,
     spell_sources=None,
     magical_secrets: dict | None = None,
+    illusion_cantrip: str | None = None,
     multiclass_info: dict | None = None,
 ) -> dict:
     from services.spell_source_policy_service import learning_source_error, source_policy, feat_spell_names, POLICY_KEY
@@ -327,6 +328,24 @@ def build_level_up_update(
         unrestricted_origin=('saved_names' if 'third_caster_unrestricted_spells' in (class_resources or {})
             else 'legacy_inferred' if 'unrestricted_spells' in spell_learning and old_level >= 3
             else 'new_selection' if 'unrestricted_spells' in spell_learning else 'none'))
+    from services.dnd_subclass_progression import has_improved_minor_illusion
+    from services.improved_minor_illusion_learning_service import KEY as ILLUSION_GRANT_KEY, grant_for, learned
+    from services.spell_reference_service import character_spell_index
+    future = {'char_class': char_class, 'subclass': next_subclass, 'level': new_level,
+        'race': race, 'feats': next_feats, 'cantrips': spell_learning['cantrips'],
+        'class_resources': next_class_resources}
+    before = {**future, 'subclass': subclass, 'level': old_level}
+    newly_unlocked = has_improved_minor_illusion(future) and not has_improved_minor_illusion(before)
+    try:
+        if newly_unlocked or illusion_cantrip is not None:
+            next_class_resources[ILLUSION_GRANT_KEY] = grant_for(future, illusion_cantrip, policy=policy)
+        bonus_cantrip = learned(future) if has_improved_minor_illusion(future) else None
+    except HTTPException as exc:
+        raise CharacterLevelingError(exc.status_code, str(exc.detail)) from exc
+    if bonus_cantrip:
+        index = character_spell_index(future)
+        if any(index.identity_id(name) == bonus_cantrip['spell_id'] for name in spell_learning['learned_cantrips']):
+            raise CharacterLevelingError(400, '该戏法已经由精通次级幻影授予，不能再占普通学习名额。')
     if selected_feat_choice:
         try:
             from services.racial_cantrip_service import names as racial_cantrip_names
@@ -336,7 +355,7 @@ def build_level_up_update(
                 ability_scores=next_scores,
                 derived=next_derived,
                 known_spells=spell_learning["known_spells"],
-                cantrips=[*spell_learning["cantrips"], *racial_names],
+                cantrips=[*spell_learning["cantrips"], *racial_names, *([bonus_cantrip['name']] if bonus_cantrip else [])],
                 spell_slots=next_spell_slots,
             )
         except CharacterFeatError as exc:

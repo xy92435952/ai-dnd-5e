@@ -7,6 +7,7 @@ from services.dnd_rules import get_effective_derived, get_effective_hp_base, get
 
 
 def with_character_action_options(char, derived):
+    from services.improved_minor_illusion_learning_service import learning_view as illusion_view
     from services.magical_secrets_learning_service import learning_view as secrets_view
     from services.weapon_grip_service import grip_options
     from services.combat_jump_service import jump_profile
@@ -16,8 +17,10 @@ def with_character_action_options(char, derived):
         previews = casting_previews(char, derived)
     except (HTTPException, ValueError, TypeError):
         previews = {}
+    illusion = illusion_view(char)
     return {**derived, 'weapon_grip_options': grip_options(char), 'jump': jump_profile(char, derived),
-            'cantrip_casting': previews, 'pact_tome': tome_learning_view(char), 'magical_secrets':secrets_view(char)}
+            'cantrip_casting': previews, 'pact_tome': tome_learning_view(char), 'magical_secrets':secrets_view(char),
+            **({'illusion_cantrip': illusion} if illusion is not None else {})}
 
 
 def serialize_character(char: Any) -> dict:

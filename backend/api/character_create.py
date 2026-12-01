@@ -175,13 +175,23 @@ async def create_player_character(
     from services.racial_cantrip_service import learn as learn_racial_cantrip
     racial_cantrip = (learn_racial_cantrip(req.race, req.racial_cantrip, policy=spell_sources)
                       if req.racial_cantrip is not None else None)
+    from services.dnd_subclass_progression import has_improved_minor_illusion
+    from services.improved_minor_illusion_learning_service import KEY as ILLUSION_GRANT_KEY, grant_for, learned
+    prospect = {'char_class': req.char_class, 'subclass': req.subclass, 'level': req.level,
+        'race': req.race, 'feats': feats, 'cantrips': spell_choices['cantrips'],
+        'class_resources': {'racial_cantrip': racial_cantrip} if racial_cantrip else {}}
+    if has_improved_minor_illusion(prospect) or req.illusion_cantrip is not None:
+        prospect['class_resources'][ILLUSION_GRANT_KEY] = grant_for(
+            prospect, req.illusion_cantrip, policy=spell_sources)
+    illusion_cantrip = learned(prospect)
     try:
         validate_feat_prerequisites(
             feats,
             ability_scores=final_scores,
             derived=derived,
             known_spells=spell_choices["known_spells"],
-            cantrips=[*spell_choices["cantrips"], *([racial_cantrip['spell_id']] if racial_cantrip else [])],
+            cantrips=[*spell_choices["cantrips"], *([racial_cantrip['spell_id']] if racial_cantrip else []),
+                *([illusion_cantrip['spell_id']] if illusion_cantrip else [])],
             spell_slots=spell_slots,
         )
     except CharacterFeatError as exc:
@@ -189,8 +199,7 @@ async def create_player_character(
 
     class_resources = get_class_resource_defaults(cls_key, req.level, subclass=req.subclass)
     class_resources[POLICY_KEY] = spell_sources.model_dump()
-    if racial_cantrip:
-        class_resources['racial_cantrip'] = racial_cantrip
+    class_resources.update(prospect['class_resources'])
     from services.battle_master_service import initial_maneuvers
     try:
         learned_maneuvers = initial_maneuvers(cls_key, req.subclass, req.level, req.maneuver_choices)
