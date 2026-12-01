@@ -59,7 +59,9 @@ async def test_fixed_retaliation_waits_for_one_choice_and_never_repeats_the_hit(
     ward_hp, ward_temp = ward.hp_current, ward.class_resources.get('temporary_hp', 0)
     snapshot = (await client.get(url, headers=headers)).json()
     prompt = snapshot['turn_states'][actor.id]['pending_attack_reaction']
-    assert [item['type'] for item in prompt['options']] == ['absorb_elements']
+    levels = [2] if mode == 'upcast' else [1, 2]
+    assert [(item['type'], item['spell_slot_level']) for item in prompt['options']] == [
+        ('absorb_elements', level) for level in levels]
     assert snapshot['turn_states'][actor.id]['pending_attack']['pending_retaliation']
     assert (await client.post(url + '/damage-roll', headers=headers, json=request)).json() == waiting
     if mode == 'slot_lost':

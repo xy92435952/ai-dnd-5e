@@ -6,6 +6,9 @@ from sqlalchemy import select
 
 from models import Character, CombatState
 from services.combat_command_service import combat_receipt, remember_combat_response, replay_for_current_operator
+from services.combat_control_damage_choice_service import (
+    KEYS as CONTROL_DAMAGE_KEYS, KIND as CONTROL_DAMAGE_SAVE, accept_control_damage_choice, advance_control_damage_choice,
+)
 from services.combat_death_save_service import turn_token
 from services.combat_reaction_command_service import reaction_command_payload, project_pending_reactions
 from services.combat_turn_state_service import get_turn_state
@@ -24,7 +27,8 @@ def after_context(prompt):
 async def active_after_prompts(db, combat, owner_id, attack_id):
     prompts = []
     for state in (await project_pending_reactions(db, combat)).values():
-        for name in ('pending_attack_reaction', 'pending_reaction_save', 'pending_indomitable', 'pending_spell_reaction'):
+        for name in ('pending_attack_reaction', 'pending_reaction_save', CONTROL_DAMAGE_KEYS['indomitable'],
+                'pending_spell_reaction', CONTROL_DAMAGE_KEYS['bardic']):
             prompt = state.get(name) or {}
             context = after_context(prompt)
             if context.get(OWNER) == str(owner_id) and context.get('pending_attack_id') == attack_id:
@@ -32,12 +36,12 @@ async def active_after_prompts(db, combat, owner_id, attack_id):
     return prompts
 
 
-def after_events(owner_id, pending, damage, retaliation, hp_before):
+def after_events(owner_id, pending, damage, retaliation, hp_before, control_checkpoint=None):
     events = []
     if not pending.get('target_is_enemy') and damage > 0:
         events.append({'target_id': pending['target_id'], 'source_id': str(owner_id),
             'damage': damage, 'damage_source': 'weapon', 'is_ranged': bool(pending.get('is_ranged')),
-            'hp_before': hp_before.get(pending['target_id'])})
+            'hp_before': hp_before.get(pending['target_id']), **(control_checkpoint or {})})
     if retaliation:
         events.append({'target_id': str(owner_id), 'source_id': pending['target_id'],
             'damage': retaliation.get('damage'), 'damage_source': 'armor_of_agathys', 'is_ranged': False,
@@ -47,6 +51,7 @@ def after_events(owner_id, pending, damage, retaliation, hp_before):
 
 async def advance_after_events(db, session, combat, owner, frame, root=None):
     """Called only after earlier damage, defense and save prompts have finished."""
+    from services.combat_active_aftermath_service import live_target_state
     from services.combat_incoming_attack_service import capture_incoming_hit, offer_after_incoming_damage
     for event in frame.get('after_damage_events', []):
         if event.get('processed'):
@@ -55,10 +60,18 @@ async def advance_after_events(db, session, combat, owner, frame, root=None):
             event['damage'] = ((root or {}).get('target_state') or {}).get('retaliation', {}).get('damage')
         if event['damage'] is None:
             raise HTTPException(409, '原反伤仍未结算，请先完成反伤选择。')
-        event['processed'] = True
         target, source = await db.get(Character, event['target_id']), await db.get(Character, event['source_id'])
         if not target or not source or any(str(actor.session_id) != str(session.id) for actor in (target, source)):
             raise HTTPException(409, '原伤害参与角色已不属于当前战役。')
+        if event.get('control_save_pending'):
+            target_state = root['target_state']
+            prompt = await advance_control_damage_choice(db, session=session, combat=combat, character=target,
+                checkpoint=event, target_state=target_state, origin={OWNER: str(owner.id),
+                    'pending_attack_id': frame['pending']['pending_attack_id'], 'target_id': str(target.id)})
+            if prompt:
+                return prompt
+            target_state.update(live_target_state(target))
+        event['processed'] = True
         if event['damage'] <= 0:
             continue
         incoming = capture_incoming_hit(target, attacker_id=source.id, attacker_name=source.name,
@@ -74,6 +87,30 @@ async def advance_after_events(db, session, combat, owner, frame, root=None):
     return await advance_active_sweep(db, session, combat, owner, frame)
 
 
+async def _resolve_control_save(db, session, combat, character, req, user_id, frame, selected):
+    from api.deps import assert_can_act
+    from services.combat_active_aftermath_service import live_target_state
+
+    identity = str(character.id)
+    await assert_can_act(session, user_id, identity, db, require_current_turn=False, allow_incapacitated=True)
+    saved = selected['continuation']
+    if (saved['turn_token'] != turn_token(combat) or saved['target_id'] != identity
+            or str(frame['pending']['target_id']) != identity
+            or (req.target_id is not None and str(req.target_id) != identity)):
+        raise HTTPException(409, '原受伤豁免目标已改变，请刷新。')
+    checkpoint = next((event for event in frame['after_damage_events'] if event['target_id'] == identity
+        and (event.get('control_save_phase') or {}).get('waiting', {}).get('id') == req.pending_reaction_id), None)
+    if checkpoint is None:
+        raise HTTPException(409, '原受伤豁免选择已改变，请刷新。')
+    save = accept_control_damage_choice(combat, character, req, checkpoint, selected)
+    return {'action': 'saving_throw', 'actor_id': identity, 'actor_name': character.name,
+        'target_id': identity, 'target_state': live_target_state(character), 'combat_id': str(combat.id),
+        'reaction_type': req.reaction_type, 'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True,
+        'class_resources': dict(character.class_resources or {}),
+        'reaction_effect': {'type': 'condition_damage_save_choice', 'save': deepcopy(save)},
+        'narration': f'{character.name}已确认受伤豁免选择。'}
+
+
 async def finish_active_after_damage(db, *, session_id, req, user_id, resolve_reaction, resolve_other):
     from api.deps import get_session_or_404, assert_session_access
     from api.combat._shared import _broadcast_combat, _project_combat_event_for_user
@@ -84,7 +121,8 @@ async def finish_active_after_damage(db, *, session_id, req, user_id, resolve_re
     await assert_session_access(session, user_id, db)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
     state = get_turn_state(combat, req.character_id) if combat else {}
-    selected = next((state[name] for name in ('pending_attack_reaction', 'pending_indomitable', 'pending_reaction_save')
+    keys = ('pending_attack_reaction', CONTROL_DAMAGE_KEYS['indomitable'], 'pending_reaction_save', CONTROL_DAMAGE_KEYS['bardic'])
+    selected = next((state[name] for name in keys
         if req.pending_reaction_id and (state.get(name) or {}).get('pending_reaction_id') == req.pending_reaction_id), {})
     context = after_context(selected)
     if not context.get(OWNER):
@@ -110,11 +148,14 @@ async def finish_active_after_damage(db, *, session_id, req, user_id, resolve_re
         if (projected.get('cancellation_reason') != 'participant_absent'
                 and req.reaction_type not in {option['type'] for option in projected.get('options', [])}):
             raise HTTPException(409, '该反应不适用于当前伤害，可放弃后继续。')
+    continuation = selected.get('continuation') or {}
     with atomic_combat_batch(db):
-        # The inner endpoint owns authorization and the saved trigger. Its
-        # normalized target must not change the caller's idempotency payload.
-        response = await resolve_reaction(session_id, req.model_copy(deep=True), db, user_id, active_after_damage=True)
-        continuation = selected.get('continuation') or {}
+        if continuation.get('kind') == CONTROL_DAMAGE_SAVE:
+            response = await _resolve_control_save(db, session, combat, character, req, user_id, frame, selected)
+        else:
+            # The inner endpoint owns authorization and the saved trigger. Its
+            # normalized target must not change the caller's idempotency payload.
+            response = await resolve_reaction(session_id, req.model_copy(deep=True), db, user_id, active_after_damage=True)
         origin = continuation.get('receipt')
         if continuation.get('kind') == 'concentration' and origin:
             record = combat_receipt(session, origin['key'])

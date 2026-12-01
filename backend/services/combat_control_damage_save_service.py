@@ -91,8 +91,13 @@ async def finish_control_damage_save(db, session, actor, rolled, *, enemies=None
     return event
 
 
-async def settle_control_damage_save(db, session, actor, damage, *, combat=None, enemies=None):
-    """Settle damage callers that do not suspend for an owner's choice."""
+async def settle_control_damage_save(db, session, actor, damage, *, combat=None, enemies=None, choice_checkpoint=None):
+    """Resolve an injury now or bind it to the caller's saved sequence."""
+    if choice_checkpoint is not None:
+        from services.combat_control_damage_choice_service import capture_control_damage_choice
+        if captured := capture_control_damage_choice(session, actor, damage):
+            choice_checkpoint['control_save_pending'] = captured
+            return None
     rolled = await roll_control_damage_save(db, session, actor, damage, combat=combat, enemies=enemies)
     if rolled:
         return await finish_control_damage_save(db, session, actor, rolled, enemies=enemies)

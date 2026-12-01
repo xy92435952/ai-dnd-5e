@@ -94,6 +94,7 @@ def is_sweep_counter(prompt):
 
 def waiting_flags(prompts):
     from services.combat_active_after_damage_service import after_context, OWNER
+    from services.combat_control_damage_choice_service import KIND as CONTROL_DAMAGE_SAVE
     from services.combat_pushing_move_continuation_service import pushing_ready_shield_binder
     from services.combat_pushing_hazard_service import is_enemy_push_prompt
 
@@ -110,6 +111,7 @@ def waiting_flags(prompts):
         'pending_pushing': any(item.get('pending_pushing') or
             (item.get('continuation') or {}).get('source') == 'pushing' for item in prompts),
         'pending_concentration': any(item.get('trigger') == 'failed_saving_throw'
+            and (item.get('continuation') or {}).get('kind') != CONTROL_DAMAGE_SAVE
             and ((item.get('continuation') or {}).get('source') != 'pushing'
                 or (item.get('continuation') or {}).get('hazard_concentration')) for item in prompts),
         'pending_retaliation': any(item.get('active_aftermath_owner_id') and not (
@@ -118,12 +120,13 @@ def waiting_flags(prompts):
         'pending_after_damage': any(after_context(item).get(OWNER) for item in prompts)}
 
 
-async def stage_active_aftermath(db, combat, actor, pending, *, session, damage, retaliation, hp_before, sweep_primary=None):
+async def stage_active_aftermath(db, combat, actor, pending, *, session, damage, retaliation, hp_before,
+        sweep_primary=None, control_checkpoint=None, target_state=None):
     from services.combat_active_after_damage_service import after_events, advance_after_events
     pushing = pending.pop('pushing_progress', None)
     frame = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
         'pending': deepcopy(pending), 'receipts': [],
-        'after_damage_events': after_events(actor.id, pending, damage, retaliation, hp_before)}
+        'after_damage_events': after_events(actor.id, pending, damage, retaliation, hp_before, control_checkpoint)}
     if sweep_primary is not None:
         frame['sweep_primary'] = sweep_primary
     if pushing:
@@ -133,7 +136,8 @@ async def stage_active_aftermath(db, combat, actor, pending, *, session, damage,
     returns_first = has_unfinished_returns(combat) and (
         (pending.get('attack_origin') or {}).get('kind') != 'ai_attack' or (pending.get('maneuver') or {}).get('name') == 'pushing')
     if not prompts and not returns_first:
-        prompt = await advance_after_events(db, session, combat, actor, frame)
+        root = {'target_state': target_state} if target_state is not None else None
+        prompt = await advance_after_events(db, session, combat, actor, frame, root)
         if prompt:
             prompts = [prompt]
     from services.combat_active_sweeping_service import sweep_result
@@ -371,6 +375,10 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
     response_target = await current_entity(response_target_id)
     if response_target:
         response['target_state'] = {**response['target_state'], **live_target_state(response_target)}
+        if (response.get('reaction_effect') or {}).get('type') == 'condition_damage_save_choice':
+            damage_save = root['target_state'].get('condition_damage_save')
+            if damage_save and response_target_id == target_identity:
+                response['target_state']['condition_damage_save'] = deepcopy(damage_save)
     if (root.get('maneuver_effect') or {}).get('name') == 'pushing':
         response.update(maneuver_effect=deepcopy(root['maneuver_effect']),
             target_results=deepcopy(root.get('target_results', [])), entity_positions=deepcopy(combat.entity_positions))

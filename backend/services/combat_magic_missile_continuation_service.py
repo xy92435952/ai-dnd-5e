@@ -87,7 +87,7 @@ async def after_missile_damage(db, *, session, combat, caster, pending, spell, c
 
     from services.combat_control_damage_choice_service import advance_control_damage_choice
     control_prompt = await advance_control_damage_choice(db, session=session, combat=combat,
-        character=target, checkpoint=checkpoint, origin=origin)
+        character=target, checkpoint=checkpoint, origin=origin, target_state=checkpoint['application']['target_state'])
     if control_prompt:
         return await suspend(control_prompt)
 

@@ -238,6 +238,7 @@ async def apply_attack_damage_to_target(
     is_melee: bool = True,
     combat=None,
     concentration_continuation=None,
+    control_damage_checkpoint=None,
 ):
     """Apply final weapon damage to an enemy dict or Character."""
     if target_is_enemy:
@@ -282,7 +283,8 @@ async def apply_attack_damage_to_target(
             concentration_spell_name=concentration_log.dice_result.get('spell_name'),
             reason='concentration_lost', triggered_by=attacker_id)
     from services.combat_control_damage_save_service import settle_control_damage_save
-    damage_save = await settle_control_damage_save(db, session, target_character, damage, combat=combat, enemies=enemies)
+    damage_save = await settle_control_damage_save(db, session, target_character, damage,
+        combat=combat, enemies=enemies, choice_checkpoint=control_damage_checkpoint)
     target_state = build_character_target_state(target_character)
     if damage_save:
         target_state['condition_damage_save'] = damage_save

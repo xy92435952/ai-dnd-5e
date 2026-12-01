@@ -477,6 +477,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         target_character = await db.get(Character, damage_resolution.target_id)
         if target_character:
             hp_before[str(target_character.id)] = target_character.hp_current
+    control_checkpoint = {}
     target_new_hp, conc_log, target_state = await apply_attack_damage_to_target(
         db,
         session_id=session_id,
@@ -491,6 +492,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         is_melee=not bool(pending.get("is_ranged")), combat=combat,
         concentration_continuation={'source': 'active_attack', 'owner_id': str(player.id),
             'pending_attack_id': pending['pending_attack_id'], 'damage_source_id': str(player.id)},
+        control_damage_checkpoint=control_checkpoint,
     )
     from services.combat_maneuver_save_service import apply_maneuver_condition
     maneuver_effect = await apply_maneuver_condition(db, session=session, combat=combat, pending=pending, enemies=enemies, target_state=target_state)
@@ -528,7 +530,8 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             'damage_roll': damage_resolution.damage_roll_result, 'damage_components': damage_resolution.damage_components})
     aftermath_prompt = await stage_active_aftermath(db, combat, player, pending,
         session=session, damage=damage_resolution.total_damage,
-        retaliation=(target_state or {}).get('retaliation'), hp_before=hp_before, sweep_primary=sweep_primary)
+        retaliation=(target_state or {}).get('retaliation'), hp_before=hp_before, sweep_primary=sweep_primary,
+        control_checkpoint=control_checkpoint, target_state=target_state)
     from services.combat_pushing_move_continuation_service import pushing_ready_shield_binder
     bind_ready_shield = pushing_ready_shield_binder(aftermath_prompt)
     ready_shield_waiting = bool(bind_ready_shield)

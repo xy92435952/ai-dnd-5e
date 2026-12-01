@@ -48,7 +48,7 @@ def _bardic_prompt(character, combat, saved, die, context, continuation):
             'character_id': identity, 'target_id': identity, 'cost': '消耗已获得的激励骰，不消耗反应'}]}
 
 
-async def advance_control_damage_choice(db, *, session, combat, character, checkpoint, origin):
+async def advance_control_damage_choice(db, *, session, combat, character, checkpoint, origin, target_state):
     captured = checkpoint.get('control_save_pending')
     if not captured:
         return None
@@ -95,7 +95,7 @@ async def advance_control_damage_choice(db, *, session, combat, character, check
     checkpoint.pop('control_save_phase')
     checkpoint.pop('control_save_pending')
     if result:
-        checkpoint['application']['target_state']['condition_damage_save'] = result
+        target_state['condition_damage_save'] = result
     return None
 
 
