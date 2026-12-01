@@ -822,11 +822,20 @@ def _clear_enemy_ready_spell_concentration_hold(
     enemy_actor: dict[str, Any],
     actor_id: str,
     ready_action: dict[str, Any],
+    *, session=None,
 ) -> dict[str, Any] | None:
     if not ready_spell_concentration_matches(ready_action, enemy_actor.get("concentration")):
         return None
+    illusion = bool(ready_action.get('ready_illusion_cast'))
+    if illusion:
+        from services.combat_ready_illusion_service import matches_enemy_illusion_hold
+        if not matches_enemy_illusion_hold(enemy_actor, ready_action):
+            return None
     from services.concentration_identity_service import end_concentration_identity
     end_concentration_identity(enemy_actor)
+    if illusion and session is not None:
+        from services.combat_ai_ready_illusion_service import persist_enemy_ready_costs
+        persist_enemy_ready_costs(session, enemy_actor)
     return _ready_enemy_actor_state(enemy_actor, actor_id, concentration=None)
 
 
@@ -880,6 +889,13 @@ def _ready_action_reaction_already_used_result(
     }
     if actor_is_enemy:
         failure["actor_is_enemy"] = True
+    concentration_transition = {}
+    if actor_is_enemy and ready_action.get('ready_illusion_cast'):
+        enemy = _ready_enemy_by_id(enemies, actor_id)
+        actor_state = _clear_enemy_ready_spell_concentration_hold(enemy, actor_id, ready_action, session=session)
+        if actor_state:
+            concentration_transition = {'actor_state':actor_state, 'concentration_ended':True}
+            failure.update(concentration_transition)
     if action_type == "spell":
         failure["spell_name"] = ready_action.get("spell_name")
         failure["spell_level"] = ready_action.get("spell_level")
@@ -924,6 +940,7 @@ def _ready_action_reaction_already_used_result(
         "turn_state": updated_turn_state,
         "reaction_used": False,
         "reaction_already_used": True,
+        **concentration_transition,
         **({"actor_is_enemy": True} if actor_is_enemy else {}),
         **({
             "spell_name": ready_action.get("spell_name"),
@@ -1338,7 +1355,8 @@ async def _resolve_enemy_ready_spell(
         actor_state: dict[str, Any] | None = None,
         concentration_lost: bool = False,
     ) -> dict[str, Any]:
-        actor_state = actor_state or _clear_enemy_ready_spell_concentration_hold(enemy_actor, actor_id, ready_action)
+        actor_state = actor_state or _clear_enemy_ready_spell_concentration_hold(
+            enemy_actor, actor_id, ready_action, session=session)
         updated_turn_state = dict(turn_state)
         updated_turn_state.pop("ready_action", None)
         failure = {
@@ -1414,6 +1432,8 @@ async def _resolve_enemy_ready_spell(
     if int(enemy_actor.get("hp_current") or 0) <= 0:
         return None
     if not can_take_reaction(enemy_actor):
+        if ready_action.get('ready_illusion_cast'):
+            _clear_enemy_ready_spell_concentration_hold(enemy_actor, actor_id, ready_action, session=session)
         turn_state.pop("ready_action", None)
         turn_state["ready_action_expired"] = {
             "reason": "reaction_blocked",
@@ -1458,6 +1478,28 @@ async def _resolve_enemy_ready_spell(
     effective_spell_level = int(spell_level or spell.get("level", 0) or 0)
     if effective_spell_level > 0 and not ready_action.get('slot_already_consumed'):
         return fail_ready_spell("enemy_ready_spell_slots_not_supported")
+
+    from services.combat_disguise_service import is_disguise_self
+    from services.combat_minor_illusion_service import is_minor_illusion
+    if is_minor_illusion(spell) or is_disguise_self(spell):
+        from services.combat_ai_illusion_service import apply_ai_illusion
+        from services.combat_ready_illusion_service import matches_enemy_illusion_hold, require_held_illusion
+
+        try:
+            snapshot, _ = require_held_illusion(session, combat, actor_id, ready_action, spell)
+        except HTTPException as exc:
+            return fail_ready_spell(exc.detail)
+        if not matches_enemy_illusion_hold(enemy_actor, ready_action):
+            return fail_ready_spell('concentration_lost', actor_state=_ready_enemy_actor_state(enemy_actor, actor_id),
+                concentration_lost=True)
+        resolution = apply_ai_illusion(session, combat, enemy_actor, name=spell_name, level=effective_spell_level,
+            spell=spell, dc=snapshot['dc'], facts={**ready_action, 'ai_illusion_effect_id':snapshot['id'],
+                'disguise_save_dc':snapshot['dc']}, target_id=actor_id if is_disguise_self(spell) else None)
+        if not resolution.dice_detail.get('illusion_applied'):
+            return fail_ready_spell(resolution.mechanical_narration)
+        return finish_enemy_ready_spell(db=db, session=session, combat=combat, actor_id=actor_id,
+            moving_id=moving_id, ready_action=ready_action, spell=spell, enemy_actor=enemy_actor,
+            target_character=None, resolution=resolution, turn_state=turn_state)
 
     target_character = await db.get(Character, moving_id)
     from services.dnd_rules import get_life_state
@@ -1524,7 +1566,7 @@ def finish_enemy_ready_spell(*, db, session, combat, actor_id, moving_id, ready_
     actor_state = (
         _ready_enemy_actor_state(enemy_actor, actor_id)
         if spell.get("concentration")
-        else _clear_enemy_ready_spell_concentration_hold(enemy_actor, actor_id, ready_action)
+        else _clear_enemy_ready_spell_concentration_hold(enemy_actor, actor_id, ready_action, session=session)
     )
     concentration_transition = {}
     if actor_state:
@@ -1540,10 +1582,12 @@ def finish_enemy_ready_spell(*, db, session, combat, actor_id, moving_id, ready_
             }
 
     area_complete = getattr(resolution, 'area_spell_complete', False)
-    target_id = resolution.spell_target if area_complete else resolution.spell_target or moving_id
-    target_name = resolution.target_name if area_complete else resolution.target_name or target_character.name
+    illusion_applied = bool((resolution.dice_detail or {}).get('illusion_applied'))
+    independent_target = area_complete or illusion_applied
+    target_id = resolution.spell_target if independent_target else resolution.spell_target or moving_id
+    target_name = resolution.target_name if independent_target else resolution.target_name or target_character.name
     target_state = resolution.target_state
-    target_is_enemy = bool((target_state or {}).get('is_enemy')) if area_complete else False
+    target_is_enemy = bool((target_state or {}).get('is_enemy')) if area_complete else illusion_applied and target_id == actor_id
     save_result = resolution.save_result or (target_state or {}).get("save")
     updated_turn_state = dict(turn_state)
     updated_turn_state["reaction_used"] = True
@@ -1657,6 +1701,10 @@ async def _resolve_ready_spell(
     old_pos=None,
     allow_incoming_reactions=False,
 ) -> dict[str, Any] | None:
+    if ready_action.get('ready_illusion_cast') and (enemy := _ready_enemy_by_id(enemies, actor_id)):
+        from services.combat_ready_illusion_service import perceives_illusion_trigger
+        if not await perceives_illusion_trigger(db, combat, enemy, moving_id, enemies, old_pos):
+            return None
     if turn_state.get("reaction_used"):
         return _ready_action_reaction_already_used_result(
             db=db,

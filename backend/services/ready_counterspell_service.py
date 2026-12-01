@@ -9,6 +9,7 @@ from schemas.instant_counterspell import InstantCounterWindow
 from schemas.long_casting_reaction import LongCounterFrame
 from schemas.ws_events import CombatUpdate
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
+from services.combat_core_spell_service import field
 from services.combat_death_save_service import turn_token
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.concentration_identity_service import INSTANCE_KEY
@@ -17,8 +18,8 @@ from services.instant_counterspell_service import advance, save, matches, root_p
 
 def hold_matches(caster, window):
     return bool(caster and window.concentration_id
-        and (caster.class_resources or {}).get(INSTANCE_KEY, {}).get('id') == window.concentration_id
-        and caster.concentration == window.pending_snapshot['concentration_spell_name'])
+        and (field(caster, 'class_resources') or {}).get(INSTANCE_KEY, {}).get('id') == window.concentration_id
+        and field(caster, 'concentration') == window.pending_snapshot['concentration_spell_name'])
 
 
 def require_subtle_ready_receipt(session, combat, caster_id, ready, *, window=None):
@@ -61,22 +62,26 @@ def require_subtle_ready_receipt(session, combat, caster_id, ready, *, window=No
 async def stage(db, *, session, combat, caster, ready, spell, receipt_key, payload, concentration_effect_updates,
         ai_turn=False):
     identity = str(uuid4())
+    caster_id = str(field(caster, 'id'))
+    caster_name = field(caster, 'name') or caster_id
+    enemy = isinstance(caster, dict)
     from services.combat_wild_magic_ready_service import capture_ready_wild_magic
-    wild_snapshot = capture_ready_wild_magic(caster, ready)
+    wild_snapshot = None if enemy else capture_ready_wild_magic(caster, ready)
     window = InstantCounterWindow(engine='ready', combat_id=str(combat.id), turn_token=turn_token(combat),
-        caster_id=str(caster.id), pending_spell_id=identity, pending_snapshot=deepcopy(ready),
-        concentration_id=(caster.class_resources or {}).get(INSTANCE_KEY, {}).get('id'),
+        caster_id=caster_id, pending_spell_id=identity, pending_snapshot=deepcopy(ready),
+        concentration_id=(field(caster, 'class_resources') or {}).get(INSTANCE_KEY, {}).get('id'),
         cast_state={'origin': {'receipt_key': receipt_key or f'ready-cast:{identity}', 'payload': payload},
             **({'ai_ready_turn': True} if ai_turn else {}),
+            **({'enemy_ready_caster': True} if enemy else {}),
             **({'wild_magic_declaration_snapshot': wild_snapshot} if wild_snapshot else {}),
             **({'ready_subtle_fingerprint': combat_command_fingerprint(ready)} if ready.get('metamagic') == 'subtle' else {}),
-            'actor_name': caster.name, 'concentration_effect_updates': deepcopy(concentration_effect_updates)},
-        stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
+            'actor_name': caster_name, 'concentration_effect_updates': deepcopy(concentration_effect_updates)},
+        stack=[LongCounterFrame(id=str(uuid4()), caster_id=caster_id, side='enemy' if enemy else 'party',
             spell_name=ready['spell_name'], spell_level=ready['spell_level'])])
-    state = get_turn_state(combat, caster.id)
+    state = get_turn_state(combat, caster_id)
     state.pop('ready_action', None)
     state['pending_ready_cast'] = {'counterspell_id': identity}
-    save_turn_state(combat, caster.id, state)
+    save_turn_state(combat, caster_id, state)
     from services.spell_component_service import subtle_spell_components
     if ready.get('metamagic') == 'subtle' and not subtle_spell_components(spell):
         window.outcome = 'resolved'
@@ -90,8 +95,14 @@ async def continue_cast(db, session, combat, window):
     from services.combat_move_continuation_service import public_move_state
     from services.combat_ready_spell_concentration_service import build_ready_spell_actor_state
     from services.combat_concentration_effect_service import set_concentration_with_cleanup
-    caster = await db.get(Character, window.caster_id)
-    owned = caster is not None and str(caster.session_id) == str(session.id)
+    enemy = bool(window.cast_state.get('enemy_ready_caster'))
+    enemies = list((session.game_state or {}).get('enemies') or ()) if enemy else None
+    if enemy:
+        caster = next((row for row in enemies if str(row['id']) == window.caster_id), None)
+        owned = caster is not None
+    else:
+        caster = await db.get(Character, window.caster_id)
+        owned = caster is not None and str(caster.session_id) == str(session.id)
     ready = deepcopy(window.pending_snapshot)
     updates = deepcopy(window.cast_state.get('concentration_effect_updates', []))
     same_hold = owned and hold_matches(caster, window)
@@ -116,7 +127,10 @@ async def continue_cast(db, session, combat, window):
                 state['ready_action'] = ready
             save_turn_state(combat, window.caster_id, state)
         if window.outcome != 'resolved' and same_hold:
-            updates.extend(await set_concentration_with_cleanup(db, session, caster, None))
+            updates.extend(await set_concentration_with_cleanup(db, session, caster, None, enemies=enemies))
+            if enemy:
+                from services.combat_ai_ready_illusion_service import persist_enemy_ready_costs
+                persist_enemy_ready_costs(session, caster)
         narration = (f"{window.cast_state['actor_name']} 准备法术：{ready['condition_text']}。"
             if window.outcome == 'resolved' else ('准备法术被反制，未保留待释放法术；已付动作、法术位和材料保留。'
                 if window.outcome == 'countered' else '本次准备施法已失效，结束等待并保留已付资源。'))
@@ -124,13 +138,13 @@ async def continue_cast(db, session, combat, window):
             'counterspelled': window.outcome == 'countered', 'cancelled': window.outcome != 'resolved',
             'counterspell_events': deepcopy(window.events),
             **({'ready_action': ready} if window.outcome == 'resolved' else {})}
-        if window.outcome == 'resolved':
+        if window.outcome == 'resolved' and not enemy:
             from services.combat_wild_magic_ready_service import begin_ready_wild_magic
             child = await begin_ready_wild_magic(db, session=session, combat=combat,
                 caster=caster, ready=ready, window=window)
             if child is not None:
                 return child
-        role = f"companion_{caster.name}" if owned and window.cast_state.get('ai_ready_turn') else 'player'
+        role = 'enemy' if enemy else f"companion_{caster.name}" if owned and window.cast_state.get('ai_ready_turn') else 'player'
         db.add(GameLog(session_id=session.id, role=role, content=narration, log_type='combat', dice_result=dice))
     held = not waiting and window.outcome == 'resolved'
     actor_state = build_ready_spell_actor_state(caster) if owned else None
@@ -141,7 +155,7 @@ async def continue_cast(db, session, combat, window):
     response = {'action': 'ready_action', 'actor_id': window.caster_id, 'actor_name': window.cast_state['actor_name'],
         'narration': narration, 'ready_action': ready if held else None,
         'pending_save': waiting, 'pending_counterspell': waiting, 'reaction_prompt': reaction,
-        'remaining_slots': dict(caster.spell_slots or {}) if owned else {},
+        'remaining_slots': dict(caster.spell_slots or {}) if owned and not enemy else {},
         'turn_state': public_move_state(get_turn_state(combat, window.caster_id)),
         'actor_state': actor_state, 'caster_state': actor_state,
         'concentration_started': bool(waiting or held), 'concentration_ended': bool(not waiting and not held and same_hold),

@@ -9,7 +9,7 @@ import pytest
 from schemas.gameplay import WorldEntity
 from services.character_control_service import set_character_control
 from services.combat_death_save_service import turn_token
-from services.combat_turn_state_service import get_turn_state
+from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.dnd_rules import calc_derived
 from services.exploration_disguise_service import disguise_owner_key
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
@@ -397,6 +397,205 @@ async def test_enemy_minor_illusion_uses_authored_dc_and_no_slot(
     view = await observe(client,session,visitor,guest)
     assert view['observed_images' if mode == 'image' else 'observed_sounds']
     assert 'dismissible_illusion_id' not in view
+
+
+@pytest.mark.parametrize('variant,presentation',[
+    ('image','木椅图像'), ('sound','脚步声'), ('disguise','一身旅行斗篷'),
+])
+async def test_enemy_ready_releases_with_frozen_dc_and_private_payment(
+        client,db_session,two_observers,monkeypatch,variant,presentation):
+    session,_,visitor,owner,guest = two_observers
+    spell = 'Disguise Self' if variant == 'disguise' else 'Minor Illusion'
+    source = 'ready-illusionist'
+    combat, enemy_id = await enemy_turn(client,db_session,two_observers,spell,source_monster_id=source)
+    world = read_gameplay_state(session)
+    world.world.entities[source] = WorldEntity(id=source,kind='npc',name='准备法师')
+    write_gameplay_state(session,world)
+    await db_session.commit()
+    route = f'/game/combat/{session.id}'
+    request = command(combat)
+    model,_ = pick(monkeypatch,presentation,action='ready_spell')
+    dice = dice_spy(monkeypatch)
+    declaration = await send(client,route+'/ai-turn',owner,request)
+    assert declaration.json()['ready_action']['redacted']
+    assert declaration.json()['next_turn_index'] == 1
+    assert all(key not in declaration.text for key in ('ready_illusion_cast','ready_declaration_origin',
+        'illusion_placement','disguise_cast','slots_remaining','2nd'))
+    assert (await send(client,route+'/ai-turn',owner,request)).content == declaration.content
+    assert (await client.post(route+'/ai-turn',headers=guest,json=request)).status_code == 403
+    await db_session.refresh(session)
+    await db_session.refresh(combat)
+    assert combat.turn_order[combat.current_turn_index]['character_id'] == visitor.id
+    assert not read_gameplay_state(session).adjudication.narrative_cantrips
+    assert not read_gameplay_state(session).adjudication.disguises
+    enemy = session.game_state['enemies'][0]
+    assert enemy['concentration'].startswith('准备法术:')
+    slots = {'2nd':0 if variant == 'disguise' else 1}
+    assert enemy['spell_slots'] == slots
+    held = get_turn_state(combat,enemy_id)['ready_action']
+    assert held['target_id'] == visitor.id
+    assert held['ready_illusion_cast']['dc'] == 17
+    original_point = held.get('illusion_placement',{}).get('point')
+    # The declared stats can change while the effect is still held.
+    enemy = {**enemy,'derived':{**enemy['derived'],'spell_save_dc':24}}
+    session.game_state = {**session.game_state,'enemies':[enemy]}
+    await db_session.commit()
+    move = movement(combat,visitor,3)
+    finished = await send(client,route+'/move',guest,move)
+    effect_result, = finished.json()['ready_action_results']
+    assert effect_result['applied'] and effect_result['dice_detail']['illusion_applied']
+    assert effect_result['target_id'] == (enemy_id if variant == 'disguise' else None)
+    assert not finished.json().get('reaction_prompt')
+    assert (await send(client,route+'/move',guest,move)).json() == finished.json()
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    assert get_turn_state(combat,enemy_id)['reaction_used']
+    enemy = session.game_state['enemies'][0]
+    assert enemy['spell_slots'] == slots and enemy['concentration'] is None
+    effects = read_gameplay_state(session).adjudication
+    assert effects.npc_spell_slots.get(source,{}) == (slots if variant == 'disguise' else {})
+    view = await observe(client,session,visitor,guest)
+    if variant == 'disguise':
+        effect = effects.disguises[disguise_owner_key(enemy,combat)]
+        assert effect.expires_at_tick == 600
+        assert '旅行斗篷' in apparent(view,SimpleNamespace(id=enemy_id))['description']
+    else:
+        effect, = effects.narrative_cantrips.values()
+        assert effect.point.model_dump() == original_point
+        assert effect.illusion_mode == variant and effect.expires_at_tick == 10
+        assert view['observed_images' if variant == 'image' else 'observed_sounds']
+    assert effect.spell_save_dc == 17 and model.ainvoke.await_count == 1 and not dice.call_count
+
+
+async def test_enemy_ready_ignores_unseen_movement_until_visible(
+        client,db_session,two_observers,monkeypatch):
+    session,_,visitor,owner,guest = two_observers
+    combat,enemy_id = await enemy_turn(client,db_session,two_observers,'Minor Illusion')
+    route = f'/game/combat/{session.id}'
+    pick(monkeypatch,'脚步声',action='ready_spell')
+    await send(client,route+'/ai-turn',owner,command(combat))
+    await db_session.refresh(combat)
+    visitor.conditions = ['invisible']
+    await db_session.commit()
+    ignored = await send(client,route+'/move',guest,movement(combat,visitor,3))
+    assert not ignored.json().get('ready_action_results')
+    await db_session.refresh(combat)
+    assert get_turn_state(combat,enemy_id)['ready_action']
+    assert not get_turn_state(combat,enemy_id)['reaction_used']
+    visitor.conditions = []
+    await db_session.commit()
+    fired = await send(client,route+'/move',guest,movement(combat,visitor,2))
+    assert fired.json()['ready_action_results'][0]['applied']
+    await db_session.refresh(session)
+    effect, = read_gameplay_state(session).adjudication.narrative_cantrips.values()
+    assert effect.illusion_mode == 'sound' and effect.caster_id == enemy_id
+
+
+@pytest.mark.parametrize('answer',['decline','counterspell'])
+async def test_enemy_ready_counterspell_settles_paid_hold_and_replays(
+        client,db_session,two_observers,monkeypatch,answer):
+    session,_,visitor,owner,guest = two_observers
+    combat,enemy_id = await enemy_turn(client,db_session,two_observers,'Disguise Self',counter=True)
+    route = f'/game/combat/{session.id}'
+    request = command(combat)
+    model,_ = pick(monkeypatch,'一身旅行斗篷',action='ready_spell')
+    pending = await send(client,route+'/ai-turn',owner,request)
+    assert pending.json()['pending_counterspell'] and not pending.json().get('reaction_prompt')
+    assert (await send(client,route+'/ai-turn',owner,request)).content == pending.content
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    assert combat.current_turn_index == 0 and session.game_state['enemies'][0]['spell_slots'] == {'2nd':0}
+    prompt_view = await prompt(client,session,visitor,guest)
+    assert prompt_view['caster_id'] == enemy_id and prompt_view['spell_level'] == 2
+    reaction = choice(visitor,combat,prompt_view,answer,spell_slot_level=3 if answer == 'counterspell' else None)
+    result = await send(client,route+'/reaction',guest,reaction)
+    assert (await send(client,route+'/reaction',guest,reaction)).json() == result.json()
+    recovered = await send(client,route+'/ai-turn',owner,request)
+    assert (await send(client,route+'/ai-turn',owner,request)).content == recovered.content
+    succeeds = answer == 'decline'
+    assert recovered.json()['next_turn_index'] == 1 and not recovered.json()['pending_counterspell']
+    await db_session.refresh(session)
+    await db_session.refresh(combat)
+    from services.ai_counterspell_service import identity
+    from services.combat_command_service import combat_receipt
+    saved = combat_receipt(session,identity(combat.id,request['expected_turn_token'])).response
+    assert saved['dice_result']['counterspelled'] == (not succeeds)
+    assert bool(get_turn_state(combat,enemy_id).get('ready_action')) == succeeds
+    enemy = session.game_state['enemies'][0]
+    assert bool(enemy['concentration']) == succeeds and enemy['spell_slots'] == {'2nd':0}
+    assert not read_gameplay_state(session).adjudication.disguises
+    assert model.ainvoke.await_count == 1
+
+
+async def test_enemy_ready_hold_dissipates_if_its_reaction_countered_the_player(
+        client,db_session,two_observers,monkeypatch):
+    session,_,visitor,owner,guest = two_observers
+    known = ['Disguise Self','Counterspell']
+    combat,enemy_id = await enemy_turn(client,db_session,two_observers,'Disguise Self',counter=True,
+        known_spells=known,prepared_spells=known,spell_slots={'2nd':1,'3rd':1})
+    route = f'/game/combat/{session.id}'
+    request = command(combat)
+    pick(monkeypatch,'一身旅行斗篷',action='ready_spell')
+    await send(client,route+'/ai-turn',owner,request)
+    found = await prompt(client,session,visitor,guest)
+    counter = choice(visitor,combat,found,'counterspell',spell_slot_level=3)
+    await send(client,route+'/reaction',guest,counter)
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    state = get_turn_state(combat,enemy_id)
+    assert state['reaction_used'] and state['ready_action']
+    assert session.game_state['enemies'][0]['spell_slots'] == {'2nd':0,'3rd':0}
+    await db_session.refresh(visitor)
+    visitor.conditions = ['invisible']
+    await db_session.commit()
+    hidden = await send(client,route+'/move',guest,movement(combat,visitor,3))
+    assert not hidden.json().get('ready_action_results')
+    await db_session.refresh(combat)
+    assert get_turn_state(combat,enemy_id)['ready_action']
+    visitor.conditions = []
+    await db_session.commit()
+    moved = await send(client,route+'/move',guest,movement(combat,visitor,2))
+    failed, = moved.json()['ready_action_results']
+    assert not failed['applied'] and failed['reaction_already_used']
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    assert not get_turn_state(combat,enemy_id).get('ready_action')
+    assert session.game_state['enemies'][0]['concentration'] is None
+    assert not read_gameplay_state(session).adjudication.disguises
+
+
+@pytest.mark.parametrize('failure', ['private_snapshot','new_concentration'])
+async def test_enemy_ready_rejects_changed_effect_or_replaced_hold(
+        client,db_session,two_observers,monkeypatch,failure):
+    session,_,visitor,owner,guest = two_observers
+    combat,enemy_id = await enemy_turn(client,db_session,two_observers,'Disguise Self')
+    route = f'/game/combat/{session.id}'
+    pick(monkeypatch,'一身旅行斗篷',action='ready_spell')
+    await send(client,route+'/ai-turn',owner,command(combat))
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    enemy = session.game_state['enemies'][0]
+    if failure == 'private_snapshot':
+        state = get_turn_state(combat,enemy_id)
+        ready = state['ready_action']
+        state['ready_action'] = {**ready,'ready_illusion_cast':{**ready['ready_illusion_cast'],'dc':99}}
+        save_turn_state(combat,enemy_id,state)
+    else:
+        from services.concentration_identity_service import record_concentration_transition
+        enemy = {**enemy}
+        record_concentration_transition(enemy,enemy['concentration'])
+        session.game_state = {**session.game_state,'enemies':[enemy]}
+    await db_session.commit()
+    response = await send(client,route+'/move',guest,movement(combat,visitor,3))
+    failed, = response.json()['ready_action_results']
+    assert failed['applied'] is False
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    remaining = session.game_state['enemies'][0]
+    assert remaining['spell_slots'] == {'2nd':0}
+    assert bool(remaining['concentration']) == (failure == 'new_concentration')
+    assert not get_turn_state(combat,enemy_id)['reaction_used']
+    assert not read_gameplay_state(session).adjudication.disguises
 
 
 @pytest.mark.parametrize('answer', ['decline','counterspell'])

@@ -5,11 +5,13 @@ from fastapi import HTTPException
 
 from services.cantrip_source_service import bound_source, spell_derived
 from services.combat_command_service import combat_command_fingerprint, combat_receipt
+from services.combat_core_spell_service import field
 from services.combat_disguise_service import (
     disguise_save_dc, is_disguise_self, require_disguise_cast, validate_disguise_battle, validate_disguise_resource,
 )
 from services.combat_fear_service import can_see_fear_source
 from services.combat_minor_illusion_service import illusion_board_point, is_minor_illusion, require_illusion_placement
+from services.concentration_identity_service import INSTANCE_KEY
 
 
 def capture_ready_illusion(session, combat, caster, spell, request, spell_level):
@@ -68,8 +70,13 @@ async def perceives_illusion_trigger(db, combat, caster, moving_id, enemies, old
     from services.combat_core_spell_service import resolve_target
 
     points = combat.entity_positions or {}
-    origin = points.get(str(caster.id))
+    origin = points.get(str(field(caster, 'id')))
     mover = await resolve_target(db, enemies, moving_id)
     return bool(origin and mover and any(
         point and can_see_fear_source(caster, mover, origin, point, combat.grid_data)
         for point in (old_pos, points.get(moving_id))))
+
+
+def matches_enemy_illusion_hold(caster, ready):
+    identity = (ready.get('ready_illusion_cast') or {}).get('hold_id')
+    return bool(identity and identity == (caster.get('class_resources') or {}).get(INSTANCE_KEY, {}).get('id'))

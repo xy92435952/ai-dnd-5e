@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from models import Character, CombatState, GameLog
 from services.combat_concentration_effect_service import set_concentration_with_cleanup
+from services.combat_core_spell_service import field
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.concentration_identity_service import end_concentration_identity
 
@@ -44,15 +45,16 @@ def ready_spell_concentration_matches(ready_action: dict[str, Any], concentratio
 
 
 def build_ready_spell_actor_state(
-    actor: Character,
+    actor: Character | dict,
     *,
     concentration: str | None | object = Ellipsis,
 ) -> dict[str, Any]:
-    resolved_concentration = actor.concentration if concentration is Ellipsis else concentration
+    actor_id = str(field(actor, 'id'))
+    resolved_concentration = field(actor, 'concentration') if concentration is Ellipsis else concentration
     return {
-        "target_id": str(actor.id),
-        "entity_id": str(actor.id),
-        "target_name": actor.name,
+        "target_id": actor_id,
+        "entity_id": actor_id,
+        "target_name": field(actor, 'name') or actor_id,
         "concentration": resolved_concentration,
     }
 
@@ -60,10 +62,11 @@ def build_ready_spell_actor_state(
 async def set_ready_spell_concentration_hold(
     db,
     session,
-    caster: Character,
+    caster: Character | dict,
     *,
     spell_name: str,
     caster_id: str,
+    enemies=None,
 ) -> tuple[str, list[dict[str, Any]]]:
     marker = build_ready_spell_concentration_name(spell_name)
     updates = await set_concentration_with_cleanup(
@@ -72,6 +75,7 @@ async def set_ready_spell_concentration_hold(
         caster,
         marker,
         caster_id=caster_id,
+        enemies=enemies,
     )
     return marker, updates
 

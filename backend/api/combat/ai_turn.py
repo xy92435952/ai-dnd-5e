@@ -1029,7 +1029,7 @@ async def _ai_combat_turn_locked(
     if decided_action == 'ready_spell':
         from services.combat_ai_ready_illusion_service import declare_ai_ready_illusion
         prepared = await declare_ai_ready_illusion(db, session=session, combat=combat,
-            caster=achar, enemies=enemies, decision=decision)
+            caster=e if is_enemy else achar, enemies=enemies, decision=decision)
         if prepared is not None:
             await commit_revisioned(db, session, session_changed=True, combat_changed=True)
             return await _broadcast_ai_turn_result(session, combat, db, prepared, user_id)
