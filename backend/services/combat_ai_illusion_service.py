@@ -30,12 +30,12 @@ from services.spell_service import spell_service
 MINOR_ILLUSION = '次级幻象'
 
 
-def planned_illusion_trigger(session, combat, caster, participants):
-    """Pick the first observable creature due to act before the caster's next turn."""
+def planned_illusion_triggers(session, combat, caster, participants):
+    """Offer a small set of movement conditions for the first observable future mover."""
     state = read_gameplay_state(session)
     origin = battle_position(session, state, caster, combat)
     if origin is None:
-        return None
+        return []
     by_id = {str(field(actor, 'id')): actor for actor in participants}
     order = list(combat.turn_order or ())
     index = combat.current_turn_index
@@ -46,8 +46,41 @@ def planned_illusion_trigger(session, combat, caster, participants):
             continue
         point = battle_position(session, state, other, combat)
         if point and can_see_fear_source(caster, other, origin.model_dump(), point.model_dump(), combat.grid_data):
-            return identity
-    return None
+            return _illusion_movement_choices(combat, caster, other, origin.model_dump(), point.model_dump(), participants)
+    return []
+
+
+def _illusion_movement_choices(combat, caster, mover, origin, point, participants):
+    from services.combat_area_target_service import sphere_board_position
+    from services.combat_movement_cost_service import movement_blocked_cells
+    from services.combat_ready_action_service import ready_grid_distance
+    from services.dnd_rules import has_speed_zero_condition
+
+    target_id = str(field(mover, 'id'))
+    choices = [{'id': 'any_movement', 'target_id': target_id, 'label': '指定生物发生可察觉移动'}]
+    if has_speed_zero_condition(mover):
+        return choices
+    near = ready_grid_distance(origin, point, include_elevation=True) <= 1
+    choices.append({'id': 'leaves_reach' if near else 'enters_reach', 'target_id': target_id,
+        'label': '指定生物离开施法者周围5尺' if near else '指定生物进入施法者周围5尺'})
+
+    positions = combat.entity_positions or {}
+    visible_occupied = {(origin['x'], origin['y'])}
+    for actor in participants:
+        occupied = positions.get(str(field(actor, 'id')))
+        if sphere_board_position(occupied) and field(actor, 'hp_current', 0) > 0 and can_see_fear_source(
+                caster, actor, origin, occupied, combat.grid_data):
+            visible_occupied.add((occupied['x'], occupied['y']))
+    adjacent = [{**point, 'x': point['x'] + dx, 'y': point['y'] + dy}
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+    next_square = next((square for square in adjacent if sphere_board_position(square)
+        and (square['x'], square['y']) not in visible_occupied
+        and not movement_blocked_cells(combat.grid_data, point, square)
+        and can_see_fear_source(caster, mover, origin, square, combat.grid_data)), None)
+    if next_square:
+        choices.append({'id': 'enters_square', 'target_id': target_id, 'trigger_square': next_square,
+            'label': f"指定生物进入 ({next_square['x']}, {next_square['y']}) 高度 {next_square['z']:g} 尺"})
+    return choices
 
 
 def _enemy_spell_dc(caster):

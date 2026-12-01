@@ -200,11 +200,12 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                     targets, positions, grid_data, actor=actor):
                 options.append({'action_type':'spell','action_name':name,'move_first':False,
                     'target_id':str(actor['id']) if is_disguise_self(spell) else None,**choice})
-                trigger = actor.get('_illusion_ready_trigger')
-                if trigger:
+                triggers = actor.get('_illusion_ready_triggers')
+                if triggers:
                     options.append({**choice, 'action_type':'ready_spell', 'action_name':name,
-                        'target_id':trigger, '_score':choice['_score'] - 2,
-                        'reason':choice['reason'] + '，等待所选生物发生可见移动'})
+                        'target_id':triggers[0]['target_id'], '_score':choice['_score'] - 2,
+                        '_illusion_ready_triggers':triggers,
+                        'reason':choice['reason'] + '，等待所选生物满足准备条件'})
             continue
         from services.rule_support_service import spell_admission_error
         from services.combat_ray_spell_service import is_ray_spell
@@ -430,8 +431,15 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
 
 
 def public_options(options):
-    return [{k: v for k, v in o.items() if not k.startswith('_')} |
-            ({'destination': o['_destination']} if '_destination' in o else {}) for o in options]
+    public = []
+    for option in options:
+        description = {key: value for key, value in option.items() if not key.startswith('_')}
+        if '_destination' in option:
+            description['destination'] = option['_destination']
+        if triggers := option.get('_illusion_ready_triggers'):
+            description['ready_triggers'] = [{'id': row['id'], 'label': row['label']} for row in triggers]
+        public.append(description)
+    return public
 
 
 def select_decision(options, response=None, *, fallback=False):
@@ -439,6 +447,13 @@ def select_decision(options, response=None, *, fallback=False):
     if choice is None:
         choice = options[0]
         fallback = True
-    # Trust only the server candidate, never free-form target/action/coordinates.
-    return {**choice, '_planned': True, '_fallback': fallback,
-            '_tactical_role_override': 'planner'}
+    # Trust only the server candidate and its permitted trigger IDs.
+    decision = {**choice, '_planned': True, '_fallback': fallback, '_tactical_role_override': 'planner'}
+    if triggers := decision.pop('_illusion_ready_triggers', None):
+        requested = (response or {}).get('trigger_id') if not fallback else None
+        matched = next((row for row in triggers if row['id'] == requested), None)
+        selected = matched or triggers[0]
+        decision['_illusion_trigger'] = {key: selected[key] for key in ('id', 'target_id', 'trigger_square') if key in selected}
+        if requested is not None and matched is None:
+            decision['_fallback'] = True
+    return decision

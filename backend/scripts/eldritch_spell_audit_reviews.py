@@ -156,7 +156,7 @@ REVIEWS = {
         ui='145真实普通与Ready物体选择、代价/确认、命中与点燃结果、保存刷新见验收文档；桌面/390及实际请求传输由当批证据绑定。目标卡、射程含明确高度、物体结果和移动触发者分离均有针对检查。'),
     'Light': review('narrative', ['物体附着、拒绝目标的DEX豁免、亮/暗光半径及同施法者替换旧光源未执行。']),
     'Mage Hand': review('narrative', ['独立手位置、10磅限制、动作操控、距离消散和物品权限/交互未执行。']),
-    'Minor Illusion': review('unavailable', ['玩家普通战斗、准备和可信探索支持预设或自定义声响/图像、六秒时点分段声响与三档音量、整分钟跳时的观察、接触穿透、原DC、个人识破与反制。已有戏法来源的2014年2级幻术学派法师可以声画并用，两种感官按观察者分别判定。托管队友和有正式来源及DC的敌方可普通施放或准备木椅和脚步声，合资格角色可选组合。建角、升至2级、旧卡补领及新生成队友都记录独立额外戏法。未知时授予次级幻象，已知时玩家另选，生成队友沿合法未学名单选取。敌方天生施法按明示成分及次数结算，具名NPC在作者安排的长休完成后恢复天生次数。玩家准备可选择移动、进出5尺或进入指定三维格，指定格须可察觉到达。反制、原落点和回执沿原声明。非移动准备触发仍待接入。'],
+    'Minor Illusion': review('unavailable', ['玩家普通战斗、准备和可信探索支持预设或自定义声响/图像、六秒时点分段声响与三档音量、整分钟跳时的观察、接触穿透、原DC、个人识破与反制。已有戏法来源的2014年2级幻术学派法师可以声画并用，两种感官按观察者分别判定。托管队友和有正式来源及DC的敌方可普通施放或准备木椅和脚步声，合资格角色可选组合。建角、升至2级、旧卡补领及新生成队友都记录独立额外戏法。未知时授予次级幻象，已知时玩家另选，生成队友沿合法未学名单选取。敌方天生施法按明示成分及次数结算，具名NPC在作者安排的长休完成后恢复天生次数。玩家和符合条件的托管者可以选择移动、进出5尺或进入指定三维格，指定格须可察觉到达。托管声明绑定引擎候选和转回玩家后的原回执。反制、原落点和回执沿原声明。非移动准备触发仍待接入。'],
         executor=['backend/services/combat_minor_illusion_service.py', 'backend/services/exploration_illusion_service.py',
             'backend/services/exploration_narrative_cantrip_service.py', 'backend/services/combat_ready_illusion_service.py',
             'backend/services/combat_ai_illusion_service.py', 'backend/services/combat_ai_ready_illusion_service.py',

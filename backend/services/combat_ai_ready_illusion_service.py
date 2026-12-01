@@ -8,7 +8,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from schemas.monster_spellcasting import MonsterSpellGrant
 from services.cantrip_source_service import CAST_KEY, bind_spell, spell_derived
 from services.combat_ai_budget_service import decision_allowed
-from services.combat_ai_illusion_service import capture_ai_illusion, planned_illusion_trigger
+from services.combat_ai_illusion_service import capture_ai_illusion, planned_illusion_triggers
 from services.combat_core_spell_service import field, put
 from services.combat_death_save_service import turn_token
 from services.combat_disguise_service import is_disguise_self
@@ -50,8 +50,12 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
     from services.character_roster import CharacterRoster
     party = await CharacterRoster(db, session).party()
     participants = [*party, *enemies]
-    trigger = planned_illusion_trigger(session, combat, caster, participants)
-    if not trigger or trigger != decision.get('target_id'):
+    trigger_id = decision.get('target_id')
+    selected = decision.get('_illusion_trigger', {'id': 'any_movement', 'target_id': trigger_id})
+    options = planned_illusion_triggers(session, combat, caster, participants)
+    trigger = next((row for row in options if row['target_id'] == trigger_id
+        and {key: value for key, value in row.items() if key != 'label'} == selected), None)
+    if trigger is None:
         return None
     try:
         if not enemy:
@@ -93,11 +97,14 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
         persist_enemy_ready_costs(session, caster)
         if slot_key:
             record_enemy_spell_slot(session, caster, slot_key)
-    target_name = next(row.get('name') or trigger for row in combat.turn_order if str(row.get('character_id')) == trigger)
-    ready = build_ready_spell_payload(actor_id=actor_id, actor_name=field(caster, 'name') or actor_id, target_id=trigger,
+    target_name = next(row.get('name') or trigger_id for row in combat.turn_order if str(row.get('character_id')) == trigger_id)
+    trigger_match = trigger['id']
+    trigger_square = trigger.get('trigger_square')
+    ready = build_ready_spell_payload(actor_id=actor_id, actor_name=field(caster, 'name') or actor_id, target_id=trigger_id,
         target_name=target_name, spell_name=spell_name, spell_level=level, concentration_spell_name=marker,
         slot_already_consumed=slots is not None, slot_key=None if enemy else slot_key,
-        slots_remaining=slots.get(slot_key) if slots and not enemy else None)
+        slots_remaining=slots.get(slot_key) if slots and not enemy else None,
+        trigger_match=trigger_match, trigger_square=trigger_square)
     ready.update(facts)
     if CAST_KEY in spell:
         ready[CAST_KEY] = spell[CAST_KEY]
@@ -105,7 +112,9 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
         ready['material_cost'] = material_receipt(material)
     payload = {'request_id':cast_id, 'entity_id':actor_id, 'combat_id':str(combat.id),
         'expected_turn_token':turn_token(combat), 'action_type':'spell', 'trigger':ready['trigger'],
-        'target_id':trigger, 'spell_name':spell_name, 'spell_level':level,
+        'target_id':trigger_id, 'spell_name':spell_name, 'spell_level':level,
+        **({'trigger_match': trigger_match} if trigger_match != 'any_movement' else {}),
+        **({'trigger_square': trigger_square} if trigger_square is not None else {}),
         **{key: facts[key] for key in ('illusion_placement', 'disguise_cast', '_monster_spell_grant') if key in facts}}
     receipt_key = f'ready:{cast_id}'
     ready['ready_declaration_origin'] = {'key':receipt_key, 'payload':payload}

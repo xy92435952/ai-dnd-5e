@@ -60,7 +60,7 @@ async def setup(client, db, observers, *, feat=False, counters=False, illusion_g
     return combat
 
 
-def pick(monkeypatch, presentation, *, tag=None, action='spell'):
+def pick(monkeypatch, presentation, *, tag=None, action='spell', trigger=None):
     seen = []
 
     async def reply(messages):
@@ -73,6 +73,9 @@ def pick(monkeypatch, presentation, *, tag=None, action='spell'):
         assert len(options) == 1, choices
         # Only the candidate id has authority. Every additional field is ignored.
         return SimpleNamespace(content=json.dumps({'option_id':options[0]['option_id'],
+            **({'trigger_id': trigger} if trigger is not None else {}),
+            'trigger_square': {'x': 19, 'y': 11, 'z': 5},
+            '_illusion_trigger': {'id': 'enters_square', 'target_id': 'invented'},
             'spell_level':9,'target_id':'invented','_illusion_placement':{'point':{'x':400,'y':-1}},
             '_disguise_cast':{'resource':'slot'}}))
 
@@ -241,6 +244,102 @@ async def test_delegated_ready_releases_on_movement_with_original_effect_and_cos
     assert model.ainvoke.await_count == 1 and not dice.call_count
 
 
+@pytest.mark.parametrize('selected, start_x, bypass_x, end_x, handoff', [
+    ('enters_reach', 3, 2, 4, False),
+    ('leaves_reach', 4, None, 3, False),
+    ('enters_square', 4, None, 1, False),
+    ('enters_square', 4, None, 1, True),
+    ('invented', 4, None, 3, False),
+])
+async def test_delegated_chooses_only_legal_ready_conditions(client, db_session, two_observers, monkeypatch,
+        selected, start_x, bypass_x, end_x, handoff):
+    from tests.integration.test_ready_illusions import waiting_choice
+    from tests.integration.test_ready_trigger_choice import choice as ready_choice
+
+    session, caster, visitor, owner, guest = two_observers
+    combat = await setup(client, db_session, two_observers, illusion_grant=True)
+    combat.entity_positions = {**combat.entity_positions, visitor.id: {'x': start_x, 'y': 5, 'z': 0}}
+    await db_session.commit()
+    route = f'/game/combat/{session.id}'
+    model, seen = pick(monkeypatch, '木椅图像与脚步声', action='ready_spell', trigger=selected)
+    original_request = command(combat)
+    prepared = await send(client, route+'/ai-turn', owner, original_request)
+    assert prepared.json()['action'] == 'ready_action' and prepared.json()['concentration_started']
+    assert (await send(client, route+'/ai-turn', owner, original_request)).content == prepared.content
+    assert (await client.post(route+'/ai-turn', headers=guest, json=original_request)).status_code == 403
+    menu = next(row['ready_triggers'] for row in seen[0]
+        if row.get('presentation') == '木椅图像与脚步声' and row['action_type'] == 'ready_spell')
+    expected_reach = 'enters_reach' if start_x == 3 else 'leaves_reach'
+    assert {row['id'] for row in menu} == {'any_movement', expected_reach, 'enters_square'}
+    assert all(set(row) == {'id', 'label'} for row in menu)
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    await db_session.refresh(caster)
+    hold = get_turn_state(combat, caster.id)['ready_action']
+    expected = 'any_movement' if selected == 'invented' else selected
+    assert hold['trigger_match'] == expected and hold['target_id'] == visitor.id
+    if selected == 'enters_square':
+        point = {'x': 3, 'y': 5, 'z': 0}
+        assert hold['trigger_square'] == point
+        assert hold['ready_declaration_origin']['payload']['trigger_square'] == point
+    else:
+        assert 'trigger_square' not in hold
+    public = await client.get(route, headers=guest)
+    assert 'trigger_square' not in public.text and '进入 (3, 5)' not in public.text
+    assert not read_gameplay_state(session).adjudication.narrative_cantrips
+    if handoff:
+        set_character_control(session, caster, user_id=caster.user_id)
+        await db_session.commit()
+    if bypass_x is not None:
+        bypassed = await send(client, route+'/move', guest, movement(combat, visitor, bypass_x))
+        assert not bypassed.json()['ready_action_results'] and not bypassed.json()['pending_movement']
+        await db_session.refresh(combat)
+    entered = movement(combat, visitor, end_x)
+    moved = await send(client, route+'/move', guest, entered)
+    if handoff:
+        assert moved.json()['pending_movement']
+        await db_session.refresh(combat)
+        assert combat.entity_positions[visitor.id]['x'] == 3
+        found = await waiting_choice(client, route, owner, caster)
+        req = ready_choice(caster, combat, found, 'ready_spell')
+        assert (await client.post(route+'/reaction', headers=guest, json=req)).status_code == 403
+        released = await send(client, route+'/reaction', owner, req)
+        assert (await send(client, route+'/reaction', owner, req)).json() == released.json()
+    resolved = await send(client, route+'/move', guest, entered)
+    assert resolved.json()['ready_action_results'][0]['applied']
+    await db_session.refresh(session)
+    await db_session.refresh(caster)
+    await db_session.refresh(combat)
+    effect, = read_gameplay_state(session).adjudication.narrative_cantrips.values()
+    assert effect.point.model_dump() == hold['illusion_placement']['point']
+    assert effect.accompanying_sound_description and effect.spell_save_dc == 15
+    assert combat.entity_positions[visitor.id]['x'] == end_x
+    assert get_turn_state(combat, caster.id)['reaction_used']
+    assert caster.spell_slots == {'1st': 2, '2nd': 1} and model.ainvoke.await_count == 1
+
+
+async def test_stale_planned_square_never_pays_ready_cost(client, db_session, two_observers):
+    from services.combat_ai_illusion_service import planned_illusion_triggers
+    from services.combat_ai_ready_illusion_service import declare_ai_ready_illusion
+
+    session, caster, visitor, _, _ = two_observers
+    combat = await setup(client, db_session, two_observers)
+    enemies = session.game_state['enemies']
+    planned = planned_illusion_triggers(session, combat, caster, [caster, visitor, *enemies])
+    square = next(row for row in planned if row['id'] == 'enters_square')
+    point = square['trigger_square']
+    combat.grid_data = {**combat.grid_data, f"{point['x']}_{point['y']}": 'wall'}
+    decision = {'_planned': True, 'action_type': 'ready_spell', 'action_name': '易容术',
+        'spell_level': 1, 'target_id': visitor.id,
+        '_illusion_trigger': {key: value for key, value in square.items() if key != 'label'},
+        '_disguise_cast': {'resource': 'slot', 'appearance': {'outfit': 'traveler', 'height_inches': 0, 'build': 'same'}}}
+    result = await declare_ai_ready_illusion(db_session, session=session, combat=combat,
+        caster=caster, enemies=enemies, decision=decision)
+    assert result is None and caster.spell_slots == {'1st': 2, '2nd': 1}
+    assert caster.concentration is None and not get_turn_state(combat, caster.id)['action_used']
+    assert not get_turn_state(combat, caster.id).get('ready_action')
+
+
 @pytest.mark.parametrize('protect',['counterspell','decline'])
 async def test_delegated_ready_counterspell_settles_before_turn_advances(
         client,db_session,two_observers,monkeypatch,protect):
@@ -248,7 +347,7 @@ async def test_delegated_ready_counterspell_settles_before_turn_advances(
     combat = await setup(client,db_session,two_observers,counters=True)
     route = f'/game/combat/{session.id}'
     request = command(combat)
-    model,_ = pick(monkeypatch,'一身旅行斗篷',action='ready_spell')
+    model,_ = pick(monkeypatch,'一身旅行斗篷',action='ready_spell',trigger='enters_square')
     pending = await send(client,route+'/ai-turn',owner,request)
     assert pending.json()['pending_counterspell'] and not pending.json().get('reaction_prompt')
     assert (await send(client,route+'/ai-turn',owner,request)).content == pending.content
@@ -274,6 +373,9 @@ async def test_delegated_ready_counterspell_settles_before_turn_advances(
     assert model.ainvoke.await_count == 1
     if held:
         await db_session.refresh(combat)
+        ready = get_turn_state(combat, caster.id)['ready_action']
+        assert ready['trigger_match'] == 'enters_square'
+        assert ready['trigger_square'] == {'x': 3, 'y': 5, 'z': 0}
         released = await send(client,route+'/move',guest,movement(combat,visitor,3))
         assert released.json()['ready_action_results'][0]['applied']
         await db_session.refresh(caster)
@@ -781,28 +883,31 @@ async def test_enemy_minor_illusion_uses_authored_dc_and_no_slot(
     assert 'dismissible_illusion_id' not in view
 
 
-@pytest.mark.parametrize('variant,presentation',[
-    ('image','木椅图像'), ('sound','脚步声'), ('disguise','一身旅行斗篷'),
+@pytest.mark.parametrize('variant,presentation,trigger_match',[
+    ('image','木椅图像', None), ('sound','脚步声', None), ('disguise','一身旅行斗篷', None),
+    ('image','木椅图像','enters_square'), ('disguise','一身旅行斗篷','enters_reach'),
 ])
 async def test_enemy_ready_releases_with_frozen_dc_and_private_payment(
-        client,db_session,two_observers,monkeypatch,variant,presentation):
+        client,db_session,two_observers,monkeypatch,variant,presentation,trigger_match):
     session,_,visitor,owner,guest = two_observers
     spell = 'Disguise Self' if variant == 'disguise' else 'Minor Illusion'
     source = 'ready-illusionist'
     combat, enemy_id = await enemy_turn(client,db_session,two_observers,spell,source_monster_id=source)
+    if trigger_match == 'enters_reach':
+        combat.entity_positions = {**combat.entity_positions, enemy_id: {'x': 2, 'y': 5, 'z': 0}}
     world = read_gameplay_state(session)
     world.world.entities[source] = WorldEntity(id=source,kind='npc',name='准备法师')
     write_gameplay_state(session,world)
     await db_session.commit()
     route = f'/game/combat/{session.id}'
     request = command(combat)
-    model,_ = pick(monkeypatch,presentation,action='ready_spell')
+    model,_ = pick(monkeypatch,presentation,action='ready_spell',trigger=trigger_match)
     dice = dice_spy(monkeypatch)
     declaration = await send(client,route+'/ai-turn',owner,request)
     assert declaration.json()['ready_action']['redacted']
     assert declaration.json()['next_turn_index'] == 1
     assert all(key not in declaration.text for key in ('ready_illusion_cast','ready_declaration_origin',
-        'illusion_placement','disguise_cast','slots_remaining','2nd'))
+        'illusion_placement','disguise_cast','slots_remaining','2nd','trigger_square'))
     assert (await send(client,route+'/ai-turn',owner,request)).content == declaration.content
     assert (await client.post(route+'/ai-turn',headers=guest,json=request)).status_code == 403
     await db_session.refresh(session)
@@ -817,6 +922,9 @@ async def test_enemy_ready_releases_with_frozen_dc_and_private_payment(
     held = get_turn_state(combat,enemy_id)['ready_action']
     assert held['target_id'] == visitor.id
     assert held['ready_illusion_cast']['dc'] == 17
+    assert held['trigger_match'] == (trigger_match or 'any_movement')
+    if trigger_match == 'enters_square':
+        assert held['trigger_square'] == {'x': 3, 'y': 5, 'z': 0}
     original_point = held.get('illusion_placement',{}).get('point')
     # The declared stats can change while the effect is still held.
     enemy = {**enemy,'derived':{**enemy['derived'],'spell_save_dc':24}}

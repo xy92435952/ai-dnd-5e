@@ -99,7 +99,8 @@ async def get_ai_decision(
                        + "\n考虑出口进度、掩体与危险格，优先合法行动；这些资料不允许直接修改位置、伤害或目标结算。")
         prompt += '\n行为设定：' + json.dumps(behavior_profile(actor), ensure_ascii=False)
         prompt += '\n本轮候选行动（已经按策略优先级排列）：' + json.dumps(public_options(options), ensure_ascii=False)
-        prompt += '\n只选择一个候选，返回 {"option_id":"候选编号"}。不追加动作，不改写目标、坐标或资源。'
+        prompt += ('\n只选择一个候选并返回 {"option_id":"候选编号"}。如果该候选提供 ready_triggers，可另填 '
+                   '"trigger_id" 选择该候选列出的一个触发编号。只使用菜单编号，目标、坐标和资源由引擎结算。')
         llm = get_llm(temperature=0.6, max_tokens=300)
         resp = await asyncio.wait_for(
             llm.ainvoke([
