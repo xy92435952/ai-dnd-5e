@@ -32,6 +32,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const appearanceSpell = illusion || disguise
   const triggerMatch = appearanceSpell ? movementMatch : 'any_movement'
   const usesSquare = triggerMatch === 'enters_square'
+  const usesDodge = triggerMatch === 'target_dodges'
   const point = { x: Number(square.x), y: Number(square.y), z: Number(square.z) }
   const invalidSquare = usesSquare && (Object.values(square).some(value => value === '')
     || !Number.isInteger(point.x) || point.x < 0 || point.x >= 20
@@ -39,7 +40,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     || !Number.isFinite(point.z) || point.z < 0 || point.z > 10000)
   const circumstance = {
     any_movement: '移动', enters_reach: '进入你周围 5 尺内', leaves_reach: '离开你周围 5 尺',
-    enters_square: `进入 (${point.x}, ${point.y}) 高度 ${point.z} 尺`,
+    enters_square: `进入 (${point.x}, ${point.y}) 高度 ${point.z} 尺`, target_dodges: '完成闪避后',
   }[triggerMatch]
   const freeDisguise = disguise && disguiseCast?.resource === 'magic_initiate'
   const illusionError = illusion ? minorIllusionPointError(illusionPlacement) : ''
@@ -112,7 +113,8 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       : spellDamageType ? { spell_damage_type: spellDamageType }
       : rays && rayTargeting ? { ray_targeting: rayTargeting } : null
     const options = { ...placement, ...(subtle && { metamagic }),
-      ...(triggerMatch !== 'any_movement' && { trigger_match: triggerMatch }),
+      ...(usesDodge && { trigger: 'target_dodges' }),
+      ...(!usesDodge && triggerMatch !== 'any_movement' && { trigger_match: triggerMatch }),
       ...(usesSquare && { trigger_square: point }),
     }
     if (Object.keys(options).length) return onReady(spell, castLevel, targetId, options)
@@ -126,6 +128,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
           <option value="enters_reach">指定生物进入 5 尺内</option>
           <option value="leaves_reach">指定生物离开 5 尺</option>
           <option value="enters_square">指定生物进入指定格</option>
+          <option value="target_dodges">指定生物完成闪避</option>
         </select>
       </label>
       {usesSquare && [['x', '触发横格', 19], ['y', '触发纵格', 11], ['z', '触发高度（尺）', 10000]]
@@ -138,7 +141,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     <button type="button" className="btn-fantasy" disabled={Boolean(reason)} title={reason || '消耗动作准备，满足触发条件时再选择是否释放'}
       onClick={declare}>准备【{spell.name}】</button>
     <div className="spell-modal-action-status">
-      {reason || `等待${target.name || '目标'}${circumstance}时选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
+      {reason || `等待${target.name || '目标'}${circumstance}${usesDodge ? '' : '时'}选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
       {isArmorOfAgathys(spell) && ' 释放时只为你自己提供临时生命，移动生物只是触发目标。'}
       {disguise && ' 释放时只改变自己的外观，移动生物只是触发者。'}
       {illusion && ' 保留幻象表现和落点，释放时检查当时的射程与路径。'}

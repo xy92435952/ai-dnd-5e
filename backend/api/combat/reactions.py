@@ -54,7 +54,7 @@ from services.combat_action_rules_service import CombatActionRuleError, validate
 from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.combat_incoming_attack_service import settle_incoming_hit
 from services.character_roster import CharacterRoster
-from services.state_revision_service import commit_revisioned
+from services.state_revision_service import atomic_combat_batch, commit_revisioned
 from services.combat_reaction_command_service import require_reaction_trigger, reaction_command_payload
 from services.combat_command_service import remember_combat_response, replay_for_current_operator, assert_no_pending_spell, assert_no_pending_attack, assert_no_pending_smite
 from services.combat_spell_application_service import roll_server_bardic_spell_save
@@ -64,7 +64,7 @@ from services.combat_spell_hit_reaction_service import SpellHitPending
 from api.combat._shared import (
     _DEFAULT_TS, svc, _assert_expected_turn_token,
     _get_ts, _save_ts, _reset_ts,
-    _broadcast_combat, _calc_entity_turn_limits,
+    _broadcast_combat, _calc_entity_turn_limits, _project_combat_event_for_user,
     _project_ai_control_prompts_for_user,
     _chebyshev_dist, _check_attack_range, _ai_move_toward,
     _has_adjacent_enemy, _has_ally_adjacent_to,
@@ -244,7 +244,6 @@ async def _resolve_bardic_spell_save_reaction(
         await _broadcast_combat(session, combat, event, db=db)
         from services.combat_area_spell_continuation_service import area_ready_shield_binder
         if area_ready_shield_binder(waiting.prompt):
-            from api.combat._shared import _project_combat_event_for_user
             return await _project_combat_event_for_user(db, session, user_id, response)
         return response
     except CombatSpellResolutionError as exc:
@@ -441,7 +440,6 @@ async def _resolve_recharge_reaction(db, session, combat, player, req, incoming,
     from services.combat_move_continuation_service import public_move_state
     from services.combat_recharge_receipt_service import refresh_recharge_result, remember_recharge_choice
     from services.combat_recharge_sequence_service import get_recharge_frame
-    from services.state_revision_service import atomic_combat_batch
 
     frame = get_recharge_frame(combat)
     try:
@@ -562,7 +560,6 @@ async def _use_reaction(
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if (ts.get('pending_attack_reaction') or {}).get('trigger') == 'area_shared_damage':
         from services.combat_area_cutting_words_service import resolve_area_shared_damage
-        from api.combat._shared import _project_combat_event_for_user
         response = await resolve_area_shared_damage(db, session=session, combat=combat,
             character=player, req=req, user_id=user_id)
         return await _project_combat_event_for_user(db, session, user_id, response)
@@ -681,7 +678,18 @@ async def _use_reaction(
         from services.combat_movement_precision_service import resolve_movement_precision
         return await resolve_movement_precision(db, session=session, combat=combat, character=player, req=req)
     if ts.get('pending_ready_trigger') or req.reaction_type in {'ready_attack', 'ready_spell', 'ready_move'}:
+        from services.combat_dodge_ready_service import is_dodge_ready_prompt, resolve_dodge_ready
         from services.combat_ready_trigger_service import resolve_ready_trigger
+
+        if is_dodge_ready_prompt(ts.get('pending_ready_trigger')):
+            with atomic_combat_batch(db):
+                response = await resolve_dodge_ready(db, session, combat, player, req, svc)
+                remember_combat_response(session, key=receipt_key, combat_id=str(combat.id),
+                    actor_id=str(player.id), payload=reaction_payload, response=response)
+            await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+            await _broadcast_combat(session, combat, CombatUpdate(actor_id=str(player.id),
+                actor_name=player.name, narration=response['narration'], action='reaction'), db=db)
+            return await _project_combat_event_for_user(db, session, user_id, response)
         return await resolve_ready_trigger(db, session=session, combat=combat, character=player, req=req)
     if ts.get('pending_protection') or req.reaction_type == 'protection':
         from services.combat_protection_service import resolve_protection

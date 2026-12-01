@@ -48,7 +48,7 @@ def require_held_illusion(session, combat, actor_id, ready, spell):
     origin = ready.get('ready_declaration_origin') or {}
     payload, key = origin.get('payload') or {}, origin.get('key')
     record = combat_receipt(session, key) if key else None
-    from services.combat_ready_action_service import normalize_ready_trigger_match
+    from services.combat_ready_action_service import READY_TRIGGER_TARGET_MOVES, normalize_ready_trigger_match
 
     original = (record.response or {}).get('ready_action') if record else None
     snapshot = ready.get('ready_illusion_cast')
@@ -66,7 +66,9 @@ def require_held_illusion(session, combat, actor_id, ready, spell):
             'actor_id', 'trigger', 'trigger_match', 'target_id', 'spell_identity', 'spell_level',
             'concentration_spell_name', 'slot_already_consumed'))
         and ready.get('target_id') == payload.get('target_id')
-        and ready.get('trigger_match') == normalize_ready_trigger_match(payload.get('trigger_match'))
+        and ready.get('trigger') == (payload.get('trigger') or READY_TRIGGER_TARGET_MOVES)
+        and ready.get('trigger_match') == (normalize_ready_trigger_match(payload.get('trigger_match'))
+            if ready.get('trigger') == READY_TRIGGER_TARGET_MOVES else None)
         and ready.get('trigger_square') == original.get('trigger_square') == payload.get('trigger_square'))
     if not valid:
         raise HTTPException(409, '原准备法术的外观、施法难度或费用已经改变。')

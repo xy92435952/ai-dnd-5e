@@ -61,7 +61,7 @@ it('restores the exact Ready spell declaration after a network loss and changed 
 it.each([
   ['次级幻象', 0, { illusionPlacement:{ mode:'sound', option_id:'bell', point:{ x:5,y:4,z:10 } },
     triggerMatch:'enters_square', triggerSquare:{ x:7,y:4,z:5 } }],
-  ['易容术', 1, { disguiseCast:{ resource:'magic_initiate', appearance:{ outfit:'formal', height_inches:12,build:'same' } } }],
+  ['易容术', 1, { trigger:'target_dodges', disguiseCast:{ resource:'magic_initiate', appearance:{ outfit:'formal', height_inches:12,build:'same' } } }],
 ])('recovers the same prepared settings for %s', async (spellName, spellLevel, settings) => {
   gameApi.readyAction.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ narration:'已准备法术' })
   const first = mount()

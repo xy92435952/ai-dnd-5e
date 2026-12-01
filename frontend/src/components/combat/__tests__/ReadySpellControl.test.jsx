@@ -35,6 +35,16 @@ describe('Ready spell declaration', () => {
       illusion_placement: placement, trigger_match: 'enters_square', trigger_square: { x: 2, y: 5, z: 6.5 },
     })
   })
+  it('sends a Dodge trigger with the appearance and without movement fields', () => {
+    const onReady = vi.fn()
+    const spell = { name: '次级幻象', name_en: 'Minor Illusion', level: 0, casting_time: 'action' }
+    const placement = { mode: 'image', option_id: 'chest', point: { x: 7, y: 5, z: 0 } }
+    render(<ReadySpellControl {...base} spell={spell} level={0} illusionPlacement={placement} onReady={onReady} />)
+    fireEvent.change(screen.getByRole('combobox', { name: '准备触发条件' }), { target: { value: 'target_dodges' } })
+    fireEvent.click(screen.getByRole('button', { name: '准备【次级幻象】' }))
+    expect(onReady).toHaveBeenCalledExactlyOnceWith(spell, 0, 'foe',
+      { illusion_placement: placement, trigger: 'target_dodges' })
+  })
   it('declares a fixed Slow cube independently of the move trigger', () => {
     const ready = vi.fn()
     const spell = { name: '缓慢术', name_en: 'Slow', level: 3, type: 'control', aoe: true, casting_time: 'action' }

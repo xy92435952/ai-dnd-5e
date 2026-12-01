@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import Character, CombatState
 from api.deps import assert_can_act, assert_session_access, get_session_or_404, get_user_id
-from api.combat._shared import _assert_expected_turn_token, _broadcast_combat
+from api.combat._shared import _assert_expected_turn_token, _broadcast_combat, _project_combat_event_for_user, svc
 from api.combat.attack_actions import is_wake_action, maybe_handle_pre_attack_action
 from api.combat.attack_rolls import attack_roll, damage_roll
 from api.combat.schemas import AttackRollRequest, CombatActionRequest, DamageRollRequest
@@ -121,6 +121,12 @@ async def combat_action(session_id: str, req: CombatActionRequest,
             player_name=player.name if player else "你", state=session.game_state or {},
             enemies=list((session.game_state or {}).get("enemies", [])),
         )
+        if response and response.get('action') == 'dodge' and player is not None:
+            from services.combat_dodge_ready_service import after_dodge
+
+            ready_results = await after_dodge(db, session, combat, player, svc)
+            if ready_results:
+                response.update(actor_id=str(actor_id), ready_action_results=ready_results)
         if basic_key:
             remember_combat_response(session, key=basic_key, combat_id=str(combat.id), actor_id=str(actor_id),
                 payload=req.model_dump(), response=response)
@@ -128,4 +134,6 @@ async def combat_action(session_id: str, req: CombatActionRequest,
     await _broadcast_combat(session, combat, CombatUpdate(actor_id=str(actor_id),
         actor_name=player.name if player else "你", narration=response.get("narration"),
         action=response.get("action"), target_id=response.get("target_id")), db=db)
+    if response.get('ready_action_results'):
+        return await _project_combat_event_for_user(db, session, user_id, response)
     return response

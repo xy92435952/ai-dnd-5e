@@ -29,7 +29,7 @@ from services.combat_ready_action_service import (
     build_ready_attack_payload,
     build_ready_move_payload,
     build_ready_spell_actor_state,
-    build_ready_spell_payload,
+    build_ready_spell_payload, READY_TRIGGER_TARGET_DODGES, READY_TRIGGER_TARGET_MOVES,
     set_ready_spell_concentration_hold,
     validate_ready_spell,
 )
@@ -91,8 +91,13 @@ async def ready_action(
         raise HTTPException(400, "当前仅支持准备攻击或准备法术")
     if req.spell_damage_type is not None and req.action_type != 'spell':
         raise HTTPException(400, '只有准备繁彩球可以选择元素伤害类型。')
-    if req.trigger != "target_moves":
-        raise HTTPException(400, "当前仅支持目标移动触发")
+    dodge_trigger = req.trigger == READY_TRIGGER_TARGET_DODGES
+    if req.trigger not in {READY_TRIGGER_TARGET_MOVES, READY_TRIGGER_TARGET_DODGES}:
+        raise HTTPException(400, "请选择可识别的准备条件。")
+    if dodge_trigger and (req.action_type != 'spell' or not receipt_key
+            or req.trigger_match is not None or req.trigger_square is not None
+            or req.target_id == req.entity_id):
+        raise HTTPException(400, '完成闪避触发需要指定另一名生物，并使用能保存回执的准备施法。')
     if not req.target_id:
         raise HTTPException(400, "准备动作需要先选择目标")
 
@@ -219,6 +224,8 @@ async def ready_action(
         spell = bind_spell(actor, spell, spell_name=spell_name)
         from services.combat_ready_illusion_service import capture_ready_illusion
         held_illusion = capture_ready_illusion(session, combat, actor, spell, req, effective_spell_level)
+        if dodge_trigger and not held_illusion:
+            raise HTTPException(400, '完成闪避触发目前只支持次级幻象和易容术。')
         if held_illusion and req.trigger_match is not None and req.trigger_match.strip().lower() not in READY_TRIGGER_MATCHES:
             raise HTTPException(400, '请选择可识别的准备条件。')
         trigger_square = req.trigger_square.model_dump() if req.trigger_square else None
@@ -289,6 +296,7 @@ async def ready_action(
             slot_key=slot_key,
             slots_remaining=slots_remaining,
             concentration_spell_name=concentration_spell_name,
+            trigger=req.trigger,
             trigger_match=req.trigger_match,
             trigger_square=trigger_square,
         )
@@ -325,7 +333,8 @@ async def ready_action(
             ready_payload[CAST_KEY] = spell[CAST_KEY]
         if req.ray_targeting:
             ready_payload['ray_targeting'] = req.ray_targeting
-        narration = f"{actor.name} 准备法术：{ready_payload['condition_text']}。"
+        narration = (f"{actor.name}准备了一道法术。" if dodge_trigger
+            else f"{actor.name} 准备法术：{ready_payload['condition_text']}。")
         if object_target_info:
             action_label = '对场景植物施法' if blight_snapshot else '攻击物体'
             narration += f"释放时{action_label}{ready_payload['spell_target_name']}。"

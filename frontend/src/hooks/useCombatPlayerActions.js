@@ -36,7 +36,8 @@ export function useCombatPlayerActions({
     processingRef.current = true
     setIsProcessing(true)
     try {
-      const result = await gameApi.combatAction(sessionId, actionText, null, false, false, getCombatTurnToken(combat))
+      const result = await gameApi.combatAction(sessionId, actionText, null, false, false,
+        getCombatTurnToken(combat), combat?.id || combat?.combat_id)
       if (result.turn_state) setTurnState(result.turn_state)
       addLog({
         role: 'player',

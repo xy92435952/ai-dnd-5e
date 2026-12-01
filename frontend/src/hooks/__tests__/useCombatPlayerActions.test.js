@@ -112,7 +112,7 @@ describe('useCombatPlayerActions', () => {
       await result.current.handleDodge()
     })
 
-    expect(combatActionMock).toHaveBeenCalledWith('sess-1', '闪避', null, false, false, '1:0:char-1')
+    expect(combatActionMock).toHaveBeenCalledWith('sess-1', '闪避', null, false, false, '1:0:char-1', deps.combat.id || deps.combat.combat_id)
     expect(deps.setTurnState).toHaveBeenCalledWith({ action_used: true, dodging: true })
     expect(deps.addLog).toHaveBeenCalledWith({
       role: 'player',

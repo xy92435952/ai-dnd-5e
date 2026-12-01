@@ -35,6 +35,7 @@ from services.spell_service import spell_service
 
 
 READY_TRIGGER_TARGET_MOVES = "target_moves"
+READY_TRIGGER_TARGET_DODGES = "target_dodges"
 READY_TRIGGER_MATCH_ANY = "any_movement"
 READY_TRIGGER_MATCH_ENTERS_REACH = "enters_reach"
 READY_TRIGGER_MATCH_LEAVES_REACH = "leaves_reach"
@@ -91,6 +92,7 @@ def build_ready_spell_payload(
     slot_key: str | None = None,
     slots_remaining: int | None = None,
     concentration_spell_name: str | None = None,
+    trigger: str = READY_TRIGGER_TARGET_MOVES,
     trigger_match: str | None = None,
     trigger_square: dict | None = None,
 ) -> dict[str, Any]:
@@ -101,11 +103,13 @@ def build_ready_spell_payload(
     }.get(match, '移动')
     if trigger_square is not None:
         circumstance = f"进入 ({trigger_square['x']}, {trigger_square['y']}) 高度 {trigger_square['z']:g} 尺"
+    if trigger == READY_TRIGGER_TARGET_DODGES:
+        circumstance = '完成闪避'
     payload = {
         "type": "ready_action",
         "action_type": "spell",
-        "trigger": READY_TRIGGER_TARGET_MOVES,
-        "trigger_match": match,
+        "trigger": trigger,
+        **({"trigger_match": match} if trigger == READY_TRIGGER_TARGET_MOVES else {}),
         **({'trigger_square': trigger_square} if trigger_square is not None else {}),
         "actor_id": str(actor_id),
         "actor_name": actor_name,
@@ -2005,9 +2009,12 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
     updated_turn_state["reaction_used"] = True
     updated_turn_state.pop("ready_action", None)
     attack_roll = (getattr(result, "log_dice_result", None) or {}).get("attack")
+    trigger = ready_action.get("trigger") or READY_TRIGGER_TARGET_MOVES
+    trigger_fields = {"trigger": trigger}
+    if trigger == READY_TRIGGER_TARGET_MOVES:
+        trigger_fields["trigger_match"] = normalize_ready_trigger_match(ready_action.get("trigger_match"))
     updated_turn_state["ready_action_resolved"] = {
-        "trigger": READY_TRIGGER_TARGET_MOVES,
-        "trigger_match": normalize_ready_trigger_match(ready_action.get("trigger_match")),
+        **trigger_fields,
         "action_type": "spell",
         "condition_text": ready_action.get("condition_text"),
         "spell_name": spell_name,
@@ -2031,9 +2038,11 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
     object_text = ''
     if ready_action.get('spell_target_id'):
         object_text = '，对场景植物施法' if ready_action.get('blight_spell_policy') == 1 else '，攻击物体' + target_name
+    circumstance = ('触发后' if trigger == READY_TRIGGER_TARGET_DODGES
+        else f"{ready_action.get('target_name') or moving_id} 移动时")
     narration = (
         f"{actor.name} 的准备动作触发："
-        f"{ready_action.get('target_name') or moving_id} 移动时施放 {spell_name}"
+        f"{circumstance}施放 {spell_name}"
         f"{object_text}"
         f"{damage_text}{heal_text}。"
     )
@@ -2044,8 +2053,7 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
         "type": "ready_action",
         "action_type": "spell",
         "applied": True,
-        "trigger": READY_TRIGGER_TARGET_MOVES,
-        "trigger_match": normalize_ready_trigger_match(ready_action.get("trigger_match")),
+        **trigger_fields,
         "condition_text": ready_action.get("condition_text"),
         "actor_id": actor_id,
         "actor_name": actor.name,
