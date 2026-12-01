@@ -17,7 +17,7 @@ import { buildCombatResultImpactSummary, buildCombatStateChangeSummary } from '.
 import { getBardicInspiration } from '../utils/bardicInspiration'
 import { wildFireballRolls } from '../utils/wildMagicFireball'
 import { minorIllusionPlacementError } from '../utils/minorIllusion'
-import { hasMaskOfManyFaces, MASK_OF_MANY_FACES, parseDisguiseAppearance } from '../utils/disguise'
+import { parseDisguiseAppearance } from '../utils/disguise'
 
 function readCommand(key) {
   try {
@@ -119,11 +119,11 @@ export function useCombatSpellFlow({
       const illusion = spellNameMatches(spell, 'Minor Illusion')
       const disguise = spellNameMatches(spell, 'Disguise Self')
       const disguiseChoice = placement.disguise_cast
-      const available = disguise && disguiseChoice?.resource === MASK_OF_MANY_FACES
-        ? lvl => Number(lvl === 1 && hasMaskOfManyFaces(caster))
-        : playerSpellSlots ? lvl => (playerSpellSlots[slotLabel(lvl)] || 0)
-          + (getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel: lvl }).canUse ? 1 : 0) : null
-      if (disguise && !parseDisguiseAppearance(disguiseChoice?.appearance)?.outfit) {
+      // The picker already checked the chosen Disguise resource. The command
+      // revalidates it on the server using current character state.
+      const available = !disguise && playerSpellSlots ? lvl => (playerSpellSlots[slotLabel(lvl)] || 0)
+        + (getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel: lvl }).canUse ? 1 : 0) : null
+      if (disguise && (!disguiseChoice?.resource || !parseDisguiseAppearance(disguiseChoice.appearance)?.outfit)) {
         setError('请选择易容术的外观与施法资源'); return
       }
       const illusionError = illusion ? minorIllusionPlacementError(placement.illusion_placement,

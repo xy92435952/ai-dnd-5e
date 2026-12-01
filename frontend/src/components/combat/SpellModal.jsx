@@ -113,8 +113,9 @@ export default function SpellModal({
   const [attachedSoundDraft, setAttachedSoundDraft] = useState(initialAccompanyingSoundDraft)
   const [illusionDraft, setIllusionDraft] = useState({})
   const [disguiseDraft, setDisguiseDraft] = useState(defaultDisguiseDraft)
-  const [belongings, setBelongings] = useState([])
-  const [disguiseResource, setDisguiseResource] = useState('')
+  const [disguiseViewResult, setDisguiseViewResult] = useState(null)
+  const [disguiseRefresh, setDisguiseRefresh] = useState(0)
+  const [disguiseResource, setDisguiseResource] = useState(null)
   const caster = (playerId ? combat?.entities?.[playerId] : combat?.player) || null
   const illusion = spellNameMatches(selectedSpell, 'Minor Illusion')
   const improvedIllusion = caster?.improved_minor_illusion === true
@@ -122,14 +123,24 @@ export default function SpellModal({
   const baseIllusionMode = illusionMode === 'combined' ? 'image' : illusionMode
   const attachedSound = combined ? parseAccompanyingSound(attachedSoundDraft) : null
   const disguise = spellNameMatches(selectedSpell, 'Disguise Self')
+  const disguiseScope = disguise && sessionId && playerId
+    ? JSON.stringify([sessionId, playerId, combat?.id ?? combat?.combat_id]) : null
+  const disguiseViewKey = disguiseScope && JSON.stringify([
+    disguiseScope, combat?.session_revision, combat?.combat_revision, disguiseRefresh,
+  ])
+  const disguiseView = disguiseViewKey && disguiseViewResult?.key === disguiseViewKey ? disguiseViewResult : null
+  const belongings = disguiseView?.items || []
   useEffect(() => {
-    if (!disguise || !sessionId || !playerId) return
+    if (!disguiseViewKey) return
     let current = true
     gameApi.narrativeCantripView(sessionId, playerId)
-      .then(view => { if (current) setBelongings(view.disguise_item_options || []) })
-      .catch(() => { if (current) setBelongings([]) })
+      .then(view => {
+        if (current) setDisguiseViewResult({ key: disguiseViewKey, items: view.disguise_item_options || [],
+          slots: Array.isArray(view.combat_disguise_slots) ? view.combat_disguise_slots : null })
+      })
+      .catch(() => { if (current) setDisguiseViewResult({ key: disguiseViewKey, items: [], slots: null }) })
     return () => { current = false }
-  }, [disguise, sessionId, playerId, combat?.session_revision, combat?.combat_revision])
+  }, [disguiseViewKey, sessionId, playerId])
   const illusionOrigin = combat?.entity_positions?.[playerId]
   const illusionAxes = [['x', '横格', 19], ['y', '纵格', 11], ['z', '高度（尺）', 10000]]
   const illusionPoint = Object.fromEntries(illusionAxes.map(([axis]) => [axis, illusionDraft[axis] ?? illusionOrigin?.[axis] ?? 0]))
@@ -215,19 +226,18 @@ export default function SpellModal({
   const tabAvailable = (lvl) => slotAvailable(lvl) + (magicInitiateAvailable(lvl) ? 1 : 0)
     + (mask && lvl === 1 ? 1 : 0)
   const disguiseAppearance = disguise ? parseDisguiseAppearance(disguiseDraft, belongings) : null
-  const disguiseResources = []
-  if (disguise && mask && level === 1) {
-    disguiseResources.push({ key: MASK_OF_MANY_FACES, label: '万面大师 · 随意施法' })
-  }
-  if (disguise && getMagicInitiateSpellCastInfo({ spell: selectedSpell, character: caster, castLevel: level }).canUse) {
-    disguiseResources.push({ key: 'magic_initiate', label: '魔法学徒' })
-  }
-  const learnedDisguise = [...(caster?.known_spells || []), ...(caster?.prepared_spells || [])]
-    .some(name => spellNameMatches(selectedSpell, name, caster?.class_resources?.spell_identity_record))
-  if (disguise && slotAvailable(level) && (!mask || learnedDisguise)) {
-    disguiseResources.push({ key: 'slot', label: `${level} 环法术位` })
-  }
-  const chosenDisguiseResource = disguiseResources.find(item => item.key === disguiseResource) || disguiseResources[0]
+  const disguiseResources = (disguiseView?.slots || []).filter(option => option.level === level)
+  const disguiseChoiceScope = JSON.stringify([disguiseScope, level])
+  const preferredDisguiseResource = disguiseResource?.scope === disguiseChoiceScope ? disguiseResource.resource : null
+  const chosenDisguiseResource = preferredDisguiseResource
+    ? disguiseResources.find(option => option.resource === preferredDisguiseResource) : disguiseResources[0]
+  const disguisePayment = disguiseAppearance && chosenDisguiseResource
+    ? { appearance: disguiseAppearance, resource: chosenDisguiseResource.resource } : null
+  const disguiseResourceError = !disguise ? ''
+    : !disguiseViewKey || disguiseView?.slots === null ? '无法确认易容术资源'
+    : !disguiseView ? '正在核对易容术资源'
+    : disguiseResources.length === 0 ? '当前环级没有可用的易容术资源'
+    : !chosenDisguiseResource ? '原易容术资源已不可用，请重新选择' : ''
   const selectedAvailable = (lvl) => disguise ? Number(Boolean(chosenDisguiseResource)) : slotAvailable(lvl) + (
     getMagicInitiateSpellCastInfo({ spell: selectedSpell, character: caster, castLevel: lvl }).canUse ? 1 : 0
   )
@@ -268,7 +278,7 @@ export default function SpellModal({
     ? combined && !attachedSound ? '请填写有效的伴随声响' : minorIllusionPlacementError(illusionPlacement, illusionOrigin)
     : ''
   const disguiseError = disguise ? disguiseAppearanceError(disguiseDraft, belongings) : ''
-  const effectiveCastDisabledReason = disguiseError || illusionError || orbError || slowError || (missileCount
+  const effectiveCastDisabledReason = disguiseResourceError || disguiseError || illusionError || orbError || slowError || (missileCount
     ? (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || missileError
     : castDisabledReason)
   const canCast = !effectiveCastDisabledReason
@@ -287,8 +297,9 @@ export default function SpellModal({
     aoeHover: effectiveAoe,
     destination: teleport ? selectedPoint : null,
     aoeLockedCenter: selectedPoint ? effectiveAoe : aoeLockedCenter,
+    disguiseResource: disguise ? chosenDisguiseResource ?? null : undefined,
     disabledReason: effectiveCastDisabledReason,
-  }), [effectiveAoe, aoeLockedCenter, cantrips, effectiveCastDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds, acidSplash, acidIds, slow, slowIds])
+  }), [effectiveAoe, aoeLockedCenter, cantrips, effectiveCastDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds, acidSplash, acidIds, slow, slowIds, disguise, chosenDisguiseResource])
   const castPlanId = 'spell-modal-cast-plan'
   const showConsent = requiresSpellConsent(selectedSpell)
     && selectedSpell.support?.combat_mode !== 'unavailable'
@@ -371,11 +382,18 @@ export default function SpellModal({
         {blight && <BlightPlantTargetPicker combat={combat} creatureId={selectedTarget} plantId={plantId}
           onChange={id => setPlantChoice({ spell: selectedSpell.name, id })} />}
         {disguise && <div className="spell-metamagic">
-          {chosenDisguiseResource && <label>易容术资源
-            <select value={chosenDisguiseResource.key} onChange={event => setDisguiseResource(event.target.value)}>
-              {disguiseResources.map(resource => <option key={resource.key} value={resource.key}>{resource.label}</option>)}
+          {disguiseResources.length > 0 && <label>易容术资源
+            <select value={chosenDisguiseResource?.resource || ''}
+              onChange={event => setDisguiseResource({ scope: disguiseChoiceScope, resource: event.target.value })}>
+              {!chosenDisguiseResource && <option value="" disabled>请选择可用资源</option>}
+              {disguiseResources.map(({ resource }) => <option key={resource} value={resource}>
+                {resource === MASK_OF_MANY_FACES ? '万面大师 · 随意施法'
+                  : resource === 'magic_initiate' ? '魔法学徒' : `${level} 环法术位`}
+              </option>)}
             </select>
           </label>}
+          {disguiseView?.slots === null && <button type="button" className="btn-fantasy"
+            onClick={() => setDisguiseRefresh(value => value + 1)}>重试读取易容术资源</button>}
           <DisguiseAppearanceFields draft={disguiseDraft} onChange={setDisguiseDraft} items={belongings} />
         </div>}
         {illusion && <div className="spell-metamagic">
@@ -558,8 +576,8 @@ export default function SpellModal({
           disabledReason={effectiveCastDisabledReason}
           selectedSpell={selectedSpell}
           level={level}
-          onCast={(spell, castLevel) => disguise ? onCast(spell, castLevel, {
-            disguise_cast: { appearance: disguiseAppearance, resource: chosenDisguiseResource?.key || 'slot' },
+          onCast={(spell, castLevel) => disguise ? disguisePayment && onCast(spell, castLevel, {
+            disguise_cast: disguisePayment,
             ...(metamagic ? { metamagic } : {}),
           }) : illusion ? onCast(spell, 0, {
             illusion_placement: illusionPlacement, ...(metamagic ? { metamagic } : {}),
@@ -570,8 +588,8 @@ export default function SpellModal({
         />}
         <ReadySpellControl spell={selectedSpell} level={level} targetId={fireBolt || blight || illusion || disguise ? selectedTarget : primaryTarget} playerId={playerId}
           illusionPlacement={illusionPlacement}
-          disguiseCast={disguiseAppearance && chosenDisguiseResource
-            ? { appearance: disguiseAppearance, resource: chosenDisguiseResource.key } : null}
+          disguiseCast={disguisePayment}
+          disguiseResourceError={disguiseResourceError}
           spellTargetId={plantId || fireBoltObjectId || undefined}
           aoeCenter={slow && !lockedCenter ? null : effectiveAoe}
           areaIncludeOrigin={slow ? slowPlacement.includeOrigin : includeOrigin}

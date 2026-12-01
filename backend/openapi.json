@@ -1538,6 +1538,20 @@
             "title": "Cleanable Objects",
             "type": "array"
           },
+          "combat_disguise_slots": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DisguiseSlot"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Disguise Slots"
+          },
           "disabled_reason": {
             "anyOf": [
               {

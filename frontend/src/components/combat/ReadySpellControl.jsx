@@ -16,7 +16,7 @@ import { minorIllusionPointError } from '../../utils/minorIllusion'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
   metamagic, disabled, onReady, rayTargeting, spellDamageType, spellTargetId, aoeCenter, areaIncludeOrigin = false, areaFaceOffsetFt = 0,
-  illusionPlacement, disguiseCast }) {
+  illusionPlacement, disguiseCast, disguiseResourceError = '' }) {
   const [movementMatch, setMovementMatch] = useState('any_movement')
   const [square, setSquare] = useState({ x: '', y: '', z: '0' })
   if (!spell || !onReady) return null
@@ -43,7 +43,14 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     any_movement: '移动', enters_reach: '进入你周围 5 尺内', leaves_reach: '离开你周围 5 尺',
     enters_square: `进入 (${point.x}, ${point.y}) 高度 ${point.z} 尺`, target_dodges: '完成闪避后',
   }[triggerMatch]
-  const freeDisguise = disguise && ['magic_initiate', MASK_OF_MANY_FACES].includes(disguiseCast?.resource)
+  const featDisguise = disguise && disguiseCast?.resource === 'magic_initiate'
+  const atWillDisguise = disguise && disguiseCast?.resource === MASK_OF_MANY_FACES
+  const resourceNote = featDisguise ? '和一次魔法学徒施法'
+    : atWillDisguise ? '，由万面大师随意施放'
+    : spell.level > 0 && (!disguise || disguiseCast) ? '和一个所选环级法术位' : ''
+  const spentResource = metamagic ? '已支付的施法资源'
+    : featDisguise ? '魔法学徒次数'
+    : spell.level > 0 && !atWillDisguise && (!disguise || disguiseCast) ? '法术位' : ''
   const illusionError = illusion ? minorIllusionPointError(illusionPlacement) : ''
   const shatter = spellNameMatches(spell, 'Shatter')
   const confusion = spellNameMatches(spell, 'Confusion')
@@ -83,7 +90,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : /bonus|reaction|附赠|反应/i.test(spell.casting_time || '') ? '准备法术的施法时间必须为一个动作'
     : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
     : invalidSquare ? '请选择战场内有效的触发格和高度'
-    : disguise && !disguiseCast ? '请选择有效的外观和施法资源'
+    : disguise && !disguiseCast ? disguiseResourceError || '请选择有效的外观和施法资源'
     : illusionError ? illusionError
     : slow && !validSlowAim ? '先选择缓慢术的立方原点和出发面'
     : (confusion || sleep) && !confusionPoint(aoeCenter) ? '先选择固定球心'
@@ -100,7 +107,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : spell.level > 0 && turn.bonus_spell_cast ? '本回合施放附赠动作法术后只能再施放动作戏法'
     : needsVerbal && !subtle && actor?.conditions?.includes('silenced') ? '沉默中无法准备需要言语成分的法术'
     : actor?.class_resources?.wild_shape_active && (actor.level || 1) < 18 ? '野性变身中不能准备法术'
-    : spell.level > 0 && !freeDisguise && !(slots?.[slot] > 0) ? '没有所选环级的法术位'
+    : spell.level > 0 && !disguise && !(slots?.[slot] > 0) ? '没有所选环级的法术位'
     : (plantId ? blightPlantError({ combat, id: plantId, playerId, checkRange: false })
       : objectId ? fireBoltObjectError({ combat, id: objectId, playerId, checkRange: false }) : '')
       || chromaticOrbChoiceError(spell, spellDamageType) || (subtle ? subtleMetamagicReason(actor) : '')
@@ -161,8 +168,8 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       {thunderwave && direction && ` 保存方向 (${direction.replace('_', ', ')}) 和范围侧向偏移 ${areaFaceOffsetFt} 尺；释放时以你当时的位置为原点，结算立方内全部生物和完全在范围内的未固定物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；你不被自己推离，移动生物只是触发者。`}
       {objectId && ` 释放时攻击物体【${object?.name || '原物体'}】；${target?.name || '当前生物'}仅作为移动触发者。`}
       {plantId && ` 释放时作用于植物【${plant?.name || '原植物'}】，届时检查视线与射程；${target?.name || '当前生物'}仅作为移动触发者。`}
-      {' '}现在消耗动作{freeDisguise ? '和一次魔法学徒施法' : spell.level > 0 ? '和一个所选环级法术位' : ''}{metamagic ? '，另消耗 1 点术法点' : ''}，并开始专注；触发时消耗反应。
-      射程在释放时检查；未释放或失去专注不会退还{metamagic ? '已支付的施法资源' : '法术位'}。
+      {' '}现在消耗动作{resourceNote}{metamagic ? '，另消耗 1 点术法点' : ''}，并开始专注；触发时消耗反应。
+      射程在释放时检查。{spentResource && `未释放或失去专注不会退还${spentResource}。`}
       {unobservable ? '准备时的施法成分已免除，无法被察觉或反制。' : '准备时可能被反制；后续释放不会再次触发施法反制。'}
       {isBanishment(spell) && ' 当前准备放逐只作用于移动触发目标，升环不会自动追加目标。'}
       {actor?.concentration && ' 这会结束当前专注。'}

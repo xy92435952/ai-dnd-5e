@@ -20,6 +20,7 @@ import { isFireBolt, fireBoltObject } from './fireBolt'
 import { isBlight, blightPlant } from './blightPlants'
 import { hasIceStormCylinder, parseIceStormCenter } from './iceStorm'
 import { requiresSpellConsent } from './spellConsent'
+import { MASK_OF_MANY_FACES } from './disguise'
 
 const SLOT_LABELS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
 
@@ -736,6 +737,7 @@ export function buildSpellCastPlan({
   aoeHover = null,
   destination = null,
   aoeLockedCenter = null,
+  disguiseResource,
   disabledReason = '',
 } = {}) {
   if (!spell) {
@@ -774,16 +776,21 @@ export function buildSpellCastPlan({
   const castLevel = cantrip ? 0 : Math.max(asLevel(level, baseLevel || 1), baseLevel || 1)
   const caster = (playerId ? combat?.entities?.[playerId] : null) || combat?.player || null
   const magicInitiate = getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel })
-  const usesMagicInitiate = !cantrip && magicInitiate.canUse
+  const paymentSlots = disguiseResource?.resource === 'slot'
+    ? { [slotKey(castLevel)]: disguiseResource.remaining } : slots
+  const specialPayment = disguiseResource === null ? '尚未选定易容术资源'
+    : disguiseResource?.resource === MASK_OF_MANY_FACES ? '万面大师 · 随意施法'
+    : disguiseResource?.resource === 'magic_initiate' ? magicInitiateCostLabel(disguiseResource.remaining)
+    : disguiseResource === undefined && !cantrip && magicInitiate.canUse
+      ? magicInitiateCostLabel(magicInitiate.remaining) : null
+  const canPay = disguiseResource !== null && (cantrip || Boolean(specialPayment) || slotRemaining(paymentSlots, castLevel) > 0)
   const selectedPlant = isBlight(spell) && blightPlant(combat, selectedTarget)
   const rows = [
     {
       label: '消耗',
       value: cantrip
         ? '戏法，无需法术位'
-        : usesMagicInitiate
-          ? magicInitiateCostLabel(magicInitiate.remaining)
-          : slotCostLabel(slots, castLevel),
+        : specialPayment ?? slotCostLabel(paymentSlots, castLevel),
     },
     { label: '效果', value: selectedPlant ? '植物枯萎；具体性质由施法结算确认' : effectLabel(spell) },
   ]
@@ -1025,10 +1032,8 @@ export function buildSpellCastPlan({
         label: '消耗',
         value: cantrip
           ? '戏法'
-          : usesMagicInitiate
-            ? magicInitiateCostLabel(magicInitiate.remaining)
-            : slotPreflightLabel(slots, castLevel),
-        tone: cantrip || usesMagicInitiate || slotRemaining(slots, castLevel) > 0 ? 'ready' : 'blocked',
+          : specialPayment ?? slotPreflightLabel(paymentSlots, castLevel),
+        tone: canPay ? 'ready' : 'blocked',
       },
       rulePreflight,
       placementPreflight,

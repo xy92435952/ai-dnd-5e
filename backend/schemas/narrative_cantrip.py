@@ -386,6 +386,7 @@ class CantripView(BaseModel):
     observed_sounds: list[ObservedSound] = Field(default_factory=list, exclude_if=lambda value: not value)
     visible_appearances: list[VisibleAppearance] = Field(default_factory=list, exclude_if=lambda value: not value)
     disguise_slots: list[DisguiseSlot] = Field(default_factory=list, exclude_if=lambda value: not value)
+    combat_disguise_slots: list[DisguiseSlot] | None = Field(default=None, exclude_if=lambda value: value is None)
     disguise_metamagic_options: list[Literal['extended', 'subtle']] = Field(default_factory=list, exclude_if=lambda value: not value)
     disguise_item_options: list[DisguiseItemOption] = Field(default_factory=list, exclude_if=lambda value: not value)
     dispel_slots: list[ExplorationDispelSlot] = Field(default_factory=list, exclude_if=lambda value: not value)

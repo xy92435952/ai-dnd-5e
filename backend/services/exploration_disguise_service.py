@@ -211,18 +211,36 @@ def already_discerned(viewer, origin, target, effect):
     return str(viewer.id) in effect.discerned_by or 0 < _sense_range(viewer, 'truesight') >= distance
 
 
+def disguise_slot_options(actor):
+    learned, free = slot_access(actor, 1, SPELL_NAME)
+    options = []
+    if has_mask_of_many_faces(actor):
+        options.append(DisguiseSlot(level=1, resource=MASK_OF_MANY_FACES, remaining=None))
+    if free:
+        options.append(DisguiseSlot(level=1, resource='magic_initiate', remaining=1))
+    if learned:
+        options.extend(DisguiseSlot(level=level, resource='slot', remaining=remaining)
+            for level, key in enumerate(SLOT_KEYS, 1)
+            if (remaining := (actor.spell_slots or {}).get(key, 0)) > 0)
+    return options
+
+
 async def project_appearances(db, session, viewer, view, combat=None):
     from services.exploration_narrative_cantrip_service import assert_ready, positioned_scene
 
     state = read_gameplay_state(session)
     if session.combat_active:
+        from services.combat_disguise_service import validate_disguise_battle
         from services.exploration_illusion_service import active_illusion_battle, battle_position, battle_illusion_options
 
-        if not active_illusion_battle(session, state, combat) or not present_in_scene(viewer, session):
+        try:
+            validate_disguise_battle(session, combat, viewer)
+        except HTTPException:
             return
-        if not any(str(row.get('character_id')) == str(viewer.id) for row in combat.turn_order or ()):
-            return
+        view.combat_disguise_slots = disguise_slot_options(viewer)
         view.disguise_item_options = disguise_item_options(viewer)
+        if not active_illusion_battle(session, state, combat):
+            return
         if own := active_disguise(session, state, viewer.id):
             view.dismissible_disguise_id = own.cast_id
         if origin := battle_position(session, state, viewer, combat):
@@ -236,15 +254,7 @@ async def project_appearances(db, session, viewer, view, combat=None):
         scene, origin = positioned_scene(session, viewer, state)
     except HTTPException:
         return
-    learned, free = slot_access(viewer, 1, SPELL_NAME)
-    if has_mask_of_many_faces(viewer):
-        view.disguise_slots.append(DisguiseSlot(level=1, resource=MASK_OF_MANY_FACES, remaining=None))
-    if free:
-        view.disguise_slots.append(DisguiseSlot(level=1, resource='magic_initiate', remaining=1))
-    if learned:
-        view.disguise_slots.extend(DisguiseSlot(level=level, resource='slot', remaining=remaining)
-            for level, key in enumerate(SLOT_KEYS, 1)
-            if (remaining := (viewer.spell_slots or {}).get(key, 0)) > 0)
+    view.disguise_slots = disguise_slot_options(viewer)
     if view.disguise_slots:
         view.disguise_item_options = disguise_item_options(viewer)
         if points(viewer) > 0:

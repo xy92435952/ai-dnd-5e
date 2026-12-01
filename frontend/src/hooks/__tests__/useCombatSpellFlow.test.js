@@ -10,6 +10,7 @@ const spell = { name: '魔法飞弹', type: 'damage' }
 it('recovers the exact chosen battle disguise and self-target instead of the selected opponent', async () => {
   const disguise = { name:'易容术',name_en:'Disguise Self',type:'utility',target_type:'self',level:1 }
   const p = props()
+  p.playerSpellSlots = {} // The authorized picker can be fresher than the combat snapshot.
   const choice = { appearance:{ height_inches:-4,build:'slimmer',outfit:'custom',
     appearance_description:'系一条蓝色面巾，穿前襟有三枚铜扣的短衣' },resource:'slot' }
   spellRoll.mockRejectedValueOnce(new Error('lost response'))

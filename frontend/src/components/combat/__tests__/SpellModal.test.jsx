@@ -1,15 +1,20 @@
-import { describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react'
+import { gameApi } from '../../../api/client'
 import SpellModal from '../SpellModal'
 
 describe('SpellModal', () => {
+  afterEach(() => vi.restoreAllMocks())
   it.each(['formal', 'custom', 'accessories'])('sends the %s Disguise Self appearance to Cast and Ready', async variant => {
     const outfit = variant === 'accessories' ? 'ordinary' : variant
     const spell = { name:'易容术', name_en:'Disguise Self', level:1, type:'utility', target_type:'self' }
     const p = { id:'p', hp_current:12, feats:[{name:'Magic Initiate',spell:'Disguise Self'}],
       class_resources:{ magic_initiate_spell_uses_remaining:1 } }
+    vi.spyOn(gameApi, 'narrativeCantripView').mockResolvedValue({ combat_disguise_slots: [
+      { level: 1, resource: 'magic_initiate', remaining: 1 }, { level: 1, resource: 'slot', remaining: 1 },
+    ] })
     const cast = vi.fn(), ready = vi.fn()
-    render(<SpellModal spells={[spell]} quickPick={spell.name} slots={{ '1st':1 }} playerId="p"
+    render(<SpellModal sessionId="session" spells={[spell]} quickPick={spell.name} slots={{ '1st':1 }} playerId="p"
       selectedTarget="foe" combat={{ entities:{ p, foe:{ id:'foe', hp_current:12, is_enemy:true } } }}
       onCast={cast} onReady={ready} />)
     fireEvent.change(await screen.findByLabelText('易容术资源'),{target:{value:'slot'}})
@@ -42,6 +47,76 @@ describe('SpellModal', () => {
     expect(ready).toHaveBeenCalledExactlyOnceWith(spell,1,'foe',{
       disguise_cast:{ appearance, resource:'slot' },
     })
+  })
+
+  it('offers only the server-authorized Magic Initiate use when a spellbook spell is unprepared', async () => {
+    const spell = { name: '易容术', name_en: 'Disguise Self', level: 1, type: 'utility', target_type: 'self' }
+    vi.spyOn(gameApi, 'narrativeCantripView').mockResolvedValue({
+      combat_disguise_slots: [{ level: 1, resource: 'magic_initiate', remaining: 1 }],
+    })
+    const p = { id: 'p', hp_current: 12, char_class: 'Wizard', known_spells: [spell.name], prepared_spells: [] }
+    const cast = vi.fn(), ready = vi.fn()
+    render(<SpellModal sessionId="session" spells={[spell]} quickPick={spell.name} slots={{ '1st': 2 }}
+      playerId="p" selectedTarget="foe" combat={{ entities: { p, foe: { id: 'foe', is_enemy: true } } }}
+      onCast={cast} onReady={ready} />)
+    const resources = await screen.findByLabelText('易容术资源')
+    expect(within(resources).getAllByRole('option').map(option => option.value)).toEqual(['magic_initiate'])
+    expect(screen.getByRole('button', { name: '施放【易容术】' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: '施放【易容术】' }))
+    fireEvent.click(screen.getByRole('button', { name: '准备【易容术】' }))
+    expect(cast).toHaveBeenCalledWith(spell, 1, { disguise_cast: expect.objectContaining({ resource: 'magic_initiate' }) })
+    expect(ready).toHaveBeenCalledWith(spell, 1, 'foe', { disguise_cast: expect.objectContaining({ resource: 'magic_initiate' }) })
+  })
+
+  it('requires a new choice when the explicitly selected slot disappears on the next revision', async () => {
+    const spell = { name: '易容术', name_en: 'Disguise Self', level: 1, type: 'utility', target_type: 'self' }
+    let completeRefresh
+    const feat = { level: 1, resource: 'magic_initiate', remaining: 1 }
+    vi.spyOn(gameApi, 'narrativeCantripView')
+      .mockResolvedValueOnce({ combat_disguise_slots: [feat, { level: 1, resource: 'slot', remaining: 1 }] })
+      .mockImplementationOnce(() => new Promise(resolve => { completeRefresh = resolve }))
+    const entities = { p: { id: 'p', hp_current: 12 }, foe: { id: 'foe', hp_current: 12, is_enemy: true } }
+    const cast = vi.fn(), ready = vi.fn()
+    const modal = combatRevision => <SpellModal sessionId="session" spells={[spell]} quickPick={spell.name}
+      slots={{ '1st': 1 }} playerId="p" selectedTarget="foe" combat={{ entities, combat_revision: combatRevision }}
+      onCast={cast} onReady={ready} />
+    const { rerender } = render(modal(1))
+    fireEvent.change(await screen.findByLabelText('易容术资源'), { target: { value: 'slot' } })
+    const button = screen.getByRole('button', { name: '施放【易容术】' })
+    const readyButton = screen.getByRole('button', { name: '准备【易容术】' })
+    expect(button).toBeEnabled()
+    rerender(modal(2))
+    expect(button).toBeDisabled()
+    expect(readyButton).toBeDisabled()
+    await act(async () => completeRefresh({ combat_disguise_slots: [feat] }))
+    const selector = await screen.findByLabelText('易容术资源')
+    expect(selector).toHaveValue('')
+    expect(button).toBeDisabled()
+    expect(readyButton).toBeDisabled()
+    fireEvent.click(button)
+    expect(cast).not.toHaveBeenCalled()
+    fireEvent.change(selector, { target: { value: feat.resource } })
+    expect(button).toBeEnabled()
+    expect(readyButton).toBeEnabled()
+  })
+
+  it('keeps actions disabled on a failed view read and offers a retry', async () => {
+    const spell = { name: '易容术', name_en: 'Disguise Self', level: 1, type: 'utility', target_type: 'self' }
+    vi.spyOn(gameApi, 'narrativeCantripView').mockRejectedValueOnce(new Error('unavailable'))
+      .mockResolvedValue({ combat_disguise_slots: [{ level: 1, resource: 'mask_of_many_faces', remaining: null }] })
+    const ready = vi.fn()
+    render(<SpellModal sessionId="session" spells={[spell]} quickPick={spell.name}
+      playerId="p" selectedTarget="foe" combat={{ entities: { p: { id: 'p' }, foe: { id: 'foe', is_enemy: true } } }}
+      onCast={vi.fn()} onReady={ready} />)
+    const retry = await screen.findByRole('button', { name: '重试读取易容术资源' })
+    const readyButton = screen.getByRole('button', { name: '准备【易容术】' })
+    expect(readyButton).toBeDisabled()
+    fireEvent.click(retry)
+    expect(await screen.findByLabelText('易容术资源')).toHaveValue('mask_of_many_faces')
+    expect(screen.getByText(/由万面大师随意施放/)).toBeInTheDocument()
+    fireEvent.click(readyButton)
+    expect(ready).toHaveBeenCalledWith(spell, 1, 'foe',
+      { disguise_cast: expect.objectContaining({ resource: 'mask_of_many_faces' }) })
   })
 
   it('chooses a single Minor Illusion mode and an exact elevated placement', async () => {

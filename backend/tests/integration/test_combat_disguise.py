@@ -6,7 +6,7 @@ import pytest
 from services.combat_death_save_service import turn_token
 from services.combat_turn_state_service import get_turn_state, reset_turn_state
 from services.exploration_disguise_service import disguise_save_dc
-from services.gameplay_domain import read_gameplay_state
+from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_clock_service import advance_clock_interval, enter_combat_clock, world_tick
 from services.spell_service import spell_service
 from tests.integration.test_burning_hands_147_acceptance import dice_spy
@@ -191,6 +191,49 @@ async def test_battle_counterspell_does_not_install_appearance_until_settled(
         assert effect.spell_save_dc==frozen_dc and effect.expires_at_tick==(1200 if extended else 600)
     else:
         assert replay.json()['dice_result']['counterspelled'] and not effects
+
+
+@pytest.mark.parametrize('prepared,feat,legacy', [
+    (False, False, False), (False, True, False), (True, False, True),
+])
+async def test_battle_disguise_resources_match_payment_and_are_private(
+        client, db_session, two_observers, prepared, feat, legacy):
+    session, caster, _, owner, guest = two_observers
+    await enable(db_session, caster)
+    caster.prepared_spells = ['Disguise Self'] if prepared else []
+    if feat:
+        caster.feats = [{'name': 'Magic Initiate', 'spellcasting_class': 'Bard',
+            'spell': 'Disguise Self', 'cantrips': ['Minor Illusion', 'Mage Hand']}]
+        caster.class_resources = {**(caster.class_resources or {}), 'magic_initiate_spell_uses_remaining': 1}
+    await db_session.commit()
+    outside = await observe(client, session, caster, owner)
+    assert 'combat_disguise_slots' not in outside
+    combat = await open_battle(client, db_session, two_observers)
+    if legacy:
+        state = read_gameplay_state(session)
+        state.adjudication.combat_clock = None
+        write_gameplay_state(session, state)
+        await db_session.commit()
+    view = await observe(client, session, caster, owner)
+    assert 'disguise_slots' not in view
+    choices = ([{'level': 1, 'resource': 'slot', 'remaining': 2}, {'level': 2, 'resource': 'slot', 'remaining': 1}]
+        if prepared else [{'level': 1, 'resource': 'magic_initiate', 'remaining': 1}] if feat else [])
+    assert view['combat_disguise_slots'] == choices
+    forbidden = await client.get(f'{endpoint(session)}/{caster.id}', headers=guest)
+    assert forbidden.status_code == 403 and 'combat_disguise_slots' not in forbidden.json()
+    route = f'/game/combat/{session.id}/spell'
+    if not prepared:
+        denied = await client.post(route, headers=owner, json=command(caster, combat))
+        assert denied.status_code == 400, denied.text
+        await db_session.refresh(caster)
+        await db_session.refresh(combat)
+        assert caster.spell_slots == {'1st': 2, '2nd': 1}
+        assert not get_turn_state(combat, caster.id).get('action_used')
+    if choices:
+        response = await send(client, route, owner, command(caster, combat, resource=choices[0]['resource']))
+        assert response.json()['turn_state']['action_used']
+        after = await observe(client, session, caster, owner)
+        assert after['combat_disguise_slots'] == ([{**choices[0], 'remaining': 1}, choices[1]] if prepared else [])
 
 
 @pytest.mark.parametrize('resource',['slot','magic_initiate'])

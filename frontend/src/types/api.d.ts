@@ -3161,6 +3161,8 @@ export interface components {
             board?: components["schemas"]["CantripBoard"] | null;
             /** Cleanable Objects */
             cleanable_objects?: components["schemas"]["CleanableObject"][];
+            /** Combat Disguise Slots */
+            combat_disguise_slots?: components["schemas"]["DisguiseSlot"][] | null;
             /** Disabled Reason */
             disabled_reason?: string | null;
             /** Disguise Item Options */
