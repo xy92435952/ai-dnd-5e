@@ -10,6 +10,16 @@ from services.combat_banishment_service import _cast_concentration_intact
 from services.combat_core_spell_service import field
 
 
+def has_world_banishment_hold(session, caster):
+    from services.combat_banishment_service import has_banishment_concentration
+
+    return has_banishment_concentration(caster) and any(
+        row['phase'] == 'active' and row['cast']['caster_id'] == str(caster.id)
+        and _cast_concentration_intact(caster, row['cast'])
+        for row in records(session)['casts'].values()
+    )
+
+
 async def _owned_caster(db, session, row, actors, user_id, character_id):
     from services.character_control_service import character_operator
     caster = actors.get(row['cast']['caster_id'])

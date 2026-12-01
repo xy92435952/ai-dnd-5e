@@ -72,6 +72,7 @@ export default function ExplorationNarrativeCantripPanel({
       && !view?.visible_appearances?.length && !view?.disguise_slots?.length && !view?.dismissible_disguise_id
       && !view?.dispel_slots?.length && !view?.cure_wounds_slots?.length && !view?.cure_wounds_disabled_reason
       && !view?.hideous_laughter_slots?.length && !view?.hideous_laughter_disabled_reason
+      && (combatMode || !view?.concentration)
       && !pending && !result && (combatMode || !error)) return null
 
   const spell = combatMode ? undefined : view?.spells?.includes(chosen) ? chosen : view?.spells?.[0]
@@ -95,6 +96,8 @@ export default function ExplorationNarrativeCantripPanel({
     || (combatMode ? view.session_revision !== revision : view.session_revision < revision)
   const blocked = disabled || busy || pending || Boolean(view?.disabled_reason) || staleView
     || (combatMode && (!battle || battle.expected_combat_revision !== combatRevision))
+  const concentration = combatMode ? null : view?.concentration
+  const concentrationBlocked = disabled || busy || pending || staleView || Boolean(concentration?.disabled_reason)
   const actionBlocked = blocked || (combatMode && !battle?.action_available)
   const touchCostsAction = combatMode && battle?.touch_cost === 'action'
   const disguiseSlots = view?.disguise_slots || []
@@ -130,7 +133,7 @@ export default function ExplorationNarrativeCantripPanel({
   const healingReady = !healingError && !healingMetamagicError && healingTarget
     && (!useTwinnedHealing || secondHealingTarget)
   const hasAppearance = Boolean(disguiseSlot || dispelSlot || healingSlot || healingError || laughterSlot || laughterError
-    || view?.dismissible_disguise_id || view?.visible_appearances?.length)
+    || concentration || view?.dismissible_disguise_id || view?.visible_appearances?.length)
 
   async function settle(recover, interaction) {
     setBusy(true)
@@ -184,6 +187,14 @@ export default function ExplorationNarrativeCantripPanel({
       {result && <p role="status">{result.narration}</p>}
       {pending && <button type="button" className="btn-gold" disabled={disabled || busy}
         onClick={() => settle(true)}>{combatMode ? '取回原互动结果' : '取回原施法结果'}</button>}
+      {concentration && <div className="sleep-aim-actions">
+        <span>正在专注 · {concentration.spell_name}</span>
+        <button type="button" className="btn-ghost" disabled={concentrationBlocked}
+          onClick={() => settle(false, { operation: 'end-concentration', concentration_ref: concentration.reference })}>
+          结束专注
+        </button>
+        {concentration.disabled_reason && !pending && <span role="status">{concentration.disabled_reason}</span>}
+      </div>}
       {view?.disabled_reason && !pending && <p role="status">{view.disabled_reason}</p>}
       {view?.active?.length > 0 && <ul aria-label="仍在生效的戏法">
         {view.active.map(effect => <li key={effect.spell}>

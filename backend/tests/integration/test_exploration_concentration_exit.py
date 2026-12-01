@@ -31,6 +31,31 @@ async def web(db, fixture):
     return peer, actor.class_resources[INSTANCE_KEY]['id']
 
 
+async def test_legacy_exploration_concentration_projects_read_only_and_ends_without_position(
+        client, db_session, observer):
+    actor, session, headers = observer
+    actor.concentration = 'Bless'
+    await db_session.commit()
+    original_resources = deepcopy(actor.class_resources)
+    url = f'/game/sessions/{session.id}/narrative-cantrip'
+    snapshot = await client.get(f'{url}/{actor.id}', headers=headers)
+    assert snapshot.status_code == 200, snapshot.text
+    state = snapshot.json()
+    assert not state['board'] and state['concentration']['spell_name'] == 'Bless'
+    await db_session.refresh(actor)
+    assert actor.class_resources == original_resources and INSTANCE_KEY not in original_resources
+    body = {'operation': 'end-concentration', 'character_id': actor.id, 'request_id': str(uuid4()),
+        'concentration_ref': state['concentration']['reference'], 'expected_world_tick': state['world_tick'],
+        'expected_session_revision': state['session_revision']}
+    assert (await client.post(url, headers=headers,
+        json={**body, 'expected_session_revision': body['expected_session_revision'] + 1})).status_code == 409
+    ended = await client.post(url, headers=headers, json=body)
+    assert ended.status_code == 200, ended.text
+    assert ended.json()['world_tick'] == state['world_tick']
+    await db_session.refresh(actor)
+    assert actor.concentration is None
+
+
 def output(actor, delta, *, ai=False, check=False):
     changes = {'characters': [{'id': actor.id, **delta}]}
     return {'success': True, 'result': json.dumps({

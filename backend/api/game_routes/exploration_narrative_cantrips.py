@@ -7,7 +7,8 @@ from api.deps import assert_can_act, broadcast_to_session, get_session_or_404, g
 from database import get_db
 from models import Character, CombatState
 from schemas.narrative_cantrip import (
-    AppearanceInteraction, CantripIntent, CantripResult, CantripView, DisguiseSelfCast, ExplorationCureWoundsCast,
+    AppearanceInteraction, CantripIntent, CantripResult, CantripView, DisguiseSelfCast,
+    EndExplorationConcentration, ExplorationCureWoundsCast,
     ExplorationDispelCast, ExplorationHideousLaughterCast, IllusionInteraction,
 )
 from schemas.ws_events import GameplayUpdated
@@ -16,6 +17,7 @@ from services.exploration_disguise_service import cast_disguise, project_appeara
 from services.exploration_dispel_service import cast_dispel, project_dispel
 from services.exploration_cure_wounds_service import cast_cure_wounds, project_cure_wounds
 from services.exploration_control_spell_service import cast_laughter, project_laughter
+from services.exploration_concentration_command_service import end_exploration_concentration, project_concentration
 from services.exploration_narrative_cantrip_service import cast_cantrip, view_cantrips
 from services.gameplay_lock import serialized_gameplay_mutation
 
@@ -43,6 +45,7 @@ async def get_narrative_cantrips(session_id: str, character_id: str,
         await project_dispel(db, session, caster, view)
         await project_cure_wounds(db, session, caster, view)
         await project_laughter(db, session, caster, view)
+        view.concentration = project_concentration(session, caster)
     return view
 
 
@@ -50,7 +53,8 @@ async def get_narrative_cantrips(session_id: str, character_id: str,
 @serialized_gameplay_mutation
 async def cast_narrative_cantrip(session_id: str,
         request: (CantripIntent | IllusionInteraction | DisguiseSelfCast | AppearanceInteraction
-                  | ExplorationDispelCast | ExplorationCureWoundsCast | ExplorationHideousLaughterCast),
+                  | ExplorationDispelCast | ExplorationCureWoundsCast | ExplorationHideousLaughterCast
+                  | EndExplorationConcentration),
         db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
     session = await get_session_or_404(session_id, db)
     caster = await caster_for(db, session, user_id, request.character_id)
@@ -65,6 +69,8 @@ async def cast_narrative_cantrip(session_id: str,
             result, stamp = await cast_cure_wounds(db, session, caster, request, user_id)
         elif isinstance(request, ExplorationHideousLaughterCast):
             result, stamp = await cast_laughter(db, session, caster, request, user_id)
+        elif isinstance(request, EndExplorationConcentration):
+            result, stamp = await end_exploration_concentration(db, session, caster, request)
         else:
             result, stamp = await cast_cantrip(db, session, caster, request, user_id)
         await db.commit()

@@ -67,6 +67,10 @@ def record_concentration_transition(entity, spell_name, *, spell=None, expires_a
         _write(entity, spell_name, legacy=False, spell=spell, expires_at_tick=expires_at_tick)
 
 
+def active_concentration_instance_id(entity):
+    return _identity(entity).get('id') if _field(entity, 'concentration') else None
+
+
 def concentration_expiration_tick(entity):
     deadline = _identity(entity).get('expires_at_tick')
     return deadline if type(deadline) is int and deadline >= 0 else None

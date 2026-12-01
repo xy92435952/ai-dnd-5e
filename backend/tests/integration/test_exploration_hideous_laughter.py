@@ -296,3 +296,97 @@ async def test_laughter_payment_clock_and_old_concentration_rollback_together(
     assert applied.json()['hideous_laughter']['outcome'] == 'affected'
     assert (await send(client, endpoint(session), owner, body)).content == applied.content
     assert rolls == [(20, 2), (20, 2)]
+
+
+def end_command(view, caster):
+    return {'operation': 'end-concentration', 'character_id': caster.id, 'request_id': str(uuid4()),
+        'concentration_ref': view['concentration']['reference'], 'expected_world_tick': view['world_tick'],
+        'expected_session_revision': view['session_revision']}
+
+
+async def test_voluntary_exploration_end_releases_only_original_cast_and_replays_after_recast(
+        client, db_session, two_observers, sample_module, sample_user, recorded_dice):
+    session, caster, target, owner, guest = await scene(client, db_session, two_observers, sample_module, sample_user)
+    target.conditions = ['poisoned']
+    await db_session.commit()
+    set_rolls, rolls = recorded_dice
+    set_rolls(d20=[2, 2])
+    cast = command(await observe(client, session, caster, owner), caster, target.id)
+    assert (await send(client, endpoint(session), owner, cast)).json()['hideous_laughter']['outcome'] == 'affected'
+    view = await observe(client, session, caster, owner)
+    assert view['concentration']['spell_name'] == NAME
+    assert 'concentration' not in await observe(client, session, target, guest)
+    body = end_command(view, caster)
+    assert (await client.get(endpoint(session) + '/' + caster.id, headers=guest)).status_code == 403
+    assert (await client.post(endpoint(session), headers=guest, json=body)).status_code == 403
+    ended = await send(client, endpoint(session), owner, body)
+    reply = ended.json()
+    assert reply['spell'] == 'end-concentration' and reply['status'] == 'resolved'
+    assert reply['world_tick'] == view['world_tick'] and reply['elapsed_seconds'] == 0
+    assert reply['session_revision'] == view['session_revision'] + 1
+    assert target.id not in ended.text and target.name not in reply['narration']
+    for row in (session, caster, target):
+        await db_session.refresh(row)
+    assert caster.concentration is None
+    assert set(target.conditions) == {'poisoned', 'prone'}
+    assert world_tick(session) == view['world_tick'] and caster.spell_slots == {'1st': 1, '2nd': 1}
+    assert rolls == [(20, 2)]
+    after = await observe(client, session, caster, owner)
+    assert 'concentration' not in after
+
+    recast = command(after, caster, target.id)
+    await send(client, endpoint(session), owner, recast)
+    current = await observe(client, session, caster, owner)
+    fresh = end_command(current, caster)
+    assert fresh['concentration_ref'] != body['concentration_ref']
+    assert (await send(client, endpoint(session), owner, body)).content == ended.content
+    assert (await client.post(endpoint(session), headers=owner,
+        json={**body, 'concentration_ref': fresh['concentration_ref']})).status_code == 409
+    assert (await client.post(endpoint(session), headers=owner,
+        json={**fresh, 'concentration_ref': body['concentration_ref']})).status_code == 409
+    assert (await client.post(endpoint(session), headers=guest,
+        json={**body, 'character_id': target.id})).status_code == 403
+    for row in (session, caster, target):
+        await db_session.refresh(row)
+    assert caster.concentration == NAME and 'incapacitated' in target.conditions
+    assert caster.spell_slots == {'1st': 0, '2nd': 1} and rolls == [(20, 2), (20, 2)]
+    assert session.session_revision == current['session_revision']
+
+
+async def test_voluntary_exploration_end_preserves_original_hold_until_atomic_retry(
+        client, db_session, two_observers, sample_module, sample_user, recorded_dice, monkeypatch):
+    from fastapi import HTTPException
+    from services import exploration_concentration_command_service as command_service
+
+    session, caster, target, owner, _ = await scene(client, db_session, two_observers, sample_module, sample_user)
+    set_rolls, rolls = recorded_dice
+    set_rolls(d20=[2])
+    cast = command(await observe(client, session, caster, owner), caster, target.id)
+    await send(client, endpoint(session), owner, cast)
+    await db_session.refresh(session)
+    view = await observe(client, session, caster, owner)
+    body = end_command(view, caster)
+    original_state = session.game_state
+    session.game_state = {**original_state, 'pending_exploration_reaction': {'type': 'fixture'}}
+    await db_session.commit()
+    blocked = await observe(client, session, caster, owner)
+    assert blocked['concentration']['disabled_reason'] == '请先完成当前反应'
+    assert (await client.post(endpoint(session), headers=owner, json=body)).status_code == 409
+    session.game_state = original_state
+    await db_session.commit()
+
+    def fail_after_cleanup(*args, **kwargs):
+        raise HTTPException(503, 'Injected receipt write interruption')
+
+    with monkeypatch.context() as fault:
+        fault.setattr(command_service, 'remember_combat_response', fail_after_cleanup)
+        assert (await client.post(endpoint(session), headers=owner, json=body)).status_code == 503
+    for row in (session, caster, target):
+        await db_session.refresh(row)
+    assert session.session_revision == view['session_revision'] and world_tick(session) == view['world_tick']
+    assert caster.concentration == NAME and 'incapacitated' in target.conditions
+    assert (await observe(client, session, caster, owner))['concentration'] == view['concentration']
+    ended = await send(client, endpoint(session), owner, body)
+    assert (await send(client, endpoint(session), owner, body)).content == ended.content
+    await db_session.refresh(target)
+    assert target.conditions == ['prone'] and rolls == [(20, 2)]

@@ -108,6 +108,30 @@ async def test_cancel_persists_terminal_identity_without_refunding_elapsed_time(
     assert not (await view(client, s, c, headers))['start_disabled_reason']
 
 
+async def test_voluntary_ending_of_concentration_interrupts_long_cast_without_completion(
+        client, db_session, player_cast):
+    s, c, headers = player_cast
+    original, first = await start(client, s, c, headers)
+    url = f'/game/sessions/{s.id}/narrative-cantrip'
+    projected = await client.get(f'{url}/{c.id}', headers=headers)
+    assert projected.status_code == 200, projected.text
+    state = projected.json()
+    before = deepcopy((c.equipment, c.spell_slots))
+    released = await client.post(url, headers=headers, json=body(c, {
+        'clock': {'expected_world_tick': state['world_tick'],
+                  'expected_session_revision': state['session_revision']},
+    }, operation='end-concentration', concentration_ref=state['concentration']['reference']))
+    assert released.status_code == 200, released.text
+    assert released.json()['elapsed_seconds'] == 0
+    recovered = await post(client, s, headers, 'start', original)
+    assert recovered['casting_id'] == first['casting_id']
+    assert recovered['phase'] == 'interrupted' and recovered['credited_rounds'] == 1
+    await db_session.refresh(s)
+    await db_session.refresh(c)
+    assert world_tick(s) == 1 and c.concentration is None
+    assert (c.equipment, c.spell_slots) == before and not broken(c)[0].get('repaired')
+
+
 @pytest.mark.parametrize('hidden', ['secret', 'private_other', 'far', 'missing_geometry'])
 async def test_world_candidate_privacy_and_geometry(client, db_session, player_cast, hidden):
     s, c, headers = player_cast

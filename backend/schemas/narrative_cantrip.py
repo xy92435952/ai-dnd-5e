@@ -260,6 +260,17 @@ class ExplorationHideousLaughterCast(BaseModel):
     resource: ExplorationLaughterResource = 'slot'
 
 
+class EndExplorationConcentration(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    spell: ClassVar[str] = 'end-concentration'
+    operation: Literal['end-concentration']
+    character_id: str = Field(min_length=1, max_length=100)
+    request_id: str = Field(min_length=1, max_length=80)
+    expected_world_tick: int = Field(ge=0)
+    expected_session_revision: int = Field(ge=0)
+    concentration_ref: str = Field(pattern=r'^[a-f0-9]{64}$')
+
+
 ExplorationHealingResource = Literal['slot', 'magic_initiate', 'artificer_initiate', 'artificer_initiate_slot']
 
 
@@ -384,7 +395,9 @@ class ExplorationLaughterResult(BaseModel):
 class CantripResult(BaseModel):
     request_id: str
     status: Literal['resolved', 'interrupted', 'pending_counterspell', 'countered']
-    spell: NarrativeSpell | Literal['disguise-self', 'dispel-magic', 'cure-wounds', 'hideous-laughter']
+    spell: NarrativeSpell | Literal[
+        'disguise-self', 'dispel-magic', 'cure-wounds', 'hideous-laughter', 'end-concentration',
+    ]
     narration: str
     world_tick: int
     session_revision: int
@@ -464,6 +477,12 @@ class ExplorationLaughterTarget(BaseModel):
     name: str
 
 
+class ExplorationConcentrationView(BaseModel):
+    spell_name: str
+    reference: str
+    disabled_reason: str | None = None
+
+
 class CantripView(BaseModel):
     world_tick: int
     session_revision: int
@@ -489,6 +508,7 @@ class CantripView(BaseModel):
     hideous_laughter_slots: list[ExplorationLaughterSlot] = Field(default_factory=list, exclude_if=lambda value: not value)
     hideous_laughter_targets: list[ExplorationLaughterTarget] = Field(default_factory=list, exclude_if=lambda value: not value)
     hideous_laughter_disabled_reason: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    concentration: ExplorationConcentrationView | None = Field(default=None, exclude_if=lambda value: value is None)
     dismissible_disguise_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     dismissible_illusion_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     battle: IllusionCombatOptions | None = Field(default=None, exclude_if=lambda value: value is None)

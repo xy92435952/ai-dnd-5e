@@ -1493,7 +1493,8 @@
                   "disguise-self",
                   "dispel-magic",
                   "cure-wounds",
-                  "hideous-laughter"
+                  "hideous-laughter",
+                  "end-concentration"
                 ],
                 "type": "string"
               }
@@ -1585,6 +1586,16 @@
               }
             ],
             "title": "Combat Disguise Slots"
+          },
+          "concentration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplorationConcentrationView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "cure_wounds_disabled_reason": {
             "anyOf": [
@@ -5191,6 +5202,53 @@
         "title": "EndConcentrationRequest",
         "type": "object"
       },
+      "EndExplorationConcentration": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "concentration_ref": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Concentration Ref",
+            "type": "string"
+          },
+          "expected_session_revision": {
+            "minimum": 0.0,
+            "title": "Expected Session Revision",
+            "type": "integer"
+          },
+          "expected_world_tick": {
+            "minimum": 0.0,
+            "title": "Expected World Tick",
+            "type": "integer"
+          },
+          "operation": {
+            "const": "end-concentration",
+            "title": "Operation",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "character_id",
+          "request_id",
+          "expected_world_tick",
+          "expected_session_revision",
+          "concentration_ref"
+        ],
+        "title": "EndExplorationConcentration",
+        "type": "object"
+      },
       "EndTurnRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5765,6 +5823,35 @@
           "direction"
         ],
         "title": "ExplorationColorSprayCommand",
+        "type": "object"
+      },
+      "ExplorationConcentrationView": {
+        "properties": {
+          "disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled Reason"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "spell_name": {
+            "title": "Spell Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "spell_name",
+          "reference"
+        ],
+        "title": "ExplorationConcentrationView",
         "type": "object"
       },
       "ExplorationCounterCheckOption": {
@@ -21618,6 +21705,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/ExplorationHideousLaughterCast"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EndExplorationConcentration"
                   }
                 ],
                 "title": "Request"

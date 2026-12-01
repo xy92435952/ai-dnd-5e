@@ -3146,7 +3146,7 @@ export interface components {
             /** Session Revision */
             session_revision: number;
             /** Spell */
-            spell: ("minor-illusion" | "prestidigitation" | "mage-hand") | ("disguise-self" | "dispel-magic" | "cure-wounds" | "hideous-laughter");
+            spell: ("minor-illusion" | "prestidigitation" | "mage-hand") | ("disguise-self" | "dispel-magic" | "cure-wounds" | "hideous-laughter" | "end-concentration");
             /**
              * Status
              * @enum {string}
@@ -3166,6 +3166,7 @@ export interface components {
             cleanable_objects?: components["schemas"]["CleanableObject"][];
             /** Combat Disguise Slots */
             combat_disguise_slots?: components["schemas"]["DisguiseSlot"][] | null;
+            concentration?: components["schemas"]["ExplorationConcentrationView"] | null;
             /** Cure Wounds Disabled Reason */
             cure_wounds_disabled_reason?: string | null;
             /** Cure Wounds Distant Targets */
@@ -4592,6 +4593,24 @@ export interface components {
             /** Request Id */
             request_id?: string | null;
         };
+        /** EndExplorationConcentration */
+        EndExplorationConcentration: {
+            /** Character Id */
+            character_id: string;
+            /** Concentration Ref */
+            concentration_ref: string;
+            /** Expected Session Revision */
+            expected_session_revision: number;
+            /** Expected World Tick */
+            expected_world_tick: number;
+            /**
+             * Operation
+             * @constant
+             */
+            operation: "end-concentration";
+            /** Request Id */
+            request_id: string;
+        };
         /** EndTurnRequest */
         EndTurnRequest: {
             /** Bardic Inspiration Roll */
@@ -4816,6 +4835,15 @@ export interface components {
             resource: "slot" | "magic_initiate";
             /** Spell Level */
             spell_level: number;
+        };
+        /** ExplorationConcentrationView */
+        ExplorationConcentrationView: {
+            /** Disabled Reason */
+            disabled_reason?: string | null;
+            /** Reference */
+            reference: string;
+            /** Spell Name */
+            spell_name: string;
         };
         /** ExplorationCounterCheckOption */
         ExplorationCounterCheckOption: {
@@ -12279,7 +12307,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CantripIntent"] | components["schemas"]["IllusionInteraction"] | components["schemas"]["DisguiseSelfCast"] | components["schemas"]["AppearanceInteraction"] | components["schemas"]["ExplorationDispelCast"] | components["schemas"]["ExplorationCureWoundsCast"] | components["schemas"]["ExplorationHideousLaughterCast"];
+                "application/json": components["schemas"]["CantripIntent"] | components["schemas"]["IllusionInteraction"] | components["schemas"]["DisguiseSelfCast"] | components["schemas"]["AppearanceInteraction"] | components["schemas"]["ExplorationDispelCast"] | components["schemas"]["ExplorationCureWoundsCast"] | components["schemas"]["ExplorationHideousLaughterCast"] | components["schemas"]["EndExplorationConcentration"];
             };
         };
         responses: {

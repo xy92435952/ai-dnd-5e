@@ -39,6 +39,24 @@ it('casts Dispel Magic at the selected spell level and creature', async () => {
   })
 })
 
+it('ends the projected exploration concentration even when no cantrip can be cast', async () => {
+  const reference = 'a'.repeat(64)
+  gameApi.narrativeCantripView.mockResolvedValue({ ...initial, spells: [], board: null,
+    disabled_reason: '此处没有可用的施法位置。',
+    concentration: { spell_name: '塔莎狂笑术', reference, disabled_reason: null },
+  })
+  gameApi.castNarrativeCantrip.mockResolvedValue({ status: 'resolved', narration: '结束了专注。' })
+  render(<ExplorationNarrativeCantripPanel {...props} />)
+  fireEvent.click(await screen.findByText('探索施法与外观'))
+  expect(screen.getByText('正在专注 · 塔莎狂笑术')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '结束专注' }))
+  expect(await screen.findByText('结束了专注。')).toBeVisible()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', {
+    operation: 'end-concentration', concentration_ref: reference,
+    expected_session_revision: 7, expected_world_tick: 3,
+  })
+})
+
 it('casts Hideous Laughter only with a listed creature and selected resource', async () => {
   gameApi.narrativeCantripView.mockResolvedValue({ ...initial, spells: [],
     hideous_laughter_slots: [{ level: 2, resource: 'slot', remaining: 1 },

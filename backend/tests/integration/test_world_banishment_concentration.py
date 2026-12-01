@@ -61,6 +61,9 @@ async def test_explicit_end_after_exit_is_readonly_until_clicked_and_replays_wit
     snapshot = await view(client, fighter_battle)
     assert snapshot['concentrations'] == [{'id': body['return_id'], 'caster_name': hero.name,
         'can_end': True, 'disabled_reason': None}]
+    general = await client.get(f'/game/sessions/{session.id}/narrative-cantrip/{hero.id}',
+        headers=fighter_battle[3])
+    assert general.status_code == 200 and 'concentration' not in general.json()
     await db_session.refresh(session)
     assert session.game_state == before[0]
     first = await post(client, fighter_battle, body)
