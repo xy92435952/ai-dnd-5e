@@ -18,6 +18,10 @@ def test_authorized_translation_rows_do_not_claim_srd_or_promote_other_sources(m
     report = audit.enrich_inventory(audit.inventory())
     table = audit.markdown_table(report)
     pages = {'Chromatic Orb': (175, 174), 'Ray of Sickness': (218, 217)}
+    translated = {row['name_en'] for row in report['rows']
+        if row['rule_text_review'] == 'user_authorized_phb_2014_translation_verified'
+        or (row.get('rule_text_evidence') or {}).get('provenance') == 'user_provided_community_translation'}
+    assert translated == pages.keys()
     for row in report['rows']:
         name = row['name_en']
         if name == 'Absorb Elements':
@@ -32,13 +36,24 @@ def test_authorized_translation_rows_do_not_claim_srd_or_promote_other_sources(m
             assert row['rule_text_review'] == 'third_party_hosted_original_2014_book_verified'
             assert row['rule_text_evidence']['provenance'] == 'third_party_hosted_original_book'
             continue
+        if name == 'Blade Ward':
+            assert row['rule_text_review'] == 'official_2014_rules_reprint_verified'
+            evidence = row['rule_text_evidence']
+            assert evidence['official_body_verified'] is True
+            assert evidence['official_reprint_printed_page'] == 40
+        if name == 'Hideous Laughter':
+            assert row['rule_text_review'] == 'official_SRD_5_1_body_verified'
+            assert row['rule_text_evidence']['srd_5_1_body_pages'] == [154]
         if name not in pages:
-            expected = ('official_SRD_5_1_available' if row.get('srd_5_1')
-                        else 'index_verified_full_2014_text_pending')
-            assert row['rule_text_review'] == expected
-            assert 'rule_text_evidence' not in row
-            if expected.endswith('_pending'):
-                assert row['implementation_plan']['source_gate'] == '取得/核对官方2014正文与勘误后才实现本行；公开索引不够。'
+            if evidence := row.get('rule_text_evidence'):
+                assert evidence['official_body_verified'] is True
+                assert '社区中译' not in row['implementation_plan']['source_gate']
+            else:
+                expected = ('official_SRD_5_1_available' if row.get('srd_5_1')
+                            else 'index_verified_full_2014_text_pending')
+                assert row['rule_text_review'] == expected
+                if expected.endswith('_pending'):
+                    assert row['implementation_plan']['source_gate'] == '取得/核对官方2014正文与勘误后才实现本行；公开索引不够。'
             continue
         assert row['rule_text_review'] == 'user_authorized_phb_2014_translation_verified'
         evidence = row['rule_text_evidence']

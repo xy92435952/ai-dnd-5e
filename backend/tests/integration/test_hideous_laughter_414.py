@@ -392,3 +392,114 @@ async def test_laughter_ready_countered_before_any_target_roll(
     assert caster.spell_slots['1st'] == 2 and not caster.concentration
     assert session.game_state['enemies'][0]['spell_slots'] == {'3rd': 1}
     assert not session.game_state['enemies'][0].get('conditions')
+
+
+@pytest.mark.parametrize('case', [
+    'affected', 'saved', 'immune', 'out_of_range', 'wall', 'unpaid', 'broken_hold',
+    'partial_route', 'rollback', 'lost_response',
+])
+async def test_laughter_saved_enemy_ready_uses_current_aim_without_recasting(
+        client, db_session, spell_battle, combat_server_dice, monkeypatch, case):
+    from services.combat_ready_action_service import build_ready_spell_payload
+    from services.combat_ready_spell_concentration_service import build_ready_spell_concentration_name
+    from services.combat_turn_state_service import get_turn_state
+
+    session, mover, combat, headers, _ = spell_battle
+    spell_name = '塔莎狂笑术'
+    marker = build_ready_spell_concentration_name(spell_name)
+    mover.ability_scores = {**mover.ability_scores, 'int': 4 if case == 'immune' else 10, 'wis': 10}
+    mover.derived = {**mover.derived, 'saving_throws': {'wis': 0}}
+    mover.proficient_saves = []
+    mover.conditions = ['poisoned']
+    mover.known_spells = mover.prepared_spells = ['Counterspell']
+    mover.spell_slots = {'3rd': 1}
+    saved = build_ready_spell_payload(actor_id='target', actor_name='Readying mage', target_id=mover.id,
+        target_name=mover.name, spell_name=spell_name, spell_level=2,
+        trigger_match='any_movement', slot_already_consumed=case != 'unpaid',
+        concentration_spell_name=marker)
+    combat.turn_states = {'target': {'action_used': True, 'ready_action': saved}}
+    start, destination = (14, 13) if case == 'out_of_range' else (13, 12)
+    combat.entity_positions = {'target': {'x': 6, 'y': 5}, mover.id: {'x': start, 'y': 5}}
+    if case == 'wall':
+        combat.grid_data = {'9_5': 'wall'}
+    enemy = {**session.game_state['enemies'][0], 'name': 'Readying mage', 'level': 5,
+        'derived': {'hp_max': 100, 'ac': 10, 'spell_save_dc': 15},
+        'ability_scores': {'int': 16, 'wis': 10}, 'spell_slots': {'2nd': int(case == 'unpaid')},
+        'concentration': '祝福术' if case == 'broken_hold' else marker}
+    session.game_state = {**session.game_state, 'enemies': [enemy]}
+    await db_session.commit()
+    expected_hp = mover.hp_current
+    retained = case in {'affected', 'partial_route', 'rollback', 'lost_response'}
+    rolled = retained or case == 'saved'
+    naturals = [3, 4] if case == 'rollback' else [20 if case == 'saved' else 3]
+    combat_server_dice(d20=naturals)
+    dice = dice_spy(monkeypatch)
+    command = {**turn(combat), 'request_id': str(uuid4()), 'entity_id': mover.id,
+        'to_x': 10 if case == 'partial_route' else destination, 'to_y': 5}
+    url = f'/game/combat/{session.id}'
+    if case in {'rollback', 'lost_response'}:
+        from sqlalchemy.ext.asyncio import AsyncSession
+
+        original_commit = AsyncSession.commit
+
+        async def interrupt(db):
+            if case == 'lost_response':
+                await original_commit(db)
+            raise RuntimeError('interrupted ready movement transaction')
+
+        with monkeypatch.context() as fail:
+            fail.setattr(AsyncSession, 'commit', interrupt)
+            with pytest.raises(RuntimeError, match='interrupted ready movement transaction'):
+                await client.post(url + '/move', headers=headers, json=command)
+        for row in (session, combat, mover):
+            await db_session.refresh(row)
+        assert (combat.entity_positions[mover.id]['x'] == destination) is (case == 'lost_response')
+        assert ('incapacitated' in mover.conditions) is (case == 'lost_response')
+        assert bool(get_turn_state(combat, 'target').get('ready_action')) is (case == 'rollback')
+        caster_concentration = session.game_state['enemies'][0]['concentration']
+        assert caster_concentration == (marker if case == 'rollback' else spell_name)
+
+    response = await client.post(url + '/move', headers=headers, json=command)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert not result.get('pending_counterspell') and not result.get('pending_movement')
+    effect, = result['ready_action_results']
+    for row in (session, combat, mover):
+        await db_session.refresh(row)
+    enemy, = session.game_state['enemies']
+    state = get_turn_state(combat, 'target')
+    released = retained or case in {'saved', 'immune'}
+    assert effect['applied'] is released
+    assert bool(state.get('reaction_used')) is released and not state.get('ready_action')
+    assert enemy['spell_slots'] == {'2nd': int(case == 'unpaid')} and mover.spell_slots == {'3rd': 1}
+    assert mover.hp_current == expected_hp
+    assert combat.entity_positions[mover.id] == {'x': destination, 'y': 5}
+    if case == 'partial_route':
+        assert result['movement_stop'] == {'reason': 'incapacitated', 'to': {'x': 12, 'y': 5}}
+        assert result['movement_used'] == 1
+    assert sum(call.args == (1, 20) for call in dice.call_args_list) == int(rolled) + int(case == 'rollback')
+    if retained:
+        assert effect['concentration_started'] and not effect.get('concentration_ended')
+        assert effect['save_result']['dc'] == 15 and not effect['save_result']['success']
+        assert enemy['concentration'] == spell_name
+        assert enemy['class_resources']['_concentration_instance']['expires_at_tick'] == 10
+        assert set(mover.conditions) == {'poisoned', 'prone', 'incapacitated'}
+    else:
+        assert not effect.get('concentration_started')
+        assert enemy['concentration'] == ('祝福术' if case == 'broken_hold' else None)
+        assert mover.conditions == ['poisoned']
+        if case == 'broken_hold':
+            assert effect['reason'] == 'concentration_lost'
+        if released:
+            assert effect['concentration_ended'] and effect['concentration_spell_name'] == marker
+        if case == 'immune':
+            assert not effect.get('save_result')
+        elif case == 'saved':
+            assert effect['save_result']['success']
+    prior = deepcopy((session.game_state, session.session_revision, combat.turn_states, combat.entity_positions))
+    replay = await client.post(url + '/move', headers=headers, json=command)
+    assert replay.status_code == 200 and replay.content == response.content
+    await db_session.refresh(session)
+    await db_session.refresh(combat)
+    assert prior == (session.game_state, session.session_revision, combat.turn_states, combat.entity_positions)
+    assert sum(call.args == (1, 20) for call in dice.call_args_list) == int(rolled) + int(case == 'rollback')

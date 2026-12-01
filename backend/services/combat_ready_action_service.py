@@ -1606,10 +1606,10 @@ def finish_enemy_ready_spell(*, db, session, combat, actor_id, moving_id, ready_
     )
     concentration_transition = {}
     if actor_state:
-        if spell.get("concentration"):
+        if spell.get("concentration") and actor_state["concentration"]:
             concentration_transition = {
                 "concentration_started": True,
-                "concentration_spell_name": enemy_actor.get("concentration"),
+                "concentration_spell_name": actor_state["concentration"],
             }
         else:
             concentration_transition = {
