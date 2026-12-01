@@ -52,7 +52,7 @@ async def test_native_frost_absorb_reuses_one_hit_and_original_caster_clock(
     observed = waiting['enemies'][enemy_id]
     parent_key = f"spell-confirm:{confirm['pending_spell_id']}"
     fingerprint = origin(session, combat, parent_key, caster.id,
-                         SpellConfirmRequest(**confirm).model_dump(exclude={'damage_values', 'bardic_inspiration_roll'}))
+                         SpellConfirmRequest(**confirm).command_payload())
     capture(f'frost-{mode}-observed-original', {
         'hp': observed['hp_current'], 'slots': observed['spell_slots'], 'dice': list(rolls),
         'pending_counterspell': bool(beginning.get('pending_counterspell')), 'frost_sources': sources(observed),

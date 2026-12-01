@@ -85,8 +85,7 @@ async def test_active_absorb_prompt_names_actual_enemy_for_eligible_guest(
 
     parent_key = f"spell-confirm:{confirm['pending_spell_id']}"
     assert window.cast_state['origin']['receipt_key'] == parent_key
-    confirm_payload = SpellConfirmRequest(**confirm).model_dump(
-        exclude={'damage_values', 'bardic_inspiration_roll'})
+    confirm_payload = SpellConfirmRequest(**confirm).command_payload()
     parent_fingerprint = origin(session, combat, parent_key, caster.id, confirm_payload)
     host_board = await native('host-board')
     guest_board = await native('guest-board', headers=guest)

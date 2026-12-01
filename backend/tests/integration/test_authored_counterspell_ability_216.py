@@ -152,7 +152,7 @@ async def test_authored_counterspell_uses_recorded_npc_casting_ability(
     expected_rolls = [(20, 18), (20, 1)] + ([] if automatic else [(20, 11)]) + ([(4, 3)] if damage else [])
     assert rolls == expected_rolls
     origin(session, combat, f"spell-confirm:{confirm['pending_spell_id']}", caster.id,
-           SpellConfirmRequest(**confirm).model_dump(exclude={'damage_values', 'bardic_inspiration_roll'}))
+           SpellConfirmRequest(**confirm).command_payload())
     for index in (1, 2):
         assert await request(client, f'{case}-same-native-confirm-{index}', url + '/spell-confirm', headers,
                              confirm) == result

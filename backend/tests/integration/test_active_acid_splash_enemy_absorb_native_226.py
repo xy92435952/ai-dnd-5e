@@ -68,11 +68,9 @@ async def test_active_acid_splash_authenticates_each_defense_before_any_injury(
         original_route, original_payload = '/spell-confirm', confirm
     await db_session.refresh(session)
     await db_session.refresh(combat)
-    roll_payload = SpellRollRequest(**proposal).model_dump(exclude={
-        'd20_value', 'second_d20_value', 'ray_targeting', 'spell_damage_type',
-        'area_include_origin', 'area_face_offset_ft'})
+    roll_payload = SpellRollRequest(**proposal).command_payload()
     confirm_key = f"spell-confirm:{confirm['pending_spell_id']}"
-    confirm_payload = SpellConfirmRequest(**confirm).model_dump(exclude={'damage_values', 'bardic_inspiration_roll'})
+    confirm_payload = SpellConfirmRequest(**confirm).command_payload()
     roll_fingerprint = receipt_for(session, combat, roll_key, caster.id, roll_payload)
     confirm_fingerprint = receipt_for(session, combat, confirm_key, caster.id, confirm_payload)
     capture(f'{label}-actual-checkpoint', {

@@ -31,7 +31,7 @@ async def install_target_counter(db, session):
 def origin(session, combat, key, actor_id, payload):
     row = combat_receipt(session, key)
     assert row is not None and row.combat_id == combat.id and row.actor_character_id == actor_id
-    assert row.fingerprint == combat_command_fingerprint(payload)
+    assert row.fingerprint == combat_command_fingerprint(payload), key
     return row.fingerprint
 
 
@@ -60,10 +60,19 @@ async def play_counter(client, db, battle, recorded_dice, label, slot, original_
     confirm = {'pending_spell_id': proposal['pending_spell_id']}
     waiting = await raw('native-confirm', '/spell-confirm', confirm)
     assert waiting['pending_save'] and not rolls
+    confirm_key = f"spell-confirm:{confirm['pending_spell_id']}"
+    confirm_payload = SpellConfirmRequest(**confirm).command_payload()
+    await db.refresh(session)
+    waiting_fingerprint = origin(session, combat, confirm_key, caster.id, confirm_payload)
     before = await state()
     assert before[0]['enemies'][0]['hp_current'] == 100 and before[0]['enemies'][0]['spell_slots'] == {'4th': 0}
     assert before[1] == {**initial_slots, '1st': initial_slots['1st'] - 1}
     assert await raw('exact-confirm-waiting', '/spell-confirm', confirm) == waiting
+    null_aim = {**confirm, 'completion_aoe_center': None, 'completion_area_include_origin': None}
+    changed_aim = {**confirm, 'completion_area_include_origin': False, 'completion_area_face_offset_ft': 0}
+    assert await raw('null-aim-confirm-waiting', '/spell-confirm', null_aim) == waiting
+    await raw('changed-aim-confirm-waiting', '/spell-confirm', changed_aim, status=409)
+    assert await state() == before
     board = await raw('counter-board', '')
     prompt = board['turn_states'][caster.id]['pending_spell_reaction']
     assert prompt['caster_id'] == 'target' and prompt['spell_level'] == 4
@@ -82,16 +91,17 @@ async def play_counter(client, db, battle, recorded_dice, label, slot, original_
     assert end[2][caster.id]['action_used'] and end[2][caster.id]['reaction_used']
     originals = {
         'proposal': origin(session, combat, f"spell-roll:{body['request_id']}", caster.id,
-            SpellRollRequest(**body).model_dump(exclude={'d20_value', 'second_d20_value', 'ray_targeting',
-                'spell_damage_type', 'area_face_offset_ft', 'area_include_origin'})),
-        'confirm': origin(session, combat, f"spell-confirm:{confirm['pending_spell_id']}", caster.id,
-            SpellConfirmRequest(**confirm).model_dump(exclude={'damage_values', 'bardic_inspiration_roll'})),
+            SpellRollRequest(**body).command_payload()),
+        'confirm': origin(session, combat, confirm_key, caster.id, confirm_payload),
         'counter': origin(session, combat, f"reaction:{answer['pending_reaction_id']}", caster.id,
             reaction_command_payload(ReactionRequest(**answer))),
     }
+    assert originals['confirm'] == waiting_fingerprint
     terminal = await raw('terminal-confirm', '/spell-confirm', confirm)
     assert terminal['damage'] == actual['damage'] and not terminal['pending_save']
     assert await raw('exact-terminal-confirm', '/spell-confirm', confirm) == terminal
+    assert await raw('null-aim-confirm-terminal', '/spell-confirm', null_aim) == terminal
+    await raw('changed-aim-confirm-terminal', '/spell-confirm', changed_aim, status=409)
     assert await raw('exact-terminal-counter-first', '/reaction', answer) == actual
     assert await raw('exact-terminal-counter-again', '/reaction', answer) == actual
     assert await raw('exact-original-proposal', '/spell-roll', body) == proposal

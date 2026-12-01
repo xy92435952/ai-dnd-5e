@@ -152,9 +152,8 @@ async def test_thunderwave_keeps_original_shared_damage_and_enemy_ready_shield_r
     source, command, confirm, route, payload, root, release_body, stage, rolls = await cast_wave(
         client, db_session, push_battle, combat_turn_intent, recorded_dice, label, controller, cast_mode, can_counter)
     assert rolls == DICE
-    prepare_body = SpellRollRequest(**command).model_dump(
-        exclude={'d20_value', 'second_d20_value', 'ray_targeting', 'spell_damage_type'})
-    confirm_body = SpellConfirmRequest(**confirm).model_dump(exclude={'damage_values', 'bardic_inspiration_roll'})
+    prepare_body = SpellRollRequest(**command).command_payload()
+    confirm_body = SpellConfirmRequest(**confirm).command_payload()
     origins = [
         (f"spell-roll:{command['request_id']}", caster.id, prepare_body),
         (f"spell-confirm:{confirm['pending_spell_id']}", caster.id, confirm_body),

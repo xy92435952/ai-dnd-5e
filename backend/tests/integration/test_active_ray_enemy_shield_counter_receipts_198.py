@@ -97,15 +97,14 @@ async def test_active_ray_resumes_its_exact_paid_confirm_and_each_target(
     roll_key = f"spell-roll:{body['request_id']}"
     roll_receipt = combat_receipt(session, roll_key)
     assert roll_receipt.actor_character_id == caster.id
-    roll_payload = SpellRollRequest(**body).model_dump(exclude={
-        'd20_value', 'second_d20_value', 'spell_damage_type', 'area_include_origin', 'area_face_offset_ft'})
+    roll_payload = SpellRollRequest(**body).command_payload()
     assert roll_receipt.fingerprint == combat_command_fingerprint(roll_payload)
     assert await request(client, f'{label}-exact-unpaid-roll', url + '/spell-roll', headers, body) == proposed
     assert await saved(db_session, session, combat, caster, caster) == declared and not rolls
 
     confirm = {'pending_spell_id': proposed['pending_spell_id']}
     confirm_key = f"spell-confirm:{confirm['pending_spell_id']}"
-    confirm_payload = SpellConfirmRequest(**confirm).model_dump(exclude={'damage_values', 'bardic_inspiration_roll'})
+    confirm_payload = SpellConfirmRequest(**confirm).command_payload()
     begun = await request(client, f'{label}-original-confirm', url + '/spell-confirm', headers, confirm)
     stage = begun
     selection = None

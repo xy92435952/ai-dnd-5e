@@ -234,10 +234,8 @@ async def test_native_thunderwave_keeps_actual_ready_ray_and_all_original_receip
     assert ready['actor_id'] == holder.id
     origins = [
         (f"ready:{declaration['request_id']}", holder.id, ReadyActionRequest(**declaration).model_dump(exclude_none=True)),
-        (f"spell-roll:{proposal['request_id']}", caster.id, SpellRollRequest(**proposal).model_dump(
-            exclude={'d20_value', 'second_d20_value', 'ray_targeting', 'spell_damage_type'})),
-        (f"spell-confirm:{confirm['pending_spell_id']}", caster.id, SpellConfirmRequest(**confirm).model_dump(
-            exclude={'damage_values', 'bardic_inspiration_roll'})),
+        (f"spell-roll:{proposal['request_id']}", caster.id, SpellRollRequest(**proposal).command_payload()),
+        (f"spell-confirm:{confirm['pending_spell_id']}", caster.id, SpellConfirmRequest(**confirm).command_payload()),
         reaction_origin(release, holder.id),
     ]
     if sequential:

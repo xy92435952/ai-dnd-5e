@@ -179,7 +179,7 @@ async def test_real_counterspell_check_words_uses_one_reaction_and_preserves_par
     else:
         assert not result.get('cutting_words') and not result.get('cutting_words_reduction')
     origin(session, combat, f"spell-confirm:{confirm['pending_spell_id']}", caster.id,
-           SpellConfirmRequest(**confirm).model_dump(exclude={'damage_values', 'bardic_inspiration_roll'}))
+           SpellConfirmRequest(**confirm).command_payload())
     if decision:
         origin(session, combat, f"reaction:{decision['pending_reaction_id']}", bard.id,
                reaction_command_payload(ReactionRequest(**decision)))

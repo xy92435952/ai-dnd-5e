@@ -153,8 +153,7 @@ async def test_enemy_absorb_before_any_fireball_injury(
         assert rolls == INITIATIVE
         assert await saved(db_session, session, combat, caster, caster) == unopened
     roll_fp = origin(session, combat, roll_key, caster.id,
-                     SpellRollRequest(**proposal).model_dump(exclude={'d20_value', 'second_d20_value', 'ray_targeting',
-                         'spell_damage_type', 'area_include_origin', 'area_face_offset_ft'}))
+                     SpellRollRequest(**proposal).command_payload())
 
     cmd = {'pending_spell_id': prepared['pending_spell_id']}
     confirm_key = f"spell-confirm:{cmd['pending_spell_id']}"
@@ -163,7 +162,7 @@ async def test_enemy_absorb_before_any_fireball_injury(
         step = await native('original-confirm', parent_route, parent_body)
     opening = await saved(db_session, session, combat, caster, caster)
     fingerprint = origin(session, combat, confirm_key, caster.id,
-                         SpellConfirmRequest(**cmd).model_dump(exclude={'damage_values', 'bardic_inspiration_roll'}))
+                         SpellConfirmRequest(**cmd).command_payload())
     assert rolls == CAST_ROLLS
     capture(f'{mode}-observed-original-confirm', {
         **native_facts(opening, ids), 'pending_counterspell': bool(step.get('pending_counterspell')),

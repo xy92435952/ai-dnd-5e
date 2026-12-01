@@ -163,10 +163,8 @@ async def test_native_thunderwave_retains_the_paid_ready_fireball_while_its_othe
     observed = native_facts(paused)
     anchor_payloads = [
         (f"ready:{declaration['request_id']}", holder.id, ReadyActionRequest(**declaration).model_dump(exclude_none=True)),
-        (f"spell-roll:{proposal['request_id']}", caster.id, SpellRollRequest(**proposal).model_dump(
-            exclude={'d20_value', 'second_d20_value', 'ray_targeting', 'spell_damage_type'})),
-        (f"spell-confirm:{confirm['pending_spell_id']}", caster.id, SpellConfirmRequest(**confirm).model_dump(
-            exclude={'damage_values', 'bardic_inspiration_roll'})),
+        (f"spell-roll:{proposal['request_id']}", caster.id, SpellRollRequest(**proposal).command_payload()),
+        (f"spell-confirm:{confirm['pending_spell_id']}", caster.id, SpellConfirmRequest(**confirm).command_payload()),
         (f"reaction:{release['pending_reaction_id']}", holder.id, reaction_command_payload(ReactionRequest(**release))),
     ]
     origins = {key: origin(session, combat, key, actor, payload) for key, actor, payload in anchor_payloads}

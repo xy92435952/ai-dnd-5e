@@ -118,10 +118,8 @@ async def test_paid_thunderwave_stops_readied_fire_bolt_for_eligible_enemy_shiel
     assert hold.concentration is None and observer.spell_slots == {'3rd':1}
     origins = [
         (f"ready:{declare['request_id']}",hold.id, ReadyActionRequest(**declare).model_dump(exclude_none=True)),
-        (f"spell-roll:{raw['request_id']}",caster.id, SpellRollRequest(**raw).model_dump(
-            exclude={'d20_value','second_d20_value','ray_targeting','spell_damage_type'})),
-        (f"spell-confirm:{confirm['pending_spell_id']}",caster.id,SpellConfirmRequest(**confirm).model_dump(
-            exclude={'damage_values','bardic_inspiration_roll'})),
+        (f"spell-roll:{raw['request_id']}",caster.id, SpellRollRequest(**raw).command_payload()),
+        (f"spell-confirm:{confirm['pending_spell_id']}",caster.id,SpellConfirmRequest(**confirm).command_payload()),
         (f"reaction:{release['pending_reaction_id']}",hold.id,reaction_command_payload(ReactionRequest(**release))),
     ]
     source_fingerprints = {}

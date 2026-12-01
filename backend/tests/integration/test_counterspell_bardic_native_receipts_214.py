@@ -185,7 +185,7 @@ async def test_paid_native_counterspell_uses_exact_bardic_child_and_original_spe
     origin(session, combat, f"reaction:{counter['pending_reaction_id']}", caster.id,
            reaction_command_payload(ReactionRequest(**counter)))
     origin(session, combat, f"spell-confirm:{confirmation['pending_spell_id']}", caster.id,
-           SpellConfirmRequest(**confirmation).model_dump(exclude={'damage_values', 'bardic_inspiration_roll'}))
+           SpellConfirmRequest(**confirmation).command_payload())
 
     if decision:
         await http('changed-terminal-bardic-choice', '/reaction', {**decision,

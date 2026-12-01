@@ -76,11 +76,7 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     receipt_key = f"spell-roll:{req.request_id}"
-    payload = req.model_dump(exclude={"d20_value", "second_d20_value"}
-        | ({'ray_targeting'} if req.ray_targeting is None else set())
-        | ({'spell_damage_type'} if req.spell_damage_type is None else set())
-        | ({'area_include_origin'} if req.area_include_origin is None else set())
-        | ({'area_face_offset_ft'} if req.area_face_offset_ft is None else set()))
+    payload = req.command_payload()
     replay = await replay_for_current_operator(db, session, user_id, receipt_key, payload)
     if replay is not None:
         return replay
@@ -294,13 +290,8 @@ async def confirm_spell_command(session_id, req, db, user_id, *, project_respons
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     receipt_key = f"spell-confirm:{req.pending_spell_id}"
-    # Keep preexisting receipt fingerprints when no completion aim was supplied.
-    aim_fields = {'targets': 'completion_target_ids', 'center': 'completion_aoe_center',
-        'destination': 'completion_destination', 'direction': 'completion_aoe_direction',
-        'include_origin': 'completion_area_include_origin', 'face_offset_ft': 'completion_area_face_offset_ft'}
-    aim = {key: getattr(req, field) for key, field in aim_fields.items()}
-    payload = req.model_dump(exclude={"damage_values", "bardic_inspiration_roll",
-        *(field for key, field in aim_fields.items() if aim[key] is None)})
+    aim = req.completion_aim()
+    payload = req.command_payload()
     replay = await replay_for_current_operator(db, session, user_id, receipt_key, payload)
     if replay is not None:
         from services.enemy_area_push_feather_fall_service import require_waiting_direct_ally_origin

@@ -60,7 +60,7 @@ async def test_original_caster_can_answer_enemy_absorb_after_rolls_before_damage
     expected_rolls = [(20, 10), (10, 3), (10, 3)]
     assert rolls == expected_rolls
     confirm_key = f"spell-confirm:{confirm['pending_spell_id']}"
-    confirm_payload = SpellConfirmRequest(**confirm).model_dump(exclude={'damage_values', 'bardic_inspiration_roll'})
+    confirm_payload = SpellConfirmRequest(**confirm).command_payload()
     fingerprint = origin(session, combat, confirm_key, caster.id, confirm_payload)
     capture(f'{label}-observed-opening', {
         'hp': raw_enemy['hp_current'],

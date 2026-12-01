@@ -159,10 +159,7 @@ async def test_authored_enemy_absorbs_before_player_cantrip_damage(
     early = await saved_state(db_session, session, caster)
     assert not get_turn_state(combat, caster.id)['action_used'] and rolls == initiative
     assert early[0]['enemies'][0]['hp_current'] == 100 and early[0]['enemies'][0]['spell_slots'] == initial_slots
-    proposal_payload = SpellRollRequest(**proposal).model_dump(exclude={
-        'd20_value', 'second_d20_value', 'ray_targeting', 'spell_damage_type',
-        'area_include_origin', 'area_face_offset_ft',
-    })
+    proposal_payload = SpellRollRequest(**proposal).command_payload()
     proposal_fp = origin(session, combat, f"spell-roll:{proposal['request_id']}", caster.id, proposal_payload)
     assert await request(client, f'{case}-early-exact-proposal', url + '/spell-roll', headers, proposal) == opening
     await request(client, f'{case}-changed-proposal', url + '/spell-roll', headers,
@@ -183,9 +180,7 @@ async def test_authored_enemy_absorbs_before_player_cantrip_damage(
     expected_rolls = [*initiative, (20, 10), (die, 3), (die, 3)]
     assert rolls == expected_rolls
     confirm_fp = origin(session, combat, f"spell-confirm:{confirm['pending_spell_id']}", caster.id,
-                        SpellConfirmRequest(**confirm).model_dump(exclude={
-                            'damage_values', 'bardic_inspiration_roll',
-                        }))
+                        SpellConfirmRequest(**confirm).command_payload())
     for index in (1, 2):
         replay = await request(client, f'{case}-exact-confirm-{index}', url + '/spell-confirm', headers, confirm)
         assert replay == completed

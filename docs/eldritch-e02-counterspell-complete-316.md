@@ -13,3 +13,5 @@
 探索采用可信场景的实际位置。缺少可核实的施法者位置时，现有直接施法入口照常结算。使用项目已接入的施法和资源体系，保留扩展书目、高环及职业系统原有计划。 [2014 法术成分与法术位](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spellcasting) · [2014 邪术师契约法术](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes#PactMagic)
 
 验收原件索引位于接手工作区的 `outputs/ai-dnd-e02-316/evidence-summary.json`。
+
+第 463 批重新核对普通反制链的同环免检定、低环属性检定、适用熟练、中毒劣势和魔法奥秘。施法请求省略完成瞄准字段或传入空值时使用同一原回执。明确传入 `false` 或 `0` 会进入指纹，更改已签名选择会收到 409。原确认指纹在待决与终态一致，原声明、确认和反制选择重放时，法术位、生命值、状态及骰点保持原结算。回归索引为 `outputs/ai-dnd-e02-463/evidence-summary.json`。

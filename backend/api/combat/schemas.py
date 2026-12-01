@@ -411,6 +411,21 @@ class SpellRollRequest(BaseModel):
             raise ValueError("法术攻击骰值由服务端生成")
         return self
 
+    def command_payload(self) -> dict:
+        optional = ('ray_targeting', 'spell_damage_type', 'area_include_origin', 'area_face_offset_ft')
+        return self.model_dump(exclude={'d20_value', 'second_d20_value',
+            *(name for name in optional if getattr(self, name) is None)})
+
+
+SPELL_COMPLETION_AIM_FIELDS = {
+    'targets': 'completion_target_ids',
+    'center': 'completion_aoe_center',
+    'destination': 'completion_destination',
+    'direction': 'completion_aoe_direction',
+    'include_origin': 'completion_area_include_origin',
+    'face_offset_ft': 'completion_area_face_offset_ft',
+}
+
 
 class SpellConfirmRequest(BaseModel):
     pending_spell_id: str
@@ -430,6 +445,14 @@ class SpellConfirmRequest(BaseModel):
         if self.damage_values is not None or self.bardic_inspiration_roll is not None:
             raise ValueError("法术伤害、治疗与激励骰由服务端生成")
         return self
+
+    def command_payload(self) -> dict:
+        # Absent aim fields must retain the fingerprint of an older receipt.
+        return self.model_dump(exclude={'damage_values', 'bardic_inspiration_roll',
+            *(name for name in SPELL_COMPLETION_AIM_FIELDS.values() if getattr(self, name) is None)})
+
+    def completion_aim(self) -> dict:
+        return {key: getattr(self, name) for key, name in SPELL_COMPLETION_AIM_FIELDS.items()}
 
 
 class ManeuverRequest(BaseModel):

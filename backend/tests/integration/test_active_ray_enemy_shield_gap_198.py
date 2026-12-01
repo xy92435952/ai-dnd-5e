@@ -84,7 +84,7 @@ async def test_active_ray_waits_for_eligible_individual_enemy_shield_before_seco
     confirmed = combat_receipt(session, f"spell-confirm:{confirm['pending_spell_id']}")
     assert confirmed.actor_character_id == caster.id
     assert confirmed.fingerprint == combat_command_fingerprint(
-        SpellConfirmRequest(**confirm).model_dump(exclude={'damage_values', 'bardic_inspiration_roll'}))
+        SpellConfirmRequest(**confirm).command_payload())
     response_dice = stage.get('dice_detail') or (stage.get('dice_result') or {}).get('dice') or {}
     live_pending = state['turn_states'][caster.id].get('pending_spell') or {}
     sequence = live_pending.get('ray_sequence') or {}
