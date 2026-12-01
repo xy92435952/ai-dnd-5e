@@ -12,6 +12,7 @@ import { burningHandsDirection, confusionPoint, fireballSpreadRule, slowCubeFace
 import { hasIceStormCylinder, parseIceStormCenter } from '../../utils/iceStorm'
 import { availableSorceryPoints, knownMetamagic, subtleMetamagicReason } from '../../utils/metamagic'
 import { MASK_OF_MANY_FACES } from '../../utils/disguise'
+import { ARTIFICER_INITIATE_FREE } from '../../utils/artificerInitiate'
 import { minorIllusionPointError } from '../../utils/minorIllusion'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
@@ -44,12 +45,15 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     enters_square: `进入 (${point.x}, ${point.y}) 高度 ${point.z} 尺`, target_dodges: '完成闪避后',
   }[triggerMatch]
   const featDisguise = disguise && disguiseCast?.resource === 'magic_initiate'
+  const initiateDisguise = disguise && disguiseCast?.resource === ARTIFICER_INITIATE_FREE
   const atWillDisguise = disguise && disguiseCast?.resource === MASK_OF_MANY_FACES
   const resourceNote = featDisguise ? '和一次魔法学徒施法'
+    : initiateDisguise ? '和一次奇械师入门免费施法'
     : atWillDisguise ? '，由万面大师随意施放'
     : spell.level > 0 && (!disguise || disguiseCast) ? '和一个所选环级法术位' : ''
   const spentResource = metamagic ? '已支付的施法资源'
     : featDisguise ? '魔法学徒次数'
+    : initiateDisguise ? '奇械师入门免费次数'
     : spell.level > 0 && !atWillDisguise && (!disguise || disguiseCast) ? '法术位' : ''
   const illusionError = illusion ? minorIllusionPointError(illusionPlacement) : ''
   const shatter = spellNameMatches(spell, 'Shatter')

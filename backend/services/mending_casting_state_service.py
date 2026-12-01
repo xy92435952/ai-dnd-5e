@@ -12,9 +12,9 @@ def ignores_mending_components(caster, *, learning_source=None):
     if (_normalize_class(field(caster, 'char_class', '')) != 'Druid'
             or int(field(caster, 'level', 0) or 0) < 20):
         return False
-    from services.spell_focus_service import available_focus_names
+    from services.spell_focus_service import ordinary_focus_names
     # Reuse actual saved class/feat provenance, not merely the spell's class list.
-    return bool(available_focus_names(caster, {
+    return bool(ordinary_focus_names(caster, {
         'spell_id': '5e_2014:spell:mending', 'focus_classes': ['Druid']}, learning_source=learning_source))
 
 

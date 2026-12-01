@@ -55,6 +55,7 @@ import {
 } from '../../utils/minorIllusion'
 import IllusionSoundScheduleFields, { IllusionAccompanyingSoundFields, IllusionSoundVolumeField } from '../IllusionSoundScheduleFields'
 import DisguiseAppearanceFields from '../DisguiseAppearanceFields'
+import { ARTIFICER_INITIATE_FREE, ARTIFICER_INITIATE_SLOT, ARTIFICER_INITIATE_USES } from '../../utils/artificerInitiate'
 import { defaultDisguiseDraft, disguiseAppearanceError, hasMaskOfManyFaces, MASK_OF_MANY_FACES, parseDisguiseAppearance } from '../../utils/disguise'
 
 function isCantripSpell(spell, cantripNames) {
@@ -223,8 +224,10 @@ export default function SpellModal({
   const magicInitiateAvailable = (lvl) => spells.some(spell =>
     getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel: lvl }).canUse)
   const mask = hasMaskOfManyFaces(caster)
+  const initiate = caster?.class_resources?.[ARTIFICER_INITIATE_USES] === 1
+    && spells.some(spell => spellNameMatches(spell, 'Disguise Self'))
   const tabAvailable = (lvl) => slotAvailable(lvl) + (magicInitiateAvailable(lvl) ? 1 : 0)
-    + (mask && lvl === 1 ? 1 : 0)
+    + (mask && lvl === 1 ? 1 : 0) + (initiate && lvl === 1 ? 1 : 0)
   const disguiseAppearance = disguise ? parseDisguiseAppearance(disguiseDraft, belongings) : null
   const disguiseResources = (disguiseView?.slots || []).filter(option => option.level === level)
   const disguiseChoiceScope = JSON.stringify([disguiseScope, level])
@@ -388,7 +391,9 @@ export default function SpellModal({
               {!chosenDisguiseResource && <option value="" disabled>请选择可用资源</option>}
               {disguiseResources.map(({ resource }) => <option key={resource} value={resource}>
                 {resource === MASK_OF_MANY_FACES ? '万面大师 · 随意施法'
-                  : resource === 'magic_initiate' ? '魔法学徒' : `${level} 环法术位`}
+                  : resource === 'magic_initiate' ? '魔法学徒'
+                  : resource === ARTIFICER_INITIATE_FREE ? '奇械师入门 · 免费施法'
+                  : resource === ARTIFICER_INITIATE_SLOT ? `奇械师入门 · ${level} 环法术位` : `${level} 环法术位`}
               </option>)}
             </select>
           </label>}

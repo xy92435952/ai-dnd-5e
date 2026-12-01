@@ -21,6 +21,7 @@ import CharacterCreateStepParty from '../components/character-create/CharacterCr
 import RulesPanel from '../components/RulesPanel'
 import { defaultRulesProfile } from '../data/rulesProfile'
 import { filterFeatSpellSources } from '../utils/spellSources'
+import { artificerInitiateOptions } from '../utils/artificerInitiate'
 import { DM_STYLES, DEFAULT_DM_STYLE, getDmStyle } from '../data/dmStyles'
 import {
   SCORE_COSTS,
@@ -398,8 +399,13 @@ export default function CharacterCreate() {
     setForm,
     appearanceBusy,
     setAppearanceBusy,
-    options: { ...options, magic_initiate_spell_options: filterFeatSpellSources(
-      options.magic_initiate_spell_options, options.spell_source_catalog, rules.spell_sources) },
+    options: {
+      ...options,
+      magic_initiate_spell_options: filterFeatSpellSources(options.magic_initiate_spell_options,
+        options.spell_source_catalog, rules.spell_sources),
+      artificer_initiate_options: artificerInitiateOptions(options.artificer_initiate_options,
+        options.spell_source_catalog, rules.spell_sources),
+    },
     classEnKey,
     classInfo,
     raceEnKey,

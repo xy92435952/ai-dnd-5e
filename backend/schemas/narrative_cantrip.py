@@ -208,7 +208,7 @@ class DisguiseAppearance(BaseModel):
         return self
 
 
-DisguiseResource = Literal['slot', 'magic_initiate', 'mask_of_many_faces']
+DisguiseResource = Literal['slot', 'magic_initiate', 'mask_of_many_faces', 'artificer_initiate', 'artificer_initiate_slot']
 
 
 class DisguiseSelfCast(BaseModel):

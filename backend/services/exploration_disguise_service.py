@@ -18,7 +18,7 @@ from services.disguise_belongings_service import (
 )
 from services.dnd_rules import get_effective_derived, normalize_conditions
 from services.eldritch_invocation_service import (
-    MASK_OF_MANY_FACES, has_mask_of_many_faces, require_mask_of_many_faces,
+    MASK_OF_MANY_FACES, has_mask_of_many_faces,
 )
 from services.exploration_interval_service import advance_exploration_interval
 from services.exploration_sleep_service import slot_access
@@ -212,16 +212,24 @@ def already_discerned(viewer, origin, target, effect):
 
 
 def disguise_slot_options(actor):
+    from services.artificer_initiate_service import SOURCE_ID, SLOT_SOURCE, knows, remaining as initiate_remaining
+
     learned, free = slot_access(actor, 1, SPELL_NAME)
     options = []
     if has_mask_of_many_faces(actor):
         options.append(DisguiseSlot(level=1, resource=MASK_OF_MANY_FACES, remaining=None))
     if free:
         options.append(DisguiseSlot(level=1, resource='magic_initiate', remaining=1))
-    if learned:
-        options.extend(DisguiseSlot(level=level, resource='slot', remaining=remaining)
-            for level, key in enumerate(SLOT_KEYS, 1)
-            if (remaining := (actor.spell_slots or {}).get(key, 0)) > 0)
+    initiate = knows(actor, SPELL_NAME)
+    if initiate and initiate_remaining(actor):
+        options.append(DisguiseSlot(level=1, resource=SOURCE_ID, remaining=1))
+    for level, key in enumerate(SLOT_KEYS, 1):
+        if (remaining := (actor.spell_slots or {}).get(key, 0)) <= 0:
+            continue
+        if learned:
+            options.append(DisguiseSlot(level=level, resource='slot', remaining=remaining))
+        if initiate:
+            options.append(DisguiseSlot(level=level, resource=SLOT_SOURCE, remaining=remaining))
     return options
 
 
@@ -362,6 +370,11 @@ def apply_appearance_interaction(state, actor, interaction, command):
 
 
 def disguise_save_dc(caster, spell, resource):
+    from services.artificer_initiate_service import FEAT_SOURCES
+
+    if resource in FEAT_SOURCES:
+        intelligence = int((caster.ability_scores or {}).get('int', 10))
+        return 8 + get_effective_derived(caster)['proficiency_bonus'] + (intelligence - 10) // 2
     if resource == MASK_OF_MANY_FACES:
         charisma = int(caster.ability_scores.get('cha', 10))
         return 8 + get_effective_derived(caster)['proficiency_bonus'] + (charisma - 10) // 2
@@ -382,22 +395,17 @@ def disguise_save_dc(caster, spell, resource):
 
 
 async def _prepare(db, session, caster, req):
+    from services.artificer_initiate_service import SLOT_SOURCE
+    from services.combat_disguise_service import validate_disguise_resource
     from services.exploration_narrative_cantrip_service import assert_ready, positioned_scene
 
     assert_ready(session, caster)
     _, origin = positioned_scene(session, caster, read_gameplay_state(session))
     spell = tune_spell(caster, spell_service.get(SPELL_NAME), req.metamagic)
     validate_disguise_belongings(caster, req.appearance)
-    learned, free = slot_access(caster, req.spell_level, SPELL_NAME)
+    validate_disguise_resource(caster, req.spell_level, req.resource)
     slots = None
-    if req.resource == MASK_OF_MANY_FACES:
-        require_mask_of_many_faces(caster, req.spell_level)
-    elif req.resource == 'magic_initiate':
-        if not free:
-            raise HTTPException(400, '没有可用的魔法学徒易容术次数。')
-    else:
-        if not learned:
-            raise HTTPException(400, '尚未学习或准备易容术。')
+    if req.resource in {'slot', SLOT_SOURCE}:
         slots, error = spell_service.consume_slot(dict(caster.spell_slots or {}), req.spell_level)
         if error:
             raise HTTPException(400, error)
@@ -475,7 +483,10 @@ async def cast_disguise(db, session, caster, req, user_id):
         origin, slots, material, dc = current
         await stop_casting_for_activity(db, session, caster, activity='other_action')
         appearance = validate_disguise_belongings(caster, req.appearance, bind=True)
-        if req.resource == 'magic_initiate':
+        from services.artificer_initiate_service import SOURCE_ID, spend as spend_initiate
+        if req.resource == SOURCE_ID:
+            spend_initiate(caster, SPELL_NAME)
+        elif req.resource == 'magic_initiate':
             consume_magic_initiate_spell_use(caster)
         elif slots is not None:
             caster.spell_slots = slots

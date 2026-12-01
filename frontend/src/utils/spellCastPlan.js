@@ -16,6 +16,7 @@ import { spellDamageDice } from './cantripScaling'
 import { isBanishment } from './banishment'
 import { isAcidSplash } from './acidSplash'
 import { isArmorOfAgathys } from './armorOfAgathys'
+import { ARTIFICER_INITIATE_FREE, ARTIFICER_INITIATE_SLOT } from './artificerInitiate'
 import { isFireBolt, fireBoltObject } from './fireBolt'
 import { isBlight, blightPlant } from './blightPlants'
 import { hasIceStormCylinder, parseIceStormCenter } from './iceStorm'
@@ -776,11 +777,12 @@ export function buildSpellCastPlan({
   const castLevel = cantrip ? 0 : Math.max(asLevel(level, baseLevel || 1), baseLevel || 1)
   const caster = (playerId ? combat?.entities?.[playerId] : null) || combat?.player || null
   const magicInitiate = getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel })
-  const paymentSlots = disguiseResource?.resource === 'slot'
+  const paymentSlots = ['slot', ARTIFICER_INITIATE_SLOT].includes(disguiseResource?.resource)
     ? { [slotKey(castLevel)]: disguiseResource.remaining } : slots
   const specialPayment = disguiseResource === null ? '尚未选定易容术资源'
     : disguiseResource?.resource === MASK_OF_MANY_FACES ? '万面大师 · 随意施法'
     : disguiseResource?.resource === 'magic_initiate' ? magicInitiateCostLabel(disguiseResource.remaining)
+    : disguiseResource?.resource === ARTIFICER_INITIATE_FREE ? `奇械师入门免费次数（剩 ${disguiseResource.remaining}）`
     : disguiseResource === undefined && !cantrip && magicInitiate.canUse
       ? magicInitiateCostLabel(magicInitiate.remaining) : null
   const canPay = disguiseResource !== null && (cantrip || Boolean(specialPayment) || slotRemaining(paymentSlots, castLevel) > 0)

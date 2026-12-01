@@ -379,10 +379,15 @@ async def confirm_pending_spell(
         disguise_cast = disguise_cast.model_copy(update={'appearance': appearance})
         pending['disguise_cast'] = disguise_cast.model_dump(mode='json')
     spell_resource = (resolution or slow_resume or {}).get('spell_resource')
+    from services.artificer_initiate_service import RESOURCE_KEY as INITIATE_KEY, SOURCE_ID as INITIATE_FREE, spend as spend_initiate
     at_will_disguise = disguise_cast is not None and disguise_cast.resource == MASK_OF_MANY_FACES
     if (pending.get("slot_already_consumed") or (disguise_self and pending.get('ready_illusion_cast'))
             or at_will_disguise):
         new_slots = dict(caster.spell_slots or {})
+    elif disguise_cast is not None and disguise_cast.resource == INITIATE_FREE:
+        spend_initiate(caster, runtime_spell_name)
+        new_slots = dict(caster.spell_slots or {})
+        spell_resource = {'resource_source': INITIATE_FREE, 'resource_key': INITIATE_KEY, 'uses_remaining': 0}
     elif pending.get("resource_source") == MAGIC_INITIATE_RESOURCE_SOURCE:
         try:
             consume_magic_initiate_spell_use(caster, flag_modified_func=flag_modified_func)

@@ -40,6 +40,10 @@ def effective_tool_proficiencies(actor):
         tool = ARTISAN_TOOLS.get(choices.get('student_of_war_tool', 'smith'))
         if tool and not any(normalize_artisan_tool(item) == normalize_artisan_tool(tool[0]) for item in tools):
             tools.append(tool[1])
+    from services.artificer_initiate_service import learned
+    chosen = learned(actor).get('tool')
+    if chosen and not any(normalize_artisan_tool(item) == chosen for item in tools):
+        tools.append(ARTISAN_TOOLS[chosen][0])
     return tools
 
 

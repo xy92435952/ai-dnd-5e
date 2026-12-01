@@ -263,7 +263,10 @@ async def ready_action(
         slot_already_consumed = False
         slot_key = None
         slots_remaining = None
-        if disguise_resource == 'magic_initiate':
+        from services.artificer_initiate_service import SOURCE_ID as INITIATE_FREE, spend as spend_initiate
+        if disguise_resource == INITIATE_FREE:
+            spend_initiate(actor, spell_name)
+        elif disguise_resource == 'magic_initiate':
             from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
             consume_magic_initiate_spell_use(actor)
             remaining_slots = dict(actor.spell_slots or {})

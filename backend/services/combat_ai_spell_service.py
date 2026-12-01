@@ -780,8 +780,11 @@ async def resolve_ai_spell_action(
             return None
         paid_slot = None
         from services.eldritch_invocation_service import MASK_OF_MANY_FACES
+        from services.artificer_initiate_service import SOURCE_ID as INITIATE_FREE, spend as spend_initiate
         if grant:
             pay_monster_spell_grant(session, caster, grant)
+        elif disguise_resource == INITIATE_FREE:
+            spend_initiate(caster, spell_name)
         elif disguise_resource == 'magic_initiate':
             from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
             consume_magic_initiate_spell_use(caster)

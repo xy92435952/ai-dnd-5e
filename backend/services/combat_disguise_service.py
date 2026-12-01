@@ -60,6 +60,13 @@ def validate_disguise_battle(session, combat, caster, *, target_ids=(), destinat
 
 
 def validate_disguise_resource(caster, spell_level, resource):
+    from services.artificer_initiate_service import FEAT_SOURCES, SOURCE_ID, knows, remaining
+    if resource in FEAT_SOURCES:
+        if not knows(caster, SPELL_NAME):
+            raise HTTPException(400, '尚未通过奇械师入门学习易容术。')
+        if resource == SOURCE_ID and (spell_level != 1 or not remaining(caster)):
+            raise HTTPException(400, '没有可用的奇械师入门一环免费次数。')
+        return
     if resource == MASK_OF_MANY_FACES:
         require_mask_of_many_faces(caster, spell_level)
         return

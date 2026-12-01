@@ -10,6 +10,7 @@ import { subtleMetamagicReason } from './metamagic'
 import { requiresSpellConsent, spellConsentReason } from './spellConsent'
 import { buildMovementPathCells, getTerrainOverlayDetails } from './movementCost'
 import { hasIceStormCylinder, isWithinIceStormHeight, previewIceStormShape } from './iceStorm'
+import { artificerInitiateSpellNames } from './artificerInitiate'
 
 /**
  * utils/combat.js — 战斗场景下用到的纯工具函数。
@@ -1442,10 +1443,16 @@ export function getPlayerAvailableSpells({
   const references = createSpellReferences({ spells, record: identityRecord })
   if (references.error) return []
   const magicInitiateNames = getMagicInitiateSpellNames(feats)
+  const [initiateCantrip, initiateSpell] = artificerInitiateSpellNames(feats)
+  const initiateNames = [initiateCantrip].filter(Boolean)
+  if (initiateSpell && references.canonical(initiateSpell) === references.canonical('Disguise Self')) {
+    initiateNames.push(initiateSpell)
+  }
   const known = new Set([
     ...(knownSpells || []),
     ...(cantrips || []),
     ...magicInitiateNames,
+    ...initiateNames,
     ...(maskOfManyFaces ? ['Disguise Self'] : []),
     ...(tome?.selected || []),
     ...(racialCantrip?.version === 1 && racialCantrip?.origin === 'high_elf' ? [racialCantrip.spell_id] : []),
@@ -1484,7 +1491,7 @@ export function getPlayerSpellIssues({ spells = [], knownSpells = [], cantrips =
   const references = createSpellReferences({ spells, record: identityRecord })
   // Known and prepared lists deliberately overlap; only report unresolved
   // identities here. Learning handles duplicate entries within its own lists.
-  const names = [...(knownSpells || []), ...(cantrips || []), ...getMagicInitiateSpellNames(feats)]
+  const names = [...(knownSpells || []), ...(cantrips || []), ...getMagicInitiateSpellNames(feats), ...artificerInitiateSpellNames(feats)]
   return references.issues([...new Map(names.map(name => [references.canonical(name), name])).values()])
 }
 

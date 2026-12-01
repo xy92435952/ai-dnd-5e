@@ -68,6 +68,30 @@ describe('SpellModal', () => {
     expect(ready).toHaveBeenCalledWith(spell, 1, 'foe', { disguise_cast: expect.objectContaining({ resource: 'magic_initiate' }) })
   })
 
+  it('preserves the selected Artificer Initiate payment and preparation source', async () => {
+    const spell = { name: '易容术', name_en: 'Disguise Self', level: 1, type: 'utility', target_type: 'self' }
+    vi.spyOn(gameApi, 'narrativeCantripView').mockResolvedValue({ combat_disguise_slots: [
+      { level: 1, resource: 'artificer_initiate', remaining: 1 },
+      { level: 1, resource: 'artificer_initiate_slot', remaining: 1 },
+    ] })
+    const cast = vi.fn(), ready = vi.fn()
+    const p = { id: 'p', hp_current: 12 }
+    render(<SpellModal sessionId="session" spells={[spell]} quickPick={spell.name} slots={{ '1st': 1 }}
+      playerId="p" selectedTarget="foe" combat={{ entities: { p, foe: { id: 'foe', is_enemy: true } } }}
+      onCast={cast} onReady={ready} />)
+    const select = await screen.findByLabelText('易容术资源')
+    fireEvent.change(select, { target: { value: 'artificer_initiate_slot' } })
+    fireEvent.click(screen.getByRole('button', { name: '施放【易容术】' }))
+    fireEvent.change(select, { target: { value: 'artificer_initiate' } })
+    fireEvent.click(screen.getByRole('button', { name: '准备【易容术】' }))
+    expect(cast).toHaveBeenCalledWith(spell, 1, {
+      disguise_cast: expect.objectContaining({ resource: 'artificer_initiate_slot' }),
+    })
+    expect(ready).toHaveBeenCalledWith(spell, 1, 'foe', {
+      disguise_cast: expect.objectContaining({ resource: 'artificer_initiate' }),
+    })
+  })
+
   it('requires a new choice when the explicitly selected slot disappears on the next revision', async () => {
     const spell = { name: '易容术', name_en: 'Disguise Self', level: 1, type: 'utility', target_type: 'self' }
     let completeRefresh

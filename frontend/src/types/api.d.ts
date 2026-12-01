@@ -3024,7 +3024,7 @@ export interface components {
              * @default slot
              * @enum {string}
              */
-            resource: "slot" | "magic_initiate" | "mask_of_many_faces";
+            resource: "slot" | "magic_initiate" | "mask_of_many_faces" | "artificer_initiate" | "artificer_initiate_slot";
         };
         /** Body_upload_module_modules_upload_post */
         Body_upload_module_modules_upload_post: {
@@ -3619,6 +3619,10 @@ export interface components {
              * @default []
              */
             all_skills: unknown[];
+            /** Artificer Initiate Options */
+            artificer_initiate_options?: {
+                [key: string]: unknown;
+            };
             /** Artificer Tool Choices */
             artificer_tool_choices?: {
                 [key: string]: string;
@@ -4514,7 +4518,7 @@ export interface components {
              * @default slot
              * @enum {string}
              */
-            resource: "slot" | "magic_initiate" | "mask_of_many_faces";
+            resource: "slot" | "magic_initiate" | "mask_of_many_faces" | "artificer_initiate" | "artificer_initiate_slot";
             /**
              * Spell
              * @constant
@@ -4533,7 +4537,7 @@ export interface components {
              * Resource
              * @enum {string}
              */
-            resource: "slot" | "magic_initiate" | "mask_of_many_faces";
+            resource: "slot" | "magic_initiate" | "mask_of_many_faces" | "artificer_initiate" | "artificer_initiate_slot";
         };
         /** EldritchInvocationLearningCommand */
         EldritchInvocationLearningCommand: {

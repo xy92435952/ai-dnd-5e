@@ -105,6 +105,9 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_
             raise HTTPException(409, '此书契戏法的施法成分尚未核实，暂不能自动结算；未支付施法成本。')
         if source_id.startswith('magical_secrets:'):
             raise HTTPException(409, '此魔法奥秘法术的施法成分尚未核实，暂不能自动结算；未支付施法成本。')
+        from services.artificer_initiate_service import SOURCE_ID
+        if source_id == SOURCE_ID:
+            raise HTTPException(409, '此奇械师入门戏法的施法成分尚未核实；未支付施法成本。')
     if definition and definition['spell_id'] == '5e_2014:spell:mending':
         from services.mending_casting_state_service import validate_mending_state, ignores_mending_components
         validate_mending_state(caster, learning_source=learning_source)
@@ -160,7 +163,7 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_
     from services.spell_material_provider_service import quantity, select_material_items, validate_material_inventory
     validate_material_inventory(gear)
     item_sets = requirement.get('item_sets') or [[{'names': requirement['items'], 'quantity': 1}]]
-    focuses = available_focus_names(caster, requirement, learning_source=learning_source)
+    focuses = available_focus_names(caster, requirement, learning_source=learning_source, spell_resource=spell_resource)
     hands = _occupied_hands(caster, others)
     from services.holy_symbol_service import special_holy_symbol
     holy_symbol = special_holy_symbol(caster, focuses, requirement['components'], hands=hands)
@@ -243,11 +246,11 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_
     raise HTTPException(400, f"缺少施法材料：{requirement['label']}{alternatives}。")
 
 
-def material_error(caster, spell, *, others=(), target_ids=None, omit_verbal_somatic=False, waived_components=()):
+def material_error(caster, spell, *, others=(), target_ids=None, omit_verbal_somatic=False, waived_components=(), spell_resource=None):
     """Preview candidate materials by default; actual casts must pass targets."""
     try:
         plan_spell_material(caster, spell, others=others, target_ids=target_ids,
-            omit_verbal_somatic=omit_verbal_somatic, waived_components=waived_components)
+            omit_verbal_somatic=omit_verbal_somatic, waived_components=waived_components, spell_resource=spell_resource)
     except HTTPException as exc:
         return str(exc.detail)
     return None

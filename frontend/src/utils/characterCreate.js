@@ -11,6 +11,7 @@ import { spellSourceAllowed, filterFeatSpellSources } from './spellSources'
 import { pactTomePlan } from './pactTome'
 import { magicalSecretsPlan } from './magicalSecrets'
 import { illusionCantripPlan } from './illusionCantrip'
+import { artificerInitiateChoiceError, artificerInitiateOptions, isArtificerInitiate } from './artificerInitiate'
 
 export const POINT_BUY_TOTAL = 27
 export const SCORE_COSTS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 }
@@ -215,6 +216,9 @@ export function getFeatSelectionFailure(feat, context = {}) {
   if (prerequisiteFailure) return prerequisiteFailure
   if (featRequiresAbilityChoice(feat) && !normalizeFeatAbility(feat?.ability)) {
     return 'Choose one ability'
+  }
+  if (isArtificerInitiate(feat)) {
+    return artificerInitiateChoiceError(feat, context.artificerInitiateOptions)
   }
   if (featRequiresMagicInitiateChoices(feat)) {
     return getMagicInitiateSelectionFailure(
@@ -525,6 +529,8 @@ export function buildCharacterCreateModel({
       isSpellcaster,
       knownSpells: chosenSpells,
       cantrips: [...chosenCantrips, ...(racialCantripPlan.active && racialCantripPlan.valid ? [racialCantripPlan.selected] : [])],
+      artificerInitiateOptions: artificerInitiateOptions(options?.artificer_initiate_options,
+        options?.spell_source_catalog, rules?.spell_sources || options?.spell_source_default),
       magicInitiateSpellOptions: filterFeatSpellSources(options?.magic_initiate_spell_options,
         options?.spell_source_catalog, rules?.spell_sources || options?.spell_source_default),
     })

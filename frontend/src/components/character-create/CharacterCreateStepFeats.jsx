@@ -9,6 +9,8 @@ import {
   normalizeFeatAbility,
 } from '../../utils/characterCreate'
 import MagicInitiateChoiceFields from '../feats/MagicInitiateChoiceFields'
+import ArtificerInitiateChoiceFields from '../feats/ArtificerInitiateChoiceFields'
+import { isArtificerInitiate } from '../../utils/artificerInitiate'
 
 function buildFeatSelection(name, magicInitiateSpellOptions = {}) {
   return {
@@ -61,6 +63,7 @@ export default function CharacterCreateStepFeats({ ctx }) {
             knownSpells: chosenSpells,
             cantrips: chosenCantrips,
             magicInitiateSpellOptions,
+            artificerInitiateOptions: options.artificer_initiate_options,
           })
           : ''
         return (
@@ -164,6 +167,18 @@ export default function CharacterCreateStepFeats({ ctx }) {
                       ))}
                     </select>
                   </label>
+                )}
+                {isArtificerInitiate(feat) && (
+                  <ArtificerInitiateChoiceFields
+                    value={feat}
+                    options={options.artificer_initiate_options}
+                    onChange={choice => {
+                      const next = [...chosenFeats]
+                      next[i] = choice
+                      setChosenFeats(next)
+                    }}
+                    selectClassName="input-fantasy"
+                  />
                 )}
                 {requiresMagicInitiate && (
                   <MagicInitiateChoiceFields

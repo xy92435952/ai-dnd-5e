@@ -42,8 +42,8 @@ def learning_source_error(names, policy=None, *, catalog=None):
 
 def feat_spell_names(feats):
     # Call after normalizing feats so legacy field aliases cannot bypass policy.
-    return [name for feat in feats or [] if isinstance(feat, dict) and feat.get('name') == 'Magic Initiate'
-            for name in [*(feat.get('cantrips') or []), feat.get('spell')] if name]
+    return [name for feat in feats or [] if isinstance(feat, dict) and feat.get('name') in {'Magic Initiate', 'Artificer Initiate'}
+            for name in [*(feat.get('cantrips') or []), feat.get('cantrip'), feat.get('spell')] if name]
 
 
 def validate_generated_party_sources(companions, policy):

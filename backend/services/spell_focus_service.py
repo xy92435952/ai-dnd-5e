@@ -10,7 +10,49 @@ from services.spell_material_definitions import FOCUS_ITEMS
 from services.spell_reference_service import character_spell_index
 
 
-def available_focus_names(caster, requirement, *, learning_source=None):
+def available_focus_names(caster, requirement, *, learning_source=None, spell_resource=None):
+    from services.artificer_initiate_service import FEAT_SOURCES
+
+    ordinary = [] if spell_resource in FEAT_SOURCES else ordinary_focus_names(
+        caster, requirement, learning_source=learning_source)
+    return list(dict.fromkeys([
+        *ordinary,
+        *_artificer_initiate_focus_names(caster, requirement, learning_source, spell_resource),
+    ]))
+
+
+def _artificer_initiate_focus_names(caster, requirement, learning_source, spell_resource):
+    from services.artificer_initiate_service import FEAT_SOURCES, learned
+    from services.spell_component_service import field
+
+    tool = learned(caster).get('tool')
+    if not tool:
+        return []
+    if spell_resource in FEAT_SOURCES:
+        ability = 'int'
+    elif spell_resource == 'magic_initiate':
+        try:
+            index = character_spell_index(caster)
+        except (ValueError, TypeError):
+            return []
+        entry = next((feat for feat in magic_initiate_learning(field(caster, 'feats'))
+            if index.identity_id(feat['spell']) == requirement['spell_id']), None)
+        ability = 'int' if entry and entry['spellcasting_class'] == 'Wizard' else None
+    elif spell_resource in {'mask_of_many_faces', 'monster_grant'}:
+        ability = None
+    elif learning_source:
+        ability = learning_source.ability
+    else:
+        ability = (field(caster, 'derived', {}) or {}).get('spell_ability')
+    if ability != 'int':
+        return []
+    from services.battle_master_service import normalize_artisan_tool
+    return [item['name'] for item in (field(caster, 'equipment', {}) or {}).get('gear', [])
+            if isinstance(item, dict) and isinstance(item.get('name'), str)
+            and normalize_artisan_tool(item['name']) == tool]
+
+
+def ordinary_focus_names(caster, requirement, *, learning_source=None):
     read = caster.get if isinstance(caster, dict) else lambda key, default=None: getattr(caster, key, default)
     cls = _normalize_class(read('char_class', '') or '')
     if learning_source is not None:

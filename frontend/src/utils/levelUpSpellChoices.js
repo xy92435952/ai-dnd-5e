@@ -8,6 +8,7 @@ import {
 import { thirdCasterPlan, unrestrictedSelection, schoolAllowed } from './thirdCaster'
 import { spellSourceAllowed, filterFeatSpellSources } from './spellSources'
 import { spellReferencesForOptions } from './spellReferences'
+import { artificerInitiateOptions } from './artificerInitiate'
 
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha']
 
@@ -245,6 +246,8 @@ export function buildLevelUpFeatChoicePlan(character, options = {}) {
     nextLevel: abilityPlan.nextLevel,
     isFeatChoiceLevel: abilityPlan.isAsiLevel,
     featOptions,
+    artificerInitiateOptions: artificerInitiateOptions(options?.artificer_initiate_options,
+      options?.spell_source_catalog, character?.spell_source_policy),
     magicInitiateSpellOptions: filterFeatSpellSources(options?.magic_initiate_spell_options, options?.spell_source_catalog, character?.spell_source_policy),
     needsChoices: abilityPlan.isAsiLevel && featOptions.length > 0,
   }

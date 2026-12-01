@@ -73,12 +73,14 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
             return None
         grant_data = facts.get('_monster_spell_grant')
         grant = MonsterSpellGrant.model_validate(grant_data) if grant_data else None
-        material = plan_spell_material(caster, spell, others=participants, omit_verbal_somatic=metamagic == 'subtle',
-            waived_components=grant.waived_components if grant else ())
         from services.eldritch_invocation_service import MASK_OF_MANY_FACES
+        from services.artificer_initiate_service import SOURCE_ID as INITIATE_FREE, spend as spend_initiate
         disguise_resource = (facts.get('disguise_cast') or {}).get('resource')
+        material = plan_spell_material(caster, spell, others=participants, omit_verbal_somatic=metamagic == 'subtle',
+            waived_components=grant.waived_components if grant else (),
+            spell_resource='monster_grant' if grant else disguise_resource)
         slots = None
-        if level and disguise_resource not in {'magic_initiate', MASK_OF_MANY_FACES} and grant is None:
+        if level and disguise_resource not in {'magic_initiate', MASK_OF_MANY_FACES, INITIATE_FREE} and grant is None:
             slots, error = spell_service.consume_slot(dict(field(caster, 'spell_slots') or {}), level)
             if error:
                 return None
@@ -87,7 +89,9 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
 
     cast_id = facts.pop('ai_illusion_effect_id', None) or str(uuid4())
     facts.pop('disguise_save_dc', None)
-    if disguise_resource == 'magic_initiate':
+    if disguise_resource == INITIATE_FREE:
+        spend_initiate(caster, spell_name)
+    elif disguise_resource == 'magic_initiate':
         from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
         consume_magic_initiate_spell_use(caster)
     if grant:

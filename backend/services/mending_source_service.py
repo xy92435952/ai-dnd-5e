@@ -38,6 +38,9 @@ def validate_source(caster, saved):
 def source_label(source):
     if source is None:
         return None
+    from services.artificer_initiate_service import SOURCE_ID as INITIATE_SOURCE_ID
+    if source.id == INITIATE_SOURCE_ID:
+        return '奇械师入门（智力）'
     if source.id == 'racial:high_elf':
         return '种族学习 · 高等精灵（智力）'
     if source.id.startswith('pact:tome:'):

@@ -38,6 +38,7 @@ from services.subclass_spell_service import all_subclass_bonus_spell_details
 
 
 def build_character_options(spell_service) -> dict:
+    from services.artificer_initiate_service import choice_catalog as artificer_initiate_catalog
     from services.artificer_casting_service import artificer_tool_choices
     from services.spell_reference_service import public_spell_identity
     from schemas.spell_sources import SpellSourcePolicy
@@ -138,6 +139,7 @@ def build_character_options(spell_service) -> dict:
         "third_caster_rules": third_caster_catalog(),
         "feats": FEATS,
         "magic_initiate_spell_options": magic_initiate_spell_options(spell_service),
+        "artificer_initiate_options": artificer_initiate_catalog(spell_service),
         "maneuvers": BATTLE_MASTER_MANEUVERS,
         "battle_master_maneuvers_known_by_level": BATTLE_MASTER_MANEUVERS_KNOWN_BY_LEVEL,
         "asi_levels": ASI_LEVELS,

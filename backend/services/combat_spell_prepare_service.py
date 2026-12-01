@@ -221,8 +221,10 @@ async def prepare_spell_roll(
 
     magic_initiate_resource = None
     use_magic_initiate_resource = False
+    from services.artificer_initiate_service import RESOURCE_KEY as INITIATE_KEY, SOURCE_ID as INITIATE_FREE
+    free_initiate = disguise_cast is not None and disguise_cast.resource == INITIATE_FREE
     uses_slot_or_feat = (not is_cantrip and not skip_slot_validation
-        and (disguise_cast is None or disguise_cast.resource != MASK_OF_MANY_FACES))
+        and not free_initiate and (disguise_cast is None or disguise_cast.resource != MASK_OF_MANY_FACES))
     if uses_slot_or_feat:
         magic_initiate_resource = magic_initiate_spell_resource(
             caster,
@@ -405,12 +407,12 @@ async def prepare_spell_roll(
         action_cost=action_cost,
         attack_roll=attack_roll_result,
         resource_source=(
-            magic_initiate_resource.get("resource_source")
+            INITIATE_FREE if free_initiate else magic_initiate_resource.get("resource_source")
             if use_magic_initiate_resource and magic_initiate_resource
             else None
         ),
         resource_key=(
-            magic_initiate_resource.get("resource_key")
+            INITIATE_KEY if free_initiate else magic_initiate_resource.get("resource_key")
             if use_magic_initiate_resource and magic_initiate_resource
             else None
         ),

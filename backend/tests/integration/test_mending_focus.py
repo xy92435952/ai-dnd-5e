@@ -8,6 +8,8 @@ from tests.integration.test_mending_executor import equip, world_tick
 from tests.integration.test_long_casting_player import view, body, post
 from services.gameplay_domain import read_gameplay_state
 from services.spell_service import spell_service
+from services.subclass_spell_service import cleric_domain_choices
+from services.spell_reference_service import SpellReferenceIndex
 
 pytestmark = pytest.mark.integration
 SID='5e_2014:spell:mending'
@@ -16,7 +18,9 @@ async def create_caster(client,db,s,created,cls):
     _,headers,payload=created
     cantrips=[SID]+[x['name'] for x in spell_service.get_cantrips_for_class(cls)
         if x.get('name_en')!='Mending'][:2 if cls=='Cleric' else 1]
-    spells=[x['name'] for x in spell_service.get_for_class(cls,1) if x['level']==1][:4]
+    always_prepared = cleric_domain_choices(cls, 'Life', 1, SpellReferenceIndex()) if cls == 'Cleric' else ()
+    spells = [x['name'] for x in spell_service.get_for_class(cls, 1)
+              if x['level'] == 1 and x['name'] not in always_prepared][:4]
     assert len(spells)==4
     result=await client.post('/characters/create',headers=headers,json={**payload,
         'char_class':cls,'subclass':'Life' if cls=='Cleric' else None,'level':1,'fighting_style':None,

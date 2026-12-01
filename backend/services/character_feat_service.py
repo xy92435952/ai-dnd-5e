@@ -86,6 +86,10 @@ def validate_feat_prerequisites(
     spell_slots: dict | None = None,
 ) -> None:
     """Validate prerequisites for newly selected canonical feat entries."""
+    from services.artificer_initiate_service import learned
+    feat_cantrip = learned({'feats': feats}).get('cantrip')
+    if feat_cantrip:
+        cantrips = [*(cantrips or []), feat_cantrip]
     for feat in feats or []:
         name = _canonical_feat_name(_feat_name(feat))
         if name == "War Caster" and not _can_cast_at_least_one_spell(
@@ -110,6 +114,7 @@ def canonical_feat_entry(
     *,
     magic_initiate_spell_options: dict | None = None,
     require_magic_initiate_choices: bool = False,
+    require_artificer_initiate_choices: bool = False,
 ) -> dict:
     name = _feat_name(feat)
     canonical_name = _canonical_feat_name(name)
@@ -127,6 +132,10 @@ def canonical_feat_entry(
             magic_initiate_spell_options=magic_initiate_spell_options,
             require_choices=require_magic_initiate_choices,
         ))
+    if canonical_name == "Artificer Initiate":
+        from services.artificer_initiate_service import normalize_choices
+
+        entry.update(normalize_choices(feat, required=require_artificer_initiate_choices))
     return entry
 
 
@@ -161,6 +170,10 @@ def feat_resource_defaults(feats: list[Any] | None) -> dict:
         resources["lucky_points_remaining"] = lucky_points
     if _has_canonical_feat(feats, "Magic Initiate"):
         resources["magic_initiate_spell_uses_remaining"] = 1
+    if _has_canonical_feat(feats, "Artificer Initiate"):
+        from services.artificer_initiate_service import RESOURCE_KEY, learned
+        if learned({'feats': feats}):
+            resources[RESOURCE_KEY] = 1
     return resources
 
 
@@ -223,6 +236,7 @@ def _normalize_new_feats(
             feat,
             magic_initiate_spell_options=magic_initiate_spell_options,
             require_magic_initiate_choices=canonical_name == "Magic Initiate",
+            require_artificer_initiate_choices=canonical_name == "Artificer Initiate",
         ))
     return normalized
 

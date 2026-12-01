@@ -1055,7 +1055,9 @@
             "enum": [
               "slot",
               "magic_initiate",
-              "mask_of_many_faces"
+              "mask_of_many_faces",
+              "artificer_initiate",
+              "artificer_initiate_slot"
             ],
             "title": "Resource",
             "type": "string"
@@ -2543,6 +2545,11 @@
             "items": {},
             "title": "All Skills",
             "type": "array"
+          },
+          "artificer_initiate_options": {
+            "additionalProperties": true,
+            "title": "Artificer Initiate Options",
+            "type": "object"
           },
           "artificer_tool_choices": {
             "additionalProperties": {
@@ -4893,7 +4900,9 @@
             "enum": [
               "slot",
               "magic_initiate",
-              "mask_of_many_faces"
+              "mask_of_many_faces",
+              "artificer_initiate",
+              "artificer_initiate_slot"
             ],
             "title": "Resource",
             "type": "string"
@@ -4943,7 +4952,9 @@
             "enum": [
               "slot",
               "magic_initiate",
-              "mask_of_many_faces"
+              "mask_of_many_faces",
+              "artificer_initiate",
+              "artificer_initiate_slot"
             ],
             "title": "Resource",
             "type": "string"

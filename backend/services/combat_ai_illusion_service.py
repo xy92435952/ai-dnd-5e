@@ -16,12 +16,11 @@ from services.combat_minor_illusion_service import (
     apply_minor_illusion, is_minor_illusion, require_illusion_placement, validate_illusion_aim, validate_illusion_placement,
 )
 from services.dnd_subclass_progression import has_improved_minor_illusion
-from services.eldritch_invocation_service import MASK_OF_MANY_FACES, has_mask_of_many_faces
+from services.eldritch_invocation_service import MASK_OF_MANY_FACES
 from services.exploration_disguise_service import (
     OUTFITS, battle_disguise_owner, end_disguise, subject_disguise, subject_disguise_entry,
 )
 from services.exploration_illusion_service import battle_position, live_illusions
-from services.exploration_sleep_service import slot_access
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.metamagic_service import tune_spell
 from services.monster_spellcasting_service import available_monster_spell_grants
@@ -138,18 +137,20 @@ def illusion_sources(session, combat, caster, *, participants=()):
             if payments:
                 sources[MINOR_ILLUSION] = payments
         if subject_disguise(session, state, caster, combat) is None:
-            learned, free = (False, False) if enemy else slot_access(caster, 1, '易容术')
             spell = spell_service.get('易容术')
             payments = [(grant.level, 'spell_grant', grant)
                 for grant in available_monster_spell_grants(session, caster, spell)]
-            if not enemy and has_mask_of_many_faces(caster):
-                payments.append((1, MASK_OF_MANY_FACES, None))
-            if free:
-                payments.append((1, 'magic_initiate', None))
-            for level, key in enumerate(SLOT_KEYS, 1):
-                if slots.get(key, 0) > 0 and (learned or enemy and _enemy_can_cast(caster, '易容术', level)):
-                    payments.append((level, 'slot', None))
-                    break
+            if enemy:
+                for level, key in enumerate(SLOT_KEYS, 1):
+                    if slots.get(key, 0) > 0 and _enemy_can_cast(caster, '易容术', level):
+                        payments.append((level, 'slot', None))
+                        break
+            else:
+                from services.exploration_disguise_service import disguise_slot_options
+                lowest_by_resource = {}
+                for option in disguise_slot_options(caster):
+                    lowest_by_resource.setdefault(option.resource, option.level)
+                payments.extend((level, resource, None) for resource, level in lowest_by_resource.items())
             if payments:
                 choices = []
                 for option in (None, *METAMAGIC_PAYMENT):
@@ -160,7 +161,8 @@ def illusion_sources(session, combat, caster, *, participants=()):
                         continue
                     choices.extend((level, resource, grant, option) for level, resource, grant in payments
                         if not material_error(caster, spell, others=participants,
-                            omit_verbal_somatic=option == 'subtle', waived_components=grant.waived_components if grant else ()))
+                            omit_verbal_somatic=option == 'subtle', waived_components=grant.waived_components if grant else (),
+                            spell_resource='monster_grant' if grant else resource))
                 if choices:
                     sources['易容术'] = choices
     except (HTTPException, ValueError):
@@ -258,7 +260,8 @@ def _disguise_payment(resource, grant, level, metamagic):
     if grant:
         amount = _grant_payment(grant)['payment']
     else:
-        amount = {MASK_OF_MANY_FACES: '万面大师 · 随意施法', 'magic_initiate': '魔法学徒次数'}.get(
+        amount = {MASK_OF_MANY_FACES: '万面大师 · 随意施法', 'magic_initiate': '魔法学徒次数',
+            'artificer_initiate': '奇械师入门免费次数', 'artificer_initiate_slot': f'奇械师入门 · {level}环法术位'}.get(
             resource, f'{level}环法术位')
     return f'{amount} · {METAMAGIC_PAYMENT[metamagic]}' if metamagic else amount
 
@@ -266,7 +269,7 @@ def _disguise_payment(resource, grant, level, metamagic):
 def _disguise_score(resource, grant):
     if resource == MASK_OF_MANY_FACES or (grant and grant.uses_per_day is None):
         return -4
-    return -5 if resource == 'magic_initiate' else -8
+    return -5 if resource in {'magic_initiate', 'artificer_initiate'} else -8
 
 
 def capture_ai_illusion(session, combat, caster, spell, level, decision, target_id, dc):

@@ -46,6 +46,30 @@ function readChosenFeats() {
 }
 
 describe('CharacterCreateStepFeats', () => {
+  it('stores the Artificer Initiate cantrip, spell and tool together', () => {
+    function Harness() {
+      const [chosenFeats, setChosenFeats] = useState([{ name: 'Artificer Initiate' }])
+      const options = {
+        feats: { 'Artificer Initiate': {} },
+        artificer_initiate_options: {
+          cantrips: [{ name: '修复术' }], spells: [{ name: '易容术' }], tools: { smith: '铁匠工具' },
+        },
+      }
+      return <>
+        <CharacterCreateStepFeats ctx={makeCtx(chosenFeats, setChosenFeats, options)} />
+        <ChosenFeatsProbe value={chosenFeats} />
+      </>
+    }
+    render(<Harness />)
+    expect(screen.getByText(/需要选择一个戏法/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('奇械师入门戏法'), { target: { value: '修复术' } })
+    fireEvent.change(screen.getByLabelText('奇械师入门一环法术'), { target: { value: '易容术' } })
+    fireEvent.change(screen.getByLabelText('奇械师入门工匠工具'), { target: { value: 'smith' } })
+    expect(readChosenFeats()).toEqual([{ name: 'Artificer Initiate', cantrip: '修复术', spell: '易容术', tool: 'smith' }])
+    expect(screen.queryByText(/需要选择一个戏法/)).toBeNull()
+    cleanup()
+  })
+
   it('stores Magic Initiate spell subchoices on the selected feat', async () => {
     function Harness() {
       const [chosenFeats, setChosenFeats] = useState([{

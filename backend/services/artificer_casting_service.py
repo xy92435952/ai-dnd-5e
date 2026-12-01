@@ -38,8 +38,10 @@ def _tool_key(name):
 
 
 def artificer_focus(caster, spell, *, learning_source=None, spell_resource=None, others=()):
+    from services.artificer_initiate_service import FEAT_SOURCES
     if (not artificer_class(caster)
             or spell_resource in {'magic_initiate', 'mask_of_many_faces', 'monster_grant'}
+            or spell_resource in FEAT_SOURCES
             or learning_source is not None and learning_source.id != 'class:Artificer'):
         return None
 

@@ -14,6 +14,8 @@ import { Divider } from '../components/Ornaments'
 import InventoryPanel from '../components/inventory/InventoryPanel'
 import CharacterCommandRecovery from '../components/inventory/CharacterCommandRecovery'
 import MagicInitiateChoiceFields from '../components/feats/MagicInitiateChoiceFields'
+import ArtificerInitiateChoiceFields from '../components/feats/ArtificerInitiateChoiceFields'
+import { artificerInitiateChoiceError, isArtificerInitiate } from '../utils/artificerInitiate'
 import SubclassChoiceFields from '../components/SubclassChoiceFields'
 import GrantedSubclassSpells from '../components/GrantedSubclassSpells'
 import MetamagicChoices from '../components/MetamagicChoices'
@@ -295,6 +297,9 @@ export default function CharacterSheet() {
         payload.feat_choice.spellcasting_class = levelUpSelections.magicInitiateClass
         payload.feat_choice.cantrips = levelUpSelections.magicInitiateCantrips
         payload.feat_choice.spell = levelUpSelections.magicInitiateSpell
+      }
+      if (isArtificerInitiate(payload.feat_choice)) {
+        Object.assign(payload.feat_choice, levelUpSelections.artificerInitiate)
       }
     }
     else if (Object.keys(abilityIncreases).length) payload.ability_score_increases = abilityIncreases
@@ -920,6 +925,10 @@ function LevelUpPanel({
     .reduce((sum, value) => sum + (Number(value) || 0), 0)
   const selectedFeat = (featPlan?.featOptions || []).find(feat => feat.name === selections.featName)
   const selectedFeatRequiresAbility = featRequiresAbilityChoice(selectedFeat || { name: selections.featName })
+  const selectedFeatRequiresArtificerInitiate = isArtificerInitiate(selections.featName)
+  const artificerInitiateFailure = selectedFeatRequiresArtificerInitiate
+    ? artificerInitiateChoiceError(selections.artificerInitiate, featPlan?.artificerInitiateOptions)
+    : ''
   const selectedFeatRequiresMagicInitiate = featRequiresMagicInitiateChoices(selectedFeat || { name: selections.featName })
   const selectedFeatMagicInitiateFailure = selectedFeatRequiresMagicInitiate
     ? getMagicInitiateSelectionFailure({
@@ -938,6 +947,7 @@ function LevelUpPanel({
       && !selectedFeat.unavailableReason
       && (!selectedFeatRequiresAbility || normalizeFeatAbility(selections.featAbility))
       && !selectedFeatMagicInitiateFailure
+      && !artificerInitiateFailure
     )
     || selectedAbilityTotal === abilityPlan.abilityCapacity
   const hasCompletedSubclassChoice = !hasSubclassChoices || Boolean(selections.subclassName)
@@ -1178,6 +1188,7 @@ function LevelUpPanel({
                   magicInitiateClass: magicInitiateChoice.spellcasting_class,
                   magicInitiateCantrips: magicInitiateChoice.cantrips,
                   magicInitiateSpell: magicInitiateChoice.spell,
+                  artificerInitiate: {},
                   abilityIncreases: {},
                 }))
               }}
@@ -1218,6 +1229,21 @@ function LevelUpPanel({
                 ))}
               </select>
             </label>
+          )}
+          {selectedFeatRequiresArtificerInitiate && (
+            <>
+              <ArtificerInitiateChoiceFields
+                value={selections.artificerInitiate}
+                options={featPlan?.artificerInitiateOptions}
+                onChange={choice => onSelectionChange(prev => ({ ...prev, artificerInitiate: choice }))}
+                selectClassName="character-sheet-level-up-select"
+              />
+              {artificerInitiateFailure && (
+                <p className="character-sheet-level-up-feat-note character-sheet-level-up-feat-note-error">
+                  {artificerInitiateFailure}
+                </p>
+              )}
+            </>
           )}
           {selectedFeatRequiresMagicInitiate && (
             <>

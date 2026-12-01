@@ -74,6 +74,7 @@ def character_spell_names(character, fields):
             from services.subclass_spell_service import cleric_domain_spells
             values = [*(values or []), *cleric_domain_spells(character, index=index)]
         if field == 'cantrips':
+            from services.artificer_initiate_service import learned as initiate
             from services.racial_cantrip_service import names as racial_names
             from services.pact_tome_service import names as tome_names
             from services.improved_minor_illusion_learning_service import learned as illusion_spell
@@ -88,6 +89,9 @@ def character_spell_names(character, fields):
                     values = [*(values or []), illusion['name']]
             except HTTPException:
                 pass
+            feat_cantrip = initiate(character).get('cantrip')
+            if feat_cantrip:
+                values = [*(values or []), feat_cantrip]
             try:
                 values = [*(values or []), *tome_names(character)]
             except HTTPException:
@@ -196,8 +200,8 @@ def with_spell_identity_record(resources, known, cantrips, *, unrestricted_origi
     index = SpellReferenceIndex(record=previous)
     index.validate_saved_choices(known)
     index.validate_saved_choices(cantrips)
-    feat_names = [name for feat in feats or [] if isinstance(feat, dict) and feat.get('name') == 'Magic Initiate'
-        for name in [*(feat.get('cantrips') or []), feat.get('spell')] if name]
+    from services.spell_source_policy_service import feat_spell_names
+    feat_names = feat_spell_names(feats)
     names = list(dict.fromkeys([*(known or []), *(cantrips or []), *feat_names, *result.get('third_caster_unrestricted_spells', [])]))
     bindings = {name: index.identity_id(name) for name in names if index.identity_id(name)}
     result[RECORD_KEY] = {

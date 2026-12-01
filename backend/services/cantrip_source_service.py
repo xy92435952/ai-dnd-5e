@@ -1,7 +1,7 @@
 """Server-owned cantrip / Magical Secrets provenance and ability snapshots.
 
 Old class lists remain authoritative; no missing class grants are invented.
-Default priority is class, Illusion wizard, Magic Initiate, Tome, then racial. Paid releases retain
+Class learning takes priority. Paid releases retain
 their original source and numbers even if a later character record changes.
 """
 from copy import deepcopy
@@ -49,6 +49,10 @@ def source_options(caster, spell_name):
     elif spell_class in SPELLCASTING_ABILITY and knows(field(caster, 'cantrips', [])) and not secrets:
         result.append({'id': f'class:{cls}', 'spellcasting_class': spell_class,
             'ability': SPELLCASTING_ABILITY[spell_class], 'label': f'职业学习 · {LABELS.get(cls, cls)}'})
+    from services.artificer_initiate_service import SOURCE_ID as INITIATE_SOURCE_ID, knows as initiate_knows
+    if initiate_knows(caster, spell_name, cantrip=True):
+        result.append({'id': INITIATE_SOURCE_ID, 'spellcasting_class': 'Artificer',
+            'ability': 'int', 'label': '奇械师入门（智力）'})
     illusion = illusion_source(caster)
     if illusion and illusion['spell_id'] == spell_id:
         result.append({'id': ILLUSION_SOURCE_ID, 'spellcasting_class': 'Wizard',
@@ -145,6 +149,10 @@ def casting_previews(caster, derived):
         names.append(illusion['name'])
     for entry in magic_initiate_learning(field(caster, 'feats', [])):
         names.extend(entry['cantrips'])
+    from services.artificer_initiate_service import SOURCE_ID as INITIATE_SOURCE_ID, learned as initiate_learning
+    initiate = initiate_learning(caster)
+    if initiate:
+        names.append(initiate['cantrip'])
     from services.pact_tome_service import names as tome_names
     names.extend(tome_names(caster))
     from services.magical_secrets_learning_service import sources as secret_sources
@@ -167,4 +175,6 @@ def casting_previews(caster, derived):
             if bound['source']['id'].startswith(('pact:tome:', 'magical_secrets:')) and component_definition(spell) is None:
                 origin = '此书契戏法' if bound['source']['id'].startswith('pact:tome:') else '此魔法奥秘法术'
                 result[name]['learning_error'] = origin + '的施法成分尚未核实，暂不能自动结算'
+            if bound['source']['id'] == INITIATE_SOURCE_ID and component_definition(spell) is None:
+                result[name]['learning_error'] = '此奇械师入门戏法的施法成分尚未核实，暂不能自动结算'
     return result
