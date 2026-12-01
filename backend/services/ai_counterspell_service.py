@@ -355,6 +355,11 @@ async def continue_cast(db, session, combat, window):
             if any(actors.get(str(identity)) is None or not present_in_scene(actors[str(identity)], session)
                     for identity in targets):
                 window.outcome = 'cancelled'
+            elif caster is not None:
+                from services.combat_ai_cure_wounds_service import AI_DISTANT_CURE, paid_distant_target_valid
+                if context.get(AI_DISTANT_CURE) and not await paid_distant_target_valid(
+                        db, session, combat, caster, context, list((session.game_state or {}).get('enemies', []))):
+                    window.outcome = 'cancelled'
         save(session, window, remove=True)
         record_resolution(db, session, window)
         if window.outcome == 'cancelled' and not finish_turn:

@@ -10,6 +10,7 @@ from api.combat._shared import _get_ts, _save_ts
 from api.combat.ai_turn_utils import resolve_ai_end_of_turn
 from models import Character, GameLog
 from services.artificer_initiate_service import AI_ACTION_SOURCE
+from services.combat_ai_cure_wounds_service import AI_DISTANT_CURE
 from services.combat_narrator import narrate_action
 from services.dnd_rules import _normalize_class
 from services.spell_service import spell_service
@@ -25,11 +26,12 @@ def _compact_dict(data: dict) -> dict:
 
 def _build_ai_spell_dice_result(spell_resolution, tactical_decision: dict | None = None) -> dict:
     spell_data = spell_resolution.spell_data or {}
+    distant_cure = (tactical_decision or {}).get(AI_DISTANT_CURE)
     from services.combat_disguise_service import is_disguise_self
     from services.combat_minor_illusion_service import is_minor_illusion
     if is_minor_illusion(spell_data) or is_disguise_self(spell_data):
         tactical_decision = None  # Appearance and location are actor-scoped observations.
-    elif (tactical_decision or {}).get(AI_ACTION_SOURCE):
+    elif (tactical_decision or {}).get(AI_ACTION_SOURCE) or distant_cure:
         from services.combat_ai_role_decision_service import tactical_decision_metadata
         tactical_decision = tactical_decision_metadata(tactical_decision)
     damage_type = getattr(spell_resolution, "damage_type", None)
@@ -42,6 +44,7 @@ def _build_ai_spell_dice_result(spell_resolution, tactical_decision: dict | None
         "level": spell_resolution.spell_level,
         "spell_level": spell_resolution.spell_level,
         "is_cantrip": spell_resolution.is_cantrip,
+        "metamagic": "distant" if distant_cure else None,
         "type": spell_data.get("type"),
         "damage_dice": spell_data.get("damage") or spell_data.get("damage_dice"),
         "damage_type": damage_type or spell_data.get("damage_type"),
@@ -613,6 +616,7 @@ async def handle_ai_spell_action(
     from services.combat_slow_cast_service import is_slow
     remember_result(session, combat, actor_id, cast_saved['turn_token'], result, saved=cast_saved,
         allow_new_defense=bool(sensory_cast or paid_terrain_defense or is_slow(spell_resolution.spell_data)
-            or decision.get(AI_ACTION_SOURCE) or cast_saved.get('_slow_ai_roll') or cast_saved.get('_slow_ai_completion')))
+            or decision.get(AI_ACTION_SOURCE) or decision.get(AI_DISTANT_CURE)
+            or cast_saved.get('_slow_ai_roll') or cast_saved.get('_slow_ai_completion')))
     await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     return result

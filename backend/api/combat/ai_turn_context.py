@@ -134,9 +134,9 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
                 if triggers := planned_illusion_triggers(session, combat, caster, [*party, *enemies]):
                     actor_full['_illusion_ready_triggers'] = triggers
         if achar and is_ai_controlled(session, achar):
-            from services.artificer_initiate_service import ai_action_options
-            if options := await ai_action_options(db, session, combat, achar, party, enemies):
-                actor_full['_artificer_initiate_action_options'] = options
+            from services.combat_ai_cure_wounds_service import cure_wounds_options
+            if options := await cure_wounds_options(db, session, combat, achar, party, enemies):
+                actor_full['_cure_wounds_options'] = options
     actor_full['current_plane'] = plane_of(e if is_enemy else achar, session)
     actor_full['scene_plane'] = plane_of(None, session)
 

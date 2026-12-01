@@ -89,6 +89,9 @@ async def choose_ai_delayed_aim(db, session, combat, caster, cast, enemies, host
                 raise
             return None
         return context
+    from services.combat_ai_cure_wounds_service import AI_DISTANT_CURE, paid_distant_target_valid
+    if context.get(AI_DISTANT_CURE):
+        return context if await paid_distant_target_valid(db, session, combat, caster, context, enemies) else None
     if area is None and kind != 'sleep':
         return await choose_ai_creature_aim(db, session, combat, caster, context, enemies, hostiles)
 

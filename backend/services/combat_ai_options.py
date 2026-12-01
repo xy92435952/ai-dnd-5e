@@ -386,7 +386,7 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                     '使用已经充能的推拉能力' if displacement_only else '使用已经充能的特殊能力')
 
     if not actor_is_enemy:
-        options.extend(deepcopy(actor.get('_artificer_initiate_action_options') or []))
+        options.extend(deepcopy(actor.get('_cure_wounds_options') or []))
         from services.eldritch_knight_ai_service import add_war_magic_options
         add_war_magic_options(options, actor, targets)
         from services.combat_ai_commanders_service import commanded_options

@@ -105,46 +105,6 @@ def action_options(caster):
     return {'spell': name, 'options': options}
 
 
-async def ai_action_options(db, session, combat, caster, party, enemies):
-    """Offer only live, affordable targets and payments for delegated feat casting."""
-    from services.combat_core_spell_service import validate_core_spell
-    from services.dnd_rules import get_effective_hp_max
-    from services.spell_material_service import material_error
-    from services.spell_service import spell_service
-
-    offers = action_options(caster)
-    payments = [row for row in (offers or {}).get('options', ()) if row['resource'] in FEAT_SOURCES]
-    if not payments:
-        return []
-    name = offers['spell']
-    spell = spell_service.get(name)
-    positions, grid = combat.entity_positions or {}, combat.grid_data or {}
-    combatants = {str(row.get('character_id')) for row in combat.turn_order or ()}
-    participants = [*party, *enemies]
-    options = []
-    for target in party:
-        maximum = get_effective_hp_max(target)
-        if str(target.id) not in combatants or target.hp_current >= maximum:
-            continue
-        ids = [str(target.id)]
-        try:
-            await validate_core_spell(db, session=session, name=name, spell=spell, caster=caster,
-                caster_id=str(caster.id), positions=positions, grid=grid, enemies=enemies, target_ids=ids)
-        except HTTPException:
-            continue
-        for row in payments:
-            resource, level = row['resource'], row['level']
-            if material_error(caster, spell, others=participants, target_ids=ids, spell_resource=resource):
-                continue
-            score = 120 if target.hp_current <= 0 else 65 if target.hp_current / maximum < .5 else 10
-            payment = '奇械师入门免费次数' if resource == SOURCE_ID else f'奇械师入门 · {level}环法术位'
-            options.append({'action_type': 'spell', 'action_name': name, 'target_id': ids[0],
-                'spell_level': level, 'move_first': False, 'payment': payment,
-                'reason': '救起倒地同伴' if target.hp_current <= 0 else '治疗负伤同伴',
-                '_score': score, AI_ACTION_SOURCE: resource})
-    return options
-
-
 def validate_action_selection(caster, spell, level, resource):
     name = spell.get('name_en')
     if resource is not None:

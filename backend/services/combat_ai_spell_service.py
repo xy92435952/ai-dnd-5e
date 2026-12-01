@@ -386,6 +386,7 @@ async def resolve_ai_spell_action(
     from services.combat_ray_spell_service import is_ray_spell
     from services.combat_acid_splash_service import is_acid_splash, validate_first_cantrip_targets
     from services.artificer_initiate_service import AI_ACTION_SOURCE, SOURCE_ID as INITIATE_FREE, validate_action_selection
+    from services.combat_ai_cure_wounds_service import AI_DISTANT_CURE
     from services.combat_core_spell_service import core_spell_kind, is_cure_wounds, is_sleep, validate_core_spell
     from services.combat_disguise_service import is_disguise_self
     from services.combat_minor_illusion_service import is_minor_illusion
@@ -502,22 +503,28 @@ async def resolve_ai_spell_action(
                 has_illusion_placement=bool(decision.get('_illusion_placement')),
                 has_disguise_cast=bool(decision.get('_disguise_cast'))):
             return None
-        if not original_cast:
-            from services.combat_ai_illusion_service import ai_disguise_metamagic
-            from services.metamagic_service import tune_spell
-            try:
-                metamagic = None if ready_cast else ai_disguise_metamagic(spell_data, decision)
-                if metamagic or not isinstance(caster, dict):
-                    spell_data = tune_spell(caster, spell_data, metamagic)
-            except HTTPException:
-                return None
         spell_level = resolve_ai_spell_level(decision, spell_data)
         initiate_source = decision.get(AI_ACTION_SOURCE)
-        if initiate_source:
+        distant_cure = decision.get(AI_DISTANT_CURE) is True
+        if initiate_source or distant_cure:
             from services.character_control_service import is_ai_controlled
             if (is_enemy or not isinstance(caster, Character) or ready_cast or not decision.get('_planned')
                     or combat is None or counter_origin is None or not is_cure_wounds(spell_data)
                     or spell_service_obj.validate_slot_level(spell_name, spell_level) or not is_ai_controlled(session, caster)):
+                return None
+        if not original_cast:
+            from services.combat_ai_illusion_service import ai_disguise_metamagic
+            from services.metamagic_service import tune_spell
+            try:
+                metamagic = None if ready_cast else (
+                    'distant' if distant_cure else ai_disguise_metamagic(spell_data, decision))
+                if distant_cure and not initiate_source:
+                    from services.exploration_sleep_service import slot_access
+                    if not slot_access(caster, spell_level, spell_name)[0]:
+                        return None
+                if metamagic or not isinstance(caster, dict):
+                    spell_data = tune_spell(caster, spell_data, metamagic)
+            except HTTPException:
                 return None
         if not ready_cast and isinstance(caster, Character) and is_cure_wounds(spell_data):
             try:
@@ -814,7 +821,7 @@ async def resolve_ai_spell_action(
                 return None
             paid_slot = ai_spell_slot_key(spell_level)
         pay_spell_material(caster, material_plan, session=session)
-        metamagic = illusion_facts.get('metamagic')
+        metamagic = 'distant' if distant_cure else illusion_facts.get('metamagic')
         if metamagic:
             from services.metamagic_service import spend_metamagic
             spend_metamagic(caster, metamagic)
@@ -879,6 +886,7 @@ async def resolve_ai_spell_action(
             **({'_sleep_center': deepcopy(center)} if is_sleep(spell_data) else {}),
             **({'_slow_area_aim': deepcopy(center)} if slow_roll >= 11 and (area_plan or core_kind == 'sleep') else {}),
             **illusion_facts,
+            **({AI_DISTANT_CURE: True, 'metamagic': 'distant'} if distant_cure else {}),
             **original_save_fields,
             **({'chromatic_orb_plan': deepcopy(orb_plan)} if orb_plan else {}),
             **({'single_attack': deepcopy(single_attack)} if single_attack else {}),
