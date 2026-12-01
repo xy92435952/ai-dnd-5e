@@ -6,6 +6,7 @@ import {
   STANDARD_ARRAY,
   applyRacialBonuses,
   buildCharacterCreateModel,
+  buildStartingSpellOptions,
   buildStandardScores,
   featRequiresMagicInitiateChoices,
   featRequiresAbilityChoice,
@@ -352,6 +353,21 @@ describe('characterCreate helpers', () => {
         spell: 'Shield',
       }],
     }).stepFeatValid).toBe(true)
+  })
+
+  it('keeps automatic domain grants out of starting selections, including class-list overlaps', () => {
+    const bless = { name: 'Bless', level: 1 }
+    const cure = { name: 'Cure Wounds', level: 1 }
+    const ward = { name: 'Warding Bond', level: 2, always_prepared: true }
+    const options = {
+      class_spell_details: { Cleric: [bless, cure, ward] },
+      subclass_bonus_spell_details: { 'Life Domain': {
+        1: [{ ...bless, always_prepared: true }],
+        3: [ward],
+      } },
+    }
+    expect(buildStartingSpellOptions(options, 'Cleric', 'Life', 3)).toEqual(['Cure Wounds'])
+    expect(buildStartingSpellOptions(options, 'Cleric', 'Life', 1)).toEqual(['Cure Wounds'])
   })
 
   it('merges current-level subclass expanded spells into starting spell choices', () => {

@@ -6,7 +6,7 @@ from services.dnd_rules import (
     _normalize_class,
     get_cantrips_count,
 )
-from services.subclass_spell_service import available_spells_with_subclass_bonus
+from services.subclass_spell_service import available_spells_with_subclass_bonus, cleric_domain_choices
 from services.third_caster_service import is_third_caster, third_caster_cantrips, third_caster_known, spell_list_class
 from services.third_caster_learning_service import assign_unrestricted_spells, require_mage_hand
 
@@ -70,6 +70,9 @@ def validate_starting_spell_choices(
 
     _reject_duplicate_choices(requested_cantrips, "cantrips")
     _reject_duplicate_choices(requested_spells, "known_spells")
+    domain = cleric_domain_choices(cls_key, subclass, level, SpellReferenceIndex()) if cls_key == 'Cleric' else set()
+    if any(spell in domain for spell in requested_spells):
+        raise CharacterStartingSpellError(400, '领域法术已经常备，请将起始名额用于其他法术。')
 
     expected_cantrips = third_caster_cantrips(cls_key, level) if third_caster else get_cantrips_count(cls_key, level)
     expected_spells = third_caster_known(level) if third_caster else STARTING_SPELLS_COUNT.get(cls_key, 0)

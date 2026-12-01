@@ -33,6 +33,7 @@ def serialize_character(char: Any) -> dict:
     derived = with_character_action_options(char, get_effective_derived(char))
     from services.dnd_rules import SPELL_PREPARATION_TYPE, _normalize_class
     base_hp_max = get_effective_hp_base(char, char.derived or {})
+    from services.subclass_spell_service import prepared_spell_fields
     return {
         **appearance_fields(char),
         "id": char.id,
@@ -55,7 +56,7 @@ def serialize_character(char: Any) -> dict:
         "spell_slots": char.spell_slots or {},
         "spell_slots_max": derived.get("spell_slots_max", {}),
         "known_spells": char.known_spells or [],
-        "prepared_spells": char.prepared_spells or [],
+        **prepared_spell_fields(char),
         "cantrips": char.cantrips or [],
         "racial_cantrip_learning": learning_view(char),
         "concentration": char.concentration,

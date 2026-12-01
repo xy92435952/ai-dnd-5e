@@ -10,7 +10,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import CharacterCommandRecovery from '../inventory/CharacterCommandRecovery'
 import RuleSupportNote from '../RuleSupportNote'
 import { charactersApi } from '../../api/client'
-import { getClassEnKey } from '../../utils/characterCreate'
+import { getClassEnKey, subclassSpellDetailsForLevel } from '../../utils/characterCreate'
+import ClericDomainSpells from '../ClericDomainSpells'
 import Overlay from './Overlay'
 import { BookIcon } from '../Icons'
 import { spellReferencesForOptions } from '../../utils/spellReferences'
@@ -39,35 +40,6 @@ function uniqueSpellNames(spells = []) {
   return names
 }
 
-function normalizeSubclassKey(subclass) {
-  return String(subclass || '')
-    .trim()
-    .toLowerCase()
-    .replace(/^the\s+/, '')
-    .replace(/\s+domain$/, '')
-}
-
-function findSubclassSpellDetails(options = {}, subclass = '') {
-  const detailsBySubclass = options?.subclass_bonus_spell_details || {}
-  if (detailsBySubclass[subclass]) return detailsBySubclass[subclass]
-
-  const normalized = normalizeSubclassKey(subclass)
-  const matchedKey = Object.keys(detailsBySubclass).find(
-    key => normalizeSubclassKey(key) === normalized,
-  )
-  return matchedKey ? detailsBySubclass[matchedKey] : null
-}
-
-function subclassSpellDetailsForLevel(options = {}, subclass = '', level = 1) {
-  const details = findSubclassSpellDetails(options, subclass)
-  if (!details) return []
-  if (Array.isArray(details)) return details
-
-  return Object.entries(details || {})
-    .filter(([threshold]) => Number(threshold) <= level)
-    .flatMap(([, spells]) => spells || [])
-}
-
 function buildAvailableSpellNames(player = {}, options = {}, classKey = '', preparationType = '') {
   const knownSpells = uniqueSpellNames(player.known_spells || [])
   if (preparationType === 'known' || preparationType === 'spellbook') {
@@ -82,7 +54,7 @@ function buildAvailableSpellNames(player = {}, options = {}, classKey = '', prep
   const classSpells = options?.class_spell_details?.[classKey] || options?.class_spells?.[classKey] || []
   const subclassSpells = subclassSpellDetailsForLevel(options, player.subclass, level)
   const spellNames = uniqueSpellNames(
-    [...classSpells, ...subclassSpells].filter(isLeveledSpell),
+    [...classSpells, ...subclassSpells.filter(spell => !spell.always_prepared)].filter(isLeveledSpell),
   )
 
   return spellNames.length ? spellNames : knownSpells
@@ -130,16 +102,27 @@ export default function PrepareSpellsModal({ player, onSave, onClose, onRecovere
   const [optionsFailed, setOptionsFailed] = useState(false)
   const references = useMemo(() => spellReferencesForOptions(options || {}, player), [options, player])
   const preparationType = options?.spell_preparation_type?.[classKey] || player.preparation_type || ''
+  const domainSpells = useMemo(() => {
+    if (classKey !== 'Cleric') return []
+    const details = subclassSpellDetailsForLevel(options, player.subclass, player.level)
+      .filter(spell => spell.always_prepared)
+    return details.length ? details : (player.always_prepared_spells || []).map(name => ({ name }))
+  }, [classKey, options, player.subclass, player.level, player.always_prepared_spells])
+  const domainNames = useMemo(() => new Set(domainSpells.map(spell => references.canonical(spell.name))),
+    [domainSpells, references])
   const availableSpellNames = useMemo(
-    () => [...new Set(buildAvailableSpellNames(player, options || {}, classKey, preparationType).map(references.canonical))],
-    [player, options, classKey, preparationType, references],
+    () => [...new Set(buildAvailableSpellNames(player, options || {}, classKey, preparationType)
+      .map(references.canonical).filter(name => !domainNames.has(name)))],
+    [player, options, classKey, preparationType, references, domainNames],
   )
   const maxPrepared = maxPreparedSpells(player, classKey, spellMod, preparationType)
   const knownCasterLocked = preparationType === 'known'
   const preparationBlocked = Boolean(player.preparation && !player.preparation.available && !knownCasterLocked)
   const typeLabel = preparationTypeLabel(preparationType)
 
-  const [selected, setSelected] = useState(new Set(player.prepared_spells || []))
+  const [selected, setSelected] = useState(() => new Set(
+    (player.prepared_spells || []).filter(name => !domainNames.has(references.canonical(name))),
+  ))
 
   useEffect(() => {
     let active = true
@@ -165,10 +148,10 @@ export default function PrepareSpellsModal({ player, onSave, onClose, onRecovere
     setSelected((prev) => {
       // Preserve unresolved selections so a failed lookup cannot erase a saved
       // preparation. Only reconcile equivalent names after the catalog loads.
-      const next = new Set([...prev].map(references.canonical))
+      const next = new Set([...prev].map(references.canonical).filter(name => !domainNames.has(name)))
       return setsEqual(prev, next) ? prev : next
     })
-  }, [availableSpellNames, knownCasterLocked, options, references])
+  }, [availableSpellNames, knownCasterLocked, options, references, domainNames])
 
   const identityIssues = [...new Set([
     ...references.issues(player.known_spells || []),
@@ -219,6 +202,7 @@ export default function PrepareSpellsModal({ player, onSave, onClose, onRecovere
       {identityIssues.length > 0 && <p role="alert" className="spell-identity-notice">{identityIssues.join(' ')}</p>}
       <CharacterCommandRecovery characterId={player.id} onRecovered={onRecovered} onError={setError} />
 
+      <ClericDomainSpells spells={domainSpells} />
       <div className="prepare-spell-list" aria-label="可准备法术列表" aria-live="polite">
         {shownSpells.map(spell => {
           const selectedSpell = selected.has(spell)

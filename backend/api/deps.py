@@ -19,6 +19,7 @@ from services.dnd_rules import (
 from services.combat_ai_control_service import user_can_drive_ai_combat
 from services.character_control_service import character_operator, is_ai_controlled
 from services.concentration_identity_service import public_class_resources
+from services.subclass_spell_service import prepared_spell_fields
 from services.gameplay_domain import controller_for
 from services.session_access_service import assert_character_in_session
 from services.character_appearance_service import appearance_fields
@@ -175,7 +176,7 @@ def char_brief(char: Character) -> dict:
         "concentration":    char.concentration,
         "class_resources":  public_class_resources(char),
         "known_spells":     char.known_spells or [],
-        "prepared_spells":  char.prepared_spells or [],
+        **prepared_spell_fields(char),
         "subclass":         char.subclass,
         "cantrips":         char.cantrips or [],
         "equipment":        char.equipment or {},
@@ -222,7 +223,7 @@ def entity_snapshot(char: Character, is_enemy: bool = False) -> dict:
         "known_spells": char.known_spells or [],
         "spell_material_status": material_status(char),
         "spell_casting_block_reason": spell_casting_block_reason(char),
-        "prepared_spells": char.prepared_spells or [],
+        **prepared_spell_fields(char),
         "cantrips": char.cantrips or [],
     }
 

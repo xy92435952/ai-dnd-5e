@@ -548,10 +548,61 @@ SPELL_PREPARATION_TYPE = {
 
 # ── 子职业额外法术 ───────────────────────────────────────────
 
+# PHB 2014 Cleric domain tables. These are prepared automatically.
+CLERIC_DOMAIN_SPELLS = {
+    "Life Domain": {
+        1: ["Bless","Cure Wounds"],
+        3: ["Lesser Restoration","Spiritual Weapon"],
+        5: ["Beacon of Hope","Revivify"],
+        7: ["Death Ward","Freedom of Movement"],
+        9: ["Mass Cure Wounds","Raise Dead"],
+    },
+    "Light Domain": {
+        1: ["Burning Hands","Faerie Fire"],
+        3: ["Flaming Sphere","Scorching Ray"],
+        5: ["Daylight","Fireball"],
+        7: ["Guardian of Faith","Wall of Fire"],
+        9: ["Flame Strike","Scrying"],
+    },
+    "Knowledge Domain": {
+        1: ["Command","Identify"],
+        3: ["Augury","Suggestion"],
+        5: ["Nondetection","Speak with Dead"],
+        7: ["Arcane Eye","Confusion"],
+        9: ["Legend Lore","Scrying"],
+    },
+    "Nature Domain": {
+        1: ["Animal Friendship","Speak with Animals"],
+        3: ["Barkskin","Spike Growth"],
+        5: ["Plant Growth","Wind Wall"],
+        7: ["Dominate Beast","Grasping Vine"],
+        9: ["Insect Plague","Tree Stride"],
+    },
+    "Tempest Domain": {
+        1: ["Fog Cloud","Thunderwave"],
+        3: ["Gust of Wind","Shatter"],
+        5: ["Call Lightning","Sleet Storm"],
+        7: ["Control Water","Ice Storm"],
+        9: ["Destructive Wave","Insect Plague"],
+    },
+    "Trickery Domain": {
+        1: ["Charm Person","Disguise Self"],
+        3: ["Mirror Image","Pass without Trace"],
+        5: ["Blink","Dispel Magic"],
+        7: ["Dimension Door","Polymorph"],
+        9: ["Dominate Person","Modify Memory"],
+    },
+    "War Domain": {
+        1: ["Divine Favor","Shield of Faith"],
+        3: ["Magic Weapon","Spiritual Weapon"],
+        5: ["Crusader's Mantle","Spirit Guardians"],
+        7: ["Freedom of Movement","Stoneskin"],
+        9: ["Flame Strike","Hold Monster"],
+    },
+}
+
 SUBCLASS_BONUS_SPELLS = {
-    "Life Domain":     {1: ["Bless", "Cure Wounds"], 3: ["Lesser Restoration", "Spiritual Weapon"], 5: ["Beacon of Hope", "Revivify"]},
-    "Light Domain":    {1: ["Burning Hands", "Faerie Fire"], 3: ["Flaming Sphere", "Scorching Ray"], 5: ["Daylight", "Fireball"]},
-    "War Domain":      {1: ["Divine Favor", "Shield of Faith"], 3: ["Magic Weapon", "Spiritual Weapon"], 5: ["Crusader's Mantle", "Spirit Guardians"]},
+    **CLERIC_DOMAIN_SPELLS,
     "Devotion":        {3: ["Protection from Evil and Good", "Sanctuary"], 5: ["Lesser Restoration", "Zone of Truth"]},
     "Vengeance":       {3: ["Bane", "Hunter's Mark"], 5: ["Hold Person", "Misty Step"]},
     "The Fiend":       {1: ["Burning Hands", "Command"], 3: ["Blindness/Deafness", "Scorching Ray"]},

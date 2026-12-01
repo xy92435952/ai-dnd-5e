@@ -37,7 +37,7 @@ from services.dnd_rules import (
     get_class_resource_defaults,
 )
 from services.spell_service import spell_service
-from services.subclass_spell_service import resolved_subclass_bonus_spell_details
+from services.subclass_spell_service import CLERIC_DOMAIN_SPELLS, resolved_subclass_bonus_spell_details, subclass_bonus_spell_key
 
 
 async def create_player_character(
@@ -157,19 +157,11 @@ async def create_player_character(
     except CharacterStartingSpellError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
 
-    bonus_spells = [
-        spell["name"]
-        for spell in resolved_subclass_bonus_spell_details(
-            spell_service,
-            req.subclass,
-            level=req.level,
-        )
-    ]
-
     prepared = list(spell_choices["known_spells"])
-    for spell in bonus_spells:
-        if spell not in prepared:
-            prepared.append(spell)
+    if subclass_bonus_spell_key(req.subclass) not in CLERIC_DOMAIN_SPELLS:
+        for spell in resolved_subclass_bonus_spell_details(spell_service, req.subclass, level=req.level):
+            if spell["name"] not in prepared:
+                prepared.append(spell["name"])
 
     spell_slots = dict(derived.get("spell_slots_max", {}))
     from services.racial_cantrip_service import learn as learn_racial_cantrip

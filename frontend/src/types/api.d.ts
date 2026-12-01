@@ -3250,6 +3250,8 @@ export interface components {
         CharacterBrief: {
             /** Ac */
             ac: number;
+            /** Always Prepared Spells */
+            always_prepared_spells?: string[];
             /**
              * Appearance Description
              * @default
@@ -3400,6 +3402,8 @@ export interface components {
             ac: number;
             /** Alignment */
             alignment?: string | null;
+            /** Always Prepared Spells */
+            always_prepared_spells?: string[];
             /**
              * Appearance Description
              * @default
@@ -6375,6 +6379,8 @@ export interface components {
          * @description PATCH /characters/{id}/prepared-spells
          */
         PreparedSpellsResult: {
+            /** Always Prepared Spells */
+            always_prepared_spells?: string[];
             /** Max Prepared */
             max_prepared: number;
             pending_activity?: components["schemas"]["ExplorationActivitySummary"] | null;

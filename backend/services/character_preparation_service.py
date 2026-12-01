@@ -13,6 +13,7 @@ from services.dnd_rules import SPELL_PREPARATION_TYPE, _normalize_class
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED
 from services.spell_service import spell_service
+from services.subclass_spell_service import cleric_domain_choices, prepared_spell_fields
 from services.exploration_interval_service import advance_exploration_minutes
 
 
@@ -52,7 +53,7 @@ async def apply_preparation(db, session, character, result, *, request_id=None):
     activity = activity_for(session, character.id, request_id, 'preparation')
     def invalid_continuation(reason):
         finish_activity(session, activity, reason=reason)
-        return {**activity.context['result'], 'prepared_spells': list(character.prepared_spells or []),
+        return {**activity.context['result'], **prepared_spell_fields(character),
                 'status': 'interrupted', **activity_timing(session, activity),
                 'narration': '备法条件已变化，当前列表保留；已停止本次备法。'}
     from services.spell_reference_service import character_spell_index
@@ -62,25 +63,35 @@ async def apply_preparation(db, session, character, result, *, request_id=None):
         if activity:
             return invalid_continuation('spell_identity_invalid')
         raise HTTPException(409, str(exc)) from exc
-    if set(index.choices(selected)) == set(index.choices(character.prepared_spells)):
+    domain_names = cleric_domain_choices(character.char_class, character.subclass, character.level, index)
+    if set(index.choices(selected)) == set(index.choices(character.prepared_spells)) - domain_names:
         if activity:
             return invalid_continuation('prepared_list_changed')
         # A legacy empty list becomes explicit only inside an allowed preparation window.
         if (not selected and preparation_status(session, character)["available"]
                 and (character.class_resources or {}).get(PREPARED_SPELLS_CONFIRMED) is not True):
             _save_prepared_spells(character, selected)
-        return {**result, 'prepared_spells': list(character.prepared_spells or []),
+        return {**result, **prepared_spell_fields(character),
                 "status": "unchanged", "preparation_minutes": 0}
     if not session or not daily_preparation(character):
         if activity:
             return invalid_continuation('preparation_eligibility_changed')
         _save_prepared_spells(character, selected)
-        return {**result, "status": "completed", "preparation_minutes": 0}
+        return {**result, **prepared_spell_fields(character), "status": "completed", "preparation_minutes": 0}
     status = preparation_status(session, character)
     if not status["available"] and activity is None:
         raise HTTPException(409, status["reason"])
+    timed_selection = selected
+    if activity:
+        previous = activity.context['result']['prepared_spells']
+        previous_choices = index.choices(previous)
+        # Keep the fingerprint and time already recorded by a legacy continuation.
+        if domain_names.intersection(previous_choices) and (
+            [name for name in previous_choices if name not in domain_names] == index.choices(selected)
+        ):
+            timed_selection = previous
     minutes = 0
-    for name in selected:
+    for name in timed_selection:
         spell = spell_service.get(index.canonical(name)) or next((entry for entry in spell_service.get_all()
                                                 if str(entry.get("name_en", "")).casefold() == name.casefold()), None)
         if not spell or int(spell.get("level", 0)) < 1:
@@ -91,7 +102,7 @@ async def apply_preparation(db, session, character, result, *, request_id=None):
     party = await CharacterRoster(db, session).party()
     if activity is not None or needs_activity_clock(session, character.id, request_id, 'preparation'):
         activity = begin_activity(session, character, request_id=request_id, kind='preparation',
-            rounds=minutes * 10, payload={'selected': selected}, context={'result': result})
+            rounds=minutes * 10, payload={'selected': timed_selection}, context={'result': result})
         async def valid():
             from services.dnd_rules import get_incapacitating_reasons
             from services.banishment_world_service import present_in_scene
@@ -101,7 +112,7 @@ async def apply_preparation(db, session, character, result, *, request_id=None):
         activity = await advance_activity(db, session, activity, valid=valid, resting=True, preparing_spells=True)
         timing = activity_timing(session, activity)
         if activity.phase == 'waiting':
-            return {**result, 'prepared_spells': list(character.prepared_spells or []),
+            return {**result, **prepared_spell_fields(character),
                     'status': 'awaiting_spell_completion', 'preparation_minutes': minutes, **timing,
                     'narration': '同伴的施法已到结算时点，备法进度已保存；结算后可继续备法。'}
         if activity.phase != 'interrupted':
@@ -120,7 +131,7 @@ async def apply_preparation(db, session, character, result, *, request_id=None):
     evaluate_milestones(session, party)
     db.add(GameLog(session_id=session.id, role="system", log_type="system",
                    content=f"{character.name} 备法{'中断，保留原列表' if timing['interrupted'] else '完成'}，经过 {timing.get('elapsed_seconds', timing['elapsed_minutes'] * 60)} 秒游戏时间。"))
-    return {**result, "prepared_spells": list(character.prepared_spells or []),
+    return {**result, **prepared_spell_fields(character),
             "status": "interrupted" if timing["interrupted"] else "completed",
             "preparation_minutes": minutes,
             **{key: value for key, value in timing.items() if key != "event_ids"}}

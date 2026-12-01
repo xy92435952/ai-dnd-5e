@@ -26,7 +26,7 @@ from services.dnd_rules import (
     get_exhaustion_effects,
 )
 from services.spell_service import spell_service
-from services.subclass_spell_service import available_spells_with_subclass_bonus
+from services.subclass_spell_service import available_spells_with_subclass_bonus, prepared_spell_fields
 
 
 async def update_character_prepared_spells(
@@ -71,7 +71,7 @@ async def update_character_prepared_spells(
         if activity and activity.phase in {'running', 'waiting'}:
             interrupt_activity(session, reason='spell_selection_invalid')
             activity = activity_for(session, char.id, req.request_id, 'preparation')
-            return {**activity.context['result'], 'prepared_spells': list(char.prepared_spells or []),
+            return {**activity.context['result'], **prepared_spell_fields(char),
                     'status': 'interrupted', **activity_timing(session, activity),
                     'narration': '备法资格已变化，原列表保留；已停止本次备法。'}
         raise HTTPException(exc.status_code, exc.detail) from exc

@@ -67,6 +67,9 @@ def character_spell_names(character, fields):
     names = []
     for field in fields:
         values = read(field)
+        if field == 'prepared_spells':
+            from services.subclass_spell_service import cleric_domain_spells
+            values = [*(values or []), *cleric_domain_spells(character, index=index)]
         if field == 'cantrips':
             from services.racial_cantrip_service import names as racial_names
             from services.pact_tome_service import names as tome_names

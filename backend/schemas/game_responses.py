@@ -62,6 +62,7 @@ class CharacterBrief(BaseModel):
     derived:           dict[str, Any] = {}
     concentration:     Optional[str] = None
     known_spells:      list[str]     = []
+    always_prepared_spells: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     cantrips:          list[str]     = []
     equipment:         dict[str, Any] = {}
     fighting_style:    Optional[str] = None
@@ -373,6 +374,7 @@ class CharacterDetail(BaseModel):
     spell_slots_max: dict[str, Any] = {}
     known_spells: list[str] = []
     prepared_spells: list[str] = []
+    always_prepared_spells: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     cantrips: list[str] = []
     concentration: Optional[str] = None
     caster_type: Optional[str] = None
@@ -412,6 +414,7 @@ class PreparedSpellsResult(BaseModel):
     """PATCH /characters/{id}/prepared-spells"""
     model_config = ConfigDict(extra="allow")
     prepared_spells: list[str]
+    always_prepared_spells: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     max_prepared: int
     preparation_type: Optional[str] = None
     pending_activity: Optional[ExplorationActivitySummary] = None

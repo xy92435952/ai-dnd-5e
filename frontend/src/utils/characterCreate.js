@@ -285,7 +285,7 @@ function normalizeSubclassSpellKey(subclass) {
     .replace(/\s+domain$/, '')
 }
 
-function subclassSpellDetailsForLevel(options = {}, subclass = '', level = 1) {
+export function subclassSpellDetailsForLevel(options = {}, subclass = '', level = 1) {
   const detailsBySubclass = options?.subclass_bonus_spell_details || {}
   const details = detailsBySubclass[subclass]
     || detailsBySubclass[Object.keys(detailsBySubclass).find(
@@ -364,9 +364,12 @@ export function buildStartingSpellOptions(options = {}, classEnKey = '', subclas
   const maxSpellLevel = third?.maxSpellLevel || maxSpellLevelForClassLevel(classEnKey, characterLevel)
   const classSpells = options?.class_spell_details?.[spellClass] || options?.class_spells?.[spellClass] || []
   const subclassSpells = subclassSpellDetailsForLevel(options, subclass, characterLevel)
-  return uniqueSpellNames(
-    [...classSpells, ...subclassSpells].filter(spell => isAvailableAtSpellLevel(spell, maxSpellLevel)),
-  )
+  const domainNames = new Set(classEnKey === 'Cleric'
+    ? subclassSpells.filter(spell => spell.always_prepared).map(spellName)
+    : [])
+  const choices = [...classSpells, ...subclassSpells.filter(spell => !spell.always_prepared)]
+  return uniqueSpellNames(choices.filter(spell =>
+    !domainNames.has(spellName(spell)) && isAvailableAtSpellLevel(spell, maxSpellLevel)))
 }
 
 export function getStepLabels({ isSpellcaster, needsASI, isMultiplayerCreate }) {

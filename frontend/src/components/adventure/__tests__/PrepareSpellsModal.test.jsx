@@ -85,6 +85,28 @@ describe('PrepareSpellsModal', () => {
     cleanup()
   })
 
+  it('shows domain spells outside the elective cap and submits only the daily choice', async () => {
+    const disguise = { name: 'Disguise Self', level: 1, always_prepared: true, catalogued: true }
+    const charm = { name: 'Charm Person', level: 1, always_prepared: true, catalogued: false }
+    charactersOptionsMock.mockResolvedValue({
+      spell_preparation_type: { Cleric: 'prepared' },
+      class_spell_details: { Cleric: [{ name: 'Bless', level: 1 }, disguise] },
+      subclass_bonus_spell_details: { 'Trickery Domain': { 1: [charm, disguise] } },
+    })
+    const { onSave } = renderModal({
+      id: 'cleric', char_class: 'Cleric', subclass: 'Trickery', level: 1, derived: baseDerived,
+      prepared_spells: [disguise.name], always_prepared_spells: [disguise.name],
+    })
+    const always = await screen.findByRole('list', { name: '领域常备法术' })
+    await within(always).findByText('Charm Person（暂未收录）')
+    expect(within(always).getByText('Disguise Self')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Disguise Self' })).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('0/4')
+    fireEvent.click(screen.getByRole('button', { name: 'Bless' }))
+    await act(async () => fireEvent.click(screen.getByLabelText('保存准备法术')))
+    expect(onSave).toHaveBeenCalledWith(['Bless'])
+  })
+
   it('surfaces prepared-caster subclass expanded spells', async () => {
     charactersOptionsMock.mockResolvedValue({
       spell_preparation_type: { Cleric: 'prepared' },

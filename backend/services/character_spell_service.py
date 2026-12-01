@@ -48,6 +48,9 @@ def build_prepared_spells_update(
             "preparation_type": preparation_type,
         }
 
+    from services.subclass_spell_service import cleric_domain_choices
+    domain = cleric_domain_choices(cls_key, subclass, level, index)
+    requested = [spell for spell in requested if spell not in domain]
     allowed_spells = known
     if preparation_type == "prepared" and available_class_spells is not None:
         allowed_spells = set(index.choices(available_class_spells))

@@ -98,6 +98,7 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
             "guard_position": e.get('guard_position'),
         })
     elif achar:
+        from services.subclass_spell_service import prepared_spell_fields
         from services.cantrip_source_service import illusion_source
         bonus_cantrip = illusion_source(achar)
         effective_actor_derived = get_effective_derived(achar)
@@ -115,7 +116,7 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
             "actions": [{"name": w.get("name", "武器"), "type": "melee_attack",
                          "damage_dice": w.get("damage", "1d8"), "attack_bonus": actor_derived.get("attack_bonus", 2)}
                         for w in (achar.equipment or {}).get("weapons", [])],
-            "prepared_spells": achar.prepared_spells or [],
+            **prepared_spell_fields(achar),
         })
 
     if combat is not None:

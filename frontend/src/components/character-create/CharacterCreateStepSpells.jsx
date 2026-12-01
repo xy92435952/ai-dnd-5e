@@ -5,6 +5,8 @@ import CharacterCreateStepSpellsKnown from './CharacterCreateStepSpellsKnown'
 import ThirdCasterSpellChoices from '../ThirdCasterSpellChoices'
 import MagicalSecretsChoices from '../MagicalSecretsChoices'
 import IllusionCantripChoice from '../IllusionCantripChoice'
+import ClericDomainSpells from '../ClericDomainSpells'
+import { subclassSpellDetailsForLevel } from '../../utils/characterCreate'
 
 export default function CharacterCreateStepSpells({ ctx }) {
   const {
@@ -23,6 +25,10 @@ export default function CharacterCreateStepSpells({ ctx }) {
   } = ctx
 
   if (!isSpellcaster) return null
+  const domainSpells = classEnKey === 'Cleric'
+    ? subclassSpellDetailsForLevel(options, ctx.form?.subclass, Number(ctx.form?.level) || 1)
+      .filter(spell => spell.always_prepared)
+    : []
 
   return (
     <div className="step-pane">
@@ -43,6 +49,7 @@ export default function CharacterCreateStepSpells({ ctx }) {
         availableCantrips={availableCantrips}
         toggleCantrip={toggleCantrip}
       />
+      <ClericDomainSpells spells={domainSpells} />
       <CharacterCreateStepSpellsKnown
         supportCatalog={options.rules_support?.spells}
         spellCount={spellCount}

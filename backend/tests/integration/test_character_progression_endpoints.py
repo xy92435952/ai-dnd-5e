@@ -938,7 +938,7 @@ async def test_prepared_caster_can_prepare_spells_from_class_list(client, db_ses
     assert cleric.prepared_spells == [cleric_spell]
 
 
-async def test_prepared_caster_can_prepare_subclass_bonus_spell(
+async def test_domain_spell_echo_is_always_prepared_without_storing_an_elective(
     client,
     db_session,
     sample_user,
@@ -981,11 +981,13 @@ async def test_prepared_caster_can_prepare_subclass_bonus_spell(
 
     assert response.status_code == 200, response.text
     data = response.json()
-    assert data["prepared_spells"] == [divine_favor]
-    assert data["preparation_type"] == "prepared"
+    assert divine_favor in data['always_prepared_spells']
+    assert data['prepared_spells'] == data['always_prepared_spells']
+    assert data['status'] == 'unchanged' and data['preparation_minutes'] == 0
+    assert data['preparation_type'] == 'prepared'
 
     await db_session.refresh(cleric)
-    assert cleric.prepared_spells == [divine_favor]
+    assert cleric.prepared_spells == []
 
 
 async def test_exhaustion_level_4_clamps_hp_and_serializes_effective_max(

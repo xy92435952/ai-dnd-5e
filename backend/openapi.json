@@ -1835,6 +1835,13 @@
             "title": "Ac",
             "type": "integer"
           },
+          "always_prepared_spells": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Always Prepared Spells",
+            "type": "array"
+          },
           "appearance_description": {
             "default": "",
             "title": "Appearance Description",
@@ -2111,6 +2118,13 @@
               }
             ],
             "title": "Alignment"
+          },
+          "always_prepared_spells": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Always Prepared Spells",
+            "type": "array"
           },
           "appearance_description": {
             "default": "",
@@ -10296,6 +10310,13 @@
         "additionalProperties": true,
         "description": "PATCH /characters/{id}/prepared-spells",
         "properties": {
+          "always_prepared_spells": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Always Prepared Spells",
+            "type": "array"
+          },
           "max_prepared": {
             "title": "Max Prepared",
             "type": "integer"
