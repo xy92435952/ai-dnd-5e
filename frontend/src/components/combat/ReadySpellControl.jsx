@@ -11,6 +11,7 @@ import { isBlight, blightPlant, blightPlantError } from '../../utils/blightPlant
 import { burningHandsDirection, confusionPoint, fireballSpreadRule, slowCubeFaces, slowTurnError, spellNameMatches, thunderwaveAimIssue, thunderwaveDirection } from '../../utils/combat'
 import { hasIceStormCylinder, parseIceStormCenter } from '../../utils/iceStorm'
 import { subtleMetamagicReason } from '../../utils/metamagic'
+import { MASK_OF_MANY_FACES } from '../../utils/disguise'
 import { minorIllusionPointError } from '../../utils/minorIllusion'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
@@ -42,7 +43,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     any_movement: '移动', enters_reach: '进入你周围 5 尺内', leaves_reach: '离开你周围 5 尺',
     enters_square: `进入 (${point.x}, ${point.y}) 高度 ${point.z} 尺`, target_dodges: '完成闪避后',
   }[triggerMatch]
-  const freeDisguise = disguise && disguiseCast?.resource === 'magic_initiate'
+  const freeDisguise = disguise && ['magic_initiate', MASK_OF_MANY_FACES].includes(disguiseCast?.resource)
   const illusionError = illusion ? minorIllusionPointError(illusionPlacement) : ''
   const shatter = spellNameMatches(spell, 'Shatter')
   const confusion = spellNameMatches(spell, 'Confusion')

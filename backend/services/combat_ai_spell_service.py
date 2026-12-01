@@ -774,13 +774,15 @@ async def resolve_ai_spell_action(
         except HTTPException:
             return None
         paid_slot = None
-        free_disguise = (illusion_facts.get('disguise_cast') or {}).get('resource') == 'magic_initiate'
+        from services.eldritch_invocation_service import MASK_OF_MANY_FACES
+        disguise_resource = (illusion_facts.get('disguise_cast') or {}).get('resource')
         if grant:
             pay_monster_spell_grant(session, caster, grant)
-        elif free_disguise:
+        elif disguise_resource == 'magic_initiate':
             from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
             consume_magic_initiate_spell_use(caster)
-        elif not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed'):
+        elif (not is_cantrip and caster and disguise_resource != MASK_OF_MANY_FACES
+                and not (ready_cast or {}).get('slot_already_consumed')):
             if not consume_ai_spell_slot(caster, spell_level):
                 return None
             paid_slot = ai_spell_slot_key(spell_level)

@@ -1023,7 +1023,8 @@
             "default": "slot",
             "enum": [
               "slot",
-              "magic_initiate"
+              "magic_initiate",
+              "mask_of_many_faces"
             ],
             "title": "Resource",
             "type": "string"
@@ -4653,7 +4654,8 @@
             "default": "slot",
             "enum": [
               "slot",
-              "magic_initiate"
+              "magic_initiate",
+              "mask_of_many_faces"
             ],
             "title": "Resource",
             "type": "string"
@@ -4689,13 +4691,21 @@
             "type": "integer"
           },
           "remaining": {
-            "title": "Remaining",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining"
           },
           "resource": {
             "enum": [
               "slot",
-              "magic_initiate"
+              "magic_initiate",
+              "mask_of_many_faces"
             ],
             "title": "Resource",
             "type": "string"
@@ -4707,6 +4717,69 @@
           "remaining"
         ],
         "title": "DisguiseSlot",
+        "type": "object"
+      },
+      "EldritchInvocationLearningCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_level": {
+            "maximum": 20.0,
+            "minimum": 2.0,
+            "title": "Expected Level",
+            "type": "integer"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "invocation": {
+            "const": "mask_of_many_faces",
+            "title": "Invocation",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "expected_level",
+          "invocation"
+        ],
+        "title": "EldritchInvocationLearningCommand",
         "type": "object"
       },
       "EndCombatRequest": {
@@ -15049,6 +15122,56 @@
         "summary": "Update Appearance",
         "tags": [
           "character-art"
+        ]
+      }
+    },
+    "/characters/{character_id}/eldritch-invocations": {
+      "post": {
+        "operationId": "learn_character_eldritch_invocation_characters__character_id__eldritch_invocations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EldritchInvocationLearningCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Learn Character Eldritch Invocation",
+        "tags": [
+          "characters"
         ]
       }
     },

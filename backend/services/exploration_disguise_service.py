@@ -14,6 +14,9 @@ from services.combat_command_service import combat_receipt, remember_combat_resp
 from services.combat_fear_service import _sense_range, can_see_fear_source
 from services.combat_held_item_service import can_reach_adjacent
 from services.dnd_rules import get_effective_derived, normalize_conditions
+from services.eldritch_invocation_service import (
+    MASK_OF_MANY_FACES, has_mask_of_many_faces, require_mask_of_many_faces,
+)
 from services.exploration_interval_service import advance_exploration_interval
 from services.exploration_sleep_service import slot_access
 from services.exploration_world_npc_service import npc_matches_scene, positioned_npc, world_npc_bindings
@@ -213,6 +216,8 @@ async def project_appearances(db, session, viewer, view, combat=None):
     except HTTPException:
         return
     learned, free = slot_access(viewer, 1, SPELL_NAME)
+    if has_mask_of_many_faces(viewer):
+        view.disguise_slots.append(DisguiseSlot(level=1, resource=MASK_OF_MANY_FACES, remaining=None))
     if free:
         view.disguise_slots.append(DisguiseSlot(level=1, resource='magic_initiate', remaining=1))
     if learned:
@@ -305,6 +310,9 @@ def apply_appearance_interaction(state, actor, effect, command):
 
 
 def disguise_save_dc(caster, spell, resource):
+    if resource == MASK_OF_MANY_FACES:
+        charisma = int(caster.ability_scores.get('cha', 10))
+        return 8 + get_effective_derived(caster)['proficiency_bonus'] + (charisma - 10) // 2
     if resource == 'magic_initiate':
         from services.character_feat_service import magic_initiate_learning
         from services.dnd_data import SPELLCASTING_ABILITY
@@ -329,7 +337,9 @@ async def _prepare(db, session, caster, req):
     spell = spell_service.get(SPELL_NAME)
     learned, free = slot_access(caster, req.spell_level, SPELL_NAME)
     slots = None
-    if req.resource == 'magic_initiate':
+    if req.resource == MASK_OF_MANY_FACES:
+        require_mask_of_many_faces(caster, req.spell_level)
+    elif req.resource == 'magic_initiate':
         if not free:
             raise HTTPException(400, '没有可用的魔法学徒易容术次数。')
     else:
@@ -403,9 +413,9 @@ async def cast_disguise(db, session, caster, req, user_id):
     else:
         origin, slots, material, dc = current
         await stop_casting_for_activity(db, session, caster, activity='other_action')
-        if slots is None:
+        if req.resource == 'magic_initiate':
             consume_magic_initiate_spell_use(caster)
-        else:
+        elif slots is not None:
             caster.spell_slots = slots
         pay_spell_material(caster, material, session=session)
         saved = {'anchor':anchor, 'origin':origin, 'actual_center':origin, 'spell_save_dc':dc}

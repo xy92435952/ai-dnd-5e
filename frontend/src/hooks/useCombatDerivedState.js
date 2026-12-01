@@ -63,6 +63,7 @@ export function useCombatDerivedState({
       racialCantrip: controlledCharacter?.class_resources?.racial_cantrip,
       cantripCasting: controlledCharacter?.derived?.cantrip_casting,
       tome: controlledCharacter?.derived?.pact_tome,
+      maskOfManyFaces: controlledCharacter?.derived?.eldritch_invocations?.mask_of_many_faces === true,
       knownSpells: [
         ...(controlledCharacter?.known_spells || playerKnownSpells || []),
         ...(controlledCharacter?.prepared_spells || []),

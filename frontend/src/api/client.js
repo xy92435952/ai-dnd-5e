@@ -109,6 +109,7 @@ export const charactersApi = {
   learnRacialCantrip: (id, params) => characterCommands.run(id, 'post', 'racial-cantrip', params),
   learnIllusionCantrip: (id, params) => characterCommands.run(id, 'post', 'illusion-cantrip', params),
   learnMetamagic: (id, params) => characterCommands.run(id, 'post', 'metamagic', params),
+  learnEldritchInvocation: (id, params) => characterCommands.run(id, 'post', 'eldritch-invocations', params),
   learnPactTome: (id, params) => characterCommands.run(id, 'post', 'pact-tome', params),
   learnMagicalSecrets: (id, params) => characterCommands.run(id, 'post', 'magical-secrets', params),
   replacePactTome: (id, params) => characterCommands.run(id, 'post', 'pact-tome/replacement', params),

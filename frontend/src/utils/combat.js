@@ -1437,6 +1437,7 @@ export function getPlayerAvailableSpells({
   racialCantrip = null,
   cantripCasting = {},
   tome = null,
+  maskOfManyFaces = false,
 }) {
   const references = createSpellReferences({ spells, record: identityRecord })
   if (references.error) return []
@@ -1445,6 +1446,7 @@ export function getPlayerAvailableSpells({
     ...(knownSpells || []),
     ...(cantrips || []),
     ...magicInitiateNames,
+    ...(maskOfManyFaces ? ['Disguise Self'] : []),
     ...(tome?.selected || []),
     ...(racialCantrip?.version === 1 && racialCantrip?.origin === 'high_elf' ? [racialCantrip.spell_id] : []),
   ].map(references.canonical).map(normalizeSpellKey))

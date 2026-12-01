@@ -1,3 +1,9 @@
+export const MASK_OF_MANY_FACES = 'mask_of_many_faces'
+
+export function hasMaskOfManyFaces(character) {
+  return character?.derived?.eldritch_invocations?.mask_of_many_faces === true
+}
+
 export const defaultDisguiseDraft = { height_inches: '0', build: 'same', outfit: 'traveler', appearance_description: '' }
 
 export function disguiseAppearanceError(draft) {

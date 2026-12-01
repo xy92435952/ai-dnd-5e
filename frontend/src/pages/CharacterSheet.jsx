@@ -21,6 +21,7 @@ import MetamagicLearningPanel from '../components/MetamagicLearningPanel'
 import { knownMetamagic, metamagicPlan } from '../utils/metamagic'
 import { pactTomePlan } from '../utils/pactTome'
 import PactTomeChoices from '../components/PactTomeChoices'
+import EldritchInvocationPanel from '../components/EldritchInvocationPanel'
 import PactTomeLearningPanel from '../components/PactTomeLearningPanel'
 import MagicalSecretsChoices from '../components/MagicalSecretsChoices'
 import MagicalSecretsLearningPanel from '../components/MagicalSecretsLearningPanel'
@@ -600,6 +601,8 @@ export default function CharacterSheet() {
         <IllusionCantripLearningPanel key={`illusion-${char.id}`} character={char} options={characterOptions}
           blocked={Boolean(pendingCommand)} onChanged={setChar} onError={setError} />
         <RacialCantripLearningPanel key={`racial-${char.id}`} character={char} options={characterOptions}
+          blocked={Boolean(pendingCommand)} onChanged={setChar} onError={setError} />
+        <EldritchInvocationPanel key={`invocations-${char.id}`} character={char}
           blocked={Boolean(pendingCommand)} onChanged={setChar} onError={setError} />
         <PactTomeLearningPanel key={`tome-${char.id}`} character={char} options={characterOptions}
           blocked={Boolean(pendingCommand)} onChanged={setChar} onError={setError} />

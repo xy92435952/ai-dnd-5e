@@ -54,7 +54,7 @@ import {
 } from '../../utils/minorIllusion'
 import IllusionSoundScheduleFields, { IllusionAccompanyingSoundFields, IllusionSoundVolumeField } from '../IllusionSoundScheduleFields'
 import DisguiseAppearanceFields from '../DisguiseAppearanceFields'
-import { defaultDisguiseDraft, disguiseAppearanceError, parseDisguiseAppearance } from '../../utils/disguise'
+import { defaultDisguiseDraft, disguiseAppearanceError, hasMaskOfManyFaces, MASK_OF_MANY_FACES, parseDisguiseAppearance } from '../../utils/disguise'
 
 function isCantripSpell(spell, cantripNames) {
   return spell.level === 0 || (cantripNames || []).some(name => spellNameMatches(spell, name))
@@ -200,17 +200,26 @@ export default function SpellModal({
   const slotAvailable = (lvl) => slots?.[slotLabel(lvl)] || 0
   const magicInitiateAvailable = (lvl) => spells.some(spell =>
     getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel: lvl }).canUse)
+  const mask = hasMaskOfManyFaces(caster)
   const tabAvailable = (lvl) => slotAvailable(lvl) + (magicInitiateAvailable(lvl) ? 1 : 0)
-  const selectedAvailable = (lvl) => slotAvailable(lvl) + (
-    getMagicInitiateSpellCastInfo({ spell: selectedSpell, character: caster, castLevel: lvl }).canUse ? 1 : 0
-  )
+    + (mask && lvl === 1 ? 1 : 0)
   const disguiseAppearance = disguise ? parseDisguiseAppearance(disguiseDraft) : null
   const disguiseResources = []
+  if (disguise && mask && level === 1) {
+    disguiseResources.push({ key: MASK_OF_MANY_FACES, label: '万面大师 · 随意施法' })
+  }
   if (disguise && getMagicInitiateSpellCastInfo({ spell: selectedSpell, character: caster, castLevel: level }).canUse) {
     disguiseResources.push({ key: 'magic_initiate', label: '魔法学徒' })
   }
-  if (disguise && slotAvailable(level)) disguiseResources.push({ key: 'slot', label: `${level} 环法术位` })
+  const learnedDisguise = [...(caster?.known_spells || []), ...(caster?.prepared_spells || [])]
+    .some(name => spellNameMatches(selectedSpell, name, caster?.class_resources?.spell_identity_record))
+  if (disguise && slotAvailable(level) && (!mask || learnedDisguise)) {
+    disguiseResources.push({ key: 'slot', label: `${level} 环法术位` })
+  }
   const chosenDisguiseResource = disguiseResources.find(item => item.key === disguiseResource) || disguiseResources[0]
+  const selectedAvailable = (lvl) => disguise ? Number(Boolean(chosenDisguiseResource)) : slotAvailable(lvl) + (
+    getMagicInitiateSpellCastInfo({ spell: selectedSpell, character: caster, castLevel: lvl }).canUse ? 1 : 0
+  )
 
   const cantripList = spells.filter(spell => isCantripSpell(spell, cantrips))
   const spellList   = spells.filter(s => s.level > 0 && !isCantripSpell(s, cantrips))

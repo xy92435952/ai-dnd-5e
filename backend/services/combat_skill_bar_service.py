@@ -300,8 +300,10 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
                 'desc': '以附赠动作将一把绑定武器召回空手。同一位面内不限距离；每次仅召回一把。'})
     from services.spell_reference_service import character_spell_names
     from services.character_feat_service import magic_initiate_learning
+    from services.eldritch_invocation_service import has_mask_of_many_faces
     has_spells = bool(character_spell_names(player, ('known_spells', 'prepared_spells', 'cantrips'))
-                      or magic_initiate_learning(getattr(player, 'feats', None) or []))
+                      or magic_initiate_learning(getattr(player, 'feats', None) or [])
+                      or has_mask_of_many_faces(player))
     has_spell_slots = any((value or 0) > 0 for value in [*slots.values(), *(derived.get('spell_slots_max') or {}).values()])
     if has_spells or has_spell_slots:
         shaped = bool(resources.get('wild_shape_active'))

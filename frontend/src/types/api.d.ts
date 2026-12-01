@@ -267,6 +267,23 @@ export interface paths {
         patch: operations["update_appearance_characters__character_id__appearance_patch"];
         trace?: never;
     };
+    "/characters/{character_id}/eldritch-invocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Learn Character Eldritch Invocation */
+        post: operations["learn_character_eldritch_invocation_characters__character_id__eldritch_invocations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/equipment": {
         parameters: {
             query?: never;
@@ -3001,7 +3018,7 @@ export interface components {
              * @default slot
              * @enum {string}
              */
-            resource: "slot" | "magic_initiate";
+            resource: "slot" | "magic_initiate" | "mask_of_many_faces";
         };
         /** Body_upload_module_modules_upload_post */
         Body_upload_module_modules_upload_post: {
@@ -4430,7 +4447,7 @@ export interface components {
              * @default slot
              * @enum {string}
              */
-            resource: "slot" | "magic_initiate";
+            resource: "slot" | "magic_initiate" | "mask_of_many_faces";
             /**
              * Spell
              * @constant
@@ -4444,12 +4461,30 @@ export interface components {
             /** Level */
             level: number;
             /** Remaining */
-            remaining: number;
+            remaining: number | null;
             /**
              * Resource
              * @enum {string}
              */
-            resource: "slot" | "magic_initiate";
+            resource: "slot" | "magic_initiate" | "mask_of_many_faces";
+        };
+        /** EldritchInvocationLearningCommand */
+        EldritchInvocationLearningCommand: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Level */
+            expected_level: number;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /**
+             * Invocation
+             * @constant
+             */
+            invocation: "mask_of_many_faces";
+            /** Request Id */
+            request_id: string;
         };
         /** EndCombatRequest */
         EndCombatRequest: {
@@ -8217,6 +8252,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AppearanceResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    learn_character_eldritch_invocation_characters__character_id__eldritch_invocations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EldritchInvocationLearningCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { gameApi } from '../api/client'
 import DisguiseAppearanceFields from './DisguiseAppearanceFields'
 import IllusionSoundScheduleFields, { IllusionAccompanyingSoundFields, IllusionSoundVolumeField } from './IllusionSoundScheduleFields'
-import { defaultDisguiseDraft, parseDisguiseAppearance } from '../utils/disguise'
+import { MASK_OF_MANY_FACES, defaultDisguiseDraft, parseDisguiseAppearance } from '../utils/disguise'
 import {
   initialAccompanyingSoundDraft, initialMinorIllusionSoundDraft, minorIllusionDescriptionLimit,
   minorIllusionSoundVolumes, parseAccompanyingSound, parseMinorIllusionSoundSchedule, validMinorIllusionDescription,
@@ -188,7 +188,8 @@ export default function ExplorationNarrativeCantripPanel({
           <label>易容术资源
             <select value={slotKey(disguiseSlot)} disabled={blocked} onChange={event => setDisguiseSlotKey(event.target.value)}>
               {disguiseSlots.map(slot => <option key={slotKey(slot)} value={slotKey(slot)}>
-                {slot.resource === 'magic_initiate' ? '魔法学徒' : `${slot.level} 环法术位`}（剩 {slot.remaining}）
+                {slot.resource === MASK_OF_MANY_FACES ? '万面大师 · 随意施法'
+                  : `${slot.resource === 'magic_initiate' ? '魔法学徒' : `${slot.level} 环法术位`}（剩 ${slot.remaining}）`}
               </option>)}
             </select>
           </label>

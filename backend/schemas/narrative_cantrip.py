@@ -191,6 +191,9 @@ class DisguiseAppearance(BaseModel):
         return self
 
 
+DisguiseResource = Literal['slot', 'magic_initiate', 'mask_of_many_faces']
+
+
 class DisguiseSelfCast(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     counter_engine: ClassVar[str] = CantripIntent.counter_engine
@@ -200,7 +203,7 @@ class DisguiseSelfCast(BaseModel):
     expected_world_tick: int = Field(ge=0)
     expected_session_revision: int = Field(ge=0)
     spell_level: int = Field(ge=1, le=9)
-    resource: Literal['slot', 'magic_initiate'] = 'slot'
+    resource: DisguiseResource = 'slot'
     appearance: DisguiseAppearance
     intent: str = Field(default='', max_length=200)
 
@@ -219,7 +222,7 @@ class BattleDisguiseCast(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
 
     appearance: BattleDisguiseAppearance
-    resource: Literal['slot', 'magic_initiate'] = 'slot'
+    resource: DisguiseResource = 'slot'
 
 
 class AppearanceInteraction(BaseModel):
@@ -263,8 +266,8 @@ class VisibleAppearance(BaseModel):
 
 class DisguiseSlot(BaseModel):
     level: int
-    resource: Literal['slot', 'magic_initiate']
-    remaining: int
+    resource: DisguiseResource
+    remaining: int | None
 
 
 class IllusionInvestigation(BaseModel):

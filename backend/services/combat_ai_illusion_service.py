@@ -16,6 +16,7 @@ from services.combat_minor_illusion_service import (
     apply_minor_illusion, is_minor_illusion, require_illusion_placement, validate_illusion_aim, validate_illusion_placement,
 )
 from services.dnd_subclass_progression import has_improved_minor_illusion
+from services.eldritch_invocation_service import MASK_OF_MANY_FACES, has_mask_of_many_faces
 from services.exploration_disguise_service import OUTFITS, battle_disguise_owner, subject_disguise
 from services.exploration_illusion_service import battle_position, live_illusions
 from services.exploration_sleep_service import slot_access
@@ -128,6 +129,8 @@ def illusion_sources(session, combat, caster, *, participants=()):
             spell = spell_service.get('易容术')
             payments = _monster_grant_choices(session,caster,spell,participants)
             if not material_error(caster, spell, others=participants):
+                if not enemy and has_mask_of_many_faces(caster):
+                    payments.append((1, MASK_OF_MANY_FACES, None))
                 if free:
                     payments.append((1, 'magic_initiate', None))
                 for level, key in enumerate(SLOT_KEYS, 1):
@@ -188,12 +191,20 @@ def illusion_options(spell, sources, origin, targets, positions, grid, *, actor)
         {'spell_level':level, '_disguise_cast':BattleDisguiseCast(
             appearance={'height_inches':0,'build':'same','outfit':outfit},
             resource='slot' if grant else resource).model_dump(mode='json'),
-            'presentation':OUTFITS[outfit], 'payment':'魔法学徒次数' if resource=='magic_initiate' else f'{level}环法术位',
+            'presentation':OUTFITS[outfit],
+            'payment':{MASK_OF_MANY_FACES:'万面大师 · 随意施法', 'magic_initiate':'魔法学徒次数'}.get(
+                resource, f'{level}环法术位'),
             'reason':f'只改变自己的装束，显现为{OUTFITS[outfit]}',
-            '_score':-4 if grant and grant.uses_per_day is None else -5 if resource=='magic_initiate' else -8,
+            '_score':_disguise_score(resource, grant),
             **(_grant_payment(grant) if grant else {})}
         for level, resource, grant in sources.get('易容术', []) for outfit in ('traveler','plain')
     ]
+
+
+def _disguise_score(resource, grant):
+    if resource == MASK_OF_MANY_FACES or (grant and grant.uses_per_day is None):
+        return -4
+    return -5 if resource == 'magic_initiate' else -8
 
 
 def capture_ai_illusion(session, combat, caster, spell, level, decision, target_id, dc):

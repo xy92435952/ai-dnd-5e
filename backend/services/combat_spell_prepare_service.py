@@ -25,6 +25,7 @@ from services.combat_spell_target_service import (
 )
 from services.combat_temporary_hp_service import is_armor_of_agathys
 from services.dnd_rules import roll_attack
+from services.eldritch_invocation_service import MASK_OF_MANY_FACES
 from services.magic_initiate_spell_service import magic_initiate_spell_resource
 from services.third_caster_learning_service import third_caster_spell_access_error
 from services.dnd_rules import get_effective_derived
@@ -218,7 +219,9 @@ async def prepare_spell_roll(
 
     magic_initiate_resource = None
     use_magic_initiate_resource = False
-    if not is_cantrip and not skip_slot_validation:
+    uses_slot_or_feat = (not is_cantrip and not skip_slot_validation
+        and (disguise_cast is None or disguise_cast.resource != MASK_OF_MANY_FACES))
+    if uses_slot_or_feat:
         magic_initiate_resource = magic_initiate_spell_resource(
             caster,
             spell_name=spell_name,
@@ -231,7 +234,7 @@ async def prepare_spell_roll(
             and (disguise_cast is None or disguise_cast.resource == 'magic_initiate')
         )
 
-    if not is_cantrip and not skip_slot_validation and not use_magic_initiate_resource:
+    if uses_slot_or_feat and not use_magic_initiate_resource:
         current_slots = dict(caster.spell_slots or {})
         _, slot_error = consume_slot(dict(current_slots), spell_level)
         if slot_error:

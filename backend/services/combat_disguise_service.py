@@ -5,6 +5,7 @@ from pydantic import ValidationError
 from schemas.narrative_cantrip import BattleDisguiseCast
 from services.banishment_world_service import present_in_scene
 from services.combat_spell_application_service import SpellApplicationResult
+from services.eldritch_invocation_service import MASK_OF_MANY_FACES, require_mask_of_many_faces
 from services.exploration_disguise_service import SPELL_NAME, disguise_save_dc, record_disguise
 from services.exploration_sleep_service import slot_access
 from services.spell_component_service import field
@@ -35,6 +36,9 @@ def validate_disguise_battle(session, combat, caster, *, target_ids=(), destinat
 
 
 def validate_disguise_resource(caster, spell_level, resource):
+    if resource == MASK_OF_MANY_FACES:
+        require_mask_of_many_faces(caster, spell_level)
+        return
     learned, free = slot_access(caster, spell_level, SPELL_NAME)
     if resource == 'magic_initiate' and not free:
         raise HTTPException(400, '没有可用的魔法学徒易容术次数。')

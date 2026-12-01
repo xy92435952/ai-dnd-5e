@@ -233,7 +233,8 @@ async def ready_action(
             from services.combat_area_target_service import sphere_board_position
             if not held_illusion or not sphere_board_position(trigger_square):
                 raise HTTPException(400, '请选择当前外观法术可使用的有效战场触发格。')
-        free_disguise = bool(held_illusion and req.disguise_cast and req.disguise_cast.resource == 'magic_initiate')
+        from services.eldritch_invocation_service import MASK_OF_MANY_FACES
+        disguise_resource = req.disguise_cast.resource if held_illusion and req.disguise_cast else None
         character_level = spell_damage_level(actor)
         native_frost = (receipt_key and spell.get('name_en') == 'Ray of Frost'
             and spell.get('rules_version', '5e_2014') == '5e_2014')
@@ -258,11 +259,11 @@ async def ready_action(
         slot_already_consumed = False
         slot_key = None
         slots_remaining = None
-        if free_disguise:
+        if disguise_resource == 'magic_initiate':
             from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
             consume_magic_initiate_spell_use(actor)
             remaining_slots = dict(actor.spell_slots or {})
-        elif effective_spell_level > 0:
+        elif effective_spell_level > 0 and disguise_resource != MASK_OF_MANY_FACES:
             slot_key = spell_service.slot_key(effective_spell_level)
             new_slots, slot_error = spell_service.consume_slot(dict(actor.spell_slots or {}), effective_spell_level)
             if slot_error:

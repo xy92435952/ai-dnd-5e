@@ -18,6 +18,7 @@ from services.combat_death_save_service import turn_token
 from services.progression_service import character_advancement
 from schemas.character_requests import (
     CreateCharacterRequest,
+    EldritchInvocationLearningCommand,
     ExhaustionRequest,
     GeneratePartyRequest,
     LevelUpRequest,
@@ -209,6 +210,35 @@ async def learn_character_illusion_cantrip(character_id: str, req: IllusionCantr
         raise HTTPException(409, '请先完成或停止当前施法。')
     record = grant_for(char, req.illusion_cantrip, policy=effective_spell_sources(session, char))
     char.class_resources = {**(char.class_resources or {}), KEY: record}
+    result = {'request_id': req.request_id, **learning_view(char)}
+    if not session:
+        remember_level_up(char, key, payload, result)
+    return result
+
+
+@router.post('/{character_id}/eldritch-invocations')
+@campaign_character_write()
+async def learn_character_eldritch_invocation(character_id: str, req: EldritchInvocationLearningCommand,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    from services.character_level_up_receipt_service import replay_level_up, remember_level_up
+    from services.eldritch_invocation_service import learn_mask_of_many_faces, learning_view
+    from services.gameplay_domain import read_gameplay_state
+    from services.spell_source_policy_service import effective_spell_sources
+
+    char = await db.get(Character, character_id)
+    key = 'eldritch-invocations:' + req.request_id
+    payload = req.model_dump()
+    if not char.session_id:
+        cached = replay_level_up(char, key, payload)
+        if cached is not None:
+            return cached
+    if req.expected_level != char.level or req.combat_id or req.expected_turn_token:
+        raise HTTPException(409, '角色等级或战斗状态已变化，请刷新。')
+    session = await db.get(Session, char.session_id) if char.session_id else None
+    if session and any(row.caster_id == str(char.id) and row.phase in {'casting', 'ready'}
+            for row in read_gameplay_state(session).adjudication.long_castings.values()):
+        raise HTTPException(409, '请先完成或停止当前施法。')
+    learn_mask_of_many_faces(char, effective_spell_sources(session, char))
     result = {'request_id': req.request_id, **learning_view(char)}
     if not session:
         remember_level_up(char, key, payload, result)

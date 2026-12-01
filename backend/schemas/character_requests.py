@@ -91,6 +91,13 @@ class IllusionCantripLearningCommand(CharacterCommand):
     illusion_cantrip: str | None = Field(default=None, min_length=1, max_length=120)
 
 
+class EldritchInvocationLearningCommand(CharacterCommand):
+    model_config = ConfigDict(extra='forbid')
+    request_id: str = Field(min_length=1, max_length=100)
+    expected_level: int = Field(ge=2, le=20)
+    invocation: Literal['mask_of_many_faces']
+
+
 class PactTomeLearningCommand(CharacterCommand):
     model_config = ConfigDict(extra='forbid')
     request_id: str = Field(min_length=1, max_length=100)

@@ -28,6 +28,7 @@ from services.combat_wild_magic_service import (
     resolve_combat_wild_magic_for_cast,
 )
 from services.dnd_rules import _normalize_class, roll_dice, roll_wild_magic_surge
+from services.eldritch_invocation_service import MASK_OF_MANY_FACES
 from services.magic_initiate_spell_service import (
     MAGIC_INITIATE_RESOURCE_SOURCE,
     MagicInitiateSpellError,
@@ -367,7 +368,9 @@ async def confirm_pending_spell(
     )
 
     spell_resource = (resolution or slow_resume or {}).get('spell_resource')
-    if pending.get("slot_already_consumed") or (disguise_self and pending.get('ready_illusion_cast')):
+    at_will_disguise = disguise_cast is not None and disguise_cast.resource == MASK_OF_MANY_FACES
+    if (pending.get("slot_already_consumed") or (disguise_self and pending.get('ready_illusion_cast'))
+            or at_will_disguise):
         new_slots = dict(caster.spell_slots or {})
     elif pending.get("resource_source") == MAGIC_INITIATE_RESOURCE_SOURCE:
         try:
