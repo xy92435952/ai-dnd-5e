@@ -142,6 +142,7 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
             target_id=req.target_id,
             target_ids=req.target_ids,
             aoe_center=req.aoe_center,
+            illusion_placement=req.illusion_placement,
             area_include_origin=req.area_include_origin,
             area_face_offset_ft=req.area_face_offset_ft,
             destination=req.destination, metamagic=req.metamagic,
@@ -394,7 +395,8 @@ async def confirm_spell_command(session_id, req, db, user_id, *, project_respons
 
     # Preserve the caster's exact confirmation choice while another controller decides.
     from services.rule_support_service import spell_admission_error
-    unsupported = bool(spell_admission_error(spell_name, spell))
+    unsupported = bool(spell_admission_error(spell_name, spell,
+        has_illusion_placement='illusion_placement' in pending))
     check_slow_delay = requires_slow_spell_roll(caster, pending, spell)
     pending["confirmation_payload"] = payload
     _save_ts(combat_obj, caster_entity_id, {**_get_ts(combat_obj, caster_entity_id), "pending_spell": pending})
@@ -500,7 +502,7 @@ async def confirm_spell_command(session_id, req, db, user_id, *, project_respons
     attach_settled_shields(confirmed, pending)
     attach_settled_absorptions(confirmed, pending)
     # LLM vivid narration for spells
-    vivid = None if (confirmed.cancelled or confirmed.dice_detail.get('slow_spell_delayed')
+    vivid = None if ('illusion_placement' in pending or confirmed.cancelled or confirmed.dice_detail.get('slow_spell_delayed')
         or confirmed.dice_detail.get('spell_blocked') or confirmed.dice_detail.get('rays')) else await narrate_action(
         actor_name=caster.name,
         actor_class=spell_actor_class(caster),

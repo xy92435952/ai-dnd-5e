@@ -34,7 +34,7 @@ export default function ExplorationNarrativeCantripPanel({
     return () => { current = false }
   }, [sessionId, characterId, revision, combatRevision, refresh])
 
-  if (!view?.spells?.length && !view?.observed_images?.length && !view?.dismissible_illusion_id
+  if (!view?.spells?.length && !view?.observed_images?.length && !view?.observed_sounds?.length && !view?.dismissible_illusion_id
       && !pending && !result && (combatMode || !error)) return null
 
   const spell = combatMode ? undefined : view?.spells?.includes(chosen) ? chosen : view?.spells?.[0]
@@ -114,6 +114,14 @@ export default function ExplorationNarrativeCantripPanel({
               onClick={() => settle(false, { operation: 'touch', illusion_id: item.id })}>
               {touchCostsAction ? '触摸（动作）' : '触摸'}</button>
           </div>}
+        </li>)}
+      </ul>}
+      {view?.observed_sounds?.length > 0 && <ul aria-label="可听见的场景声响">
+        {view.observed_sounds.map(item => <li key={item.id}>
+          <span>{item.description}，位置 ({item.point.x}, {item.point.y}){item.faint && ' · 微弱的幻象'}</span>
+          {!item.faint && <button type="button" className="btn-ghost" disabled={actionBlocked}
+            onClick={() => settle(false, { operation: 'examine', illusion_id: item.id })}>
+            {combatMode ? '仔细辨听（动作）' : '仔细辨听'}</button>}
         </li>)}
       </ul>}
       {view?.dismissible_illusion_id && <button type="button" className="btn-ghost" disabled={actionBlocked}

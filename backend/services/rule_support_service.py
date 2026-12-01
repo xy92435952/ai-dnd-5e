@@ -12,7 +12,7 @@ REACTIONS = {'Shield', 'Counterspell', 'Hellish Rebuke', 'Absorb Elements', 'Fea
 CONDITIONS = {'Guidance', 'Resistance', 'Bless', 'Hold Person', 'Entangle', 'Web',
               'Command', 'Faerie Fire', 'Blindness/Deafness', 'Fear', 'Silence',
               'Hex', "Hunter's Mark", 'Divine Favor', 'Bane'}
-NARRATIVE = {'Mage Hand', 'Light', 'Prestidigitation', 'Druidcraft', 'Minor Illusion',
+NARRATIVE = {'Mage Hand', 'Light', 'Prestidigitation', 'Druidcraft',
              'Thaumaturgy', 'Message', 'Detect Magic', 'Disguise Self', 'Speak with Animals'}
 # These descriptions promise specific mechanics which a generic status cannot
 # reproduce. Enable each only when its own executor and persistence are present.
@@ -45,6 +45,10 @@ def spell_support(name, spell):
                       if key.casefold() == canonical.casefold()), canonical)
     if canonical in MISSING:
         return support_entry('unsupported', MISSING[canonical])
+    if canonical == 'Minor Illusion':
+        return support_entry('simplified', '在30尺内的有路径落点创造声响或五尺物体图像，持续一分钟。图像可被穿过、触碰或辨析。', combat_mode='action',
+            limitations=['战斗普通施法选择一项预设声响或图像；探索可由主持从相同范围的表现中选择。',
+                '行动中可以解消，重新施放替换原幻象。可被反制，不消耗法术位。准备和托管施放尚未接入。'])
     if canonical == 'Mending':
         return support_entry('simplified', '在修复术面板选择具体破损，花费一分钟持续施法；支持随身物品、他人持有物、地面物件及场景物体与构装体。可暂停等待反应或恢复原请求。',
             combat_mode='long_casting', limitations=[
@@ -271,7 +275,10 @@ def with_spell_support(name, spell):
     return entry
 
 
-def spell_admission_error(name, spell):
+def spell_admission_error(name, spell, *, has_illusion_placement=False):
+    from services.combat_minor_illusion_service import is_minor_illusion
+    if is_minor_illusion(spell) and not has_illusion_placement:
+        return '次级幻象须通过普通施法选择形式、表现及落点；未消耗本次行动或法术位。'
     support = spell_support(name, spell)
     if support['combat_mode'] == 'long_casting':
         return f'{name}需要长时间施法，请在修复术面板选择破损并开始；未消耗本次行动或法术位。'

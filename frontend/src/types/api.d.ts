@@ -3068,6 +3068,8 @@ export interface components {
             dismissible_illusion_id?: string | null;
             /** Observed Images */
             observed_images?: components["schemas"]["ObservedImage"][];
+            /** Observed Sounds */
+            observed_sounds?: components["schemas"]["ObservedSound"][];
             /** Session Revision */
             session_revision: number;
             /** Spells */
@@ -5077,6 +5079,20 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** IllusionPlacement */
+        IllusionPlacement: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "sound" | "image";
+            /**
+             * Option Id
+             * @enum {string}
+             */
+            option_id: "chest" | "chair" | "footprints" | "bell" | "footsteps" | "rustle";
+            point: components["schemas"]["TouchPosition"];
+        };
         /** JoinRoomRequest */
         JoinRoomRequest: {
             /** Room Code */
@@ -5794,6 +5810,16 @@ export interface components {
             id: string;
             /** Object Name */
             object_name: string;
+            point: components["schemas"]["TouchPosition"];
+        };
+        /** ObservedSound */
+        ObservedSound: {
+            /** Description */
+            description: string;
+            /** Faint */
+            faint: boolean;
+            /** Id */
+            id: string;
             point: components["schemas"]["TouchPosition"];
         };
         /** PactTomeLearningCommand */
@@ -7105,6 +7131,7 @@ export interface components {
             destination?: string | null;
             /** Expected Turn Token */
             expected_turn_token: string;
+            illusion_placement?: components["schemas"]["IllusionPlacement"] | null;
             /** Metamagic */
             metamagic?: string | null;
             /** Request Id */
@@ -7146,6 +7173,7 @@ export interface components {
             destination?: string | null;
             /** Expected Turn Token */
             expected_turn_token: string;
+            illusion_placement?: components["schemas"]["IllusionPlacement"] | null;
             /** Metamagic */
             metamagic?: string | null;
             /** Ray Targeting */

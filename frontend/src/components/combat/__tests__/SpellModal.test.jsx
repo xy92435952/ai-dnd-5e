@@ -3,6 +3,31 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import SpellModal from '../SpellModal'
 
 describe('SpellModal', () => {
+  it('chooses a single Minor Illusion mode and an exact elevated placement', async () => {
+    const spell = { name: '次级幻象', name_en: 'Minor Illusion', level: 0, range: 6, type: 'utility', casting_time: 'action' }
+    const cast = vi.fn()
+    render(<SpellModal spells={[spell]} quickPick={spell.name} playerId="p"
+      combat={{ entities: { p: { id: 'p', char_class: 'Wizard' }, enemy: { id: 'enemy' } },
+        entity_positions: { p: { x: 5, y: 5, z: 0 } } }}
+      selectedTarget="enemy" onCast={cast} onReady={vi.fn()} />)
+    const mode = await screen.findByRole('combobox', { name: '幻象形式' })
+    fireEvent.change(mode, { target: { value: 'sound' } })
+    const presentation = screen.getByRole('combobox', { name: '幻象表现' })
+    expect(within(presentation).queryByRole('option', { name: '木箱' })).not.toBeInTheDocument()
+    fireEvent.change(presentation, { target: { value: 'footsteps' } })
+    fireEvent.change(screen.getByRole('spinbutton', { name: '横格' }), { target: { value: '12' } })
+    const button = screen.getByRole('button', { name: '施放【次级幻象】' })
+    expect(button).toBeDisabled()
+    fireEvent.change(screen.getByRole('spinbutton', { name: '横格' }), { target: { value: '11' } })
+    fireEvent.change(screen.getByRole('spinbutton', { name: '高度（尺）' }), { target: { value: '5.5' } })
+    expect(button).toBeEnabled()
+    fireEvent.click(button)
+    expect(cast).toHaveBeenCalledExactlyOnceWith(spell, 0, {
+      illusion_placement: { mode: 'sound', option_id: 'footsteps', point: { x: 11, y: 5, z: 5.5 } },
+    })
+    expect(screen.queryByRole('button', { name: '准备【次级幻象】' })).not.toBeInTheDocument()
+  })
+
   it.each([
     ['护盾', 'Shield', 1, 'reaction', { combat_mode: 'reaction' }],
     ['反制法术', 'Counterspell', 3, 'reaction', { combat_mode: 'reaction' }],

@@ -75,7 +75,7 @@ async def test_late_npc_reads_no_model_until_real_interval_and_examines_once(
     assert model.await_count == 1  # The late NPC has already reacted to the image.
 
 
-async def enter_illusion_battle(client, db_session, two_observers, *, trusted=True, nearby=False):
+async def enter_illusion_battle(client, db_session, two_observers, *, trusted=True, nearby=False, cast_before=True):
     session, caster, visitor, owner, guest = two_observers
     state = read_gameplay_state(session)
     scene = state.world.physical_scene
@@ -87,7 +87,8 @@ async def enter_illusion_battle(client, db_session, two_observers, *, trusted=Tr
     state.world.entities['sentry'] = WorldEntity(id='sentry',kind='npc',name='远处守卫',location_id=scene.location_id)
     write_gameplay_state(session, state)
     await db_session.commit()
-    await cast_image(client, db_session, two_observers)
+    if cast_before:
+        await cast_image(client, db_session, two_observers)
 
     state = read_gameplay_state(session)
     scene = state.world.physical_scene
@@ -162,10 +163,10 @@ async def test_bound_combat_movement_and_real_exit_keep_personal_illusion_state(
         assert final['world_tick'] == 2
 
 
-def interaction_command(view, actor, operation):
+def interaction_command(view, actor, operation, *, effect_id=None):
     return {
         'character_id': str(actor.id), 'request_id': str(uuid4()), 'operation': operation,
-        'illusion_id': view['observed_images'][0]['id'], 'expected_world_tick': view['world_tick'],
+        'illusion_id': effect_id or view['observed_images'][0]['id'], 'expected_world_tick': view['world_tick'],
         'expected_session_revision': view['session_revision'],
         'battle': {field: view['battle'][field] for field in ('combat_id','expected_turn_token','expected_combat_revision')},
     }

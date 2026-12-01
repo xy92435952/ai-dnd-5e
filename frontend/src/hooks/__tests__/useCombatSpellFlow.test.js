@@ -7,6 +7,25 @@ import { useCombatSpellFlow } from '../useCombatSpellFlow'
 
 const spell = { name: '魔法飞弹', type: 'damage' }
 
+it('reuses the exact Minor Illusion placement after losing the declaration response', async () => {
+  const illusion = { name: '次级幻象', name_en: 'Minor Illusion', level: 0, type: 'utility' }
+  const p = props()
+  p.combat.entity_positions = { p: { x: 5, y: 5, z: 0 } }
+  const placement = { mode: 'image', option_id: 'chair', point: { x: 6, y: 5, z: 5 } }
+  spellRoll.mockRejectedValueOnce(new Error('lost response'))
+  const first = renderHook(() => useCombatSpellFlow(p))
+  await act(() => first.result.current.handleCastSpell(illusion, 0, { illusion_placement: placement }))
+  const intent = spellRoll.mock.calls[0][1]
+  expect(intent.illusion_placement).toEqual(placement)
+  expect(intent.target_id).toBeNull()
+  expect(intent.target_ids).toEqual([])
+  first.unmount()
+  const second = renderHook(() => useCombatSpellFlow(p))
+  await act(() => second.result.current.handleCastSpell())
+  expect(spellRoll.mock.calls[1][1]).toEqual(intent)
+  expect(spellConfirm).toHaveBeenCalledExactlyOnceWith('s', 'pending', {})
+})
+
 it('keeps the original Orb element after a lost preparation and remount', async () => {
   const orb = { name: '繁彩球', name_en: 'Chromatic Orb', level: 1, type: 'damage' }
   const p = props()

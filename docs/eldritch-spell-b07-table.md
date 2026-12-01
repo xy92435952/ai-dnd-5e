@@ -15,7 +15,7 @@
 | 0 · 光明术 / Light | PHB2014 | narrative | 物体附着、拒绝目标的DEX豁免、亮/暗光半径及同施法者替换旧光源未执行。 |
 | 0 · 法师之手 / Mage Hand | PHB2014 | narrative | 独立手位置、10磅限制、动作操控、距离消散和物品权限/交互未执行。 |
 | 0 · 修复术 / Mending | PHB2014 | simplified | 长施法与目标执行器已接正式目录，魔法学徒五种合法职业来源已验；有限游戏范围为simplified，其他特殊施法来源/超魔、立体触及及独立联合签收仍待验，不能按目录准入计完整。 |
-| 0 · 次级幻象 / Minor Illusion | PHB2014 | narrative | 声音/物体影像选择、调查检定/识破者私有视图、物理穿透和1分钟结束未执行。 |
+| 0 · 次级幻象 / Minor Illusion | PHB2014 | simplified | 普通战斗及可信探索已接预设声响/图像、接触穿透、原DC、个人识破与反制；准备、托管施放及自由表现仍待验收。 |
 | 0 · 毒液喷射 / Poison Spray | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p1-142.md) |
 | 0 · 预知 / Prestidigitation | PHB2014 | narrative | 不同效果时限、最多三个持续效果、物体变化和主动解除未执行；中文“预知”误导用途。 |
 | 0 · 霜能射线 / Ray of Frost | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p1-142.md) |

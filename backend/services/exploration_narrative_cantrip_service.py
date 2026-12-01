@@ -14,7 +14,7 @@ from services.combat_action_rules_service import action_blocking_reasons
 from services.combat_boss_command_service import assert_no_pending_boss_window
 from services.combat_command_service import combat_receipt, remember_combat_response, replay_combat_response
 from services.combat_core_spell_service import sight_blocked
-from services.exploration_illusion_service import IMAGE_OBJECTS, battle_observations, observation_view
+from services.exploration_illusion_service import IMAGE_OBJECTS, ILLUSION_SOUNDS, battle_observations, observation_view
 from services.exploration_interval_service import advance_exploration_interval
 from services.exploration_npc_ruling_service import rule_observers
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
@@ -36,8 +36,7 @@ class Cantrip:
 
 
 CANTRIPS = {
-    'minor-illusion': Cantrip('次级幻象', '次级幻象', 30,
-        {'bell': '一声铃响', 'footsteps': '一串脚步声', 'rustle': '一阵轻微窸窣声'}),
+    'minor-illusion': Cantrip('次级幻象', '次级幻象', 30, ILLUSION_SOUNDS),
     'prestidigitation': Cantrip('预知', '魔法伎俩', 10,
         {'dust_lifts': '尘垢轻轻散去', 'stain_fades': '污痕从表面褪去'}),
     'mage-hand': Cantrip('法师之手', '法师之手', 30,
@@ -123,9 +122,10 @@ def view_cantrips(session, caster, combat=None):
     view.active = [ActiveCantrip(spell=row.spell, point=row.point, option_id=row.option_id,
         expires_at_tick=row.expires_at_tick, illusion_mode=row.illusion_mode) for row in state.adjudication.narrative_cantrips.values()
         if row.caster_id == str(caster.id) and row.anchor.model_dump() == scope(session)
-        and row.expires_at_tick > view.world_tick]
-    view.observed_images, view.dismissible_illusion_id = observation_view(session, state, caster, scene, origin)
-    if not (view.spells or view.observed_images or view.dismissible_illusion_id):
+        and row.expires_at_tick > view.world_tick and row.combat_id is None]
+    view.observed_images, view.observed_sounds, view.dismissible_illusion_id = observation_view(
+        session, state, caster, scene, origin)
+    if not (view.spells or view.observed_images or view.observed_sounds or view.dismissible_illusion_id):
         return view
     view.board = CantripBoard(width=scene.width, height=scene.height, origin=origin)
     if 'prestidigitation' in view.spells:

@@ -45,6 +45,8 @@ class StoredCantrip(ActiveCantrip):
     caster_id: str
     anchor: PhysicalSceneAnchor
     spell_save_dc: int | None = Field(default=None, exclude_if=lambda value: value is None)
+    cast_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    combat_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     observer_rulings: dict[str, ObserverRuling] = Field(default_factory=dict, exclude_if=lambda value: not value)
     discerned_by: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
 
@@ -55,6 +57,20 @@ class IllusionCombatTurn(BaseModel):
     combat_id: str = Field(min_length=1, max_length=100)
     expected_turn_token: str = Field(min_length=1, max_length=220)
     expected_combat_revision: int = Field(ge=0)
+
+
+class IllusionPlacement(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+
+    mode: IllusionMode
+    option_id: Literal['chest', 'chair', 'footprints', 'bell', 'footsteps', 'rustle']
+    point: TouchPosition
+
+    @model_validator(mode='after')
+    def validate_option(self):
+        if (self.option_id in {'chest', 'chair', 'footprints'}) != (self.mode == 'image'):
+            raise ValueError('Choose a presentation of the requested illusion mode')
+        return self
 
 
 class IllusionInteraction(BaseModel):
@@ -118,6 +134,13 @@ class ObservedImage(BaseModel):
     can_touch: bool
 
 
+class ObservedSound(BaseModel):
+    id: str
+    description: str
+    point: TouchPosition
+    faint: bool
+
+
 class IllusionCombatOptions(IllusionCombatTurn):
     action_available: bool
     touch_cost: Literal['object_interaction', 'action'] | None
@@ -131,6 +154,7 @@ class CantripView(BaseModel):
     cleanable_objects: list[CleanableObject] = Field(default_factory=list)
     active: list[ActiveCantrip] = Field(default_factory=list)
     observed_images: list[ObservedImage] = Field(default_factory=list, exclude_if=lambda value: not value)
+    observed_sounds: list[ObservedSound] = Field(default_factory=list, exclude_if=lambda value: not value)
     dismissible_illusion_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     battle: IllusionCombatOptions | None = Field(default=None, exclude_if=lambda value: value is None)
     disabled_reason: str | None = None

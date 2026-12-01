@@ -13,8 +13,8 @@
   },
   "support_counts": {
     "complete": 20,
-    "narrative": 5,
-    "simplified": 13,
+    "narrative": 4,
+    "simplified": 14,
     "unsupported": 10
   },
   "missing_source_metadata_count": 45,
@@ -1914,11 +1914,14 @@
         "can_use_restricted_slot": false
       },
       "runtime_support": {
-        "status": "narrative",
-        "label": "叙事用途",
-        "summary": "可向主持描述用途；没有自动战斗效果，叙事不代表数值已经生效。",
-        "combat_mode": "unavailable",
-        "limitations": [],
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "在30尺内的有路径落点创造声响或五尺物体图像，持续一分钟。图像可被穿过、触碰或辨析。",
+        "combat_mode": "action",
+        "limitations": [
+          "战斗普通施法选择一项预设声响或图像；探索可由主持从相同范围的表现中选择。",
+          "行动中可以解消，重新施放替换原幻象。可被反制，不消耗法术位。准备和托管施放尚未接入。"
+        ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
@@ -1927,24 +1930,30 @@
       "review_status": "code_review_requires_work",
       "bounded_acceptance": null,
       "executor": [
-        "backend/services/rule_support_service.py"
+        "backend/services/rule_support_service.py",
+        "backend/services/combat_minor_illusion_service.py",
+        "backend/services/exploration_illusion_service.py",
+        "backend/services/exploration_narrative_cantrip_service.py"
       ],
       "evidence": [
-        "backend/tests/unit/test_rule_support.py"
+        "backend/tests/unit/test_rule_support.py",
+        "backend/tests/integration/test_combat_minor_illusion.py",
+        "backend/tests/integration/test_exploration_illusion_transitions.py",
+        "docs/eldritch-ai-exploration-adjudication.md"
       ],
       "behavior_review": {
-        "target_cost": "只有叙事标签；战斗准入在扣费前拒绝，没有权威的探索目标/费用事务。",
-        "duration_end": "无该法术独立状态/计时/结束执行器。",
-        "persistence_replay": "聊天保存不等于法术状态持久化；未实现。",
-        "multiplayer": "无数值效果与玩家私有信息授权链；未实现。",
-        "ui": "可读条目/向主持描述；没有对应法术交互流程。"
+        "target_cost": "30尺内选择一个无完全掩护的三维点，核实戏法来源和姿势/材料，动作施放不扣法术位。",
+        "duration_end": "单一声响或图像按十个共用六秒时段计时，成功重施替换，原施法者可用动作解消。可信战场位置跨阶段保留。",
+        "persistence_replay": "复用战斗及探索的正式回执。落点、版本、反制后的原请求和个人检定由服务端持久化。",
+        "multiplayer": "操作者限定角色行动和回执，感知与识破按角色投影；本批不签收准备动作和托管施法。",
+        "ui": "战斗法术书选择形式、表现和落点；探索及战斗视角分别显示可感知内容，提供接触、辨析和解消。"
       },
       "gaps": [
-        "声音/物体影像选择、调查检定/识破者私有视图、物理穿透和1分钟结束未执行。"
+        "普通战斗及可信探索已接预设声响/图像、接触穿透、原DC、个人识破与反制；准备、托管施放及自由表现仍待验收。"
       ],
       "estimate_days": [
-        1,
-        2
+        0.5,
+        1.0
       ],
       "estimate_status": "engineering_range_not_elapsed_time",
       "implementation_plan": {
@@ -1953,8 +1962,8 @@
         "acceptance_focus": "声音/物体影像、调查识破、物理穿透和私有视图",
         "phase": "Goal3.1-E",
         "estimate_days": [
-          1,
-          2
+          0.5,
+          1.0
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
         "estimate_confidence": "medium_dependency_sensitive",

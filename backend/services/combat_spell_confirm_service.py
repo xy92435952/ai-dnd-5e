@@ -189,9 +189,15 @@ async def confirm_pending_spell(
         from services.combat_chromatic_orb_service import bind_chromatic_orb_plan
         spell = bind_chromatic_orb_plan(spell, pending['chromatic_orb_plan'])
     object_plan = pending.get('fire_bolt_object_plan')
+    from services.combat_minor_illusion_service import (
+        apply_minor_illusion, is_minor_illusion, require_illusion_placement, validate_illusion_placement,
+    )
+    minor_illusion = is_minor_illusion(spell)
+    illusion_placement = None
     from services.rule_support_service import spell_admission_error
     from services.third_caster_learning_service import third_caster_spell_access_error
-    support_error = spell_admission_error(runtime_spell_name, spell) or (
+    support_error = spell_admission_error(runtime_spell_name, spell,
+        has_illusion_placement='illusion_placement' in pending) or (
         third_caster_spell_access_error(caster, runtime_spell_name, spell, pending['spell_level'])
         if not resolution and not pending.get('cast_costs_paid') and not pending.get('slot_already_consumed') else None)
     from services.combat_core_spell_service import validate_core_spell
@@ -212,6 +218,10 @@ async def confirm_pending_spell(
         support_error = core_error
     if not support_error:
         try:
+            if minor_illusion:
+                illusion_placement = require_illusion_placement(pending)
+                validate_illusion_placement(session, combat_obj, caster, illusion_placement,
+                    target_ids=resolved_core_targets, destination=pending.get('destination'), aoe_center=pending.get('aoe_center'))
             if not resolution and not pending.get('cast_costs_paid') and not pending.get('slot_already_consumed'):
                 resolved_core_targets = await validate_first_cantrip_targets(db, spell=spell,
                     session=session, caster=caster, caster_id=caster_entity_id,
@@ -561,7 +571,11 @@ async def confirm_pending_spell(
                     pending=pending, spell=spell, cast_state=checkpoint_cast_state,
                     checkpoint=checkpoint, application=application)
     apply_effects = apply_confirmed_spell_effects
-    if is_color_spray(spell):
+    if minor_illusion:
+        async def apply_effects(db, **arguments):
+            return apply_minor_illusion(session, combat_obj, caster_entity_id, pending, illusion_placement,
+                arguments['spell_save_dc'])
+    elif is_color_spray(spell):
         async def apply_effects(db, **arguments):
             return await apply_color_spray(db, session=session, combat=combat_obj, caster=caster,
                 caster_id=caster_entity_id, spell_level=area_snapshot['spell_level'], plan=area_plan, enemies=enemies)

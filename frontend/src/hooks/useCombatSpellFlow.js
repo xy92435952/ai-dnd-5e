@@ -16,6 +16,7 @@ import { formatCombatError } from '../utils/combatErrors'
 import { buildCombatResultImpactSummary, buildCombatStateChangeSummary } from '../utils/combatLog'
 import { getBardicInspiration } from '../utils/bardicInspiration'
 import { wildFireballRolls } from '../utils/wildMagicFireball'
+import { minorIllusionPlacementError } from '../utils/minorIllusion'
 
 function readCommand(key) {
   try {
@@ -115,6 +116,9 @@ export function useCombatSpellFlow({
       const available = playerSpellSlots ? lvl => (playerSpellSlots[slotLabel(lvl)] || 0)
         + (getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel: lvl }).canUse ? 1 : 0) : null
       const center = placement.aoe_center || aoeHover
+      const illusion = spellNameMatches(spell, 'Minor Illusion')
+      const illusionError = illusion ? minorIllusionPlacementError(placement.illusion_placement,
+        combat.entity_positions?.[playerId]) : ''
       const areaSpell = { ...spell,
         ...(typeof placement.area_include_origin === 'boolean' ? { area_include_origin: placement.area_include_origin } : {}),
         ...(typeof placement.area_face_offset_ft === 'number' ? { area_face_offset_ft: placement.area_face_offset_ft } : {}) }
@@ -139,12 +143,12 @@ export function useCombatSpellFlow({
         setError('火焰射线只能选择一个攻击目标'); return
       }
       const missileError = missiles ? spellMissileDisabledReason(castOptions, missiles) : ''
-      const blocked = chromaticOrbChoiceError(spell, placement.spell_damage_type) || missileError || slowError || acidError || banishError || rayError || getSpellCastDisabledReason({
+      const blocked = illusionError || chromaticOrbChoiceError(spell, placement.spell_damage_type) || missileError || slowError || acidError || banishError || rayError || getSpellCastDisabledReason({
         ...castOptions,
-        selectedTarget: blightTargets?.[0] || fireBoltTargets?.[0] || missiles?.[0] || slowIds?.[0] || acidIds?.[0] || banishIds?.[0] || rays?.[0] || selectedTarget,
+        selectedTarget: illusion ? null : blightTargets?.[0] || fireBoltTargets?.[0] || missiles?.[0] || slowIds?.[0] || acidIds?.[0] || banishIds?.[0] || rays?.[0] || selectedTarget,
         aoeHover: center, destination: placement.destination })
       if (blocked) { setError(blocked); return }
-      const targetIds = blightTargets || fireBoltTargets || missiles || slowIds || acidIds || banishIds || rays || collectSpellCastTargetIds({ spell: areaSpell, selectedTarget, playerId, combat, aoeHover: center, level })
+      const targetIds = illusion ? [] : blightTargets || fireBoltTargets || missiles || slowIds || acidIds || banishIds || rays || collectSpellCastTargetIds({ spell: areaSpell, selectedTarget, playerId, combat, aoeHover: center, level })
       const bardicTarget = targetIds.includes(selectedTarget) ? selectedTarget : (targetIds.length === 1 ? targetIds[0] : null)
       const bardicEntity = combat?.entities?.[bardicTarget] || (caster?.id === bardicTarget ? caster : null)
       const useBardic = Boolean(useBardicSpellSave && (spell.save || spell.save_ability || spell.saving_throw)
@@ -156,6 +160,7 @@ export function useCombatSpellFlow({
         expected_turn_token: getCombatTurnToken(combat), caster_id: playerId,
         spell_name: spell.name, spell_level: level, target_id: targetIds[0] || null, target_ids: targetIds,
         ...(spell.aoe && center ? { aoe_center: center } : {}),
+        ...(illusion ? { illusion_placement: placement.illusion_placement } : {}),
         ...(typeof placement.area_include_origin === 'boolean' ? { area_include_origin: placement.area_include_origin } : {}),
         ...(typeof placement.area_face_offset_ft === 'number' ? { area_face_offset_ft: placement.area_face_offset_ft } : {}),
         ...(spell.teleport_range ? { destination: placement.destination } : {}),

@@ -169,12 +169,10 @@ def enter_combat_clock(session, combat):
                                           last_combat_round=int(combat.round_number or 1) - 1)
     from services.combat_touch_scene_service import combat_contact_anchor
     contact_anchor = combat_contact_anchor(session, combat, state.world)
-    image_bound = bool(contact_anchor and state.world.physical_scene and any(
-        effect.spell == 'minor-illusion' and effect.illusion_mode == 'image'
-        for effect in state.adjudication.narrative_cantrips.values()))
+    illusion_bound = bool(contact_anchor and state.world.physical_scene)
     state.adjudication.combat_clock = CombatWorldClock(combat_id=str(combat.id),
         round_number=int(combat.round_number or 1), condition_clock_version=1,
-        contact_anchor=contact_anchor, illusion_geometry_bound=image_bound)
+        contact_anchor=contact_anchor, illusion_geometry_bound=illusion_bound)
     state.world.physical_scene = None
     write_gameplay_state(session, state)
 

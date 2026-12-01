@@ -236,12 +236,18 @@ async def rebuild_delayed_spell_aim(db, session, combat, caster, frame, *, targe
     if rays.get('targeting') == 'sequential':
         original_targets = original_targets[:1]
     chosen = targets if targets is not None else original_targets
+    if 'illusion_placement' in stored:
+        from services.combat_minor_illusion_service import require_illusion_placement
+        illusion_placement = require_illusion_placement(stored)
+    else:
+        illusion_placement = None
     try:
         prepared = await prepare_spell_roll(db, session=session, combat_obj=combat, caster=caster,
             caster_id=str(caster.id), spell_name=stored['spell_name'], spell=spell, spell_level=stored['spell_level'],
             target_id=chosen[0] if chosen else None, target_ids=chosen,
             aoe_center=center if center is not None else stored.get('aoe_center'),
             destination=destination if destination is not None else stored.get('destination'),
+            illusion_placement=illusion_placement,
             enemies=list((session.game_state or {}).get('enemies', [])),
             default_turn_state=DEFAULT_TURN_STATE, get_turn_state=get_turn_state,
             consume_slot=spell_service.consume_slot, calc_upcast_dice=spell_service.calc_upcast_dice,

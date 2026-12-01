@@ -92,6 +92,7 @@ async def prepare_spell_roll(
     target_id: str | None,
     target_ids: list[str] | None,
     aoe_center: dict[str, Any] | None = None,
+    illusion_placement=None,
     destination: str | None = None,
     metamagic: str | None = None,
     ray_targeting: str | None = None,
@@ -153,8 +154,16 @@ async def prepare_spell_roll(
         spell_name = canonical_spell_name(spell_name, None if paid_cast else caster)
     except ValueError as exc:
         raise CombatSpellRollError(409, str(exc)) from exc
+    from services.combat_minor_illusion_service import is_minor_illusion, validate_illusion_placement
+    if illusion_placement is not None:
+        if not is_minor_illusion(spell) or release_readied_spell:
+            raise HTTPException(400, '幻象落点仅用于次级幻象的普通施法。')
+        if spell_level != 0:
+            raise HTTPException(400, '次级幻象的环级必须为0。')
+        validate_illusion_placement(session, combat_obj, caster, illusion_placement,
+            target_ids=target_ids or ([target_id] if target_id else []), destination=destination, aoe_center=aoe_center)
     from services.rule_support_service import spell_admission_error
-    support_error = spell_admission_error(spell_name, spell) or (
+    support_error = spell_admission_error(spell_name, spell, has_illusion_placement=illusion_placement is not None) or (
         third_caster_spell_access_error(caster, spell_name, spell, spell_level) if not paid_cast else None)
     if support_error:
         raise CombatSpellRollError(400, support_error)
@@ -435,6 +444,8 @@ async def prepare_spell_roll(
         pending_spell[CAST_KEY] = spell[CAST_KEY]
     if destination is not None:
         pending_spell['destination'] = destination
+    if illusion_placement is not None:
+        pending_spell['illusion_placement'] = illusion_placement.model_dump(mode='json')
     if metamagic:
         pending_spell['metamagic'] = metamagic
     if combat_obj and store_pending_spell_result:

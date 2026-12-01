@@ -48,6 +48,7 @@ import {
 } from '../../utils/combat'
 import { buildSpellCastPlan } from '../../utils/spellCastPlan'
 import { getBardicInspiration } from '../../utils/bardicInspiration'
+import { minorIllusionOptions, minorIllusionPlacementError } from '../../utils/minorIllusion'
 
 function isCantripSpell(spell, cantripNames) {
   return spell.level === 0 || (cantripNames || []).some(name => spellNameMatches(spell, name))
@@ -96,6 +97,15 @@ export default function SpellModal({
   const [originChoice, setOriginChoice] = useState(null)
   const [faceOffsetChoice, setFaceOffsetChoice] = useState(null)
   const [iceStormOriginChoice, setIceStormOriginChoice] = useState(null)
+  const [illusionMode, setIllusionMode] = useState('image')
+  const [illusionOption, setIllusionOption] = useState('chest')
+  const [illusionDraft, setIllusionDraft] = useState({})
+  const illusion = spellNameMatches(selectedSpell, 'Minor Illusion')
+  const illusionOrigin = combat?.entity_positions?.[playerId]
+  const illusionAxes = [['x', '横格', 19], ['y', '纵格', 11], ['z', '高度（尺）', 10000]]
+  const illusionPoint = Object.fromEntries(illusionAxes.map(([axis]) => [axis, illusionDraft[axis] ?? illusionOrigin?.[axis] ?? 0]))
+  const illusionPlacement = illusion ? { mode: illusionMode, option_id: illusionOption,
+    point: Object.fromEntries(Object.entries(illusionPoint).map(([axis, value]) => [axis, value === '' ? NaN : Number(value)])) } : null
   const burningHands = spellNameMatches(selectedSpell, 'Burning Hands')
   const colorSpray = spellNameMatches(selectedSpell, 'Color Spray')
   const thunderwave = spellNameMatches(selectedSpell, 'Thunderwave')
@@ -120,7 +130,7 @@ export default function SpellModal({
   const banishKey = `${selectedSpell?.name}:${level}`
   const banishIds = useMemo(() => banishChoice?.key === banishKey ? banishChoice.ids : selectedTarget ? [selectedTarget] : [],
     [banishChoice, banishKey, selectedTarget])
-  const primaryTarget = plantId || fireBoltObjectId || (banishing ? banishIds[0] || null : acidSplash ? acidIds[0] || null : selectedTarget)
+  const primaryTarget = illusion ? null : plantId || fireBoltObjectId || (banishing ? banishIds[0] || null : acidSplash ? acidIds[0] || null : selectedTarget)
   const rayCount = spellRayCount(selectedSpell, level)
   const missileCount = spellMissileCount(selectedSpell, level)
   const missileKey = `${selectedSpell?.name}:${level}`
@@ -204,7 +214,8 @@ export default function SpellModal({
   const missileError = missileCount ? spellMissileDisabledReason(castOptions, missileTargets) : ''
   const slowError = slow ? slowTargetError({ spell: effectiveSpell, ids: slowIds, playerId, combat,
     aoeHover: lockedCenter ? slowAim : null }) : ''
-  const effectiveCastDisabledReason = orbError || slowError || (missileCount
+  const illusionError = illusion ? minorIllusionPlacementError(illusionPlacement, illusionOrigin) : ''
+  const effectiveCastDisabledReason = illusionError || orbError || slowError || (missileCount
     ? (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || missileError
     : castDisabledReason)
   const canCast = !effectiveCastDisabledReason
@@ -306,6 +317,27 @@ export default function SpellModal({
           onChange={id => setFireBoltChoice({ spell: selectedSpell.name, id })} />}
         {blight && <BlightPlantTargetPicker combat={combat} creatureId={selectedTarget} plantId={plantId}
           onChange={id => setPlantChoice({ spell: selectedSpell.name, id })} />}
+        {illusion && <div className="spell-metamagic">
+          <label>幻象形式
+            <select value={illusionMode} onChange={event => {
+              const mode = event.target.value
+              setIllusionMode(mode)
+              setIllusionOption(Object.keys(minorIllusionOptions[mode])[0])
+            }}>
+              <option value="image">物体图像</option>
+              <option value="sound">声响</option>
+            </select>
+          </label>
+          <label>幻象表现
+            <select value={illusionOption} onChange={event => setIllusionOption(event.target.value)}>
+              {Object.entries(minorIllusionOptions[illusionMode]).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+          {illusionAxes.map(([axis, label, max]) => <label key={axis}>{label}
+            <input type="number" min={0} max={max} step={axis === 'z' ? 'any' : 1} value={illusionPoint[axis]}
+              onChange={event => setIllusionDraft({ ...illusionDraft, [axis]: event.target.value })} />
+          </label>)}
+        </div>}
         {orb && <div className="spell-metamagic">
           <label>繁彩球伤害类型
             <select aria-label="繁彩球伤害类型" value={orbDamageType}
@@ -452,7 +484,9 @@ export default function SpellModal({
           disabledReason={effectiveCastDisabledReason}
           selectedSpell={selectedSpell}
           level={level}
-          onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash || orb || fireBoltObjectId || plantId
+          onCast={(spell, castLevel) => illusion ? onCast(spell, 0, {
+            illusion_placement: illusionPlacement, ...(metamagic ? { metamagic } : {}),
+          }) : needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash || orb || fireBoltObjectId || plantId
             ? onCast(spell, castLevel, { ...(plantId ? { target_ids: [plantId] } : {}), ...(fireBoltObjectId ? { target_ids: [fireBoltObjectId] } : {}), ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(slow ? { target_ids: slowIds, area_include_origin: slowPlacement.includeOrigin } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(directionalOrigin ? { area_include_origin: includeOrigin } : {}), ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}

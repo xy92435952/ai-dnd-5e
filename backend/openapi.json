@@ -1310,6 +1310,13 @@
             "title": "Observed Images",
             "type": "array"
           },
+          "observed_sounds": {
+            "items": {
+              "$ref": "#/components/schemas/ObservedSound"
+            },
+            "title": "Observed Sounds",
+            "type": "array"
+          },
           "session_revision": {
             "title": "Session Revision",
             "type": "integer"
@@ -6419,6 +6426,41 @@
         "title": "IllusionInvestigation",
         "type": "object"
       },
+      "IllusionPlacement": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "sound",
+              "image"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "option_id": {
+            "enum": [
+              "chest",
+              "chair",
+              "footprints",
+              "bell",
+              "footsteps",
+              "rustle"
+            ],
+            "title": "Option Id",
+            "type": "string"
+          },
+          "point": {
+            "$ref": "#/components/schemas/TouchPosition"
+          }
+        },
+        "required": [
+          "mode",
+          "option_id",
+          "point"
+        ],
+        "title": "IllusionPlacement",
+        "type": "object"
+      },
       "JoinRoomRequest": {
         "properties": {
           "room_code": {
@@ -8611,6 +8653,33 @@
           "can_touch"
         ],
         "title": "ObservedImage",
+        "type": "object"
+      },
+      "ObservedSound": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "faint": {
+            "title": "Faint",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "point": {
+            "$ref": "#/components/schemas/TouchPosition"
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "point",
+          "faint"
+        ],
+        "title": "ObservedSound",
         "type": "object"
       },
       "PactTomeLearningCommand": {
@@ -12317,6 +12386,16 @@
             "title": "Expected Turn Token",
             "type": "string"
           },
+          "illusion_placement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IllusionPlacement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "metamagic": {
             "anyOf": [
               {
@@ -12475,6 +12554,16 @@
             "minLength": 1,
             "title": "Expected Turn Token",
             "type": "string"
+          },
+          "illusion_placement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IllusionPlacement"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "metamagic": {
             "anyOf": [

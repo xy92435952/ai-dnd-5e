@@ -3,7 +3,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from models import CombatState, GameLog
-from schemas.narrative_cantrip import IllusionCombatOptions, ObservedImage
+from schemas.narrative_cantrip import IllusionCombatOptions, ObservedImage, ObservedSound
 from schemas.physical_damage import TouchPosition
 from services.banishment_continuation_service import scope
 from services.combat_action_rules_service import action_blocking_reasons, slow_action_error
@@ -32,6 +32,9 @@ IMAGE_OBJECTS = {
     'footprints': ('足迹', '一处足迹的幻象出现'),
 }
 
+ILLUSION_SOUNDS = {'bell': '一声铃响', 'footsteps': '一串脚步声', 'rustle': '一阵轻微窸窣声'}
+PLAYER_SOUND_RANGE_FT = 30
+
 
 def illusion_identity(effect):
     # The clock advances before a replacement starts. Legacy casts therefore
@@ -40,13 +43,17 @@ def illusion_identity(effect):
         'caster': effect.caster_id, 'anchor': effect.anchor.model_dump(mode='json'),
         'point': effect.point.model_dump(mode='json'), 'choice': effect.option_id,
         'expires_at_tick': effect.expires_at_tick, 'mode': effect.illusion_mode,
+        **({'cast_id': effect.cast_id} if effect.cast_id else {}),
     })
 
 
-def live_illusions(session, state):
+def live_illusions(session, state, combat=None):
     anchor, tick = scope(session), world_tick(session)
+    combat_id = str(combat.id) if combat is not None else None
+    imported = combat is None or bound_combat_illusion_geometry(session, state, combat)
     return (effect for effect in state.adjudication.narrative_cantrips.values()
-        if effect.spell == 'minor-illusion' and effect.expires_at_tick > tick and effect.anchor.model_dump() == anchor)
+        if effect.spell == 'minor-illusion' and effect.expires_at_tick > tick and effect.anchor.model_dump() == anchor
+        and (effect.combat_id == combat_id or (imported and effect.combat_id is None)))
 
 
 def sees_image(actor, scene, origin, effect):
@@ -61,17 +68,29 @@ def reaches_image(scene, origin, effect):
         and _reachable(scene.grid_data, origin.model_dump(), point.model_dump()))
 
 
-def observation_view(session, state, actor, scene, origin):
+def hears_sound(actor, scene, origin, effect):
+    from services.exploration_npc_ruling_service import sound_blocked, within_range
+
+    return (effect.illusion_mode != 'image' and effect.option_id in ILLUSION_SOUNDS
+        and not {'deafened', 'silenced', 'unconscious'}.intersection(normalize_conditions(actor.conditions or []))
+        and within_range(effect.point, origin, PLAYER_SOUND_RANGE_FT)
+        and not sound_blocked(scene, effect.point, origin))
+
+
+def observation_view(session, state, actor, scene, origin, *, combat=None):
     actor_id = str(actor.id)
-    images, own_id = [], None
-    for effect in live_illusions(session, state):
+    images, sounds, own_id = [], [], None
+    for effect in live_illusions(session, state, combat):
         if effect.caster_id == actor_id:
             own_id = illusion_identity(effect)
         if sees_image(actor, scene, origin, effect):
             images.append(ObservedImage(id=illusion_identity(effect), object_name=IMAGE_OBJECTS[effect.option_id][0],
                 point=effect.point, faint=actor_id in effect.discerned_by,
                 can_touch=reaches_image(scene, origin, effect)))
-    return images, own_id
+        elif hears_sound(actor, scene, origin, effect):
+            sounds.append(ObservedSound(id=illusion_identity(effect), description=ILLUSION_SOUNDS[effect.option_id],
+                point=effect.point, faint=actor_id in effect.discerned_by))
+    return images, sounds, own_id
 
 
 def discern_traversed_images(session, state, actor_id, origin, path):
@@ -82,9 +101,9 @@ def discern_traversed_images(session, state, actor_id, origin, path):
     return discern_image_contacts(session, state, actor_id, traversed)
 
 
-def discern_image_contacts(session, state, actor_id, points):
+def discern_image_contacts(session, state, actor_id, points, combat=None):
     noticed = False
-    for effect in live_illusions(session, state):
+    for effect in live_illusions(session, state, combat):
         point = effect.point
         if (effect.illusion_mode == 'image' and actor_id not in effect.discerned_by
                 and any(point.x == cell.x and point.y == cell.y and point.z <= cell.z < point.z + 5
@@ -94,17 +113,22 @@ def discern_image_contacts(session, state, actor_id, points):
     return noticed
 
 
-def bound_combat_illusion_geometry(session, state, combat):
+def active_illusion_battle(session, state, combat):
     clock = state.adjudication.combat_clock
     return bool(combat and session.combat_active and str(combat.session_id) == str(session.id)
-        and clock and not clock.closed and clock.combat_id == str(combat.id) and clock.illusion_geometry_bound
+        and clock and not clock.closed and clock.combat_id == str(combat.id))
+
+
+def bound_combat_illusion_geometry(session, state, combat):
+    clock = state.adjudication.combat_clock
+    return bool(active_illusion_battle(session, state, combat) and clock.illusion_geometry_bound
         and clock.contact_anchor and clock.contact_anchor.model_dump() == scope(session))
 
 
 def battle_position(session, state, actor, combat):
     from services.banishment_world_service import present_in_scene
 
-    if not bound_combat_illusion_geometry(session, state, combat) or not present_in_scene(actor, session):
+    if not active_illusion_battle(session, state, combat) or not present_in_scene(actor, session):
         return None
     identity = str(actor.id)
     if not any(str(row.get('character_id')) == identity for row in combat.turn_order or ()):
@@ -127,8 +151,9 @@ def battle_observations(session, state, actor, combat, view):
     origin = battle_position(session, state, actor, combat)
     if origin is None:
         return
-    view.observed_images, view.dismissible_illusion_id = observation_view(session, state, actor, combat, origin)
-    if (not (view.observed_images or view.dismissible_illusion_id)
+    view.observed_images, view.observed_sounds, view.dismissible_illusion_id = observation_view(
+        session, state, actor, combat, origin, combat=combat)
+    if (not (view.observed_images or view.observed_sounds or view.dismissible_illusion_id)
             or not is_own_turn(combat, actor.id) or action_blocking_reasons(actor)):
         return
 
@@ -146,7 +171,9 @@ def mark_combat_image_contacts(session, combat, movements):
     if not movements:
         return
     state = read_gameplay_state(session)
-    if not bound_combat_illusion_geometry(session, state, combat):
+    if not active_illusion_battle(session, state, combat):
+        return
+    if not any(row.illusion_mode == 'image' for row in live_illusions(session, state, combat)):
         return
     changed = False
     enemies = (session.game_state or {}).get('enemies') or []
@@ -161,29 +188,30 @@ def mark_combat_image_contacts(session, combat, movements):
                 for key in ('from', 'to')]
         except ValidationError:
             continue
-        changed = discern_image_contacts(session, state, identity, points) or changed
+        changed = discern_image_contacts(session, state, identity, points, combat) or changed
         enemy = next((actor for actor in enemies if str(actor.get('id')) == identity), None)
         if enemy and (world_id := explicit_world_npc_id(state, enemy, enemies)):
-            changed = discern_image_contacts(session, state, world_id, points) or changed
+            changed = discern_image_contacts(session, state, world_id, points, combat) or changed
     if changed:
         from services.state_revision_service import mark_session_revision_changed
         write_gameplay_state(session, state)
         mark_session_revision_changed(session)
 
 
-def illusion_target(session, state, actor, command, scene, origin):
+def illusion_target(session, state, actor, command, scene, origin, *, combat=None):
     actor_id = str(actor.id)
-    effect = next((row for row in live_illusions(session, state) if illusion_identity(row) == command.illusion_id), None)
+    effect = next((row for row in live_illusions(session, state, combat) if illusion_identity(row) == command.illusion_id), None)
     if effect is None:
         raise HTTPException(409, '当前没有可交互的对象，请刷新。')
     if command.operation == 'dismiss':
         if effect.caster_id != actor_id:
             raise HTTPException(403, '只有原施法者可以解消这个效果。')
         return effect
-    if not sees_image(actor, scene, origin, effect):
+    sees = sees_image(actor, scene, origin, effect)
+    if not (sees or (command.operation == 'examine' and hears_sound(actor, scene, origin, effect))):
         raise HTTPException(409, '当前没有可交互的对象，请刷新。')
     if actor_id in effect.discerned_by:
-        raise HTTPException(409, '你已看穿这个图像。')
+        raise HTTPException(409, '你已辨认出这个幻象。')
     if command.operation == 'touch' and not reaches_image(scene, origin, effect):
         raise HTTPException(409, '目标超出触及范围或被阻隔。')
     if command.operation == 'examine' and effect.spell_save_dc is None:
@@ -211,7 +239,10 @@ def apply_interaction(state, actor, effect, operation):
         effect.discerned_by.append(actor_id)
         return '手穿过了轮廓，你识破了这道图像。', None
     check = investigate(state, actor, effect)
-    narration = '你看穿了图像，它在你眼中变得微弱。' if check['success'] else '你仔细查看，一时没发现异常。'
+    if effect.illusion_mode == 'image':
+        narration = '你看穿了图像，它在你眼中变得微弱。' if check['success'] else '你仔细查看，一时没发现异常。'
+    else:
+        narration = '你辨认出声响是幻象，在你听来变得微弱。' if check['success'] else '你仔细辨听，一时没发现异常。'
     return narration, check
 
 
@@ -233,7 +264,7 @@ async def combat_interaction(db, session, actor, command):
     assert_no_pending_spell(combat)
     assert_no_pending_smite(combat)
     await assert_no_pending_reaction(db, combat)
-    effect = illusion_target(session, state, actor, command, combat, origin)
+    effect = illusion_target(session, state, actor, command, combat, origin, combat=combat)
 
     turn_state = get_turn_state(combat, actor.id)
     if command.operation == 'touch':
@@ -246,7 +277,7 @@ async def combat_interaction(db, session, actor, command):
     if cost == 'action':
         await stop_casting_for_activity(db, session, actor, activity='other_action')
         state = read_gameplay_state(session)
-        effect = illusion_target(session, state, actor, command, combat, origin)
+        effect = illusion_target(session, state, actor, command, combat, origin, combat=combat)
     narration, check = apply_interaction(state, actor, effect, command.operation)
     write_gameplay_state(session, state)
     save_turn_state(combat, actor.id, turn_state)
