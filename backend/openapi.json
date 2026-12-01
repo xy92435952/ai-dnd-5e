@@ -1254,6 +1254,16 @@
             "title": "Active",
             "type": "array"
           },
+          "battle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IllusionCombatOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "board": {
             "anyOf": [
               {
@@ -6229,9 +6239,110 @@
         "title": "HouseRules",
         "type": "object"
       },
+      "IllusionCombatOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "action_available": {
+            "title": "Action Available",
+            "type": "boolean"
+          },
+          "combat_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Combat Id",
+            "type": "string"
+          },
+          "expected_combat_revision": {
+            "minimum": 0.0,
+            "title": "Expected Combat Revision",
+            "type": "integer"
+          },
+          "expected_turn_token": {
+            "maxLength": 220,
+            "minLength": 1,
+            "title": "Expected Turn Token",
+            "type": "string"
+          },
+          "touch_cost": {
+            "anyOf": [
+              {
+                "enum": [
+                  "object_interaction",
+                  "action"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Touch Cost"
+          }
+        },
+        "required": [
+          "combat_id",
+          "expected_turn_token",
+          "expected_combat_revision",
+          "action_available",
+          "touch_cost"
+        ],
+        "title": "IllusionCombatOptions",
+        "type": "object"
+      },
+      "IllusionCombatTurn": {
+        "additionalProperties": false,
+        "properties": {
+          "combat_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Combat Id",
+            "type": "string"
+          },
+          "expected_combat_revision": {
+            "minimum": 0.0,
+            "title": "Expected Combat Revision",
+            "type": "integer"
+          },
+          "expected_turn_token": {
+            "maxLength": 220,
+            "minLength": 1,
+            "title": "Expected Turn Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "combat_id",
+          "expected_turn_token",
+          "expected_combat_revision"
+        ],
+        "title": "IllusionCombatTurn",
+        "type": "object"
+      },
       "IllusionInteraction": {
         "additionalProperties": false,
         "properties": {
+          "allow_action": {
+            "anyOf": [
+              {
+                "const": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Action"
+          },
+          "battle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IllusionCombatTurn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "character_id": {
             "maxLength": 100,
             "minLength": 1,

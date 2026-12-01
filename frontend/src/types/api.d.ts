@@ -3058,6 +3058,7 @@ export interface components {
         CantripView: {
             /** Active */
             active?: components["schemas"]["ActiveCantrip"][];
+            battle?: components["schemas"]["IllusionCombatOptions"] | null;
             board?: components["schemas"]["CantripBoard"] | null;
             /** Cleanable Objects */
             cleanable_objects?: components["schemas"]["CleanableObject"][];
@@ -5022,8 +5023,33 @@ export interface components {
              */
             ability_check_critical_outcomes: boolean;
         };
+        /** IllusionCombatOptions */
+        IllusionCombatOptions: {
+            /** Action Available */
+            action_available: boolean;
+            /** Combat Id */
+            combat_id: string;
+            /** Expected Combat Revision */
+            expected_combat_revision: number;
+            /** Expected Turn Token */
+            expected_turn_token: string;
+            /** Touch Cost */
+            touch_cost: ("object_interaction" | "action") | null;
+        };
+        /** IllusionCombatTurn */
+        IllusionCombatTurn: {
+            /** Combat Id */
+            combat_id: string;
+            /** Expected Combat Revision */
+            expected_combat_revision: number;
+            /** Expected Turn Token */
+            expected_turn_token: string;
+        };
         /** IllusionInteraction */
         IllusionInteraction: {
+            /** Allow Action */
+            allow_action?: true | null;
+            battle?: components["schemas"]["IllusionCombatTurn"] | null;
             /** Character Id */
             character_id: string;
             /** Expected Session Revision */

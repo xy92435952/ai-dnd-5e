@@ -10,6 +10,7 @@ from schemas.gameplay import CreatureStatistics, WorldEntity, WorldEvent, WorldP
 from schemas.physical_damage import TouchPosition
 from services import exploration_npc_ruling_service as ruling
 from services.combat_death_save_service import turn_token
+from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_clock_service import enter_combat_clock, world_tick
 from tests.integration.test_burning_hands_147_acceptance import dice_spy
@@ -74,15 +75,13 @@ async def test_late_npc_reads_no_model_until_real_interval_and_examines_once(
     assert model.await_count == 1  # The late NPC has already reacted to the image.
 
 
-@pytest.mark.parametrize('trusted, movement', [(True, 'walk'), (False, 'walk'), (True, 'reaction')])
-async def test_bound_combat_movement_and_real_exit_keep_personal_illusion_state(
-        client, db_session, two_observers, trusted, movement):
+async def enter_illusion_battle(client, db_session, two_observers, *, trusted=True, nearby=False):
     session, caster, visitor, owner, guest = two_observers
     state = read_gameplay_state(session)
     scene = state.world.physical_scene
     for identity in ['desk','badge']:
         scene.positions.pop(identity, None)
-    if movement == 'reaction':
+    if nearby:
         scene.positions[str(visitor.id)] = TouchPosition(x=6, y=5)
     scene.positions['sentry'] = TouchPosition(x=14, y=9)
     state.world.entities['sentry'] = WorldEntity(id='sentry',kind='npc',name='远处守卫',location_id=scene.location_id)
@@ -110,7 +109,15 @@ async def test_bound_combat_movement_and_real_exit_keep_personal_illusion_state(
     session.combat_active = True
     enter_combat_clock(session, combat)
     await db_session.commit()
+    return combat, enemy
 
+
+@pytest.mark.parametrize('trusted, movement', [(True, 'walk'), (False, 'walk'), (True, 'reaction')])
+async def test_bound_combat_movement_and_real_exit_keep_personal_illusion_state(
+        client, db_session, two_observers, trusted, movement):
+    session, caster, visitor, owner, guest = two_observers
+    combat, enemy = await enter_illusion_battle(client, db_session, two_observers,
+        trusted=trusted, nearby=movement == 'reaction')
     snapshot = await observe(client, session, visitor, guest)
     assert bool(snapshot.get('observed_images')) is trusted
     if movement == 'walk':
@@ -153,6 +160,99 @@ async def test_bound_combat_movement_and_real_exit_keep_personal_illusion_state(
         assert final['observed_images'][0]['faint']
         assert final['observed_images'][0]['id'] == snapshot['observed_images'][0]['id']
         assert final['world_tick'] == 2
+
+
+def interaction_command(view, actor, operation):
+    return {
+        'character_id': str(actor.id), 'request_id': str(uuid4()), 'operation': operation,
+        'illusion_id': view['observed_images'][0]['id'], 'expected_world_tick': view['world_tick'],
+        'expected_session_revision': view['session_revision'],
+        'battle': {field: view['battle'][field] for field in ('combat_id','expected_turn_token','expected_combat_revision')},
+    }
+
+
+@pytest.mark.parametrize('d20', [14, 15])
+async def test_battle_examination_uses_original_dc_and_exact_private_receipt(
+        client, db_session, two_observers, monkeypatch, combat_server_dice, d20):
+    session, caster, visitor, owner, guest = two_observers
+    combat, _ = await enter_illusion_battle(client, db_session, two_observers)
+    caster.ability_scores = {**caster.ability_scores, 'INT': 8, 'int': 8}
+    await db_session.commit()
+    combat_server_dice(d20=[d20])
+    dice = dice_spy(monkeypatch)
+    snapshot = await observe(client, session, visitor, guest)
+    view_owner = await observe(client, session, caster, owner)
+    command = interaction_command(snapshot, visitor, 'examine')
+    assert 'battle' not in view_owner
+    assert view_owner['dismissible_illusion_id'] == command['illusion_id']
+    out_of_range = {**command, 'operation': 'touch'}
+    assert (await client.post(endpoint(session), headers=guest, json=out_of_range)).status_code == 409
+    assert (await client.post(endpoint(session), headers=guest, json={**command,'operation':'dismiss'})).status_code == 403
+    assert (await client.post(endpoint(session), headers=guest, json={**command, 'battle': {
+        **command['battle'], 'expected_turn_token':'1:1:stale'}})).status_code == 409
+    assert (await client.post(endpoint(session), headers=guest, json={**command, 'battle': {
+        **command['battle'], 'expected_combat_revision':snapshot['battle']['expected_combat_revision'] + 1}})).status_code == 409
+    assert (await client.post(endpoint(session), headers=owner, json={**command, 'character_id':str(caster.id)})).status_code == 403
+    assert not dice.call_count
+    response = await client.post(endpoint(session), headers=guest, json=command)
+    assert response.status_code == 200, response.text
+    outcome = response.json()
+    assert outcome['elapsed_seconds'] == 0 and outcome['world_tick'] == 1
+    assert outcome['investigation'] == {'dc':15, 'd20':d20, 'total':d20, 'success':d20 == 15}
+    assert (await client.post(endpoint(session), headers=guest, json=command)).json() == outcome
+    assert (await client.post(endpoint(session), headers=owner, json=command)).status_code == 403
+    await db_session.refresh(combat)
+    assert get_turn_state(combat, visitor.id)['action_used']
+    after = await observe(client, session, visitor, guest)
+    assert after['battle']['expected_combat_revision'] == snapshot['battle']['expected_combat_revision'] + 1
+    assert not after['battle']['action_available']
+    assert after['observed_images'][0]['faint'] is (d20 == 15)
+    assert not (await observe(client, session, caster, owner))['observed_images'][0]['faint']
+    shared = await client.get(f'/game/sessions/{session.id}', headers=owner)
+    assert shared.status_code == 200 and outcome['narration'] not in shared.text
+    assert (await client.post(endpoint(session), headers=guest, json=interaction_command(after, visitor, 'examine'))).status_code in {400,409}
+    assert sum(call.args == (1,20) for call in dice.call_args_list) == 1
+    ended = await client.post(f'/game/combat/{session.id}/end', headers=owner,
+        json={'request_id':str(uuid4()),'combat_id':str(combat.id)})
+    assert ended.status_code == 200, ended.text
+    assert (await client.post(endpoint(session), headers=guest, json=command)).json() == outcome
+
+
+@pytest.mark.parametrize('free_used', [False, True])
+async def test_battle_touch_spends_object_interaction_then_dismiss_spends_caster_action(
+        client, db_session, two_observers, free_used):
+    session, caster, visitor, owner, guest = two_observers
+    combat, _ = await enter_illusion_battle(client, db_session, two_observers, nearby=True)
+    budget = get_turn_state(combat, visitor.id)
+    budget['object_interaction_used'] = free_used
+    save_turn_state(combat, visitor.id, budget)
+    await db_session.commit()
+    before = await observe(client, session, visitor, guest)
+    assert before['battle']['touch_cost'] == ('action' if free_used else 'object_interaction')
+    touch = interaction_command(before, visitor, 'touch')
+    if free_used:
+        assert (await client.post(endpoint(session), headers=guest, json=touch)).status_code == 400
+        touch['allow_action'] = True
+    completed = await client.post(endpoint(session), headers=guest, json=touch)
+    assert completed.status_code == 200, completed.text
+    assert completed.json()['elapsed_seconds'] == 0 and 'investigation' not in completed.json()
+    assert (await observe(client, session, visitor, guest))['observed_images'][0]['faint']
+    assert not (await observe(client, session, caster, owner))['observed_images'][0]['faint']
+    await db_session.refresh(combat)
+    budget = get_turn_state(combat, visitor.id)
+    assert budget['object_interaction_used'] and budget['action_used'] is free_used
+    combat.current_turn_index = 1
+    await db_session.commit()
+    snapshot = await observe(client, session, caster, owner)
+    dismiss = interaction_command(snapshot, caster, 'dismiss')
+    resolved = await client.post(endpoint(session), headers=owner, json=dismiss)
+    assert resolved.status_code == 200, resolved.text
+    await db_session.refresh(combat)
+    assert get_turn_state(combat, caster.id)['action_used']
+    assert resolved.json()['world_tick'] == 1 and resolved.json()['elapsed_seconds'] == 0
+    assert 'observed_images' not in await observe(client, session, visitor, guest)
+    assert 'dismissible_illusion_id' not in await observe(client, session, caster, owner)
+    assert (await client.post(endpoint(session), headers=guest, json=touch)).json() == completed.json()
 
 async def test_late_npc_has_one_examination_action_for_two_images_in_one_interval(
         client, db_session, two_observers, monkeypatch, combat_server_dice):

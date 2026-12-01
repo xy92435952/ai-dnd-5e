@@ -116,10 +116,27 @@ it('shows only the controlled character’s view in combat', async () => {
   gameApi.narrativeCantripView.mockResolvedValue({ spells: [], observed_images: [
     { id: 'battle-image', object_name: '木箱', point: { x: 4, y: 3, z: 0 }, faint: true, can_touch: true },
   ] })
-  render(<ExplorationNarrativeCantripPanel {...props} viewOnly />)
+  render(<ExplorationNarrativeCantripPanel {...props} combatMode />)
   fireEvent.click(await screen.findByText('战场物件 · 你的视角'))
   expect(await screen.findByText(/微弱的幻象/)).toBeVisible()
   expect(screen.queryByRole('button', { name: '仔细查看' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '施放戏法' })).not.toBeInTheDocument()
-  expect(gameApi.pendingNarrativeCantrip).not.toHaveBeenCalled()
+})
+
+it('binds battle and turn, requires an explicit action for a second touch and disables stale choices', async () => {
+  const battle = { combat_id: 'battle', expected_turn_token: '2:0:hero', expected_combat_revision: 5,
+    action_available: true, touch_cost: 'action' }
+  const image = { id: 'battle-image', object_name: '木箱', point: { x: 4, y: 3, z: 0 }, faint: false, can_touch: true }
+  gameApi.narrativeCantripView.mockResolvedValue({ ...initial, spells: [], battle, observed_images: [image] })
+  gameApi.castNarrativeCantrip.mockResolvedValue({ narration: '你识破了这道图像。' })
+  const { rerender } = render(<ExplorationNarrativeCantripPanel {...props} combatMode combatRevision={6} />)
+  fireEvent.click(await screen.findByText('战场物件 · 你的视角'))
+  expect(screen.getByRole('button', { name: '触摸（动作）' })).toBeDisabled()
+  rerender(<ExplorationNarrativeCantripPanel {...props} combatMode combatRevision={5} />)
+  fireEvent.click(screen.getByRole('button', { name: '触摸（动作）' }))
+  expect(await screen.findByText('你识破了这道图像。')).toBeVisible()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', {
+    operation: 'touch', illusion_id: image.id, allow_action: true, expected_session_revision: 7, expected_world_tick: 3,
+    battle: { combat_id: 'battle', expected_turn_token: '2:0:hero', expected_combat_revision: 5 },
+  })
 })

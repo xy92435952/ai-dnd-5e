@@ -494,7 +494,12 @@ export default function Combat() {
       {!combatOver && effectivePlayerId && (session.controlled_character_ids || [effectivePlayerId]).includes(effectivePlayerId) &&
         <ExplorationNarrativeCantripPanel key={`battle-observation:${sessionId}:${myUserId}:${effectivePlayerId}`}
           sessionId={sessionId} characterId={effectivePlayerId} userId={myUserId}
-          revision={`${session.session_revision}:${combat?.combat_revision}`} viewOnly />}
+          revision={combat?.session_revision ?? session.session_revision} combatRevision={combat?.combat_revision} combatMode
+          disabled={isProcessing || combatSyncBlocked}
+          onChanged={async () => {
+            await loadSessionSnapshot()
+            await runtime.reloadCombat({ throwOnError: true, scheduleAi: false })
+          }} />}
 
       <MultiplayerTurnBar
         room={room}

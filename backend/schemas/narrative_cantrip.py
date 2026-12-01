@@ -49,6 +49,14 @@ class StoredCantrip(ActiveCantrip):
     discerned_by: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
 
 
+class IllusionCombatTurn(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+
+    combat_id: str = Field(min_length=1, max_length=100)
+    expected_turn_token: str = Field(min_length=1, max_length=220)
+    expected_combat_revision: int = Field(ge=0)
+
+
 class IllusionInteraction(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     spell: ClassVar[str] = 'minor-illusion'
@@ -59,6 +67,14 @@ class IllusionInteraction(BaseModel):
     expected_session_revision: int = Field(ge=0)
     illusion_id: str = Field(pattern=r'^[0-9a-f]{64}$')
     operation: Literal['touch', 'examine', 'dismiss']
+    battle: IllusionCombatTurn | None = Field(default=None, exclude_if=lambda value: value is None)
+    allow_action: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode='after')
+    def validate_touch_cost(self):
+        if self.allow_action and (self.battle is None or self.operation != 'touch'):
+            raise ValueError('An additional object interaction action requires combat and touch')
+        return self
 
 
 class IllusionInvestigation(BaseModel):
@@ -102,6 +118,11 @@ class ObservedImage(BaseModel):
     can_touch: bool
 
 
+class IllusionCombatOptions(IllusionCombatTurn):
+    action_available: bool
+    touch_cost: Literal['object_interaction', 'action'] | None
+
+
 class CantripView(BaseModel):
     world_tick: int
     session_revision: int
@@ -111,4 +132,5 @@ class CantripView(BaseModel):
     active: list[ActiveCantrip] = Field(default_factory=list)
     observed_images: list[ObservedImage] = Field(default_factory=list, exclude_if=lambda value: not value)
     dismissible_illusion_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    battle: IllusionCombatOptions | None = Field(default=None, exclude_if=lambda value: value is None)
     disabled_reason: str | None = None

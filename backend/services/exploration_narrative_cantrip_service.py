@@ -111,7 +111,7 @@ def view_cantrips(session, caster, combat=None):
         spells=eligible_spells(caster))
     if session.combat_active:
         view.spells = []
-        view.observed_images = battle_observations(session, read_gameplay_state(session), caster, combat)
+        battle_observations(session, read_gameplay_state(session), caster, combat, view)
         return view
     state = read_gameplay_state(session)
     try:

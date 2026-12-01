@@ -2,13 +2,22 @@
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from models import GameLog
-from schemas.narrative_cantrip import ObservedImage
+from models import CombatState, GameLog
+from schemas.narrative_cantrip import IllusionCombatOptions, ObservedImage
 from schemas.physical_damage import TouchPosition
 from services.banishment_continuation_service import scope
-from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response, replay_combat_response
+from services.combat_action_rules_service import action_blocking_reasons, slow_action_error
+from services.combat_boss_command_service import assert_no_pending_boss_window
+from services.combat_command_service import (
+    assert_no_pending_attack, assert_no_pending_smite, assert_no_pending_spell,
+    combat_command_fingerprint, combat_receipt, remember_combat_response, replay_combat_response,
+)
 from services.combat_core_spell_service import sight_blocked
-from services.combat_held_item_service import _reachable
+from services.combat_death_save_service import turn_token
+from services.combat_held_item_service import _reachable, spend_object_interaction
+from services.combat_reaction_command_service import assert_no_pending_reaction
+from services.combat_reaction_spell_timing_service import is_own_turn
+from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.dnd_rules import get_effective_derived, normalize_conditions, roll_skill_check
 from services.exploration_interval_service import advance_exploration_interval
 from services.gameplay_domain import apply_ability_check_profile, read_gameplay_state, write_gameplay_state
@@ -92,23 +101,45 @@ def bound_combat_illusion_geometry(session, state, combat):
         and clock.contact_anchor and clock.contact_anchor.model_dump() == scope(session))
 
 
-def battle_observations(session, state, actor, combat):
+def battle_position(session, state, actor, combat):
     from services.banishment_world_service import present_in_scene
 
     if not bound_combat_illusion_geometry(session, state, combat) or not present_in_scene(actor, session):
-        return []
+        return None
     identity = str(actor.id)
     if not any(str(row.get('character_id')) == identity for row in combat.turn_order or ()):
-        return []
+        return None
     position = (combat.entity_positions or {}).get(identity)
     if not isinstance(position, dict):
-        return []
+        return None
     try:
-        origin = TouchPosition.model_validate({axis: position[axis] for axis in ('x', 'y', 'z') if axis in position})
+        return TouchPosition.model_validate({axis: position[axis] for axis in ('x', 'y', 'z') if axis in position})
     except ValidationError:
-        return []
-    images, _ = observation_view(session, state, actor, combat, origin)
-    return images
+        return None
+
+
+def can_spend_illusion_action(actor, turn_state):
+    return not (turn_state.get('action_used') or turn_state.get('attacks_made')
+        or slow_action_error(actor, turn_state, 'action'))
+
+
+def battle_observations(session, state, actor, combat, view):
+    origin = battle_position(session, state, actor, combat)
+    if origin is None:
+        return
+    view.observed_images, view.dismissible_illusion_id = observation_view(session, state, actor, combat, origin)
+    if (not (view.observed_images or view.dismissible_illusion_id)
+            or not is_own_turn(combat, actor.id) or action_blocking_reasons(actor)):
+        return
+
+    turn_state = get_turn_state(combat, actor.id)
+    action_available = can_spend_illusion_action(actor, turn_state)
+    touch_cost = 'object_interaction'
+    if turn_state.get('object_interaction_used'):
+        touch_cost = 'action' if action_available else None
+    view.battle = IllusionCombatOptions(combat_id=str(combat.id), expected_turn_token=turn_token(combat),
+        expected_combat_revision=int(session.combat_revision or 0),
+        action_available=action_available, touch_cost=touch_cost)
 
 
 def mark_combat_image_contacts(session, combat, movements):
@@ -140,11 +171,7 @@ def mark_combat_image_contacts(session, combat, movements):
         mark_session_revision_changed(session)
 
 
-def illusion_target(session, state, actor, command):
-    from services.exploration_narrative_cantrip_service import assert_ready, positioned_scene
-
-    assert_ready(session, actor)
-    scene, origin = positioned_scene(session, actor, state)
+def illusion_target(session, state, actor, command, scene, origin):
     actor_id = str(actor.id)
     effect = next((row for row in live_illusions(session, state) if illusion_identity(row) == command.illusion_id), None)
     if effect is None:
@@ -175,47 +202,101 @@ def investigate(state, actor, effect):
     return {k: check[k] for k in ('d20', 'total', 'dc', 'success')}
 
 
+def apply_interaction(state, actor, effect, operation):
+    actor_id = str(actor.id)
+    if operation == 'dismiss':
+        del state.adjudication.narrative_cantrips[f'{actor_id}:minor-illusion']
+        return '你解消了次级幻象。', None
+    if operation == 'touch':
+        effect.discerned_by.append(actor_id)
+        return '手穿过了轮廓，你识破了这道图像。', None
+    check = investigate(state, actor, effect)
+    narration = '你看穿了图像，它在你眼中变得微弱。' if check['success'] else '你仔细查看，一时没发现异常。'
+    return narration, check
+
+
+async def combat_interaction(db, session, actor, command):
+    battle = command.battle
+    combat = await db.get(CombatState, battle.combat_id)
+    state = read_gameplay_state(session)
+    origin = battle_position(session, state, actor, combat)
+    if origin is None or battle.expected_combat_revision != int(session.combat_revision or 0):
+        raise HTTPException(409, '战斗或战场已变化，请刷新。')
+    if not is_own_turn(combat, actor.id):
+        raise HTTPException(403, '现在不是你的回合。')
+    if battle.expected_turn_token != turn_token(combat):
+        raise HTTPException(409, '当前回合已变化，请刷新。')
+    if action_blocking_reasons(actor):
+        raise HTTPException(400, '当前角色无法执行该互动。')
+    assert_no_pending_boss_window(session)
+    assert_no_pending_attack(combat)
+    assert_no_pending_spell(combat)
+    assert_no_pending_smite(combat)
+    await assert_no_pending_reaction(db, combat)
+    effect = illusion_target(session, state, actor, command, combat, origin)
+
+    turn_state = get_turn_state(combat, actor.id)
+    if command.operation == 'touch':
+        turn_state, cost = spend_object_interaction(turn_state, allow_action=bool(command.allow_action), actor=actor)
+    else:
+        if not can_spend_illusion_action(actor, turn_state):
+            raise HTTPException(400, '本回合没有可用的完整动作。')
+        turn_state['action_used'] = True
+        cost = 'action'
+    if cost == 'action':
+        await stop_casting_for_activity(db, session, actor, activity='other_action')
+        state = read_gameplay_state(session)
+        effect = illusion_target(session, state, actor, command, combat, origin)
+    narration, check = apply_interaction(state, actor, effect, command.operation)
+    write_gameplay_state(session, state)
+    save_turn_state(combat, actor.id, turn_state)
+    return narration, check
+
+
 async def interact_illusion(db, session, actor, command, user_id):
-    from services.exploration_narrative_cantrip_service import result
+    from services.exploration_narrative_cantrip_service import assert_ready, positioned_scene, result
 
     key = f'illusion-interaction:{command.request_id}'
     payload = command.model_dump(mode='json')
     actor_id = str(actor.id)
+    combat_id = command.battle.combat_id if command.battle else 'exploration'
     old = combat_receipt(session, key)
     if old is not None:
-        if old.actor_character_id != actor_id or old.combat_id != 'exploration':
+        if old.actor_character_id != actor_id or old.combat_id != combat_id:
             raise HTTPException(403, '当前角色不能取回该互动。')
         return replay_combat_response(old, payload), None
     if (command.expected_world_tick, command.expected_session_revision) != (
             world_tick(session), int(session.session_revision or 0)):
         raise HTTPException(409, '场景或游戏时间已变化，请重新选择。')
-    illusion_target(session, read_gameplay_state(session), actor, command)
     narration, check = None, None
+    elapsed_seconds = 0
+
+    def exploration_target(state):
+        assert_ready(session, actor)
+        scene, origin = positioned_scene(session, actor, state)
+        return illusion_target(session, state, actor, command, scene, origin)
 
     async def at_interval_start():
         nonlocal narration, check
         try:
-            illusion_target(session, read_gameplay_state(session), actor, command)
+            exploration_target(read_gameplay_state(session))
         except HTTPException as exc:
             if exc.status_code not in {403, 409}:
                 raise
             return False
         await stop_casting_for_activity(db, session, actor, activity='other_action')
         state = read_gameplay_state(session)
-        effect = illusion_target(session, state, actor, command)
-        if command.operation == 'dismiss':
-            del state.adjudication.narrative_cantrips[f'{actor_id}:minor-illusion']
-            narration = '你解消了次级幻象。'
-        elif command.operation == 'touch':
-            effect.discerned_by.append(actor_id)
-            narration = '手穿过了轮廓，你识破了这道图像。'
-        else:
-            check = investigate(state, actor, effect)
-            narration = '你看穿了图像，它在你眼中变得微弱。' if check['success'] else '你仔细查看，一时没发现异常。'
+        effect = exploration_target(state)
+        narration, check = apply_interaction(state, actor, effect, command.operation)
         write_gameplay_state(session, state)
         return True
 
-    timing = await advance_exploration_interval(db, session, key, on_interval_start=at_interval_start)
+    if command.battle:
+        narration, check = await combat_interaction(db, session, actor, command)
+    else:
+        exploration_target(read_gameplay_state(session))
+        timing = await advance_exploration_interval(db, session, key, on_interval_start=at_interval_start)
+        elapsed_seconds = timing['elapsed_rounds'] * 6
     if narration:
         visibility = {'scope': 'characters', 'character_ids': [actor_id]}
         if session.is_multiplayer:
@@ -223,10 +304,10 @@ async def interact_illusion(db, session, actor, command, user_id):
         db.add(GameLog(session_id=session.id, role='system', log_type='system', content=narration,
             visibility=visibility, dice_result=check))
     response = result(session, command, 'resolved' if narration else 'interrupted',
-        narration or '互动前场景已经变化，本次未完成。', elapsed_seconds=timing['elapsed_rounds'] * 6,
+        narration or '互动前场景已经变化，本次未完成。', elapsed_seconds=elapsed_seconds,
         investigation=check)
-    stamp = await advance_revisions(db, session, session_changed=True, combat_changed=False)
+    stamp = await advance_revisions(db, session, session_changed=True, combat_changed=command.battle is not None)
     response['session_revision'] = stamp.session_revision
-    remember_combat_response(session, key=key, combat_id='exploration', actor_id=actor_id,
+    remember_combat_response(session, key=key, combat_id=combat_id, actor_id=actor_id,
         payload=payload, response=response)
     return response, stamp

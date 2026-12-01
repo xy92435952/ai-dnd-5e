@@ -10,7 +10,9 @@ const spells = {
 }
 const axes = [['x', '横向格'], ['y', '纵向格'], ['z', '高度（尺）']]
 
-export default function ExplorationNarrativeCantripPanel({ sessionId, characterId, userId, revision, disabled, onChanged, viewOnly = false }) {
+export default function ExplorationNarrativeCantripPanel({
+  sessionId, characterId, userId, revision, disabled, onChanged, combatMode = false, combatRevision,
+}) {
   const [view, setView] = useState(null)
   const [chosen, setChosen] = useState('')
   const [pointDraft, setPointDraft] = useState({})
@@ -18,7 +20,7 @@ export default function ExplorationNarrativeCantripPanel({ sessionId, characterI
   const [objectId, setObjectId] = useState('')
   const [intent, setIntent] = useState('')
   const [busy, setBusy] = useState(false)
-  const [pending, setPending] = useState(() => !viewOnly && gameApi.pendingNarrativeCantrip(sessionId, characterId, userId))
+  const [pending, setPending] = useState(() => gameApi.pendingNarrativeCantrip(sessionId, characterId, userId))
   const [expanded, setExpanded] = useState(pending)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
@@ -30,18 +32,21 @@ export default function ExplorationNarrativeCantripPanel({ sessionId, characterI
       .then(value => { if (current) setView(value) })
       .catch(cause => { if (current) setError(cause.message || '暂时无法读取探索戏法。') })
     return () => { current = false }
-  }, [sessionId, characterId, revision, refresh])
+  }, [sessionId, characterId, revision, combatRevision, refresh])
 
-  if (viewOnly && !view?.observed_images?.length) return null
   if (!view?.spells?.length && !view?.observed_images?.length && !view?.dismissible_illusion_id
-      && !pending && !result && !error) return null
+      && !pending && !result && (combatMode || !error)) return null
 
-  const spell = view?.spells?.includes(chosen) ? chosen : view?.spells?.[0]
+  const spell = combatMode ? undefined : view?.spells?.includes(chosen) ? chosen : view?.spells?.[0]
   const cleaning = spell === 'prestidigitation'
   const image = spell === 'minor-illusion' && illusionMode === 'image'
   const currentObject = view?.cleanable_objects?.some(item => item.id === objectId) ? objectId : ''
   const point = Object.fromEntries(axes.map(([axis]) => [axis, pointDraft[axis] ?? view?.board?.origin?.[axis] ?? 0]))
+  const battle = view?.battle
   const blocked = disabled || busy || pending || Boolean(view?.disabled_reason) || view?.session_revision !== revision
+    || (combatMode && (!battle || battle.expected_combat_revision !== combatRevision))
+  const actionBlocked = blocked || (combatMode && !battle?.action_available)
+  const touchCostsAction = combatMode && battle?.touch_cost === 'action'
 
   async function settle(recover, interaction) {
     setBusy(true)
@@ -58,6 +63,13 @@ export default function ExplorationNarrativeCantripPanel({ sessionId, characterI
         ? await gameApi.recoverNarrativeCantrip(sessionId, characterId, userId)
         : await gameApi.castNarrativeCantrip(sessionId, characterId, userId, {
           ...command, expected_session_revision: view.session_revision, expected_world_tick: view.world_tick,
+          ...(combatMode && {
+            battle: {
+              combat_id: battle.combat_id, expected_turn_token: battle.expected_turn_token,
+              expected_combat_revision: battle.expected_combat_revision,
+            },
+            ...(touchCostsAction && command.operation === 'touch' && { allow_action: true }),
+          }),
         })
       setResult(outcome)
       await onChanged?.()
@@ -77,13 +89,13 @@ export default function ExplorationNarrativeCantripPanel({ sessionId, characterI
 
   return <details className="exploration-approach exploration-sleep" open={expanded}
     onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary>{viewOnly ? '战场物件 · 你的视角' : '探索戏法 · AI 主持'}</summary>
+    <summary>{combatMode ? '战场物件 · 你的视角' : '探索戏法 · AI 主持'}</summary>
     <div className="approach-content">
       {spell && <p>AI 根据你的意图选择表现。施法、物品和计时由游戏规则结算。</p>}
       {error && <p role="alert">{error}</p>}
       {result && <p role="status">{result.narration}</p>}
       {pending && <button type="button" className="btn-gold" disabled={disabled || busy}
-        onClick={() => settle(true)}>取回原施法结果</button>}
+        onClick={() => settle(true)}>{combatMode ? '取回原互动结果' : '取回原施法结果'}</button>}
       {view?.disabled_reason && !pending && <p role="status">{view.disabled_reason}</p>}
       {view?.active?.length > 0 && <ul aria-label="仍在生效的戏法">
         {view.active.map(effect => <li key={effect.spell}>
@@ -94,17 +106,20 @@ export default function ExplorationNarrativeCantripPanel({ sessionId, characterI
       {view?.observed_images?.length > 0 && <ul aria-label="可见的场景物件">
         {view.observed_images.map(item => <li key={item.id}>
           <span>{item.object_name}，位置 ({item.point.x}, {item.point.y}){item.faint && ' · 微弱的幻象'}</span>
-          {!viewOnly && !item.faint && <div className="sleep-aim-actions">
-            <button type="button" className="btn-ghost" disabled={blocked}
-              onClick={() => settle(false, { operation: 'examine', illusion_id: item.id })}>仔细查看</button>
-            <button type="button" className="btn-ghost" disabled={blocked || !item.can_touch}
-              onClick={() => settle(false, { operation: 'touch', illusion_id: item.id })}>触摸</button>
+          {!item.faint && <div className="sleep-aim-actions">
+            <button type="button" className="btn-ghost" disabled={actionBlocked}
+              onClick={() => settle(false, { operation: 'examine', illusion_id: item.id })}>
+              {combatMode ? '仔细查看（动作）' : '仔细查看'}</button>
+            <button type="button" className="btn-ghost" disabled={blocked || !item.can_touch || (combatMode && !battle?.touch_cost)}
+              onClick={() => settle(false, { operation: 'touch', illusion_id: item.id })}>
+              {touchCostsAction ? '触摸（动作）' : '触摸'}</button>
           </div>}
         </li>)}
       </ul>}
-      {!viewOnly && view?.dismissible_illusion_id && <button type="button" className="btn-ghost" disabled={blocked}
-        onClick={() => settle(false, { operation: 'dismiss', illusion_id: view.dismissible_illusion_id })}>解消次级幻象</button>}
-      {!viewOnly && spell && view?.board && <form onSubmit={event => {
+      {view?.dismissible_illusion_id && <button type="button" className="btn-ghost" disabled={actionBlocked}
+        onClick={() => settle(false, { operation: 'dismiss', illusion_id: view.dismissible_illusion_id })}>
+        {combatMode ? '解消次级幻象（动作）' : '解消次级幻象'}</button>}
+      {spell && view?.board && <form onSubmit={event => {
         event.preventDefault()
         if (!blocked && (!cleaning || currentObject)) settle(false)
       }}>

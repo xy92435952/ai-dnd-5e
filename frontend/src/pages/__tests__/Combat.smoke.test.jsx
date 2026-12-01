@@ -141,6 +141,7 @@ const {
 vi.mock('../../api/client', () => ({
   gameApi: {
     narrativeCantripView: vi.fn().mockResolvedValue({ spells: [], observed_images: [] }),
+    pendingNarrativeCantrip: vi.fn().mockReturnValue(false),
     longCastingView: vi.fn().mockResolvedValue({ known: false, casting: null }),
     getCombat: getCombatMock,
     getSession: getSessionMock,
