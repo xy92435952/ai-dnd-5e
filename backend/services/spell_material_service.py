@@ -112,7 +112,8 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_
             return None
     if waived_components:
         from services.spell_component_service import spell_components_after_waiver, validate_component_parts
-        remaining = spell_components_after_waiver(spell, waived_components)
+        waivers = (*waived_components, 'V', 'S') if omit_verbal_somatic else waived_components
+        remaining = spell_components_after_waiver(spell, waivers)
         validate_component_parts(caster, remaining, others=others)
         if 'M' not in remaining:
             return None

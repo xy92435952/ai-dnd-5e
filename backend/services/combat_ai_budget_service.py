@@ -63,6 +63,15 @@ def decision_allowed(state, decision, *, actor=None):
         from services.combat_ai_role_decision_service import _resolve_spell_name
         resolved = _resolve_spell_name(decision.get('action_name') or '', actor)
         spell = resolved[1] if resolved else None
+        if spell is not None and decision.get('_disguise_metamagic'):
+            from fastapi import HTTPException
+            from services.combat_ai_illusion_service import ai_disguise_metamagic
+            try:
+                metamagic = ai_disguise_metamagic(spell, decision)
+            except HTTPException:
+                return False
+            if metamagic == 'quickened':
+                spell = {**spell, 'casting_time': 'bonus_action'}
     return action_allowed(state, 'spell' if kind == 'ready_spell' else kind, spell, actor=actor)
 
 

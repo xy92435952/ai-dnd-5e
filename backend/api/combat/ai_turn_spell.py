@@ -285,8 +285,9 @@ async def handle_ai_spell_action(
         from services.spell_material_service import material_error
         sensory_grant = (decision.get('_monster_spell_grant_id') and decision.get('_planned')
             and spell_data.get('name_en') in {'Minor Illusion', 'Disguise Self'})
+        subtle = decision.get('_planned') and decision.get('_disguise_metamagic') == 'subtle'
         if not sensory_grant and material_error(enemy, spell_data, others=[*all_characters, *enemies],
-                          target_ids=[str(decided_target_id)] if decided_target_id else []):
+                target_ids=[str(decided_target_id)] if decided_target_id else [], omit_verbal_somatic=subtle):
             return None
         from fastapi import HTTPException
         from services.combat_core_spell_service import core_spell_kind, resolve_target

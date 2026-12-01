@@ -23,6 +23,7 @@ from services.exploration_disguise_service import (
 from services.exploration_illusion_service import battle_position, live_illusions
 from services.exploration_sleep_service import slot_access
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+from services.metamagic_service import tune_spell
 from services.monster_spellcasting_service import available_monster_spell_grants
 from services.spell_component_service import field
 from services.spell_material_service import material_error
@@ -31,6 +32,16 @@ from services.spell_service import spell_service
 
 
 MINOR_ILLUSION = '次级幻象'
+METAMAGIC_CHOICE = '_disguise_metamagic'
+METAMAGIC_PAYMENT = {'extended': '延时法术 1 点', 'subtle': '精妙法术 1 点', 'quickened': '瞬发法术 2 点'}
+
+
+def ai_disguise_metamagic(spell, decision):
+    option = decision.get(METAMAGIC_CHOICE)
+    if option is not None and (not is_disguise_self(spell) or option not in METAMAGIC_PAYMENT
+            or (option == 'quickened' and decision.get('action_type') == 'ready_spell')):
+        raise HTTPException(400, '原托管法术不支持所选超魔。')
+    return option
 
 
 def planned_illusion_triggers(session, combat, caster, participants):
@@ -129,18 +140,29 @@ def illusion_sources(session, combat, caster, *, participants=()):
         if subject_disguise(session, state, caster, combat) is None:
             learned, free = (False, False) if enemy else slot_access(caster, 1, '易容术')
             spell = spell_service.get('易容术')
-            payments = _monster_grant_choices(session,caster,spell,participants)
-            if not material_error(caster, spell, others=participants):
-                if not enemy and has_mask_of_many_faces(caster):
-                    payments.append((1, MASK_OF_MANY_FACES, None))
-                if free:
-                    payments.append((1, 'magic_initiate', None))
-                for level, key in enumerate(SLOT_KEYS, 1):
-                    if slots.get(key, 0) > 0 and (learned or enemy and _enemy_can_cast(caster, '易容术', level)):
-                        payments.append((level, 'slot', None))
-                        break
+            payments = [(grant.level, 'spell_grant', grant)
+                for grant in available_monster_spell_grants(session, caster, spell)]
+            if not enemy and has_mask_of_many_faces(caster):
+                payments.append((1, MASK_OF_MANY_FACES, None))
+            if free:
+                payments.append((1, 'magic_initiate', None))
+            for level, key in enumerate(SLOT_KEYS, 1):
+                if slots.get(key, 0) > 0 and (learned or enemy and _enemy_can_cast(caster, '易容术', level)):
+                    payments.append((level, 'slot', None))
+                    break
             if payments:
-                sources['易容术'] = payments
+                choices = []
+                for option in (None, *METAMAGIC_PAYMENT):
+                    try:
+                        if option:
+                            tune_spell(caster, spell, option)
+                    except HTTPException:
+                        continue
+                    choices.extend((level, resource, grant, option) for level, resource, grant in payments
+                        if not material_error(caster, spell, others=participants,
+                            omit_verbal_somatic=option == 'subtle', waived_components=grant.waived_components if grant else ()))
+                if choices:
+                    sources['易容术'] = choices
     except (HTTPException, ValueError):
         return sources  # Invalid spell access does not suppress other combat options.
     return sources
@@ -223,13 +245,22 @@ def illusion_options(spell, sources, origin, targets, positions, grid, *, actor)
             appearance={'height_inches':0,'build':'same','outfit':outfit,'illusory_accessories':accessories},
             resource='slot' if grant else resource).model_dump(mode='json'),
             'presentation':label,
-            'payment':{MASK_OF_MANY_FACES:'万面大师 · 随意施法', 'magic_initiate':'魔法学徒次数'}.get(
-                resource, f'{level}环法术位'),
+            'payment': _disguise_payment(resource, grant, level, metamagic),
+            **({METAMAGIC_CHOICE: metamagic} if metamagic else {}),
             'reason':f'只改变自己的外观，显现为{label}',
-            '_score':_disguise_score(resource, grant),
-            **(_grant_payment(grant) if grant else {})}
-        for level, resource, grant in sources.get('易容术', []) for outfit, label, accessories in presentations
+            '_score':_disguise_score(resource, grant) - (1 if metamagic else 0),
+            **({'_monster_spell_grant_id': grant.id} if grant else {})}
+        for level, resource, grant, metamagic in sources.get('易容术', []) for outfit, label, accessories in presentations
     ]
+
+
+def _disguise_payment(resource, grant, level, metamagic):
+    if grant:
+        amount = _grant_payment(grant)['payment']
+    else:
+        amount = {MASK_OF_MANY_FACES: '万面大师 · 随意施法', 'magic_initiate': '魔法学徒次数'}.get(
+            resource, f'{level}环法术位')
+    return f'{amount} · {METAMAGIC_PAYMENT[metamagic]}' if metamagic else amount
 
 
 def _disguise_score(resource, grant):
@@ -270,6 +301,9 @@ def capture_ai_illusion(session, combat, caster, spell, level, decision, target_
     elif not enemy:
         validate_disguise_resource(caster,level,choice.resource)
         dc = disguise_save_dc(caster,spell,choice.resource)
+    metamagic = ai_disguise_metamagic(spell, decision)
+    if metamagic:
+        facts['metamagic'] = metamagic
     return {**facts, 'disguise_cast':choice.model_dump(mode='json'), 'disguise_save_dc':dc}, dc
 
 
@@ -293,7 +327,7 @@ def apply_ai_illusion(session, combat, caster, *, name, level, spell, dc, facts,
             if type(saved_dc) is not int or saved_dc != dc:
                 raise HTTPException(409, '原易容术缺少施法难度。')
             apply_battle_disguise(session,battle_disguise_owner(session, caster, combat),
-                {'spell_level':level,'disguise_save_dc':saved_dc},disguise)
+                {'spell_level':level, 'disguise_save_dc':saved_dc, 'metamagic':facts.get('metamagic')}, disguise)
             result.spell_target = caster_id
             result.target_name = caster_name
     except HTTPException as exc:

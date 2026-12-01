@@ -57,15 +57,21 @@ async def configure(client, db, observers, kind):
     return combat
 
 
-@pytest.mark.parametrize('kind', ['quiet','feat','indomitable','absorb','counterspell','parent_countered','broken_hold'])
+@pytest.mark.parametrize('kind', ['quiet','feat','indomitable','absorb','counterspell','parent_countered','broken_hold',
+    'indomitable_extended'])
 async def test_delegated_wild_ready_uses_original_turn_through_surge_and_release(
         client, db_session, two_observers, monkeypatch, kind):
     session, caster, visitor, owner, guest = two_observers
+    extended = kind == 'indomitable_extended'
+    if extended:
+        kind = 'indomitable'
     combat = await configure(client, db_session, two_observers, kind)
     route = f'/game/combat/{session.id}'
     request = command(combat)
-    model, _ = pick(monkeypatch, '一身旅行斗篷', action='ready_spell',
-        tag='魔法学徒次数' if kind=='feat' else None)
+    tag = '魔法学徒次数' if kind == 'feat' else '1环法术位'
+    if extended:
+        tag += ' · 延时法术 1 点'
+    model, _ = pick(monkeypatch, '一身旅行斗篷', action='ready_spell', tag=tag)
     rolls = freeze_dice(monkeypatch, quiet=kind=='quiet', failed=kind=='broken_hold')
     initial = await send(client, route+'/ai-turn', owner, request)
     assert initial.json()['action'] == 'ready_action'
@@ -140,7 +146,10 @@ async def test_delegated_wild_ready_uses_original_turn_through_surge_and_release
         assert moved.json()['ready_action_results'][0]['applied']
         await refresh(db_session, session, caster, combat)
         assert not caster.concentration
-        assert read_gameplay_state(session).adjudication.disguises[caster.id].spell_save_dc == dc
+        effect = read_gameplay_state(session).adjudication.disguises[caster.id]
+        assert effect.spell_save_dc == dc and effect.expires_at_tick == (1200 if extended else 600)
+        if extended:
+            assert caster.class_resources['sorcery_points'] == 4
         assert caster.spell_slots == ({} if kind=='feat' else {'1st':1,'3rd':1})
         assert rolls.call_count == calls
     assert model.ainvoke.await_count == 1
@@ -156,7 +165,7 @@ async def test_delegated_wild_ready_replays_original_ai_and_defender_after_commi
     combat = await configure(client, db_session, two_observers, 'indomitable')
     route = f'/game/combat/{session.id}'
     request = command(combat)
-    model, _ = pick(monkeypatch, '一身旅行斗篷', action='ready_spell')
+    model, _ = pick(monkeypatch, '一身旅行斗篷', action='ready_spell', tag='1环法术位')
     rolls = freeze_dice(monkeypatch)
     await send(client, route+'/ai-turn', owner, request)
     await refresh(db_session, combat, session, caster, visitor)
@@ -201,7 +210,7 @@ async def test_closing_battle_settles_child_counterspell_without_advance_or_reca
     combat = await configure(client, db_session, two_observers, 'counterspell')
     route = f'/game/combat/{session.id}'
     request = command(combat)
-    model, _ = pick(monkeypatch, '一身旅行斗篷', action='ready_spell')
+    model, _ = pick(monkeypatch, '一身旅行斗篷', action='ready_spell', tag='1环法术位')
     rolls = freeze_dice(monkeypatch)
     await send(client, route+'/ai-turn', owner, request)
     before = await prompt(client, session, visitor, guest)
@@ -248,7 +257,7 @@ async def test_delegated_wild_ready_finishes_after_banishment_arrival(
     await db_session.commit()
     route = f'/game/combat/{session.id}'
     request = command(combat)
-    model, _ = pick(monkeypatch, '一身旅行斗篷', action='ready_spell')
+    model, _ = pick(monkeypatch, '一身旅行斗篷', action='ready_spell', tag='1环法术位')
     rolls = freeze_dice(monkeypatch, failed=True)
     answer = await send(client, route+'/ai-turn', owner, request)
     assert answer.json()['return_spell'] and answer.json()['next_turn_index'] == 0

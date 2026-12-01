@@ -8,7 +8,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from schemas.monster_spellcasting import MonsterSpellGrant
 from services.cantrip_source_service import CAST_KEY, bind_spell, spell_derived
 from services.combat_ai_budget_service import decision_allowed
-from services.combat_ai_illusion_service import capture_ai_illusion, planned_illusion_triggers
+from services.combat_ai_illusion_service import ai_disguise_metamagic, capture_ai_illusion, planned_illusion_triggers
 from services.combat_core_spell_service import field, put
 from services.combat_death_save_service import turn_token
 from services.combat_disguise_service import is_disguise_self
@@ -20,6 +20,7 @@ from services.combat_ready_spell_concentration_service import set_ready_spell_co
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.concentration_identity_service import INSTANCE_KEY
 from services.enemy_reaction_slot_service import record_enemy_spell_slot
+from services.metamagic_service import spend_metamagic, tune_spell
 from services.monster_spellcasting_service import SPENT_FIELD, pay_monster_spell_grant
 from services.spell_material_service import material_receipt, pay_spell_material, plan_spell_material
 from services.spell_service import spell_service
@@ -60,6 +61,9 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
     if trigger is None:
         return None
     try:
+        metamagic = ai_disguise_metamagic(spell, decision)
+        if metamagic:
+            spell = tune_spell(caster, spell, metamagic)
         if not enemy:
             spell = bind_spell(caster, spell, spell_name=spell_name)
         derived = (caster.get('derived') or {}) if enemy else spell_derived(caster, spell)
@@ -69,7 +73,7 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
             return None
         grant_data = facts.get('_monster_spell_grant')
         grant = MonsterSpellGrant.model_validate(grant_data) if grant_data else None
-        material = plan_spell_material(caster, spell, others=participants,
+        material = plan_spell_material(caster, spell, others=participants, omit_verbal_somatic=metamagic == 'subtle',
             waived_components=grant.waived_components if grant else ())
         from services.eldritch_invocation_service import MASK_OF_MANY_FACES
         disguise_resource = (facts.get('disguise_cast') or {}).get('resource')
@@ -91,10 +95,15 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
     if slots is not None:
         put(caster, 'spell_slots', slots)
     pay_spell_material(caster, material, session=session)
+    spend_metamagic(caster, metamagic)
     marker, updates = await set_ready_spell_concentration_hold(db, session, caster,
         spell_name=spell_name, caster_id=actor_id, enemies=enemies if enemy else None)
     slot_key = spell_service.slot_key(level) if slots is not None else None
     facts['ready_illusion_cast'] = {'id': cast_id, 'dc': dc}
+    if metamagic == 'extended':
+        facts['ready_illusion_cast']['duration_rounds'] = spell['_metamagic_duration']
+    if metamagic:
+        facts['sorcery_points_paid'] = 1
     if enemy:
         facts['ready_illusion_cast']['hold_id'] = caster['class_resources'][INSTANCE_KEY]['id']
         persist_enemy_ready_costs(session, caster)
@@ -119,7 +128,7 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
         'target_id':trigger_id, 'spell_name':spell_name, 'spell_level':level,
         **({'trigger_match': trigger_match} if trigger_match not in {None, 'any_movement'} else {}),
         **({'trigger_square': trigger_square} if trigger_square is not None else {}),
-        **{key: facts[key] for key in ('illusion_placement', 'disguise_cast', '_monster_spell_grant') if key in facts}}
+        **{key: facts[key] for key in ('illusion_placement', 'disguise_cast', '_monster_spell_grant', 'metamagic') if key in facts}}
     receipt_key = f'ready:{cast_id}'
     ready['ready_declaration_origin'] = {'key':receipt_key, 'payload':payload}
     state = get_turn_state(combat, actor_id)

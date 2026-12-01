@@ -501,11 +501,13 @@ async def resolve_ai_spell_action(
                 has_illusion_placement=bool(decision.get('_illusion_placement')),
                 has_disguise_cast=bool(decision.get('_disguise_cast'))):
             return None
-        if not original_cast and not isinstance(caster, dict):
+        if not original_cast:
+            from services.combat_ai_illusion_service import ai_disguise_metamagic
             from services.metamagic_service import tune_spell
-            from fastapi import HTTPException
             try:
-                spell_data = tune_spell(caster, spell_data)
+                metamagic = None if ready_cast else ai_disguise_metamagic(spell_data, decision)
+                if metamagic or not isinstance(caster, dict):
+                    spell_data = tune_spell(caster, spell_data, metamagic)
             except HTTPException:
                 return None
         spell_level = resolve_ai_spell_level(decision, spell_data)
@@ -770,6 +772,7 @@ async def resolve_ai_spell_action(
         try:
             material_plan = None if ready_cast else plan_spell_material(caster, spell_data, others=[*all_characters, *enemies],
                 target_ids=core_targets or ([str(spell_target)] if spell_target else []),
+                omit_verbal_somatic=illusion_facts.get('metamagic') == 'subtle',
                 waived_components=grant.waived_components if grant else ())
         except HTTPException:
             return None
@@ -787,7 +790,11 @@ async def resolve_ai_spell_action(
                 return None
             paid_slot = ai_spell_slot_key(spell_level)
         pay_spell_material(caster, material_plan, session=session)
-        if material_plan or paid_slot or (grant and grant.uses_per_day is not None):
+        metamagic = illusion_facts.get('metamagic')
+        if metamagic:
+            from services.metamagic_service import spend_metamagic
+            spend_metamagic(caster, metamagic)
+        if material_plan or paid_slot or metamagic or (grant and grant.uses_per_day is not None):
             _persist_enemy_caster_state(
                 session=session,
                 state=state,

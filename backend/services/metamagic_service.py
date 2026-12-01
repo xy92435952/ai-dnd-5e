@@ -1,6 +1,8 @@
 """Limited 2014 metamagic: validate at proposal, spend once at confirmation."""
 from fastapi import HTTPException
 
+from services.spell_component_service import field
+
 SUBTLE_ROLL_ORIGIN = 'subtle_roll_origin'
 
 EXTENDED_SPELLS = {'Guidance', 'Resistance', 'Bless', 'Hold Person', 'Entangle', 'Web',
@@ -8,24 +10,29 @@ EXTENDED_SPELLS = {'Guidance', 'Resistance', 'Bless', 'Hold Person', 'Entangle',
 
 
 def points(character):
-    resources = getattr(character, 'class_resources', None) or {}
-    level = int(getattr(character, 'level', 1) or 1)
-    return max(0, int(resources.get('sorcery_points', level if level >= 2 else 0)))
+    resources = field(character, 'class_resources') or {}
+    level = int(field(character, 'level', 1) or 1)
+    default = level if not isinstance(character, dict) and level >= 2 else 0
+    return max(0, int(resources.get('sorcery_points', default)))
 
 
 def require_metamagic_choice(character, option):
     from services.dnd_rules import _normalize_class
-    resources = getattr(character, 'class_resources', None) or {}
-    if resources.get('wild_shape_active') and int(getattr(character, 'level', 1) or 1) < 18:
+    resources = field(character, 'class_resources') or {}
+    level = int(field(character, 'level', 1) or 1)
+    if resources.get('wild_shape_active') and level < 18:
         raise HTTPException(400, '野性变身中不能施法，请先恢复原形。')
     if not option:
         return
-    if _normalize_class(getattr(character, 'char_class', '')) != 'Sorcerer' or int(character.level) < 3:
+    char_class = field(character, 'char_class', '')
+    if _normalize_class(char_class) != 'Sorcerer' or level < 3:
         raise HTTPException(400, '超魔需要术士 3 级。')
     if option not in {'quickened', 'extended', 'subtle'}:
         raise HTTPException(400, '此超魔选项尚未支持。')
-    from services.metamagic_learning_service import require_known
-    require_known(character, option)
+    from services.metamagic_learning_service import known_options
+    if (isinstance(character, dict) and 'metamagic_known' not in resources
+            or option not in known_options(char_class, level, resources)):
+        raise HTTPException(400, '尚未学习此超魔，请检查角色的已学选项。')
     cost = 2 if option == 'quickened' else 1
     if points(character) < cost:
         raise HTTPException(400, f'需要 {cost} 点术法点。')
@@ -82,6 +89,9 @@ def require_subtle_roll_receipt(session, combat, caster_id, pending):
 def spend_metamagic(character, option):
     if not option:
         return
-    resources = dict(character.class_resources or {})
+    resources = dict(field(character, 'class_resources') or {})
     resources['sorcery_points'] = points(character) - (2 if option == 'quickened' else 1)
-    character.class_resources = resources
+    if isinstance(character, dict):
+        character['class_resources'] = resources
+    else:
+        character.class_resources = resources

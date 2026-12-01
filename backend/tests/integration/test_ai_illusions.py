@@ -60,6 +60,18 @@ async def setup(client, db, observers, *, feat=False, counters=False, illusion_g
     return combat
 
 
+async def prepare_ai_metamagic(db, caster, metamagic, *, points=1, silenced=False):
+    caster.char_class, caster.level = 'Sorcerer', 3
+    caster.ability_scores = {**caster.ability_scores, 'cha': 20}
+    caster.derived = calc_derived(caster.char_class, caster.level, caster.ability_scores)
+    caster.class_resources = {**(caster.class_resources or {}),
+        'metamagic_known': [metamagic, 'careful'], 'sorcery_points': points}
+    if silenced:
+        caster.conditions = ['silenced']
+        caster.condition_durations = {'silenced': 5}
+    await db.commit()
+
+
 def pick(monkeypatch, presentation, *, tag=None, action='spell', trigger=None):
     seen = []
 
@@ -77,7 +89,7 @@ def pick(monkeypatch, presentation, *, tag=None, action='spell', trigger=None):
             'trigger_square': {'x': 19, 'y': 11, 'z': 5},
             '_illusion_trigger': {'id': 'enters_square', 'target_id': 'invented'},
             'spell_level':9,'target_id':'invented','_illusion_placement':{'point':{'x':400,'y':-1}},
-            '_disguise_cast':{'resource':'slot'}}))
+            '_disguise_cast':{'resource':'slot'},'_disguise_metamagic':'forged','sorcery_points_paid':0}))
 
     model = SimpleNamespace(ainvoke=AsyncMock(side_effect=reply))
     monkeypatch.setattr('services.ai_combat_agent.get_llm',lambda **_:model)
@@ -141,21 +153,27 @@ async def test_model_chooses_only_authorized_appearance_and_payment(
 
 
 @pytest.mark.parametrize('answer',['counterspell','decline'])
+@pytest.mark.parametrize('extended', [False, True])
 async def test_counterspell_recovery_keeps_paid_disguise_and_original_dc(
-        client,db_session,two_observers,monkeypatch,answer):
+        client,db_session,two_observers,monkeypatch,answer,extended):
     session,caster,visitor,owner,guest = two_observers
     combat = await setup(client,db_session,two_observers,counters=True)
     route = f'/game/combat/{session.id}'
     request = command(combat)
-    model,_ = pick(monkeypatch,'一身旅行斗篷')
+    if extended:
+        await prepare_ai_metamagic(db_session, caster, 'extended')
+    tag = '1环法术位 · 延时法术 1 点' if extended else None
+    model,_ = pick(monkeypatch,'一身旅行斗篷',tag=tag)
     waiting = await send(client,route+'/ai-turn',owner,request)
     assert waiting.json()['pending_counterspell'] and not waiting.json().get('reaction_prompt')
     await db_session.refresh(session)
     await db_session.refresh(caster)
     assert not read_gameplay_state(session).adjudication.disguises
     assert caster.spell_slots == {'1st':1,'2nd':1}
+    if extended:
+        assert caster.class_resources['sorcery_points'] == 0
     found = await prompt(client,session,visitor,guest)
-    caster.ability_scores = {**caster.ability_scores,'int':6}
+    caster.ability_scores = {**caster.ability_scores,'int':6,'cha':6}
     caster.derived = calc_derived(caster.char_class,caster.level,caster.ability_scores)
     await db_session.commit()
     reaction = choice(visitor,combat,found,answer,spell_slot_level=3 if answer=='counterspell' else None)
@@ -176,8 +194,12 @@ async def test_counterspell_recovery_keeps_paid_disguise_and_original_dc(
     await db_session.refresh(visitor)
     state = read_gameplay_state(session).adjudication
     assert caster.spell_slots == {'1st':1,'2nd':1} and not state.instant_counter_windows
+    if extended:
+        assert caster.class_resources['sorcery_points'] == 0
     if answer=='counterspell':
-        assert state.disguises[caster.id].spell_save_dc == 15
+        effect = state.disguises[caster.id]
+        assert effect.spell_save_dc == 15
+        assert effect.expires_at_tick == (1200 if extended else 600)
         assert visitor.spell_slots == {'3rd':0}
     else:
         assert not state.disguises
@@ -341,19 +363,25 @@ async def test_stale_planned_square_never_pays_ready_cost(client, db_session, tw
 
 
 @pytest.mark.parametrize('protect',['counterspell','decline'])
+@pytest.mark.parametrize('extended', [False, True])
 async def test_delegated_ready_counterspell_settles_before_turn_advances(
-        client,db_session,two_observers,monkeypatch,protect):
+        client,db_session,two_observers,monkeypatch,protect,extended):
     session,caster,visitor,owner,guest = two_observers
     combat = await setup(client,db_session,two_observers,counters=True)
     route = f'/game/combat/{session.id}'
     request = command(combat)
-    model,_ = pick(monkeypatch,'一身旅行斗篷',action='ready_spell',trigger='enters_square')
+    if extended:
+        await prepare_ai_metamagic(db_session, caster, 'extended')
+    tag = '1环法术位 · 延时法术 1 点' if extended else None
+    model,_ = pick(monkeypatch,'一身旅行斗篷',action='ready_spell',trigger='enters_square',tag=tag)
     pending = await send(client,route+'/ai-turn',owner,request)
     assert pending.json()['pending_counterspell'] and not pending.json().get('reaction_prompt')
     assert (await send(client,route+'/ai-turn',owner,request)).content == pending.content
     await db_session.refresh(combat)
     await db_session.refresh(caster)
     assert combat.current_turn_index == 0 and caster.spell_slots == {'1st':1, '2nd':1}
+    if extended:
+        assert caster.class_resources['sorcery_points'] == 0
     first = await prompt(client,session,visitor,guest)
     passed = await send(client,route+'/reaction',guest,choice(visitor,combat,first,'decline'))
     next_prompt = passed.json()['reaction_prompt']
@@ -380,6 +408,146 @@ async def test_delegated_ready_counterspell_settles_before_turn_advances(
         assert released.json()['ready_action_results'][0]['applied']
         await db_session.refresh(caster)
         assert caster.concentration is None and caster.spell_slots == {'1st':1, '2nd':1}
+        await db_session.refresh(session)
+        effect = read_gameplay_state(session).adjudication.disguises[caster.id]
+        assert effect.expires_at_tick == (1200 if extended else 600)
+        if extended:
+            assert caster.class_resources['sorcery_points'] == 0
+
+
+@pytest.mark.parametrize('enemy, ready', [(False, False), (False, True), (True, False), (True, True)])
+async def test_subtle_ai_disguise_casts_in_silence_and_uses_no_counterspell(
+        client, db_session, two_observers, monkeypatch, enemy, ready):
+    session,caster,visitor,owner,guest = two_observers
+    if enemy:
+        combat,actor_id = await enemy_turn(client, db_session, two_observers, 'Disguise Self',
+            counter=True, char_class='Sorcerer', level=5, conditions=['silenced'],
+            condition_durations={'silenced': 5}, class_resources={'sorcery_points': 1, 'metamagic_known': ['subtle']})
+    else:
+        combat = await setup(client, db_session, two_observers, counters=True)
+        actor_id = caster.id
+        await prepare_ai_metamagic(db_session, caster, 'subtle', silenced=True)
+    route = f'/game/combat/{session.id}'
+    tag = f'{2 if enemy else 1}环法术位 · 精妙法术 1 点'
+    model, choices = pick(monkeypatch, '一身旅行斗篷', tag=tag, action='ready_spell' if ready else 'spell')
+    dice = dice_spy(monkeypatch)
+    request = command(combat)
+    initial = await send(client, route+'/ai-turn', owner, request)
+    assert not initial.json().get('pending_counterspell')
+    assert (await send(client, route+'/ai-turn', owner, request)).json() == initial.json()
+    assert all(tag in row['payment'] for row in choices[0] if row.get('action_name') == '易容术')
+    assert '_disguise_metamagic' not in initial.text and 'sorcery_points_paid' not in initial.text
+    await db_session.refresh(session)
+    await db_session.refresh(combat)
+    await db_session.refresh(caster)
+    actor = session.game_state['enemies'][0] if enemy else caster
+    resources = actor['class_resources'] if enemy else actor.class_resources
+    assert resources['sorcery_points'] == 0
+    if ready:
+        assert not read_gameplay_state(session).adjudication.disguises
+        held = get_turn_state(combat, actor_id)['ready_action']
+        assert held['metamagic'] == 'subtle' and held['sorcery_points_paid'] == 1
+        moved = await send(client, route+'/move', guest, movement(combat, visitor, 3))
+        assert moved.json()['ready_action_results'][0]['applied']
+        await db_session.refresh(session)
+        await db_session.refresh(caster)
+    effect = read_gameplay_state(session).adjudication.disguises[disguise_owner_key(actor, combat)]
+    assert effect.expires_at_tick == 600 and effect.spell_save_dc == (17 if enemy else 15)
+    assert model.ainvoke.await_count == 1 and dice.call_count == 0
+    await db_session.refresh(visitor)
+    assert visitor.spell_slots == {'3rd': 1}
+    if enemy:
+        saved = session.game_state['enemies'][0]
+        assert saved['spell_slots'] == {'2nd': 0} and saved['class_resources']['sorcery_points'] == 0
+        public = await client.get(f'/game/sessions/{session.id}', headers=guest)
+        assert public.status_code == 200
+        assert 'metamagic_known' not in public.json()['game_state']['enemies'][0].get('class_resources', {})
+    else:
+        assert caster.spell_slots == {'1st': 1, '2nd': 1} and caster.class_resources['sorcery_points'] == 0
+        assert session.game_state['enemies'][0]['spell_slots'] == {'3rd': 1}
+
+
+@pytest.mark.parametrize('available_points', [1, 2])
+async def test_ai_quickened_disguise_keeps_action_for_dodge(
+        client, db_session, two_observers, monkeypatch, available_points):
+    session,caster,_,owner,_ = two_observers
+    combat = await setup(client, db_session, two_observers)
+    await prepare_ai_metamagic(db_session, caster, 'quickened', points=available_points)
+    route = f'/game/combat/{session.id}'
+    shown = []
+
+    async def reply(messages):
+        raw = messages[-1].content.split('本轮候选行动（已经按策略优先级排列）：', 1)[1].split('\n', 1)[0]
+        choices = json.loads(raw)
+        shown.append(choices)
+        quickened = [row for row in choices if '瞬发法术' in row.get('payment', '')]
+        assert all(row['action_type'] == 'spell' for row in quickened)
+        if len(shown) == 1 and available_points == 2:
+            selected = next(row for row in quickened if row['presentation'] == '一身旅行斗篷')
+        else:
+            assert not quickened
+            selected = next(row for row in choices if row['action_type'] == 'dodge')
+        return SimpleNamespace(content=json.dumps({'option_id': selected['option_id'], '_disguise_metamagic': 'extended'}))
+
+    model = SimpleNamespace(ainvoke=AsyncMock(side_effect=reply))
+    monkeypatch.setattr('services.ai_combat_agent.get_llm', lambda **_: model)
+    request = command(combat)
+    result = await send(client, route+'/ai-turn', owner, request)
+    replay = await client.post(route+'/ai-turn', headers=owner, json=request)
+    if available_points == 2:
+        assert replay.status_code == 200 and replay.json() == result.json()
+    else:
+        assert replay.status_code == 409
+    await db_session.refresh(session)
+    await db_session.refresh(caster)
+    await db_session.refresh(combat)
+    state = get_turn_state(combat, caster.id)
+    assert state['action_used'] and state['dodging']
+    assert state['bonus_action_used'] is (available_points == 2)
+    assert caster.class_resources['sorcery_points'] == (0 if available_points == 2 else 1)
+    assert caster.spell_slots == {'1st': 1 if available_points == 2 else 2, '2nd': 1}
+    effects = read_gameplay_state(session).adjudication.disguises
+    assert bool(effects) is (available_points == 2)
+    if effects:
+        assert effects[caster.id].expires_at_tick == 600
+    assert model.ainvoke.await_count == (2 if available_points == 2 else 1)
+
+
+async def test_countered_quickened_disguise_keeps_original_paid_bonus_and_main_action(
+        client, db_session, two_observers, monkeypatch):
+    session, _, reactor, owner, guest = two_observers
+    combat, enemy_id = await enemy_turn(client, db_session, two_observers, 'Disguise Self',
+        counter=True, char_class='Sorcerer', level=5,
+        class_resources={'sorcery_points': 2, 'metamagic_known': ['quickened']})
+    route = f'/game/combat/{session.id}'
+    request = command(combat)
+    model, _ = pick(monkeypatch, '一身旅行斗篷', tag='2环法术位 · 瞬发法术 2 点')
+    waiting = await send(client, route+'/ai-turn', owner, request)
+    assert waiting.json()['pending_counterspell']
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    paid = get_turn_state(combat, enemy_id)
+    assert paid['bonus_action_used'] and not paid['action_used']
+    assert session.game_state['enemies'][0]['class_resources']['sorcery_points'] == 0
+    found = await prompt(client, session, reactor, guest)
+    answer = choice(reactor, combat, found, 'counterspell', spell_slot_level=3)
+    countered = await send(client, route+'/reaction', guest, answer)
+    assert countered.json()['dice_result']['dice']['counterspelled']
+    assert (await send(client, route+'/reaction', guest, answer)).json() == countered.json()
+    assert model.ainvoke.await_count == 1
+
+    model, _ = pick(monkeypatch, None, action='dodge')
+    completed = await send(client, route+'/ai-turn', owner, request)
+    assert (await send(client, route+'/ai-turn', owner, request)).json() == completed.json()
+    await db_session.refresh(session)
+    await db_session.refresh(combat)
+    await db_session.refresh(reactor)
+    saved = get_turn_state(combat, enemy_id)
+    enemy = session.game_state['enemies'][0]
+    assert saved['bonus_action_used'] and saved['action_used'] and saved['dodging']
+    assert enemy['spell_slots'] == {'2nd': 0} and enemy['class_resources']['sorcery_points'] == 0
+    assert reactor.spell_slots == {'3rd': 0} and not read_gameplay_state(session).adjudication.disguises
+    assert model.ainvoke.await_count == 1
 
 
 async def test_delegated_image_ignores_unseen_trigger_and_keeps_original_point(

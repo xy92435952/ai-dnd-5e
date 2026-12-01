@@ -197,13 +197,13 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
             if name in sensory_spells:
                 continue
             sensory_spells.add(name)
-            from services.combat_ai_illusion_service import illusion_options
+            from services.combat_ai_illusion_service import METAMAGIC_CHOICE, illusion_options
             for choice in illusion_options(spell, actor.get('_illusion_sources') or {}, origin,
                     targets, positions, grid_data, actor=actor):
                 options.append({'action_type':'spell','action_name':name,'move_first':False,
                     'target_id':str(actor['id']) if is_disguise_self(spell) else None,**choice})
                 triggers = actor.get('_illusion_ready_triggers')
-                if triggers:
+                if triggers and choice.get(METAMAGIC_CHOICE) != 'quickened':
                     options.append({**choice, 'action_type':'ready_spell', 'action_name':name,
                         'target_id':triggers[0]['target_id'], '_score':choice['_score'] - 2,
                         '_illusion_ready_triggers':triggers,
@@ -409,7 +409,7 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
     for option in options:
         # A Fighter can always conserve resources by choosing a plain attack.
         category = (option['action_type'], bool(option.get('attack_maneuver')), bool(option.get('bonus_maneuver')),
-            option.get('action_name') if option.get('presentation') else None)
+            option.get('action_name') if option.get('presentation') else None, option.get('_disguise_metamagic'))
         best_by_action.setdefault(category, option)
     chosen = list(best_by_action.values())
     seen = set()
