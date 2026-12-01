@@ -128,10 +128,11 @@ def bound_combat_illusion_geometry(session, state, combat):
 def battle_position(session, state, actor, combat):
     from services.banishment_world_service import present_in_scene
     from services.combat_ai_movement_service import GRID_HEIGHT, GRID_WIDTH
+    from services.spell_component_service import field
 
     if not active_illusion_battle(session, state, combat) or not present_in_scene(actor, session):
         return None
-    identity = str(actor.id)
+    identity = str(field(actor, 'id'))
     if not any(str(row.get('character_id')) == identity for row in combat.turn_order or ()):
         return None
     position = (combat.entity_positions or {}).get(identity)
@@ -326,10 +327,13 @@ async def interact_illusion(db, session, actor, command, user_id):
     subject = None
     if appearance:
         from services.character_roster import CharacterRoster
-        from services.exploration_disguise_service import apply_appearance_interaction, interaction_target
+        from services.exploration_disguise_service import apply_appearance_interaction, appearance_enemies, interaction_target
         if command.operation != 'dismiss':
             subject = next((member for member in await CharacterRoster(db, session).party()
                 if str(member.id) == command.subject_id), None)
+            if subject is None and battle and session.combat_active:
+                subject = next((enemy for enemy in appearance_enemies(session)
+                    if str(enemy['id']) == command.subject_id), None)
 
     def exploration_target(state):
         if appearance:

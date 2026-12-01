@@ -117,9 +117,9 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
     if combat is not None:
         from api.combat._shared import _get_ts
         actor_full['turn_state'] = dict(_get_ts(combat, actor_id))
-        if achar is not None:
+        if (caster := e if is_enemy else achar) is not None:
             from services.combat_ai_illusion_service import illusion_sources
-            if sources := illusion_sources(session, combat, achar):
+            if sources := illusion_sources(session, combat, caster, participants=[*all_characters, *enemies]):
                 actor_full['_illusion_sources'] = sources
     actor_full['current_plane'] = plane_of(e if is_enemy else achar, session)
     actor_full['scene_plane'] = plane_of(None, session)

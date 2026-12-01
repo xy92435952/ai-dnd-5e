@@ -139,7 +139,7 @@ export default function ExplorationNarrativeCantripPanel({
             {combatMode ? '仔细辨听（动作）' : '仔细辨听'}</button>}
         </li>)}
       </ul>}
-      {view?.visible_appearances?.length > 0 && <ul aria-label="可见的队伍角色">
+      {view?.visible_appearances?.length > 0 && <ul aria-label="可见生物">
         {view.visible_appearances.map(person => <li key={person.subject_id}>
           <span>{person.name} · {person.description}{person.discerned && ' · 已识破易容'}</span>
           {!person.discerned && <div className="sleep-aim-actions">

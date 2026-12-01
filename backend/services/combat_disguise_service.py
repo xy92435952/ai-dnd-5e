@@ -7,6 +7,7 @@ from services.banishment_world_service import present_in_scene
 from services.combat_spell_application_service import SpellApplicationResult
 from services.exploration_disguise_service import SPELL_NAME, disguise_save_dc, record_disguise
 from services.exploration_sleep_service import slot_access
+from services.spell_component_service import field
 from services.state_revision_service import mark_session_revision_changed
 
 
@@ -23,7 +24,7 @@ def require_disguise_cast(pending):
 
 
 def validate_disguise_battle(session, combat, caster, *, target_ids=(), destination=None, aoe_center=None):
-    actor_id = str(caster.id)
+    actor_id = str(field(caster, 'id'))
     if (any(str(identity) != actor_id for identity in target_ids)
             or destination is not None or aoe_center is not None):
         raise HTTPException(400, '易容术只改变施法者自己的外观。')

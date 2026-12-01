@@ -557,15 +557,15 @@ async def resolve_ai_spell_action(
         spell_mod = _spell_modifier(casting_derived)
         spell_save_dc = casting_derived.get("spell_save_dc", 13)
         if is_minor_illusion(spell_data) or is_disguise_self(spell_data):
-            if is_enemy or ready_cast or counter_origin is None:
+            if ready_cast or counter_origin is None:
                 return None
             from pydantic import ValidationError
             from services.combat_ai_illusion_service import capture_ai_illusion
             try:
-                illusion_facts = capture_ai_illusion(session,combat,caster,spell_data,spell_level,decision,spell_target)
+                illusion_facts, spell_save_dc = capture_ai_illusion(
+                    session,combat,caster,spell_data,spell_level,decision,spell_target,spell_save_dc)
             except (HTTPException,ValidationError,ValueError):
                 return None
-            spell_save_dc = illusion_facts.get('disguise_save_dc',spell_save_dc)
         bonus_healing = actor_derived.get("bonus_healing", False)
         if single_snapshot:
             spell_mod = single_snapshot['spell_context']['spell_mod']
@@ -855,7 +855,7 @@ async def resolve_ai_spell_action(
             caster = next((e for e in enemies if str(e.get('id')) == caster_id), caster)
     if slow_roll >= 11 and not slow_completion:
         return delay_paid_ai_spell(combat, caster_id, actor_name, resumed or context, counter_origin)
-    if (is_minor_illusion(spell_data) or is_disguise_self(spell_data)) and combat and not is_enemy and not ready_cast:
+    if (is_minor_illusion(spell_data) or is_disguise_self(spell_data)) and combat and not ready_cast:
         from services.combat_ai_illusion_service import apply_ai_illusion
         return apply_ai_illusion(session,combat,caster,name=spell_name,level=spell_level,spell=spell_data,
             dc=spell_save_dc,facts=resumed or illusion_facts,target_id=spell_target)

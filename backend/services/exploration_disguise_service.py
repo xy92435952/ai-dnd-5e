@@ -19,9 +19,11 @@ from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_action_service import stop_casting_for_activity
 from services.long_casting_clock_service import interrupt_casts_for_events, world_tick
 from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
+from services.spell_component_service import field
 from services.spell_material_service import pay_spell_material, plan_session_spell_material
 from services.spell_service import spell_service
 from services.state_revision_service import advance_revisions
+from services.stoneskin_presence_service import explicit_world_npc_id
 from services.world_state_service import advance_world_time
 
 
@@ -48,8 +50,13 @@ def record_disguise(session, caster_id, spell_level, dc, appearance):
     return effect
 
 
+def disguise_owner_key(subject, combat=None):
+    identity = str(field(subject, 'id'))
+    return f'combat-npc:{combat.id}:{identity}' if isinstance(subject, dict) and combat else identity
+
+
 def apparent_description(subject, effect, *, use_real=True):
-    real = (subject.appearance_description if use_real else None) or '惯常装束'
+    real = (field(subject, 'appearance_description') if use_real else None) or '惯常装束'
     if effect is None:
         return real
     appearance = effect.appearance
@@ -62,7 +69,21 @@ def apparent_description(subject, effect, *, use_real=True):
 
 
 def visible_subject_point(session, state, viewer, scene, origin, subject, *, combat=None):
-    if str(subject.session_id) != str(session.id) or not present_in_scene(subject, session):
+    if not present_in_scene(subject, session):
+        return None
+    if isinstance(subject, dict):
+        if combat is None or subject.get('visible') is False or subject.get('hidden') or subject.get('present') is False:
+            return None
+        if npc_id := explicit_world_npc_id(state, subject, appearance_enemies(session)):
+            npc = state.world.entities[npc_id]
+            visibility = npc.visibility
+            if (npc.state.get('hidden') or npc.state.get('visible') is False or npc.state.get('present') is False
+                    or not (visibility.scope == 'party'
+                        or visibility.scope == 'characters' and str(viewer.id) in visibility.character_ids)):
+                return None
+        if subject.get('invisible') or (npc_id and npc.state.get('invisible')):
+            subject = {**subject, 'conditions': [*(subject.get('conditions') or []), 'invisible']}
+    elif str(subject.session_id) != str(session.id):
         return None
     if combat:
         from services.exploration_illusion_service import battle_position
@@ -124,16 +145,24 @@ async def project_appearances(db, session, viewer, view, combat=None):
             view.disabled_reason = exc.detail
 
 
+def appearance_enemies(session):
+    return [enemy for enemy in (session.game_state or {}).get('enemies') or () if enemy.get('id') is not None]
+
+
 async def _project_visible_people(db, session, state, viewer, view, scene, origin, *, combat=None):
-    for subject in await CharacterRoster(db, session).party():
-        if subject.id == viewer.id:
+    subjects = list(await CharacterRoster(db, session).party())
+    if combat:
+        subjects.extend(appearance_enemies(session))
+    for subject in subjects:
+        identity = str(field(subject, 'id'))
+        if identity == str(viewer.id):
             continue
         target = visible_subject_point(session, state, viewer, scene, origin, subject, combat=combat)
         if target is None:
             continue
-        effect = active_disguise(session, state, subject.id)
+        effect = active_disguise(session, state, disguise_owner_key(subject, combat))
         discerned = effect is not None and already_discerned(viewer, origin, target, effect)
-        view.visible_appearances.append(VisibleAppearance(subject_id=str(subject.id), name=subject.name,
+        view.visible_appearances.append(VisibleAppearance(subject_id=identity, name=field(subject, 'name') or '未知生物',
             point=target, description=apparent_description(subject, None if discerned else effect),
             can_touch=can_reach_adjacent(scene.grid_data, origin.model_dump(), target.model_dump()),
             discerned=discerned))
@@ -151,7 +180,7 @@ def interaction_target(session, state, actor, subject, command, *, combat=None, 
         if not effect or effect.cast_id != command.effect_id or not present_in_scene(actor, session):
             raise HTTPException(409, '当前可解消的易容已变化。')
         return effect
-    if subject is None or str(actor.id) == str(subject.id):
+    if subject is None or str(actor.id) == str(field(subject, 'id')):
         raise HTTPException(409, '当前无法观察该角色。')
     scene = combat
     if scene is None:
@@ -161,7 +190,7 @@ def interaction_target(session, state, actor, subject, command, *, combat=None, 
         raise HTTPException(409, '当前无法观察该角色。')
     if command.operation == 'touch' and not can_reach_adjacent(scene.grid_data, origin.model_dump(), target.model_dump()):
         raise HTTPException(409, '角色超出触及范围或被实体阻隔。')
-    effect = active_disguise(session, state, subject.id)
+    effect = active_disguise(session, state, disguise_owner_key(subject, combat))
     if effect and already_discerned(actor, origin, target, effect):
         raise HTTPException(409, '你已辨认出这次易容。')
     return effect

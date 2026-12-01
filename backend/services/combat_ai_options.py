@@ -192,13 +192,10 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
         from services.combat_disguise_service import is_disguise_self
         from services.combat_minor_illusion_service import is_minor_illusion
         if is_minor_illusion(spell) or is_disguise_self(spell):
-            if actor_is_enemy or name in sensory_spells:
+            if name in sensory_spells:
                 continue
             sensory_spells.add(name)
             from services.combat_ai_illusion_service import illusion_options
-            from services.spell_material_service import material_error
-            if material_error(actor,spell,others=[*all_characters,*all_enemies]):
-                continue
             for choice in illusion_options(spell,actor.get('_illusion_sources') or {},origin,targets,positions,grid_data):
                 options.append({'action_type':'spell','action_name':name,'move_first':False,
                     'target_id':str(actor['id']) if is_disguise_self(spell) else None,**choice})

@@ -5,15 +5,18 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from schemas.gameplay import WorldEntity
 from services.character_control_service import set_character_control
 from services.combat_death_save_service import turn_token
 from services.combat_turn_state_service import get_turn_state
 from services.dnd_rules import calc_derived
-from services.gameplay_domain import read_gameplay_state
+from services.exploration_disguise_service import disguise_owner_key
+from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from tests.integration.test_burning_hands_147_acceptance import dice_spy
-from tests.integration.test_combat_disguise import enable, open_battle
+from tests.integration.test_combat_disguise import battle_action, enable, open_battle
 from tests.integration.test_combat_minor_illusion import send
 from tests.integration.test_exploration_illusion_interaction import observe, two_observers  # noqa: F401
+from tests.integration.test_exploration_disguise import apparent, submit
 from tests.integration.test_exploration_narrative_cantrips import cantrip_scene  # noqa: F401
 from tests.integration.test_long_casting_counterspell import choice, prompt
 
@@ -186,3 +189,153 @@ async def test_counterspell_resume_does_not_retarget_a_blocked_illusion(
     await db_session.refresh(caster)
     assert not read_gameplay_state(session).adjudication.narrative_cantrips
     assert caster.spell_slots == {'1st':2,'2nd':1}
+
+
+async def enemy_turn(client, db, observers, spell, *, counter=False, **stat_block):
+    session, caster, visitor, _, _ = observers
+    combat = await open_battle(client, db, observers)
+    enemy = session.game_state['enemies'][0]
+    enemy = {**enemy, 'char_class':'Wizard', 'appearance_description':'戴着铜面具',
+        'known_spells':[spell], 'prepared_spells':[spell] if spell == 'Disguise Self' else [],
+        'cantrips':[spell] if spell == 'Minor Illusion' else [],
+        'spell_slots':{'2nd':1},
+        'derived':{**(enemy.get('derived') or {}), 'spell_save_dc':17, 'spell_ability':'int'},
+        'equipment':{'gear':['Component Pouch']}, 'conditions':[], **stat_block}
+    if counter:
+        visitor.char_class, visitor.level = 'Wizard', 5
+        visitor.derived = calc_derived(visitor.char_class, visitor.level, visitor.ability_scores)
+        visitor.known_spells = visitor.prepared_spells = ['Counterspell']
+        visitor.spell_slots = {'3rd':1}
+    session.game_state = {**session.game_state,'enemies':[enemy]}
+    order = {row['character_id']:row for row in combat.turn_order}
+    combat.turn_order = [order[enemy['id']], order[visitor.id], order[caster.id]]
+    combat.entity_positions = {**combat.entity_positions,enemy['id']:{'x':8,'y':5,'z':0}}
+    await db.commit()
+    return combat, enemy['id']
+
+
+@pytest.mark.parametrize('presentation, mode', [('木椅图像','image'), ('脚步声','sound')])
+async def test_enemy_minor_illusion_uses_authored_dc_and_no_slot(
+        client,db_session,two_observers,monkeypatch,presentation,mode):
+    session,_,visitor,owner,guest = two_observers
+    combat, enemy_id = await enemy_turn(client,db_session,two_observers,'Minor Illusion')
+    route = f'/game/combat/{session.id}/ai-turn'
+    model,_ = pick(monkeypatch,presentation)
+    dice = dice_spy(monkeypatch)
+    request = command(combat)
+    assert (await client.post(route,headers=guest,json=request)).status_code == 403
+    result = await send(client,route,owner,request)
+    assert result.json()['actor_id'] == enemy_id and result.json()['target_id'] is None
+    assert result.json()['dice_result']['dice']['illusion_applied']
+    assert (await send(client,route,owner,request)).content == result.content
+    assert model.ainvoke.await_count == 1 and not dice.call_count
+    await db_session.refresh(session)
+    effect, = read_gameplay_state(session).adjudication.narrative_cantrips.values()
+    assert (effect.caster_id, effect.spell_save_dc, effect.illusion_mode) == (enemy_id, 17, mode)
+    assert session.game_state['enemies'][0]['spell_slots'] == {'2nd':1}
+    view = await observe(client,session,visitor,guest)
+    assert view['observed_images' if mode == 'image' else 'observed_sounds']
+    assert 'dismissible_illusion_id' not in view
+
+
+@pytest.mark.parametrize('answer', ['decline','counterspell'])
+async def test_enemy_disguise_paid_counterspell_and_private_investigation(
+        client,db_session,two_observers,monkeypatch,combat_server_dice,answer):
+    session,caster,visitor,owner,guest = two_observers
+    combat, enemy_id = await enemy_turn(client,db_session,two_observers,'Disguise Self',counter=True)
+    route = f'/game/combat/{session.id}'
+    request = command(combat)
+    subject = SimpleNamespace(id=enemy_id)
+    assert apparent(await observe(client,session,visitor,guest),subject)['description'] == '戴着铜面具'
+    model,_ = pick(monkeypatch,'一身旅行斗篷')
+    pending = await send(client,route+'/ai-turn',owner,request)
+    assert pending.json()['pending_counterspell']
+    await db_session.refresh(session)
+    enemy = session.game_state['enemies'][0]
+    assert enemy['spell_slots'] == {'2nd':0}
+    assert not read_gameplay_state(session).adjudication.disguises
+    found = await prompt(client,session,visitor,guest)
+    assert found['caster_id'] == enemy_id and found['spell_level'] == 2
+    enemy = {**enemy, 'derived':{**enemy['derived'],'spell_save_dc':24}}
+    session.game_state = {**session.game_state,'enemies':[enemy]}
+    await db_session.commit()
+    reaction = choice(visitor,combat,found,answer,**({'spell_slot_level':3} if answer == 'counterspell' else {}))
+    settled = await send(client,route+'/reaction',guest,reaction)
+    assert (await send(client,route+'/reaction',guest,reaction)).json() == settled.json()
+    result = await send(client,route+'/ai-turn',owner,request)
+    assert (await send(client,route+'/ai-turn',owner,request)).content == result.content
+    assert model.ainvoke.await_count == 1
+    await db_session.refresh(session)
+    effects = read_gameplay_state(session).adjudication.disguises
+    assert session.game_state['enemies'][0]['spell_slots'] == {'2nd':0}
+    if answer == 'counterspell':
+        assert result.json()['dice_result']['dice']['counterspelled'] and not effects
+        assert apparent(await observe(client,session,visitor,guest),subject)['description'] == '戴着铜面具'
+        return
+    effect = effects[disguise_owner_key(enemy, combat)]
+    assert (effect.spell_level,effect.spell_save_dc,effect.expires_at_tick) == (2,17,600)
+    assert result.json()['dice_result']['dice']['illusion_applied']
+    view = await observe(client,session,visitor,guest)
+    assert '旅行斗篷' in apparent(view,subject)['description']
+    assert 'dismissible_disguise_id' not in view
+    combat_server_dice(d20=[17])
+    investigate = battle_action(view,visitor,subject,'examine')
+    inspected = await submit(client,session,guest,investigate)
+    assert inspected.json()['investigation'] == {'dc':17,'d20':17,'total':17,'success':True}
+    assert (await submit(client,session,guest,investigate)).content == inspected.content
+    assert apparent(await observe(client,session,visitor,guest),subject)['discerned']
+    assert '旅行斗篷' in apparent(await observe(client,session,caster,owner),subject)['description']
+
+
+async def test_enemy_disguise_respects_authored_visibility_and_optical_path(
+        client,db_session,two_observers,monkeypatch):
+    session,caster,visitor,owner,guest = two_observers
+    combat, enemy_id = await enemy_turn(client,db_session,two_observers,'Disguise Self',source_monster_id='private-sentry')
+    state = read_gameplay_state(session)
+    location = state.world.physical_scene.location_id if state.world.physical_scene else None
+    state.world.entities['private-sentry'] = WorldEntity(id='private-sentry',kind='npc',name='私人卫兵',
+        location_id=location,visibility={'scope':'characters','character_ids':[visitor.id]})
+    write_gameplay_state(session,state)
+    await db_session.commit()
+    pick(monkeypatch,'一套朴素的便装')
+    await send(client,f'/game/combat/{session.id}/ai-turn',owner,command(combat))
+    subject = SimpleNamespace(id=enemy_id)
+    guest_view = await observe(client,session,visitor,guest)
+    assert '便装' in apparent(guest_view,subject)['description']
+    assert all(row['subject_id'] != enemy_id
+        for row in (await observe(client,session,caster,owner)).get('visible_appearances',[]))
+    await db_session.refresh(combat)
+    combat.grid_data = {**combat.grid_data,'7_5':'wall'}
+    await db_session.commit()
+    blocked = await observe(client,session,visitor,guest)
+    assert all(row['subject_id'] != enemy_id for row in blocked.get('visible_appearances',[]))
+    examine = battle_action(guest_view,visitor,subject,'examine')
+    response = await client.post(f'/game/sessions/{session.id}/narrative-cantrip',headers=guest,json=examine)
+    assert response.status_code == 409
+    await db_session.refresh(combat)
+    assert not get_turn_state(combat,visitor.id).get('action_used')
+
+
+@pytest.mark.parametrize('changes', [
+    {'known_spells':[], 'prepared_spells':[]},
+    {'prepared_spells':[], 'class_resources':{'_prepared_spells_confirmed':True}},
+    {'spell_slots':{'2nd':0}},
+    {'conditions':['silenced']},
+])
+async def test_enemy_disguise_omits_candidates_that_cannot_be_cast(
+        client,db_session,two_observers,monkeypatch,changes):
+    session,_,_,owner,_ = two_observers
+    combat,_ = await enemy_turn(client,db_session,two_observers,'Disguise Self',**changes)
+
+    async def pick_dodge(messages):
+        menu = json.loads(messages[-1].content.split('本轮候选行动（已经按策略优先级排列）：',1)[1].split('\n',1)[0])
+        assert not any('presentation' in option for option in menu)
+        selected = next(option for option in menu if option['action_type'] == 'dodge')
+        return SimpleNamespace(content=json.dumps({'option_id':selected['option_id']}))
+
+    model = SimpleNamespace(ainvoke=AsyncMock(side_effect=pick_dodge))
+    monkeypatch.setattr('services.ai_combat_agent.get_llm',lambda **_:model)
+    await send(client,f'/game/combat/{session.id}/ai-turn',owner,command(combat))
+    assert model.ainvoke.await_count == 1
+    await db_session.refresh(session)
+    assert not read_gameplay_state(session).adjudication.disguises
