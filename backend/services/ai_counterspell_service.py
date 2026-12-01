@@ -276,7 +276,9 @@ async def cancelled_resolution(db, session, caster, window):
                         INSTANCE_KEY: deepcopy(caster['class_resources'][INSTANCE_KEY])}
             session.game_state = {**state, 'enemies': enemies}
     context = window.cast_state['context']
-    message = ('法术被反制，未产生效果；保留已付动作、法术位及材料。' if window.outcome == 'countered'
+    from services.artificer_initiate_service import AI_ACTION_SOURCE
+    resource_text = '施法资源' if (window.pending_snapshot.get('decision') or {}).get(AI_ACTION_SOURCE) else '法术位及材料'
+    message = (f'法术被反制，未产生效果；保留已付动作、{resource_text}。' if window.outcome == 'countered'
         else '原施法已失效，结束等待并保留已付资源。')
     return AiSpellResolution(spell_name=context['spell_name'], spell_level=context['spell_level'],
         spell_target=context['spell_target'], spell_data=deepcopy(context['spell_data']),

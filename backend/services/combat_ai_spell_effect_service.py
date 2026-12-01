@@ -46,15 +46,18 @@ async def apply_ai_heal_spell(
                 return
 
     from services.combat_spell_reference_service import saved_spell_name
-    total_heal, _dice_detail = spell_service_obj.resolve_heal(
+    total_heal, dice_detail = spell_service_obj.resolve_heal(
         saved_spell_name({'spell_name': resolution.spell_name}, snapshot=resolution.spell_data),
         resolution.spell_level,
         spell_mod,
         bonus_healing,
     )
+    resolution.dice_detail = dice_detail
     if resolution.spell_target:
         if target_character:
+            from services.combat_temporary_hp_service import build_character_target_state
             heal_result = apply_character_healing(target_character, total_heal)
+            resolution.target_state = build_character_target_state(target_character)
             resolution.target_new_hp = target_character.hp_current
             resolution.target_name = target_character.name
             resolution.heal = 0 if heal_result.get('healing_blocked') else total_heal

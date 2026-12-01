@@ -133,6 +133,10 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
                 actor_full['_illusion_sources'] = sources
                 if triggers := planned_illusion_triggers(session, combat, caster, [*party, *enemies]):
                     actor_full['_illusion_ready_triggers'] = triggers
+        if achar and is_ai_controlled(session, achar):
+            from services.artificer_initiate_service import ai_action_options
+            if options := await ai_action_options(db, session, combat, achar, party, enemies):
+                actor_full['_artificer_initiate_action_options'] = options
     actor_full['current_plane'] = plane_of(e if is_enemy else achar, session)
     actor_full['scene_plane'] = plane_of(None, session)
 

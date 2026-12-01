@@ -385,7 +385,8 @@ async def resolve_ai_spell_action(
     from services.cantrip_scaling_service import spell_damage_level
     from services.combat_ray_spell_service import is_ray_spell
     from services.combat_acid_splash_service import is_acid_splash, validate_first_cantrip_targets
-    from services.combat_core_spell_service import core_spell_kind, is_sleep, validate_core_spell
+    from services.artificer_initiate_service import AI_ACTION_SOURCE, SOURCE_ID as INITIATE_FREE, validate_action_selection
+    from services.combat_core_spell_service import core_spell_kind, is_cure_wounds, is_sleep, validate_core_spell
     from services.combat_disguise_service import is_disguise_self
     from services.combat_minor_illusion_service import is_minor_illusion
     from services.combat_spell_reference_service import execution_identity_fields, saved_spell_name
@@ -511,6 +512,18 @@ async def resolve_ai_spell_action(
             except HTTPException:
                 return None
         spell_level = resolve_ai_spell_level(decision, spell_data)
+        initiate_source = decision.get(AI_ACTION_SOURCE)
+        if initiate_source:
+            from services.character_control_service import is_ai_controlled
+            if (is_enemy or not isinstance(caster, Character) or ready_cast or not decision.get('_planned')
+                    or combat is None or counter_origin is None or not is_cure_wounds(spell_data)
+                    or spell_service_obj.validate_slot_level(spell_name, spell_level) or not is_ai_controlled(session, caster)):
+                return None
+        if not ready_cast and isinstance(caster, Character) and is_cure_wounds(spell_data):
+            try:
+                validate_action_selection(caster, spell_data, spell_level, initiate_source)
+            except HTTPException:
+                return None
         if not ready_cast and is_toll(spell_data):
             spell_level = 0
         if area_snapshot and spell_level != area_snapshot['spell_level']:
@@ -539,7 +552,7 @@ async def resolve_ai_spell_action(
                 return None
 
         from services.third_caster_learning_service import third_caster_spell_access_error
-        if not ready_cast and third_caster_spell_access_error(caster, spell_name, spell_data, spell_level):
+        if not ready_cast and not initiate_source and third_caster_spell_access_error(caster, spell_name, spell_data, spell_level):
             return None
 
         from services.cantrip_source_service import bind_spell, spell_derived, CAST_KEY
@@ -547,7 +560,8 @@ async def resolve_ai_spell_action(
         try:
             if not original_cast:
                 spell_data = bind_spell(caster, spell_data, spell_name=spell_name,
-                    saved=(declaration or {}).get(CAST_KEY), paid=bool(ready_cast))
+                    saved=(declaration or {}).get(CAST_KEY), paid=bool(ready_cast),
+                    source_id=INITIATE_FREE if initiate_source else None)
         except (HTTPException, ValueError):
             return None
         if single_attack and spell_data.get('name_en') == 'Fire Bolt':
@@ -600,7 +614,7 @@ async def resolve_ai_spell_action(
         from fastapi import HTTPException
         core_kind = core_spell_kind(spell_name, spell_data)
         core_targets = []
-        if core_kind:
+        if core_kind or is_cure_wounds(spell_data):
             if core_kind == 'teleport' and combat is None:
                 return None
             center = (ready_cast or decision).get('aoe_center') or (positions or {}).get(str(spell_target))
@@ -771,19 +785,25 @@ async def resolve_ai_spell_action(
         grant = MonsterSpellGrant.model_validate(grant_data) if grant_data else None
         disguise_resource = (illusion_facts.get('disguise_cast') or {}).get('resource')
         try:
-            material_plan = None if ready_cast else plan_spell_material(caster, spell_data, others=[*all_characters, *enemies],
-                target_ids=core_targets or ([str(spell_target)] if spell_target else []),
-                omit_verbal_somatic=illusion_facts.get('metamagic') == 'subtle',
-                waived_components=grant.waived_components if grant else (),
-                spell_resource='monster_grant' if grant else disguise_resource)
+            material_plan = None
+            if initiate_source:
+                from services.spell_material_service import plan_session_spell_material
+                material_plan = await plan_session_spell_material(db, session, caster, spell_data, enemies=enemies,
+                    target_ids=core_targets, spell_resource=initiate_source)
+            elif not ready_cast:
+                material_plan = plan_spell_material(caster, spell_data, others=[*all_characters, *enemies],
+                    target_ids=core_targets or ([str(spell_target)] if spell_target else []),
+                    omit_verbal_somatic=illusion_facts.get('metamagic') == 'subtle',
+                    waived_components=grant.waived_components if grant else (),
+                    spell_resource='monster_grant' if grant else disguise_resource)
         except HTTPException:
             return None
         paid_slot = None
         from services.eldritch_invocation_service import MASK_OF_MANY_FACES
-        from services.artificer_initiate_service import SOURCE_ID as INITIATE_FREE, spend as spend_initiate
+        from services.artificer_initiate_service import spend as spend_initiate
         if grant:
             pay_monster_spell_grant(session, caster, grant)
-        elif disguise_resource == INITIATE_FREE:
+        elif initiate_source == INITIATE_FREE or disguise_resource == INITIATE_FREE:
             spend_initiate(caster, spell_name)
         elif disguise_resource == 'magic_initiate':
             from services.magic_initiate_spell_service import consume_magic_initiate_spell_use

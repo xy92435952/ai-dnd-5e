@@ -78,6 +78,10 @@ def validate_teleport(*, caster, caster_id, positions, grid, destination):
     return point
 
 
+def is_cure_wounds(spell):
+    return spell.get('name_en') == 'Cure Wounds' and spell.get('rules_version', '5e_2014') == '5e_2014'
+
+
 async def validate_core_spell(db, *, name, spell, caster, caster_id, positions, grid,
                               enemies, target_ids, aoe_center=None, destination=None, session=None, spell_level=None,
                               check_casting=True, omit_verbal_somatic=False):
@@ -86,7 +90,7 @@ async def validate_core_spell(db, *, name, spell, caster, caster_id, positions, 
         if target_ids and target_ids != [str(caster_id)]:
             raise HTTPException(400, '寒冰护甲只能以施法者自身为目标。')
         return [str(caster_id)]
-    if spell.get('name_en') == 'Cure Wounds' and spell.get('rules_version', '5e_2014') == '5e_2014':
+    if is_cure_wounds(spell):
         from services.combat_grid_service import distance_with_elevation
         from services.combat_spell_target_service import validate_creature_spell_targets, validate_ordinary_healing_targets
 
