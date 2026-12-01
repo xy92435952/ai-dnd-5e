@@ -770,13 +770,15 @@ async def apply_control_spell_to_target(
     spell_identity=None,
     shared_time: bool = False,
     defer_empty_concentration: bool = False,
+    offboard_target: dict[str, Any] | None = None,
 ):
     """Resolve a control spell save and apply its condition if the target fails."""
     saved = False
     save_detail = None
     concentration_log = None
 
-    target_enemy = next((enemy for enemy in enemies if enemy["id"] == target_id), None)
+    target_enemy = offboard_target if offboard_target is not None else next(
+        (enemy for enemy in enemies if enemy["id"] == target_id), None)
     target_character = None if target_enemy else await db.get(Character, target_id)
 
     from services.combat_control_rules_service import control_immunity, effect_control_rule
@@ -805,7 +807,7 @@ async def apply_control_spell_to_target(
     if save_ability and not saved:
         save_detail = await roll_spell_save(
             db,
-            enemies,
+            enemies if offboard_target is None else [*enemies, offboard_target],
             target_id,
             save_ability=save_ability,
             spell_save_dc=spell_save_dc,

@@ -1414,6 +1414,16 @@
               }
             ]
           },
+          "hideous_laughter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplorationLaughterResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "investigation": {
             "anyOf": [
               {
@@ -1482,7 +1492,8 @@
                 "enum": [
                   "disguise-self",
                   "dispel-magic",
-                  "cure-wounds"
+                  "cure-wounds",
+                  "hideous-laughter"
                 ],
                 "type": "string"
               }
@@ -1691,6 +1702,31 @@
               "$ref": "#/components/schemas/ExplorationDispelTarget"
             },
             "title": "Dispel Targets",
+            "type": "array"
+          },
+          "hideous_laughter_disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hideous Laughter Disabled Reason"
+          },
+          "hideous_laughter_slots": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorationLaughterSlot"
+            },
+            "title": "Hideous Laughter Slots",
+            "type": "array"
+          },
+          "hideous_laughter_targets": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorationLaughterTarget"
+            },
+            "title": "Hideous Laughter Targets",
             "type": "array"
           },
           "improved_minor_illusion": {
@@ -6259,6 +6295,160 @@
           "restored_hp"
         ],
         "title": "ExplorationHealingTargetResult",
+        "type": "object"
+      },
+      "ExplorationHideousLaughterCast": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "expected_session_revision": {
+            "minimum": 0.0,
+            "title": "Expected Session Revision",
+            "type": "integer"
+          },
+          "expected_world_tick": {
+            "minimum": 0.0,
+            "title": "Expected World Tick",
+            "type": "integer"
+          },
+          "request_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "resource": {
+            "default": "slot",
+            "enum": [
+              "slot",
+              "magic_initiate"
+            ],
+            "title": "Resource",
+            "type": "string"
+          },
+          "spell": {
+            "const": "hideous-laughter",
+            "title": "Spell",
+            "type": "string"
+          },
+          "spell_level": {
+            "maximum": 9.0,
+            "minimum": 1.0,
+            "title": "Spell Level",
+            "type": "integer"
+          },
+          "target_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "spell",
+          "character_id",
+          "request_id",
+          "expected_world_tick",
+          "expected_session_revision",
+          "spell_level",
+          "target_id"
+        ],
+        "title": "ExplorationHideousLaughterCast",
+        "type": "object"
+      },
+      "ExplorationLaughterResult": {
+        "properties": {
+          "outcome": {
+            "enum": [
+              "affected",
+              "saved",
+              "unaffected"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "save_dc": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Dc"
+          },
+          "save_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Total"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_id",
+          "outcome"
+        ],
+        "title": "ExplorationLaughterResult",
+        "type": "object"
+      },
+      "ExplorationLaughterSlot": {
+        "properties": {
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "remaining": {
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "resource": {
+            "enum": [
+              "slot",
+              "magic_initiate"
+            ],
+            "title": "Resource",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "remaining",
+          "resource"
+        ],
+        "title": "ExplorationLaughterSlot",
+        "type": "object"
+      },
+      "ExplorationLaughterTarget": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ExplorationLaughterTarget",
         "type": "object"
       },
       "ExplorationReactionRequest": {
@@ -21425,6 +21615,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/ExplorationCureWoundsCast"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ExplorationHideousLaughterCast"
                   }
                 ],
                 "title": "Request"

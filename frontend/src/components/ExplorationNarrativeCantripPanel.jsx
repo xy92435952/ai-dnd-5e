@@ -47,6 +47,8 @@ export default function ExplorationNarrativeCantripPanel({
   const [disguiseMetamagic, setDisguiseMetamagic] = useState('')
   const [dispelSlotLevel, setDispelSlotLevel] = useState('')
   const [dispelTargetId, setDispelTargetId] = useState('')
+  const [laughterSlotKey, setLaughterSlotKey] = useState('')
+  const [laughterTargetId, setLaughterTargetId] = useState('')
   const [healingSlotKey, setHealingSlotKey] = useState('')
   const [healingTargetId, setHealingTargetId] = useState('')
   const [healingMetamagic, setHealingMetamagic] = useState('')
@@ -69,6 +71,7 @@ export default function ExplorationNarrativeCantripPanel({
   if (!view?.spells?.length && !view?.observed_images?.length && !view?.observed_sounds?.length && !view?.dismissible_illusion_id
       && !view?.visible_appearances?.length && !view?.disguise_slots?.length && !view?.dismissible_disguise_id
       && !view?.dispel_slots?.length && !view?.cure_wounds_slots?.length && !view?.cure_wounds_disabled_reason
+      && !view?.hideous_laughter_slots?.length && !view?.hideous_laughter_disabled_reason
       && !pending && !result && (combatMode || !error)) return null
 
   const spell = combatMode ? undefined : view?.spells?.includes(chosen) ? chosen : view?.spells?.[0]
@@ -104,6 +107,11 @@ export default function ExplorationNarrativeCantripPanel({
   const dispelTargets = view?.dispel_targets || []
   const dispelSlot = dispelSlots.find(slot => String(slot.level) === dispelSlotLevel) || dispelSlots[0]
   const dispelTarget = dispelTargets.some(target => target.id === dispelTargetId) ? dispelTargetId : ''
+  const laughterSlots = combatMode ? [] : view?.hideous_laughter_slots || []
+  const laughterSlot = laughterSlots.find(slot => slotKey(slot) === laughterSlotKey) || laughterSlots[0]
+  const laughterTargets = view?.hideous_laughter_targets || []
+  const laughterTarget = laughterTargets.some(target => target.id === laughterTargetId) ? laughterTargetId : ''
+  const laughterError = !combatMode && view?.hideous_laughter_disabled_reason
   const healingSlots = combatMode ? [] : view?.cure_wounds_slots || []
   const healingSlot = healingSlots.find(slot => slotKey(slot) === healingSlotKey) || healingSlots[0]
   const distantHealingTargets = view?.cure_wounds_distant_targets
@@ -121,7 +129,7 @@ export default function ExplorationNarrativeCantripPanel({
     : useDistantHealing && !distantAvailable ? '当前没有可用的远程术法点。' : ''
   const healingReady = !healingError && !healingMetamagicError && healingTarget
     && (!useTwinnedHealing || secondHealingTarget)
-  const hasAppearance = Boolean(disguiseSlot || dispelSlot || healingSlot || healingError
+  const hasAppearance = Boolean(disguiseSlot || dispelSlot || healingSlot || healingError || laughterSlot || laughterError
     || view?.dismissible_disguise_id || view?.visible_appearances?.length)
 
   async function settle(recover, interaction) {
@@ -253,6 +261,32 @@ export default function ExplorationNarrativeCantripPanel({
         </div>
         <div className="sleep-aim-actions">
           <button type="submit" className="btn-gold" disabled={blocked || !dispelTarget}>施放消除魔法</button>
+        </div>
+      </form>}
+      {laughterError && <p role="status">塔莎狂笑术 · {laughterError}</p>}
+      {laughterSlot && <form aria-label="塔莎狂笑术" onSubmit={event => {
+        event.preventDefault()
+        if (!blocked && !laughterError && laughterTarget) settle(false, {
+          spell: 'hideous-laughter', spell_level: laughterSlot.level, target_id: laughterTarget, resource: laughterSlot.resource,
+        })
+      }}>
+        <div className="sleep-aim-controls">
+          <label>塔莎狂笑术资源
+            <select value={slotKey(laughterSlot)} disabled={blocked} onChange={event => setLaughterSlotKey(event.target.value)}>
+              {laughterSlots.map(slot => <option key={slotKey(slot)} value={slotKey(slot)}>
+                {slot.resource === 'magic_initiate' ? '魔法学徒次数' : `${slot.level} 环法术位`}（剩 {slot.remaining}）
+              </option>)}
+            </select>
+          </label>
+          <label>塔莎狂笑术目标
+            <select value={laughterTarget} disabled={blocked} onChange={event => setLaughterTargetId(event.target.value)}>
+              <option value="">{laughterTargets.length ? '选择生物' : '30 尺内没有可选生物'}</option>
+              {laughterTargets.map(target => <option key={target.id} value={target.id}>{target.name}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="sleep-aim-actions">
+          <button type="submit" className="btn-gold" disabled={blocked || Boolean(laughterError) || !laughterTarget}>施放塔莎狂笑术</button>
         </div>
       </form>}
       {healingError && <p role="status">治愈创伤 · {healingError}</p>}

@@ -63,6 +63,18 @@ def is_magic_initiate_leveled_spell(
     return _name_matches_any(index.canonical(chosen_spell), index.choices(_spell_names(spell_name, spell)))
 
 
+def magic_initiate_spell_ability(character, spell_name):
+    from services.character_feat_service import magic_initiate_learning
+    from services.dnd_data import SPELLCASTING_ABILITY
+    from services.spell_reference_service import character_spell_index
+
+    index = character_spell_index(character)
+    identity = index.identity_id(spell_name)
+    return next((ability for entry in magic_initiate_learning(character.feats or [])
+        if identity and index.identity_id(entry.get('spell')) == identity
+        and (ability := SPELLCASTING_ABILITY.get(entry['spellcasting_class']))), None)
+
+
 def magic_initiate_spell_uses_remaining(character: Any) -> int:
     resources = dict(getattr(character, "class_resources", None) or {})
     return _coerce_non_negative_int(resources.get(MAGIC_INITIATE_RESOURCE_KEY))

@@ -102,6 +102,11 @@ def authored_world_npc(session, entity, source, scene):
     for key in ('senses', 'blindsight', 'darkvision', 'truesight', 'blind_beyond_blindsight'):
         if key in facts or key in statblock:
             actor[key] = deepcopy(facts.get(key, statblock.get(key)))
+    scores = statblock.get('ability_scores')
+    if isinstance(scores, dict) or entity.statistics.ability_scores:
+        actor['ability_scores'] = {**(scores if isinstance(scores, dict) else {}), **entity.statistics.ability_scores}
+    if isinstance(statblock.get('derived'), dict):
+        actor['derived'] = deepcopy(statblock['derived'])
     if isinstance(statblock.get('equipment'), dict):
         actor['equipment'] = deepcopy(statblock['equipment'])
     if facts.get('magic_sleep_immune') is True or statblock.get('magic_sleep_immune') is True:

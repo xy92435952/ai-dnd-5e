@@ -24,6 +24,7 @@ class PositionedCast:
     pay: Callable[[], None]
     target_identity: str | None = None
     additional_targets: tuple[tuple[str, TouchPosition], ...] = ()
+    replaces_concentration: bool = False
 
     def same_target(self, other):
         return (self.origin, self.point, self.target_identity, self.additional_targets) == (
@@ -61,6 +62,10 @@ async def cast_positioned_spell(db, session, caster, request, user_id, *, key, l
         await stop_casting_for_activity(db, session, caster, activity='other_action')
         current.pay()
         pay_spell_material(caster, current.material, session=session)
+        if current.replaces_concentration and caster.concentration:
+            from services.combat_concentration_effect_service import set_concentration_with_cleanup
+
+            await set_concentration_with_cleanup(db, session, caster, None)
         saved = {**current.facts, 'anchor': anchor, 'origin': current.origin.model_dump(),
                  'actual_center': current.point.model_dump()}
         window = await begin_area_counterspell(db, session, caster, request, user_id, saved)

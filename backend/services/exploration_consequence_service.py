@@ -313,6 +313,11 @@ async def _run(applicator, session, row, characters, ar, *, completed_ai_turns=N
             character = char_map.get(str(damage_result['target_id']))
             # Use damage dealt before temporary/form HP absorption, not HP loss.
             damage = (damage_result.get('damage_application') or damage_result).get('damage', damage_result.get('final_damage', 0))
+            if character is not None:
+                from services.combat_control_damage_save_service import settle_control_damage_save
+
+                if saved := await settle_control_damage_save(applicator.db, session, character, damage):
+                    ar.dice_display.append(saved)
             prompt, log = await check_exploration_damage(applicator.db, session, character, damage,
                 actor_user_id=row.actor_user_id)
             if log:

@@ -29,7 +29,7 @@ from services.exploration_world_npc_service import (
     WorldSceneNpc, authored_world_npc, authored_world_profiles, npc_matches_scene, save_affected_world_npcs, world_npc_bindings,
 )
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
-from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
+from services.magic_initiate_spell_service import consume_magic_initiate_spell_use, magic_initiate_spell_ability
 from services.metamagic_service import DISTANT_TOUCH_RANGE_FT, require_metamagic_choice, spend_metamagic, tune_spell
 from services.spell_material_service import material_error, plan_session_spell_material
 from services.spell_service import spell_service
@@ -55,23 +55,11 @@ def receipt_key(request):
     return f'exploration-cure-wounds:{request.request_id}'
 
 
-def _magic_initiate_ability(caster):
-    from services.character_feat_service import magic_initiate_learning
-    from services.dnd_data import SPELLCASTING_ABILITY
-    from services.spell_reference_service import character_spell_index
-
-    index = character_spell_index(caster)
-    identity = index.identity_id(SPELL_NAME)
-    return next((ability for entry in magic_initiate_learning(caster.feats or [])
-        if identity and index.identity_id(entry.get('spell')) == identity
-        and (ability := SPELLCASTING_ABILITY.get(entry['spellcasting_class']))), None)
-
-
 def casting_options(caster):
     slots = caster.spell_slots or {}
     options = []
     _, magic = slot_access(caster, 1, SPELL_NAME)
-    if magic and _magic_initiate_ability(caster):
+    if magic and magic_initiate_spell_ability(caster, SPELL_NAME):
         options.append(ExplorationHealingSlot(level=1, resource='magic_initiate', remaining=1))
     for level in range(1, 10):
         count = slots.get(spell_service.slot_key(level), 0)
@@ -196,7 +184,7 @@ async def _prepare(db, session, caster, request):
         source_id=SOURCE_ID if resource in FEAT_SOURCES else None)
     derived = spell_derived(caster, spell)
     if resource == 'magic_initiate':
-        derived = {**derived, 'spell_ability': _magic_initiate_ability(caster)}
+        derived = {**derived, 'spell_ability': magic_initiate_spell_ability(caster, SPELL_NAME)}
     context = build_spell_resolution_context(derived)
     material = await plan_session_spell_material(db, session, caster, spell,
         target_ids=[target.actor_id for _, target in selected],

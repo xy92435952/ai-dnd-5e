@@ -8,7 +8,9 @@ from pydantic import ValidationError
 from models import Character
 from schemas.exploration_sleep import ExplorationColorSprayCommand, ExplorationSleepCommand
 from schemas.instant_counterspell import InstantCounterWindow
-from schemas.narrative_cantrip import CantripIntent, DisguiseSelfCast, ExplorationCureWoundsCast, ExplorationDispelCast
+from schemas.narrative_cantrip import (
+    CantripIntent, DisguiseSelfCast, ExplorationCureWoundsCast, ExplorationDispelCast, ExplorationHideousLaughterCast,
+)
 from schemas.long_casting_reaction import LongCounterFrame
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.database_savepoint_service import transactional_savepoint
@@ -32,6 +34,8 @@ def cast_label(request):
         return '消除魔法'
     if isinstance(request, ExplorationCureWoundsCast):
         return '治愈创伤'
+    if isinstance(request, ExplorationHideousLaughterCast):
+        return '塔莎狂笑术'
     if isinstance(request, CantripIntent):
         from services.exploration_narrative_cantrip_service import CANTRIPS
         return CANTRIPS[request.spell].label
@@ -48,6 +52,8 @@ def window_command(engine, value):
                 command = ExplorationDispelCast
             case 'cure-wounds':
                 command = ExplorationCureWoundsCast
+            case 'hideous-laughter':
+                command = ExplorationHideousLaughterCast
     return command.model_validate(value)
 
 
@@ -85,6 +91,11 @@ def root_pending(window):
         if not disguise_binding_matches(req.appearance, facts.get('disguise_appearance')):
             return None
         fields.remove('disguise_appearance')
+    if isinstance(req, ExplorationHideousLaughterCast):
+        if (type(facts.get('spell_save_dc')) is not int or facts['spell_save_dc'] <= 0
+                or not isinstance(facts.get('control_target'), str) or not facts['control_target']):
+            return None
+        fields -= {'spell_save_dc', 'control_target'}
     if isinstance(req, (ExplorationDispelCast, ExplorationCureWoundsCast)):
         if type(facts.get('spell_modifier')) is not int:
             return None
@@ -186,6 +197,8 @@ async def resolve_area_counterspell(db, session, reactor, pending, req, user_id,
         from services.exploration_dispel_service import finish_dispel as finish_cast, receipt_key
     elif isinstance(cast_req, ExplorationCureWoundsCast):
         from services.exploration_cure_wounds_service import finish_cure_wounds as finish_cast, receipt_key
+    elif isinstance(cast_req, ExplorationHideousLaughterCast):
+        from services.exploration_control_spell_service import finish_laughter as finish_cast, receipt_key
     elif isinstance(cast_req, CantripIntent):
         from services.exploration_narrative_cantrip_service import finish_cantrip as finish_cast, receipt_key
     else:

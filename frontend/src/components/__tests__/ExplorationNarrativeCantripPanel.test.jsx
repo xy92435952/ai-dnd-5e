@@ -39,6 +39,27 @@ it('casts Dispel Magic at the selected spell level and creature', async () => {
   })
 })
 
+it('casts Hideous Laughter only with a listed creature and selected resource', async () => {
+  gameApi.narrativeCantripView.mockResolvedValue({ ...initial, spells: [],
+    hideous_laughter_slots: [{ level: 2, resource: 'slot', remaining: 1 },
+      { level: 1, resource: 'magic_initiate', remaining: 1 }],
+    hideous_laughter_targets: [{ id: 'guard', name: '可见守卫' }],
+  })
+  gameApi.castNarrativeCantrip.mockResolvedValue({ status: 'resolved', narration: '目标通过了塔莎狂笑术的感知豁免。' })
+  render(<ExplorationNarrativeCantripPanel {...props} />)
+  fireEvent.click(await screen.findByText('探索施法与外观'))
+  const cast = screen.getByRole('button', { name: '施放塔莎狂笑术' })
+  expect(cast).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('塔莎狂笑术资源'), { target: { value: 'magic_initiate:1' } })
+  fireEvent.change(screen.getByLabelText('塔莎狂笑术目标'), { target: { value: 'guard' } })
+  fireEvent.click(cast)
+  expect(await screen.findByText('目标通过了塔莎狂笑术的感知豁免。')).toBeVisible()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', {
+    spell: 'hideous-laughter', spell_level: 1, resource: 'magic_initiate', target_id: 'guard',
+    expected_session_revision: 7, expected_world_tick: 3,
+  })
+})
+
 it('casts exploration Cure Wounds with the selected source, rank and touch target', async () => {
   gameApi.narrativeCantripView.mockResolvedValue({ ...initial, spells: [],
     cure_wounds_slots: [{ level: 1, resource: 'artificer_initiate', remaining: 1 },

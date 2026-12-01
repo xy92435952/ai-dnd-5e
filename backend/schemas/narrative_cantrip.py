@@ -244,6 +244,22 @@ class ExplorationDispelCast(BaseModel):
     target_id: str = Field(min_length=1, max_length=100)
 
 
+ExplorationLaughterResource = Literal['slot', 'magic_initiate']
+
+
+class ExplorationHideousLaughterCast(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    counter_engine: ClassVar[str] = CantripIntent.counter_engine
+    spell: Literal['hideous-laughter']
+    character_id: str = Field(min_length=1, max_length=100)
+    request_id: str = Field(min_length=1, max_length=80)
+    expected_world_tick: int = Field(ge=0)
+    expected_session_revision: int = Field(ge=0)
+    spell_level: int = Field(ge=1, le=9)
+    target_id: str = Field(min_length=1, max_length=100)
+    resource: ExplorationLaughterResource = 'slot'
+
+
 ExplorationHealingResource = Literal['slot', 'magic_initiate', 'artificer_initiate', 'artificer_initiate_slot']
 
 
@@ -358,10 +374,17 @@ class ExplorationTwinnedHealing(BaseModel):
     dice: dict
 
 
+class ExplorationLaughterResult(BaseModel):
+    target_id: str
+    outcome: Literal['affected', 'saved', 'unaffected']
+    save_total: int | None = None
+    save_dc: int | None = None
+
+
 class CantripResult(BaseModel):
     request_id: str
     status: Literal['resolved', 'interrupted', 'pending_counterspell', 'countered']
-    spell: NarrativeSpell | Literal['disguise-self', 'dispel-magic', 'cure-wounds']
+    spell: NarrativeSpell | Literal['disguise-self', 'dispel-magic', 'cure-wounds', 'hideous-laughter']
     narration: str
     world_tick: int
     session_revision: int
@@ -374,6 +397,7 @@ class CantripResult(BaseModel):
     dispel_results: list[dict] = Field(default_factory=list, exclude_if=lambda value: not value)
     healing: ExplorationHealing | None = Field(default=None, exclude_if=lambda value: value is None)
     twinned_healing: ExplorationTwinnedHealing | None = Field(default=None, exclude_if=lambda value: value is None)
+    hideous_laughter: ExplorationLaughterResult | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class CantripBoard(BaseModel):
@@ -429,6 +453,17 @@ class ExplorationHealingTarget(BaseModel):
     name: str
 
 
+class ExplorationLaughterSlot(BaseModel):
+    level: int
+    remaining: int
+    resource: ExplorationLaughterResource
+
+
+class ExplorationLaughterTarget(BaseModel):
+    id: str
+    name: str
+
+
 class CantripView(BaseModel):
     world_tick: int
     session_revision: int
@@ -451,6 +486,9 @@ class CantripView(BaseModel):
     cure_wounds_distant_targets: list[ExplorationHealingTarget] | None = Field(default=None, exclude_if=lambda value: value is None)
     cure_wounds_twinned_levels: list[int] = Field(default_factory=list, exclude_if=lambda value: not value)
     cure_wounds_disabled_reason: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    hideous_laughter_slots: list[ExplorationLaughterSlot] = Field(default_factory=list, exclude_if=lambda value: not value)
+    hideous_laughter_targets: list[ExplorationLaughterTarget] = Field(default_factory=list, exclude_if=lambda value: not value)
+    hideous_laughter_disabled_reason: str | None = Field(default=None, exclude_if=lambda value: value is None)
     dismissible_disguise_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     dismissible_illusion_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     battle: IllusionCombatOptions | None = Field(default=None, exclude_if=lambda value: value is None)

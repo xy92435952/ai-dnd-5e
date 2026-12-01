@@ -114,6 +114,11 @@ async def _context(db, session, actor, mode, *, check_pending=True):
         reason = str(exc.detail)
     if speed <= 0 or actor.hp_current <= 0:
         reason = reason or '当前速度为零或已倒下，无法靠近。'
+    if stands:
+        from services.combat_control_rules_service import control_prevents_standing
+
+        if control_prevents_standing(actor.conditions, actor.condition_durations):
+            reason = reason or '当前效果阻止起身，请改用匍匐移动。'
     if 'confused' in conditions or 'confusion' in conditions:
         reason = reason or '请先处理困惑状态下的行动。'
     carried = bool((actor.class_resources or {}).get('rescue_target'))
