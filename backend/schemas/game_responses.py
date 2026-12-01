@@ -332,6 +332,7 @@ class CharacterOptionsResponse(BaseModel):
     all_skills:  list[Any] = []
     spellcaster_classes: list[Any] = []
     magic_initiate_spell_options: dict[str, Any] = {}
+    artificer_tool_choices: dict[str, str] = Field(default_factory=dict)
     rules_support: RuleSupportCatalog = Field(default_factory=RuleSupportCatalog)
     subclass_feature_choices: dict[str, dict[str, dict[str, SubclassChoiceDefinition]]] = Field(default_factory=dict)
     metamagic_options: dict[str, dict[str, str]] = Field(default_factory=dict)

@@ -1,4 +1,5 @@
 const priorities = {
+  Artificer: ['int', 'con', 'dex', 'wis', 'cha', 'str'],
   Fighter: ['str', 'con', 'dex', 'wis', 'cha', 'int'], Barbarian: ['str', 'con', 'dex', 'wis', 'cha', 'int'],
   Paladin: ['str', 'cha', 'con', 'wis', 'dex', 'int'], Ranger: ['dex', 'wis', 'con', 'str', 'int', 'cha'],
   Rogue: ['dex', 'con', 'int', 'wis', 'cha', 'str'], Monk: ['dex', 'wis', 'con', 'str', 'int', 'cha'],
@@ -18,6 +19,7 @@ export function creationStepIssues({ form, model, chosenSkills, chosenCantrips, 
     model.racialCantripPlan?.active && !model.racialCantripPlan.valid && '选择一个高等精灵种族戏法',
     model.tomePlan?.active && !model.tomePlan.valid && '选择三个不同的书契戏法',
     model.metamagicPlan?.capacity && !model.metamagicPlan.valid && `选满 ${model.metamagicPlan.capacity} 项不同超魔`,
+    model.artificerToolValid === false && '选择一项额外工匠工具熟练',
     form.multiclassEnabled && !form.multiclass_class && '选择兼职职业'].filter(Boolean)
   issues[2] = [!model.step2Valid && '为六项能力各分配一个标准数组数值',
     form.multiclassEnabled && !model.multiReqMet && '能力值尚未满足兼职条件'].filter(Boolean)

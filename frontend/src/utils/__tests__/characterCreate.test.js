@@ -110,6 +110,33 @@ function makeScores(overrides = {}) {
 }
 
 describe('characterCreate helpers', () => {
+  it('requires an Artificer tool choice and treats initial preparation as a capacity', () => {
+    const input = {
+      form: makeForm({ char_class: '奇械师', level: 1 }), scoreMethod: 'pointbuy',
+      scores: makeScores({ int: 15 }), chosenSkills: [], chosenCantrips: ['修复术', '法师之手'],
+      chosenSpells: ['易容术'], chosenFeats: [],
+      options: makeOptions({
+        spellcaster_classes: ['Artificer'], artificer_tool_choices: { smith: '铁匠工具' },
+        class_cantrips: { Artificer: ['修复术', '法师之手'] },
+        class_spell_details: { Artificer: [
+          { name: '易容术', level: 1 }, { name: '侦测魔法', level: 1 }, { name: '隐形术', level: 2 },
+        ] },
+        starting_spell_progression: { Artificer: { 1: { cantrips: 2 } } },
+      }),
+    }
+    let model = buildCharacterCreateModel(input)
+    expect(model.step1Valid).toBe(false)
+    input.form.artificer_tool = 'smith'
+    model = buildCharacterCreateModel(input)
+    expect(model.step1Valid).toBe(true)
+    expect(model.step4Valid).toBe(true)
+    expect(model.spellCount).toBe(2)
+    expect(model.availableSpells).toEqual(['易容术', '侦测魔法'])
+    input.scores.int = 8
+    input.chosenSpells.push('侦测魔法')
+    expect(buildCharacterCreateModel(input).step4Valid).toBe(false)
+  })
+
   it('normalizes legacy option keys for racial bonuses', () => {
     const opts = normalizeCharacterOptions({
       racial_bonuses: { Human: { str: 1 } },

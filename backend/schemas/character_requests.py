@@ -38,6 +38,8 @@ class CreateCharacterRequest(CharacterAppearance):
     ability_scores: AbilityScores
     proficient_skills: list[str] = []
     known_spells: list[str] = Field(default=[], description='建角已知法术；接受现有名、已核别名或已注册的2014稳定ID，不会解锁缺失法术。')
+    prepared_spells: list[str] | None = Field(default=None, description='奇械师的初始准备法术。')
+    artificer_tool: str | None = Field(default=None, min_length=1, max_length=40, description='奇械师额外工匠工具熟练的选项 ID。')
     cantrips: list[str] = Field(default=[], description='建角戏法；接受现有名、已核别名或已注册的2014稳定ID。')
     racial_cantrip: str | None = Field(default=None, min_length=1, max_length=120)
     tome_cantrips: list[str] | None = Field(default=None, min_length=3, max_length=3)

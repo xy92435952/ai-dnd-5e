@@ -3619,6 +3619,10 @@ export interface components {
              * @default []
              */
             all_skills: unknown[];
+            /** Artificer Tool Choices */
+            artificer_tool_choices?: {
+                [key: string]: string;
+            };
             /**
              * Backgrounds
              * @default []
@@ -4220,6 +4224,11 @@ export interface components {
              * @default
              */
             appearance_description: string;
+            /**
+             * Artificer Tool
+             * @description 奇械师额外工匠工具熟练的选项 ID。
+             */
+            artificer_tool?: string | null;
             /** Background */
             background?: string | null;
             /** Backstory */
@@ -4299,6 +4308,11 @@ export interface components {
             /** Personality */
             personality?: string | null;
             portrait?: components["schemas"]["CharacterPortrait"];
+            /**
+             * Prepared Spells
+             * @description 奇械师的初始准备法术。
+             */
+            prepared_spells?: string[] | null;
             /**
              * Proficient Skills
              * @default []

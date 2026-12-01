@@ -53,6 +53,7 @@ export default function CharacterCreateStepSpells({ ctx }) {
       <CharacterCreateStepSpellsKnown
         supportCatalog={options.rules_support?.spells}
         spellCount={spellCount}
+        initialPreparation={ctx.initialPreparation}
         chosenSpells={chosenSpells}
         availableSpells={availableSpells}
         toggleSpell={toggleSpell}

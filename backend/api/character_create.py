@@ -74,6 +74,16 @@ async def create_player_character(
     base_scores = req.ability_scores.model_dump(by_alias=True)
     final_scores = apply_racial_bonuses(base_scores, req.race)
     cls_key = _normalize_class(req.char_class)
+    initial_spells = req.known_spells
+    if cls_key == 'Artificer':
+        if req.prepared_spells is not None:
+            if req.known_spells:
+                raise HTTPException(400, '请只提交一份奇械师初始准备法术列表。')
+            if req.artificer_tool is None:
+                raise HTTPException(400, '请选择一项额外工匠工具熟练。')
+            initial_spells = req.prepared_spells
+    elif req.prepared_spells is not None or req.artificer_tool is not None:
+        raise HTTPException(400, '这些选项仅用于奇械师建角。')
 
     try:
         fighting_style = normalize_fighting_style(
@@ -94,7 +104,8 @@ async def create_player_character(
     bg_skills = bg_features.get("skills", [])
     tool_proficiencies = bg_features.get("tools", [])
     if cls_key == "Artificer":
-        tool_proficiencies = list(dict.fromkeys([*tool_proficiencies, "Thieves' Tools", "Tinker's Tools"]))
+        from services.artificer_casting_service import starting_artificer_tool_proficiencies
+        tool_proficiencies = starting_artificer_tool_proficiencies(tool_proficiencies, req.artificer_tool)
     languages = build_character_languages(
         race=req.race,
         background_features=bg_features,
@@ -154,7 +165,7 @@ async def create_player_character(
             level=req.level,
             derived=derived,
             cantrips=req.cantrips,
-            known_spells=req.known_spells,
+            known_spells=initial_spells,
             unrestricted_spells=req.unrestricted_spells,
             spell_sources=spell_sources,
         )

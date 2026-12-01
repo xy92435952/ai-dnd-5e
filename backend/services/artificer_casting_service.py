@@ -5,6 +5,23 @@ from services.artificer_spell_list_service import artificer_spell_entry, artific
 from services.spell_component_service import field, occupied_casting_hands
 
 
+def artificer_tool_choices():
+    from services.battle_master_service import ARTISAN_TOOLS
+
+    return {key: names[1] for key, names in ARTISAN_TOOLS.items() if key != 'tinker'}
+
+
+def starting_artificer_tool_proficiencies(background_tools, selected):
+    from services.battle_master_service import ARTISAN_TOOLS, normalize_artisan_tool
+
+    proficiencies = list(dict.fromkeys([*background_tools, "Thieves' Tools", "Tinker's Tools"]))
+    if selected is None:
+        return proficiencies
+    if selected not in artificer_tool_choices() or any(normalize_artisan_tool(tool) == selected for tool in proficiencies):
+        raise HTTPException(400, '请选择一项尚不熟练的工匠工具。')
+    return [*proficiencies, ARTISAN_TOOLS[selected][0]]
+
+
 def artificer_class(caster):
     from services.dnd_rules import _normalize_class
 

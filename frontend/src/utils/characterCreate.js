@@ -299,7 +299,8 @@ export function subclassSpellDetailsForLevel(options = {}, subclass = '', level 
     .flatMap(([, spells]) => spells || [])
 }
 
-function maxSpellLevelForClassLevel(classEnKey, level) {
+export function maxSpellLevelForClassLevel(classEnKey, level) {
+  if (classEnKey === 'Artificer') return Math.min(5, Math.ceil(level / 4))
   if (PACT_CASTER_CLASSES.has(classEnKey)) {
     if (level >= 9) return 5
     if (level >= 7) return 4
@@ -331,6 +332,11 @@ function maxSpellLevelForClassLevel(classEnKey, level) {
   }
 
   return 0
+}
+
+export function preparedSpellLimit(classKey, level, spellMod) {
+  const classContribution = classKey === 'Artificer' || classKey === 'Paladin' ? Math.floor(level / 2) : level
+  return Math.max(1, classContribution + spellMod)
 }
 
 function isAvailableAtSpellLevel(spell, maxSpellLevel) {
@@ -428,10 +434,16 @@ export function buildCharacterCreateModel({
   )
 
   const thirdCaster = thirdCasterPlan(options, classEnKey, form?.subclass, Number(form?.level) || 1)
-  const initialProgression = options?.starting_spell_progression?.[classEnKey]?.[form?.level || 1]
+  const level = Number(form?.level) || 1
+  const initialProgression = options?.starting_spell_progression?.[classEnKey]?.[level]
+  const initialPreparation = classEnKey === 'Artificer'
   const isSpellcaster = !!thirdCaster || !!options?.spellcaster_classes?.includes(classEnKey) || initialProgression?.spells > 0
   const cantripCount = thirdCaster?.cantripCount ?? initialProgression?.cantrips ?? options?.starting_cantrips_count?.[classEnKey] ?? 0
-  const spellCount = thirdCaster?.knownCount ?? initialProgression?.spells ?? options?.starting_spells_count?.[classEnKey] ?? 0
+  const resilientInt = (chosenFeats || []).some(feat => featRequiresAbilityChoice(feat) && normalizeFeatAbility(feat.ability) === 'int')
+  const spellInt = resilientInt ? Math.min(20, finalScores.int + 1) : finalScores.int
+  const spellCount = initialPreparation ? preparedSpellLimit(classEnKey, level, modifier(spellInt))
+    : thirdCaster?.knownCount ?? initialProgression?.spells ?? options?.starting_spells_count?.[classEnKey] ?? 0
+  const artificerToolValid = !initialPreparation || Object.hasOwn(options?.artificer_tool_choices || {}, form?.artificer_tool)
   const sourceAllowed = name => spellSourceAllowed(name, options?.spell_source_catalog, rules?.spell_sources || options?.spell_source_default)
   const availableCantrips = (options?.class_cantrips?.[thirdCaster?.spell_list_class || classEnKey] || []).filter(sourceAllowed)
   const racialCantripPlan = {
@@ -487,14 +499,16 @@ export function buildCharacterCreateModel({
     && metamagicPlan.valid
     && racialCantripPlan.valid
     && tomePlan.valid
+    && artificerToolValid
     && (!form?.multiclassEnabled || (form?.multiclass_class && multiReqMet))
   )
   const step2Valid = scoreMethod === 'pointbuy'
     ? true
     : Object.keys(standardAssigned || {}).length === 6
   const step3Valid = (chosenSkills || []).length === skillConfig.count
+  const validSpellCount = initialPreparation ? (chosenSpells || []).length : spellCount
   const step4Valid = choicesAreValid(chosenCantrips, availableCantrips, cantripCount)
-    && choicesAreValid(chosenSpells, availableSpells, spellCount)
+    && validSpellCount <= spellCount && choicesAreValid(chosenSpells, availableSpells, validSpellCount)
     && !unrestricted.error
     && secretsPlan.valid
     && illusionPlan.valid
@@ -547,6 +561,8 @@ export function buildCharacterCreateModel({
     skillConfig,
     saveProfs,
     isSpellcaster,
+    initialPreparation,
+    artificerToolValid,
     cantripCount,
     spellCount,
     availableCantrips,

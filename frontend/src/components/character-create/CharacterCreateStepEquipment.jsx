@@ -54,7 +54,7 @@ export default function CharacterCreateStepEquipment({ ctx }) {
                   return (
                     <React.Fragment key={`${item.slot || 'gear'}-${item.name}-${j}`}>
                       <span className="item-chip">
-                        {getSlotGlyph(item.slot)} {getItemZh(item.name)}
+                        {getSlotGlyph(item.slot)} {item.zh || getItemZh(item.name)}
                       </span>
                       {packItems.length > 0 && (
                         <div className="equip-pack-preview" aria-label={`${getItemZh(item.name)}内容`}>

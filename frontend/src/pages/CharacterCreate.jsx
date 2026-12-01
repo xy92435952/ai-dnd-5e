@@ -138,7 +138,8 @@ export default function CharacterCreate() {
     }
     setChosenSkills([]); setChosenCantrips([]); setChosenSpells([])
     setEquipChoice(0); setFightingStyle('')
-    setForm(f => ({ ...f, subclass:'', feature_choices: {} }))
+    setForm(f => ({ ...f, subclass:'', feature_choices: {}, artificer_tool: '',
+      ...(['Artificer', '奇械师'].includes(f.char_class) ? { multiclassEnabled: false, multiclass_class: '' } : {}) }))
   }, [form.char_class])
 
   const model = useMemo(() => buildCharacterCreateModel({
@@ -195,10 +196,10 @@ export default function CharacterCreate() {
 
   useEffect(() => {
     setChosenSpells((prev) => {
-      const next = pruneUnavailableChoices(prev, availableSpells, spellCount)
+      const next = pruneUnavailableChoices(prev, availableSpells, model.initialPreparation ? Infinity : spellCount)
       return next.length === prev.length && next.every((item, index) => item === prev[index]) ? prev : next
     })
-  }, [availableSpells, spellCount])
+  }, [availableSpells, spellCount, model.initialPreparation])
 
   const applyStarter = preset => {
     const character = preset.character
@@ -287,7 +288,8 @@ export default function CharacterCreate() {
         alignment:         form.alignment,
         ability_scores:    baseScores,
         proficient_skills: chosenSkills,
-        known_spells:      chosenSpells,
+        ...(model.initialPreparation ? { prepared_spells: chosenSpells, artificer_tool: form.artificer_tool }
+          : { known_spells: chosenSpells }),
         unrestricted_spells: model.unrestrictedSpells,
         cantrips:          chosenCantrips,
         ...(model.racialCantripPlan.active ? { racial_cantrip: model.racialCantripPlan.selected } : {}),
@@ -416,6 +418,7 @@ export default function CharacterCreate() {
     skillConfig,
     saveProfs,
     isSpellcaster,
+    initialPreparation: model.initialPreparation,
     cantripCount,
     spellCount,
     availableCantrips,

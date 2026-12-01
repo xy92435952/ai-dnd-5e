@@ -2544,6 +2544,13 @@
             "title": "All Skills",
             "type": "array"
           },
+          "artificer_tool_choices": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Artificer Tool Choices",
+            "type": "object"
+          },
           "backgrounds": {
             "default": [],
             "items": {},
@@ -3966,6 +3973,20 @@
             "title": "Appearance Description",
             "type": "string"
           },
+          "artificer_tool": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "奇械师额外工匠工具熟练的选项 ID。",
+            "title": "Artificer Tool"
+          },
           "background": {
             "anyOf": [
               {
@@ -4201,6 +4222,21 @@
           },
           "portrait": {
             "$ref": "#/components/schemas/CharacterPortrait"
+          },
+          "prepared_spells": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "奇械师的初始准备法术。",
+            "title": "Prepared Spells"
           },
           "proficient_skills": {
             "default": [],

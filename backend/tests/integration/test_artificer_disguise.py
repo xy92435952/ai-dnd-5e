@@ -201,3 +201,30 @@ async def test_artificer_can_cast_the_separate_magic_initiate_source_without_a_t
     await db_session.refresh(hero)
     assert hero.spell_slots == {'1st': 2} and hero.class_resources['magic_initiate_spell_uses_remaining'] == 0
     assert read_gameplay_state(session).adjudication.disguises[hero.id].spell_save_dc == 14
+
+
+async def test_public_artificer_creation_requires_an_eligible_extra_tool_for_initial_preparation(
+        client, db_session, two_observers, sample_module, sample_user):
+    owner = two_observers[3]
+    catalog = await client.get('/characters/options', headers=owner)
+    assert catalog.status_code == 200, catalog.text
+    assert '奇械师' in catalog.json()['classes']
+    assert 'Artificer' in catalog.json()['spellcaster_classes']
+    assert 'Artificer' not in catalog.json()['magic_initiate_spell_options']
+    assert 'tinker' not in catalog.json()['artificer_tool_choices']
+    assert catalog.json()['artificer_tool_choices']['smith'] == '铁匠工具'
+    for invalid in (None, 'tinker', 'forged-tool'):
+        denied = await create_artificer(client, db_session, sample_module, sample_user, owner,
+            prepared_spells=['Disguise Self'], artificer_tool=invalid)
+        assert denied.status_code == 400 and '工匠工具' in denied.text, denied.text
+    conflict = await create_artificer(client, db_session, sample_module, sample_user, owner,
+        ['Disguise Self'], prepared_spells=[], artificer_tool='smith')
+    assert conflict.status_code == 400, conflict.text
+    made = await create_artificer(client, db_session, sample_module, sample_user, owner,
+        prepared_spells=['Disguise Self'], artificer_tool='smith')
+    assert made.status_code == 200, made.text
+    hero = await db_session.get(Character, made.json()['id'])
+    assert not hero.known_spells and hero.prepared_spells == ['易容术']
+    assert set(hero.tool_proficiencies) == {"Thieves' Tools", "Tinker's Tools", "Smith's tools"}
+    assert any(item.get('name') == "Thieves' Tools" for item in hero.equipment['gear'])
+    assert not any(item.get('name') == "Smith's tools" for item in hero.equipment['gear'])

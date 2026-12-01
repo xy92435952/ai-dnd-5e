@@ -38,6 +38,7 @@ from services.subclass_spell_service import all_subclass_bonus_spell_details
 
 
 def build_character_options(spell_service) -> dict:
+    from services.artificer_casting_service import artificer_tool_choices
     from services.spell_reference_service import public_spell_identity
     from schemas.spell_sources import SpellSourcePolicy
     from services.subclass_coverage_service import subclass_coverage_catalog
@@ -79,6 +80,7 @@ def build_character_options(spell_service) -> dict:
     }
 
     return {
+        'artificer_tool_choices': artificer_tool_choices(),
         'magical_secrets_rules': secrets_catalog(),
         'spell_source_default': SpellSourcePolicy().model_dump(),
         'spell_source_catalog': {spell['name']: identity for cls in classes_with_spell_lists
@@ -106,15 +108,21 @@ def build_character_options(spell_service) -> dict:
         "starting_spells_count": STARTING_SPELLS_COUNT,
         "starting_spell_progression": {"Bard":{str(level):{'cantrips':get_cantrips_count('Bard',level),
             'spells':ordinary_capacity(level)['known_spells']} for level in range(1,21)},
+            "Artificer": {str(level): {'cantrips': get_cantrips_count('Artificer', level)}
+                          for level in range(1, 21)},
             **{cls: {str(level): {'cantrips': get_cantrips_count(cls, level),
                 'spells': _progression_count(SPELLS_KNOWN[cls], level)} for level in range(1, 21)}
                 for cls in ('Warlock', 'Ranger')}},
-        "spellcaster_classes": SPELLCASTER_CLASSES,
+        "spellcaster_classes": classes_with_cantrips,
         "fighting_styles": FIGHTING_STYLES,
         "fighting_style_classes": FIGHTING_STYLE_CLASSES,
         "weapons": WEAPONS,
         "armor": ARMOR,
-        "starting_equipment": STARTING_EQUIPMENT,
+        "starting_equipment": {
+            **STARTING_EQUIPMENT,
+            "Artificer": [{**option, 'items': [{**item, 'zh': get_item_zh(item['name'])} for item in option['items']]}
+                          for option in STARTING_EQUIPMENT['Artificer']],
+        },
         "starting_gear_packs": build_starting_gear_pack_options(),
         "background_equipment": build_background_equipment_options(),
         "background_features": BACKGROUND_FEATURES,

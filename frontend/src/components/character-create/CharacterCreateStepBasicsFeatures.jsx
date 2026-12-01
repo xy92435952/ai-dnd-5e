@@ -30,6 +30,18 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
 
   return (
     <>
+      {classEnKey === 'Artificer' && (
+        <div className="create-field">
+          <label className="lbl" htmlFor="create-artificer-tool">额外工匠工具熟练</label>
+          <select id="create-artificer-tool" className="input-fantasy" value={form.artificer_tool || ''}
+            onChange={event => setForm(current => ({ ...current, artificer_tool: event.target.value }))}>
+            <option value="">选择一种工匠工具</option>
+            {Object.entries(options.artificer_tool_choices || {}).map(([id, name]) =>
+              <option key={id} value={id}>{name}</option>)}
+          </select>
+          <p className="hint">职业已授予盗贼工具和修补工具熟练。起始装备包含盗贼工具。</p>
+        </div>
+      )}
       {showSubclass && subclassOptions.length > 0 && (
         <div className="create-field">
           <label className="lbl">
@@ -111,7 +123,7 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
         </div>
       </fieldset>}
 
-      <div className="create-multiclass">
+      {classEnKey !== 'Artificer' && <div className="create-multiclass">
         <div
           className="create-multiclass-toggle"
           data-enabled={form.multiclassEnabled ? 'true' : 'false'}
@@ -138,7 +150,7 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
                     onChange={e => setForm(f => ({ ...f, multiclass_class: e.target.value }))}
                   >
                     <option value="">选择职业</option>
-                    {options.classes.filter(c => c !== form.char_class).map(c => (
+                    {options.classes.filter(c => c !== form.char_class && c !== '奇械师' && c !== 'Artificer').map(c => (
                       <option key={c} value={c}>
                         {c}
                       </option>
@@ -189,7 +201,7 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
             )}
           </div>
         )}
-      </div>
+      </div>}
     </>
   )
 }
