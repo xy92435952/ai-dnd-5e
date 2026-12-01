@@ -60,6 +60,8 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
             action_type: 'spell', spell_name: intent.spellName, spell_level: intent.spellLevel })
           if (intent.illusionPlacement) body.illusion_placement = intent.illusionPlacement
           if (intent.disguiseCast) body.disguise_cast = intent.disguiseCast
+          if (intent.triggerMatch) body.trigger_match = intent.triggerMatch
+          if (intent.triggerSquare) body.trigger_square = intent.triggerSquare
           if (intent.rayTargeting) body.ray_targeting = intent.rayTargeting
           if (intent.spellDamageType) body.spell_damage_type = intent.spellDamageType
           if (intent.metamagic) body.metamagic = intent.metamagic
@@ -109,6 +111,8 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
             spellLevel: command.body.spell_level,
             ...(command.body.illusion_placement ? { illusionPlacement: command.body.illusion_placement } : {}),
             ...(command.body.disguise_cast ? { disguiseCast: command.body.disguise_cast } : {}),
+            ...(command.body.trigger_match ? { triggerMatch: command.body.trigger_match } : {}),
+            ...(command.body.trigger_square ? { triggerSquare: command.body.trigger_square } : {}),
             ...(command.body.aoe_center ? { aoeCenter: command.body.aoe_center } : {}),
             ...(command.body.aoe_direction ? { aoeDirection: command.body.aoe_direction } : {}),
             ...(typeof command.body.area_include_origin === 'boolean' ? { areaIncludeOrigin: command.body.area_include_origin } : {}),

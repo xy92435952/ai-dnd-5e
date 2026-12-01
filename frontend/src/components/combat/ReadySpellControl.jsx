@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { isBanishment, isBanished } from '../../utils/banishment'
 import { isArmorOfAgathys } from '../../utils/armorOfAgathys'
 import { isAcidSplash } from '../../utils/acidSplash'
@@ -15,6 +16,8 @@ import { minorIllusionPointError } from '../../utils/minorIllusion'
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
   metamagic, disabled, onReady, rayTargeting, spellDamageType, spellTargetId, aoeCenter, areaIncludeOrigin = false, areaFaceOffsetFt = 0,
   illusionPlacement, disguiseCast }) {
+  const [movementMatch, setMovementMatch] = useState('any_movement')
+  const [square, setSquare] = useState({ x: '', y: '', z: '0' })
   if (!spell || !onReady) return null
   if (spell.support?.combat_mode === 'long_casting') return <div className="spell-modal-actions">
     <button type="button" className="btn-fantasy" disabled>准备【{spell.name}】</button>
@@ -26,6 +29,18 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const rays = spellRayCount(spell, level)
   const illusion = spellNameMatches(spell, 'Minor Illusion')
   const disguise = spellNameMatches(spell, 'Disguise Self')
+  const appearanceSpell = illusion || disguise
+  const triggerMatch = appearanceSpell ? movementMatch : 'any_movement'
+  const usesSquare = triggerMatch === 'enters_square'
+  const point = { x: Number(square.x), y: Number(square.y), z: Number(square.z) }
+  const invalidSquare = usesSquare && (Object.values(square).some(value => value === '')
+    || !Number.isInteger(point.x) || point.x < 0 || point.x >= 20
+    || !Number.isInteger(point.y) || point.y < 0 || point.y >= 12
+    || !Number.isFinite(point.z) || point.z < 0 || point.z > 10000)
+  const circumstance = {
+    any_movement: '移动', enters_reach: '进入你周围 5 尺内', leaves_reach: '离开你周围 5 尺',
+    enters_square: `进入 (${point.x}, ${point.y}) 高度 ${point.z} 尺`,
+  }[triggerMatch]
   const freeDisguise = disguise && disguiseCast?.resource === 'magic_initiate'
   const illusionError = illusion ? minorIllusionPointError(illusionPlacement) : ''
   const shatter = spellNameMatches(spell, 'Shatter')
@@ -64,6 +79,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : (spell.aoe && !illusion && !shatter && !fireball && !burningHands && !thunderwave && !lightningBolt && !iceStorm && !confusion && !slow && !sleep && !colorSpray) || spell.teleport_range || (/self|自身/i.test(String(spell.range)) && !disguise && !isArmorOfAgathys(spell) && !burningHands && !thunderwave && !lightningBolt && !colorSpray) ? '当前准备法术使用单个触发目标'
     : /bonus|reaction|附赠|反应/i.test(spell.casting_time || '') ? '准备法术的施法时间必须为一个动作'
     : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
+    : invalidSquare ? '请选择战场内有效的触发格和高度'
     : disguise && !disguiseCast ? '请选择有效的外观和施法资源'
     : illusionError ? illusionError
     : slow && !validSlowAim ? '先选择缓慢术的立方原点和出发面'
@@ -95,15 +111,34 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
         ...(thunderwave ? { area_face_offset_ft: areaFaceOffsetFt } : {}) }
       : spellDamageType ? { spell_damage_type: spellDamageType }
       : rays && rayTargeting ? { ray_targeting: rayTargeting } : null
-    if (subtle) return onReady(spell, castLevel, targetId, { ...placement, metamagic })
-    if (placement) return onReady(spell, castLevel, targetId, placement)
+    const options = { ...placement, ...(subtle && { metamagic }),
+      ...(triggerMatch !== 'any_movement' && { trigger_match: triggerMatch }),
+      ...(usesSquare && { trigger_square: point }),
+    }
+    if (Object.keys(options).length) return onReady(spell, castLevel, targetId, options)
     return onReady(spell, castLevel, targetId)
   }
   return <div className="spell-modal-actions" aria-label="准备所选法术">
-    <button type="button" className="btn-fantasy" disabled={Boolean(reason)} title={reason || '消耗动作准备，目标移动时再选择是否释放'}
+    {appearanceSpell && <div className="spell-metamagic">
+      <label>准备触发条件
+        <select value={movementMatch} onChange={event => setMovementMatch(event.target.value)} disabled={disabled}>
+          <option value="any_movement">指定生物移动</option>
+          <option value="enters_reach">指定生物进入 5 尺内</option>
+          <option value="leaves_reach">指定生物离开 5 尺</option>
+          <option value="enters_square">指定生物进入指定格</option>
+        </select>
+      </label>
+      {usesSquare && [['x', '触发横格', 19], ['y', '触发纵格', 11], ['z', '触发高度（尺）', 10000]]
+        .map(([axis, label, max]) => <label key={axis}>{label}
+          <input type="number" min="0" max={max} step={axis === 'z' ? 'any' : 1}
+            disabled={disabled} value={square[axis]}
+            onChange={event => setSquare({ ...square, [axis]: event.target.value })} />
+        </label>)}
+    </div>}
+    <button type="button" className="btn-fantasy" disabled={Boolean(reason)} title={reason || '消耗动作准备，满足触发条件时再选择是否释放'}
       onClick={declare}>准备【{spell.name}】</button>
     <div className="spell-modal-action-status">
-      {reason || `等待${target.name || '目标'}移动时选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
+      {reason || `等待${target.name || '目标'}${circumstance}时选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
       {isArmorOfAgathys(spell) && ' 释放时只为你自己提供临时生命，移动生物只是触发目标。'}
       {disguise && ' 释放时只改变自己的外观，移动生物只是触发者。'}
       {illusion && ' 保留幻象表现和落点，释放时检查当时的射程与路径。'}

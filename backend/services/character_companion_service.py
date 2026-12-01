@@ -9,7 +9,7 @@ from services.dnd_rules import (
 )
 
 
-def build_companion_character(payload: dict, *, fallback_level: int) -> Character:
+def build_companion_character(payload: dict, *, fallback_level: int, spell_sources=None) -> Character:
     base_scores = payload.get("ability_scores", {
         "str": 10,
         "dex": 10,
@@ -39,7 +39,11 @@ def build_companion_character(payload: dict, *, fallback_level: int) -> Characte
     from services.spell_reference_service import SpellReferenceIndex, with_spell_identity_record
     references = SpellReferenceIndex()
     known, cantrips = references.choices(payload.get('known_spells')), references.choices(payload.get('cantrips'))
-    return Character(
+    from services.improved_minor_illusion_learning_service import grant_generated_companion
+    from services.spell_source_policy_service import POLICY_KEY
+
+    resources = {POLICY_KEY: spell_sources.model_dump()} if spell_sources is not None else {}
+    companion = Character(
         gender=payload.get('gender') if payload.get('gender') in ('male', 'female', 'custom') else 'unspecified',
         gender_label=str(payload.get('gender_label') or '')[:40] if payload.get('gender') == 'custom' else '',
         is_player=False,
@@ -56,7 +60,7 @@ def build_companion_character(payload: dict, *, fallback_level: int) -> Characte
         spell_slots=dict(derived.get("spell_slots_max", {})),
         known_spells=known,
         cantrips=cantrips,
-        class_resources=with_spell_identity_record({}, known, cantrips),
+        class_resources=with_spell_identity_record(resources, known, cantrips),
         proficient_skills=proficient_skills,
         proficient_saves=save_proficiencies,
         personality=payload.get("personality_traits", ""),
@@ -65,6 +69,8 @@ def build_companion_character(payload: dict, *, fallback_level: int) -> Characte
         backstory=payload.get("backstory", ""),
         catchphrase=payload.get("catchphrase", ""),
     )
+    grant_generated_companion(companion, policy=spell_sources)
+    return companion
 
 
 def _build_companion_skills(payload: dict, cls_key: str) -> list[str]:

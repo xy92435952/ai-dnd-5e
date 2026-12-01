@@ -83,6 +83,23 @@ def grant_for(character, requested, *, policy):
         selection='replacement' if needs_choice else 'automatic').model_dump()
 
 
+def grant_generated_companion(character, *, policy):
+    """Apply only a catalog-validated choice to a newly built AI sheet."""
+    if not has_improved_minor_illusion(character):
+        return
+    index = character_spell_index(character)
+    known = known_ids(character, index)
+    replacement = None
+    if index.identity_id(MINOR_ILLUSION) in known:
+        candidates = sorted(index.names_by_id.items())
+        replacement = next((name for identity, name in candidates if identity not in known
+            and wizard_cantrip(index, name) and not learning_source_error([name], policy)), None)
+        if replacement is None:
+            raise HTTPException(422, '生成的幻术学派队友没有合适的额外戏法，请重新生成。')
+    grant = grant_for(character, replacement, policy=policy)
+    character.class_resources = {**character.class_resources, KEY: grant}
+
+
 def learning_view(character):
     if not has_improved_minor_illusion(character):
         return None

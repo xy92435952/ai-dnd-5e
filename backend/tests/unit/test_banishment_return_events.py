@@ -1,9 +1,11 @@
 from copy import deepcopy
+from types import SimpleNamespace
 
 import pytest
 
 from services.combat_banishment_return_event_service import ready_matches_return, return_event_id
 from services.combat_banishment_service import LEDGER_KEY
+from services.combat_ready_action_service import matching_ready_action_actor_ids_for_movement
 from tests.unit.test_combat_banishment import battle, cast, end  # noqa: F401
 
 
@@ -16,6 +18,28 @@ def test_arrival_matches_fixed_ready_templates_without_an_old_board_square(actio
     ready = {'action_type': action, 'trigger': 'target_moves', 'trigger_match': match, 'target_id': 'target'}
     assert ready_matches_return(ready, actor_id='actor', target_id='target',
         actor_position={'x': 5, 'y': 5}, position={'x': 6 if near else 9, 'y': 5}) is expected
+
+
+@pytest.mark.parametrize('height,expected', [(0, False), (4.9, False), (5, True)])
+def test_return_requires_the_same_elevation_as_the_prepared_square(height, expected):
+    ready = {'action_type': 'spell', 'trigger': 'target_moves', 'trigger_match': 'enters_square',
+        'target_id': 'target', 'trigger_square': {'x': 7, 'y': 5, 'z': 5}}
+    assert ready_matches_return(ready, actor_id='actor', target_id='target',
+        actor_position={'x': 5, 'y': 5}, position={'x': 7, 'y': 5, 'z': height}) is expected
+
+
+@pytest.mark.parametrize('height,should_match', [(5, True), (10, False)])
+def test_illusion_reach_measures_height_for_movement_and_arrival(height, should_match):
+    ready = {'action_type': 'spell', 'trigger': 'target_moves', 'trigger_match': 'enters_reach',
+        'target_id': 'target', 'ready_illusion_cast': {'id': 'held', 'dc': 15}}
+    actor = {'x': 5, 'y': 5, 'z': 0}
+    new = {'x': 6, 'y': 5, 'z': height}
+    old = {'x': 7, 'y': 5, 'z': height}
+    combat = SimpleNamespace(entity_positions={'actor': actor}, turn_states={'actor': {'ready_action': ready}})
+    assert ready_matches_return(ready, actor_id='actor', target_id='target',
+        actor_position=actor, position=new) is should_match
+    assert bool(matching_ready_action_actor_ids_for_movement(combat, moving_id='target',
+        old_pos=old, new_pos=new)) is should_match
 
 
 @pytest.mark.parametrize('unavailable', ['spent', 'dead', 'incapacitated', 'blind', 'wall', 'plane', 'absent', 'hidden'])

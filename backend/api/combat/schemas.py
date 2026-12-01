@@ -7,6 +7,7 @@ from typing import Optional, Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictBool, model_validator
 from schemas.combat_commands import CombatTurnCommand
 from schemas.narrative_cantrip import BattleDisguiseCast, IllusionPlacement
+from schemas.physical_damage import TouchPosition
 
 
 class SpellConsentRequest(BaseModel):
@@ -253,6 +254,7 @@ class ReadyActionRequest(BaseModel):
     move_to_y: Optional[int] = None
     condition_text: Optional[str] = None
     trigger_match: Optional[str] = None
+    trigger_square: TouchPosition | None = None
     expected_turn_token: Optional[str] = None
     combat_id: Optional[str] = None
     evasive_footwork: Optional[StrictBool] = None
@@ -261,6 +263,10 @@ class ReadyActionRequest(BaseModel):
 
     @model_validator(mode='after')
     def evasive_move_only(self):
+        enters_square = (self.trigger_match or '').strip().lower() == 'enters_square'
+        if enters_square != (self.trigger_square is not None) or (
+                enters_square and (self.action_type != 'spell' or not self.request_id)):
+            raise ValueError('选择进入指定格时，必须提供准备法术的触发格和请求 ID')
         if (self.illusion_placement is not None or self.disguise_cast is not None) and (
                 self.action_type != 'spell' or not self.request_id):
             raise ValueError('外观与幻象落点只适用于绑定请求 ID 的准备法术')

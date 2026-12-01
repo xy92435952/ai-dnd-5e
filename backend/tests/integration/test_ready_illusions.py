@@ -232,6 +232,83 @@ async def test_ready_image_checks_range_at_release_and_rejects_outside_the_board
     assert not read_gameplay_state(session).adjudication.narrative_cantrips
 
 
+@pytest.mark.parametrize('condition, prior_x, destination', [
+    ('enters_reach', 3, 4), ('leaves_reach', None, 3), ('enters_square', 3, 1),
+])
+async def test_ready_illumination_triggers_nearby_or_on_the_exact_square(
+        client, db_session, two_observers, condition, prior_x, destination):
+    session, caster, visitor, owner, guest = two_observers
+    combat = await open_battle(client, db_session, two_observers)
+    route = f'/game/combat/{session.id}'
+    body = declaration(caster, combat, visitor.id, 'image')
+    bogus = {**body, 'trigger_match': 'unknown'}
+    assert (await client.post(route+'/ready-action', headers=owner, json=bogus)).status_code == 400
+    body['trigger_match'] = condition
+    if condition == 'enters_square':
+        assert (await client.post(route+'/ready-action', headers=owner, json=body)).status_code == 422
+        body['trigger_square'] = {'x': 20, 'y': 5, 'z': 0}
+        assert (await client.post(route+'/ready-action', headers=owner, json=body)).status_code == 400
+        await db_session.refresh(caster)
+        await db_session.refresh(combat)
+        assert caster.concentration is None and not get_turn_state(combat, caster.id)['action_used']
+        body['trigger_square'] = {'x': 2, 'y': 5, 'z': 0}
+    prepared = await send(client, route+'/ready-action', owner, body)
+    assert prepared.json()['concentration_started']
+    assert (await send(client, route+'/ready-action', owner, body)).content == prepared.content
+    if condition == 'enters_square':
+        assert prepared.json()['ready_action']['trigger_square'] == body['trigger_square']
+        for page in (route, f'/game/sessions/{session.id}'):
+            visible = await client.get(page, headers=guest)
+            assert visible.status_code == 200 and 'trigger_square' not in visible.text and '进入 (2, 5)' not in visible.text
+        forged = {**body, 'trigger_square': {'x': 3, 'y': 5}}
+        assert (await client.post(route+'/ready-action', headers=owner, json=forged)).status_code == 409
+    await end_turn(client, route, owner, combat)
+    await db_session.refresh(combat)
+    if prior_x is not None:
+        earlier = (await send(client, route+'/move', guest, movement(combat, visitor, prior_x))).json()
+        assert not earlier['pending_movement'] and not earlier['ready_action_results']
+        await db_session.refresh(combat)
+    trigger = movement(combat, visitor, destination)
+    waiting = (await send(client, route+'/move', guest, trigger)).json()
+    assert waiting['pending_movement']
+    await db_session.refresh(combat)
+    if condition == 'enters_square':
+        assert combat.entity_positions[visitor.id]['x'] == 2
+    prompt = await waiting_choice(client, route, owner, caster)
+    accept = choice(caster, combat, prompt, 'ready_spell')
+    released = await send(client, route+'/reaction', owner, accept)
+    assert not released.json()['pending_movement']
+    assert (await send(client, route+'/reaction', owner, accept)).json() == released.json()
+    resolved = (await send(client, route+'/move', guest, trigger)).json()
+    assert resolved['ready_action_results'][0]['applied']
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    assert combat.entity_positions[visitor.id]['x'] == destination
+    stored, = read_gameplay_state(session).adjudication.narrative_cantrips.values()
+    assert stored.point.model_dump() == body['illusion_placement']['point']
+    assert stored.spell_save_dc == 15
+
+
+async def test_fixed_ready_square_requires_destination_visibility(
+        client, db_session, two_observers):
+    session, caster, visitor, owner, guest = two_observers
+    await enable(db_session, caster)
+    combat = await open_battle(client, db_session, two_observers)
+    combat.grid_data = {**combat.grid_data, '3_5': 'fog'}
+    await db_session.commit()
+    route = f'/game/combat/{session.id}'
+    body = {**declaration(caster, combat, visitor.id, 'disguise'), 'trigger_match': 'enters_square',
+        'trigger_square': {'x': 3, 'y': 5}}
+    await send(client, route+'/ready-action', owner, body)
+    await end_turn(client, route, owner, combat)
+    await db_session.refresh(combat)
+    moved = (await send(client, route+'/move', guest, movement(combat, visitor, 3))).json()
+    assert not moved['pending_movement'] and not moved['ready_action_results']
+    await db_session.refresh(combat)
+    await db_session.refresh(caster)
+    assert get_turn_state(combat, caster.id)['ready_action'] and caster.spell_slots['1st'] == 1
+
+
 async def test_unseen_movement_keeps_ready_and_lost_concentration_cannot_release(
         client,db_session,two_observers):
     from services.combat_concentration_effect_service import set_concentration_with_cleanup

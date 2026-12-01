@@ -53,14 +53,6 @@ async def fill_with_ai_companions(
     session_id: str,
 ) -> dict:
     """房主触发：根据 max_players 与已认领人数差额，生成 AI 队友补位。"""
-    from services.dnd_rules import (
-        ALL_SKILLS,
-        CLASS_SAVE_PROFICIENCIES,
-        CLASS_SKILL_CHOICES,
-        _normalize_class,
-        apply_racial_bonuses,
-        calc_derived,
-    )
     from services.langgraph_client import langgraph_client
 
     session = await db.get(Session, session_id)
@@ -99,64 +91,17 @@ async def fill_with_ai_companions(
         party_size=need,
         module_data=get_module_content(module),
     )
-    from services.spell_source_policy_service import effective_spell_sources, validate_generated_party_sources, POLICY_KEY
+    from services.character_companion_service import build_companion_character
+    from services.spell_source_policy_service import effective_spell_sources, validate_generated_party_sources
+
     policy = effective_spell_sources(session)
     validate_generated_party_sources(companions_data, policy)
+    built = [build_companion_character(data, fallback_level=ref_char.level, spell_sources=policy)
+             for data in companions_data[:need]]
 
     new_ids = []
-    for c in companions_data[:need]:
-        from services.spell_reference_service import SpellReferenceIndex, with_spell_identity_record
-        references = SpellReferenceIndex()
-        known, cantrips = references.choices(c.get('known_spells')), references.choices(c.get('cantrips'))
-        base_scores = c.get("ability_scores", {
-            "str": 10, "dex": 10, "con": 10, "int": 10, "wis": 10, "cha": 10,
-        })
-        companion_race = c.get("race", "人类")
-        companion_class = c.get("class", "Fighter")
-        companion_level = c.get("level", ref_char.level)
-
-        final_scores = apply_racial_bonuses(base_scores, companion_race)
-        cls_key = _normalize_class(companion_class)
-        save_profs = CLASS_SAVE_PROFICIENCIES.get(cls_key, [])
-        ai_skills = c.get("proficient_skills", [])
-        skill_config = CLASS_SKILL_CHOICES.get(cls_key, {"count": 2, "options": ALL_SKILLS})
-        if not ai_skills:
-            ai_skills = (skill_config["options"] or [])[:skill_config["count"]]
-
-        derived = calc_derived(
-            companion_class, companion_level, final_scores, c.get("subclass"),
-            race=companion_race, proficient_skills=ai_skills,
-        )
-        spell_slots = dict(derived.get("spell_slots_max", {}))
-
-        companion = Character(
-            gender=c.get('gender') if c.get('gender') in ('male', 'female', 'custom') else 'unspecified',
-            gender_label=str(c.get('gender_label') or '')[:40] if c.get('gender') == 'custom' else '',
-            session_id=session_id,
-            is_player=False,
-            user_id=None,
-            name=c.get("name", "未知冒险者"),
-            race=companion_race,
-            char_class=companion_class,
-            subclass=c.get("subclass"),
-            level=companion_level,
-            background=c.get("background"),
-            alignment=c.get("alignment", "中立善良"),
-            ability_scores=final_scores,
-            derived=derived,
-            hp_current=derived["hp_max"],
-            spell_slots=spell_slots,
-            known_spells=known,
-            cantrips=cantrips,
-            class_resources=with_spell_identity_record({POLICY_KEY: policy.model_dump()}, known, cantrips),
-            proficient_skills=ai_skills,
-            proficient_saves=save_profs,
-            personality=c.get("personality_traits", ""),
-            speech_style=c.get("speech_style", ""),
-            combat_preference=c.get("combat_preference", ""),
-            backstory=c.get("backstory", ""),
-            catchphrase=c.get("catchphrase", ""),
-        )
+    for companion in built:
+        companion.session_id = session_id
         db.add(companion)
         await db.flush()
         new_ids.append(companion.id)

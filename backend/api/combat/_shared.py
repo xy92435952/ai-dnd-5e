@@ -550,6 +550,7 @@ def _redact_ready_action_result_payload(value):
         "condition_text",
         "trigger",
         "trigger_match",
+        "trigger_square",
         "slot_already_consumed",
         "slot_key",
         "slots_remaining",

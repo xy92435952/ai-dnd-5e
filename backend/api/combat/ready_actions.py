@@ -25,6 +25,7 @@ from services.combat_action_rules_service import (
     validate_can_take_reaction,
 )
 from services.combat_ready_action_service import (
+    READY_TRIGGER_MATCHES,
     build_ready_attack_payload,
     build_ready_move_payload,
     build_ready_spell_actor_state,
@@ -218,6 +219,13 @@ async def ready_action(
         spell = bind_spell(actor, spell, spell_name=spell_name)
         from services.combat_ready_illusion_service import capture_ready_illusion
         held_illusion = capture_ready_illusion(session, combat, actor, spell, req, effective_spell_level)
+        if held_illusion and req.trigger_match is not None and req.trigger_match.strip().lower() not in READY_TRIGGER_MATCHES:
+            raise HTTPException(400, '请选择可识别的准备条件。')
+        trigger_square = req.trigger_square.model_dump() if req.trigger_square else None
+        if trigger_square is not None:
+            from services.combat_area_target_service import sphere_board_position
+            if not held_illusion or not sphere_board_position(trigger_square):
+                raise HTTPException(400, '请选择当前外观法术可使用的有效战场触发格。')
         free_disguise = bool(held_illusion and req.disguise_cast and req.disguise_cast.resource == 'magic_initiate')
         character_level = spell_damage_level(actor)
         native_frost = (receipt_key and spell.get('name_en') == 'Ray of Frost'
@@ -282,6 +290,7 @@ async def ready_action(
             slots_remaining=slots_remaining,
             concentration_spell_name=concentration_spell_name,
             trigger_match=req.trigger_match,
+            trigger_square=trigger_square,
         )
         ready_payload.update(held_illusion)
         if req.metamagic == 'subtle':

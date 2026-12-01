@@ -38,10 +38,12 @@ READY_TRIGGER_TARGET_MOVES = "target_moves"
 READY_TRIGGER_MATCH_ANY = "any_movement"
 READY_TRIGGER_MATCH_ENTERS_REACH = "enters_reach"
 READY_TRIGGER_MATCH_LEAVES_REACH = "leaves_reach"
+READY_TRIGGER_MATCH_ENTERS_SQUARE = "enters_square"
 READY_TRIGGER_MATCHES = {
     READY_TRIGGER_MATCH_ANY,
     READY_TRIGGER_MATCH_ENTERS_REACH,
     READY_TRIGGER_MATCH_LEAVES_REACH,
+    READY_TRIGGER_MATCH_ENTERS_SQUARE,
 }
 
 
@@ -90,19 +92,28 @@ def build_ready_spell_payload(
     slots_remaining: int | None = None,
     concentration_spell_name: str | None = None,
     trigger_match: str | None = None,
+    trigger_square: dict | None = None,
 ) -> dict[str, Any]:
+    match = normalize_ready_trigger_match(trigger_match)
+    circumstance = {
+        READY_TRIGGER_MATCH_ENTERS_REACH: '进入我周围5尺内',
+        READY_TRIGGER_MATCH_LEAVES_REACH: '离开我周围5尺',
+    }.get(match, '移动')
+    if trigger_square is not None:
+        circumstance = f"进入 ({trigger_square['x']}, {trigger_square['y']}) 高度 {trigger_square['z']:g} 尺"
     payload = {
         "type": "ready_action",
         "action_type": "spell",
         "trigger": READY_TRIGGER_TARGET_MOVES,
-        "trigger_match": normalize_ready_trigger_match(trigger_match),
+        "trigger_match": match,
+        **({'trigger_square': trigger_square} if trigger_square is not None else {}),
         "actor_id": str(actor_id),
         "actor_name": actor_name,
         "target_id": str(target_id),
         "target_name": target_name,
         "spell_name": spell_name,
         "spell_level": int(spell_level or 0),
-        "condition_text": condition_text or f"当 {target_name} 移动时施放 {spell_name}",
+        "condition_text": condition_text or f"当 {target_name} {circumstance}时施放 {spell_name}",
     }
     payload["requires_concentration"] = True
     from services.combat_spell_reference_service import execution_identity_fields
@@ -1704,7 +1715,7 @@ async def _resolve_ready_spell(
 ) -> dict[str, Any] | None:
     if ready_action.get('ready_illusion_cast') and (enemy := _ready_enemy_by_id(enemies, actor_id)):
         from services.combat_ready_illusion_service import perceives_illusion_trigger
-        if not await perceives_illusion_trigger(db, combat, enemy, moving_id, enemies, old_pos):
+        if not await perceives_illusion_trigger(db, combat, enemy, moving_id, enemies, old_pos, ready_action):
             return None
     if turn_state.get("reaction_used"):
         return _ready_action_reaction_already_used_result(
@@ -1849,7 +1860,7 @@ async def _resolve_ready_spell(
         original_illusion = None
         if minor_illusion or disguise_self:
             from services.combat_ready_illusion_service import require_held_illusion, perceives_illusion_trigger
-            if not await perceives_illusion_trigger(db, combat, actor, moving_id, enemies, old_pos):
+            if not await perceives_illusion_trigger(db, combat, actor, moving_id, enemies, old_pos, ready_action):
                 return None
             original_illusion = require_held_illusion(session, combat, actor_id, ready_action, spell)
         if allow_incoming_reactions:
@@ -2229,7 +2240,7 @@ async def _resolve_ready_spell_attack(
     return confirmed
 
 
-def _ready_grid_distance(a: dict[str, Any] | None, b: dict[str, Any] | None, *,
+def ready_grid_distance(a: dict[str, Any] | None, b: dict[str, Any] | None, *,
         include_elevation: bool = False) -> float | None:
     if not a or not b:
         return None
@@ -2242,6 +2253,14 @@ def _ready_grid_distance(a: dict[str, Any] | None, b: dict[str, Any] | None, *,
         )
     except (TypeError, ValueError):
         return None
+
+
+def at_ready_square(position, square):
+    from services.combat_area_target_service import sphere_board_position
+
+    return (sphere_board_position(position) and sphere_board_position(square)
+        and position['x'] == square['x'] and position['y'] == square['y']
+        and position.get('z', 0) == square.get('z', 0))
 
 
 def _ready_action_matches_movement(
@@ -2267,10 +2286,15 @@ def _ready_action_matches_movement(
     trigger_match = normalize_ready_trigger_match(ready_action.get("trigger_match"))
     if trigger_match == READY_TRIGGER_MATCH_ANY:
         return True
+    if trigger_match == READY_TRIGGER_MATCH_ENTERS_SQUARE:
+        from services.combat_area_target_service import sphere_board_position
+        square = ready_action.get('trigger_square')
+        return sphere_board_position(old_pos) and not at_ready_square(old_pos, square) and at_ready_square(new_pos, square)
 
     actor_pos = (positions or {}).get(str(actor_id))
-    old_distance = _ready_grid_distance(actor_pos, old_pos, include_elevation=include_elevation)
-    new_distance = _ready_grid_distance(actor_pos, new_pos, include_elevation=include_elevation)
+    measures_height = include_elevation or bool(ready_action.get('ready_illusion_cast'))
+    old_distance = ready_grid_distance(actor_pos, old_pos, include_elevation=measures_height)
+    new_distance = ready_grid_distance(actor_pos, new_pos, include_elevation=measures_height)
     if old_distance is None or new_distance is None:
         return False
 

@@ -73,6 +73,7 @@ ROLE_FILL_POOL = {
         {'class': 'Wizard', 'subclass': 'Evocation', 'role_desc': '塑能法师，AoE爆炸伤害'},
         {'class': 'Wizard', 'subclass': 'Divination', 'role_desc': '预言法师，操控命运的骰子'},
         {'class': 'Wizard', 'subclass': 'Abjuration', 'role_desc': '防护法师，护盾+反制'},
+        {'class': 'Wizard', 'subclass': 'Illusion', 'role_desc': '幻术法师，用声画幻象误导敌人'},
         {'class': 'Sorcerer', 'subclass': 'Draconic', 'role_desc': '龙血术士，元素爆发'},
         {'class': 'Sorcerer', 'subclass': 'Wild Magic', 'role_desc': '狂野术士，不可预测的混沌力量'},
         {'class': 'Warlock', 'subclass': 'Fiend', 'role_desc': '恶魔契约师，击杀回血+火球'},

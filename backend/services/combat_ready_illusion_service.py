@@ -63,22 +63,25 @@ def require_held_illusion(session, combat, actor_id, ready, spell):
         and all(ready.get(field) == original.get(field) for field in (
             'actor_id', 'trigger', 'trigger_match', 'target_id', 'spell_identity', 'spell_level',
             'concentration_spell_name', 'slot_already_consumed'))
-        and ready.get('target_id') == payload.get('target_id'))
+        and ready.get('target_id') == payload.get('target_id')
+        and ready.get('trigger_square') == original.get('trigger_square') == payload.get('trigger_square'))
     if not valid:
         raise HTTPException(409, '原准备法术的外观、施法难度或费用已经改变。')
     return snapshot, (
         require_illusion_placement(ready) if choice_key == 'illusion_placement' else require_disguise_cast(ready))
 
 
-async def perceives_illusion_trigger(db, combat, caster, moving_id, enemies, old_pos):
+async def perceives_illusion_trigger(db, combat, caster, moving_id, enemies, old_pos, ready):
     from services.combat_core_spell_service import resolve_target
 
     points = combat.entity_positions or {}
     origin = points.get(str(field(caster, 'id')))
     mover = await resolve_target(db, enemies, moving_id)
+    destination = points.get(moving_id)
+    observed = (destination,) if ready.get('trigger_square') is not None else (old_pos, destination)
     return bool(origin and mover and any(
         point and can_see_fear_source(caster, mover, origin, point, combat.grid_data)
-        for point in (old_pos, points.get(moving_id))))
+        for point in observed))
 
 
 def matches_enemy_illusion_hold(caster, ready):

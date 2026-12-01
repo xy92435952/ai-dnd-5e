@@ -12,6 +12,29 @@ const subtleCaster = { name: '术士', char_class: 'Sorcerer', level: 3, conditi
   spell_material_status: { [rayId]: '此法术需要言语成分' }, spell_subtle_material_status: { [rayId]: null } }
 
 describe('Ready spell declaration', () => {
+  it('keeps an exact visible movement trigger separate from the Minor Illusion placement', () => {
+    const onReady = vi.fn()
+    const spell = { name: '次级幻象', name_en: 'Minor Illusion', level: 0, casting_time: 'action' }
+    const placement = { mode: 'image', option_id: 'chest', point: { x: 7, y: 5, z: 0 } }
+    render(<ReadySpellControl {...base} spell={spell} level={0} illusionPlacement={placement} onReady={onReady} />)
+    const condition = screen.getByRole('combobox', { name: '准备触发条件' })
+    const ready = screen.getByRole('button', { name: '准备【次级幻象】' })
+    fireEvent.change(condition, { target: { value: 'enters_reach' } })
+    fireEvent.click(ready)
+    expect(onReady).toHaveBeenLastCalledWith(spell, 0, 'foe',
+      { illusion_placement: placement, trigger_match: 'enters_reach' })
+    fireEvent.change(condition, { target: { value: 'enters_square' } })
+    expect(ready).toBeDisabled()
+    fireEvent.change(screen.getByRole('spinbutton', { name: '触发横格' }), { target: { value: '20' } })
+    fireEvent.change(screen.getByRole('spinbutton', { name: '触发纵格' }), { target: { value: '5' } })
+    expect(ready).toBeDisabled()
+    fireEvent.change(screen.getByRole('spinbutton', { name: '触发横格' }), { target: { value: '2' } })
+    fireEvent.change(screen.getByRole('spinbutton', { name: '触发高度（尺）' }), { target: { value: '6.5' } })
+    fireEvent.click(ready)
+    expect(onReady).toHaveBeenLastCalledWith(spell, 0, 'foe', {
+      illusion_placement: placement, trigger_match: 'enters_square', trigger_square: { x: 2, y: 5, z: 6.5 },
+    })
+  })
   it('declares a fixed Slow cube independently of the move trigger', () => {
     const ready = vi.fn()
     const spell = { name: '缓慢术', name_en: 'Slow', level: 3, type: 'control', aoe: true, casting_time: 'action' }

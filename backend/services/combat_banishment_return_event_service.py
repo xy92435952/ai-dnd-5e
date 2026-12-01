@@ -29,7 +29,7 @@ def arrival_position(event):
 
 
 def ready_matches_return(ready, *, actor_id, target_id, actor_position, position):
-    """Project ruling: visible arrival matches any/enters, never leaves reach.
+    """Project ruling: visible arrival matches enters reach or the fixed square.
 
     Existing Ready reach templates use five feet, not the held weapon's reach.
     Absence has no old board square; the pre-banishment square is not an origin.
@@ -41,14 +41,15 @@ def ready_matches_return(ready, *, actor_id, target_id, actor_position, position
         return False
     if actor_position is None or position is None:
         return False
-    from services.combat_ready_action_service import normalize_ready_trigger_match
+    from services.combat_ready_action_service import at_ready_square, normalize_ready_trigger_match, ready_grid_distance
     match = normalize_ready_trigger_match(ready.get('trigger_match'))
     if match == 'any_movement':
         return True
     if match == 'enters_reach':
-        return max(abs(actor_position['x'] - position['x']),
-            abs(actor_position['y'] - position['y'])) <= 1
-    return False
+        distance = ready_grid_distance(actor_position, position,
+            include_elevation=bool(ready.get('ready_illusion_cast')))
+        return distance is not None and distance <= 1
+    return match == 'enters_square' and at_ready_square(position, ready.get('trigger_square'))
 
 
 def _ready_candidates(combat, session, actors, target_id, position, expired_actor_id):

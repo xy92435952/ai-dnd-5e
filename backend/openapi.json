@@ -10685,6 +10685,16 @@
               }
             ],
             "title": "Trigger Match"
+          },
+          "trigger_square": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TouchPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

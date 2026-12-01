@@ -6428,6 +6428,7 @@ export interface components {
             trigger: string;
             /** Trigger Match */
             trigger_match?: string | null;
+            trigger_square?: components["schemas"]["TouchPosition"] | null;
         };
         /** RecallWeaponRequest */
         RecallWeaponRequest: {

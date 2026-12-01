@@ -405,6 +405,7 @@ export const gameApi = {
       entity_id: entityId, target_id: targetId, action_type: options.actionType || 'attack',
       trigger: options.trigger || 'target_moves', expected_turn_token: options.expectedTurnToken,
       ...(options.triggerMatch ? { trigger_match: options.triggerMatch } : {}),
+      ...(options.triggerSquare ? { trigger_square: options.triggerSquare } : {}),
       ...(options.conditionText ? { condition_text: options.conditionText } : {}),
       ...(options.moveToX != null ? { move_to_x: options.moveToX, move_to_y: options.moveToY } : {}),
       ...(options.spellName ? { spell_name: options.spellName, spell_level: options.spellLevel || 0 } : {}),
