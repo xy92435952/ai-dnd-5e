@@ -1249,6 +1249,23 @@ describe('Combat render smoke', () => {
     expect(spellRollMock).not.toHaveBeenCalled()
   })
 
+  it('completes a paid Twinned spell with its original pair even when another token is selected', async () => {
+    const choice = { available: true, pending_spell_id: 'delayed-twin', spell_name: '治愈创伤',
+      target_ids: ['original-ally', 'char-1'], target_selection_locked: true }
+    getCombatMock.mockResolvedValueOnce({ ...combatFixture,
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], slow_spell_completions: [choice] } } })
+    spellConfirmMock.mockResolvedValue({ action: 'spell', log_id: 'delayed-twin-result', turn_state: { action_used: true } })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    const initiative = await screen.findByRole('region', { name: '先攻顺序' })
+    fireEvent.click(within(initiative).getByRole('button', { name: /训练假人，先攻/ }))
+    expect(screen.queryByRole('button', { name: '改用所选目标完成' })).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: '完成施法' }))
+    await waitFor(() => expect(spellConfirmMock).toHaveBeenCalledExactlyOnceWith('sess-1', choice.pending_spell_id, {}))
+    expect(spellRollMock).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['火焰射线', 'objects', '火焰射线攻击目标', { hp_max: 30, hp_current: 30 }],
     ['枯萎术', 'plants', '枯萎术受术目标', {}],

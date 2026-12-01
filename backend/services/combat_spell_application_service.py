@@ -136,6 +136,7 @@ class SpellApplicationResult:
     dice_detail: dict[str, Any] = field(default_factory=dict)
     target_new_hp: int | None = None
     target_state: dict[str, Any] | None = None
+    target_results: list[dict[str, Any]] = field(default_factory=list)
     aoe_results: list[dict[str, Any]] = field(default_factory=list)
     resurrection_results: list[dict[str, Any]] = field(default_factory=list)
     concentration_logs: list[Any] = field(default_factory=list)
@@ -549,21 +550,29 @@ async def apply_confirmed_spell_effects(
             resolve_damage=resolve_damage,
             resolve_heal=resolve_heal,
         )
-        if spell.get('name_en') == 'Cure Wounds' and spell.get('rules_version', '5e_2014') == '5e_2014':
-            target_enemy = next((enemy for enemy in enemies if str(enemy.get('id')) == str(target_id)), None)
-        else:
-            target_enemy = None
-        if target_enemy is not None:
-            from services.combat_ai_spell_effect_service import apply_enemy_healing, enemy_heal_target_state
-            apply_enemy_healing(target_enemy, result.result_heal)
-            result.target_new_hp = target_enemy['hp_current']
-            result.target_state = enemy_heal_target_state(target_enemy)
-            result.enemies_changed = True
-        else:
-            applied = await apply_spell_heal_to_target(db, target_id, result.result_heal)
-            if applied:
+        from services.combat_core_spell_service import is_cure_wounds
+        from services.metamagic_service import TWINNED_CURE_WOUNDS
+        twinned = bool(spell.get(TWINNED_CURE_WOUNDS))
+        creatures = {str(enemy.get('id')): enemy for enemy in enemies} if is_cure_wounds(spell) else {}
+        for recipient in target_ids if twinned else [target_id]:
+            target_enemy = creatures.get(str(recipient))
+            if target_enemy is not None:
+                from services.combat_ai_spell_effect_service import apply_enemy_healing, enemy_heal_target_state
+                hp_before = target_enemy['hp_current']
+                apply_enemy_healing(target_enemy, result.result_heal)
+                applied = enemy_heal_target_state(target_enemy)
+                if twinned:
+                    applied['heal'] = target_enemy['hp_current'] - hp_before
+                result.enemies_changed = True
+            else:
+                applied = await apply_spell_heal_to_target(db, recipient, result.result_heal, report_restored=twinned)
+            if applied and recipient == target_id:
                 result.target_new_hp = applied["new_hp"]
                 result.target_state = applied
+            if applied and twinned:
+                result.target_results.append(applied)
+        if twinned:
+            result.dice_detail['mechanical_summary'] = '孪生治疗的两个目标已结算。'
 
     elif spell_type == "utility" and target_id and is_armor_of_agathys(spell_name, spell):
         if temporary_hp_decision:

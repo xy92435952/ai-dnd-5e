@@ -44,6 +44,33 @@ it('reuses the exact Minor Illusion placement after losing the declaration respo
   expect(spellConfirm).toHaveBeenCalledExactlyOnceWith('s', 'pending', {})
 })
 
+it('replays the original two targets and metamagic after a lost healing proposal', async () => {
+  const cure = { name: '治愈创伤', name_en: 'Cure Wounds', level: 1, type: 'heal', range: 1 }
+  const p = props()
+  p.combat.entities.p = { ...p.combat.entities.p, char_class: 'Sorcerer', level: 3,
+    class_resources: { metamagic_known: ['twinned'], sorcery_points: 2 },
+    derived: { artificer_initiate_casting: { spell: cure.name, component_status: null,
+      options: [{ level: 2, resource: 'artificer_initiate_slot', remaining: 1 }],
+    } } }
+  p.combat.entities.q = { id: 'q', hp_current: 1 }
+  p.combat.entity_positions = { p: { x: 4, y: 5 }, q: { x: 5, y: 5, z: 5 } }
+  const placement = { metamagic: 'twinned', target_ids: ['q', 'p'], spell_resource: 'artificer_initiate_slot' }
+  const first = renderHook(() => useCombatSpellFlow(p))
+  await act(() => first.result.current.handleCastSpell(cure, 2, { ...placement, target_ids: ['q', 'q'] }))
+  expect(spellRoll).not.toHaveBeenCalled()
+  expect(p.setError).toHaveBeenCalledWith('请选择两个不同的孪生目标')
+
+  spellRoll.mockRejectedValueOnce(new Error('lost response'))
+  await act(() => first.result.current.handleCastSpell(cure, 2, placement))
+  const original = spellRoll.mock.calls[0][1]
+  expect(original).toMatchObject({ ...placement, target_id: 'q', spell_level: 2 })
+  first.unmount()
+  const second = renderHook(() => useCombatSpellFlow({ ...p, selectedTarget: 'p' }))
+  await act(() => second.result.current.handleCastSpell())
+  expect(spellRoll.mock.calls[1][1]).toEqual(original)
+  expect(spellConfirm).toHaveBeenCalledExactlyOnceWith('s', 'pending', {})
+})
+
 it('keeps the original Orb element after a lost preparation and remount', async () => {
   const orb = { name: '繁彩球', name_en: 'Chromatic Orb', level: 1, type: 'damage' }
   const p = props()

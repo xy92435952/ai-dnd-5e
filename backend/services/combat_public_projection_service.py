@@ -1,6 +1,7 @@
 """Pure recursive removal of private combat frames from public payloads."""
 
 from services.artificer_initiate_service import READY_PAYMENT
+from services.metamagic_service import ROLL_ORIGINS
 from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED
 
 
@@ -51,7 +52,7 @@ def public_combat_payload(prompt, *, viewer_character_id=None):
         '_combat_fall_event', '_authored_fall_cells', 'area_roll_origin', 'ready_declaration_origin',
         '_movement_sweep_choice', '_movement_sweep_source',
         '_ready_release_origin', '_ready_automatic_release', '_pushing_maneuver_origin', '_sweeping_maneuver_origin',
-        READY_PAYMENT,
+        READY_PAYMENT, *ROLL_ORIGINS.values(),
         '_ai_pushing_hit', '_ai_pushing_fall',
         'ray_roll_origin', 'ray_defense_origins', 'pending_enemy_spell_absorb',
         'enemy_absorb_effect', 'enemy_spell_absorb_effects', 'deferred_hit_effects', '_absorb_elements_damage_types',

@@ -27,7 +27,8 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
   const consentRequired = requiresSpellConsent(spell)
   const originalTargets = choice.target_ids?.length ? choice.target_ids : consentRequired ? [playerId] : []
   const originalTarget = originalTargets[0]
-  const selectedReplacement = Boolean(selectedTarget && originalTargets.length && !originalTargets.includes(selectedTarget))
+  const selectedReplacement = !choice.target_selection_locked
+    && Boolean(selectedTarget && originalTargets.length && !originalTargets.includes(selectedTarget))
   const consentTarget = selectedReplacement ? selectedTarget : originalTarget
   const waitingForOriginalConsent = Boolean(spellConsentReason(spell, combat, playerId, originalTarget))
   const waitingForSelectedConsent = Boolean(spellConsentReason(spell, combat, playerId, selectedTarget))
@@ -97,6 +98,9 @@ export default function DelayedSpellCompletion({ choice, combat, playerId, selec
 
   return <div className="combat-recovery-banner">
     <span role="status">{choice.spell_name}受迟缓延后。{!choice.available && '下个回合可用动作完成。'}</span>
+    {choice.target_selection_locked && <small>
+      原施法目标 · {originalTargets.map(id => combat?.entities?.[id]?.name || '原目标').join('、')}
+    </small>}
     {choice.available && <>
       <button type="button" className="btn-primary" disabled={disabled || waitingForOriginalConsent}
         onClick={() => complete()}>完成施法</button>

@@ -15,7 +15,7 @@ OPTIONS = {
     'careful': {'label': '谨慎法术', 'support': '可记录学习；施法执行待接入'},
     'empowered': {'label': '强效法术', 'support': '可记录学习；施法执行待接入'},
     'heightened': {'label': '升阶法术', 'support': '可记录学习；施法执行待接入'},
-    'twinned': {'label': '孪生法术', 'support': '可记录学习；施法执行待接入'},
+    'twinned': {'label': '孪生法术', 'support': '已支持战斗中的主动治愈创伤'},
 }
 LEGACY = ['quickened', 'extended']
 

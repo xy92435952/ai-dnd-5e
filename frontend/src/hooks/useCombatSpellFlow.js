@@ -1,5 +1,5 @@
 import { isBanishment, banishmentTargetError } from '../utils/banishment'
-import { withMetamagicRange } from '../utils/metamagic'
+import { availableSorceryPoints, knownMetamagic, metamagicPointCost, withMetamagicRange } from '../utils/metamagic'
 import { isAcidSplash, acidSplashTargetError } from '../utils/acidSplash'
 import { isFireBolt } from '../utils/fireBolt'
 import { isBlight } from '../utils/blightPlants'
@@ -12,6 +12,7 @@ import { gameApi } from '../api/client'
 import {
   applyActionResultEntityStates, collectSpellCastTargetIds, getCombatTurnToken,
   getMagicInitiateSpellCastInfo, getSpellCastDisabledReason, parseDiceNotation, slowTargetError, spellNameMatches,
+  twinnedCureWoundsTargetError,
 } from '../utils/combat'
 import { formatCombatError } from '../utils/combatErrors'
 import { buildCombatResultImpactSummary, buildCombatStateChangeSummary } from '../utils/combatLog'
@@ -134,6 +135,14 @@ export function useCombatSpellFlow({
         ...(typeof placement.area_face_offset_ft === 'number' ? { area_face_offset_ft: placement.area_face_offset_ft } : {}) }
       const castOptions = { spell: placement.metamagic === 'quickened' ? { ...areaSpell, casting_time: 'bonus_action' } : areaSpell,
         level, available, playerId, combat, metamagic: placement.metamagic, spellResource: placement.spell_resource }
+      const twinned = placement.metamagic === 'twinned'
+      const pairedTargets = twinned ? placement.target_ids : null
+      if (twinned) {
+        const reason = !knownMetamagic(caster).includes('twinned') ? '尚未学会孪生法术'
+          : availableSorceryPoints(caster) < metamagicPointCost('twinned', level) ? '术法点不足'
+            : twinnedCureWoundsTargetError(castOptions, pairedTargets)
+        if (reason) { setError(reason); return }
+      }
       const plannedRays = spellRayCount(spell, level) ? spellRayTargets(spell, level, placement.target_ids, selectedTarget) : null
       const rays = placement.ray_targeting === 'sequential' ? plannedRays?.slice(0, 1) : plannedRays
       const rayError = rays ? spellRayDisabledReason(castOptions, rays) : ''
@@ -155,10 +164,10 @@ export function useCombatSpellFlow({
       const missileError = missiles ? spellMissileDisabledReason(castOptions, missiles) : ''
       const blocked = illusionError || chromaticOrbChoiceError(spell, placement.spell_damage_type) || missileError || slowError || acidError || banishError || rayError || getSpellCastDisabledReason({
         ...castOptions,
-        selectedTarget: disguise ? playerId : illusion ? null : blightTargets?.[0] || fireBoltTargets?.[0] || missiles?.[0] || slowIds?.[0] || acidIds?.[0] || banishIds?.[0] || rays?.[0] || selectedTarget,
+        selectedTarget: disguise ? playerId : illusion ? null : blightTargets?.[0] || fireBoltTargets?.[0] || missiles?.[0] || slowIds?.[0] || acidIds?.[0] || banishIds?.[0] || rays?.[0] || pairedTargets?.[0] || selectedTarget,
         aoeHover: center, destination: placement.destination })
       if (blocked) { setError(blocked); return }
-      const targetIds = disguise ? [playerId] : illusion ? [] : blightTargets || fireBoltTargets || missiles || slowIds || acidIds || banishIds || rays || collectSpellCastTargetIds({ spell: areaSpell, selectedTarget, playerId, combat, aoeHover: center, level })
+      const targetIds = disguise ? [playerId] : illusion ? [] : pairedTargets || blightTargets || fireBoltTargets || missiles || slowIds || acidIds || banishIds || rays || collectSpellCastTargetIds({ spell: areaSpell, selectedTarget, playerId, combat, aoeHover: center, level })
       const bardicTarget = targetIds.includes(selectedTarget) ? selectedTarget : (targetIds.length === 1 ? targetIds[0] : null)
       const bardicEntity = combat?.entities?.[bardicTarget] || (caster?.id === bardicTarget ? caster : null)
       const useBardic = Boolean(useBardicSpellSave && (spell.save || spell.save_ability || spell.saving_throw)

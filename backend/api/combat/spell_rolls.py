@@ -498,7 +498,7 @@ async def confirm_spell_command(session_id, req, db, user_id, *, project_respons
     attach_settled_absorptions(confirmed, pending)
     # LLM vivid narration for spells
     vivid = None if ('illusion_placement' in pending or 'disguise_cast' in pending
-        or confirmed.cancelled or confirmed.dice_detail.get('slow_spell_delayed')
+        or pending.get('metamagic') == 'twinned' or confirmed.cancelled or confirmed.dice_detail.get('slow_spell_delayed')
         or confirmed.dice_detail.get('spell_blocked') or confirmed.dice_detail.get('rays')) else await narrate_action(
         actor_name=caster.name,
         actor_class=spell_actor_class(caster),

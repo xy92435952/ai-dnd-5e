@@ -106,6 +106,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : iceStorm && !iceStormCenter ? '先选择冰风暴的固定圆心'
     : (burningHands || lightningBolt || colorSpray) && !direction ? '先选择不同于施法者所在格的方向点'
     : thunderwave && thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt) ? thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt)
+    : metamagic === 'twinned' ? '准备施法尚未接入孪生法术'
     : metamagic && !subtle && !extended && !distant ? '此准备法术仅支持精妙超魔，请选择普通施法或精妙法术'
     : (extended || distant) && !knownMetamagic(actor).includes(metamagic) ? `尚未学会${distant ? '远程' : '延时'}法术`
     : (extended || distant) && availableSorceryPoints(actor) < 1 ? '术法点不足'

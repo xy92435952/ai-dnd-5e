@@ -236,6 +236,8 @@ async def rebuild_delayed_spell_aim(db, session, combat, caster, frame, *, targe
     if rays.get('targeting') == 'sequential':
         original_targets = original_targets[:1]
     chosen = targets if targets is not None else original_targets
+    if stored.get('metamagic') == 'twinned' and chosen != original_targets:
+        raise HTTPException(400, '请保留原孪生施法的两个目标。')
     if 'illusion_placement' in stored:
         from services.combat_minor_illusion_service import require_illusion_placement
         illusion_placement = require_illusion_placement(stored)
@@ -311,6 +313,8 @@ def delayed_spell_choices(frames, *, caster_id=None):
         if (not pending.get('is_aoe') and pending.get('target_ids')
                 and pending['target_ids'] != [caster_id or pending.get('caster_id')]):
             choice['target_ids'] = list(pending['target_ids'])
+        if pending.get('metamagic') == 'twinned':
+            choice['target_selection_locked'] = True
         center = pending.get('aoe_center')
         if center is not None and is_sleep(frame['cast']['spell']):
             try:

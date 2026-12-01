@@ -1097,6 +1097,14 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
         require_ready_metamagic_receipt(session, combat, window.caster_id, window.pending_snapshot, window=window)
     if window.engine == 'player':
         pending = root_pending(combat, window) or {}
+        from services.metamagic_service import ROLL_ORIGINS, require_metamagic_roll_receipt
+        saved = window.pending_snapshot
+        if saved.get('metamagic') == 'twinned' or ROLL_ORIGINS['twinned'] in saved:
+            require_metamagic_roll_receipt(session, combat, window.caster_id, saved)
+            if pending:
+                if pending.get('metamagic') != 'twinned':
+                    raise HTTPException(409, '原孪生施法的超魔选择已改变，请刷新。')
+                require_metamagic_roll_receipt(session, combat, window.caster_id, pending)
         if pending.get('area_roll_origin'):
             from services.ready_weapon_shield_counterspell_service import require_area_weapon_roll_receipt
             require_area_weapon_roll_receipt(session, combat, window.caster_id, pending)

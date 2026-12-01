@@ -6,7 +6,7 @@ import { isArmorOfAgathys } from './armorOfAgathys'
 import { DEFAULT_SKILL_BAR } from '../data/combat'
 import { createSpellReferences } from './spellReferences'
 import { spellMaterialReason } from './spellMaterials'
-import { subtleMetamagicReason, supportsDistantSpell } from './metamagic'
+import { subtleMetamagicReason, supportsDistantSpell, supportsTwinnedSpell } from './metamagic'
 import { requiresSpellConsent, spellConsentReason } from './spellConsent'
 import { buildMovementPathCells, getTerrainOverlayDetails } from './movementCost'
 import { hasIceStormCylinder, isWithinIceStormHeight, previewIceStormShape } from './iceStorm'
@@ -454,6 +454,19 @@ export function getSpellCastDisabledReason({
     if (!targetIds.length) return '法术范围内没有可结算目标'
   }
 
+  return ''
+}
+
+export function twinnedCureWoundsTargetError(options, ids) {
+  if (!supportsTwinnedSpell(options.spell)) return '此法术尚未接入孪生超魔'
+  if (!Array.isArray(ids) || ids.length !== 2 || !ids.every(Boolean) || ids[0] === ids[1]) {
+    return '请选择两个不同的孪生目标'
+  }
+  for (const id of ids) {
+    if (!options.combat?.entities?.[id] || !options.combat?.entity_positions?.[id]) return '目标缺少有效的战场位置'
+    const reason = getSpellCastDisabledReason({ ...options, selectedTarget: id })
+    if (reason) return reason
+  }
   return ''
 }
 

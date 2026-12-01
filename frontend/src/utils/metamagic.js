@@ -1,10 +1,22 @@
 export const legacyMetamagic = ['quickened', 'extended']
 export const metamagicCosts = { quickened: 2, extended: 1, subtle: 1, distant: 1 }
 
-export function supportsDistantSpell(spell) {
+function is2014CureWounds(spell) {
   if (spell?.identity?.spell_id) return spell.identity.spell_id === '5e_2014:spell:cure-wounds'
   return (spell?.name_en === 'Cure Wounds' || spell?.name === '治愈创伤')
     && (spell.rules_version ?? '5e_2014') === '5e_2014'
+}
+
+export function supportsDistantSpell(spell) {
+  return is2014CureWounds(spell)
+}
+
+export function supportsTwinnedSpell(spell) {
+  return is2014CureWounds(spell)
+}
+
+export function metamagicPointCost(choice, level) {
+  return choice === 'twinned' ? Math.max(1, level) : metamagicCosts[choice] || 0
 }
 
 export function withMetamagicRange(spell, choice) {

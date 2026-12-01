@@ -6,7 +6,10 @@ import { isFireBolt } from '../../utils/fireBolt'
 import SpellMissilePicker from './SpellMissilePicker'
 import { spellMissileCount, spellMissileTargets, spellMissileDisabledReason } from '../../utils/spellMissiles'
 import { chromaticOrbElements, isChromaticOrb, chromaticOrbChoiceError } from '../../utils/chromaticOrb'
-import { availableSorceryPoints, knownMetamagic, metamagicCosts, supportsDistantSpell, withMetamagicRange } from '../../utils/metamagic'
+import {
+  availableSorceryPoints, knownMetamagic, metamagicCosts, metamagicPointCost,
+  supportsDistantSpell, supportsTwinnedSpell, withMetamagicRange,
+} from '../../utils/metamagic'
 import BanishmentTargetPicker from './BanishmentTargetPicker'
 import AcidSplashTargetPicker from './AcidSplashTargetPicker'
 import { isAcidSplash, acidSplashTargetError } from '../../utils/acidSplash'
@@ -46,6 +49,7 @@ import {
   slowCubeAim,
   slowTargetError,
   spellNameMatches,
+  twinnedCureWoundsTargetError,
 } from '../../utils/combat'
 import { buildSpellCastPlan } from '../../utils/spellCastPlan'
 import { getBardicInspiration } from '../../utils/bardicInspiration'
@@ -92,6 +96,7 @@ export default function SpellModal({
   const [level, setLevel] = useState(0)  // 0 = 戏法标签页
   const [pointChoice, setPointChoice] = useState(null)
   const [metaChoice, setMetaChoice] = useState(null)
+  const [twinnedChoice, setTwinnedChoice] = useState(null)
   const [rayChoice, setRayChoice] = useState(null)
   const [missileChoice, setMissileChoice] = useState(null)
   const [rayMode, setRayMode] = useState('sequential')
@@ -274,12 +279,21 @@ export default function SpellModal({
   const isSorcerer = ['Sorcerer', '术士'].includes(caster?.char_class) && caster?.level >= 3
   const learnedMetamagic = knownMetamagic(caster)
   const sorceryPoints = availableSorceryPoints(caster)
-  const metamagicCost = metamagicCosts[metamagic] || 0
+  const metamagicCost = metamagicPointCost(metamagic, level)
   const castOptions = { spell: effectiveSpell, level, available: selectedAvailable, playerId, combat, metamagic,
     spellResource: explicitInitiate ? chosenActionResource.resource : null }
+  const twinned = metamagic === 'twinned'
+  const pairedTargets = useMemo(() => {
+    if (!twinned) return []
+    const chosen = twinnedChoice?.spell === selectedSpell?.name ? twinnedChoice : null
+    return [chosen?.first ?? primaryTarget ?? playerId ?? '', chosen?.second ?? '']
+  }, [twinned, twinnedChoice, selectedSpell?.name, primaryTarget, playerId])
+  const twinnedCandidates = twinned ? Object.entries(combat?.entities || {}).filter(([id]) =>
+    combat.entity_positions?.[id] && !getSpellCastDisabledReason({ ...castOptions, selectedTarget: id })) : []
+  const twinError = twinned ? twinnedCureWoundsTargetError(castOptions, pairedTargets) : ''
   const selectionUnavailable = Boolean(selectedSpell && !spells.some(spell => spell.name === selectedSpell.name))
     || Boolean(metamagic && !learnedMetamagic.includes(metamagic))
-  const castDisabledReason = (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (acidSplash ? acidSplashTargetError({ ids: acidIds, playerId, combat }) : '') || (banishing ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || (rayCount ? spellRayDisabledReason(castOptions, submittedRayTargets) : getSpellCastDisabledReason({
+  const castDisabledReason = (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (acidSplash ? acidSplashTargetError({ ids: acidIds, playerId, combat }) : '') || (banishing ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || (twinned ? twinError : rayCount ? spellRayDisabledReason(castOptions, submittedRayTargets) : getSpellCastDisabledReason({
     ...castOptions,
     cantrips,
     selectedTarget: primaryTarget,
@@ -307,7 +321,8 @@ export default function SpellModal({
     cantrips,
     slots,
     selectedTarget: primaryTarget,
-    selectedTargetIds: slow ? slowIds : banishing ? banishIds : acidSplash ? acidIds : [],
+    selectedTargetIds: twinned ? pairedTargets.filter(Boolean) : slow ? slowIds : banishing ? banishIds : acidSplash ? acidIds : [],
+    metamagic,
     playerId,
     combat,
     aoeHover: effectiveAoe,
@@ -316,7 +331,7 @@ export default function SpellModal({
     disguiseResource: disguise ? chosenDisguiseResource ?? null : undefined,
     actionResource: initiateAction ? chosenActionResource ?? null : undefined,
     disabledReason: effectiveCastDisabledReason,
-  }), [effectiveAoe, aoeLockedCenter, cantrips, effectiveCastDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds, acidSplash, acidIds, slow, slowIds, disguise, chosenDisguiseResource, initiateAction, chosenActionResource])
+  }), [effectiveAoe, aoeLockedCenter, cantrips, effectiveCastDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds, acidSplash, acidIds, slow, slowIds, disguise, chosenDisguiseResource, initiateAction, chosenActionResource, twinned, pairedTargets, metamagic])
   const castPlanId = 'spell-modal-cast-plan'
   const showConsent = requiresSpellConsent(selectedSpell)
     && selectedSpell.support?.combat_mode !== 'unavailable'
@@ -467,6 +482,8 @@ export default function SpellModal({
             {learnedMetamagic.includes('extended') && <option value="extended" disabled={sorceryPoints < 1 || !['Guidance','Resistance','Bless','Hold Person','Entangle','Web','Faerie Fire','Blindness/Deafness','Fear','Silence','Hex',"Hunter's Mark",'Divine Favor','Bane','Disguise Self'].includes(selectedSpell.name_en)}>延时 · 1 点 · 持续时间翻倍</option>}
             {learnedMetamagic.includes('distant') && supportsDistantSpell(selectedSpell) && <option value="distant"
               disabled={sorceryPoints < metamagicCosts.distant}>远程 · 1 点 · 30 尺</option>}
+            {learnedMetamagic.includes('twinned') && supportsTwinnedSpell(selectedSpell) && <option value="twinned"
+              disabled={sorceryPoints < metamagicPointCost('twinned', level)}>{`孪生 · ${level} 点 · 两个触及目标`}</option>}
             {learnedMetamagic.includes('subtle') && <option value="subtle"
               disabled={sorceryPoints < metamagicCosts.subtle || !selectedSpell.component_definition?.spell_id}>精妙 · 1 点 · 免言语和姿势</option>}
           </select>
@@ -474,6 +491,22 @@ export default function SpellModal({
           {metamagic === 'subtle' && selectedSpell.component_definition?.components?.includes('M') &&
             <small>仍须提供材料，施法可能被察觉并遭到反制。</small>}
         </label>}
+        {twinned && <div className="spell-metamagic">
+          {['第一个孪生目标', '第二个孪生目标'].map((label, index) => {
+            const candidates = twinnedCandidates.filter(([id]) => id !== pairedTargets[1 - index])
+            const value = candidates.some(([id]) => id === pairedTargets[index]) ? pairedTargets[index] : ''
+            return <label key={label}>{label}
+              <select value={value} onChange={event => {
+                const ids = [...pairedTargets]
+                ids[index] = event.target.value
+                setTwinnedChoice({ spell: selectedSpell.name, first: ids[0], second: ids[1] })
+              }}>
+                <option value="">请选择</option>
+                {candidates.map(([id, entity]) => <option key={id} value={id}>{entity.name}</option>)}
+              </select>
+            </label>
+          })}
+        </div>}
         {banishing && <BanishmentTargetPicker combat={combat} ids={banishIds} level={level}
           onChange={ids => setBanishChoice({ key: banishKey, ids })} />}
         {acidSplash && <AcidSplashTargetPicker combat={combat} ids={acidIds}
@@ -614,6 +647,9 @@ export default function SpellModal({
             ...(metamagic ? { metamagic } : {}),
           }) : illusion ? onCast(spell, 0, {
             illusion_placement: illusionPlacement, ...(metamagic ? { metamagic } : {}),
+          }) : twinned ? onCast(spell, castLevel, {
+            target_ids: pairedTargets, metamagic,
+            ...(explicitInitiate && { spell_resource: chosenActionResource.resource }),
           }) : explicitInitiate && initiateAction ? onCast(spell, castLevel, {
             spell_resource: chosenActionResource.resource, ...(metamagic ? { metamagic } : {}),
           }) : needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash || orb || fireBoltObjectId || plantId

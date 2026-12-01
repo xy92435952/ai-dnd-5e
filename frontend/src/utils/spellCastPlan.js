@@ -733,6 +733,7 @@ export function buildSpellCastPlan({
   slots = {},
   selectedTarget = null,
   selectedTargetIds = [],
+  metamagic = '',
   playerId = null,
   combat = null,
   aoeHover = null,
@@ -819,7 +820,13 @@ export function buildSpellCastPlan({
       detail: '旧效果缺少实际环级时会保留并提示；物体与独立场景魔法暂未接入。' })
   }
 
-  if (isBanishment(spell)) {
+  if (metamagic === 'twinned') {
+    const ids = [...new Set(selectedTargetIds)]
+    const value = ids.length ? `${ids.length}/2 个：${ids.map(id => entityName(combat, id)).join('、')}` : '请选择两个不同的生物'
+    const tone = ids.length === 2 ? 'ready' : 'warning'
+    targetPreflight = { key: 'target', label: '目标', value, tone }
+    rows.push({ label: '目标', value, tone })
+  } else if (isBanishment(spell)) {
     const ids = [...new Set(selectedTargetIds)]
     const maximum = Math.max(1, castLevel - 3)
     const value = ids.length ? `${ids.length}/${maximum} 个：${ids.map(id => entityName(combat, id)).join('、')}` : `请选择 1–${maximum} 个不同目标`

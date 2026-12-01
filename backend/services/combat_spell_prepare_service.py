@@ -196,7 +196,7 @@ async def prepare_spell_roll(
         and spell.get('rules_version', '5e_2014') == '5e_2014')
     subtle = not paid_cast and metamagic == 'subtle'
     if not paid_cast:
-        spell = tune_spell(caster, spell, metamagic)
+        spell = tune_spell(caster, spell, metamagic, spell_level=spell_level)
         if spell.get('name_en') == 'Fire Bolt':
             from services.combat_single_spell_service import bind_fire_bolt_damage
             from services.cantrip_scaling_service import spell_damage_level
@@ -255,6 +255,8 @@ async def prepare_spell_roll(
         effective_target_id = caster_id
 
     raw_ids = collect_spell_target_ids(effective_target_id, effective_target_ids, enemies, is_aoe=is_aoe)
+    if metamagic == 'twinned' and target_id and raw_ids and raw_ids[0] != target_id:
+        raise HTTPException(400, '所选首个孪生目标与原目标不一致。')
     area_plan = None
     if area_face_offset_ft is not None and spell.get('name_en') != 'Thunderwave':
         raise HTTPException(400, '只有雷鸣波可指定出发面偏移。')

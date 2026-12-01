@@ -511,6 +511,39 @@ describe('SpellModal', () => {
     expect(cast).toHaveBeenCalledExactlyOnceWith(spell, 1, { spell_resource: 'artificer_initiate', metamagic: 'distant' })
   })
 
+  it('selects two distinct touch targets and retains the second-rank Artificer Initiate resource', async () => {
+    const cast = vi.fn()
+    const spell = { name: '治愈创伤', name_en: 'Cure Wounds', level: 1, type: 'heal', range: 1,
+      identity: { spell_id: '5e_2014:spell:cure-wounds' } }
+    const caster = { id: 'caster', name: '施法者', hp_current: 10, char_class: 'Sorcerer', level: 3,
+      class_resources: { metamagic_known: ['twinned'], sorcery_points: 2 },
+      derived: { artificer_initiate_casting: { spell: spell.name, component_status: null,
+        options: [{ level: 2, resource: 'artificer_initiate_slot', remaining: 1 }],
+      } } }
+    const target = { id: 'target', name: '伤员', hp_current: 1 }
+    const far = { id: 'far', name: '高处同伴', hp_current: 1 }
+    render(<SpellModal spells={[spell]} slots={{ '2nd': 1 }} playerId={caster.id} selectedTarget={target.id}
+      combat={{ entities: { caster, target, far }, entity_positions: {
+        caster: { x: 5, y: 5, z: 0 }, target: { x: 6, y: 5, z: 5 }, far: { x: 5, y: 5, z: 6 },
+      } }} quickPick="cure-wounds" onCast={cast} />)
+    await screen.findByRole('button', { name: '施放【治愈创伤】' })
+    fireEvent.click(screen.getByRole('tab', { name: /^2 环法术/ }))
+    fireEvent.click(screen.getByRole('option', { name: '选择 治愈创伤' }))
+    const submit = screen.getByRole('button', { name: '施放【治愈创伤】' })
+    expect(screen.getByRole('option', { name: '孪生 · 2 点 · 两个触及目标' })).toBeEnabled()
+    fireEvent.change(screen.getByLabelText('超魔选择'), { target: { value: 'twinned' } })
+    expect(submit).toBeDisabled()
+    const second = screen.getByLabelText('第二个孪生目标')
+    expect(within(second).queryByRole('option', { name: '伤员' })).toBeNull()
+    expect(within(second).queryByRole('option', { name: '高处同伴' })).toBeNull()
+    fireEvent.change(second, { target: { value: caster.id } })
+    expect(submit).toBeEnabled()
+    fireEvent.click(submit)
+    expect(cast).toHaveBeenCalledExactlyOnceWith(spell, 2, {
+      target_ids: [target.id, caster.id], metamagic: 'twinned', spell_resource: 'artificer_initiate_slot',
+    })
+  })
+
   it('explains why the cast button is disabled before selecting a spell', () => {
     const onCast = vi.fn()
 

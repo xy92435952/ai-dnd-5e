@@ -307,9 +307,9 @@ async def confirm_pending_spell(
                 require_present(caster)
             if session is not None and not (saved_acid or saved_missile or saved_single or blight_facts or toll_facts):
                 await require_entity_ids_present(db, session, enemies, resolved_core_targets)
-            from services.metamagic_service import distant_touch_spell, tune_spell
+            from services.metamagic_service import distant_touch_spell, tune_spell, twinned_cure_wounds
             if not resolution and not pending.get('cast_costs_paid'):
-                spell = tune_spell(caster, spell, pending.get('metamagic'))
+                spell = tune_spell(caster, spell, pending.get('metamagic'), spell_level=pending['spell_level'])
                 if subtle:
                     from services.combat_action_rules_service import CombatActionRuleError, validate_can_take_action
                     try:
@@ -318,6 +318,8 @@ async def confirm_pending_spell(
                         raise HTTPException(exc.status_code, exc.detail) from exc
             elif pending.get('metamagic') == 'distant':
                 spell = distant_touch_spell(spell)
+            elif pending.get('metamagic') == 'twinned':
+                spell = twinned_cure_wounds(spell)
             resolved_core_targets = await validate_core_spell(db, session=session, name=runtime_spell_name, spell=spell, caster=caster,
                 caster_id=caster_entity_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                 grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
@@ -439,7 +441,7 @@ async def confirm_pending_spell(
 
     from services.metamagic_service import spend_metamagic
     if not resolution and not pending.get('cast_costs_paid'):
-        spend_metamagic(caster, pending.get('metamagic'))
+        spend_metamagic(caster, pending.get('metamagic'), spell_level=spell_level)
     if defer_cast_completion:
         pending['cast_costs_paid'] = True
         pending['slot_already_consumed'] = True
@@ -839,6 +841,8 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
     if concentration_effect_updates:
         caster_state["concentration_effect_updates"] = concentration_effect_updates
 
+    projected_area_targets = pending.get('area_plan') or pending.get('acid_sequence') or pending.get('missile_sequence')
+    target_results = deepcopy(spell_application.aoe_results) if projected_area_targets else spell_application.target_results
     confirmed = ConfirmedSpellResult(
         narration=mechanical_narration,
         mechanical_narration=mechanical_narration,
@@ -849,7 +853,7 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
         target_id=target_ids[0] if target_ids else None,
         target_new_hp=spell_application.target_new_hp,
         target_state=spell_application.target_state,
-        target_results=deepcopy(spell_application.aoe_results) if pending.get('area_plan') or pending.get('acid_sequence') or pending.get('missile_sequence') else [],
+        target_results=target_results,
         aoe_results=spell_application.aoe_results,
         resurrection_results=spell_application.resurrection_results,
         remaining_slots=new_slots,
@@ -866,7 +870,7 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
             "damage": spell_application.result_damage,
             "heal": spell_application.result_heal,
             "aoe": spell_application.aoe_results,
-            **({'target_results': deepcopy(spell_application.aoe_results)} if pending.get('area_plan') or pending.get('acid_sequence') or pending.get('missile_sequence') else {}),
+            **({'target_results': deepcopy(target_results)} if projected_area_targets or target_results else {}),
             "target_state": spell_application.target_state,
             "save_result": (
                 (spell_application.target_state or {}).get("save")

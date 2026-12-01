@@ -655,13 +655,17 @@ async def apply_spell_damage_to_target(
     return result, concentration_log
 
 
-async def apply_spell_heal_to_target(db, target_id: str, heal: int):
+async def apply_spell_heal_to_target(db, target_id: str, heal: int, *, report_restored=False):
     """Apply spell healing to a Character and return response result."""
     target_character = await db.get(Character, target_id)
     if not target_character:
         return None
 
     heal_result = apply_character_healing(target_character, heal)
+    if report_restored:
+        before = heal_result.get('wild_shape_hp_before', heal_result['hp_before'])
+        after = heal_result.get('wild_shape_hp_after', heal_result['hp_after'])
+        heal = max(0, after - before)
     return {
         "target_id": target_id,
         "target_name": target_character.name,

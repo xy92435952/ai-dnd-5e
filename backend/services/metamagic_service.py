@@ -3,7 +3,8 @@ from fastapi import HTTPException
 
 from services.spell_component_service import field
 
-ROLL_ORIGINS = {'subtle': 'subtle_roll_origin', 'distant': 'distant_roll_origin'}
+ROLL_ORIGINS = {'subtle': 'subtle_roll_origin', 'distant': 'distant_roll_origin', 'twinned': 'twinned_roll_origin'}
+TWINNED_CURE_WOUNDS = '_twinned_cure_wounds'
 DISTANT_TOUCH_RANGE_FT = 30
 
 EXTENDED_SPELLS = {'Guidance', 'Resistance', 'Bless', 'Hold Person', 'Entangle', 'Web',
@@ -17,7 +18,15 @@ def points(character):
     return max(0, int(resources.get('sorcery_points', default)))
 
 
-def require_metamagic_choice(character, option):
+def metamagic_cost(option, spell_level=None):
+    if option == 'twinned':
+        if type(spell_level) is not int or not 0 <= spell_level <= 9:
+            raise HTTPException(400, '孪生法术需要有效的施法环级。')
+        return max(1, spell_level)
+    return 2 if option == 'quickened' else 1
+
+
+def require_metamagic_choice(character, option, *, spell_level=None):
     from services.dnd_rules import _normalize_class
     resources = field(character, 'class_resources') or {}
     level = int(field(character, 'level', 1) or 1)
@@ -28,13 +37,13 @@ def require_metamagic_choice(character, option):
     char_class = field(character, 'char_class', '')
     if _normalize_class(char_class) != 'Sorcerer' or level < 3:
         raise HTTPException(400, '超魔需要术士 3 级。')
-    if option not in {'quickened', 'extended', 'subtle', 'distant'}:
+    if option not in {'quickened', 'extended', 'subtle', 'distant', 'twinned'}:
         raise HTTPException(400, '此超魔选项尚未支持。')
     from services.metamagic_learning_service import known_options
     if (isinstance(character, dict) and 'metamagic_known' not in resources
             or option not in known_options(char_class, level, resources)):
         raise HTTPException(400, '尚未学习此超魔，请检查角色的已学选项。')
-    cost = 2 if option == 'quickened' else 1
+    cost = metamagic_cost(option, spell_level)
     if points(character) < cost:
         raise HTTPException(400, f'需要 {cost} 点术法点。')
 
@@ -47,12 +56,22 @@ def distant_touch_spell(spell):
     return {**spell, 'range': DISTANT_TOUCH_RANGE_FT // 5}
 
 
-def tune_spell(character, spell, option=None):
-    require_metamagic_choice(character, option)
+def twinned_cure_wounds(spell):
+    from services.combat_core_spell_service import is_cure_wounds
+
+    if not is_cure_wounds(spell):
+        raise HTTPException(400, '此法术尚未接入孪生超魔。')
+    return {**spell, 'range': 1, TWINNED_CURE_WOUNDS: True}
+
+
+def tune_spell(character, spell, option=None, *, spell_level=None):
+    require_metamagic_choice(character, option, spell_level=spell_level)
     if not option:
         return spell
     if option == 'distant':
         return distant_touch_spell(spell)
+    if option == 'twinned':
+        return twinned_cure_wounds(spell)
     if option == 'subtle':
         from services.spell_component_service import subtle_spell_components
         subtle_spell_components(spell)
@@ -93,18 +112,22 @@ def require_metamagic_roll_receipt(session, combat, caster_id, pending):
             and record.fingerprint == combat_command_fingerprint(payload)
             and record.response.get('pending_spell_id') == spell_proposal_id(pending)
             and record.response.get('spell_level') == pending['spell_level'])
+        if valid and option == 'twinned':
+            valid = ((record.response.get('dice_result') or {}).get('spell_name') == pending['spell_name']
+                and pending.get('target_ids') == payload.get('target_ids')
+                and pending.get('artificer_action_source') == payload.get('spell_resource'))
     except (TypeError, KeyError, AttributeError):
         valid = False
     if not valid:
-        label = '精妙' if option == 'subtle' else '远程'
+        label = {'subtle': '精妙', 'distant': '远程', 'twinned': '孪生'}[option]
         raise HTTPException(409, f'原{label}施法提议或超魔选择已改变，请刷新。')
 
 
-def spend_metamagic(character, option):
+def spend_metamagic(character, option, *, spell_level=None):
     if not option:
         return
     resources = dict(field(character, 'class_resources') or {})
-    resources['sorcery_points'] = points(character) - (2 if option == 'quickened' else 1)
+    resources['sorcery_points'] = points(character) - metamagic_cost(option, spell_level)
     if isinstance(character, dict):
         character['class_resources'] = resources
     else:
