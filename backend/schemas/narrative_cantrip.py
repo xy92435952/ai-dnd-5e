@@ -8,6 +8,7 @@ from schemas.physical_damage import PhysicalSceneAnchor, TouchPosition
 
 NarrativeSpell = Literal['minor-illusion', 'prestidigitation', 'mage-hand']
 IllusionMode = Literal['sound', 'image']
+IllusionSoundVolume = Literal['whisper', 'normal', 'scream']
 IllusionDescription = Annotated[str, StringConstraints(
     strip_whitespace=True, min_length=1, max_length=200, pattern=r'^[^\p{Cc}\p{Zl}\p{Zp}]+$',
 )]
@@ -20,6 +21,7 @@ class IllusionSoundCue(BaseModel):
 
     offset_rounds: int = Field(ge=0, lt=MINOR_ILLUSION_ROUNDS)
     description: IllusionDescription
+    sound_volume: IllusionSoundVolume | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 def ordered_sound_cues(cues):
@@ -55,9 +57,13 @@ class CantripIntent(BaseModel):
     illusion_description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
 
     sound_schedule: IllusionSoundCues | None = Field(default=None, exclude_if=lambda value: value is None)
+    sound_volume: IllusionSoundVolume | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def validate_illusion_presentation(self):
+        if self.sound_volume is not None and (self.spell != 'minor-illusion' or self.illusion_mode == 'image'
+                or self.sound_schedule is not None):
+            raise ValueError('Choose volume for a Minor Illusion sound or separately for each scheduled cue')
         if self.sound_schedule is not None and (self.spell != 'minor-illusion' or self.illusion_mode == 'image'
                 or self.illusion_description is not None or self.intent.strip()):
             raise ValueError('A sound schedule is the entire presentation of a Minor Illusion sound')
@@ -80,6 +86,7 @@ class StoredCantrip(ActiveCantrip):
     caster_id: str
     illusion_description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
     sound_schedule: ActiveIllusionSound | None = Field(default=None, exclude_if=lambda value: value is None)
+    sound_volume: IllusionSoundVolume | None = Field(default=None, exclude_if=lambda value: value is None)
     anchor: PhysicalSceneAnchor
     spell_save_dc: int | None = Field(default=None, exclude_if=lambda value: value is None)
     cast_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -104,9 +111,12 @@ class IllusionPlacement(BaseModel):
     point: TouchPosition
     illusion_description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
     sound_schedule: IllusionSoundCues | None = Field(default=None, exclude_if=lambda value: value is None)
+    sound_volume: IllusionSoundVolume | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def validate_option(self):
+        if self.sound_volume is not None and (self.mode != 'sound' or self.sound_schedule is not None):
+            raise ValueError('Choose volume for a continuous sound or separately for each scheduled cue')
         if self.option_id == 'scheduled' or self.sound_schedule is not None:
             if (self.mode != 'sound' or self.option_id != 'scheduled' or self.sound_schedule is None
                     or self.illusion_description is not None):
@@ -267,6 +277,7 @@ class ObservedSound(BaseModel):
     description: str
     point: TouchPosition
     faint: bool
+    sound_volume: IllusionSoundVolume | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class IllusionCombatOptions(IllusionCombatTurn):

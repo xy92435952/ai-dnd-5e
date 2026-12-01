@@ -52,7 +52,7 @@ import {
   initialMinorIllusionSoundDraft, minorIllusionDescriptionLimit, minorIllusionOptions,
   minorIllusionPlacementError, parseMinorIllusionSoundSchedule,
 } from '../../utils/minorIllusion'
-import IllusionSoundScheduleFields from '../IllusionSoundScheduleFields'
+import IllusionSoundScheduleFields, { IllusionSoundVolumeField } from '../IllusionSoundScheduleFields'
 import DisguiseAppearanceFields from '../DisguiseAppearanceFields'
 import { defaultDisguiseDraft, parseDisguiseAppearance } from '../../utils/disguise'
 
@@ -107,6 +107,7 @@ export default function SpellModal({
   const [illusionOption, setIllusionOption] = useState('chest')
   const [illusionDescription, setIllusionDescription] = useState('')
   const [illusionSoundDraft, setIllusionSoundDraft] = useState(initialMinorIllusionSoundDraft)
+  const [illusionVolume, setIllusionVolume] = useState('normal')
   const [illusionDraft, setIllusionDraft] = useState({})
   const [disguiseDraft, setDisguiseDraft] = useState(defaultDisguiseDraft)
   const [disguiseResource, setDisguiseResource] = useState('')
@@ -118,6 +119,7 @@ export default function SpellModal({
   const illusionPlacement = illusion ? { mode: illusionMode, option_id: illusionOption,
     ...(illusionOption === 'custom' && { illusion_description: illusionDescription.trim() }),
     ...(illusionOption === 'scheduled' && { sound_schedule: parseMinorIllusionSoundSchedule(illusionSoundDraft) }),
+    ...(illusionMode === 'sound' && illusionOption !== 'scheduled' && illusionVolume !== 'normal' && { sound_volume: illusionVolume }),
     point: Object.fromEntries(Object.entries(illusionPoint).map(([axis, value]) => [axis, value === '' ? NaN : Number(value)])) } : null
   const burningHands = spellNameMatches(selectedSpell, 'Burning Hands')
   const colorSpray = spellNameMatches(selectedSpell, 'Color Spray')
@@ -370,6 +372,8 @@ export default function SpellModal({
             <input value={illusionDescription} maxLength={minorIllusionDescriptionLimit}
               onChange={event => setIllusionDescription(event.target.value)} />
           </label>}
+          {illusionMode === 'sound' && illusionOption !== 'scheduled' && <IllusionSoundVolumeField
+            value={illusionVolume} onChange={setIllusionVolume} />}
           {illusionOption === 'scheduled' && <IllusionSoundScheduleFields draft={illusionSoundDraft}
             onChange={setIllusionSoundDraft} />}
           {illusionAxes.map(([axis, label, max]) => <label key={axis}>{label}

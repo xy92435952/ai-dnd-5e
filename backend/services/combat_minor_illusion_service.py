@@ -62,7 +62,7 @@ def apply_minor_illusion(session, combat, caster_id, pending, placement, spell_s
     effect = StoredCantrip(spell='minor-illusion', caster_id=str(caster_id), anchor=scope(session),
         combat_id=str(combat.id), cast_id=pending['pending_spell_id'], point=placement.point,
         spell_save_dc=spell_save_dc, option_id=placement.option_id, illusion_mode=placement.mode,
-        illusion_description=placement.illusion_description, sound_schedule=playback,
+        illusion_description=placement.illusion_description, sound_schedule=playback, sound_volume=placement.sound_volume,
         expires_at_tick=now + MINOR_ILLUSION_ROUNDS)
     state.adjudication.narrative_cantrips[f'{caster_id}:minor-illusion'] = effect
     write_gameplay_state(session, state)

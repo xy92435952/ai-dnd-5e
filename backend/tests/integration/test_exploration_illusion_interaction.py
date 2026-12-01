@@ -262,6 +262,7 @@ async def test_invalid_sound_schedules_fail_before_exploration_time(client, db_s
         {'sound_schedule': [{**cue, 'offset_rounds': True}]},
         {'illusion_mode': 'image'}, {'illusion_description': '预设的背景声'},
         {'intent': '让主持选择一个铃声'}, {'spell': 'mage-hand'},
+        {'sound_volume': 'whisper'}, {'sound_schedule': [{**cue, 'sound_volume': 'louder'}]},
     ]
     for change in cases:
         response = await client.post(url, headers=owner, json={**command, **change})

@@ -3060,6 +3060,8 @@ export interface components {
             request_id: string;
             /** Sound Schedule */
             sound_schedule?: components["schemas"]["IllusionSoundCue"][] | null;
+            /** Sound Volume */
+            sound_volume?: ("whisper" | "normal" | "scream") | null;
             /**
              * Spell
              * @enum {string}
@@ -5203,6 +5205,8 @@ export interface components {
             point: components["schemas"]["TouchPosition"];
             /** Sound Schedule */
             sound_schedule?: components["schemas"]["IllusionSoundCue"][] | null;
+            /** Sound Volume */
+            sound_volume?: ("whisper" | "normal" | "scream") | null;
         };
         /** IllusionSoundCue */
         IllusionSoundCue: {
@@ -5210,6 +5214,8 @@ export interface components {
             description: string;
             /** Offset Rounds */
             offset_rounds: number;
+            /** Sound Volume */
+            sound_volume?: ("whisper" | "normal" | "scream") | null;
         };
         /** JoinRoomRequest */
         JoinRoomRequest: {
@@ -5939,6 +5945,8 @@ export interface components {
             /** Id */
             id: string;
             point: components["schemas"]["TouchPosition"];
+            /** Sound Volume */
+            sound_volume?: ("whisper" | "normal" | "scream") | null;
         };
         /** PactTomeLearningCommand */
         PactTomeLearningCommand: {

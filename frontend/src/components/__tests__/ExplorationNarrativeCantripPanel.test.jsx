@@ -27,6 +27,7 @@ it('sends a sorted sound schedule without a continuous presentation', async () =
   fireEvent.change(screen.getByLabelText('幻象表现'), { target: { value: 'scheduled' } })
   fireEvent.change(screen.getByLabelText('第 1 段时点'), { target: { value: '2' } })
   fireEvent.change(screen.getByLabelText('第 1 段声响描述'), { target: { value: ' 厚门回响 ' } })
+  fireEvent.change(screen.getByLabelText('第 1 段音量'), { target: { value: 'scream' } })
   fireEvent.click(screen.getByRole('button', { name: '添加一段声响' }))
   const cast = screen.getByRole('button', { name: '施放戏法' })
   expect(cast).toBeDisabled()
@@ -35,7 +36,7 @@ it('sends a sorted sound schedule without a continuous presentation', async () =
   expect(await screen.findByText('次级幻象生效。')).toBeVisible()
   expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', {
     spell: 'minor-illusion', sound_schedule: [
-      { offset_rounds: 0, description: '一串脚步声' }, { offset_rounds: 2, description: '厚门回响' },
+      { offset_rounds: 0, description: '一串脚步声' }, { offset_rounds: 2, description: '厚门回响', sound_volume: 'scream' },
     ],
     point: { x: 2, y: 3, z: 5 }, expected_session_revision: 7, expected_world_tick: 3,
   })

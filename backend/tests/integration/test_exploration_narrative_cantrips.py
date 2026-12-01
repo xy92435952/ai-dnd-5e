@@ -251,13 +251,13 @@ async def test_configured_model_through_production_http(client, db_session, cant
         'model_calls_including_replay': 1}))
 
 @pytest.mark.parametrize('answer', ['counterspell', 'decline'])
-@pytest.mark.parametrize('mode, description', [
-    ('sound', None), ('image', None),
-    ('sound', '铁门后传来三下敲门声'), ('image', '覆着松针的小石碑'),
-    ('scheduled', '铜门沉闷地合上'),
+@pytest.mark.parametrize('mode, description, volume', [
+    ('sound', None, None), ('image', None, None), ('sound', None, 'whisper'),
+    ('sound', '铁门后传来三下敲门声', None), ('image', '覆着松针的小石碑', None),
+    ('scheduled', '铜门沉闷地合上', None),
 ])
 async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
-        client, db_session, cantrip_scene, monkeypatch, sample_user, combat_server_dice, answer, mode, description):
+        client, db_session, cantrip_scene, monkeypatch, sample_user, combat_server_dice, answer, mode, description, volume):
     from datetime import UTC, datetime
 
     from models import SessionMember
@@ -304,6 +304,8 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
         body['sound_schedule'] = [{'offset_rounds': 0, 'description': description}]
     elif description:
         body['illusion_description'] = description
+    if volume is not None:
+        body['sound_volume'] = volume
     if mode == 'image':
         body['illusion_mode'] = 'image'
     path = f'/game/sessions/{session.id}'
@@ -313,6 +315,9 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
     assert waiting['status'] == 'pending_counterspell' and waiting['world_tick'] == 0
     assert not model.await_count and not npc.await_count
     assert (await client.post(endpoint(session), headers=headers, json=body)).json() == waiting
+    if volume is not None:
+        changed = {**body, 'sound_volume':'scream'}
+        assert (await client.post(endpoint(session), headers=headers, json=changed)).status_code == 409
     if description:
         changed = {**body, 'sound_schedule': [{'offset_rounds': 1, 'description': description}]} if mode == 'scheduled' else {
             **body, 'illusion_description': '改过的描述'}
@@ -351,7 +356,11 @@ async def test_paid_cantrip_uses_shared_counterspell_and_recovers_result(
         message = '工坊守卫仔细辨察' if mode == 'image' else '工坊守卫仔细辨听'
         assert message in terminal['narration']
         effect, = effects.values()
-        assert effect.illusion_mode == ('image' if mode == 'image' else None)
+        assert effect.illusion_mode == ('image' if mode == 'image' else None) and effect.sound_volume == volume
+        if volume is not None:
+            assert '一串脚步声' not in terminal['narration']
+            sensed = await client.get(f'{endpoint(session)}/{reactor.id}', headers=guest_auth)
+            assert sensed.json()['observed_sounds'][0]['sound_volume'] == volume
         if description:
             assert terminal['selection'] == 'player'
             if mode == 'scheduled':

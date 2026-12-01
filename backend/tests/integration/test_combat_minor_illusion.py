@@ -80,8 +80,9 @@ async def test_new_image_resolves_on_both_battle_maps_but_only_transfers_on_a_ve
         assert 'observed_images' not in new_view and not new_view.get('active')
 
 
+@pytest.mark.parametrize('volume', [None, 'scream'])
 async def test_recast_switches_to_sound_and_only_hearing_actor_can_examine(
-        client, db_session, two_observers, monkeypatch, combat_server_dice):
+        client, db_session, two_observers, monkeypatch, combat_server_dice, volume):
     session, caster, visitor, owner, guest = two_observers
     combat, _ = await enter_illusion_battle(client, db_session, two_observers, nearby=True, cast_before=False)
     combat.current_turn_index = 1
@@ -93,7 +94,10 @@ async def test_recast_switches_to_sound_and_only_hearing_actor_can_examine(
     monkeypatch.setattr('api.combat.spell_rolls.narrate_action', AsyncMock(return_value=None))
     await send(client, route, owner, spell_command(caster, combat))
     image, = (await observe(client, session, visitor, guest))['observed_images']
-    await send(client, route, owner, spell_command(caster, combat, 'sound', 'footsteps', z=5))
+    sound_cast = spell_command(caster, combat, 'sound', 'footsteps', z=5)
+    if volume is not None:
+        sound_cast['illusion_placement']['sound_volume'] = volume
+    await send(client, route, owner, sound_cast)
     await db_session.refresh(combat)
     assert get_turn_state(combat, caster.id)['action_used']
     combat.current_turn_index = 0
@@ -106,7 +110,7 @@ async def test_recast_switches_to_sound_and_only_hearing_actor_can_examine(
     audible = await observe(client, session, visitor, guest)
     sound, = audible['observed_sounds']
     assert sound['id'] != image['id'] and sound['point']['z'] == 5
-    assert sound['description'] == '一串脚步声'
+    assert sound['description'] == '一串脚步声' and sound.get('sound_volume') == volume
     combat_server_dice(d20=[15])
     dice = dice_spy(monkeypatch)
     examine = interaction_command(audible, visitor, 'examine', effect_id=sound['id'])
@@ -143,6 +147,9 @@ async def test_bad_illusion_declarations_never_consume_resources(client, db_sess
         if description is not None:
             body['illusion_placement']['illusion_description'] = description
         cases.append((body, 422))
+    invalid_volume = spell_command(caster, combat, 'image', 'chair')
+    invalid_volume['illusion_placement']['sound_volume'] = 'whisper'
+    cases.append((invalid_volume, 422))
     for payload, status in cases:
         result = await client.post(route, headers=owner, json=payload)
         assert result.status_code == status, result.text

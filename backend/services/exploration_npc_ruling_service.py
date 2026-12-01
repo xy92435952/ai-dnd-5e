@@ -100,12 +100,17 @@ async def request_reactions(stimulus, menus):
 
 
 async def rule_observers(session, caster, state, effect, stimulus):
+    from services.exploration_illusion_service import SOUND_VOLUME_LABELS, illusion_sound_volume, scaled_hearing_range
+
     scene = state.world.physical_scene
     illusion = effect.spell == 'minor-illusion'
     sound = illusion and effect.illusion_mode != 'image'
     spell_save_dc = effect.spell_save_dc
     caster_conditions = normalize_conditions(caster.conditions or []) if caster is not None else []
     tick = world_tick(session)
+    volume = illusion_sound_volume(effect, tick) if sound else None
+    if volume is not None:
+        stimulus = f'{stimulus}（{SOUND_VOLUME_LABELS[volume]}）'
     occupied_actions = occupied_observer_actions(state, tick)
     candidates = {}
     menus = {}
@@ -117,7 +122,7 @@ async def rule_observers(session, caster, state, effect, stimulus):
         can_examine = (spell_save_dc is not None and profile.investigation_modifier is not None
             and entity.id not in occupied_actions and not entity.state.get('busy'))
         if sound:
-            if (not within_range(effect.point, target, profile.hearing_ft)
+            if (not within_range(effect.point, target, scaled_hearing_range(profile.hearing_ft, volume))
                     or conditions & {'deafened', 'silenced'} or entity.state.get('deafened') or entity.state.get('silenced')
                     or sound_blocked(scene, effect.point, target)):
                 continue

@@ -1283,6 +1283,22 @@
             ],
             "title": "Sound Schedule"
           },
+          "sound_volume": {
+            "anyOf": [
+              {
+                "enum": [
+                  "whisper",
+                  "normal",
+                  "scream"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound Volume"
+          },
           "spell": {
             "enum": [
               "minor-illusion",
@@ -6818,6 +6834,22 @@
               }
             ],
             "title": "Sound Schedule"
+          },
+          "sound_volume": {
+            "anyOf": [
+              {
+                "enum": [
+                  "whisper",
+                  "normal",
+                  "scream"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound Volume"
           }
         },
         "required": [
@@ -6843,6 +6875,22 @@
             "minimum": 0.0,
             "title": "Offset Rounds",
             "type": "integer"
+          },
+          "sound_volume": {
+            "anyOf": [
+              {
+                "enum": [
+                  "whisper",
+                  "normal",
+                  "scream"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound Volume"
           }
         },
         "required": [
@@ -9062,6 +9110,22 @@
           },
           "point": {
             "$ref": "#/components/schemas/TouchPosition"
+          },
+          "sound_volume": {
+            "anyOf": [
+              {
+                "enum": [
+                  "whisper",
+                  "normal",
+                  "scream"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound Volume"
           }
         },
         "required": [

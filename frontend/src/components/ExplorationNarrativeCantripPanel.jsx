@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { gameApi } from '../api/client'
 import DisguiseAppearanceFields from './DisguiseAppearanceFields'
-import IllusionSoundScheduleFields from './IllusionSoundScheduleFields'
+import IllusionSoundScheduleFields, { IllusionSoundVolumeField } from './IllusionSoundScheduleFields'
 import { defaultDisguiseDraft, parseDisguiseAppearance } from '../utils/disguise'
 import {
-  initialMinorIllusionSoundDraft, minorIllusionDescriptionLimit, parseMinorIllusionSoundSchedule,
+  initialMinorIllusionSoundDraft, minorIllusionDescriptionLimit, minorIllusionSoundVolumes, parseMinorIllusionSoundSchedule,
   validMinorIllusionDescription,
 } from '../utils/minorIllusion'
 import './ExplorationApproachPanel.css'
@@ -26,6 +26,7 @@ export default function ExplorationNarrativeCantripPanel({
   const [illusionMode, setIllusionMode] = useState('sound')
   const [illusionPresentation, setIllusionPresentation] = useState('model')
   const [illusionSoundDraft, setIllusionSoundDraft] = useState(initialMinorIllusionSoundDraft)
+  const [illusionVolume, setIllusionVolume] = useState('normal')
   const [objectId, setObjectId] = useState('')
   const [intent, setIntent] = useState('')
   const [disguiseSlotKey, setDisguiseSlotKey] = useState('')
@@ -84,6 +85,7 @@ export default function ExplorationNarrativeCantripPanel({
         ...(scheduled ? { sound_schedule: soundSchedule }
           : custom ? { illusion_description: intent.trim() } : { intent: intent.trim() }),
         ...(image ? { illusion_mode: 'image' } : {}),
+        ...(minorIllusion && !image && !scheduled && illusionVolume !== 'normal' && { sound_volume: illusionVolume }),
         ...(cleaning ? { object_id: currentObject } : {
           point: Object.fromEntries(axes.map(([axis]) => [axis, Number(point[axis])]))
         }),
@@ -147,7 +149,8 @@ export default function ExplorationNarrativeCantripPanel({
       </ul>}
       {view?.observed_sounds?.length > 0 && <ul aria-label="可听见的场景声响">
         {view.observed_sounds.map(item => <li key={item.id}>
-          <span>{item.description}，位置 ({item.point.x}, {item.point.y}){item.faint && ' · 微弱的幻象'}</span>
+          <span>{item.description}，位置 ({item.point.x}, {item.point.y})
+            {item.sound_volume && ' · ' + minorIllusionSoundVolumes[item.sound_volume]}{item.faint && ' · 微弱的幻象'}</span>
           {!item.faint && <button type="button" className="btn-ghost" disabled={actionBlocked}
             onClick={() => settle(false, { operation: 'examine', illusion_id: item.id })}>
             {combatMode ? '仔细辨听（动作）' : '仔细辨听'}</button>}
@@ -230,6 +233,8 @@ export default function ExplorationNarrativeCantripPanel({
               {!image && <option value="scheduled">分段发声</option>}
             </select>
           </label>}
+          {minorIllusion && !image && !scheduled && <IllusionSoundVolumeField value={illusionVolume}
+            onChange={setIllusionVolume} disabled={blocked} />}
           {cleaning && <label>清洁物件
             <select value={currentObject} required disabled={blocked} onChange={event => setObjectId(event.target.value)}>
               <option value="">{view.cleanable_objects.length ? '选择物件' : '附近无可清洁的物件'}</option>

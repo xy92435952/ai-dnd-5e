@@ -1,7 +1,15 @@
 import {
-  minorIllusionDescriptionLimit, minorIllusionSoundOffsets,
+  minorIllusionDescriptionLimit, minorIllusionSoundOffsets, minorIllusionSoundVolumes,
 } from '../utils/minorIllusion'
 import './IllusionSoundScheduleFields.css'
+
+export function IllusionSoundVolumeField({ value = 'normal', onChange, disabled, label = '音量' }) {
+  return <label>{label}
+    <select value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
+      {Object.entries(minorIllusionSoundVolumes).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+    </select>
+  </label>
+}
 
 export default function IllusionSoundScheduleFields({ draft, onChange, disabled = false }) {
   function edit(index, change) {
@@ -29,6 +37,8 @@ export default function IllusionSoundScheduleFields({ draft, onChange, disabled 
         <input value={cue.description} maxLength={minorIllusionDescriptionLimit} required
           onChange={event => edit(index, { description: event.target.value })} />
       </label>
+      <IllusionSoundVolumeField label={'第 ' + (index + 1) + ' 段音量'} value={cue.sound_volume}
+        onChange={sound_volume => edit(index, { sound_volume })} />
       {draft.length > 1 && <button type="button" className="btn-ghost" aria-label={'移除第 ' + (index + 1) + ' 段声响'}
         onClick={() => onChange(draft.filter((_, i) => i !== index))}>移除</button>}
     </div>)}

@@ -70,8 +70,8 @@ async def test_ignore_then_release_keeps_original_dc_payment_and_effect(
     payload = declaration(caster,combat,visitor.id,variant,resource=resource)
     if scheduled:
         payload['illusion_placement'].update(option_id='scheduled', sound_schedule=[
-            {'offset_rounds': 0, 'description': '木耳坠叩在桌面上'},
-            {'offset_rounds': 2, 'description': '木耳坠第二声叩响'},
+            {'offset_rounds': 0, 'description': '木耳坠叩在桌面上', 'sound_volume':'scream'},
+            {'offset_rounds': 2, 'description': '木耳坠第二声叩响', 'sound_volume':'whisper'},
         ])
     if description:
         payload['illusion_placement'].update(option_id='custom', illusion_description=description)
@@ -149,6 +149,8 @@ async def test_ignore_then_release_keeps_original_dc_payment_and_effect(
         if scheduled:
             assert effect.sound_schedule.start_tick == 0
             assert visible[key][0][label] == '木耳坠叩在桌面上'
+            assert visible[key][0]['sound_volume'] == 'scream'
+            assert effect.sound_schedule.cues[1].sound_volume == 'whisper'
             assert '木耳坠' not in staged.text and '木耳坠' not in released.text
     assert effect.spell_save_dc == expected_dc
     assert not dice.call_count

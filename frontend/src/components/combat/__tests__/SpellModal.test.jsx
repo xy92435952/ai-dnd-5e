@@ -54,19 +54,21 @@ describe('SpellModal', () => {
     fireEvent.change(presentation, { target: { value: 'custom' } })
     expect(readyButton).toBeDisabled()
     fireEvent.change(screen.getByRole('textbox', { name: '声响描述' }), { target: { value: '  钥匙碰撞声 ' } })
+    fireEvent.change(screen.getByLabelText('音量'), { target: { value: 'whisper' } })
     fireEvent.click(readyButton)
     expect(ready).toHaveBeenCalledExactlyOnceWith(spell,0,'enemy',{
-      illusion_placement: { mode:'sound', option_id:'custom', illusion_description:'钥匙碰撞声', point:{x:12,y:5,z:5.5} },
+      illusion_placement: { mode:'sound', option_id:'custom', illusion_description:'钥匙碰撞声', sound_volume:'whisper', point:{x:12,y:5,z:5.5} },
     })
     ready.mockClear()
     fireEvent.change(presentation, { target: { value: 'scheduled' } })
     expect(readyButton).toBeDisabled()
     fireEvent.change(screen.getByLabelText('第 1 段时点'), { target: { value: '9' } })
     fireEvent.change(screen.getByLabelText('第 1 段声响描述'), { target: { value: '最后一次铃响' } })
+    fireEvent.change(screen.getByLabelText('第 1 段音量'), { target: { value: 'scream' } })
     fireEvent.click(readyButton)
     expect(ready).toHaveBeenCalledExactlyOnceWith(spell,0,'enemy',{
       illusion_placement: { mode:'sound', option_id:'scheduled', point:{x:12,y:5,z:5.5},
-        sound_schedule:[{offset_rounds:9,description:'最后一次铃响'}] },
+        sound_schedule:[{offset_rounds:9,description:'最后一次铃响',sound_volume:'scream'}] },
     })
   })
 
