@@ -1,4 +1,5 @@
 import { isBanishment, banishmentTargetError } from '../utils/banishment'
+import { withMetamagicRange } from '../utils/metamagic'
 import { isAcidSplash, acidSplashTargetError } from '../utils/acidSplash'
 import { isFireBolt } from '../utils/fireBolt'
 import { isBlight } from '../utils/blightPlants'
@@ -128,7 +129,7 @@ export function useCombatSpellFlow({
       }
       const illusionError = illusion ? minorIllusionPlacementError(placement.illusion_placement,
         combat.entity_positions?.[playerId]) : ''
-      const areaSpell = { ...spell,
+      const areaSpell = { ...withMetamagicRange(spell, placement.metamagic),
         ...(typeof placement.area_include_origin === 'boolean' ? { area_include_origin: placement.area_include_origin } : {}),
         ...(typeof placement.area_face_offset_ft === 'number' ? { area_face_offset_ft: placement.area_face_offset_ft } : {}) }
       const castOptions = { spell: placement.metamagic === 'quickened' ? { ...areaSpell, casting_time: 'bonus_action' } : areaSpell,

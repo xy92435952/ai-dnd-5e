@@ -258,6 +258,7 @@ class ExplorationCureWoundsCast(BaseModel):
     spell_level: int = Field(ge=1, le=9)
     target_id: str = Field(min_length=1, max_length=100)
     resource: ExplorationHealingResource
+    metamagic: Literal['distant'] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class BattleDisguiseAppearance(DisguiseAppearance):
@@ -427,6 +428,7 @@ class CantripView(BaseModel):
     dispel_targets: list[ExplorationDispelTarget] = Field(default_factory=list, exclude_if=lambda value: not value)
     cure_wounds_slots: list[ExplorationHealingSlot] = Field(default_factory=list, exclude_if=lambda value: not value)
     cure_wounds_targets: list[ExplorationHealingTarget] = Field(default_factory=list, exclude_if=lambda value: not value)
+    cure_wounds_distant_targets: list[ExplorationHealingTarget] | None = Field(default=None, exclude_if=lambda value: value is None)
     cure_wounds_disabled_reason: str | None = Field(default=None, exclude_if=lambda value: value is None)
     dismissible_disguise_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     dismissible_illusion_id: str | None = Field(default=None, exclude_if=lambda value: value is None)

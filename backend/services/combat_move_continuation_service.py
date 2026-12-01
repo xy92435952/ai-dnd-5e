@@ -147,8 +147,9 @@ def public_move_state(state):
         pending.pop('temporary_hp_decision', None)
         pending.pop('pending_enemy_spell_shield', None)
         pending.pop('enemy_spell_shield_effects', None)
-        from services.metamagic_service import SUBTLE_ROLL_ORIGIN
-        pending.pop(SUBTLE_ROLL_ORIGIN, None)
+        from services.metamagic_service import ROLL_ORIGINS
+        for origin in ROLL_ORIGINS.values():
+            pending.pop(origin, None)
         for key in ('acid_sequence', 'acid_damage', 'acid_cast_state', 'acid_save_choices',
                     'area_sequence', 'area_damage', 'area_cast_state', 'area_save_choices', 'area_roll_origin',
                     'area_absorb_roll_origin', 'area_absorb_origins', 'acid_absorb_roll_origin', 'acid_absorb_origins'):

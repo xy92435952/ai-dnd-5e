@@ -1,5 +1,15 @@
 export const legacyMetamagic = ['quickened', 'extended']
-export const metamagicCosts = { quickened: 2, extended: 1, subtle: 1 }
+export const metamagicCosts = { quickened: 2, extended: 1, subtle: 1, distant: 1 }
+
+export function supportsDistantSpell(spell) {
+  if (spell?.identity?.spell_id) return spell.identity.spell_id === '5e_2014:spell:cure-wounds'
+  return (spell?.name_en === 'Cure Wounds' || spell?.name === '治愈创伤')
+    && (spell.rules_version ?? '5e_2014') === '5e_2014'
+}
+
+export function withMetamagicRange(spell, choice) {
+  return choice === 'distant' && supportsDistantSpell(spell) ? { ...spell, range: 6 } : spell
+}
 
 export function availableSorceryPoints(character) {
   return character?.class_resources?.sorcery_points ?? (character?.level || 0)

@@ -489,6 +489,28 @@ describe('SpellModal', () => {
     expect(ready).toHaveBeenCalledExactlyOnceWith(spell, 1, target.id, { spell_resource: 'artificer_initiate' })
   })
 
+  it('uses 30-foot range for Distant Cure Wounds and keeps the selected source', async () => {
+    const cast = vi.fn()
+    const spell = { name: '治愈创伤', name_en: 'Cure Wounds', level: 1, type: 'heal', range: 1,
+      identity: { spell_id: '5e_2014:spell:cure-wounds' } }
+    const actor = { id: 'caster', hp_current: 10, char_class: 'Sorcerer', level: 3,
+      class_resources: { metamagic_known: ['distant'], sorcery_points: 1 },
+      derived: { artificer_initiate_casting: { spell: spell.name, component_status: null,
+        options: [{ level: 1, resource: 'artificer_initiate', remaining: 1 }],
+      } } }
+    const target = { id: 'target', hp_current: 1 }
+    render(<SpellModal spells={[spell]} slots={{}} playerId={actor.id} selectedTarget={target.id}
+      combat={{ entities: { caster: actor, target },
+        entity_positions: { caster: { x: 0, y: 0, z: 0 }, target: { x: 6, y: 0, z: 30 } } }}
+      quickPick="cure-wounds" onCast={cast} />)
+    const submit = await screen.findByRole('button', { name: '施放【治愈创伤】' })
+    expect(submit).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('超魔选择'), { target: { value: 'distant' } })
+    expect(submit).toBeEnabled()
+    fireEvent.click(submit)
+    expect(cast).toHaveBeenCalledExactlyOnceWith(spell, 1, { spell_resource: 'artificer_initiate', metamagic: 'distant' })
+  })
+
   it('explains why the cast button is disabled before selecting a spell', () => {
     const onCast = vi.fn()
 

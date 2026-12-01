@@ -6,7 +6,7 @@ import { isFireBolt } from '../../utils/fireBolt'
 import SpellMissilePicker from './SpellMissilePicker'
 import { spellMissileCount, spellMissileTargets, spellMissileDisabledReason } from '../../utils/spellMissiles'
 import { chromaticOrbElements, isChromaticOrb, chromaticOrbChoiceError } from '../../utils/chromaticOrb'
-import { availableSorceryPoints, knownMetamagic, metamagicCosts } from '../../utils/metamagic'
+import { availableSorceryPoints, knownMetamagic, metamagicCosts, supportsDistantSpell, withMetamagicRange } from '../../utils/metamagic'
 import BanishmentTargetPicker from './BanishmentTargetPicker'
 import AcidSplashTargetPicker from './AcidSplashTargetPicker'
 import { isAcidSplash, acidSplashTargetError } from '../../utils/acidSplash'
@@ -189,7 +189,7 @@ export default function SpellModal({
   const submittedRayTargets = rayMode === 'sequential' ? rayTargets.slice(0, 1) : rayTargets
   const metamagic = metaChoice?.spell === selectedSpell?.name ? (metaChoice?.value || '') : ''
   const effectiveSpell = useMemo(() => !selectedSpell ? selectedSpell : {
-    ...selectedSpell, ...(metamagic === 'quickened' ? { casting_time: 'bonus_action' } : {}),
+    ...withMetamagicRange(selectedSpell, metamagic), ...(metamagic === 'quickened' ? { casting_time: 'bonus_action' } : {}),
     ...(directionalOrigin ? { area_include_origin: includeOrigin } : {}),
     ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}),
     ...(slow ? { area_include_origin: slowPlacement.includeOrigin } : {}),
@@ -465,6 +465,8 @@ export default function SpellModal({
             <option value="">普通施法</option>
             {learnedMetamagic.includes('quickened') && <option value="quickened" disabled={sorceryPoints < 2 || /bonus|reaction|附赠|反应/i.test(selectedSpell.casting_time || '')}>瞬发 · 2 点 · 附赠动作</option>}
             {learnedMetamagic.includes('extended') && <option value="extended" disabled={sorceryPoints < 1 || !['Guidance','Resistance','Bless','Hold Person','Entangle','Web','Faerie Fire','Blindness/Deafness','Fear','Silence','Hex',"Hunter's Mark",'Divine Favor','Bane','Disguise Self'].includes(selectedSpell.name_en)}>延时 · 1 点 · 持续时间翻倍</option>}
+            {learnedMetamagic.includes('distant') && supportsDistantSpell(selectedSpell) && <option value="distant"
+              disabled={sorceryPoints < metamagicCosts.distant}>远程 · 1 点 · 30 尺</option>}
             {learnedMetamagic.includes('subtle') && <option value="subtle"
               disabled={sorceryPoints < metamagicCosts.subtle || !selectedSpell.component_definition?.spell_id}>精妙 · 1 点 · 免言语和姿势</option>}
           </select>

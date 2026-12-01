@@ -419,7 +419,7 @@ async def ready_action(
         from services.combat_ready_trigger_service import is_ordinary_ready_single_attack
         from services.combat_acid_splash_service import is_acid_splash
 
-        if (held_illusion or req.spell_resource or req.metamagic == 'subtle'
+        if (held_illusion or req.spell_resource or req.metamagic in {'subtle', 'distant'}
                 or spell.get('name_en') in {'Fire Bolt', 'Magic Missile', 'Scorching Ray'}
                 or area_snapshot and spell.get('rules_version', '5e_2014') == '5e_2014'
                 or is_acid_splash(spell) and spell.get('rules_version', '5e_2014') == '5e_2014'

@@ -92,13 +92,17 @@ async def validate_core_spell(db, *, name, spell, caster, caster_id, positions, 
         return [str(caster_id)]
     if is_cure_wounds(spell):
         from services.combat_grid_service import distance_with_elevation
-        from services.combat_spell_target_service import validate_creature_spell_targets, validate_ordinary_healing_targets
+        from services.combat_spell_target_service import (
+            parse_spell_range_tiles, validate_creature_spell_targets, validate_ordinary_healing_targets,
+        )
+        radius = parse_spell_range_tiles(spell.get('range')) or 1
 
         ids = await validate_creature_spell_targets(db, session=session, caster=caster, caster_id=caster_id,
-            target_ids=target_ids, enemies=enemies, positions=positions, grid=grid, spell_range=1)
+            target_ids=target_ids, enemies=enemies, positions=positions, grid=grid, spell_range=radius)
         origin, point = positions[str(caster_id)], positions[str(ids[0])]
-        if distance_with_elevation(chebyshev_distance(origin, point), origin, point) > 1:
-            raise HTTPException(400, '治愈创伤需要实际触及目标（5 尺内）。')
+        if distance_with_elevation(chebyshev_distance(origin, point), origin, point) > radius:
+            reason = '治愈创伤需要实际触及目标（5 尺内）。' if radius == 1 else f'目标超出治愈创伤的射程（{radius * 5} 尺）。'
+            raise HTTPException(400, reason)
         await validate_ordinary_healing_targets(db, ids, enemies, session=session)
         return ids
     kind = core_spell_kind(name, spell)

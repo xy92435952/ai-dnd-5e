@@ -3,7 +3,8 @@ from fastapi import HTTPException
 
 from services.spell_component_service import field
 
-SUBTLE_ROLL_ORIGIN = 'subtle_roll_origin'
+ROLL_ORIGINS = {'subtle': 'subtle_roll_origin', 'distant': 'distant_roll_origin'}
+DISTANT_TOUCH_RANGE_FT = 30
 
 EXTENDED_SPELLS = {'Guidance', 'Resistance', 'Bless', 'Hold Person', 'Entangle', 'Web',
                    'Faerie Fire', 'Blindness/Deafness', 'Fear', 'Silence', 'Hex', "Hunter's Mark", 'Divine Favor', 'Bane', 'Disguise Self'}
@@ -27,7 +28,7 @@ def require_metamagic_choice(character, option):
     char_class = field(character, 'char_class', '')
     if _normalize_class(char_class) != 'Sorcerer' or level < 3:
         raise HTTPException(400, '超魔需要术士 3 级。')
-    if option not in {'quickened', 'extended', 'subtle'}:
+    if option not in {'quickened', 'extended', 'subtle', 'distant'}:
         raise HTTPException(400, '此超魔选项尚未支持。')
     from services.metamagic_learning_service import known_options
     if (isinstance(character, dict) and 'metamagic_known' not in resources
@@ -38,10 +39,20 @@ def require_metamagic_choice(character, option):
         raise HTTPException(400, f'需要 {cost} 点术法点。')
 
 
+def distant_touch_spell(spell):
+    from services.combat_core_spell_service import is_cure_wounds
+
+    if not is_cure_wounds(spell):
+        raise HTTPException(400, '此动作法术尚未接入远程超魔。')
+    return {**spell, 'range': DISTANT_TOUCH_RANGE_FT // 5}
+
+
 def tune_spell(character, spell, option=None):
     require_metamagic_choice(character, option)
     if not option:
         return spell
+    if option == 'distant':
+        return distant_touch_spell(spell)
     if option == 'subtle':
         from services.spell_component_service import subtle_spell_components
         subtle_spell_components(spell)
@@ -63,17 +74,19 @@ def tune_spell(character, spell, option=None):
     return tuned
 
 
-def require_subtle_roll_receipt(session, combat, caster_id, pending):
-    """Confirmation must use the original proposal's Subtle Spell choice."""
-    origin = pending.get(SUBTLE_ROLL_ORIGIN)
-    if origin is None and pending.get('metamagic') != 'subtle':
+def require_metamagic_roll_receipt(session, combat, caster_id, pending):
+    """A persisted proposal can resolve only its originally declared metamagic."""
+    modes = [name for name, key in ROLL_ORIGINS.items() if key in pending or pending.get('metamagic') == name]
+    if not modes:
         return
+    option = modes[0]
+    origin = pending.get(ROLL_ORIGINS[option])
     from services.combat_command_service import combat_command_fingerprint, combat_receipt
     from services.combat_pending_spell_service import spell_proposal_id
     try:
         key, payload = origin['key'], origin['payload']
         record = combat_receipt(session, key)
-        valid = (pending.get('metamagic') == payload.get('metamagic') == 'subtle'
+        valid = (len(modes) == 1 and pending.get('metamagic') == payload.get('metamagic') == option
             and key == f"spell-roll:{payload['request_id']}"
             and record is not None and record.response is not None
             and record.combat_id == str(combat.id) and record.actor_character_id == str(caster_id)
@@ -83,7 +96,8 @@ def require_subtle_roll_receipt(session, combat, caster_id, pending):
     except (TypeError, KeyError, AttributeError):
         valid = False
     if not valid:
-        raise HTTPException(409, '原精妙施法提议或超魔选择已改变，请刷新。')
+        label = '精妙' if option == 'subtle' else '远程'
+        raise HTTPException(409, f'原{label}施法提议或超魔选择已改变，请刷新。')
 
 
 def spend_metamagic(character, option):

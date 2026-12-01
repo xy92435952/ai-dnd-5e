@@ -6,7 +6,7 @@ import { isArmorOfAgathys } from './armorOfAgathys'
 import { DEFAULT_SKILL_BAR } from '../data/combat'
 import { createSpellReferences } from './spellReferences'
 import { spellMaterialReason } from './spellMaterials'
-import { subtleMetamagicReason } from './metamagic'
+import { subtleMetamagicReason, supportsDistantSpell } from './metamagic'
 import { requiresSpellConsent, spellConsentReason } from './spellConsent'
 import { buildMovementPathCells, getTerrainOverlayDetails } from './movementCost'
 import { hasIceStormCylinder, isWithinIceStormHeight, previewIceStormShape } from './iceStorm'
@@ -386,11 +386,14 @@ export function getSpellCastDisabledReason({
     playerId,
   })
   if (targetIssue) return targetIssue
-  if (spell.identity?.spell_id === '5e_2014:spell:cure-wounds' && combat?.entity_positions && selectedTargetId) {
+  if (supportsDistantSpell(spell) && combat?.entity_positions && selectedTargetId) {
     const origin = combat.entity_positions[playerId]
     const target = combat.entity_positions[selectedTargetId]
+    const distant = metamagic === 'distant'
     if (origin && target && Math.max(Math.abs(origin.x - target.x), Math.abs(origin.y - target.y),
-      Math.abs((origin.z ?? 0) - (target.z ?? 0)) / 5) > 1) return '治愈创伤需要实际触及目标（5 尺内）'
+      Math.abs((origin.z ?? 0) - (target.z ?? 0)) / 5) > (distant ? 6 : 1)) {
+      return distant ? '目标超出远程治愈创伤的 30 尺射程' : '治愈创伤需要实际触及目标（5 尺内）'
+    }
   }
   const firstCantripRange = spellNameMatches(spell, 'Poison Spray') || spellNameMatches(spell, '毒液喷射') ? 2
     : spellNameMatches(spell, 'Ray of Frost') || spellNameMatches(spell, '霜能射线') ? 12 : null

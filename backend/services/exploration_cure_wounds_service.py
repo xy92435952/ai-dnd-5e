@@ -27,6 +27,7 @@ from services.exploration_world_npc_service import (
 )
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
+from services.metamagic_service import DISTANT_TOUCH_RANGE_FT, require_metamagic_choice, spend_metamagic, tune_spell
 from services.spell_material_service import material_error, plan_session_spell_material
 from services.spell_service import spell_service
 from services.world_entity_reconciliation import enemy_life_state, enemy_world_health
@@ -79,7 +80,7 @@ def casting_options(caster):
     return options
 
 
-async def _targets(db, session, caster, *, party=None):
+async def _targets(db, session, caster, *, party=None, range_ft=5):
     state = read_gameplay_state(session)
     scene, origin = positioned_scene(session, caster, state)
     party = await CharacterRoster(db, session).party() if party is None else party
@@ -89,7 +90,7 @@ async def _targets(db, session, caster, *, party=None):
         identity = str(actor.id)
         point = scene.positions.get(identity)
         if (point and str(actor.session_id) == str(session.id) and present_in_scene(actor, session)
-                and reachable(scene, origin, point, 5) and get_life_state(actor) != 'dead'
+                and reachable(scene, origin, point, range_ft) and get_life_state(actor) != 'dead'
                 and 'dead' not in (actor.conditions or ()) and can_receive_ordinary_healing(actor)):
             found[identity] = HealingTarget(actor.name, point, actor)
 
@@ -99,7 +100,7 @@ async def _targets(db, session, caster, *, party=None):
             continue
         perceptible = world_appearance_actor(session, scene, entity, bindings)
         point = visible_subject_point(session, state, caster, scene, origin, entity, world_actor=perceptible)
-        if point is None or not reachable(scene, origin, point, 5):
+        if point is None or not reachable(scene, origin, point, range_ft):
             continue
         matches = bindings.get(identity, ())
         if matches:
@@ -123,11 +124,12 @@ async def _targets(db, session, caster, *, party=None):
     return origin, found
 
 
-async def _select(db, session, caster, target_id):
-    origin, targets = await _targets(db, session, caster)
+async def _select(db, session, caster, target_id, metamagic):
+    range_ft = DISTANT_TOUCH_RANGE_FT if metamagic == 'distant' else 5
+    origin, targets = await _targets(db, session, caster, range_ft=range_ft)
     target = targets.get(target_id)
     if target is None:
-        raise HTTPException(400, '请选择可治疗且能实际触及的生物（同位面、5 尺内且没有实体阻隔）。')
+        raise HTTPException(400, f'请选择可治疗的生物（同位面、{range_ft} 尺内且没有实体阻隔）。')
     return origin, target
 
 
@@ -146,6 +148,13 @@ async def project_cure_wounds(db, session, caster, view):
     except HTTPException as exc:
         view.cure_wounds_disabled_reason = str(exc.detail)
         return
+    try:
+        require_metamagic_choice(caster, 'distant')
+    except HTTPException:
+        pass
+    else:
+        _, distant = await _targets(db, session, caster, party=party, range_ft=DISTANT_TOUCH_RANGE_FT)
+        view.cure_wounds_distant_targets = [ExplorationHealingTarget(id=key, name=target.name) for key, target in distant.items()]
     component_errors = [material_error(caster, spell, others=others, spell_resource=slot.resource) for slot in slots]
     if all(component_errors):
         view.cure_wounds_disabled_reason = component_errors[0]
@@ -157,8 +166,9 @@ async def _prepare(db, session, caster, request):
     if not any(option.resource == resource and option.level == level for option in casting_options(caster)):
         raise HTTPException(400, '没有可用于本次治愈创伤的所选施法来源或资源。')
 
-    origin, target = await _select(db, session, caster, request.target_id)
-    spell = bind_spell(caster, spell_service.get(SPELL_NAME), spell_name=SPELL_NAME,
+    spell = tune_spell(caster, spell_service.get(SPELL_NAME), request.metamagic)
+    origin, target = await _select(db, session, caster, request.target_id, request.metamagic)
+    spell = bind_spell(caster, spell, spell_name=SPELL_NAME,
         source_id=SOURCE_ID if resource in FEAT_SOURCES else None)
     derived = spell_derived(caster, spell)
     if resource == 'magic_initiate':
@@ -177,9 +187,13 @@ async def _prepare(db, session, caster, request):
             raise HTTPException(400, error)
         pay = partial(setattr, caster, 'spell_slots', slots)
 
+    def pay_cast():
+        pay()
+        spend_metamagic(caster, request.metamagic)
+
     facts = {'healing_target': target.actor_id, 'spell_modifier': context['spell_mod'],
         'bonus_healing': bool(context['bonus_healing'])}
-    return PositionedCast(origin, target.point, material, facts, pay, target_identity=target.actor_id)
+    return PositionedCast(origin, target.point, material, facts, pay_cast, target_identity=target.actor_id)
 
 
 def _heal_npc(session, requested_id, target, amount):
@@ -214,7 +228,7 @@ async def finish_cure_wounds(db, session, caster, request, saved, outcome):
     if (outcome == 'resolved' and elapsed and not timing['interrupted'] and not session.combat_active
             and not action_blocking_reasons(caster) and scope(session) == saved['anchor']):
         try:
-            origin, target = await _select(db, session, caster, request.target_id)
+            origin, target = await _select(db, session, caster, request.target_id, request.metamagic)
         except HTTPException as exc:
             if exc.status_code not in {400, 409}:
                 raise

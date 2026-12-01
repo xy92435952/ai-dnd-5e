@@ -49,6 +49,7 @@ export default function ExplorationNarrativeCantripPanel({
   const [dispelTargetId, setDispelTargetId] = useState('')
   const [healingSlotKey, setHealingSlotKey] = useState('')
   const [healingTargetId, setHealingTargetId] = useState('')
+  const [distantHealing, setDistantHealing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState(() => gameApi.pendingNarrativeCantrip(sessionId, characterId, userId))
   const [expanded, setExpanded] = useState(pending)
@@ -104,7 +105,9 @@ export default function ExplorationNarrativeCantripPanel({
   const dispelTarget = dispelTargets.some(target => target.id === dispelTargetId) ? dispelTargetId : ''
   const healingSlots = combatMode ? [] : view?.cure_wounds_slots || []
   const healingSlot = healingSlots.find(slot => slotKey(slot) === healingSlotKey) || healingSlots[0]
-  const healingTargets = view?.cure_wounds_targets || []
+  const distantHealingTargets = view?.cure_wounds_distant_targets
+  const useDistantHealing = distantHealing && Array.isArray(distantHealingTargets)
+  const healingTargets = (useDistantHealing ? distantHealingTargets : view?.cure_wounds_targets) || []
   const healingTarget = healingTargets.some(target => target.id === healingTargetId) ? healingTargetId : ''
   const healingError = !combatMode && view?.cure_wounds_disabled_reason
   const hasAppearance = Boolean(disguiseSlot || dispelSlot || healingSlot || healingError
@@ -246,6 +249,7 @@ export default function ExplorationNarrativeCantripPanel({
         event.preventDefault()
         if (!blocked && !healingError && healingTarget) settle(false, {
           spell: 'cure-wounds', spell_level: healingSlot.level, target_id: healingTarget, resource: healingSlot.resource,
+          ...(useDistantHealing && { metamagic: 'distant' }),
         })
       }}>
         <div className="sleep-aim-controls">
@@ -254,9 +258,16 @@ export default function ExplorationNarrativeCantripPanel({
               {healingSlots.map(slot => <option key={slotKey(slot)} value={slotKey(slot)}>{spellResourceLabel(slot)}</option>)}
             </select>
           </label>
+          {Array.isArray(distantHealingTargets) && <label>治愈创伤超魔
+            <select value={useDistantHealing ? 'distant' : ''} disabled={blocked}
+              onChange={event => setDistantHealing(event.target.value === 'distant')}>
+              <option value="">普通施法 · 触及</option>
+              <option value="distant">远程 · 1 点 · 30 尺</option>
+            </select>
+          </label>}
           <label>治愈创伤目标
             <select value={healingTarget} disabled={blocked} onChange={event => setHealingTargetId(event.target.value)}>
-              <option value="">{healingTargets.length ? '选择可触及的生物' : '附近没有可治疗的生物'}</option>
+              <option value="">{healingTargets.length ? '选择可治疗的生物' : '附近没有可治疗的生物'}</option>
               {healingTargets.map(target => <option key={target.id} value={target.id}>{target.name}</option>)}
             </select>
           </label>

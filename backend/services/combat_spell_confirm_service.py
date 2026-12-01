@@ -105,8 +105,8 @@ async def confirm_pending_spell(
         from services.combat_wild_magic_continuation_service import resume_wild_magic_fireball
         return await resume_wild_magic_fireball(db, session=session, combat=combat_obj,
             caster=caster, pending=pending, check_combat_outcome_func=check_combat_outcome_func)
-    from services.metamagic_service import require_subtle_roll_receipt
-    require_subtle_roll_receipt(session, combat_obj, caster_entity_id, pending)
+    from services.metamagic_service import require_metamagic_roll_receipt
+    require_metamagic_roll_receipt(session, combat_obj, caster_entity_id, pending)
     subtle = pending.get('metamagic') == 'subtle'
     from services.combat_ray_spell_service import is_ray_spell, confirm_ray_spell
     from services.combat_acid_splash_service import is_acid_splash, validate_first_cantrip_targets
@@ -307,7 +307,7 @@ async def confirm_pending_spell(
                 require_present(caster)
             if session is not None and not (saved_acid or saved_missile or saved_single or blight_facts or toll_facts):
                 await require_entity_ids_present(db, session, enemies, resolved_core_targets)
-            from services.metamagic_service import tune_spell
+            from services.metamagic_service import distant_touch_spell, tune_spell
             if not resolution and not pending.get('cast_costs_paid'):
                 spell = tune_spell(caster, spell, pending.get('metamagic'))
                 if subtle:
@@ -316,6 +316,8 @@ async def confirm_pending_spell(
                         validate_can_take_action(caster)
                     except CombatActionRuleError as exc:
                         raise HTTPException(exc.status_code, exc.detail) from exc
+            elif pending.get('metamagic') == 'distant':
+                spell = distant_touch_spell(spell)
             resolved_core_targets = await validate_core_spell(db, session=session, name=runtime_spell_name, spell=spell, caster=caster,
                 caster_id=caster_entity_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                 grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,

@@ -30,12 +30,12 @@ def require_ready_metamagic_receipt(session, combat, caster_id, ready, *, window
     payload = payload if isinstance(payload, dict) else {}
     metamagic = payload.get('metamagic')
     if (ready.get('metamagic') is None and 'sorcery_points_paid' not in ready and metamagic is None
-            and (window is None or not {'ready_subtle_fingerprint', 'ready_extended_fingerprint'}.intersection(window.cast_state))):
+            and (window is None or not {'ready_subtle_fingerprint', 'ready_extended_fingerprint', 'ready_distant_fingerprint'}.intersection(window.cast_state))):
         return
     key = origin.get('key')
     record = combat_receipt(session, key) if isinstance(key, str) and key else None
     response = (record.response or {}) if record else {}
-    valid = (metamagic in ('subtle', 'extended') and ready.get('metamagic') == metamagic
+    valid = (metamagic in ('subtle', 'extended', 'distant') and ready.get('metamagic') == metamagic
         and type(ready.get('sorcery_points_paid')) is int and ready['sorcery_points_paid'] == 1
         and bool(payload.get('request_id')) and key == f"ready:{payload['request_id']}"
         and ready.get('action_type') == payload.get('action_type') == 'spell'
@@ -56,7 +56,7 @@ def require_ready_metamagic_receipt(session, combat, caster_id, ready, *, window
         declared = response.get('ready_action') or {}
         valid = bool(declared and all(ready.get(field) == value for field, value in declared.items()))
     if not valid:
-        label = '延时' if metamagic == 'extended' else '精妙'
+        label = {'extended': '延时', 'distant': '远程'}.get(metamagic, '精妙')
         raise HTTPException(409, f'原{label}准备法术的声明或费用已改变，请刷新。')
 
 

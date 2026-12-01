@@ -1576,6 +1576,20 @@
             ],
             "title": "Cure Wounds Disabled Reason"
           },
+          "cure_wounds_distant_targets": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ExplorationHealingTarget"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cure Wounds Distant Targets"
+          },
           "cure_wounds_slots": {
             "items": {
               "$ref": "#/components/schemas/ExplorationHealingSlot"
@@ -5972,6 +5986,18 @@
             "minimum": 0.0,
             "title": "Expected World Tick",
             "type": "integer"
+          },
+          "metamagic": {
+            "anyOf": [
+              {
+                "const": "distant",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic"
           },
           "request_id": {
             "maxLength": 80,
@@ -11194,7 +11220,8 @@
               {
                 "enum": [
                   "subtle",
-                  "extended"
+                  "extended",
+                  "distant"
                 ],
                 "type": "string"
               },

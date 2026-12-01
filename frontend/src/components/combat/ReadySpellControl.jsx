@@ -10,7 +10,7 @@ import { isFireBolt, fireBoltObject, fireBoltObjectError } from '../../utils/fir
 import { isBlight, blightPlant, blightPlantError } from '../../utils/blightPlants'
 import { burningHandsDirection, confusionPoint, fireballSpreadRule, slowCubeFaces, slowTurnError, spellNameMatches, thunderwaveAimIssue, thunderwaveDirection } from '../../utils/combat'
 import { hasIceStormCylinder, parseIceStormCenter } from '../../utils/iceStorm'
-import { availableSorceryPoints, knownMetamagic, subtleMetamagicReason } from '../../utils/metamagic'
+import { availableSorceryPoints, knownMetamagic, subtleMetamagicReason, supportsDistantSpell } from '../../utils/metamagic'
 import { MASK_OF_MANY_FACES } from '../../utils/disguise'
 import { ARTIFICER_INITIATE_FREE } from '../../utils/artificerInitiate'
 import { minorIllusionPointError } from '../../utils/minorIllusion'
@@ -82,6 +82,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const plant = blightPlant(combat, plantId)
   const subtle = metamagic === 'subtle'
   const extended = disguise && metamagic === 'extended'
+  const distant = supportsDistantSpell(spell) && metamagic === 'distant'
   const components = spell.component_definition?.components
   const needsVerbal = Array.isArray(components) ? components.includes('V') : !illusion
   const unobservable = subtle && Array.isArray(components) && !components.includes('M') && !spell.material_component
@@ -105,9 +106,9 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : iceStorm && !iceStormCenter ? '先选择冰风暴的固定圆心'
     : (burningHands || lightningBolt || colorSpray) && !direction ? '先选择不同于施法者所在格的方向点'
     : thunderwave && thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt) ? thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt)
-    : metamagic && !subtle && !extended ? '此准备法术仅支持精妙超魔，请选择普通施法或精妙法术'
-    : extended && !knownMetamagic(actor).includes('extended') ? '尚未学会延时法术'
-    : extended && availableSorceryPoints(actor) < 1 ? '术法点不足'
+    : metamagic && !subtle && !extended && !distant ? '此准备法术仅支持精妙超魔，请选择普通施法或精妙法术'
+    : (extended || distant) && !knownMetamagic(actor).includes(metamagic) ? `尚未学会${distant ? '远程' : '延时'}法术`
+    : (extended || distant) && availableSorceryPoints(actor) < 1 ? '术法点不足'
     : slowReason ? slowReason
     : turn.action_used ? '本回合动作已使用'
     : spell.level > 0 && turn.bonus_spell_cast ? '本回合施放附赠动作法术后只能再施放动作戏法'
@@ -162,6 +163,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       {reason || `等待${target.name || '目标'}${circumstance}${usesDodge ? '' : '时'}选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
       {isArmorOfAgathys(spell) && ' 释放时只为你自己提供临时生命，移动生物只是触发目标。'}
       {disguise && ' 释放时只改变自己的外观，移动生物只是触发者。'}
+      {distant && ' 释放时重新检查 30 尺射程。'}
       {illusion && ' 保留幻象表现和落点，释放时检查当时的射程与路径。'}
       {isAcidSplash(spell) && ' 释放时保留移动触发目标，可再选一个与其相距不超过 5 尺的可见生物。'}
       {sleep && ' 保留所选球心，释放时按当时范围内生物的生命值结算。'}

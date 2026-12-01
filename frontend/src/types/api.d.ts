@@ -3166,6 +3166,8 @@ export interface components {
             combat_disguise_slots?: components["schemas"]["DisguiseSlot"][] | null;
             /** Cure Wounds Disabled Reason */
             cure_wounds_disabled_reason?: string | null;
+            /** Cure Wounds Distant Targets */
+            cure_wounds_distant_targets?: components["schemas"]["ExplorationHealingTarget"][] | null;
             /** Cure Wounds Slots */
             cure_wounds_slots?: components["schemas"]["ExplorationHealingSlot"][];
             /** Cure Wounds Targets */
@@ -4898,6 +4900,8 @@ export interface components {
             expected_session_revision: number;
             /** Expected World Tick */
             expected_world_tick: number;
+            /** Metamagic */
+            metamagic?: "distant" | null;
             /** Request Id */
             request_id: string;
             /**
@@ -6607,7 +6611,7 @@ export interface components {
              */
             is_ranged: boolean;
             /** Metamagic */
-            metamagic?: ("subtle" | "extended") | null;
+            metamagic?: ("subtle" | "extended" | "distant") | null;
             /** Move To X */
             move_to_x?: number | null;
             /** Move To Y */

@@ -51,4 +51,6 @@ def test_existing_executors_require_known_choice_but_keep_legacy_preset():
     hero.class_resources={'sorcery_points':3}
     assert tune_spell(hero,spell,'quickened')['casting_time']=='bonus_action'
     assert hero.class_resources=={'sorcery_points':3}
-    with pytest.raises(HTTPException,match='尚未支持'): tune_spell(hero,spell,'distant')
+    with pytest.raises(HTTPException,match='尚未学习'): tune_spell(hero,spell,'distant')
+    hero.class_resources['metamagic_known'] = ['distant', 'subtle']
+    with pytest.raises(HTTPException,match='尚未接入'): tune_spell(hero,spell,'distant')

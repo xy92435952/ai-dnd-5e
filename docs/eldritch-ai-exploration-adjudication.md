@@ -87,7 +87,9 @@
 
 两场分别丢弃一次已由服务器处理的响应，冷启动后从原界面取回同一施法。纯刷新均无玩法写入，四条原请求精确重放，四次越权尝试返回 403。桌面收到两条已核对的联机推送，窄屏由旁观者刷新读取同一治疗结果，实时推送仍待独立验收。服务器一共掷三颗治疗骰。两场冷启动后生命值、扣费和时钟不变。
 
-治愈创伤是本项目的职业与专长依赖。B07 的 135 项按当前 2014 法师目录计数，所以本批签收数仍为 23/135。基础触及施法已有联合证据。治愈创伤的远程法术与孪生法术仍待接入，法术面板也仍使用通用简化提示。远程法术对触及的影响和孪生法术的目标资格取 2014 版规则。 [2014 版治愈创伤](https://www.dndbeyond.com/spells/2056-cure-wounds) · [2014 术士公开规则](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes#Metamagic) · [2014 官方规则答疑](https://www.dndbeyond.com/sources/dnd/sac/sage-advice-compendium)
+治愈创伤是本项目的职业与专长依赖。B07 的 135 项按当前 2014 法师目录计数，所以本批签收数仍为 23/135。基础触及施法已有联合证据。孪生法术仍待接入，法术面板仍使用通用简化提示。孪生法术的目标资格取 2014 版规则。 [2014 版治愈创伤](https://www.dndbeyond.com/spells/2056-cure-wounds) · [2014 术士公开规则](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes#Metamagic) · [2014 官方规则答疑](https://www.dndbeyond.com/sources/dnd/sac/sage-advice-compendium)
+
+第 476 批接入治愈创伤的远程法术。普通战斗与探索施放花 1 点术法点，将触及改为 30 尺。仍按三维位置、同位面和完全掩护校验，言语与姿势要求不变。准备施法在声明时支付，释放时以原超魔重验目标。已付施法经反制放行后仍按原射程、环级和来源结算。服务器向已连接的旁观者发出更新后的生命值，原回执重放不再次发出治疗。托管自主选择远程法术和新增路径的真实浏览器现场仍待验收。 [2014 远程法术](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes#DistantSpell)
 
 ## 战斗中的准备动作
 
