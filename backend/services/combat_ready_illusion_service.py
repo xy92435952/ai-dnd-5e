@@ -53,6 +53,7 @@ def require_held_illusion(session, combat, actor_id, ready, spell):
         and type(snapshot.get('dc')) is int and snapshot['dc'] > 0
         and isinstance(original, dict) and snapshot == original.get('ready_illusion_cast')
         and isinstance(choice, dict) and choice == original.get(choice_key) == payload.get(choice_key)
+        and ready.get('_monster_spell_grant') == original.get('_monster_spell_grant') == payload.get('_monster_spell_grant')
         and record.combat_id == payload.get('combat_id') == str(combat.id)
         and record.actor_character_id == payload.get('entity_id') == str(actor_id)
         and record.fingerprint == combat_command_fingerprint(payload)

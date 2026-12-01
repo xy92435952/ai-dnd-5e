@@ -763,14 +763,21 @@ async def resolve_ai_spell_action(
             except HTTPException:
                 return None
         from services.spell_material_service import plan_spell_material, pay_spell_material
+        from schemas.monster_spellcasting import MonsterSpellGrant
+        from services.monster_spellcasting_service import pay_monster_spell_grant
+        grant_data = illusion_facts.get('_monster_spell_grant')
+        grant = MonsterSpellGrant.model_validate(grant_data) if grant_data else None
         try:
             material_plan = None if ready_cast else plan_spell_material(caster, spell_data, others=[*all_characters, *enemies],
-                target_ids=core_targets or ([str(spell_target)] if spell_target else []))
+                target_ids=core_targets or ([str(spell_target)] if spell_target else []),
+                waived_components=grant.waived_components if grant else ())
         except HTTPException:
             return None
         paid_slot = None
         free_disguise = (illusion_facts.get('disguise_cast') or {}).get('resource') == 'magic_initiate'
-        if free_disguise:
+        if grant:
+            pay_monster_spell_grant(session, caster, grant)
+        elif free_disguise:
             from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
             consume_magic_initiate_spell_use(caster)
         elif not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed'):
@@ -778,7 +785,7 @@ async def resolve_ai_spell_action(
                 return None
             paid_slot = ai_spell_slot_key(spell_level)
         pay_spell_material(caster, material_plan, session=session)
-        if material_plan or paid_slot:
+        if material_plan or paid_slot or (grant and grant.uses_per_day is not None):
             _persist_enemy_caster_state(
                 session=session,
                 state=state,

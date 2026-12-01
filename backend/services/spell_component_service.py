@@ -75,6 +75,13 @@ def subtle_spell_components(spell):
     return [part for part in definition['components'] if part not in ('V', 'S')]
 
 
+def spell_components_after_waiver(spell, waived_components):
+    definition = component_definition(spell)
+    if definition is None:
+        raise HTTPException(409, '无法确认该法术原有成分，不能应用怪物施法成分减免。')
+    return [part for part in definition['components'] if part not in waived_components]
+
+
 def occupied_casting_hands(caster, others=()):
     from services.combat_held_item_service import occupied_hands
     from services.combat_grapple_rules_service import grapple_sources

@@ -48,11 +48,11 @@ def spell_support(name, spell):
     if canonical == 'Disguise Self':
         return support_entry('simplified', '使用动作改变自己的外观。形体轮廓保持原结构，最多显得高或矮一尺，一小时后结束。', combat_mode='action', limitations=[
             '普通战斗、玩家准备与可信探索可按观察者显示外观，可接触检查、调查辨析和主动解消。',
-            '托管队友和有法术位的敌方可选预设装束，普通施放或准备后在所选生物可感知移动时释放。'])
+            '托管队友和敌方可选预设装束，普通施放或准备后在所选生物可感知移动时释放。敌方可按资料使用法术位、随意施放或天生施法。'])
     if canonical == 'Minor Illusion':
         return support_entry('simplified', '在30尺内的有路径落点创造声响或五尺物体图像，持续一分钟。图像可被穿过、触碰或辨析。', combat_mode='action',
             limitations=['普通战斗及玩家准备选择一项预设声响或图像；探索可由主持从相同范围的表现中选择。',
-                '可解消、重施替换或被反制，不消耗法术位。托管队友和有正式来源的敌方可普通施放或准备木椅和脚步声。'])
+                '可解消、重施替换。托管队友和有正式来源的敌方可普通施放或准备木椅和脚步声。天生施法按资料结算次数、成分和反制。'])
     if canonical == 'Mending':
         return support_entry('simplified', '在修复术面板选择具体破损，花费一分钟持续施法；支持随身物品、他人持有物、地面物件及场景物体与构装体。可暂停等待反应或恢复原请求。',
             combat_mode='long_casting', limitations=[

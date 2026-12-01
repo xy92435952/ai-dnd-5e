@@ -57,8 +57,19 @@
 
 ## 敌方在战斗中施法
 
-敌方的普通回合沿同一候选菜单。次级幻象读取资料中的戏法来源、施法难度与实际成分。易容术读取已知或已准备的法术、施法难度和剩余法术位。引擎支付最低可用环位，反制结清后仍使用声明时保存的 DC。拥有随意施放或天生施法能力的敌人需接入对应的独立来源。 [2014 怪物的施法与天生施法](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/monsters#SpecialTraits)
+敌方的普通回合沿同一候选菜单。次级幻象读取资料中的戏法来源、施法难度与实际成分。易容术可读取已知或准备名单与最低可用法术位，也支持资料明确授予的随意施放和天生施法。额外来源按资料明示的环级、成分减免与每次用量结算。省略环级时取法术的基础环级。 [2014 怪物的施法与天生施法](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/monsters#SpecialTraits)
 
-敌方也可以按同样的支付和反制规则准备这两道法术。准备时保存原专注记录、表现和 DC，指定生物可感知地移动后消耗反应释放。如果敌方已经花费反应，触发时原法术消散。敌方的触发条件、待释放表现和剩余法术位仅供服务端结算。
+作者可在怪物资料的 `spellcasting_grants` 数组逐条记录来源。下例第一条是无次数限制的易容术，第二条是每天一次并免材料的次级幻象。
+
+```json
+[
+  {"id":"archmage-disguise","spell":"Disguise Self","source":"spellcasting"},
+  {"id":"innate-illusion","spell":"Minor Illusion","source":"innate","uses_per_day":1,"waived_components":["M"]}
+]
+```
+
+具明确世界身份的 NPC 会保留原次数消耗，反制成功同样保留支付。天生施法的每日次数按规则需由该生物完成长休恢复，项目还缺 NPC 长休入口。成分全部免除时，当前实现沿用不可感知施法的反制处理，仍可感知时按原已付环级开反制。 [2014 怪物的限次能力](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/monsters#LimitedUsage) · [Sage Advice 对不可感知施法的裁定](https://www.dndbeyond.com/sources/dnd/sac/sage-advice-compendium)
+
+敌方也可以按同样的支付和反制规则准备这两道法术。准备时保存原来源、专注记录、表现和 DC，指定生物可感知地移动后消耗反应释放。如果敌方已经花费反应，触发时原法术消散。敌方的触发条件、待释放表现和剩余资源仅供服务端结算。
 
 可见生物列表也呈现可观察到的敌方外观。墙体、视觉状态和作者设定的可见权限限制查看。若易容被识破，真实外观和检定结果按观察者单独呈现。敌方易容身份目前绑定当场战斗，可信战外身份的交接及更多表现仍待接入。

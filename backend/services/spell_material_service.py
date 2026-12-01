@@ -87,7 +87,8 @@ def _occupied_hands(caster, others):
     return occupied_casting_hands(caster, others)
 
 
-def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_somatic=False, learning_source=None) -> MaterialPlan | None:
+def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_somatic=False,
+        learning_source=None, waived_components=()) -> MaterialPlan | None:
     from services.spell_casting_state_service import validate_spell_casting_state
     validate_spell_casting_state(caster)
     from services.cantrip_source_service import bound_source
@@ -109,7 +110,13 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_
         validate_mending_state(caster, learning_source=learning_source)
         if ignores_mending_components(caster, learning_source=learning_source):
             return None
-    if omit_verbal_somatic:
+    if waived_components:
+        from services.spell_component_service import spell_components_after_waiver, validate_component_parts
+        remaining = spell_components_after_waiver(spell, waived_components)
+        validate_component_parts(caster, remaining, others=others)
+        if 'M' not in remaining:
+            return None
+    elif omit_verbal_somatic:
         # Server-only option from a qualified paid/planned cast; material stays mandatory.
         from services.spell_component_service import subtle_spell_components, validate_component_parts
         remaining = subtle_spell_components(spell)
@@ -118,10 +125,11 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_
         validate_spell_components(caster, spell, others=others)
     requirement = material_requirement(spell)
     if requirement is None:
-        if omit_verbal_somatic and 'M' in remaining:
-            raise HTTPException(409, '此法术的材料取用尚未核实，不能应用精妙超魔。')
+        if (omit_verbal_somatic or waived_components) and 'M' in remaining:
+            raise HTTPException(409, '此法术的材料取用尚未核实，不能应用成分减免。' if waived_components
+                else '此法术的材料取用尚未核实，不能应用精妙超魔。')
         return None
-    if omit_verbal_somatic:
+    if omit_verbal_somatic or waived_components:
         requirement = {**requirement, 'components': remaining}
     equipment = deepcopy(field(caster, 'equipment', {}) or {})
     if not isinstance(equipment, dict):
@@ -216,11 +224,11 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_
     raise HTTPException(400, f"缺少施法材料：{requirement['label']}{alternatives}。")
 
 
-def material_error(caster, spell, *, others=(), target_ids=None, omit_verbal_somatic=False):
+def material_error(caster, spell, *, others=(), target_ids=None, omit_verbal_somatic=False, waived_components=()):
     """Preview candidate materials by default; actual casts must pass targets."""
     try:
         plan_spell_material(caster, spell, others=others, target_ids=target_ids,
-            omit_verbal_somatic=omit_verbal_somatic)
+            omit_verbal_somatic=omit_verbal_somatic, waived_components=waived_components)
     except HTTPException as exc:
         return str(exc.detail)
     return None

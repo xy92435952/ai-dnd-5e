@@ -36,6 +36,34 @@ async def upload(client, user, content=None):
     })
 
 
+@pytest.mark.parametrize('invalid', [None, 'bad_level', 'used_budget', 'duplicate_origin'])
+async def test_authored_monster_spell_grants_are_checked_before_import(
+        client, db_session, sample_user, upload_env, invalid):
+    from services.game_combat_setup_service import build_enemy_from_module
+
+    package = json.loads(PACKAGE.read_bytes())
+    monster = package['content']['monsters'][0]
+    grant = {'id':'innate-disguise','spell':'Disguise Self','source':'innate','uses_per_day':1}
+    monster['spellcasting_grants'] = [grant]
+    if invalid == 'bad_level':
+        grant['level'] = 0
+    elif invalid == 'used_budget':
+        grant['uses_per_day'] = 0
+    elif invalid == 'duplicate_origin':
+        monster['spellcasting_grants'].append(dict(grant))
+    result = await upload(client,sample_user,json.dumps(package).encode())
+    upload_env[1].assert_not_called()
+    if invalid:
+        assert result.status_code == 422
+        assert list(upload_env[0].iterdir()) == []
+    else:
+        assert result.status_code == 200, result.text
+        saved = await db_session.get(Module,result.json()['id'])
+        runtime = build_enemy_from_module(saved.parsed_content['monsters'][0],authored_physical=True)
+        cast, = runtime['spellcasting_grants']
+        assert (cast['spell'],cast['level'],cast['uses_per_day']) == ('Disguise Self',1,1)
+
+
 async def test_import_create_rest_and_earned_progression(client, db_session, sample_user, sample_character, upload_env, monkeypatch):
     package = json.loads(PACKAGE.read_text(encoding="utf-8"))
     package["content"]["scenes"][0]["visual"] = {"asset_id": "harbor-v1"}

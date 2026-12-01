@@ -414,7 +414,7 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
             option.get('attack_maneuver'), option.get('maneuver_target_id'), option.get('bonus_maneuver'), option.get('bonus_target_id'),
             option.get('commanders_is_ranged'),
             option.get('spell_damage_type'),
-            option.get('presentation'), option.get('payment'),
+            option.get('presentation'), option.get('payment'), option.get('_monster_spell_grant_id'),
             str(option.get('_destination')))
         if key not in seen and option not in chosen:
             chosen.append(option)

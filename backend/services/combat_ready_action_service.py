@@ -1476,12 +1476,13 @@ async def _resolve_enemy_ready_spell(
         return fail_ready_spell(getattr(exc, "detail", str(exc)))
 
     effective_spell_level = int(spell_level or spell.get("level", 0) or 0)
-    if effective_spell_level > 0 and not ready_action.get('slot_already_consumed'):
-        return fail_ready_spell("enemy_ready_spell_slots_not_supported")
-
     from services.combat_disguise_service import is_disguise_self
     from services.combat_minor_illusion_service import is_minor_illusion
-    if is_minor_illusion(spell) or is_disguise_self(spell):
+    sensory = is_minor_illusion(spell) or is_disguise_self(spell)
+    if effective_spell_level > 0 and not (ready_action.get('slot_already_consumed')
+            or sensory and ready_action.get('_monster_spell_grant')):
+        return fail_ready_spell("enemy_ready_spell_slots_not_supported")
+    if sensory:
         from services.combat_ai_illusion_service import apply_ai_illusion
         from services.combat_ready_illusion_service import matches_enemy_illusion_hold, require_held_illusion
 

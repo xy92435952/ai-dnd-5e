@@ -283,6 +283,9 @@ async def cancelled_resolution(db, session, caster, window):
 
 
 async def stage(db, *, session, combat, caster, actor_name, context, origin):
+    from services.monster_spellcasting_service import grant_cast_is_observable
+    if not grant_cast_is_observable(context['spell_data'], context.get('_monster_spell_grant')):
+        return None
     caster_id = str(field(caster, 'id'))
     frame = LongCounterFrame(id=str(uuid4()), caster_id=caster_id, side=_side(caster),
         spell_name=context['spell_name'], spell_level=context['spell_level'])

@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy.orm.attributes import flag_modified
 
+from schemas.monster_spellcasting import MonsterSpellGrant
 from services.cantrip_source_service import CAST_KEY, bind_spell, spell_derived
 from services.combat_ai_budget_service import decision_allowed
 from services.combat_ai_illusion_service import can_automate_ready_illusion, capture_ai_illusion, planned_illusion_trigger
@@ -17,6 +18,7 @@ from services.combat_ready_spell_concentration_service import set_ready_spell_co
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.concentration_identity_service import INSTANCE_KEY
 from services.enemy_reaction_slot_service import record_enemy_spell_slot
+from services.monster_spellcasting_service import SPENT_FIELD, pay_monster_spell_grant
 from services.spell_material_service import material_receipt, pay_spell_material, plan_spell_material
 from services.spell_service import spell_service
 
@@ -25,7 +27,7 @@ def persist_enemy_ready_costs(session, caster):
     """Preserve the current roster while saving this caster's own Ready mutations."""
     state = session.game_state or {}
     actors = list(state.get('enemies') or ())
-    updates = {key: caster[key] for key in ('concentration', 'class_resources', 'spell_slots', 'equipment')
+    updates = {key: caster[key] for key in ('concentration', 'class_resources', 'spell_slots', 'equipment', SPENT_FIELD)
         if key in caster}
     session.game_state = {**state, 'enemies': [
         {**actor, **updates} if actor['id'] == caster['id'] else actor for actor in actors]}
@@ -61,10 +63,13 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
             actor_id if is_disguise_self(spell) else None, derived.get('spell_save_dc'))
         if type(dc) is not int or dc <= 0:
             return None
-        material = plan_spell_material(caster, spell, others=participants)
+        grant_data = facts.get('_monster_spell_grant')
+        grant = MonsterSpellGrant.model_validate(grant_data) if grant_data else None
+        material = plan_spell_material(caster, spell, others=participants,
+            waived_components=grant.waived_components if grant else ())
         free = (facts.get('disguise_cast') or {}).get('resource') == 'magic_initiate'
         slots = None
-        if level and not free:
+        if level and not free and grant is None:
             slots, error = spell_service.consume_slot(dict(field(caster, 'spell_slots') or {}), level)
             if error:
                 return None
@@ -76,6 +81,8 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
     if free:
         from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
         consume_magic_initiate_spell_use(caster)
+    if grant:
+        pay_monster_spell_grant(session, caster, grant)
     if slots is not None:
         put(caster, 'spell_slots', slots)
     pay_spell_material(caster, material, session=session)
@@ -101,7 +108,7 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
     payload = {'request_id':cast_id, 'entity_id':actor_id, 'combat_id':str(combat.id),
         'expected_turn_token':turn_token(combat), 'action_type':'spell', 'trigger':ready['trigger'],
         'target_id':trigger, 'spell_name':spell_name, 'spell_level':level,
-        **{key: facts[key] for key in ('illusion_placement', 'disguise_cast') if key in facts}}
+        **{key: facts[key] for key in ('illusion_placement', 'disguise_cast', '_monster_spell_grant') if key in facts}}
     receipt_key = f'ready:{cast_id}'
     ready['ready_declaration_origin'] = {'key':receipt_key, 'payload':payload}
     state = get_turn_state(combat, actor_id)

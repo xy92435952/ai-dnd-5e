@@ -375,6 +375,137 @@ async def enemy_turn(client, db, observers, spell, *, counter=False, **stat_bloc
     return combat, enemy['id']
 
 
+@pytest.mark.parametrize('ready', [False, True])
+async def test_at_will_enemy_disguise_uses_stat_block_without_a_slot(
+        client,db_session,two_observers,monkeypatch,ready):
+    session,_,visitor,owner,guest = two_observers
+    combat,enemy_id = await enemy_turn(client,db_session,two_observers,'Disguise Self',
+        spell_slots={},known_spells=[],prepared_spells=[],spellcasting_grants=[
+            {'id':'archmage-disguise','source':'spellcasting','spell':'Disguise Self'}])
+    route = f'/game/combat/{session.id}'
+    model,_ = pick(monkeypatch,'一身旅行斗篷',tag='随意施放',action='ready_spell' if ready else 'spell')
+    request = command(combat)
+    original = await send(client,route+'/ai-turn',owner,request)
+    assert (await send(client,route+'/ai-turn',owner,request)).content == original.content
+    assert '_monster_spell_grant' not in original.text and 'archmage-disguise' not in original.text
+    await db_session.refresh(session)
+    await db_session.refresh(combat)
+    if ready:
+        assert not read_gameplay_state(session).adjudication.disguises
+        released = await send(client,route+'/move',guest,movement(combat,visitor,3))
+        assert released.json()['ready_action_results'][0]['applied']
+        await db_session.refresh(session)
+    enemy = session.game_state['enemies'][0]
+    effect = read_gameplay_state(session).adjudication.disguises[disguise_owner_key(enemy,combat)]
+    assert effect.spell_level == 1 and effect.spell_save_dc == 17
+    assert enemy['id'] == enemy_id and enemy['spell_slots'] == {}
+    assert '_monster_spell_grant_spent' not in enemy
+    assert model.ainvoke.await_count == 1
+
+
+@pytest.mark.parametrize('ready', [False, True])
+async def test_component_free_innate_cast_bypasses_silence_and_counterspell(
+        client,db_session,two_observers,monkeypatch,ready):
+    session,_,visitor,owner,guest = two_observers
+    grant = {'id':'silent-disguise','source':'innate','spell':'易容术','save_dc':21,
+        'uses_per_day':1,'level':2,'waived_components':['V','S']}
+    combat,enemy_id = await enemy_turn(client,db_session,two_observers,'Disguise Self',counter=True,
+        conditions=['silenced'],spell_slots={},known_spells=[],prepared_spells=[],spellcasting_grants=[grant])
+    route = f'/game/combat/{session.id}'
+    pick(monkeypatch,'一身旅行斗篷',tag='天生施法次数',action='ready_spell' if ready else 'spell')
+    command_body = command(combat)
+    cast = await send(client,route+'/ai-turn',owner,command_body)
+    assert not cast.json().get('pending_counterspell') and cast.json()['next_turn_index'] == 1
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    await db_session.refresh(visitor)
+    assert visitor.spell_slots == {'3rd':1}
+    if ready:
+        move = movement(combat,visitor,3)
+        result = await send(client,route+'/move',guest,move)
+        released, = result.json()['ready_action_results']
+        assert released['spell_level'] == 2 and released['applied']
+        await db_session.refresh(session)
+    enemy = session.game_state['enemies'][0]
+    effect = read_gameplay_state(session).adjudication.disguises[disguise_owner_key(enemy,combat)]
+    assert enemy['id'] == enemy_id and enemy['spell_slots'] == {}
+    assert enemy['_monster_spell_grant_spent'] == {'Disguise Self:silent-disguise':1}
+    assert effect.spell_level == 2 and effect.spell_save_dc == 21
+    assert not read_gameplay_state(session).adjudication.instant_counter_windows
+
+
+@pytest.mark.parametrize('ready', [False, True])
+async def test_perceptible_innate_cast_consumes_named_npc_use_when_countered(
+        client,db_session,two_observers,monkeypatch,ready):
+    from services.game_combat_setup_service import build_enemy_from_module
+    from services.monster_spellcasting_service import available_monster_spell_grants
+    from services.spell_service import spell_service
+
+    session,_,visitor,owner,guest = two_observers
+    grant = {'id':'chair-once','source':'innate','spell':'Minor Illusion',
+        'uses_per_day':1,'waived_components':['M']}
+    source_id = 'dreaming-guard'
+    authored = {'id':source_id,'spell_save_dc':17,'spellcasting_grants':[grant]}
+    assert 'spellcasting_grants' not in build_enemy_from_module(authored)
+    replacement = build_enemy_from_module(authored,authored_physical=True)
+    assert replacement['spellcasting_grants'][0]['level'] == 0
+    combat,enemy_id = await enemy_turn(client,db_session,two_observers,'Minor Illusion',counter=True,
+        source_monster_id=source_id,cantrips=[],known_spells=[],equipment={},spellcasting_grants=[grant])
+    world = read_gameplay_state(session)
+    world.world.entities[source_id] = WorldEntity(id=source_id,kind='npc',name='做梦的守卫')
+    write_gameplay_state(session,world)
+    await db_session.commit()
+    route = f'/game/combat/{session.id}'
+    request = command(combat)
+    model,_ = pick(monkeypatch,'木椅图像',tag='天生施法次数',action='ready_spell' if ready else 'spell')
+    paid = await send(client,route+'/ai-turn',owner,request)
+    assert paid.json()['pending_counterspell']
+    found = await prompt(client,session,visitor,guest)
+    assert found['caster_id'] == enemy_id and found['spell_level'] == 0
+    answer = choice(visitor,combat,found,'counterspell',spell_slot_level=3)
+    terminal = await send(client,route+'/reaction',guest,answer)
+    assert (await send(client,route+'/reaction',guest,answer)).json() == terminal.json()
+    result = await send(client,route+'/ai-turn',owner,request)
+    assert (await send(client,route+'/ai-turn',owner,request)).content == result.content
+    await db_session.refresh(session)
+    await db_session.refresh(combat)
+    state = read_gameplay_state(session).adjudication
+    assert state.npc_spell_grant_spent[source_id] == {'Minor Illusion:chair-once':1}
+    assert not state.narrative_cantrips
+    enemy = session.game_state['enemies'][0]
+    assert enemy['spell_slots'] == {'2nd':1}
+    assert not get_turn_state(combat,enemy_id).get('ready_action')
+    assert replacement['id'] != enemy_id
+    session.game_state = {**session.game_state,'enemies':[replacement]}
+    assert not available_monster_spell_grants(session,replacement,spell_service.get('次级幻象'))
+    assert model.ainvoke.await_count == 1
+
+
+async def test_observable_innate_ready_uses_the_authored_fixed_level(
+        client,db_session,two_observers,monkeypatch,combat_server_dice):
+    session,_,visitor,owner,guest = two_observers
+    grant = {'id':'greater-disguise','source':'innate','spell':'Disguise Self','level':4,
+        'uses_per_day':1,'waived_components':['V']}
+    combat,enemy_id = await enemy_turn(client,db_session,two_observers,'Disguise Self',counter=True,
+        conditions=['silenced'],spell_slots={},known_spells=[],prepared_spells=[],spellcasting_grants=[grant])
+    route = f'/game/combat/{session.id}'
+    pick(monkeypatch,'一身旅行斗篷',tag='天生施法次数',action='ready_spell')
+    request = command(combat)
+    pending = await send(client,route+'/ai-turn',owner,request)
+    assert pending.json()['pending_counterspell']
+    found = await prompt(client,session,visitor,guest)
+    assert found['spell_level'] == 4 and found['caster_id'] == enemy_id
+    combat_server_dice(d20=[20])
+    await send(client,route+'/reaction',guest,choice(visitor,combat,found,'counterspell',spell_slot_level=3))
+    settled = await send(client,route+'/ai-turn',owner,request)
+    assert settled.json()['next_turn_index'] == 1 and not settled.json()['pending_counterspell']
+    await db_session.refresh(session)
+    await db_session.refresh(combat)
+    assert not get_turn_state(combat,enemy_id).get('ready_action')
+    assert session.game_state['enemies'][0]['spell_slots'] == {}
+    assert session.game_state['enemies'][0]['_monster_spell_grant_spent'] == {'Disguise Self:greater-disguise':1}
+
+
 @pytest.mark.parametrize('presentation, mode', [('木椅图像','image'), ('脚步声','sound')])
 async def test_enemy_minor_illusion_uses_authored_dc_and_no_slot(
         client,db_session,two_observers,monkeypatch,presentation,mode):
@@ -681,6 +812,8 @@ async def test_enemy_disguise_respects_authored_visibility_and_optical_path(
     {'prepared_spells':[], 'class_resources':{'_prepared_spells_confirmed':True}},
     {'spell_slots':{'2nd':0}},
     {'conditions':['silenced']},
+    {'conditions':['gagged'], 'known_spells':[], 'prepared_spells':[], 'spellcasting_grants':[
+        {'id':'no-gestures','source':'innate','spell':'Disguise Self','waived_components':['S']}]},
 ])
 async def test_enemy_disguise_omits_candidates_that_cannot_be_cast(
         client,db_session,two_observers,monkeypatch,changes):

@@ -19,6 +19,7 @@ from services.exploration_disguise_service import OUTFITS, active_disguise, disg
 from services.exploration_illusion_service import battle_position, live_illusions
 from services.exploration_sleep_service import slot_access
 from services.gameplay_domain import read_gameplay_state
+from services.monster_spellcasting_service import available_monster_spell_grants
 from services.spell_component_service import field
 from services.spell_material_service import material_error
 from services.spell_reference_service import character_reaction_spell_names, character_spell_names
@@ -68,6 +69,11 @@ def _enemy_can_cast(caster, name, level):
         and (caster.get('spell_slots') or {}).get(SLOT_KEYS[level - 1], 0) > 0)
 
 
+def _monster_grant_choices(session, caster, spell, participants):
+    return [(grant.level, 'spell_grant', grant) for grant in available_monster_spell_grants(session, caster, spell)
+        if not material_error(caster, spell, others=participants, waived_components=grant.waived_components)]
+
+
 def illusion_sources(session, combat, caster, *, participants=()):
     state = read_gameplay_state(session)
     if battle_position(session, state, caster, combat) is None:
@@ -77,18 +83,26 @@ def illusion_sources(session, combat, caster, *, participants=()):
     enemy = isinstance(caster, dict)
     slots = field(caster, 'spell_slots', {}) or {}
     try:
-        if (not any(effect.caster_id == caster_id for effect in live_illusions(session, state, combat))
-                and (_enemy_can_cast(caster, MINOR_ILLUSION, 0) if enemy else source_options(caster, MINOR_ILLUSION))
-                and not material_error(caster, spell_service.get(MINOR_ILLUSION), others=participants)):
-            sources[MINOR_ILLUSION] = [(0, None)]
+        if not any(effect.caster_id == caster_id for effect in live_illusions(session, state, combat)):
+            spell = spell_service.get(MINOR_ILLUSION)
+            payments = _monster_grant_choices(session,caster,spell,participants)
+            known = _enemy_can_cast(caster, MINOR_ILLUSION, 0) if enemy else source_options(caster, MINOR_ILLUSION)
+            if known and not material_error(caster, spell, others=participants):
+                payments.append((0, None, None))
+            if payments:
+                sources[MINOR_ILLUSION] = payments
         if active_disguise(session, state, disguise_owner_key(caster, combat)) is None:
             learned, free = (False, False) if enemy else slot_access(caster, 1, '易容术')
-            payments = [(1, 'magic_initiate')] if free else []
-            for level, key in enumerate(SLOT_KEYS, 1):
-                if slots.get(key, 0) > 0 and (learned or enemy and _enemy_can_cast(caster, '易容术', level)):
-                    payments.append((level, 'slot'))
-                    break
-            if payments and not material_error(caster, spell_service.get('易容术'), others=participants):
+            spell = spell_service.get('易容术')
+            payments = _monster_grant_choices(session,caster,spell,participants)
+            if not material_error(caster, spell, others=participants):
+                if free:
+                    payments.append((1, 'magic_initiate', None))
+                for level, key in enumerate(SLOT_KEYS, 1):
+                    if slots.get(key, 0) > 0 and (learned or enemy and _enemy_can_cast(caster, '易容术', level)):
+                        payments.append((level, 'slot', None))
+                        break
+            if payments:
                 sources['易容术'] = payments
     except (HTTPException, ValueError):
         return sources  # Invalid spell access does not suppress other combat options.
@@ -115,6 +129,10 @@ def _minor_illusion_point(origin, targets, positions, grid):
     return None
 
 
+def _grant_payment(grant):
+    return {'_monster_spell_grant_id':grant.id, 'payment':'天生施法次数' if grant.uses_per_day is not None else '随意施放'}
+
+
 def illusion_options(spell, sources, origin, targets, positions, grid):
     if is_minor_illusion(spell):
         if not sources.get(MINOR_ILLUSION) or not origin:
@@ -126,15 +144,20 @@ def illusion_options(spell, sources, origin, targets, positions, grid):
             {'spell_level':0, '_illusion_placement':IllusionPlacement(
                 mode=mode,option_id=option,point=point).model_dump(mode='json'),
                 'presentation':label, '_score':-3,
-                'reason':f'在格点 ({point.x}, {point.y})、高度 {point.z:g} 尺制造{label}'}
+                'reason':f'在格点 ({point.x}, {point.y})、高度 {point.z:g} 尺制造{label}',
+                **(_grant_payment(grant) if grant else {})}
+            for _, _, grant in sources[MINOR_ILLUSION]
             for mode, option, label in (('image','chair','木椅图像'), ('sound','footsteps','脚步声'))
         ]
     return [
         {'spell_level':level, '_disguise_cast':BattleDisguiseCast(
-            appearance={'height_inches':0,'build':'same','outfit':outfit},resource=resource).model_dump(mode='json'),
+            appearance={'height_inches':0,'build':'same','outfit':outfit},
+            resource='slot' if grant else resource).model_dump(mode='json'),
             'presentation':OUTFITS[outfit], 'payment':'魔法学徒次数' if resource=='magic_initiate' else f'{level}环法术位',
-            'reason':f'只改变自己的装束，显现为{OUTFITS[outfit]}', '_score':-5 if resource=='magic_initiate' else -8}
-        for level, resource in sources.get('易容术', []) for outfit in ('traveler','plain')
+            'reason':f'只改变自己的装束，显现为{OUTFITS[outfit]}',
+            '_score':-4 if grant and grant.uses_per_day is None else -5 if resource=='magic_initiate' else -8,
+            **(_grant_payment(grant) if grant else {})}
+        for level, resource, grant in sources.get('易容术', []) for outfit in ('traveler','plain')
     ]
 
 
@@ -142,26 +165,35 @@ def capture_ai_illusion(session, combat, caster, spell, level, decision, target_
     if not decision.get('_planned') or combat is None:
         raise HTTPException(400, '需要从当前托管角色的合法表现候选中选择。')
     enemy = isinstance(caster, dict)
+    facts = {}
+    grant_id = decision.get('_monster_spell_grant_id')
+    if grant_id:
+        grant = next((entry for entry in available_monster_spell_grants(session,caster,spell)
+            if entry.id == grant_id and entry.level == level), None)
+        if grant is None:
+            raise HTTPException(409, '原怪物施法来源已不可用。')
+        facts['_monster_spell_grant'] = grant.model_dump(mode='json')
+        dc = grant.save_dc
     if is_minor_illusion(spell):
         known = _enemy_can_cast(caster, MINOR_ILLUSION, 0) if enemy else bound_source(spell) is not None
-        if level != 0 or not known:
+        if level != 0 or not (known or grant_id):
             raise HTTPException(400, '当前角色缺少可施放次级幻象的戏法来源。')
         choice = IllusionPlacement.model_validate(decision.get('_illusion_placement'))
         validate_illusion_placement(session,combat,caster,choice,target_ids=[target_id] if target_id else [])
-        return ({'illusion_placement':choice.model_dump(mode='json'),'ai_illusion_effect_id':str(uuid4())},
-            _enemy_spell_dc(caster) if enemy else dc)
+        return ({**facts, 'illusion_placement':choice.model_dump(mode='json'),'ai_illusion_effect_id':str(uuid4())},
+            _enemy_spell_dc(caster) if enemy and not grant_id else dc)
     choice = BattleDisguiseCast.model_validate(decision.get('_disguise_cast'))
     if not 1 <= level <= 9:
         raise HTTPException(400, '易容术的环级必须在1至9之间。')
     validate_disguise_battle(session,combat,caster,target_ids=[target_id] if target_id else [])
-    if enemy:
+    if enemy and not grant_id:
         if choice.resource != 'slot' or not _enemy_can_cast(caster, '易容术', level):
             raise HTTPException(400, '当前角色缺少可用的易容术来源或法术位。')
         dc = _enemy_spell_dc(caster)
-    else:
+    elif not enemy:
         validate_disguise_resource(caster,level,choice.resource)
         dc = disguise_save_dc(caster,spell,choice.resource)
-    return {'disguise_cast':choice.model_dump(mode='json'), 'disguise_save_dc':dc}, dc
+    return {**facts, 'disguise_cast':choice.model_dump(mode='json'), 'disguise_save_dc':dc}, dc
 
 
 def apply_ai_illusion(session, combat, caster, *, name, level, spell, dc, facts, target_id):

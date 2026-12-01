@@ -283,7 +283,9 @@ async def handle_ai_spell_action(
 
     if is_enemy and spell_data and not resume_spell and not resume_cast:
         from services.spell_material_service import material_error
-        if material_error(enemy, spell_data, others=[*all_characters, *enemies],
+        sensory_grant = (decision.get('_monster_spell_grant_id') and decision.get('_planned')
+            and spell_data.get('name_en') in {'Minor Illusion', 'Disguise Self'})
+        if not sensory_grant and material_error(enemy, spell_data, others=[*all_characters, *enemies],
                           target_ids=[str(decided_target_id)] if decided_target_id else []):
             return None
         from fastapi import HTTPException

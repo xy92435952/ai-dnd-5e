@@ -83,7 +83,9 @@ async def stage(db, *, session, combat, caster, ready, spell, receipt_key, paylo
     state['pending_ready_cast'] = {'counterspell_id': identity}
     save_turn_state(combat, caster_id, state)
     from services.spell_component_service import subtle_spell_components
-    if ready.get('metamagic') == 'subtle' and not subtle_spell_components(spell):
+    from services.monster_spellcasting_service import grant_cast_is_observable
+    if (ready.get('metamagic') == 'subtle' and not subtle_spell_components(spell)
+            or not grant_cast_is_observable(spell, ready.get('_monster_spell_grant'))):
         window.outcome = 'resolved'
     else:
         await advance(db, session, combat, window)

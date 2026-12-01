@@ -252,6 +252,8 @@ class AdjudicationState(DomainModel):
     instant_counter_windows: dict[str, InstantCounterWindow] = Field(default_factory=dict)
     npc_spell_slots: dict[str, dict[str, Annotated[int, Field(ge=0, strict=True)]]] = Field(
         default_factory=dict, exclude_if=lambda value: not value)
+    npc_spell_grant_spent: dict[str, dict[str, Annotated[int, Field(ge=0, strict=True)]]] = Field(
+        default_factory=dict, exclude_if=lambda value: not value)
     # Private generations prevent a handoff away and back restoring old consent.
     control_epochs: dict[str, str] = Field(default_factory=dict)
     active_check_id: str | None = None

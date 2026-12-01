@@ -87,6 +87,9 @@ class AuthoredContent(DomainModel):
     @model_validator(mode="after")
     def validate_authoring(self):
         for monster in self.monsters:
+            if 'spellcasting_grants' in monster:
+                from services.monster_spellcasting_service import authored_spell_grants
+                authored_spell_grants(monster['spellcasting_grants'])
             if monster.get('inorganic_body') is not None and type(monster['inorganic_body']) is not bool:
                 raise ValueError('An inorganic body requires an explicit boolean author fact')
             if 'ai_behavior' in monster:
