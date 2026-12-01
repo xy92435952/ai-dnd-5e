@@ -58,19 +58,26 @@ async def configure(client, db, observers, kind):
 
 
 @pytest.mark.parametrize('kind', ['quiet','feat','indomitable','absorb','counterspell','parent_countered','broken_hold',
-    'indomitable_extended'])
+    'indomitable_extended','indomitable_subtle'])
 async def test_delegated_wild_ready_uses_original_turn_through_surge_and_release(
         client, db_session, two_observers, monkeypatch, kind):
     session, caster, visitor, owner, guest = two_observers
     extended = kind == 'indomitable_extended'
-    if extended:
+    subtle = kind == 'indomitable_subtle'
+    if extended or subtle:
         kind = 'indomitable'
     combat = await configure(client, db_session, two_observers, kind)
+    if subtle:
+        caster.class_resources = {**caster.class_resources, 'metamagic_known': ['extended', 'subtle'],
+            'sorcery_points': 1}
+        await db_session.commit()
     route = f'/game/combat/{session.id}'
     request = command(combat)
     tag = '魔法学徒次数' if kind == 'feat' else '1环法术位'
     if extended:
         tag += ' · 延时法术 1 点'
+    if subtle:
+        tag += ' · 精妙法术 1 点'
     model, _ = pick(monkeypatch, '一身旅行斗篷', action='ready_spell', tag=tag)
     rolls = freeze_dice(monkeypatch, quiet=kind=='quiet', failed=kind=='broken_hold')
     initial = await send(client, route+'/ai-turn', owner, request)
@@ -114,6 +121,9 @@ async def test_delegated_wild_ready_uses_original_turn_through_surge_and_release
         replay = await send(client, route+'/reaction', guest, command_body)
         assert replay.json() == settled.json()
         assert replay.content == settled.content
+        if subtle:
+            assert '易容术' not in settled.json().get('narration', '')
+            assert settled.json()['wild_magic_surge']['fireball_result']['damage'] > 0
 
     final = await send(client, route+'/ai-turn', owner, request)
     assert final.json()['next_turn_index'] == 1 and not final.json().get('pending_save')
@@ -143,7 +153,12 @@ async def test_delegated_wild_ready_uses_original_turn_through_surge_and_release
         dc = hold['ready_illusion_cast']['dc']
         calls = rolls.call_count
         moved = await send(client, route+'/move', guest, movement(combat,visitor,3))
-        assert moved.json()['ready_action_results'][0]['applied']
+        if subtle:
+            assert moved.json()['ready_action_results'] == []
+            guest_history = await client.get(f'/game/sessions/{session.id}', headers=guest)
+            assert '易容术' not in str(guest_history.json()['logs'])
+        else:
+            assert moved.json()['ready_action_results'][0]['applied']
         await refresh(db_session, session, caster, combat)
         assert not caster.concentration
         effect = read_gameplay_state(session).adjudication.disguises[caster.id]

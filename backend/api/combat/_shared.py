@@ -229,6 +229,11 @@ async def _build_combat_snapshot(
             enemy_snapshot["portrait"] = portrait
         entities[str(enemy_id)] = enemy_snapshot
 
+    from services.combat_disguise_service import public_disguise_concentration
+    for identity, entity in entities.items():
+        if identity not in viewer_ids and 'concentration' in entity:
+            entity['concentration'] = public_disguise_concentration(entity['concentration'])
+
     projected_states = await project_pending_reactions(db, combat, project_pending_smites(combat))
     from services.combat_held_item_service import public_ground_items
     ground = {}
@@ -348,7 +353,7 @@ async def _send_combat_payload(
     db: AsyncSession | None,
 ) -> None:
     from services.combat_hazard_decision_service import public_hazard_choices
-    payload = _public_spell_save_prompt(public_hazard_choices(_inject_current_entity_id(payload, combat)))
+    payload = public_hazard_choices(_inject_current_entity_id(payload, combat))
     if combat is not None and db is not None:
         from services.ws_manager import ws_manager
 
@@ -365,7 +370,8 @@ async def _send_combat_payload(
                     **payload,
                     "combat": await _build_combat_snapshot(db, session, combat),
                 }
-            await broadcast_to_session(session, _project_receipt_turn_states(payload, viewer_character_id=None))
+            await broadcast_to_session(session, _project_receipt_turn_states(
+                _public_spell_save_prompt(payload), viewer_character_id=None))
             return
         for viewer_user_id in viewer_user_ids:
             viewer_character_id = viewer_character_ids.get(str(viewer_user_id))
@@ -389,7 +395,8 @@ async def _send_combat_payload(
             await ws_manager.send_to_user(session.id, viewer_user_id,
                 _project_receipt_turn_states(viewer_payload, viewer_character_id=viewer_character_id))
         return
-    await broadcast_to_session(session, _project_receipt_turn_states(payload, viewer_character_id=None))
+    await broadcast_to_session(session, _project_receipt_turn_states(
+        _public_spell_save_prompt(payload), viewer_character_id=None))
 
 
 def _project_turn_states_for_viewer(
@@ -402,7 +409,7 @@ def _project_turn_states_for_viewer(
     from services.combat_slow_spell_delay_service import DELAYED_SPELL, delayed_spell_choices, manual_ai_spell_pending
 
     raw_turn_states = turn_states
-    turn_states = _public_spell_save_prompt(public_hazard_choices(turn_states))
+    turn_states = _public_spell_save_prompt(public_hazard_choices(turn_states), viewer_character_id=viewer_character_id)
     private_keys = {
         "slow_spell_completions",
         "completed_slow_spell_ids",
@@ -591,7 +598,7 @@ def _project_combat_event_for_viewer(
     viewer_character_id: CharacterView,
     viewer_can_drive_ai_combat: bool = True,
 ) -> dict:
-    payload = _public_spell_save_prompt(payload)
+    payload = _public_spell_save_prompt(payload, viewer_character_id=viewer_character_id)
     projected = payload
     for field in ('turn_start_hazard', 'banishment_return', 'shove_result'):
         arrival = payload.get(field)
@@ -881,14 +888,15 @@ async def _project_combat_event_for_user(
     from services.combat_hazard_decision_service import public_hazard_choices
     from services.instant_counterspell_service import refresh_bardic_check_response
 
-    payload = await refresh_bardic_check_response(db, session, _public_spell_save_prompt(public_hazard_choices(payload)))
+    viewer_character_id = None
+    if user_id and (session.is_multiplayer or payload.get('ready_action_results')):
+        viewer_character_id = (await _viewer_character_ids_by_user(db, session)).get(str(user_id))
+    payload = await refresh_bardic_check_response(db, session, _public_spell_save_prompt(
+        public_hazard_choices(payload), viewer_character_id=viewer_character_id))
     if 'exploration_reaction_prompt' in payload:
         from services.exploration_reaction_service import project_saved_exploration_response
         payload = project_saved_exploration_response(session, payload, viewer_user_id=user_id)
     if session.is_multiplayer:
-        viewer_character_id = None
-        if user_id:
-            viewer_character_id = (await _viewer_character_ids_by_user(db, session)).get(str(user_id))
         can_drive = (
             await _user_can_drive_ai_combat(db, session, user_id)
             if _payload_has_ai_control_prompt(payload)

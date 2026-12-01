@@ -53,6 +53,11 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         decision = '施放反制法术'
     elif ready_ray_choice:
         decision = '选择下一束目标或停止剩余射线'
+    from services.combat_disguise_service import public_disguise_concentration, subtle_disguise_ready_visibility
+    parent = pending.get('wild_magic_parent') or {}
+    hold = ((parent.get('pending') or pending).get('wild_magic_ready_parent') or {}).get('ready') or {}
+    if subtle_disguise_ready_visibility(hold, caster_id):
+        actor_state['concentration'] = public_disguise_concentration(actor_state['concentration'])
     narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否{decision}。'
     sequence = pending.get('ray_sequence')
     target_results = []
@@ -146,7 +151,8 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     return response, event
 
 
-def build_confirmed_spell_response(db, *, session, combat, caster, confirmed, narration_override=None):
+def build_confirmed_spell_response(db, *, session, combat, caster, confirmed, narration_override=None,
+        private_log_user_id=None):
     narration = narration_override or confirmed.narration
     for effect in (confirmed.log_dice_result or {}).get('enemy_absorptions') or []:
         spell = f"{effect['reactor_name']}施放{effect['spell_slot_level']}环吸收元素"
@@ -167,6 +173,7 @@ def build_confirmed_spell_response(db, *, session, combat, caster, confirmed, na
         content=narration,
         log_type="combat",
         dice_result=confirmed.log_dice_result,
+        visibility={'visible_to_user_ids': [private_log_user_id]} if private_log_user_id else None,
     )
     db.add(spell_log)
     for cl in confirmed.concentration_logs:
@@ -254,4 +261,8 @@ def build_confirmed_spell_response(db, *, session, combat, caster, confirmed, na
     if getattr(confirmed, 'ready_declaration_state', None):
         response_payload.update(confirmed.ready_declaration_state)
         event = event.model_copy(update=confirmed.ready_declaration_state)
+    if private_log_user_id:
+        event = CombatUpdate(combat_over=confirmed.combat_over, outcome=confirmed.outcome,
+            wild_magic_surge=confirmed.wild_magic_surge, wild_magic_check=confirmed.wild_magic_check,
+            concentration_effect_updates=confirmed.concentration_effect_updates)
     return response_payload, event

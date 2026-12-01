@@ -113,12 +113,15 @@ async def end_concentration(
         await commit_revisioned(db, session, session_changed=False, combat_changed=False)
         return await _project_ai_control_prompts_for_user(db, session, user_id, response_payload)
 
+    from services.combat_disguise_service import SUBTLE_READY_OWNER
+    private_disguise = bool((result.ready_action_failed or {}).get(SUBTLE_READY_OWNER))
     db.add(GameLog(
         session_id=session_id,
         role="system",
         content=result.narration,
         log_type="combat",
         dice_result=dice_result,
+        visibility={'visible_to_user_ids': [str(user_id)]} if private_disguise else None,
     ))
     if combat:
         start_return_command(combat, kind='concentration_end', actor_id=character.id,
@@ -139,7 +142,7 @@ async def end_concentration(
         await _broadcast_combat(
             session,
             combat,
-            CombatUpdate(
+            CombatUpdate() if private_disguise else CombatUpdate(
                 actor_id=character.id,
                 actor_name=character.name,
                 narration=result.narration,

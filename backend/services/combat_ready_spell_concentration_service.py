@@ -157,7 +157,9 @@ async def clear_ready_spell_for_lost_concentration(
 
     spell_name = ready_action.get("spell_name") or ready_spell_name_from_concentration(concentration_spell_name)
     actor_state = build_ready_spell_actor_state(character, concentration=None)
+    from services.combat_disguise_service import subtle_disguise_ready_visibility
     failure = {
+        **subtle_disguise_ready_visibility(ready_action, character_id),
         "type": "ready_action_failed",
         "action_type": "spell",
         "reason": reason,
@@ -196,10 +198,13 @@ async def clear_ready_spell_for_lost_concentration(
 def build_ready_spell_dissipated_log(session_id: str, failure: dict[str, Any]) -> GameLog:
     actor_name = failure.get("actor_name") or failure.get("actor_id") or "角色"
     spell_name = failure.get("spell_name") or "法术"
+    from services.combat_disguise_service import SUBTLE_READY_OWNER
+    narration = (f"{actor_name} 结束了准备。" if failure.get(SUBTLE_READY_OWNER)
+        else f"{actor_name} 的准备法术 {spell_name} 因专注中断而消散。")
     return GameLog(
         session_id=session_id,
         role="system",
-        content=f"{actor_name} 的准备法术 {spell_name} 因专注中断而消散。",
+        content=narration,
         log_type="combat",
         dice_result={
             **failure,

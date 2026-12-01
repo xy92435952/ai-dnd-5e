@@ -208,8 +208,12 @@ async def finish_ready_wild_magic(db, *, session, combat, caster, pending, wild_
         and caster.concentration == ready['concentration_spell_name']
         and (caster.class_resources or {}).get(INSTANCE_KEY, {}).get('id') == saved['hold_id'])
     actor = build_ready_spell_actor_state(caster)
-    text = f"{caster.name}准备{ready['spell_name']}时触发狂野魔法。" + (
-        '原法术仍保持准备，可在触发时释放。' if held else '原准备专注已结束，不能再释放。')
+    from services.combat_disguise_service import subtle_disguise_ready_visibility
+    if subtle_disguise_ready_visibility(ready, caster.id):
+        text = f'{caster.name}触发了狂野魔法。'
+    else:
+        text = f"{caster.name}准备{ready['spell_name']}时触发狂野魔法。" + (
+            '原法术仍保持准备，可在触发时释放。' if held else '原准备专注已结束，不能再释放。')
     dice = {'type': 'ready_action_declared', 'ready_action': deepcopy(ready) if held else None,
         'wild_magic_fireball': deepcopy(application.dice_detail.get('wild_magic_fireball')),
         'counterspell_events': deepcopy(saved['counterspell_events'])}

@@ -759,6 +759,9 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
             pending=pending, spell=spell, application=spell_application, wild_magic=wild_magic,
             spell_resource=spell_resource, concentration_effect_updates=concentration_effect_updates,
             check_combat_outcome_func=check_combat_outcome_func)
+    from services.combat_disguise_service import is_subtle_disguise
+    if wild_magic.surge and is_subtle_disguise(spell, pending):
+        mechanical_narration = f'{caster.name}触发了狂野魔法。'
     if wild_magic_child is not None:
         child_result = {'spell_name': '火球术', 'spell_level': 3,
             'damage': wild_magic_child.result_damage, 'target_results': deepcopy(wild_magic_child.aoe_results),

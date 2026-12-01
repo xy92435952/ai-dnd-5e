@@ -103,6 +103,8 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
     if not spell:
         raise HTTPException(400, f"未知法术：{req.spell_name}")
 
+    from services.combat_disguise_service import is_subtle_disguise
+    private_disguise = is_subtle_disguise(spell, {'metamagic': req.metamagic})
     if direct:
         from services.combat_spell_roll_service import spell_requires_attack_roll
         if spell_requires_attack_roll(spell_name, spell) and not spell.get('aoe'):
@@ -214,6 +216,7 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
         content=narration,
         log_type="combat",
         dice_result=spell_prepare_result,
+        visibility={'visible_to_user_ids': [str(user_id)]} if private_disguise else None,
     )
     db.add(spell_log)
     response = {
@@ -250,7 +253,7 @@ async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
     await _broadcast_combat(
         session,
         combat_obj,
-        CombatUpdate(
+        CombatUpdate() if private_disguise else CombatUpdate(
             log_id=spell_log.id,
             log_role=spell_log.role,
             actor_id=str(req.caster_id),
@@ -516,8 +519,11 @@ async def confirm_spell_command(session_id, req, db, user_id, *, project_respons
         damage_type=spell.get("damage_type", ""),
     )
     from services.combat_confirmed_spell_response_service import build_confirmed_spell_response
+    from services.combat_disguise_service import is_subtle_disguise
+    private_disguise = is_subtle_disguise(spell, pending)
     response_payload, event = build_confirmed_spell_response(db, session=session, combat=combat_obj,
-        caster=caster, confirmed=confirmed, narration_override=vivid)
+        caster=caster, confirmed=confirmed, narration_override=vivid,
+        private_log_user_id=str(user_id) if private_disguise else None)
     from services.combat_banishment_return_spell_service import begin_spell_return
     response_payload, event = await begin_spell_return(db, session=session, combat=combat_obj, caster=caster,
         origin={'source': 'spell_confirm', 'pending_spell_id': req.pending_spell_id,

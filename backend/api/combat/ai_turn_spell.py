@@ -530,7 +530,9 @@ async def handle_ai_spell_action(
             spell_attack_detail = "结果：法术攻击未命中"
     from services.combat_minor_illusion_service import is_minor_illusion
     from services.combat_disguise_service import is_disguise_self
-    sensory_cast = is_minor_illusion(spell_resolution.spell_data) or is_disguise_self(spell_resolution.spell_data)
+    disguise = is_disguise_self(spell_resolution.spell_data)
+    private_disguise = disguise and decision.get('_disguise_metamagic') == 'subtle'
+    sensory_cast = is_minor_illusion(spell_resolution.spell_data) or disguise
     vivid = None if (resume_cast or delayed or (spell_resolution.dice_detail or {}).get('spell_blocked')
         or sensory_cast
         or spell_resolution.target_results) else await narrate_action(
@@ -557,10 +559,15 @@ async def handle_ai_spell_action(
             narration = f"{reaction['reactor_name']}{label}。" + narration
         spell_dice_result.update(deepcopy(reaction))
 
-    entry = GameLog(id=str(uuid4()), session_id=session_id,
-        role=('player' if manual else 'enemy' if is_enemy else f'companion_{actor_name}'),
-        content=narration, log_type='combat', dice_result=spell_dice_result)
-    db.add(entry)
+    entry = None
+    if private_disguise:
+        narration = ''
+        spell_dice_result = None
+    else:
+        entry = GameLog(id=str(uuid4()), session_id=session_id,
+            role=('player' if manual else 'enemy' if is_enemy else f'companion_{actor_name}'),
+            content=narration, log_type='combat', dice_result=spell_dice_result)
+        db.add(entry)
     if not manual:
         tick_logs = await resolve_ai_end_of_turn(db, combat=combat,
             session_id=session_id, session=session, actor_name=actor_name, is_enemy=is_enemy,
@@ -577,7 +584,7 @@ async def handle_ai_spell_action(
         "narration": narration,
         "attack_result": attack_roll,
         "damage": spell_resolution.damage,
-        "target_id": str(spell_resolution.spell_target) if spell_resolution.spell_target else None,
+        "target_id": str(spell_resolution.spell_target) if spell_resolution.spell_target and not private_disguise else None,
         "target_new_hp": spell_resolution.target_new_hp,
         "target_state": spell_resolution.target_state,
         "spell_result": spell_dice_result,
@@ -589,7 +596,8 @@ async def handle_ai_spell_action(
         from services.combat_spell_confirm_service import _build_caster_state
 
         slots = dict(achar.spell_slots or {})
-        result.update(log_id=entry.id, log_role=entry.role, remaining_slots=slots, heal=spell_resolution.heal,
+        result.update(log_id=entry.id if entry else None, log_role=entry.role if entry else None,
+            remaining_slots=slots, heal=spell_resolution.heal,
             caster_state=_build_caster_state(achar, caster_entity_id=actor_id, spell_slots=slots),
             dice_detail=spell_resolution.dice_detail)
     result = await finish_ai_spell_turn(db, session=session, combat=combat, actor_id=actor_id,

@@ -172,7 +172,9 @@ def build_ready_action_expiry(combat, actor_id: str) -> dict[str, Any] | None:
     if not isinstance(ready_action, dict) or not ready_action:
         return None
 
+    from services.combat_disguise_service import subtle_disguise_ready_visibility
     expiry = {
+        **subtle_disguise_ready_visibility(ready_action, actor_id),
         "type": "ready_action_expired",
         "applied": False,
         "reason": "next_turn_started",
@@ -214,6 +216,9 @@ def apply_ready_action_expiry_to_turn_state(combat, actor_id: str, expiry: dict[
 
 def format_ready_action_expiry_log(expiry: dict[str, Any]) -> str:
     actor_name = expiry.get("actor_name") or "目标"
+    from services.combat_disguise_service import SUBTLE_READY_OWNER
+    if expiry.get(SUBTLE_READY_OWNER):
+        return f"{actor_name} 的准备动作到期。"
     action_type = expiry.get("action_type") or "attack"
     target_name = expiry.get("target_name") or expiry.get("target_id") or "目标"
     condition_text = str(expiry.get("condition_text") or "").strip()
@@ -888,7 +893,10 @@ def _ready_action_reaction_already_used_result(
     target_id = ready_action.get("target_id") or moving_id
     target_name = ready_action.get("target_name") or moving_id
     actor_is_enemy = any(str(enemy.get("id")) == str(actor_id) for enemy in enemies or [])
+    from services.combat_disguise_service import subtle_disguise_ready_visibility
+    visibility = subtle_disguise_ready_visibility(ready_action, actor_id)
     failure = {
+        **visibility,
         "type": "ready_action_failed",
         "action_type": action_type,
         "reason": "reaction_already_used",
@@ -940,6 +948,7 @@ def _ready_action_reaction_already_used_result(
     ))
 
     return {
+        **visibility,
         "type": "ready_action",
         "action_type": action_type,
         "applied": False,
@@ -1364,6 +1373,8 @@ async def _resolve_enemy_ready_spell(
         # This adapter supports a saved creature target only. Never reinterpret
         # an explicit object declaration as an attack against its moving trigger.
         raise HTTPException(409, '敌方准备法术暂不支持独立物体目标；原准备保留，未改为攻击触发者。')
+    from services.combat_disguise_service import subtle_disguise_ready_visibility
+    visibility = subtle_disguise_ready_visibility(ready_action, actor_id)
     actor_name = enemy_actor.get("name") or str(actor_id)
     spell_name = str(ready_action.get("spell_name") or "")
     spell_level = int(ready_action.get("spell_level") or 0)
@@ -1383,6 +1394,7 @@ async def _resolve_enemy_ready_spell(
         updated_turn_state = dict(turn_state)
         updated_turn_state.pop("ready_action", None)
         failure = {
+            **visibility,
             "type": "ready_action_failed",
             "action_type": "spell",
             "reason": reason,
@@ -1424,14 +1436,12 @@ async def _resolve_enemy_ready_spell(
             dice_result["actor_state"] = actor_state
         if concentration_lost:
             dice_result["concentration_lost"] = True
-        db.add(GameLog(
-            session_id=str(session.id),
-            role="system",
-            content=f"{actor_name}'s ready spell {spell_name} failed: {reason}",
-            log_type="combat",
-            dice_result=dice_result,
-        ))
+        if not visibility:
+            db.add(GameLog(session_id=str(session.id), role="system",
+                content=f"{actor_name}'s ready spell {spell_name} failed: {reason}",
+                log_type="combat", dice_result=dice_result))
         return {
+            **visibility,
             "type": "ready_action",
             "action_type": "spell",
             "applied": False,
@@ -1585,6 +1595,8 @@ def finish_enemy_ready_spell(*, db, session, combat, actor_id, moving_id, ready_
         spell, enemy_actor, target_character, resolution, turn_state):
     actor_name = enemy_actor.get('name') or str(actor_id)
     spell_name = ready_action['spell_name']
+    from services.combat_disguise_service import subtle_disguise_ready_visibility
+    visibility = subtle_disguise_ready_visibility(ready_action, actor_id)
     effective_spell_level = int(ready_action.get('spell_level') or spell.get('level', 0) or 0)
     concentration_marker = ready_action.get('concentration_spell_name') or build_ready_spell_concentration_name(spell_name)
     actor_state = (
@@ -1619,6 +1631,7 @@ def finish_enemy_ready_spell(*, db, session, combat, actor_id, moving_id, ready_
     trigger_fields = _ready_spell_trigger_fields(ready_action)
     updated_turn_state["ready_action_resolved"] = {
         **trigger_fields,
+        **visibility,
         "action_type": "spell",
         "condition_text": ready_action.get("condition_text"),
         "spell_name": spell_name,
@@ -1669,18 +1682,15 @@ def finish_enemy_ready_spell(*, db, session, combat, actor_id, moving_id, ready_
         **({"actor_state": actor_state} if actor_state else {}),
         **concentration_transition,
     }
-    db.add(GameLog(
-        session_id=str(session.id),
-        role="system",
-        content=narration,
-        log_type="combat",
-        dice_result=dice_result,
-    ))
+    if not visibility:
+        db.add(GameLog(session_id=str(session.id), role="system", content=narration,
+            log_type="combat", dice_result=dice_result))
 
     return {
         "type": "ready_action",
         "action_type": "spell",
         "applied": True,
+        **visibility,
         **trigger_fields,
         "condition_text": ready_action.get("condition_text"),
         "actor_id": actor_id,
@@ -1769,6 +1779,8 @@ async def _resolve_ready_spell(
         save_turn_state(combat, actor_id, turn_state)
         return None
 
+    from services.combat_disguise_service import subtle_disguise_ready_visibility
+    visibility = subtle_disguise_ready_visibility(ready_action, actor_id)
     spell_name = str(ready_action.get("spell_name") or "")
     spell_level = int(ready_action.get("spell_level") or 0)
     concentration_marker = ready_action.get("concentration_spell_name") or build_ready_spell_concentration_name(spell_name)
@@ -1779,6 +1791,7 @@ async def _resolve_ready_spell(
         actor_state = build_ready_spell_actor_state(actor)
         turn_state.pop("ready_action", None)
         turn_state["ready_action_failed"] = {
+            **visibility,
             "type": "ready_action_failed",
             "action_type": "spell",
             "reason": "concentration_lost",
@@ -1808,14 +1821,11 @@ async def _resolve_ready_spell(
             "actor_state": actor_state,
             "reaction_used": False,
         }
-        db.add(GameLog(
-            session_id=str(session.id),
-            role="system",
-            content=narration,
-            log_type="combat",
-            dice_result=dice_result,
-        ))
+        if not visibility:
+            db.add(GameLog(session_id=str(session.id), role="system", content=narration,
+                log_type="combat", dice_result=dice_result))
         return {
+            **visibility,
             "type": "ready_action",
             "action_type": "spell",
             "applied": False,
@@ -1932,28 +1942,27 @@ async def _resolve_ready_spell(
         detail = getattr(exc, "detail", str(exc))
         actor_state = clear_ready_spell_concentration_hold(actor, ready_action)
         turn_state.pop("ready_action", None)
-        turn_state["ready_action_failed"] = {
-            "reason": detail,
-            "triggered_by": moving_id,
-        }
+        turn_state["ready_action_failed"] = {**visibility, "reason": detail, "triggered_by": moving_id}
         save_turn_state(combat, actor_id, turn_state)
-        db.add(GameLog(
-            session_id=str(session.id),
-            role="system",
-            content=f"{actor.name} 的准备法术触发失败：{detail}",
-            log_type="combat",
-            dice_result={
-                "type": "ready_action",
-                "action_type": "spell",
-                "applied": False,
-                "reason": detail,
-                "condition_text": ready_action.get("condition_text"),
-                "actor_id": actor_id,
-                "target_id": moving_id,
-                "spell_name": spell_name,
-            },
-        ))
+        if not visibility:
+            db.add(GameLog(
+                session_id=str(session.id),
+                role="system",
+                content=f"{actor.name} 的准备法术触发失败：{detail}",
+                log_type="combat",
+                dice_result={
+                    "type": "ready_action",
+                    "action_type": "spell",
+                    "applied": False,
+                    "reason": detail,
+                    "condition_text": ready_action.get("condition_text"),
+                    "actor_id": actor_id,
+                    "target_id": moving_id,
+                    "spell_name": spell_name,
+                },
+            ))
         return {
+            **visibility,
             "type": "ready_action",
             "action_type": "spell",
             "applied": False,
@@ -1983,7 +1992,8 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
     shield = (getattr(result, 'log_dice_result', None) or {}).get('reaction_effect') or {}
     enemy_shield = shield if shield.get('source') == ENEMY_SHIELD_SOURCE else None
     from services.combat_temporary_hp_service import is_armor_of_agathys
-    from services.combat_disguise_service import is_disguise_self
+    from services.combat_disguise_service import is_disguise_self, subtle_disguise_ready_visibility
+    visibility = subtle_disguise_ready_visibility(ready_action, actor_id)
     target_name = (actor.name if is_armor_of_agathys(spell_name, spell) or is_disguise_self(spell)
         else ready_action.get('spell_target_name') or ready_action.get('target_name') or moving_id)
     spell_level = int(ready_action.get('spell_level') or 0)
@@ -2016,6 +2026,7 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
     trigger_fields = _ready_spell_trigger_fields(ready_action)
     updated_turn_state["ready_action_resolved"] = {
         **trigger_fields,
+        **visibility,
         "action_type": "spell",
         "condition_text": ready_action.get("condition_text"),
         "spell_name": spell_name,
@@ -2081,13 +2092,9 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
         } if ready_action.get("slot_already_consumed") else {}),
     }
 
-    db.add(GameLog(
-        session_id=str(session.id),
-        role="player",
-        content=narration,
-        log_type="combat",
-        dice_result=dice_result,
-    ))
+    if not visibility:
+        db.add(GameLog(session_id=str(session.id), role="player", content=narration,
+            log_type="combat", dice_result=dice_result))
 
     target_is_enemy = any(str(enemy.get("id")) == str(result.target_id or moving_id) for enemy in enemies)
     return {
@@ -2095,6 +2102,7 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
         "action_type": "spell",
         "applied": True,
         **trigger_fields,
+        **visibility,
         "condition_text": ready_action.get("condition_text"),
         "actor_id": actor_id,
         "actor_name": actor.name,

@@ -19,6 +19,28 @@ def is_disguise_self(spell):
         and spell.get('rules_version', '5e_2014') == '5e_2014')
 
 
+def is_subtle_disguise(spell, cast):
+    return cast.get('metamagic') == 'subtle' and is_disguise_self(spell)
+
+
+SUBTLE_READY_OWNER = '_subtle_disguise_ready_owner'
+
+
+def subtle_disguise_ready_visibility(ready, actor_id):
+    if ready.get('metamagic') == 'subtle' and ready.get('disguise_cast'):
+        return {SUBTLE_READY_OWNER: str(actor_id)}
+    return {}
+
+
+def public_disguise_concentration(value):
+    from services.combat_ready_spell_concentration_service import (
+        is_ready_spell_concentration, ready_spell_name_from_concentration,
+    )
+    if is_ready_spell_concentration(value) and ready_spell_name_from_concentration(value) in {SPELL_NAME, 'Disguise Self'}:
+        return '准备法术'
+    return value
+
+
 def require_disguise_cast(pending):
     try:
         return BattleDisguiseCast.model_validate(pending.get('disguise_cast'))

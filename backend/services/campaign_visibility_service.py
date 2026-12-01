@@ -137,6 +137,9 @@ def public_game_state(
         enemy.pop('physical_weapons_version', None)
         enemy.pop('stat_block_armor', None)
         enemy.pop('condition_sources', None)
+        from services.combat_disguise_service import public_disguise_concentration
+        if 'concentration' in enemy:
+            enemy['concentration'] = public_disguise_concentration(enemy['concentration'])
         from services.concentration_identity_service import public_class_resources
         resources = public_class_resources(enemy)
         for name in ('native_plane', 'current_plane', 'current_location_id', 'absorb_elements',
@@ -217,6 +220,12 @@ def public_log_entry(
         return {}
     entry = _public_ready_action_log_entry(
         public_combat_payload(log_entry), viewer_character_id=viewer_character_id)
+    dice = log_entry.get('dice_result')
+    if isinstance(dice, dict) and dice.get('type') == 'concentration' and isinstance(entry.get('content'), str):
+        original = dice.get('spell_name')
+        visible = (entry.get('dice_result') or {}).get('spell_name')
+        if isinstance(original, str) and isinstance(visible, str) and visible != original:
+            entry['content'] = entry['content'].replace(original, visible)
     if not isinstance(campaign_state, dict):
         return entry
 

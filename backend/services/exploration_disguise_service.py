@@ -396,7 +396,7 @@ async def _prepare(db, session, caster, req):
     return origin.model_dump(), slots, material, disguise_save_dc(caster, spell, req.resource)
 
 
-async def finish_disguise_cast(db, session, caster, req, saved, outcome):
+async def finish_disguise_cast(db, session, caster, req, saved, outcome, *, private_user_id=None):
     from services.exploration_narrative_cantrip_service import positioned_scene, presentation, result
     from services.exploration_appearance_observer_service import observe_active_disguises
     from services.combat_action_rules_service import action_blocking_reasons
@@ -428,7 +428,9 @@ async def finish_disguise_cast(db, session, caster, req, saved, outcome):
             status = 'resolved'
             narration = '易容术生效，持续两小时。' if extended else '易容术生效，持续一小时。'
             details['expires_at_tick'] = effect.expires_at_tick
-    db.add(GameLog(session_id=session.id, role='system', log_type='system', content=narration))
+    if req.metamagic != 'subtle' or private_user_id:
+        visibility = {'visible_to_user_ids': [str(private_user_id)]} if req.metamagic == 'subtle' else None
+        db.add(GameLog(session_id=session.id, role='system', log_type='system', content=narration, visibility=visibility))
     if elapsed:
         await observe_active_disguises(db, session)
     return result(session, req, status, narration, elapsed_seconds=elapsed, **details)
@@ -477,7 +479,8 @@ async def cast_disguise(db, session, caster, req, user_id):
         if window and window.reactor_id:
             settled = result(session, req, 'pending_counterspell', '易容术等待反制选择。')
         else:
-            settled = await finish_disguise_cast(db, session, caster, req, saved, window.outcome if window else 'resolved')
+            settled = await finish_disguise_cast(db, session, caster, req, saved,
+                window.outcome if window else 'resolved', private_user_id=user_id)
             if window:
                 if settled['status'] == 'interrupted':
                     window.outcome = 'cancelled'

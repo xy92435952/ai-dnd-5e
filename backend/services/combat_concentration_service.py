@@ -24,13 +24,15 @@ def break_concentration_if_incapacitated(
     if not reasons:
         return None
 
+    from services.combat_disguise_service import public_disguise_concentration
     spell_name = char.concentration
+    display = public_disguise_concentration(spell_name)
     end_concentration_identity(char)
     reason_text = "、".join(reasons)
     return GameLog(
         session_id=session_id,
         role="system",
-        content=f"💔 {char.name} 因【{reason_text}】失去了【{spell_name}】的专注。",
+        content=f"💔 {char.name} 因【{reason_text}】失去了【{display}】的专注。",
         log_type="dice",
         dice_result={
             "type": "concentration",
@@ -107,18 +109,20 @@ def finish_concentration_check(char, check, session_id):
     if check.get(CHECK_KEY) and saved_concentration_replaced(char, check):
         return cancelled_concentration_check(char, check, session_id, 'concentration_replaced')
     roll_result = check["roll_result"]
+    from services.combat_disguise_service import public_disguise_concentration
     spell_name = check["spell_name"]
+    display = public_disguise_concentration(spell_name)
     war_caster_tag = "（战争施法者·优势）" if check.get("war_caster") else ""
     if check["broke"]:
         end_concentration_identity(char)
         message = (
-            f"💔 {char.name} 失去了【{spell_name}】的专注！"
+            f"💔 {char.name} 失去了【{display}】的专注！"
             f" CON豁免{war_caster_tag} DC{check['dc']}："
             f"d20={roll_result['d20']}+{roll_result['modifier']}={roll_result['total']} ❌"
         )
     else:
         message = (
-            f"🧘 {char.name} 维持了【{spell_name}】的专注。"
+            f"🧘 {char.name} 维持了【{display}】的专注。"
             f" CON豁免{war_caster_tag} DC{check['dc']}："
             f"d20={roll_result['d20']}+{roll_result['modifier']}={roll_result['total']} ✅"
         )
@@ -140,7 +144,9 @@ def finish_concentration_check(char, check, session_id):
 
 def cancelled_concentration_check(char, check, session_id, reason):
     check.update(broke=False, cancelled=True, cancellation_reason=reason)
+    from services.combat_disguise_service import public_disguise_concentration
+    display = public_disguise_concentration(check['spell_name'])
     return GameLog(session_id=session_id, role='system', log_type='dice',
-        content=f"{char.name} 原【{check['spell_name']}】专注已结束或被替换。关闭旧豁免，保留已结算伤害，不消耗不屈。",
+        content=f"{char.name} 原【{display}】专注已结束或被替换。关闭旧豁免，保留已结算伤害，不消耗不屈。",
         dice_result={**check['roll_result'], 'type': 'concentration', 'dc': check['dc'],
             'spell_name': check['spell_name'], 'broke': False, 'cancelled': True, 'cancellation_reason': reason})

@@ -437,6 +437,8 @@ async def test_subtle_ai_disguise_casts_in_silence_and_uses_no_counterspell(
     assert (await send(client, route+'/ai-turn', owner, request)).json() == initial.json()
     assert all(tag in row['payment'] for row in choices[0] if row.get('action_name') == '易容术')
     assert '_disguise_metamagic' not in initial.text and 'sorcery_points_paid' not in initial.text
+    if not ready:
+        assert '易容术' not in initial.text and initial.json().get('spell_result') is None
     await db_session.refresh(session)
     await db_session.refresh(combat)
     await db_session.refresh(caster)
@@ -448,9 +450,11 @@ async def test_subtle_ai_disguise_casts_in_silence_and_uses_no_counterspell(
         held = get_turn_state(combat, actor_id)['ready_action']
         assert held['metamagic'] == 'subtle' and held['sorcery_points_paid'] == 1
         moved = await send(client, route+'/move', guest, movement(combat, visitor, 3))
-        assert moved.json()['ready_action_results'][0]['applied']
+        assert moved.json()['ready_action_results'] == []
         await db_session.refresh(session)
         await db_session.refresh(caster)
+    public = await client.get(f'/game/sessions/{session.id}', headers=guest)
+    assert public.status_code == 200 and '易容术' not in str(public.json()['logs'])
     effect = read_gameplay_state(session).adjudication.disguises[disguise_owner_key(actor, combat)]
     assert effect.expires_at_tick == 600 and effect.spell_save_dc == (17 if enemy else 15)
     assert model.ainvoke.await_count == 1 and dice.call_count == 0
@@ -459,8 +463,6 @@ async def test_subtle_ai_disguise_casts_in_silence_and_uses_no_counterspell(
     if enemy:
         saved = session.game_state['enemies'][0]
         assert saved['spell_slots'] == {'2nd': 0} and saved['class_resources']['sorcery_points'] == 0
-        public = await client.get(f'/game/sessions/{session.id}', headers=guest)
-        assert public.status_code == 200
         assert 'metamagic_known' not in public.json()['game_state']['enemies'][0].get('class_resources', {})
     else:
         assert caster.spell_slots == {'1st': 1, '2nd': 1} and caster.class_resources['sorcery_points'] == 0
