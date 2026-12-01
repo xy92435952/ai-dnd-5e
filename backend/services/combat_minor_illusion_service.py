@@ -31,12 +31,16 @@ def validate_illusion_placement(session, combat, caster, placement, *, target_id
     origin = battle_position(session, read_gameplay_state(session), caster, combat)
     if origin is None:
         raise HTTPException(409, '当前战斗没有可信的施法起点。')
-    start, point = origin.model_dump(), illusion_board_point(placement)
+    validate_illusion_aim(origin.model_dump(), combat.grid_data, placement)
+
+
+def validate_illusion_aim(start, grid, placement):
+    point = illusion_board_point(placement)
     if not sphere_board_position(start):
         raise HTTPException(409, '当前战斗没有可信的施法起点。')
     if max(5 * abs(start['x'] - point['x']), 5 * abs(start['y'] - point['y']), abs(start['z'] - point['z'])) > 30:
         raise HTTPException(400, '次级幻象的落点须在30尺内。')
-    grid = combat.grid_data or {}
+    grid = grid or {}
     if terrain_kind(grid.get(f"{point['x']}_{point['y']}")) in SOLID_AREA_TERRAIN or shatter_path_blocked(grid, start, point):
         raise HTTPException(400, '该落点被实体或完全掩护阻隔。')
 

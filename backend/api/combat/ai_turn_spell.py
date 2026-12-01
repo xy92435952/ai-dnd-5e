@@ -24,6 +24,10 @@ def _compact_dict(data: dict) -> dict:
 
 def _build_ai_spell_dice_result(spell_resolution, tactical_decision: dict | None = None) -> dict:
     spell_data = spell_resolution.spell_data or {}
+    from services.combat_disguise_service import is_disguise_self
+    from services.combat_minor_illusion_service import is_minor_illusion
+    if is_minor_illusion(spell_data) or is_disguise_self(spell_data):
+        tactical_decision = None  # Appearance and location are actor-scoped observations.
     damage_type = getattr(spell_resolution, "damage_type", None)
     dice_detail = getattr(spell_resolution, "dice_detail", None)
     save_result = getattr(spell_resolution, "save_result", None)
@@ -521,7 +525,11 @@ async def handle_ai_spell_action(
             spell_attack_detail = "结果：法术攻击命中"
         else:
             spell_attack_detail = "结果：法术攻击未命中"
+    from services.combat_minor_illusion_service import is_minor_illusion
+    from services.combat_disguise_service import is_disguise_self
+    sensory_cast = is_minor_illusion(spell_resolution.spell_data) or is_disguise_self(spell_resolution.spell_data)
     vivid = None if (resume_cast or delayed or (spell_resolution.dice_detail or {}).get('spell_blocked')
+        or sensory_cast
         or spell_resolution.target_results) else await narrate_action(
         actor_name=actor_name,
         actor_class=ai_class,
@@ -589,7 +597,7 @@ async def handle_ai_spell_action(
         for hazard in (target.get('forced_movement') or {}).get('hazards', []))
     from services.combat_slow_cast_service import is_slow
     remember_result(session, combat, actor_id, cast_saved['turn_token'], result, saved=cast_saved,
-        allow_new_defense=bool(paid_terrain_defense or is_slow(spell_resolution.spell_data)
+        allow_new_defense=bool(sensory_cast or paid_terrain_defense or is_slow(spell_resolution.spell_data)
             or cast_saved.get('_slow_ai_roll') or cast_saved.get('_slow_ai_completion')))
     await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     return result

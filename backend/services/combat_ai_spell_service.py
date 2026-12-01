@@ -386,12 +386,15 @@ async def resolve_ai_spell_action(
     from services.combat_ray_spell_service import is_ray_spell
     from services.combat_acid_splash_service import is_acid_splash, validate_first_cantrip_targets
     from services.combat_core_spell_service import core_spell_kind, is_sleep, validate_core_spell
+    from services.combat_disguise_service import is_disguise_self
+    from services.combat_minor_illusion_service import is_minor_illusion
     from services.combat_spell_reference_service import execution_identity_fields, saved_spell_name
     from services.combat_slow_spell_delay_service import delay_paid_ai_spell, requires_slow_spell_roll, roll_slow_spell
     from services.combat_spell_roll_service import spell_action_cost
     resumed = resume_hit or resume_save or resume_counter
     slow_roll = (resumed or {}).get('_slow_spell_roll', 0)
     slow_completion = bool((resumed or {}).get('_slow_ai_completion'))
+    illusion_facts = {}
     starting_completion = slow_completion and resumed is resume_counter
     missile_plan = deepcopy((resumed or {}).get('magic_missile_plan'))
     orb_plan = deepcopy((resumed or {}).get('chromatic_orb_plan'))
@@ -494,7 +497,9 @@ async def resolve_ai_spell_action(
         if not spell_data:
             return None
         from services.rule_support_service import spell_admission_error
-        if not original_cast and spell_admission_error(spell_name, spell_data):
+        if not original_cast and spell_admission_error(spell_name, spell_data,
+                has_illusion_placement=bool(decision.get('_illusion_placement')),
+                has_disguise_cast=bool(decision.get('_disguise_cast'))):
             return None
         if not original_cast and not isinstance(caster, dict):
             from services.metamagic_service import tune_spell
@@ -551,6 +556,16 @@ async def resolve_ai_spell_action(
         casting_derived = spell_derived(caster, spell_data, actor_derived)
         spell_mod = _spell_modifier(casting_derived)
         spell_save_dc = casting_derived.get("spell_save_dc", 13)
+        if is_minor_illusion(spell_data) or is_disguise_self(spell_data):
+            if is_enemy or ready_cast or counter_origin is None:
+                return None
+            from pydantic import ValidationError
+            from services.combat_ai_illusion_service import capture_ai_illusion
+            try:
+                illusion_facts = capture_ai_illusion(session,combat,caster,spell_data,spell_level,decision,spell_target)
+            except (HTTPException,ValidationError,ValueError):
+                return None
+            spell_save_dc = illusion_facts.get('disguise_save_dc',spell_save_dc)
         bonus_healing = actor_derived.get("bonus_healing", False)
         if single_snapshot:
             spell_mod = single_snapshot['spell_context']['spell_mod']
@@ -754,7 +769,11 @@ async def resolve_ai_spell_action(
         except HTTPException:
             return None
         paid_slot = None
-        if not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed'):
+        free_disguise = (illusion_facts.get('disguise_cast') or {}).get('resource') == 'magic_initiate'
+        if free_disguise:
+            from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
+            consume_magic_initiate_spell_use(caster)
+        elif not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed'):
             if not consume_ai_spell_slot(caster, spell_level):
                 return None
             paid_slot = ai_spell_slot_key(spell_level)
@@ -819,6 +838,7 @@ async def resolve_ai_spell_action(
             **({'_slow_spell_roll': slow_roll} if slow_roll else {}),
             **({'_sleep_center': deepcopy(center)} if is_sleep(spell_data) else {}),
             **({'_slow_area_aim': deepcopy(center)} if slow_roll >= 11 and (area_plan or core_kind == 'sleep') else {}),
+            **illusion_facts,
             **original_save_fields,
             **({'chromatic_orb_plan': deepcopy(orb_plan)} if orb_plan else {}),
             **({'single_attack': deepcopy(single_attack)} if single_attack else {}),
@@ -835,6 +855,10 @@ async def resolve_ai_spell_action(
             caster = next((e for e in enemies if str(e.get('id')) == caster_id), caster)
     if slow_roll >= 11 and not slow_completion:
         return delay_paid_ai_spell(combat, caster_id, actor_name, resumed or context, counter_origin)
+    if (is_minor_illusion(spell_data) or is_disguise_self(spell_data)) and combat and not is_enemy and not ready_cast:
+        from services.combat_ai_illusion_service import apply_ai_illusion
+        return apply_ai_illusion(session,combat,caster,name=spell_name,level=spell_level,spell=spell_data,
+            dc=spell_save_dc,facts=resumed or illusion_facts,target_id=spell_target)
     if missile_plan:
         from services.combat_ai_magic_missile_service import resolve_ai_magic_missile
         context = resumed if resumed else {

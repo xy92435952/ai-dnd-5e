@@ -1091,6 +1091,17 @@ async def _ai_combat_turn_locked(
     if spell_response is not None:
         return await _broadcast_ai_turn_result(session, combat, db, spell_response, user_id)
 
+    if decided_action == 'spell' and achar:
+        from services.combat_ai_role_decision_service import _resolve_spell_name
+        from services.combat_disguise_service import is_disguise_self
+        from services.combat_minor_illusion_service import is_minor_illusion
+        resolved = _resolve_spell_name(decision.get('action_name') or '', achar)
+        if resolved and (is_minor_illusion(resolved[1]) or is_disguise_self(resolved[1])):
+            response = await handle_ai_simple_action(combat, session, db, turn_order, next_index,
+                actor_id, actor_name, 'dodge', None, '原幻象选择已不可用，保持防御。', positions, is_enemy,
+                character=achar, enemies=enemies, session_id=session_id, user_id=user_id)
+            return await _broadcast_ai_turn_result(session, combat, db, response, user_id)
+
     # A declined/unavailable bonus spell must not fall through to a free Attack action.
     if not decision_allowed(_get_ts(combat, actor_id),
             {'action_type': 'war_magic' if decided_action == 'war_magic' else 'attack'}, actor=achar or e):

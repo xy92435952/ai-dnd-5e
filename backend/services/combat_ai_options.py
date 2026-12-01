@@ -35,7 +35,8 @@ def usable_spell_names(actor):
     learned = actor.get('prepared_spells') if mode in {'prepared', 'spellbook'} else (
         list(actor.get('known_spells') or []) + list(actor.get('prepared_spells') or []))
     from services.spell_reference_service import character_spell_names
-    return sorted(set(character_spell_names(actor, ['cantrips']) + list(learned or [])))
+    return sorted(set(character_spell_names(actor, ['cantrips']) + list(learned or []))
+        | set(actor.get('_illusion_sources') or {}))
 
 
 def movement_budget(actor):
@@ -178,6 +179,7 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
 
     from services.dnd_rules import normalize_conditions
     silenced = 'silenced' in normalize_conditions(actor.get('conditions') or [])
+    sensory_spells = set()
     for name in usable_spell_names(actor):
         resolved = _resolve_spell_name(name)
         if not resolved:
@@ -186,6 +188,20 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
         from services.spell_component_service import component_definition
         # Keep the old conservative fallback only for unreviewed definitions.
         if silenced and component_definition(spell) is None:
+            continue
+        from services.combat_disguise_service import is_disguise_self
+        from services.combat_minor_illusion_service import is_minor_illusion
+        if is_minor_illusion(spell) or is_disguise_self(spell):
+            if actor_is_enemy or name in sensory_spells:
+                continue
+            sensory_spells.add(name)
+            from services.combat_ai_illusion_service import illusion_options
+            from services.spell_material_service import material_error
+            if material_error(actor,spell,others=[*all_characters,*all_enemies]):
+                continue
+            for choice in illusion_options(spell,actor.get('_illusion_sources') or {},origin,targets,positions,grid_data):
+                options.append({'action_type':'spell','action_name':name,'move_first':False,
+                    'target_id':str(actor['id']) if is_disguise_self(spell) else None,**choice})
             continue
         from services.rule_support_service import spell_admission_error
         from services.combat_ray_spell_service import is_ray_spell
@@ -386,7 +402,8 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
     best_by_action = {}
     for option in options:
         # A Fighter can always conserve resources by choosing a plain attack.
-        category = (option['action_type'], bool(option.get('attack_maneuver')), bool(option.get('bonus_maneuver')))
+        category = (option['action_type'], bool(option.get('attack_maneuver')), bool(option.get('bonus_maneuver')),
+            option.get('action_name') if option.get('presentation') else None)
         best_by_action.setdefault(category, option)
     chosen = list(best_by_action.values())
     seen = set()
@@ -395,6 +412,7 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
             option.get('attack_maneuver'), option.get('maneuver_target_id'), option.get('bonus_maneuver'), option.get('bonus_target_id'),
             option.get('commanders_is_ranged'),
             option.get('spell_damage_type'),
+            option.get('presentation'), option.get('payment'),
             str(option.get('_destination')))
         if key not in seen and option not in chosen:
             chosen.append(option)

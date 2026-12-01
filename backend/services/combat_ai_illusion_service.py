@@ -1,0 +1,132 @@
+"""Generate and execute bounded sensory choices for automated party members."""
+from uuid import uuid4
+
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+from schemas.narrative_cantrip import BattleDisguiseCast, IllusionPlacement
+from services.cantrip_source_service import bound_source, source_options
+from services.combat_ai_spell_models import AiSpellResolution, SLOT_KEYS
+from services.combat_disguise_service import (
+    apply_battle_disguise, disguise_save_dc, is_disguise_self, require_disguise_cast,
+    validate_disguise_battle, validate_disguise_resource,
+)
+from services.combat_minor_illusion_service import (
+    apply_minor_illusion, is_minor_illusion, require_illusion_placement, validate_illusion_aim, validate_illusion_placement,
+)
+from services.exploration_disguise_service import OUTFITS, active_disguise
+from services.exploration_illusion_service import battle_position, live_illusions
+from services.exploration_sleep_service import slot_access
+from services.gameplay_domain import read_gameplay_state
+
+
+def illusion_sources(session, combat, caster):
+    state = read_gameplay_state(session)
+    if battle_position(session, state, caster, combat) is None:
+        return {}
+    sources = {}
+    caster_id = str(caster.id)
+    try:
+        if (not any(effect.caster_id == caster_id for effect in live_illusions(session, state, combat))
+                and source_options(caster, '次级幻象')):
+            sources['次级幻象'] = [(0, None)]
+        if active_disguise(session, state, caster.id) is None:
+            learned, free = slot_access(caster, 1, '易容术')
+            payments = [(1, 'magic_initiate')] if free else []
+            slot = next((index for index, key in enumerate(SLOT_KEYS, 1)
+                if (caster.spell_slots or {}).get(key, 0) > 0), None)
+            if learned and slot:
+                payments.append((slot, 'slot'))
+            if payments:
+                sources['易容术'] = payments
+    except (HTTPException, ValueError):
+        return sources  # Invalid spell access does not suppress other combat options.
+    return sources
+
+
+def _minor_illusion_point(origin, targets, positions, grid):
+    # A single validated floor/elevation point serves both sensory presets.
+    # Start beside creatures the caster can perceive, then try their own vicinity.
+    neighbors = ((1,0), (-1,0), (0,1), (0,-1), (1,1), (-1,-1), (1,-1), (-1,1))
+    centers = [*(positions[str(target['id'])] for target in targets), origin]
+    occupied = {(point['x'],point['y']) for point in centers}
+    for center in centers:
+        for dx, dy in neighbors:
+            point = {'x':center['x']+dx,'y':center['y']+dy,'z':center.get('z',0)}
+            if (point['x'],point['y']) in occupied:
+                continue
+            try:
+                placement = IllusionPlacement(mode='image',option_id='chair',point=point)
+                validate_illusion_aim(origin,grid,placement)
+            except (HTTPException, ValidationError):
+                continue
+            return placement.point
+    return None
+
+
+def illusion_options(spell, sources, origin, targets, positions, grid):
+    if is_minor_illusion(spell):
+        if not sources.get('次级幻象') or not origin:
+            return []
+        point = _minor_illusion_point(origin,targets,positions,grid)
+        if point is None:
+            return []
+        return [
+            {'spell_level':0, '_illusion_placement':IllusionPlacement(
+                mode=mode,option_id=option,point=point).model_dump(mode='json'),
+                'presentation':label, '_score':-3,
+                'reason':f'在格点 ({point.x}, {point.y})、高度 {point.z:g} 尺制造{label}'}
+            for mode, option, label in (('image','chair','木椅图像'), ('sound','footsteps','脚步声'))
+        ]
+    return [
+        {'spell_level':level, '_disguise_cast':BattleDisguiseCast(
+            appearance={'height_inches':0,'build':'same','outfit':outfit},resource=resource).model_dump(mode='json'),
+            'presentation':OUTFITS[outfit], 'payment':'魔法学徒次数' if resource=='magic_initiate' else f'{level}环法术位',
+            'reason':f'只改变自己的装束，显现为{OUTFITS[outfit]}', '_score':-5 if resource=='magic_initiate' else -8}
+        for level, resource in sources.get('易容术', []) for outfit in ('traveler','plain')
+    ]
+
+
+def capture_ai_illusion(session, combat, caster, spell, level, decision, target_id):
+    if not decision.get('_planned') or combat is None or isinstance(caster,dict):
+        raise HTTPException(400, '需要从当前托管角色的合法表现候选中选择。')
+    if is_minor_illusion(spell):
+        if level != 0 or bound_source(spell) is None:
+            raise HTTPException(400, '当前角色缺少可施放次级幻象的戏法来源。')
+        choice = IllusionPlacement.model_validate(decision.get('_illusion_placement'))
+        validate_illusion_placement(session,combat,caster,choice,target_ids=[target_id] if target_id else [])
+        return {'illusion_placement':choice.model_dump(mode='json'),'ai_illusion_effect_id':str(uuid4())}
+    choice = BattleDisguiseCast.model_validate(decision.get('_disguise_cast'))
+    if not 1 <= level <= 9:
+        raise HTTPException(400, '易容术的环级必须在1至9之间。')
+    validate_disguise_battle(session,combat,caster,target_ids=[target_id] if target_id else [])
+    validate_disguise_resource(caster,level,choice.resource)
+    return {'disguise_cast':choice.model_dump(mode='json'),
+        'disguise_save_dc':disguise_save_dc(caster,spell,choice.resource),'ai_illusion_effect_id':str(uuid4())}
+
+
+def apply_ai_illusion(session, combat, caster, *, name, level, spell, dc, facts, target_id):
+    caster_id = str(caster.id)
+    result = AiSpellResolution(spell_name=name,spell_level=level,spell_target=None,spell_data=spell,
+        is_cantrip=level==0,mechanical_narration=f'{caster.name}施放{name}。',dice_detail={'illusion_applied':True})
+    try:
+        if is_minor_illusion(spell):
+            placement = require_illusion_placement({**facts,'spell_level':level})
+            validate_illusion_placement(session,combat,caster,placement,target_ids=[target_id] if target_id else [])
+            identity = facts.get('ai_illusion_effect_id')
+            if not isinstance(identity,str) or not identity or type(dc) is not int:
+                raise HTTPException(409, '原次级幻象缺少施法难度或效果编号。')
+            apply_minor_illusion(session,combat,caster_id,{'pending_spell_id':identity},placement,dc)
+        else:
+            disguise = require_disguise_cast(facts)
+            validate_disguise_battle(session,combat,caster,target_ids=[target_id] if target_id else [])
+            saved_dc = facts.get('disguise_save_dc')
+            if type(saved_dc) is not int or saved_dc != dc:
+                raise HTTPException(409, '原易容术缺少施法难度。')
+            apply_battle_disguise(session,caster_id,{'spell_level':level,'disguise_save_dc':saved_dc},disguise)
+            result.spell_target = caster_id
+            result.target_name = caster.name
+    except HTTPException as exc:
+        result.mechanical_narration = f'{caster.name}的{name}未生效。{exc.detail}'
+        result.dice_detail = {'cancelled':True,'spell_blocked':True}
+    return result
