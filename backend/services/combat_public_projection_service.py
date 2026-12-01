@@ -61,7 +61,7 @@ def public_combat_payload(prompt, *, viewer_character_id=None):
         'pending_shove_fall',
         'blight_plant_snapshot', 'blight_plant_save', '_plant_bindings', '_plant_visibility', 'blight_plant_applications',
         '_ice_storm_terrain_sources', 'toll_spell_policy', 'toll_cast_snapshot', 'toll_target_facts', 'illusion_placement',
-        'disguise_cast', 'disguise_save_dc', 'ready_illusion_cast', 'ai_illusion_effect_id',
+        'disguise_cast', 'disguise_save_dc', 'ready_illusion_cast', 'ready_enemy_control_cast', 'ai_illusion_effect_id',
         '_illusion_placement', '_disguise_cast', '_disguise_metamagic', '_illusion_sources', '_dismiss_disguise_id', '_monster_spell_grant',
         '_monster_spell_grant_id', '_monster_spell_grant_spent', 'npc_spell_grant_spent', 'spellcasting_grants',
         'wild_magic_parent', 'wild_magic_cast_state', 'wild_magic_check_turn',

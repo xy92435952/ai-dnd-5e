@@ -14,6 +14,7 @@ from services.concentration_identity_service import INSTANCE_KEY, end_concentrat
 
 
 READY_SPELL_CONCENTRATION_PREFIX = "准备法术: "
+READY_CONTROL_CAST = 'ready_enemy_control_cast'
 
 
 @dataclass
@@ -43,6 +44,14 @@ def ready_spell_concentration_matches(ready_action: dict[str, Any], concentratio
         spell_name = ready_action.get("spell_name")
         marker = build_ready_spell_concentration_name(spell_name) if spell_name else ""
     return bool(marker and str(concentration or "") == str(marker))
+
+
+def matches_ready_control_hold(caster, ready):
+    if READY_CONTROL_CAST not in ready:
+        return True
+    cast = ready[READY_CONTROL_CAST]
+    identity = cast.get('hold_id') if isinstance(cast, dict) else None
+    return bool(identity and identity == (field(caster, 'class_resources') or {}).get(INSTANCE_KEY, {}).get('id'))
 
 
 def build_ready_spell_actor_state(
@@ -107,7 +116,8 @@ async def clear_expired_ready_spell_concentration_hold(
         from sqlalchemy.orm.attributes import flag_modified
         state = deepcopy(session.game_state or {}) if session is not None else {}
         enemy = next((row for row in state.get('enemies', []) if str(row.get('id')) == actor_id), None)
-        if enemy is None or not ready_spell_concentration_matches(expiry, enemy.get('concentration')):
+        if (enemy is None or not ready_spell_concentration_matches(expiry, enemy.get('concentration'))
+                or not matches_ready_control_hold(enemy, expiry)):
             return None
         end_concentration_identity(enemy)
         session.game_state = state

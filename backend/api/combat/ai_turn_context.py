@@ -133,6 +133,10 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
                 actor_full['_illusion_sources'] = sources
                 if triggers := planned_illusion_triggers(session, combat, caster, [*party, *enemies]):
                     actor_full['_illusion_ready_triggers'] = triggers
+        if e:
+            from services.combat_ai_ready_control_service import MENU, enemy_control_ready_options
+            if options := enemy_control_ready_options(session, combat, e, party, enemies):
+                actor_full[MENU] = options
         if achar and is_ai_controlled(session, achar):
             from services.combat_ai_cure_wounds_service import cure_wounds_options
             if options := await cure_wounds_options(db, session, combat, achar, party, enemies):

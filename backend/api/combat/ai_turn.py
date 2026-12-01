@@ -1057,8 +1057,14 @@ async def _ai_combat_turn_locked(
         from services.metamagic_service import TWINNED_CURE_WOUNDS
 
         declare = declare_ai_ready_twinned if decision.get(TWINNED_CURE_WOUNDS) else declare_ai_ready_illusion
-        prepared = await declare(db, session=session, combat=combat,
-            caster=e if is_enemy else achar, enemies=enemies, decision=decision)
+        prepared = None
+        if is_enemy:
+            from services.combat_ai_ready_control_service import declare_enemy_control_ready
+            prepared = await declare_enemy_control_ready(db, session=session, combat=combat,
+                caster=e, enemies=enemies, decision=decision)
+        if prepared is None:
+            prepared = await declare(db, session=session, combat=combat,
+                caster=e if is_enemy else achar, enemies=enemies, decision=decision)
         if prepared is not None:
             await commit_revisioned(db, session, session_changed=True, combat_changed=True)
             return await _broadcast_ai_turn_result(session, combat, db, prepared, user_id)
