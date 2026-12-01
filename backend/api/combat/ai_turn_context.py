@@ -35,7 +35,8 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
     from services.weapon_bond_service import plane_of
     combatants = {str(entry.get('character_id')) for entry in (combat.turn_order or [])} if combat else set()
     from services.combat_banishment_service import is_banished
-    for c in await _roster.party():
+    party = await _roster.party()
+    for c in party:
         if is_banished(c):
             continue
         derived = get_effective_derived(c)
@@ -118,9 +119,11 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
         from api.combat._shared import _get_ts
         actor_full['turn_state'] = dict(_get_ts(combat, actor_id))
         if (caster := e if is_enemy else achar) is not None:
-            from services.combat_ai_illusion_service import illusion_sources
+            from services.combat_ai_illusion_service import illusion_sources, planned_illusion_trigger
             if sources := illusion_sources(session, combat, caster, participants=[*all_characters, *enemies]):
                 actor_full['_illusion_sources'] = sources
+                if achar and (trigger := planned_illusion_trigger(session, combat, achar, [*party, *enemies])):
+                    actor_full['_illusion_ready_trigger'] = trigger
     actor_full['current_plane'] = plane_of(e if is_enemy else achar, session)
     actor_full['scene_plane'] = plane_of(None, session)
 

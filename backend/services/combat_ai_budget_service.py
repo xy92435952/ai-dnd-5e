@@ -47,7 +47,7 @@ def action_allowed(state, action, spell=None, *, actor=None):
 
 
 def decision_allowed(state, decision, *, actor=None):
-    from services.combat_action_rules_service import is_slowed
+    from services.combat_action_rules_service import can_take_reaction, is_slowed
     if is_slowed(actor) and (decision.get('bonus_maneuver') or decision.get('attack_maneuver') == 'commanders'):
         return False
     if decision.get('action_type') == 'war_magic':
@@ -56,11 +56,14 @@ def decision_allowed(state, decision, *, actor=None):
         return (not slow_action_error(actor, state, 'bonus', makes_attack=True)
             and available_war_magic(actor, state))
     spell = None
-    if decision.get('action_type') == 'spell':
+    kind = decision.get('action_type', 'attack')
+    if kind == 'ready_spell' and (state.get('reaction_used') or not can_take_reaction(actor)):
+        return False
+    if kind in {'spell','ready_spell'}:
         from services.combat_ai_role_decision_service import _resolve_spell_name
         resolved = _resolve_spell_name(decision.get('action_name') or '', actor)
         spell = resolved[1] if resolved else None
-    return action_allowed(state, decision.get('action_type', 'attack'), spell, actor=actor)
+    return action_allowed(state, 'spell' if kind == 'ready_spell' else kind, spell, actor=actor)
 
 
 def begin_ai_action(combat, actor_id, *, kind=None):

@@ -58,7 +58,8 @@ def require_subtle_ready_receipt(session, combat, caster_id, ready, *, window=No
         raise HTTPException(409, '原精妙准备法术的声明或费用已改变，请刷新。')
 
 
-async def stage(db, *, session, combat, caster, ready, spell, receipt_key, payload, concentration_effect_updates):
+async def stage(db, *, session, combat, caster, ready, spell, receipt_key, payload, concentration_effect_updates,
+        ai_turn=False):
     identity = str(uuid4())
     from services.combat_wild_magic_ready_service import capture_ready_wild_magic
     wild_snapshot = capture_ready_wild_magic(caster, ready)
@@ -66,6 +67,7 @@ async def stage(db, *, session, combat, caster, ready, spell, receipt_key, paylo
         caster_id=str(caster.id), pending_spell_id=identity, pending_snapshot=deepcopy(ready),
         concentration_id=(caster.class_resources or {}).get(INSTANCE_KEY, {}).get('id'),
         cast_state={'origin': {'receipt_key': receipt_key or f'ready-cast:{identity}', 'payload': payload},
+            **({'ai_ready_turn': True} if ai_turn else {}),
             **({'wild_magic_declaration_snapshot': wild_snapshot} if wild_snapshot else {}),
             **({'ready_subtle_fingerprint': combat_command_fingerprint(ready)} if ready.get('metamagic') == 'subtle' else {}),
             'actor_name': caster.name, 'concentration_effect_updates': deepcopy(concentration_effect_updates)},
@@ -93,7 +95,8 @@ async def continue_cast(db, session, combat, window):
     ready = deepcopy(window.pending_snapshot)
     updates = deepcopy(window.cast_state.get('concentration_effect_updates', []))
     same_hold = owned and hold_matches(caster, window)
-    valid = owned and matches(session, combat, window) and same_hold
+    owns_turn = owned and matches(session, combat, window)
+    valid = owns_turn and same_hold
     reaction = None
     waiting = bool(window.reactor_id)
     if waiting:
@@ -127,7 +130,8 @@ async def continue_cast(db, session, combat, window):
                 caster=caster, ready=ready, window=window)
             if child is not None:
                 return child
-        db.add(GameLog(session_id=session.id, role='player', content=narration, log_type='combat', dice_result=dice))
+        role = f"companion_{caster.name}" if owned and window.cast_state.get('ai_ready_turn') else 'player'
+        db.add(GameLog(session_id=session.id, role=role, content=narration, log_type='combat', dice_result=dice))
     held = not waiting and window.outcome == 'resolved'
     actor_state = build_ready_spell_actor_state(caster) if owned else None
     if actor_state and updates:
@@ -142,10 +146,15 @@ async def continue_cast(db, session, combat, window):
         'actor_state': actor_state, 'caster_state': actor_state,
         'concentration_started': bool(waiting or held), 'concentration_ended': bool(not waiting and not held and same_hold),
         'concentration_spell_name': ready['concentration_spell_name'], 'concentration_effect_updates': updates,
-        'combat': await _build_combat_snapshot(db, session, combat, viewer_character_id=window.caster_id),
         'combat_over': not session.combat_active, 'outcome': None, 'dice_result': dice, 'special_action': dice}
+    if not window.cast_state.get('ai_ready_turn'):
+        response['combat'] = await _build_combat_snapshot(db, session, combat, viewer_character_id=window.caster_id)
     origin = window.cast_state['origin']
     remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
         actor_id=window.caster_id, payload=origin['payload'], response=response)
+    if window.cast_state.get('ai_ready_turn'):
+        from services.combat_ai_ready_illusion_service import finish_ai_ready_declaration
+        response = await finish_ai_ready_declaration(db, session, combat, caster, window, response,
+            advance=owns_turn and not waiting and not window.cast_state.get('closing_combat'))
     event = CombatUpdate(**{key: value for key, value in response.items() if key != 'combat'})
     return response, event

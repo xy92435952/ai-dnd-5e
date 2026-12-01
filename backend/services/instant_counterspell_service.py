@@ -1275,11 +1275,14 @@ async def remember_choices(db, session, combat, window, response):
                 'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield',
                 'enemy_riposte_weapon_absorb', 'enemy_riposte_weapon_shield', 'enemy_active_sweep_absorb', 'enemy_active_sweep_shield'}:
             follow = None  # Each stack choice is refreshed from the paid parent on every decision.
+        elif window.cast_state.get('ai_ready_turn'):
+            from services.ai_counterspell_service import identity
+            follow = identity(window.combat_id, window.turn_token)
         else:
             follow = movement_receipt if ready_enemy else window.cast_state['origin']['receipt_key']
         remember_combat_response(session, key=key, combat_id=window.combat_id,
             actor_id=choice['actor_id'], payload=choice['payload'], response=answer, follow_spell_receipt=follow)
-        if follow and (movement_receipt or parent_kind in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS
+        if follow and (window.cast_state.get('ai_ready_turn') or movement_receipt or parent_kind in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS
                 | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS
                 | {ENEMY_SHIELD, 'incoming_rebuke_absorb', 'enemy_active_weapon_absorb'}):
             answer = await replay_following_spell(db, session, combat_receipt(session, key), answer)
@@ -1489,7 +1492,7 @@ async def close_windows(db, session, combat):
         if window.combat_id != str(combat.id):
             continue
         clear_prompt(combat, window)
-        if window.engine in {'ai', 'defense', 'spell_defense'}:
+        if window.engine in {'ai', 'defense', 'spell_defense'} or window.cast_state.get('ai_ready_turn'):
             window.cast_state['closing_combat'] = True
         window.outcome = 'cancelled'
         response, _ = await continue_cast(db, session, combat, window)

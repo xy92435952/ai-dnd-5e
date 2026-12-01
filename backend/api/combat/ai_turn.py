@@ -380,7 +380,7 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
             or prompt.get('reaction_move_feather_fall_counterspell')
             or prompt.get('pushing_feather_fall_counterspell'))) or is_ai_area_fall_prompt(prompt)
         or opportunity_shield or result.get('pending_concentration')
-        or result.get('pending_after_damage') else {})
+        or result.get('pending_after_damage') or result.get('action') == 'ready_action' else {})
     await _broadcast_combat(
         session,
         combat,
@@ -417,6 +417,9 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
                 or any(prompt.get(flag) for flag in ALLIED_WEAPON_FLAGS.values()) else {}),
             spell_result=result.get("spell_result"),
             special_action=result.get("special_action"),
+            **({key: result.get(key) for key in ('action', 'ready_action', 'concentration_started',
+                'concentration_ended', 'concentration_spell_name', 'concentration_effect_updates')}
+                if result.get('action') == 'ready_action' else {}),
             save=result.get("save"),
             target_results=result.get("target_results") or [],
             aoe_results=result.get("aoe_results") or [],
@@ -1023,6 +1026,16 @@ async def _ai_combat_turn_locked(
     decided_target_id = decision.get("target_id")
     decided_action = decision.get("action_type", "attack")
     decided_reason = decision.get("reason", "")
+    if decided_action == 'ready_spell':
+        from services.combat_ai_ready_illusion_service import declare_ai_ready_illusion
+        prepared = await declare_ai_ready_illusion(db, session=session, combat=combat,
+            caster=achar, enemies=enemies, decision=decision)
+        if prepared is not None:
+            await commit_revisioned(db, session, session_changed=True, combat_changed=True)
+            return await _broadcast_ai_turn_result(session, combat, db, prepared, user_id)
+        decided_action, decided_target_id = 'dodge', None
+        decided_reason = '原准备条件已不可用，保持防御。'
+        decision = {'action_type': 'dodge', '_planned': True}
     simple_response = await handle_ai_simple_action(
         combat,
         session,

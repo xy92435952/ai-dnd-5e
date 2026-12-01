@@ -11,6 +11,7 @@ from services.combat_disguise_service import (
     apply_battle_disguise, disguise_save_dc, is_disguise_self, require_disguise_cast,
     validate_disguise_battle, validate_disguise_resource,
 )
+from services.combat_fear_service import can_see_fear_source
 from services.combat_minor_illusion_service import (
     apply_minor_illusion, is_minor_illusion, require_illusion_placement, validate_illusion_aim, validate_illusion_placement,
 )
@@ -25,6 +26,31 @@ from services.spell_service import spell_service
 
 
 MINOR_ILLUSION = '次级幻象'
+
+
+def planned_illusion_trigger(session, combat, caster, participants):
+    """Pick the first observable creature due to act before the caster's next turn."""
+    state = read_gameplay_state(session)
+    origin = battle_position(session, state, caster, combat)
+    if origin is None:
+        return None
+    by_id = {str(field(actor, 'id')): actor for actor in participants}
+    order = list(combat.turn_order or ())
+    index = combat.current_turn_index
+    for row in [*order[index + 1:], *order[:index]]:
+        identity = str(row.get('character_id'))
+        other = by_id.get(identity)
+        if not other or field(other, 'hp_current', 0) <= 0:
+            continue
+        point = battle_position(session, state, other, combat)
+        if point and can_see_fear_source(caster, other, origin.model_dump(), point.model_dump(), combat.grid_data):
+            return identity
+    return None
+
+
+def can_automate_ready_illusion(derived, spell_level):
+    # A leveled Wild Magic Ready can open a second reaction tree on declaration.
+    return spell_level == 0 or not (derived.get('subclass_effects') or {}).get('wild_magic')
 
 
 def _enemy_spell_dc(caster):
