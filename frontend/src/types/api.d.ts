@@ -4921,9 +4921,9 @@ export interface components {
         ExplorationReactionRequest: {
             /**
              * Absorb Elements Source
-             * @description 使用魔法学徒次数施放探索反应吸收元素。
+             * @description 选择吸收元素的免费专长次数或奇械师入门法术位。
              */
-            absorb_elements_source?: "magic_initiate" | null;
+            absorb_elements_source?: ("magic_initiate" | "artificer_initiate" | "artificer_initiate_slot") | null;
             /** Character Id */
             character_id?: string | null;
             /**
@@ -6446,9 +6446,9 @@ export interface components {
             absorb_elements_damage_type?: ("acid" | "cold" | "fire" | "lightning" | "thunder") | null;
             /**
              * Absorb Elements Source
-             * @description 使用魔法学徒次数施放一环吸收元素。
+             * @description 选择吸收元素的免费专长次数或奇械师入门法术位。
              */
-            absorb_elements_source?: "magic_initiate" | null;
+            absorb_elements_source?: ("magic_initiate" | "artificer_initiate" | "artificer_initiate_slot") | null;
             /** Attack Maneuver */
             attack_maneuver?: ("none" | "precision" | "lunging") | null;
             /** Automatic Reaction */

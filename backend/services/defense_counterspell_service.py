@@ -233,6 +233,9 @@ async def resolve_cast(db, session, combat, window):
     waiting = bool(window.reactor_id)
     incoming, context = window.pending_snapshot, window.cast_state
     origin, kind, payment = context['origin'], context['kind'], context['payment']
+    if kind == 'absorb_elements':
+        from services.hazard_absorb_counterspell_service import absorb_elements_payment_matches
+        valid = valid and absorb_elements_payment_matches(window)
     effect = {key: value for key, value in payment.items() if key != 'absorption'}
     reaction, settled, lair, outcome = None, None, None, None
     if waiting:
@@ -275,8 +278,10 @@ async def resolve_cast(db, session, combat, window):
                     from api.combat.ai_turn_utils import build_deferred_lair_action_prompt
                     lair = await build_deferred_lair_action_prompt(combat, session, db,
                         combat.turn_order or [], incoming.get('deferred_lair_action'))
+        from services.artificer_initiate_service import SOURCE_ID
         from services.magic_initiate_spell_service import MAGIC_INITIATE_RESOURCE_SOURCE
-        cost = '魔法学徒次数' if payment.get('resource_source') == MAGIC_INITIATE_RESOURCE_SOURCE else '法术位'
+        cost = {SOURCE_ID: '奇械师入门次数', MAGIC_INITIATE_RESOURCE_SOURCE: '魔法学徒次数'}.get(
+            payment.get('resource_source'), '法术位')
         narration = ('防御法术生效。' if window.outcome == 'resolved' else
             f'防御法术被反制，已付反应与{cost}保留。' if window.outcome == 'countered' else
             f'防御施法已失效，已付反应与{cost}保留。')

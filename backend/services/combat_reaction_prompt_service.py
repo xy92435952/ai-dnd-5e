@@ -4,7 +4,7 @@ from services.combat_action_rules_service import can_take_reaction
 from services.dnd_rules import _normalize_class
 from services.combat_reaction_service import (
     absorb_elements_damage_choices, get_cutting_words_die,
-    absorb_elements_resources, available_shield_slots, available_shield_feat,
+    absorb_elements_resources, available_shield_slots, available_shield_feat, describe_absorb_elements_resource,
     calculate_shield_prevention, calculate_uncanny_dodge_prevention,
 )
 
@@ -117,14 +117,13 @@ def build_reaction_prompt(
     for absorb_preview in absorb_previews:
         for resource in absorb_sources:
             slot_level = resource['spell_slot_level']
-            source = resource.get('absorb_elements_source')
+            label, cost = describe_absorb_elements_resource(resource, detailed=True)
             available_reactions.append({
                 **resource,
                 "id": "absorb_elements",
-                "name": '吸收元素 · 魔法学徒' if source else f"吸收元素 · {slot_level}环",
+                "name": label,
                 "type": "absorb_elements",
-                "cost": (f"反应 + 魔法学徒次数（剩余{resource['uses_remaining']}，长休恢复）" if source
-                    else f"反应 + {slot_level}环法术位（剩余{resource['slots_remaining']}）"),
+                "cost": cost,
                 "slot_level_number": slot_level,
                 "effect": _absorb_effect(absorb_preview['damage_type'], slot_level,
                     absorb_preview['original_damage'], absorb_preview['reduced_damage']),
@@ -231,7 +230,8 @@ def build_reaction_prompt(
     )
     reactions = available_reactions
     available_reactions = [item for item in reactions
-        if not reaction_component_error(player_check, item['type'], others=component_others)]
+        if not reaction_component_error(player_check, item['type'], others=component_others,
+            spell_resource=item.get('absorb_elements_source'))]
     for kind in ('shield', 'absorb_elements', 'hellish_rebuke'):
         if not any(item['type'] == kind for item in reactions):
             continue
@@ -300,8 +300,8 @@ def build_reaction_prompt(
                 **({key: reaction[key] for key in ('id', 'shield_source', 'resource_source')}
                     if reaction.get('shield_source') else {}),
                 **({'rebuke_source': reaction['rebuke_source']} if reaction.get('rebuke_source') else {}),
-                **({key: reaction[key] for key in ('absorb_elements_source', 'resource_source', 'uses_remaining', 'cost')}
-                    if reaction.get('absorb_elements_source') else {}),
+                **({key: reaction[key] for key in ('absorb_elements_source', 'resource_source', 'uses_remaining', 'cost')
+                    if key in reaction} if reaction.get('absorb_elements_source') else {}),
                 **({'absorb_elements_damage_type': reaction['absorb_elements_damage_type']}
                     if reaction['type'] == 'absorb_elements' else {}),
                 **({'metamagic': reaction['metamagic'], 'cost': reaction['cost']}

@@ -102,10 +102,17 @@ async def test_omitted_slot_keeps_legacy_lowest_choice_and_receipt(
     assert await state(db_session, session, combat, ward) == before
 
 
+@pytest.mark.parametrize('feat_slot', [False, True])
 async def test_high_slot_actual_retaliation_cast_then_next_turn_melee_rider_once(
-    client, db_session, absorb_battle, combat_server_dice, monkeypatch,
+    client, db_session, absorb_battle, combat_server_dice, monkeypatch, feat_slot,
 ):
+    from services.artificer_initiate_service import RESOURCE_KEY, SLOT_SOURCE
+
     session, _, combat, headers, ward, actor, body = absorb_battle
+    if feat_slot:
+        actor.feats = [{'name': 'Artificer Initiate', 'cantrip': 'Mending', 'spell': 'Absorb Elements', 'tool': 'smith'}]
+        actor.class_resources = {**actor.class_resources, RESOURCE_KEY: 1}
+        actor.known_spells = actor.prepared_spells = []
     actor.level = 13
     actor.derived = {**calc_derived('Fighter', 13, actor.ability_scores, 'Eldritch Knight'), 'hp_max': 30}
     actor.spell_slots = {'1st': 2, '3rd': 1}
@@ -116,12 +123,16 @@ async def test_high_slot_actual_retaliation_cast_then_next_turn_melee_rider_once
     url = f'/game/combat/{session.id}'
     pending = (await client.get(url, headers=headers)).json()['turn_states'][actor.id]['pending_attack_reaction']
     answer = {**choice(actor, combat, pending, 'absorb_elements'), 'spell_slot_level': 3}
+    if feat_slot:
+        answer['absorb_elements_source'] = SLOT_SOURCE
     reply = await client.post(url + '/reaction', headers=headers, json=answer)
     assert reply.status_code == 200, reply.text
     await db_session.refresh(actor)
     assert actor.spell_slots == {'1st': 2, '3rd': 0}
     assert actor.class_resources['absorb_elements']['damage_dice'] == '3d6'
     assert actor.class_resources['absorb_elements']['eligible_turn_token'] is None
+    if feat_slot:
+        assert actor.class_resources[RESOURCE_KEY] == 1
     assert not (await client.post(url + '/damage-roll', headers=headers, json=root)).json()['pending_save']
     await end_turn(client, db_session, absorb_battle)
     await end_turn(client, db_session, absorb_battle)

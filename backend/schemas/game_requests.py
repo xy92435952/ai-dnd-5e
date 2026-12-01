@@ -66,8 +66,8 @@ class ExplorationReactionRequest(BaseModel):
         default=None, exclude_if=lambda value: value is None, description='选择羽落术的免费专长次数或奇械师入门法术位。')
     shield_source: Literal['magic_initiate'] | None = Field(default=None,
         exclude_if=lambda value: value is None, description='使用魔法学徒次数施放探索反应护盾术。')
-    absorb_elements_source: Literal['magic_initiate'] | None = Field(default=None,
-        exclude_if=lambda value: value is None, description='使用魔法学徒次数施放探索反应吸收元素。')
+    absorb_elements_source: Literal['magic_initiate', 'artificer_initiate', 'artificer_initiate_slot'] | None = Field(
+        default=None, exclude_if=lambda value: value is None, description='选择吸收元素的免费专长次数或奇械师入门法术位。')
     target_ids: list[str] | None = Field(default=None, min_length=1, max_length=5)
     target_id: str | None = Field(default=None, min_length=1, max_length=128, exclude_if=lambda value: value is None)
 
@@ -78,8 +78,9 @@ class ExplorationReactionRequest(BaseModel):
             raise ValueError('魔法学徒护盾术必须省略法术位环级')
         if self.absorb_elements_source is not None and (
                 self.reaction_type != 'absorb_elements' or not self.prompt_id
-                or 'spell_slot_level' in self.model_fields_set):
-            raise ValueError('魔法学徒吸收元素必须绑定原探索反应并省略法术位环级')
+                or (self.spell_slot_level is None if self.absorb_elements_source == 'artificer_initiate_slot'
+                    else 'spell_slot_level' in self.model_fields_set)):
+            raise ValueError('吸收元素专长来源须绑定原伤害反应，且按所选来源提供或省略法术位环级')
         if self.feather_fall_source is not None and (
                 self.reaction_type != 'feather_fall' or not self.prompt_id
                 or (self.spell_slot_level is None if self.feather_fall_source == 'artificer_initiate_slot'
@@ -91,7 +92,7 @@ class ExplorationReactionRequest(BaseModel):
             if self.reaction_type == 'shield' and not (self.spell_slot_level or self.shield_source):
                 raise ValueError('精妙护盾术必须选择法术位或魔法学徒次数')
             if self.reaction_type == 'absorb_elements' and not (self.spell_slot_level or self.absorb_elements_source):
-                raise ValueError('精妙吸收元素必须选择法术位或魔法学徒次数')
+                raise ValueError('精妙吸收元素必须选择法术位或免费专长次数')
             if self.reaction_type == 'feather_fall' and not self.prompt_id:
                 raise ValueError('Subtle Feather Fall requires the original falling prompt')
         if self.indomitable_die and self.reaction_type != 'indomitable':

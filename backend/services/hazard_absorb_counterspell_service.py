@@ -65,18 +65,20 @@ def require_origin_receipt(session, window):
 
 
 def absorb_elements_payment_matches(window):
+    from services.combat_reaction_service import absorb_elements_paid_source_matches
+
     cast = window.cast_state
-    source = (cast.get('origin', {}).get('payload') or {}).get('absorb_elements_source')
+    request = cast.get('origin', {}).get('payload') or {}
     payment = cast.get('payment') or {}
-    if source is None and payment.get('absorb_elements_source') is None:
-        return payment.get('resource_source') is None
-    if not window.stack or source != 'magic_initiate':
+    if not absorb_elements_paid_source_matches(request, payment):
+        return False
+    if request.get('absorb_elements_source') is None:
+        return True
+    if not window.stack:
         return False
     root = window.stack[0]
-    return (payment.get('absorb_elements_source') == payment.get('resource_source') == source
-        and payment.get('slot_used') is None and payment.get('slot_level') == 1
-        and root.caster_id == window.caster_id and root.side == 'party' and root.spell_name == '吸收元素'
-        and root.spell_level == 1 and root.metamagic == payment.get('metamagic'))
+    return (root.caster_id == window.caster_id and root.side == 'party' and root.spell_name == '吸收元素'
+        and root.spell_level == payment.get('slot_level') and root.metamagic == payment.get('metamagic'))
 
 
 def parent_matches(combat, window):

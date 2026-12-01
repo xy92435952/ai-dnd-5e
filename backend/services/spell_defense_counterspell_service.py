@@ -25,6 +25,10 @@ FRAME = 'pending_spell_hit'
 
 def parent_matches(combat, window):
     context = window.cast_state
+    if context.get('kind') == 'absorb_elements':
+        from services.hazard_absorb_counterspell_service import absorb_elements_payment_matches
+        if not absorb_elements_payment_matches(window):
+            return False
     if context.get('parent_kind') == 'confusion_hit':
         from services.combat_confusion_shield_service import parent_matches as confusion_matches
 
@@ -60,8 +64,9 @@ async def stage_parent(db, session, combat, character, req, incoming, *, parent_
     from services.metamagic_service import tune_spell
     tune_spell(character, {})
     payment = await pay_defense_spell(db, session, character, req, incoming)
-    feat_resource = req.shield_source or getattr(req, 'absorb_elements_source', None)
-    saved_request = req.model_dump(exclude={'spell_slot_level'} if feat_resource else None)
+    from services.combat_reaction_service import ABSORB_ELEMENTS_FREE_SOURCES
+    free_cast = req.shield_source or getattr(req, 'absorb_elements_source', None) in ABSORB_ELEMENTS_FREE_SOURCES
+    saved_request = req.model_dump(exclude={'spell_slot_level'} if free_cast else None)
     identity = str(uuid4())
     window = InstantCounterWindow(engine='spell_defense', combat_id=str(combat.id),
         turn_token=turn_token(combat), caster_id=str(character.id), pending_spell_id=identity,

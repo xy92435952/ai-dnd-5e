@@ -291,6 +291,25 @@ describe('ExplorationReactionPrompt', () => {
     expect(onResolve).toHaveBeenLastCalledWith('decline', updated)
   })
 
+  it('keeps each Artificer Initiate Absorb Elements rank tied to its own button across refresh', () => {
+    const onResolve = vi.fn()
+    const [free, first, third] = [
+      { label: '吸收元素 · 奇械师入门', cost: '专长次数', absorb_elements_source: 'artificer_initiate', spell_slot_level: 1 },
+      { label: '吸收元素 · 奇械师入门 · 1环', cost: '1环法术位', absorb_elements_source: 'artificer_initiate_slot', spell_slot_level: 1 },
+      { label: '吸收元素 · 奇械师入门 · 3环', cost: '3环法术位', absorb_elements_source: 'artificer_initiate_slot', spell_slot_level: 3 },
+    ].map(option => ({ type: 'absorb_elements', ...option }))
+    const saved = { id: 'trap', type: 'absorb_elements', trigger: 'trap_damage', options: [free, first, third] }
+    const { rerender } = render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
+    const firstButton = screen.getByRole('button', { name: /奇械师入门 · 1环/ })
+    const thirdButton = screen.getByRole('button', { name: /奇械师入门 · 3环/ })
+    const refreshed = { ...saved, options: [third, free, first] }
+    rerender(<ExplorationReactionPrompt prompt={refreshed} onResolve={onResolve} />)
+    expect(screen.getByRole('button', { name: /奇械师入门 · 1环/ })).toBe(firstButton)
+    expect(screen.getByRole('button', { name: /奇械师入门 · 3环/ })).toBe(thirdButton)
+    fireEvent.click(thirdButton)
+    expect(onResolve).toHaveBeenLastCalledWith('absorb_elements', refreshed, third)
+  })
+
   it('shows the trap outcome and the chosen slot’s melee damage', () => {
     const onResolve = vi.fn()
     const saved = { id: 'trap-absorb', type: 'absorb_elements', trigger: 'trap_damage',

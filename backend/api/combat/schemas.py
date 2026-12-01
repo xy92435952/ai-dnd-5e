@@ -142,8 +142,8 @@ class ReactionRequest(BaseModel):
     shield_source: Optional[Literal['magic_initiate']] = Field(
         default=None, description='使用魔法学徒次数施放护盾术时指定，省略法术位环级。',
     )
-    absorb_elements_source: Literal['magic_initiate'] | None = Field(default=None,
-        exclude_if=lambda value: value is None, description='使用魔法学徒次数施放一环吸收元素。')
+    absorb_elements_source: Literal['magic_initiate', 'artificer_initiate', 'artificer_initiate_slot'] | None = Field(
+        default=None, exclude_if=lambda value: value is None, description='选择吸收元素的免费专长次数或奇械师入门法术位。')
     absorb_elements_damage_type: Literal['acid', 'cold', 'fire', 'lightning', 'thunder'] | None = Field(
         default=None, exclude_if=lambda value: value is None,
         description='选择原伤害事件中的一种元素。旧请求省略时沿用首项。',
@@ -178,8 +178,9 @@ class ReactionRequest(BaseModel):
             raise ValueError('魔法学徒只可用于护盾术反应，必须省略法术位环级')
         if self.absorb_elements_source is not None and (
                 self.reaction_type != 'absorb_elements' or not self.combat_id or not self.pending_reaction_id
-                or 'spell_slot_level' in self.model_fields_set):
-            raise ValueError('魔法学徒吸收元素必须绑定原伤害反应并省略法术位环级')
+                or (self.spell_slot_level is None if self.absorb_elements_source == 'artificer_initiate_slot'
+                    else 'spell_slot_level' in self.model_fields_set)):
+            raise ValueError('吸收元素专长来源须绑定原伤害反应，且按所选来源提供或省略法术位环级')
         if self.absorb_elements_damage_type is not None and (
                 self.reaction_type != 'absorb_elements' or not self.combat_id or not self.pending_reaction_id):
             raise ValueError('吸收元素的伤害类型必须绑定原伤害反应与战斗')

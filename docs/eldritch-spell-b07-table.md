@@ -21,7 +21,7 @@
 | 0 · 霜能射线 / Ray of Frost | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p1-142.md) |
 | 0 · 电击抓握 / Shocking Grasp | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p2-143.md) |
 | 0 · 法力打击 / Toll the Dead | XGE | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-toll-153.md) |
-| 1 · 吸收元素 / Absorb Elements | XGE | complete | 逐项签收；[适用范围与五维证据](eldritch-e02-absorb-elements-317.md) |
+| 1 · 吸收元素 / Absorb Elements | XGE | complete | [适用范围与五维证据](eldritch-e02-absorb-elements-317.md)。奇械师入门可使用一环免费次数或所选普通法术位。普通战斗、移动危险、探索陷阱和放逐返场沿原伤害与环级结算，原反制和回执保留支付来源。 |
 | 1 · 灼热之手 / Burning Hands | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-burning-hands-147.md) |
 | 1 · 繁彩球 / Chromatic Orb | PHB2014 | complete | 逐项签收；[适用范围与五维证据](eldritch-e01-p3-144.md) |
 | 1 · 侦测魔法 / Detect Magic | PHB2014 | narrative | 10分钟专注、30尺感知/动作查看可见灵光、穿透材料限制、仪式及私有发现未执行。 |

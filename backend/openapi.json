@@ -6014,14 +6014,18 @@
           "absorb_elements_source": {
             "anyOf": [
               {
-                "const": "magic_initiate",
+                "enum": [
+                  "magic_initiate",
+                  "artificer_initiate",
+                  "artificer_initiate_slot"
+                ],
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "使用魔法学徒次数施放探索反应吸收元素。",
+            "description": "选择吸收元素的免费专长次数或奇械师入门法术位。",
             "title": "Absorb Elements Source"
           },
           "character_id": {
@@ -10543,14 +10547,18 @@
           "absorb_elements_source": {
             "anyOf": [
               {
-                "const": "magic_initiate",
+                "enum": [
+                  "magic_initiate",
+                  "artificer_initiate",
+                  "artificer_initiate_slot"
+                ],
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "使用魔法学徒次数施放一环吸收元素。",
+            "description": "选择吸收元素的免费专长次数或奇械师入门法术位。",
             "title": "Absorb Elements Source"
           },
           "attack_maneuver": {

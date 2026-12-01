@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { featherFallCastLabel, featherFallUsesSlot, formatCounterspellCheckRoll, isCounterspellCheck, selectedFeatherFallSource, spellReactionOptionKey } from '../../utils/combatReactionPrompt'
+import { featherFallCastLabel, formatCounterspellCheckRoll, isCounterspellCheck, reactionFeatUsesSlot, selectedReactionFeatSource, spellReactionOptionKey } from '../../utils/combatReactionPrompt'
 import { spellReactionMetamagic } from '../../utils/metamagic'
 
 function reactionOption(prompt) {
@@ -11,11 +11,11 @@ function featherFallOptions(prompt) {
 }
 
 function featherFallChoice(option) {
-  const source = selectedFeatherFallSource('feather_fall', option.feather_fall_source)
+  const source = selectedReactionFeatSource(option.feather_fall_source)
   return {
     ...spellReactionMetamagic('feather_fall', option),
     ...(source ? { feather_fall_source: source } : {}),
-    ...(featherFallUsesSlot(source) && option.spell_slot_level != null ? { spell_slot_level: option.spell_slot_level } : {}),
+    ...(reactionFeatUsesSlot(source) && option.spell_slot_level != null ? { spell_slot_level: option.spell_slot_level } : {}),
   }
 }
 

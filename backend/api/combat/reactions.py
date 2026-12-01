@@ -631,7 +631,7 @@ async def _use_reaction(
         if req.reaction_type in REACTION_COMPONENT_SPELLS:
             from services.spell_component_service import session_component_others
             require_reaction_components(player, req.reaction_type, metamagic=req.metamagic, session=session,
-                others=await session_component_others(db, session))
+                others=await session_component_others(db, session), spell_resource=req.absorb_elements_source)
     if ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('source') in {'active_attack', 'pushing'}:
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
         return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)

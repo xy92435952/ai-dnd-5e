@@ -13,7 +13,8 @@ from services.combat_damage_service import normalize_damage_type
 from services.combat_reaction_component_service import absorb_elements_component_options, pay_absorb_elements
 from services.combat_reaction_service import (
     ABSORB_ELEMENTS_DAMAGE_TYPES, absorb_elements_resources, choose_absorb_elements_resource,
-    matches_absorb_elements_option,
+    absorb_elements_feat_offered, absorb_elements_paid_source_matches, artificer_absorb_offer,
+    describe_absorb_elements_resource, matches_absorb_elements_option,
 )
 from services.exploration_counter_context import budget, save_budget
 from services.exploration_reaction_service import (
@@ -63,14 +64,13 @@ def _options(session, target, resolution, component_others, *, origin=None):
     options = []
     for resource in absorb_elements_resources(target):
         level = resource['spell_slot_level']
-        feat = resource.get('absorb_elements_source') == 'magic_initiate'
+        source = resource.get('absorb_elements_source')
         if origin is not None:
-            offered = (origin.get('initial_magic_initiate') is True if feat
-                       else level in origin.get('initial_slot_levels', ()))
+            offered = (absorb_elements_feat_offered(origin, source, level) if source
+                else level in origin.get('initial_slot_levels', ()))
             if not offered:
                 continue
-        label = '吸收元素 · 魔法学徒' if feat else f'吸收元素 · {level}环'
-        cost = f"反应 + 魔法学徒次数（剩余{resource['uses_remaining']}）" if feat else f'反应 + {level}环法术位'
+        label, cost = describe_absorb_elements_resource(resource)
         options.append({**resource, 'type': 'absorb_elements', 'label': label, 'cost': cost,
             'damage_before': before, 'damage_after': after, 'extra_damage_dice': f'{level}d6',
             'effect': f'本次{kind}伤害 {before} → {after}；抗性保留到下一六秒时段。'})
@@ -105,6 +105,8 @@ def offer_trap_absorb(session, target, trap, resolution, *, source_action_id, op
     }
     if any(option.get('absorb_elements_source') == 'magic_initiate' for option in options):
         origin['initial_magic_initiate'] = True
+    if artificer_choices := artificer_absorb_offer(options):
+        origin['initial_artificer_choices'] = artificer_choices
     prompt = {
         'id': prompt_id, 'type': 'absorb_elements', 'trigger': 'trap_damage',
         'reactor_character_id': str(target.id), 'reactor_character_name': target.name,
@@ -116,7 +118,7 @@ def offer_trap_absorb(session, target, trap, resolution, *, source_action_id, op
         'options': options, 'available_reactions': deepcopy(options), 'can_decline': True,
         'context': ('原陷阱的攻击和伤害骰已保存。' if source_kind == 'trap_attack'
             else '原陷阱的豁免和伤害骰已保存。') + ('选择吸收元素的施法资源，或放弃反应。'
-                if origin.get('initial_magic_initiate') else '选择吸收元素的环位，或放弃反应。'),
+                if any(option.get('absorb_elements_source') for option in options) else '选择吸收元素的环位，或放弃反应。'),
         PARENT: {**origin, 'fingerprint': combat_command_fingerprint(origin)},
     }
     persist_pending_exploration_reaction(session, prompt)
@@ -198,10 +200,8 @@ def require_trap_absorb_payment(session, target, pending, *, require_live=True):
     source = payment.get('absorb_elements_source')
     if (payment.get('origin_fingerprint') != marker['fingerprint']
             or payment.get('fingerprint') != combat_command_fingerprint(frozen)
-            or (payment.get('request') or {}).get('absorb_elements_source') != source
-            or source == 'magic_initiate' and (marker.get('initial_magic_initiate') is not True
-                or payment.get('resource_source') != source
-                or payment.get('slot_used') is not None or payment.get('slot_level') != 1)):
+            or not absorb_elements_paid_source_matches(payment.get('request') or {}, payment)
+            or (source and not absorb_elements_feat_offered(marker, source, payment.get('slot_level')))):
         raise _conflict()
     return payment
 

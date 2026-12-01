@@ -15,7 +15,8 @@ from services.combat_damage_service import normalize_damage_type
 from services.combat_hazard_service import preview_hazard_damage
 from services.combat_reaction_service import (
     ABSORB_ELEMENTS_DAMAGE_TYPES, absorb_elements_resources, choose_absorb_elements_resource,
-    matches_absorb_elements_option,
+    absorb_elements_feat_offered, absorb_elements_paid_source_matches, artificer_absorb_offer,
+    describe_absorb_elements_resource, matches_absorb_elements_option,
 )
 from services.exploration_counter_context import budget, save_budget
 from services.exploration_trap_absorb_service import RESOURCE_FIELDS
@@ -36,14 +37,17 @@ def _paid_parent(event):
 
 def _offer_fingerprint(event, offer):
     version = offer.get('version')
-    if version == 3:
+    if version in {3, 4}:
         selection = {key: offer.get(key) for key in ('version', 'world_tick', 'prompt_id', 'initial_magic_initiate')}
+        if version == 4:
+            selection['initial_artificer_choices'] = offer.get('initial_artificer_choices')
         return combat_command_fingerprint({'parent': _paid_parent(event), 'selection': selection})
     return combat_command_fingerprint(_paid_parent(event)) if version == 2 else _fingerprint(event)
 
 
-def _offered_feat(event, offer):
-    return (offer.get('version') == 3 and offer.get('initial_magic_initiate') is True
+def _offered_feat(event, offer, source, level):
+    return (offer.get('version') in ({3, 4} if source == 'magic_initiate' else {4})
+        and absorb_elements_feat_offered(offer, source, level)
         and offer.get('fingerprint') == _offer_fingerprint(event, offer))
 
 
@@ -63,10 +67,8 @@ def require_world_return_absorb_payment(session, event, target):
             or payment.get('stamp') != _payment_stamp(payment)):
         raise HTTPException(409, '已付吸收元素的原返场、伤害或费用记录已改变。')
     source = payment.get('absorb_elements_source')
-    if ((payment.get('request') or {}).get('absorb_elements_source') != source
-            or source == 'magic_initiate' and (not _offered_feat(event, event.get('absorb_offer') or {})
-                or payment.get('resource_source') != source
-                or payment.get('slot_used') is not None or payment.get('slot_level') != 1)):
+    if (not absorb_elements_paid_source_matches(payment.get('request') or {}, payment)
+            or (source and not _offered_feat(event, event.get('absorb_offer') or {}, source, payment.get('slot_level')))):
         raise HTTPException(409, '已付吸收元素的原施法来源已改变。')
     return payment
 
@@ -119,11 +121,10 @@ async def _options(db, session, event, target, *, offer=None, component_others=N
     options = []
     for resource in absorb_elements_resources(target):
         level = resource['spell_slot_level']
-        feat = resource.get('absorb_elements_source') == 'magic_initiate'
-        if feat and offer is not None and not _offered_feat(event, offer):
+        source = resource.get('absorb_elements_source')
+        if source and offer is not None and not _offered_feat(event, offer, source, level):
             continue
-        label = '吸收元素 · 魔法学徒' if feat else f'吸收元素 · {level}环'
-        cost = f"反应 + 魔法学徒次数（剩余{resource['uses_remaining']}）" if feat else f'反应 + {level}环法术位'
+        label, cost = describe_absorb_elements_resource(resource)
         options.append({**resource, 'type': 'absorb_elements', 'label': label, 'cost': cost,
             'damage_before': before, 'damage_after': after, 'extra_damage_dice': f'{level}d6',
             'effect': f'本次{kind}伤害 {before} → {after}；抗性保留到下一六秒时段，未推进时保留。'})
@@ -148,10 +149,14 @@ async def offer_world_return_absorb(db, session, event, target):
     if existing and existing.get('type')=='absorb_elements' and existing.get(PARENT)==event['id']:
         return deepcopy(existing)
     prompt_id=f'explore:world-absorb:{uuid4()}'
-    feat = any(option.get('absorb_elements_source') == 'magic_initiate' for option in options)
-    offer = {'version': 3 if feat else 2, 'world_tick': world_tick(session), 'prompt_id': prompt_id}
-    if feat:
+    magic_initiate = any(option.get('absorb_elements_source') == 'magic_initiate' for option in options)
+    artificer = artificer_absorb_offer(options)
+    offer = {'version': 4 if artificer else 3 if magic_initiate else 2,
+        'world_tick': world_tick(session), 'prompt_id': prompt_id}
+    if magic_initiate:
         offer['initial_magic_initiate'] = True
+    if artificer:
+        offer['initial_artificer_choices'] = artificer
     event['absorb_offer'] = {**offer, 'fingerprint': _offer_fingerprint(event, offer)}
     return {'id':prompt_id,'type':'absorb_elements','trigger':'world_return_damage',
         'reactor_character_id':str(target.id),'reactor_character_name':target.name,
@@ -161,7 +166,7 @@ async def offer_world_return_absorb(db, session, event, target):
         'damage_before':options[0]['damage_before'],'damage_after':options[0]['damage_after'],
         'options':options,'available_reactions':deepcopy(options),'can_decline':True,
         'context': '原危险与豁免已保存，尚未扣除生命值。' + ('选择吸收元素的施法资源，或放弃反应。'
-            if feat else '选择吸收元素的环位，或放弃反应。'),
+            if artificer or magic_initiate else '选择吸收元素的环位，或放弃反应。'),
         PARENT:event['id']}
 
 
@@ -171,7 +176,7 @@ async def resolve_world_return_absorb(db, session, event, target, pending, req):
     marker=event.get('absorb_offer') or {}
     expected = _offer_fingerprint(event, marker)
     if (session.combat_active or event.get('absorb_resolved') or event.get('absorb_payment') or event.get('result')
-            or marker.get('version') not in {1, 2, 3} or marker.get('fingerprint') != expected
+            or marker.get('version') not in {1, 2, 3, 4} or marker.get('fingerprint') != expected
             or marker.get('prompt_id')!=pending.get('id') or req.prompt_id!=pending.get('id')
             or pending.get(PARENT)!=event.get('id') or event.get('target_id')!=str(target.id)
             or pending.get('reactor_character_id')!=str(target.id)

@@ -3,6 +3,11 @@ from __future__ import annotations
 from typing import Any
 from uuid import uuid4
 from services.armor_proficiency_service import armor_roll_context
+from services.artificer_initiate_service import (
+    RESOURCE_KEY as ARTIFICER_RESOURCE_KEY, SLOT_SOURCE as ARTIFICER_SLOT, SOURCE_ID as ARTIFICER_FREE,
+    knows as artificer_initiate_knows,
+    resource_result as artificer_initiate_resource,
+)
 from services.dnd_dice import roll_dice
 
 from sqlalchemy.orm.attributes import flag_modified
@@ -52,6 +57,7 @@ ABSORB_ELEMENTS_NAMES = {
     "吸收元素",
 }
 ABSORB_ELEMENTS_DAMAGE_TYPES = {"acid", "cold", "fire", "lightning", "thunder"}
+ABSORB_ELEMENTS_FREE_SOURCES = {'magic_initiate', ARTIFICER_FREE}
 
 
 class CuttingWordsError(ValueError):
@@ -422,14 +428,69 @@ def absorb_elements_resources(character):
     if resource := available_absorb_elements_feat(character):
         result.append({'spell_slot_level': 1, 'slot_level': None,
             'absorb_elements_source': resource['resource_source'], **resource})
+    if (not (getattr(character, 'class_resources', None) or {}).get('wild_shape_active')
+            and artificer_initiate_knows(character, 'Absorb Elements')):
+        resource = artificer_initiate_resource(character)
+        if resource['uses_remaining']:
+            result.append({'spell_slot_level': 1, 'slot_level': None,
+                'absorb_elements_source': ARTIFICER_FREE, **resource})
+        result.extend({'spell_slot_level': level, 'slot_level': key, 'slots_remaining': int(slots[key]),
+            'absorb_elements_source': ARTIFICER_SLOT, 'resource_source': ARTIFICER_SLOT}
+            for key, level in SLOT_LEVELS.items() if choose_absorb_elements_slot(slots, level))
     return result
 
 
 def choose_absorb_elements_resource(character, *, slot_level=None, absorb_elements_source=None):
+    if absorb_elements_source == ARTIFICER_SLOT and slot_level is None:
+        return None
     eligible = [row for row in absorb_elements_resources(character)
         if row.get('absorb_elements_source') == absorb_elements_source
         and (slot_level is None or row['spell_slot_level'] == slot_level)]
     return min(eligible, key=lambda row: row['spell_slot_level'], default=None)
+
+
+def describe_absorb_elements_resource(resource, *, detailed=False):
+    source = resource.get('absorb_elements_source')
+    level = resource['spell_slot_level']
+    if source in ABSORB_ELEMENTS_FREE_SOURCES:
+        name = '魔法学徒' if source == 'magic_initiate' else '奇械师入门'
+        rest = '，长休恢复' if detailed else ''
+        return f'吸收元素 · {name}', f"反应 + {name}次数（剩余{resource['uses_remaining']}{rest}）"
+    name = f'吸收元素 · {level}环' if source is None else f'吸收元素 · 奇械师入门 · {level}环'
+    remaining = f"（剩余{resource['slots_remaining']}）" if detailed else ''
+    return name, f'反应 + {level}环法术位{remaining}'
+
+
+def artificer_absorb_offer(options):
+    free = any(row.get('absorb_elements_source') == ARTIFICER_FREE for row in options)
+    slots = sorted({row['spell_slot_level'] for row in options if row.get('absorb_elements_source') == ARTIFICER_SLOT})
+    return {'free': free, 'slots': slots} if free or slots else None
+
+
+def absorb_elements_feat_offered(marker, source, level):
+    if source == 'magic_initiate':
+        return marker.get('initial_magic_initiate') is True
+    artificer = marker.get('initial_artificer_choices') or {}
+    if source == ARTIFICER_FREE:
+        return artificer.get('free') is True
+    return source == ARTIFICER_SLOT and level in artificer.get('slots', ())
+
+
+def absorb_elements_paid_source_matches(request, payment):
+    source = request.get('absorb_elements_source')
+    if source != payment.get('absorb_elements_source') or source != payment.get('resource_source'):
+        return False
+    if source is None:
+        return True
+    if source in ABSORB_ELEMENTS_FREE_SOURCES:
+        if source == ARTIFICER_FREE and (payment.get('resource_key') != ARTIFICER_RESOURCE_KEY
+                or payment.get('uses_remaining') != 0):
+            return False
+        return (request.get('spell_slot_level') is None and payment.get('slot_used') is None
+            and payment.get('slot_level') == 1)
+    level = request.get('spell_slot_level')
+    return (source == ARTIFICER_SLOT and type(level) is int and level == payment.get('slot_level')
+        and SLOT_LEVELS.get(payment.get('slot_used')) == level)
 
 
 def matches_absorb_elements_option(options, resource, metamagic, *, damage_type=None):
