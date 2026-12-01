@@ -1,4 +1,5 @@
 """Exercise the scene-ruling pilot through the existing exploration receipt route."""
+import asyncio
 import json
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -9,6 +10,7 @@ from sqlalchemy import select
 from api.auth import create_token
 from models import GameLog, User
 from scripts.probe_scene_ruling import SCENES, settle
+from services.scene_option_service import select_option
 from tests.integration.test_burning_hands_147_acceptance import dice_spy
 
 pytestmark = pytest.mark.integration
@@ -100,3 +102,17 @@ async def test_model_timeout_uses_legal_fallback_without_roll(combat_server_dice
     result = await settle(SCENE['examination'], model)
     assert result['origin'] == 'fallback' and result['option_id'] == 'stay_alert'
     assert model.await_count == 1 and not dice.call_args_list
+
+
+async def test_slow_proposal_cannot_hold_open_a_scene_ruling():
+    discarded = asyncio.Event()
+
+    async def slow_proposal():
+        try:
+            await asyncio.sleep(0.1)
+            return '{"option_id":"examine"}'
+        finally:
+            discarded.set()
+
+    choice = await select_option(('stay_alert', 'examine'), 'stay_alert', slow_proposal, timeout=0.01)
+    assert choice == ('stay_alert', 'fallback') and discarded.is_set()

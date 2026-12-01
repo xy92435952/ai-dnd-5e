@@ -10,9 +10,13 @@ import asyncio
 from dataclasses import dataclass
 from pathlib import Path
 import json
+import sys
 import time
 
-from pydantic import BaseModel, ConfigDict
+if __name__ == '__main__':
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from services.scene_option_service import parse_option_id, select_option  # noqa: E402
 
 REACTIONS = {
     'unaware': '守卫没有察觉异常声响，继续原事。',
@@ -62,11 +66,6 @@ SCENES = (
 )
 
 
-class Choice(BaseModel):
-    model_config = ConfigDict(extra='forbid', strict=True)
-    option_id: str
-
-
 def options_for(scene: Scene) -> tuple[str, ...]:
     if not scene.can_hear:
         return ('unaware',)
@@ -74,23 +73,14 @@ def options_for(scene: Scene) -> tuple[str, ...]:
         *(('approach',) if scene.can_leave else ()), *(('examine',) if scene.can_examine else ()))
 
 
-def parse_choice(raw: str) -> str:
-    return Choice.model_validate_json(raw).option_id
-
-
 async def settle(scene: Scene, choose) -> dict:
     """Select the permitted reaction, then roll a server-owned check if required."""
     options = options_for(scene)
-    option = options[0]
-    origin = 'forced_by_scene'
-    if len(options) > 1:
-        try:
-            selected = parse_choice(await choose(scene, options))
-            if selected not in options:
-                raise ValueError('reaction is unavailable')
-            option, origin = selected, 'model'
-        except (ValueError, TypeError, TimeoutError):
-            origin = 'fallback'
+
+    async def propose():
+        return await choose(scene, options)
+
+    option, origin = await select_option(options, options[0], propose)
     result = {'option_id': option, 'origin': origin, 'public_narrative': REACTIONS[option]}
     if option == 'examine':
         from services.dnd_rules import roll_skill_check
@@ -139,7 +129,7 @@ async def benchmark(settings_path: Path) -> dict:
             try:
                 response = await asyncio.wait_for(llm.ainvoke([
                     SystemMessage(content=RULES), HumanMessage(content=prompt(scene, candidates))]), timeout=28)
-                raw_option = parse_choice(response.content)
+                raw_option = parse_option_id(response.content)
             except Exception as exc:
                 error = type(exc).__name__
             duration = round(1000 * (time.perf_counter() - started))

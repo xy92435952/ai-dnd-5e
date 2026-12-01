@@ -1,10 +1,8 @@
 """Player-selected exploration cantrips with server-owned effects and receipts."""
-import asyncio
 from dataclasses import dataclass
 import json
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict
 
 from models import GameLog
 from schemas.narrative_cantrip import ActiveCantrip, CantripBoard, CantripResult, CantripView, CleanableObject, StoredCantrip
@@ -20,6 +18,7 @@ from services.exploration_interval_service import advance_exploration_interval
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_action_service import stop_casting_for_activity
 from services.long_casting_clock_service import interrupt_casts_for_events, world_tick
+from services.scene_option_service import select_option
 from services.spell_material_service import pay_spell_material, plan_session_spell_material
 from services.spell_service import spell_service
 from services.state_revision_service import advance_revisions
@@ -42,11 +41,6 @@ CANTRIPS = {
     'mage-hand': Cantrip('法师之手', '法师之手', 30,
         {'open_palm': '一只摊开掌心的幽灵手显现', 'curled_fingers': '一只手指微屈的幽灵手显现'}),
 }
-
-
-class PresentationChoice(BaseModel):
-    model_config = ConfigDict(extra='forbid', strict=True)
-    option_id: str
 
 
 def receipt_key(request):
@@ -154,16 +148,11 @@ async def request_presentation(action_text, choices):
 
 
 async def presentation(intent, options):
-    if intent.strip():
-        try:
-            raw = await asyncio.wait_for(request_presentation(intent, options), timeout=8)
-            chosen = PresentationChoice.model_validate_json(raw).option_id
-            if chosen in options:
-                return chosen, 'model'
-        except Exception:
-            # The optional presentation cannot undo or expand a legal effect.
-            pass
-    return next(iter(options)), 'fallback'
+    async def propose():
+        return await request_presentation(intent, options)
+
+    option, origin = await select_option(options, next(iter(options)), propose if intent.strip() else None)
+    return option, 'model' if origin == 'model' else 'fallback'
 
 
 def result(session, request, status, narration, **details):
