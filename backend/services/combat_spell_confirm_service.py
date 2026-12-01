@@ -194,10 +194,15 @@ async def confirm_pending_spell(
     )
     minor_illusion = is_minor_illusion(spell)
     illusion_placement = None
+    from services.combat_disguise_service import (
+        apply_battle_disguise, is_disguise_self, paid_disguise_dc, require_disguise_cast, validate_disguise_battle,
+    )
+    disguise_self = is_disguise_self(spell)
+    disguise_cast = None
     from services.rule_support_service import spell_admission_error
     from services.third_caster_learning_service import third_caster_spell_access_error
     support_error = spell_admission_error(runtime_spell_name, spell,
-        has_illusion_placement='illusion_placement' in pending) or (
+        has_illusion_placement='illusion_placement' in pending, has_disguise_cast='disguise_cast' in pending) or (
         third_caster_spell_access_error(caster, runtime_spell_name, spell, pending['spell_level'])
         if not resolution and not pending.get('cast_costs_paid') and not pending.get('slot_already_consumed') else None)
     from services.combat_core_spell_service import validate_core_spell
@@ -222,6 +227,11 @@ async def confirm_pending_spell(
                 illusion_placement = require_illusion_placement(pending)
                 validate_illusion_placement(session, combat_obj, caster, illusion_placement,
                     target_ids=resolved_core_targets, destination=pending.get('destination'), aoe_center=pending.get('aoe_center'))
+            if disguise_self:
+                disguise_cast = require_disguise_cast(pending)
+                validate_disguise_battle(session, combat_obj, caster,
+                    target_ids=resolved_core_targets, destination=pending.get('destination'), aoe_center=pending.get('aoe_center'))
+                pending['disguise_save_dc'] = paid_disguise_dc(caster, spell, pending, disguise_cast)
             if not resolution and not pending.get('cast_costs_paid') and not pending.get('slot_already_consumed'):
                 resolved_core_targets = await validate_first_cantrip_targets(db, spell=spell,
                     session=session, caster=caster, caster_id=caster_entity_id,
@@ -575,6 +585,9 @@ async def confirm_pending_spell(
         async def apply_effects(db, **arguments):
             return apply_minor_illusion(session, combat_obj, caster_entity_id, pending, illusion_placement,
                 arguments['spell_save_dc'])
+    elif disguise_self:
+        async def apply_effects(db, **arguments):
+            return apply_battle_disguise(session, caster_entity_id, pending, disguise_cast)
     elif is_color_spray(spell):
         async def apply_effects(db, **arguments):
             return await apply_color_spray(db, session=session, combat=combat_obj, caster=caster,

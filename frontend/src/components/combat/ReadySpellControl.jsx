@@ -14,7 +14,7 @@ import { subtleMetamagicReason } from '../../utils/metamagic'
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
   metamagic, disabled, onReady, rayTargeting, spellDamageType, spellTargetId, aoeCenter, areaIncludeOrigin = false, areaFaceOffsetFt = 0 }) {
   if (!spell || !onReady) return null
-  if (spellNameMatches(spell, 'Minor Illusion')) return null
+  if (spellNameMatches(spell, 'Minor Illusion') || spellNameMatches(spell, 'Disguise Self')) return null
   if (spell.support?.combat_mode === 'long_casting') return <div className="spell-modal-actions">
     <button type="button" className="btn-fantasy" disabled>准备【{spell.name}】</button>
     <div className="spell-modal-action-status">准备法术的施法时间必须为一个动作；修复术需要一分钟。</div>

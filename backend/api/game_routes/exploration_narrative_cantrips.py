@@ -32,7 +32,7 @@ async def get_narrative_cantrips(session_id: str, character_id: str,
     caster = await caster_for(db, session, user_id, character_id)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session.id)) if session.combat_active else None
     view = view_cantrips(session, caster, combat)
-    await project_appearances(db, session, caster, view)
+    await project_appearances(db, session, caster, view, combat)
     return view
 
 

@@ -56,6 +56,23 @@ it('selects a visible character for examination without treating an unavailable 
   })
 })
 
+it('charges a combat action for physical examination and binds the actor-scoped battle', async () => {
+  const battle = { combat_id:'battle',expected_turn_token:'1:0:hero',expected_combat_revision:2,
+    action_available:true,touch_cost:'action' }
+  gameApi.narrativeCantripView.mockResolvedValue({ ...initial,spells:[],battle,visible_appearances:[
+    { subject_id:'visitor',name:'来客',description:'一套朴素的便装',can_touch:true },
+  ] })
+  gameApi.castNarrativeCantrip.mockResolvedValue({ narration:'你识破了易容。' })
+  render(<ExplorationNarrativeCantripPanel {...props} combatMode combatRevision={2} />)
+  fireEvent.click(await screen.findByText('战场物件 · 你的视角'))
+  fireEvent.click(screen.getByRole('button',{name:'接触检查（动作）'}))
+  expect(await screen.findByRole('status')).toHaveTextContent('识破了易容')
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save','hero','user',{
+    subject_id:'visitor',operation:'touch',expected_session_revision:7,expected_world_tick:3,
+    battle:{ combat_id:'battle',expected_turn_token:'1:0:hero',expected_combat_revision:2 },
+  })
+})
+
 it('uses a newer actor view revision after room presence changes', async () => {
   gameApi.narrativeCantripView.mockResolvedValue({ ...initial, session_revision:8, spells:[],
     disguise_slots:[{ level:1, resource:'slot', remaining:1 }] })

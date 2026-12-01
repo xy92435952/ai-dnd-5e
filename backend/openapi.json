@@ -314,6 +314,16 @@
       "AppearanceInteraction": {
         "additionalProperties": false,
         "properties": {
+          "battle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IllusionCombatTurn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "character_id": {
             "maxLength": 100,
             "minLength": 1,
@@ -949,6 +959,65 @@
           "expected_turn_token"
         ],
         "title": "AttackRollRequest",
+        "type": "object"
+      },
+      "BattleDisguiseAppearance": {
+        "additionalProperties": false,
+        "properties": {
+          "build": {
+            "enum": [
+              "same",
+              "slimmer",
+              "broader"
+            ],
+            "title": "Build",
+            "type": "string"
+          },
+          "height_inches": {
+            "maximum": 12.0,
+            "minimum": -12.0,
+            "title": "Height Inches",
+            "type": "integer"
+          },
+          "outfit": {
+            "enum": [
+              "ordinary",
+              "traveler",
+              "formal",
+              "plain"
+            ],
+            "title": "Outfit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "height_inches",
+          "build",
+          "outfit"
+        ],
+        "title": "BattleDisguiseAppearance",
+        "type": "object"
+      },
+      "BattleDisguiseCast": {
+        "additionalProperties": false,
+        "properties": {
+          "appearance": {
+            "$ref": "#/components/schemas/BattleDisguiseAppearance"
+          },
+          "resource": {
+            "default": "slot",
+            "enum": [
+              "slot",
+              "magic_initiate"
+            ],
+            "title": "Resource",
+            "type": "string"
+          }
+        },
+        "required": [
+          "appearance"
+        ],
+        "title": "BattleDisguiseCast",
         "type": "object"
       },
       "Body_upload_module_modules_upload_post": {
@@ -12616,6 +12685,16 @@
             ],
             "title": "Destination"
           },
+          "disguise_cast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BattleDisguiseCast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expected_turn_token": {
             "minLength": 1,
             "title": "Expected Turn Token",
@@ -12784,6 +12863,16 @@
               }
             ],
             "title": "Destination"
+          },
+          "disguise_cast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BattleDisguiseCast"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "expected_turn_token": {
             "minLength": 1,

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { gameApi } from '../api/client'
+import DisguiseAppearanceFields from './DisguiseAppearanceFields'
+import { defaultDisguiseDraft, parseDisguiseAppearance } from '../utils/disguise'
 import './ExplorationApproachPanel.css'
 import './ExplorationSleepPanel.css'
 
@@ -20,9 +22,7 @@ export default function ExplorationNarrativeCantripPanel({
   const [objectId, setObjectId] = useState('')
   const [intent, setIntent] = useState('')
   const [disguiseSlotKey, setDisguiseSlotKey] = useState('')
-  const [heightChange, setHeightChange] = useState('0')
-  const [disguiseBuild, setDisguiseBuild] = useState('same')
-  const [disguiseOutfit, setDisguiseOutfit] = useState('traveler')
+  const [disguiseDraft, setDisguiseDraft] = useState(defaultDisguiseDraft)
   const [disguiseIntent, setDisguiseIntent] = useState('')
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState(() => gameApi.pendingNarrativeCantrip(sessionId, characterId, userId))
@@ -60,8 +60,7 @@ export default function ExplorationNarrativeCantripPanel({
   const disguiseSlots = view?.disguise_slots || []
   const slotKey = slot => `${slot.resource}:${slot.level}`
   const disguiseSlot = disguiseSlots.find(slot => slotKey(slot) === disguiseSlotKey) || disguiseSlots[0]
-  const validHeightChange = heightChange.trim() !== '' && Number.isInteger(Number(heightChange))
-    && Math.abs(Number(heightChange)) <= 12
+  const disguiseAppearance = parseDisguiseAppearance(disguiseDraft)
   const hasAppearance = Boolean(disguiseSlot || view?.dismissible_disguise_id || view?.visible_appearances?.length)
 
   async function settle(recover, interaction) {
@@ -84,7 +83,7 @@ export default function ExplorationNarrativeCantripPanel({
               combat_id: battle.combat_id, expected_turn_token: battle.expected_turn_token,
               expected_combat_revision: battle.expected_combat_revision,
             },
-            ...(touchCostsAction && command.operation === 'touch' && { allow_action: true }),
+            ...(touchCostsAction && command.operation === 'touch' && command.illusion_id && { allow_action: true }),
           }),
         })
       setResult(outcome)
@@ -144,24 +143,23 @@ export default function ExplorationNarrativeCantripPanel({
         {view.visible_appearances.map(person => <li key={person.subject_id}>
           <span>{person.name} · {person.description}{person.discerned && ' · 已识破易容'}</span>
           {!person.discerned && <div className="sleep-aim-actions">
-            <button type="button" className="btn-ghost" disabled={blocked}
+            <button type="button" className="btn-ghost" disabled={actionBlocked}
               onClick={() => settle(false, { subject_id: person.subject_id, operation: 'examine' })}>
-              仔细查看外观</button>
-            <button type="button" className="btn-ghost" disabled={blocked || !person.can_touch}
+              {combatMode ? '仔细查看外观（动作）' : '仔细查看外观'}</button>
+            <button type="button" className="btn-ghost" disabled={actionBlocked || !person.can_touch}
               onClick={() => settle(false, { subject_id: person.subject_id, operation: 'touch' })}>
-              接触检查</button>
+              {combatMode ? '接触检查（动作）' : '接触检查'}</button>
           </div>}
         </li>)}
       </ul>}
-      {view?.dismissible_disguise_id && <button type="button" className="btn-ghost" disabled={blocked}
+      {view?.dismissible_disguise_id && <button type="button" className="btn-ghost" disabled={actionBlocked}
         onClick={() => settle(false, { subject_id: characterId, operation: 'dismiss', effect_id: view.dismissible_disguise_id })}>
-        解消易容术</button>}
+        {combatMode ? '解消易容术（动作）' : '解消易容术'}</button>}
       {disguiseSlot && <form aria-label="易容术" onSubmit={event => {
         event.preventDefault()
-        if (!blocked && validHeightChange) settle(false, { spell: 'disguise-self', spell_level: disguiseSlot.level,
-          resource: disguiseSlot.resource, intent: disguiseOutfit === 'ai' ? disguiseIntent.trim() : '',
-          appearance: { height_inches: Number(heightChange), build: disguiseBuild,
-            outfit: disguiseOutfit === 'ai' ? null : disguiseOutfit } })
+        if (!blocked && disguiseAppearance) settle(false, { spell: 'disguise-self', spell_level: disguiseSlot.level,
+          resource: disguiseSlot.resource, intent: disguiseDraft.outfit === 'ai' ? disguiseIntent.trim() : '',
+          appearance: disguiseAppearance })
       }}>
         <div className="sleep-aim-controls">
           <label>易容术资源
@@ -171,29 +169,14 @@ export default function ExplorationNarrativeCantripPanel({
               </option>)}
             </select>
           </label>
-          <label>高度变化（英寸）
-            <input type="number" min={-12} max={12} required value={heightChange} disabled={blocked}
-              onChange={event => setHeightChange(event.target.value)} />
-          </label>
-          <label>体态
-            <select value={disguiseBuild} disabled={blocked} onChange={event => setDisguiseBuild(event.target.value)}>
-              <option value="same">原体态</option><option value="slimmer">纤细</option><option value="broader">宽厚</option>
-            </select>
-          </label>
-          <label>装束
-            <select value={disguiseOutfit} disabled={blocked} onChange={event => setDisguiseOutfit(event.target.value)}>
-              <option value="ordinary">原装束</option><option value="traveler">旅行斗篷</option>
-              <option value="formal">整洁礼服</option><option value="plain">朴素便装</option>
-              <option value="ai">让 AI 选择装束</option>
-            </select>
-          </label>
+          <DisguiseAppearanceFields draft={disguiseDraft} onChange={setDisguiseDraft} disabled={blocked} allowModel />
         </div>
         <div className="sleep-aim-actions">
-          {disguiseOutfit === 'ai' && <label>装束意图（可选）
+          {disguiseDraft.outfit === 'ai' && <label>装束意图（可选）
             <input value={disguiseIntent} maxLength={200} disabled={blocked}
               onChange={event => setDisguiseIntent(event.target.value)} />
           </label>}
-          <button type="submit" className="btn-gold" disabled={blocked || !validHeightChange}>施放易容术</button>
+          <button type="submit" className="btn-gold" disabled={blocked || !disguiseAppearance}>施放易容术</button>
         </div>
       </form>}
       {view?.dismissible_illusion_id && <button type="button" className="btn-ghost" disabled={actionBlocked}

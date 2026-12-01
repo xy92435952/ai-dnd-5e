@@ -241,6 +241,11 @@ async def rebuild_delayed_spell_aim(db, session, combat, caster, frame, *, targe
         illusion_placement = require_illusion_placement(stored)
     else:
         illusion_placement = None
+    if 'disguise_cast' in stored:
+        from services.combat_disguise_service import require_disguise_cast
+        disguise_cast = require_disguise_cast(stored)
+    else:
+        disguise_cast = None
     try:
         prepared = await prepare_spell_roll(db, session=session, combat_obj=combat, caster=caster,
             caster_id=str(caster.id), spell_name=stored['spell_name'], spell=spell, spell_level=stored['spell_level'],
@@ -248,6 +253,7 @@ async def rebuild_delayed_spell_aim(db, session, combat, caster, frame, *, targe
             aoe_center=center if center is not None else stored.get('aoe_center'),
             destination=destination if destination is not None else stored.get('destination'),
             illusion_placement=illusion_placement,
+            disguise_cast=disguise_cast,
             enemies=list((session.game_state or {}).get('enemies', [])),
             default_turn_state=DEFAULT_TURN_STATE, get_turn_state=get_turn_state,
             consume_slot=spell_service.consume_slot, calc_upcast_dice=spell_service.calc_upcast_dice,

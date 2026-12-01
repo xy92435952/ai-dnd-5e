@@ -118,6 +118,17 @@ class DisguiseSelfCast(BaseModel):
     intent: str = Field(default='', max_length=200)
 
 
+class BattleDisguiseAppearance(DisguiseAppearance):
+    outfit: DisguiseOutfit
+
+
+class BattleDisguiseCast(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+
+    appearance: BattleDisguiseAppearance
+    resource: Literal['slot', 'magic_initiate'] = 'slot'
+
+
 class AppearanceInteraction(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     spell: ClassVar[str] = 'disguise-self'
@@ -128,6 +139,7 @@ class AppearanceInteraction(BaseModel):
     expected_session_revision: int = Field(ge=0)
     subject_id: str = Field(min_length=1, max_length=100)
     effect_id: str | None = Field(default=None, min_length=1, max_length=80)
+    battle: IllusionCombatTurn | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def validate_dismissal(self):

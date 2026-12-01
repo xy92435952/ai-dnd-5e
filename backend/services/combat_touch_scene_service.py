@@ -12,6 +12,7 @@ from services.combat_sleep_wake_service import has_magical_sleep
 from services.dnd_character_rules import is_dead
 from services.dnd_rules import normalize_conditions
 from services.exploration_ground_item_service import combat_ground_in_scope, release_combat_ground_items
+from services.long_casting_clock_service import world_tick
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.world_entity_reconciliation import enemy_life_state, unique_enemy_source_id
 
@@ -19,7 +20,7 @@ from services.world_entity_reconciliation import enemy_life_state, unique_enemy_
 def _terrain(grid):
     terrain = {}
     for key, value in (grid or {}).items():
-        if key in {'_battlefield_theme', '_banishment_return_command'}:
+        if key in {'_battlefield_theme', '_banishment_return_command', '_turn_start_effects'}:
             continue
         if isinstance(value, dict) and value.keys() <= {'terrain', 'label', 'description'}:
             value = value.get('terrain')
@@ -74,9 +75,13 @@ async def retain_combat_touch_scene(db, session, combat, contact_anchor, *, reta
     illusions = [effect for effect in state.adjudication.narrative_cantrips.values()
         if bound and effect.spell == 'minor-illusion' and effect.anchor.model_dump() == anchor
         and (effect.combat_id == str(combat.id) or (retain_illusion_geometry and effect.combat_id is None))]
-    if not (constructs or retain_sleep or retain_ground or illusions):
+    tick = world_tick(session)
+    retain_disguise = bound and any(present_in_scene(actor, session)
+        and (effect := state.adjudication.disguises.get(str(actor.id))) is not None
+        and effect.expires_at_tick > tick for actor in party)
+    if not (constructs or retain_sleep or retain_ground or illusions or retain_disguise):
         return
-    retain_contact = retain_sleep or retain_ground or bool(illusions)
+    retain_contact = retain_sleep or retain_ground or bool(illusions) or retain_disguise
     combat_positions = combat.entity_positions or {}
     actor_ids = [str(field(actor, 'id')) for actor in [*party, *enemies]]
     if retain_contact and (len(set(actor_ids)) != len(actor_ids) or combat_positions.keys() - set(actor_ids)):

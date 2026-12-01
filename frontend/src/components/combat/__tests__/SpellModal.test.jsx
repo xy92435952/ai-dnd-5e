@@ -3,6 +3,27 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import SpellModal from '../SpellModal'
 
 describe('SpellModal', () => {
+  it('selects an explicit Disguise Self resource and only the caster as the spell subject', async () => {
+    const spell = { name:'易容术', name_en:'Disguise Self', level:1, type:'utility', target_type:'self' }
+    const p = { id:'p', hp_current:12, feats:[{name:'Magic Initiate',spell:'Disguise Self'}],
+      class_resources:{ magic_initiate_spell_uses_remaining:1 } }
+    const cast = vi.fn()
+    render(<SpellModal spells={[spell]} quickPick={spell.name} slots={{ '1st':1 }} playerId="p"
+      selectedTarget="foe" combat={{ entities:{ p, foe:{ id:'foe', hp_current:12, is_enemy:true } } }}
+      onCast={cast} onReady={vi.fn()} />)
+    fireEvent.change(await screen.findByLabelText('易容术资源'),{target:{value:'slot'}})
+    fireEvent.change(screen.getByLabelText('高度变化（英寸）'),{target:{value:'12'}})
+    fireEvent.change(screen.getByLabelText('体态'),{target:{value:'broader'}})
+    fireEvent.change(screen.getByLabelText('装束'),{target:{value:'formal'}})
+    const button = screen.getByRole('button',{name:'施放【易容术】'})
+    expect(button).toBeEnabled()
+    fireEvent.click(button)
+    expect(cast).toHaveBeenCalledExactlyOnceWith(spell,1,{
+      disguise_cast:{ appearance:{ height_inches:12, build:'broader', outfit:'formal' }, resource:'slot' },
+    })
+    expect(screen.queryByRole('button',{name:'准备【易容术】'})).not.toBeInTheDocument()
+  })
+
   it('chooses a single Minor Illusion mode and an exact elevated placement', async () => {
     const spell = { name: '次级幻象', name_en: 'Minor Illusion', level: 0, range: 6, type: 'utility', casting_time: 'action' }
     const cast = vi.fn()

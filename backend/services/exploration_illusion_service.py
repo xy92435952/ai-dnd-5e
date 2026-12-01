@@ -127,6 +127,7 @@ def bound_combat_illusion_geometry(session, state, combat):
 
 def battle_position(session, state, actor, combat):
     from services.banishment_world_service import present_in_scene
+    from services.combat_ai_movement_service import GRID_HEIGHT, GRID_WIDTH
 
     if not active_illusion_battle(session, state, combat) or not present_in_scene(actor, session):
         return None
@@ -137,9 +138,10 @@ def battle_position(session, state, actor, combat):
     if not isinstance(position, dict):
         return None
     try:
-        return TouchPosition.model_validate({axis: position[axis] for axis in ('x', 'y', 'z') if axis in position})
+        point = TouchPosition.model_validate({axis: position[axis] for axis in ('x', 'y', 'z') if axis in position})
     except ValidationError:
         return None
+    return point if point.x < GRID_WIDTH and point.y < GRID_HEIGHT else None
 
 
 def can_spend_illusion_action(actor, turn_state):
@@ -153,16 +155,19 @@ def battle_observations(session, state, actor, combat, view):
         return
     view.observed_images, view.observed_sounds, view.dismissible_illusion_id = observation_view(
         session, state, actor, combat, origin, combat=combat)
-    if (not (view.observed_images or view.observed_sounds or view.dismissible_illusion_id)
-            or not is_own_turn(combat, actor.id) or action_blocking_reasons(actor)):
-        return
+    if view.observed_images or view.observed_sounds or view.dismissible_illusion_id:
+        view.battle = battle_illusion_options(session, actor, combat)
 
+
+def battle_illusion_options(session, actor, combat):
+    if not is_own_turn(combat, actor.id) or action_blocking_reasons(actor):
+        return None
     turn_state = get_turn_state(combat, actor.id)
     action_available = can_spend_illusion_action(actor, turn_state)
     touch_cost = 'object_interaction'
     if turn_state.get('object_interaction_used'):
         touch_cost = 'action' if action_available else None
-    view.battle = IllusionCombatOptions(combat_id=str(combat.id), expected_turn_token=turn_token(combat),
+    return IllusionCombatOptions(combat_id=str(combat.id), expected_turn_token=turn_token(combat),
         expected_combat_revision=int(session.combat_revision or 0),
         action_available=action_available, touch_cost=touch_cost)
 
@@ -246,12 +251,19 @@ def apply_interaction(state, actor, effect, operation):
     return narration, check
 
 
-async def combat_interaction(db, session, actor, command):
+async def combat_interaction(db, session, actor, command, subject=None):
+    from services.banishment_world_service import present_in_scene
+    from services.exploration_disguise_service import apply_appearance_interaction, interaction_target
+
+    appearance = isinstance(command, AppearanceInteraction)
     battle = command.battle
     combat = await db.get(CombatState, battle.combat_id)
     state = read_gameplay_state(session)
     origin = battle_position(session, state, actor, combat)
-    if origin is None or battle.expected_combat_revision != int(session.combat_revision or 0):
+    self_dismissal = (appearance and command.operation == 'dismiss'
+        and active_illusion_battle(session, state, combat) and present_in_scene(actor, session))
+    if ((origin is None and not self_dismissal)
+            or battle.expected_combat_revision != int(session.combat_revision or 0)):
         raise HTTPException(409, '战斗或战场已变化，请刷新。')
     if not is_own_turn(combat, actor.id):
         raise HTTPException(403, '现在不是你的回合。')
@@ -264,10 +276,15 @@ async def combat_interaction(db, session, actor, command):
     assert_no_pending_spell(combat)
     assert_no_pending_smite(combat)
     await assert_no_pending_reaction(db, combat)
-    effect = illusion_target(session, state, actor, command, combat, origin, combat=combat)
+    def target(state):
+        if appearance:
+            return interaction_target(session, state, actor, subject, command, combat=combat, origin=origin)
+        return illusion_target(session, state, actor, command, combat, origin, combat=combat)
+
+    effect = target(state)
 
     turn_state = get_turn_state(combat, actor.id)
-    if command.operation == 'touch':
+    if command.operation == 'touch' and not appearance:
         turn_state, cost = spend_object_interaction(turn_state, allow_action=bool(command.allow_action), actor=actor)
     else:
         if not can_spend_illusion_action(actor, turn_state):
@@ -277,8 +294,11 @@ async def combat_interaction(db, session, actor, command):
     if cost == 'action':
         await stop_casting_for_activity(db, session, actor, activity='other_action')
         state = read_gameplay_state(session)
-        effect = illusion_target(session, state, actor, command, combat, origin, combat=combat)
-    narration, check = apply_interaction(state, actor, effect, command.operation)
+        effect = target(state)
+    if appearance:
+        narration, check = apply_appearance_interaction(state, actor, effect, command)
+    else:
+        narration, check = apply_interaction(state, actor, effect, command.operation)
     write_gameplay_state(session, state)
     save_turn_state(combat, actor.id, turn_state)
     return narration, check
@@ -291,7 +311,7 @@ async def interact_illusion(db, session, actor, command, user_id):
     payload = command.model_dump(mode='json')
     actor_id = str(actor.id)
     appearance = isinstance(command, AppearanceInteraction)
-    battle = None if appearance else command.battle
+    battle = command.battle
     combat_id = battle.combat_id if battle else 'exploration'
     old = combat_receipt(session, key)
     if old is not None:
@@ -337,7 +357,7 @@ async def interact_illusion(db, session, actor, command, user_id):
         return True
 
     if battle:
-        narration, check = await combat_interaction(db, session, actor, command)
+        narration, check = await combat_interaction(db, session, actor, command, subject)
     else:
         exploration_target(read_gameplay_state(session))
         timing = await advance_exploration_interval(db, session, key, on_interval_start=at_interval_start)

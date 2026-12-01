@@ -19,6 +19,7 @@ async def cast_spell(session_id: str, req: SpellRequest, db: AsyncSession = Depe
         spell_name=req.spell_name, spell_level=req.spell_level,
         target_id=req.target_id, target_ids=req.target_ids, aoe_center=req.aoe_center,
         illusion_placement=req.illusion_placement,
+        disguise_cast=req.disguise_cast,
         destination=req.destination, metamagic=req.metamagic,
         area_include_origin=req.area_include_origin,
         area_face_offset_ft=req.area_face_offset_ft,

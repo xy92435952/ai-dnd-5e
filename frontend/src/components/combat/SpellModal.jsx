@@ -49,6 +49,8 @@ import {
 import { buildSpellCastPlan } from '../../utils/spellCastPlan'
 import { getBardicInspiration } from '../../utils/bardicInspiration'
 import { minorIllusionOptions, minorIllusionPlacementError } from '../../utils/minorIllusion'
+import DisguiseAppearanceFields from '../DisguiseAppearanceFields'
+import { defaultDisguiseDraft, parseDisguiseAppearance } from '../../utils/disguise'
 
 function isCantripSpell(spell, cantripNames) {
   return spell.level === 0 || (cantripNames || []).some(name => spellNameMatches(spell, name))
@@ -100,7 +102,10 @@ export default function SpellModal({
   const [illusionMode, setIllusionMode] = useState('image')
   const [illusionOption, setIllusionOption] = useState('chest')
   const [illusionDraft, setIllusionDraft] = useState({})
+  const [disguiseDraft, setDisguiseDraft] = useState(defaultDisguiseDraft)
+  const [disguiseResource, setDisguiseResource] = useState('')
   const illusion = spellNameMatches(selectedSpell, 'Minor Illusion')
+  const disguise = spellNameMatches(selectedSpell, 'Disguise Self')
   const illusionOrigin = combat?.entity_positions?.[playerId]
   const illusionAxes = [['x', '横格', 19], ['y', '纵格', 11], ['z', '高度（尺）', 10000]]
   const illusionPoint = Object.fromEntries(illusionAxes.map(([axis]) => [axis, illusionDraft[axis] ?? illusionOrigin?.[axis] ?? 0]))
@@ -130,7 +135,8 @@ export default function SpellModal({
   const banishKey = `${selectedSpell?.name}:${level}`
   const banishIds = useMemo(() => banishChoice?.key === banishKey ? banishChoice.ids : selectedTarget ? [selectedTarget] : [],
     [banishChoice, banishKey, selectedTarget])
-  const primaryTarget = illusion ? null : plantId || fireBoltObjectId || (banishing ? banishIds[0] || null : acidSplash ? acidIds[0] || null : selectedTarget)
+  const primaryTarget = illusion ? null : disguise ? playerId
+    : plantId || fireBoltObjectId || (banishing ? banishIds[0] || null : acidSplash ? acidIds[0] || null : selectedTarget)
   const rayCount = spellRayCount(selectedSpell, level)
   const missileCount = spellMissileCount(selectedSpell, level)
   const missileKey = `${selectedSpell?.name}:${level}`
@@ -181,6 +187,13 @@ export default function SpellModal({
   const selectedAvailable = (lvl) => slotAvailable(lvl) + (
     getMagicInitiateSpellCastInfo({ spell: selectedSpell, character: caster, castLevel: lvl }).canUse ? 1 : 0
   )
+  const disguiseAppearance = disguise ? parseDisguiseAppearance(disguiseDraft) : null
+  const disguiseResources = []
+  if (disguise && getMagicInitiateSpellCastInfo({ spell: selectedSpell, character: caster, castLevel: level }).canUse) {
+    disguiseResources.push({ key: 'magic_initiate', label: '魔法学徒' })
+  }
+  if (disguise && slotAvailable(level)) disguiseResources.push({ key: 'slot', label: `${level} 环法术位` })
+  const chosenDisguiseResource = disguiseResources.find(item => item.key === disguiseResource) || disguiseResources[0]
 
   const cantripList = spells.filter(spell => isCantripSpell(spell, cantrips))
   const spellList   = spells.filter(s => s.level > 0 && !isCantripSpell(s, cantrips))
@@ -215,7 +228,8 @@ export default function SpellModal({
   const slowError = slow ? slowTargetError({ spell: effectiveSpell, ids: slowIds, playerId, combat,
     aoeHover: lockedCenter ? slowAim : null }) : ''
   const illusionError = illusion ? minorIllusionPlacementError(illusionPlacement, illusionOrigin) : ''
-  const effectiveCastDisabledReason = illusionError || orbError || slowError || (missileCount
+  const disguiseError = disguise && !disguiseAppearance ? '外观高度变化须为 ±12 英寸内的整数' : ''
+  const effectiveCastDisabledReason = disguiseError || illusionError || orbError || slowError || (missileCount
     ? (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || missileError
     : castDisabledReason)
   const canCast = !effectiveCastDisabledReason
@@ -317,6 +331,14 @@ export default function SpellModal({
           onChange={id => setFireBoltChoice({ spell: selectedSpell.name, id })} />}
         {blight && <BlightPlantTargetPicker combat={combat} creatureId={selectedTarget} plantId={plantId}
           onChange={id => setPlantChoice({ spell: selectedSpell.name, id })} />}
+        {disguise && <div className="spell-metamagic">
+          {chosenDisguiseResource && <label>易容术资源
+            <select value={chosenDisguiseResource.key} onChange={event => setDisguiseResource(event.target.value)}>
+              {disguiseResources.map(resource => <option key={resource.key} value={resource.key}>{resource.label}</option>)}
+            </select>
+          </label>}
+          <DisguiseAppearanceFields draft={disguiseDraft} onChange={setDisguiseDraft} />
+        </div>}
         {illusion && <div className="spell-metamagic">
           <label>幻象形式
             <select value={illusionMode} onChange={event => {
@@ -484,7 +506,10 @@ export default function SpellModal({
           disabledReason={effectiveCastDisabledReason}
           selectedSpell={selectedSpell}
           level={level}
-          onCast={(spell, castLevel) => illusion ? onCast(spell, 0, {
+          onCast={(spell, castLevel) => disguise ? onCast(spell, castLevel, {
+            disguise_cast: { appearance: disguiseAppearance, resource: chosenDisguiseResource?.key || 'slot' },
+            ...(metamagic ? { metamagic } : {}),
+          }) : illusion ? onCast(spell, 0, {
             illusion_placement: illusionPlacement, ...(metamagic ? { metamagic } : {}),
           }) : needsPoint || metamagic || rayCount || missileCount || banishing || acidSplash || orb || fireBoltObjectId || plantId
             ? onCast(spell, castLevel, { ...(plantId ? { target_ids: [plantId] } : {}), ...(fireBoltObjectId ? { target_ids: [fireBoltObjectId] } : {}), ...(orb ? { spell_damage_type: orbDamageType } : {}), ...(missileCount ? { target_ids: missileTargets } : {}), ...(banishing ? { target_ids: banishIds } : {}), ...(acidSplash ? { target_ids: acidIds } : {}), ...(slow ? { target_ids: slowIds, area_include_origin: slowPlacement.includeOrigin } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(directionalOrigin ? { area_include_origin: includeOrigin } : {}), ...(thunderwave ? { area_face_offset_ft: faceOffsetFt } : {}), ...(metamagic ? { metamagic } : {}) })

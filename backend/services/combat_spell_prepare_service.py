@@ -93,6 +93,7 @@ async def prepare_spell_roll(
     target_ids: list[str] | None,
     aoe_center: dict[str, Any] | None = None,
     illusion_placement=None,
+    disguise_cast=None,
     destination: str | None = None,
     metamagic: str | None = None,
     ray_targeting: str | None = None,
@@ -162,8 +163,18 @@ async def prepare_spell_roll(
             raise HTTPException(400, '次级幻象的环级必须为0。')
         validate_illusion_placement(session, combat_obj, caster, illusion_placement,
             target_ids=target_ids or ([target_id] if target_id else []), destination=destination, aoe_center=aoe_center)
+    if disguise_cast is not None:
+        from services.combat_disguise_service import is_disguise_self, validate_disguise_battle, validate_disguise_resource
+        if not is_disguise_self(spell) or release_readied_spell:
+            raise HTTPException(400, '外观选择仅用于易容术的普通施法。')
+        validate_disguise_battle(session, combat_obj, caster,
+            target_ids=[*(target_ids or []), *([target_id] if target_id is not None else [])],
+            destination=destination, aoe_center=aoe_center)
+        if not paid_cast:
+            validate_disguise_resource(caster, spell_level, disguise_cast.resource)
     from services.rule_support_service import spell_admission_error
-    support_error = spell_admission_error(spell_name, spell, has_illusion_placement=illusion_placement is not None) or (
+    support_error = spell_admission_error(spell_name, spell, has_illusion_placement=illusion_placement is not None,
+        has_disguise_cast=disguise_cast is not None) or (
         third_caster_spell_access_error(caster, spell_name, spell, spell_level) if not paid_cast else None)
     if support_error:
         raise CombatSpellRollError(400, support_error)
@@ -217,6 +228,7 @@ async def prepare_spell_roll(
         use_magic_initiate_resource = bool(
             magic_initiate_resource
             and magic_initiate_resource.get("uses_remaining", 0) > 0
+            and (disguise_cast is None or disguise_cast.resource == 'magic_initiate')
         )
 
     if not is_cantrip and not skip_slot_validation and not use_magic_initiate_resource:
@@ -446,6 +458,8 @@ async def prepare_spell_roll(
         pending_spell['destination'] = destination
     if illusion_placement is not None:
         pending_spell['illusion_placement'] = illusion_placement.model_dump(mode='json')
+    if disguise_cast is not None:
+        pending_spell['disguise_cast'] = disguise_cast.model_dump(mode='json')
     if metamagic:
         pending_spell['metamagic'] = metamagic
     if combat_obj and store_pending_spell_result:

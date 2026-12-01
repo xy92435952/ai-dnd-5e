@@ -46,9 +46,9 @@ def spell_support(name, spell):
     if canonical in MISSING:
         return support_entry('unsupported', MISSING[canonical])
     if canonical == 'Disguise Self':
-        return support_entry('simplified', '在探索中使用动作改变自己的外观。形体轮廓保持原结构，最多显得高或矮一尺，一小时后结束。', limitations=[
-            '按观察者显示外观，限可信场景中的队伍角色；可接触检查、调查辨析和主动解消。',
-            '战斗施放、NPC的社会反应、特殊来源与完整外观选项仍待接入。'])
+        return support_entry('simplified', '使用动作改变自己的外观。形体轮廓保持原结构，最多显得高或矮一尺，一小时后结束。', combat_mode='action', limitations=[
+            '普通战斗与可信探索可按观察者显示队伍外观，可接触检查、调查辨析和主动解消。',
+            '准备与托管施放、NPC的社会反应、特殊来源与完整外观选项仍待接入。'])
     if canonical == 'Minor Illusion':
         return support_entry('simplified', '在30尺内的有路径落点创造声响或五尺物体图像，持续一分钟。图像可被穿过、触碰或辨析。', combat_mode='action',
             limitations=['战斗普通施法选择一项预设声响或图像；探索可由主持从相同范围的表现中选择。',
@@ -279,10 +279,12 @@ def with_spell_support(name, spell):
     return entry
 
 
-def spell_admission_error(name, spell, *, has_illusion_placement=False):
+def spell_admission_error(name, spell, *, has_illusion_placement=False, has_disguise_cast=False):
     from services.combat_minor_illusion_service import is_minor_illusion
     if is_minor_illusion(spell) and not has_illusion_placement:
         return '次级幻象须通过普通施法选择形式、表现及落点；未消耗本次行动或法术位。'
+    if spell.get('name_en') == 'Disguise Self' and not has_disguise_cast:
+        return '易容术须通过普通施法选择自己的外观与施法资源；未消耗本次行动或法术位。'
     support = spell_support(name, spell)
     if support['combat_mode'] == 'long_casting':
         return f'{name}需要长时间施法，请在修复术面板选择破损并开始；未消耗本次行动或法术位。'

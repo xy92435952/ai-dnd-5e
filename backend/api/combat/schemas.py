@@ -6,7 +6,7 @@ api.combat.schemas — 战斗端点的 Pydantic 请求体 schemas。
 from typing import Optional, Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictBool, model_validator
 from schemas.combat_commands import CombatTurnCommand
-from schemas.narrative_cantrip import IllusionPlacement
+from schemas.narrative_cantrip import BattleDisguiseCast, IllusionPlacement
 
 
 class SpellConsentRequest(BaseModel):
@@ -354,6 +354,7 @@ class SpellRequest(BaseModel):
     target_ids: Optional[list[str]] = None
     aoe_center: Optional[str] = None
     illusion_placement: IllusionPlacement | None = Field(default=None, exclude_if=lambda value: value is None)
+    disguise_cast: BattleDisguiseCast | None = Field(default=None, exclude_if=lambda value: value is None)
     area_include_origin: Optional[StrictBool] = None
     area_face_offset_ft: Optional[float] = Field(default=None, strict=True, ge=-7.5, le=7.5, allow_inf_nan=False)
     destination: Optional[str] = None
@@ -381,6 +382,7 @@ class SpellRollRequest(BaseModel):
     target_ids:  Optional[list[str]] = None
     aoe_center:  Optional[str]       = None
     illusion_placement: IllusionPlacement | None = Field(default=None, exclude_if=lambda value: value is None)
+    disguise_cast: BattleDisguiseCast | None = Field(default=None, exclude_if=lambda value: value is None)
     area_include_origin: Optional[StrictBool] = None
     area_face_offset_ft: Optional[float] = Field(default=None, strict=True, ge=-7.5, le=7.5, allow_inf_nan=False)
     destination: Optional[str] = None

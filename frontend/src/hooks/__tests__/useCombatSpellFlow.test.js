@@ -7,6 +7,22 @@ import { useCombatSpellFlow } from '../useCombatSpellFlow'
 
 const spell = { name: '魔法飞弹', type: 'damage' }
 
+it('recovers the exact chosen battle disguise and self-target instead of the selected opponent', async () => {
+  const disguise = { name:'易容术',name_en:'Disguise Self',type:'utility',target_type:'self',level:1 }
+  const p = props()
+  const choice = { appearance:{ height_inches:-4,build:'slimmer',outfit:'plain' },resource:'slot' }
+  spellRoll.mockRejectedValueOnce(new Error('lost response'))
+  const first = renderHook(() => useCombatSpellFlow(p))
+  await act(() => first.result.current.handleCastSpell(disguise,1,{ disguise_cast:choice }))
+  const original = spellRoll.mock.calls[0][1]
+  expect(original).toMatchObject({ target_id:'p',target_ids:['p'],disguise_cast:choice })
+  first.unmount()
+  const second = renderHook(() => useCombatSpellFlow(p))
+  await act(() => second.result.current.handleCastSpell())
+  expect(spellRoll.mock.calls[1][1]).toEqual(original)
+  expect(spellConfirm).toHaveBeenCalledExactlyOnceWith('s','pending',{})
+})
+
 it('reuses the exact Minor Illusion placement after losing the declaration response', async () => {
   const illusion = { name: '次级幻象', name_en: 'Minor Illusion', level: 0, type: 'utility' }
   const p = props()

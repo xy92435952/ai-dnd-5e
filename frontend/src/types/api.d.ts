@@ -2713,6 +2713,7 @@ export interface components {
         };
         /** AppearanceInteraction */
         AppearanceInteraction: {
+            battle?: components["schemas"]["IllusionCombatTurn"] | null;
             /** Character Id */
             character_id: string;
             /** Effect Id */
@@ -2954,6 +2955,31 @@ export interface components {
             use_war_magic: boolean;
             /** Weapon Name */
             weapon_name?: string | null;
+        };
+        /** BattleDisguiseAppearance */
+        BattleDisguiseAppearance: {
+            /**
+             * Build
+             * @enum {string}
+             */
+            build: "same" | "slimmer" | "broader";
+            /** Height Inches */
+            height_inches: number;
+            /**
+             * Outfit
+             * @enum {string}
+             */
+            outfit: "ordinary" | "traveler" | "formal" | "plain";
+        };
+        /** BattleDisguiseCast */
+        BattleDisguiseCast: {
+            appearance: components["schemas"]["BattleDisguiseAppearance"];
+            /**
+             * Resource
+             * @default slot
+             * @enum {string}
+             */
+            resource: "slot" | "magic_initiate";
         };
         /** Body_upload_module_modules_upload_post */
         Body_upload_module_modules_upload_post: {
@@ -7206,6 +7232,7 @@ export interface components {
             combat_id: string;
             /** Destination */
             destination?: string | null;
+            disguise_cast?: components["schemas"]["BattleDisguiseCast"] | null;
             /** Expected Turn Token */
             expected_turn_token: string;
             illusion_placement?: components["schemas"]["IllusionPlacement"] | null;
@@ -7248,6 +7275,7 @@ export interface components {
             d20_value?: number | null;
             /** Destination */
             destination?: string | null;
+            disguise_cast?: components["schemas"]["BattleDisguiseCast"] | null;
             /** Expected Turn Token */
             expected_turn_token: string;
             illusion_placement?: components["schemas"]["IllusionPlacement"] | null;
