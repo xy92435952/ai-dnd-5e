@@ -10664,6 +10664,18 @@
             ],
             "title": "Elapsed Minutes"
           },
+          "elapsed_seconds": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Seconds"
+          },
           "interrupted": {
             "default": false,
             "title": "Interrupted",

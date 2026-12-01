@@ -49,7 +49,7 @@ from services.module_content import get_module_content
 from services.state_log_service import append_session_history, write_game_logs
 from services.graphs.dm_agent_output_validator import validate_dm_output_adjudication
 from schemas.gameplay import WorldPatch
-from services.world_state_service import apply_world_patch, advance_world_time
+from services.world_state_service import apply_world_patch
 
 logger = logging.getLogger(__name__)
 
@@ -137,11 +137,10 @@ class StateApplicator:
             from services.narrative_activity_service import assert_activity_time_paid
             assert_activity_time_paid(session, time_paid_activity_id, result_json, minutes)
         elif minutes and not session.combat_active:
-            timing = advance_world_time(session, minutes, source_action_id=source_action_id)
+            from services.exploration_interval_service import advance_exploration_minutes
+            timing, _ = await advance_exploration_minutes(self.db, session, minutes, source_action_id=source_action_id,
+                actor_user_id=actor_user_id, resolved_check_id=source_action_id)
             elapsed_minutes = timing['elapsed_minutes']
-            from services.condition_time_service import advance_world_condition_time
-            await advance_world_condition_time(self.db, session, elapsed_rounds=elapsed_minutes * 10,
-                actor_user_id=actor_user_id)
         if patch.entities or patch.facts or patch.rest_conditions is not None or patch.location_rest_conditions:
             if patch.entities:
                 from services.world_entity_reconciliation import canonicalize_npc_patch

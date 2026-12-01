@@ -17,6 +17,7 @@ import { useCallback, useRef, useState } from 'react'
 import { useRestCommands } from './useRestCommands'
 import { gameApi, charactersApi } from '../api/client'
 import { formatAdventureDiceLog } from '../utils/adventureDiceLog'
+import { formatRestElapsed } from '../utils/restAvailability'
 import { spellReactionMetamagic } from '../utils/metamagic'
 
 function readReactionChoice(key) {
@@ -122,7 +123,7 @@ export function useAdventureActions({
     const summary = formatRestSummary(result, command.restType)
     const message = result.status === 'awaiting_consent' ? '休息提议已提交，等待其他角色控制者确认。'
       : result.status === 'cancelled' ? '队伍休息提议已取消。'
-        : result.interrupted ? `休息被打断，经过 ${result.elapsed_minutes ?? 0} 分钟，未获得恢复。${result.interruption_reason || ''} ${summary}`
+        : result.interrupted ? `休息被打断，经过 ${formatRestElapsed(result) || '0 分钟'}，未获得恢复。${result.interruption_reason || ''} ${summary}`
           : `🌙 完成${command.restType === 'long' ? '长休' : '短休'}。${summary}`
     addLog('system', message, 'system')
   }, [addLog, onRestResult])

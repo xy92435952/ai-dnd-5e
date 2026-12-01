@@ -13,7 +13,7 @@ from services.dnd_rules import SPELL_PREPARATION_TYPE, _normalize_class
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED
 from services.spell_service import spell_service
-from services.world_state_service import advance_world_time
+from services.exploration_interval_service import advance_exploration_minutes
 
 
 def daily_preparation(character):
@@ -107,10 +107,8 @@ async def apply_preparation(db, session, character, result, *, request_id=None):
         if activity.phase != 'interrupted':
             finish_activity(session, activity)
     else:
-        timing = advance_world_time(session, minutes, source_action_id=f"prepare:{character.id}",
-                                    resting=True, preparing_spells=True)
-        from services.condition_time_service import advance_world_condition_time
-        await advance_world_condition_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
+        timing, _ = await advance_exploration_minutes(db, session, minutes, source_action_id=f'prepare:{character.id}',
+            resting=True, preparing_spells=True)
     state = read_gameplay_state(session)
     state.rests.preparation_windows.pop(str(character.id), None)
     if timing["interrupted"]:

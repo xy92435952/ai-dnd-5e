@@ -6436,6 +6436,8 @@ export interface components {
             characters: components["schemas"]["CharacterRestResult"][];
             /** Elapsed Minutes */
             elapsed_minutes?: number | null;
+            /** Elapsed Seconds */
+            elapsed_seconds?: number | null;
             /**
              * Interrupted
              * @default false

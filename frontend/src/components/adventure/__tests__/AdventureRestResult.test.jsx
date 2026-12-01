@@ -4,6 +4,12 @@ import AdventureRestResult from '../AdventureRestResult'
 import { formatRestSummary } from '../../../hooks/useAdventureActions'
 
 describe('AdventureRestResult', () => {
+  it('shows partial-minute elapsed time when a world event interrupts rest', () => {
+    render(<AdventureRestResult result={{ interrupted: true, rest_type: 'short', elapsed_minutes: 0,
+      elapsed_seconds: 54, interruption_reason: '警报响起' }} />)
+    expect(screen.getByRole('status')).toHaveTextContent('经过 54 秒')
+    expect(screen.getByRole('status')).toHaveTextContent('警报响起')
+  })
   it('shows the original die and actual cleared conditions in the persistent result', () => {
     render(<AdventureRestResult result={{ kind: 'hit_die', characters: [{
       character_id: 'hero', name: '骑士', hp_current: 8, hp_max: 20, hit_dice_spent: 1,

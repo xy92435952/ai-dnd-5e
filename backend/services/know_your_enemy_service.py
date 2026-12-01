@@ -7,7 +7,8 @@ from services.character_roster import CharacterRoster
 from services.dnd_rules import _normalize_class, get_effective_derived, get_incapacitating_reasons, normalize_conditions
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.weapon_bond_service import plane_of, read
-from services.world_state_service import advance_world_time, current_location_id
+from services.exploration_interval_service import advance_exploration_minutes
+from services.world_state_service import current_location_id
 
 CHARACTERISTICS = {'str': '力量', 'dex': '敏捷', 'con': '体质', 'ac': '护甲等级',
     'hp_current': '当前生命值', 'class_levels': '总职业等级', 'fighter_levels': '战士职业等级'}
@@ -179,10 +180,8 @@ async def observe_enemy(db, session, actor, request):
         if activity.phase != 'interrupted':
             finish_activity(session, activity)
     else:
-        timing = advance_world_time(session, 1, source_action_id=request.request_id, observing=True,
+        timing, _ = await advance_exploration_minutes(db, session, 1, source_action_id=request.request_id, observing=True,
             observation_validator=continuous)
-        from services.condition_time_service import advance_world_condition_time
-        await advance_world_condition_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
     current = next((row for row in await observation_targets(db, session, actor) if row['id'] == request.target_id), None)
     completed = (not timing['interrupted'] and timing['elapsed_minutes'] >= 1 and current is not None
         and not get_incapacitating_reasons(actor) and _accessible(actor, current, request.method))

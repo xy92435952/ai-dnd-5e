@@ -118,10 +118,8 @@ async def conduct_weapon_bond(db, session, character, request):
         return {'status': 'scheduled', 'ritual_minutes': 60, 'pending_weapon_bond': pending}
     timing = {'elapsed_minutes': 60, 'interrupted': False}
     if session:
-        from services.world_state_service import advance_world_time
-        timing = advance_world_time(session, 60, source_action_id=request.request_id, resting=True)
-        from services.condition_time_service import advance_world_condition_time
-        await advance_world_condition_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
+        from services.exploration_interval_service import advance_exploration_minutes
+        timing, _ = await advance_exploration_minutes(db, session, 60, source_action_id=request.request_id, resting=True)
     result = finish_weapon_bond(character, interrupted=timing['interrupted'] or timing['elapsed_minutes'] < 60)
     if session:
         db.add(GameLog(session_id=session.id, role='system', log_type='system',

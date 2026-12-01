@@ -216,6 +216,7 @@ class RestResponse(BaseModel):
     rest_id: Optional[str] = None
     status: str = "completed"
     elapsed_minutes: Optional[int] = None
+    elapsed_seconds: Optional[int] = Field(default=None, ge=0, exclude_if=lambda value: value is None)
     world_time_minutes: Optional[int] = None
     pending_rest: Optional[dict[str, Any]] = None
     interrupted: bool = False

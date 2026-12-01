@@ -164,7 +164,8 @@ async def rule_observers(session, caster, state, effect, stimulus):
 
 
 
-async def observe_active_illusions(db, session, *, excluded_caster=None):
+async def observe_active_illusions(db, session, *, excluded_caster=None,
+        activity_id=None, rest_id=None, resolved_check_id=None):
     from fastapi import HTTPException
     from models import Character, GameLog
     from services.adjudication_service import assert_no_pending_adjudication
@@ -191,7 +192,9 @@ async def observe_active_illusions(db, session, *, excluded_caster=None):
     if not active:
         return
     try:
-        assert_no_pending_adjudication(session)
+        rest = state.rests.pending
+        assert_no_pending_adjudication(session, allow_rest=rest is not None and rest.id == rest_id,
+            allow_activity_id=activity_id, allow_resolved_check_id=resolved_check_id)
     except HTTPException as exc:
         if exc.status_code != 409:
             raise

@@ -17,3 +17,9 @@ export function getRestAvailability(party = [], world = {}, type = 'long') {
     ? '食物或饮水不足：此次长休无法降低力竭。' : ''
   return { blockedReason, members: members.filter(member => member.reason), warning }
 }
+
+
+export function formatRestElapsed({ elapsed_minutes: minutes, elapsed_seconds: seconds }) {
+  if (Number.isInteger(seconds) && seconds % 60) return seconds + ' 秒'
+  return minutes == null ? null : minutes + ' 分钟'
+}

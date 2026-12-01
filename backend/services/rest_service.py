@@ -10,7 +10,8 @@ from services.adjudication_service import assert_no_pending_adjudication
 from services.character_roster import CharacterRoster
 from services.gameplay_domain import controller_for, read_gameplay_state, write_gameplay_state
 from services.state_revision_service import commit_revisioned
-from services.world_state_service import advance_world_time, effective_rest_conditions
+from services.exploration_interval_service import advance_exploration_minutes
+from services.world_state_service import effective_rest_conditions
 from services.character_rest_service import spend_hit_dice
 from services.combat_ai_control_service import ai_combat_driver_user_id
 from services.rest_receipt_service import (
@@ -55,7 +56,6 @@ async def _advance_rest_clock(db, session, party, plan, *, interrupted):
     All resting party casts have already stopped. Rest benefits and both clock
     segments still share the outer rest transaction and original receipt.
     """
-    from services.condition_time_service import advance_world_condition_time
     from services.weapon_bond_service import PENDING_BOND, finish_weapon_bond, require_weapon_bond
     from services.pact_tome_lifecycle_service import PENDING, finish_rest_replacement, require_replacement, _place
     duration = 0 if interrupted else 480 if plan.rest_type == 'long' else 60
@@ -82,13 +82,13 @@ async def _advance_rest_clock(db, session, party, plan, *, interrupted):
                 require_weapon_bond(character)
             except HTTPException:
                 bonds[character.id] = {**finish_weapon_bond(character, interrupted=True), 'resolved_at_minute': started}
-    elapsed, event_ids = 0, []
+    elapsed, elapsed_seconds, event_ids = 0, 0, []
     for minutes in segments:
-        timing = advance_world_time(session, minutes, source_action_id=plan.id, resting=True,
-                                    requires_sleep=plan.rest_type == 'long')
+        timing, time_expired = await advance_exploration_minutes(db, session, minutes, source_action_id=plan.id,
+            rest_id=plan.id, resting=True, requires_sleep=plan.rest_type == 'long')
         elapsed += timing['elapsed_minutes']
+        elapsed_seconds += timing.get('elapsed_seconds', timing['elapsed_minutes'] * 60)
         event_ids.extend(timing['event_ids'])
-        time_expired = await advance_world_condition_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
         for character in party:
             expired[character.id].extend(condition for change in time_expired if change['target_id'] == str(character.id)
                                         for condition in change['removed_conditions'])
@@ -101,6 +101,8 @@ async def _advance_rest_clock(db, session, party, plan, *, interrupted):
                 tomes[character.id] = {**tome, 'resolved_at_minute':timing['world_time_minutes']}
         if timing['interrupted']:
             break
+    if 'elapsed_seconds' in timing:
+        timing['elapsed_seconds'] = elapsed_seconds
     return ({**timing, 'started_at_minute': started, 'elapsed_minutes': elapsed, 'event_ids': event_ids}, expired, bonds, tomes)
 
 
@@ -283,8 +285,10 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
     _remember_result(state, plan.id, response)
     state.rests.hit_dice_window = HitDiceWindow(rest_id=plan.id, character_ids=plan.character_ids, world_time_minutes=timing["world_time_minutes"]) if rest_type == "short" and not interrupted else None
     write_gameplay_state(session, state)
+    seconds = timing.get('elapsed_seconds', timing['elapsed_minutes'] * 60)
+    duration = f'{seconds} 秒' if seconds % 60 else f'{timing["elapsed_minutes"]} 分钟'
     db.add(GameLog(session_id=session.id, role="system", log_type="system", content=(
-        f"队伍{'休息被打断' if interrupted else '完成长休' if rest_type == 'long' else '完成短休'}，经过 {timing['elapsed_minutes']} 分钟。"
+        f"队伍{'休息被打断' if interrupted else '完成长休' if rest_type == 'long' else '完成短休'}，经过 {duration}。"
     )))
     from services.progression_service import evaluate_milestones
     evaluate_milestones(session, party)

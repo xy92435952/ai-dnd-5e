@@ -136,6 +136,7 @@ async def advance_activity(db, session, row, *, valid=None, **time_options):
         row.phase = 'waiting'
         save_activity(session, row)
         return row
+    resolved_check_id = row.context.get('origin', {}).get('check_id') if row.kind == 'narrative' else None
     while row.elapsed_rounds < row.required_rounds:
         if valid is not None and not await valid():
             finish_activity(session, row, reason='activity_invalid')
@@ -146,7 +147,7 @@ async def advance_activity(db, session, row, *, valid=None, **time_options):
             save_activity(session, row)
             return row
         timing = await advance_exploration_interval(db, session, f'activity:{row.id}:{row.elapsed_rounds}',
-                                                   activity_id=row.id, **time_options)
+                                                   activity_id=row.id, resolved_check_id=resolved_check_id, **time_options)
         row.elapsed_rounds += timing['elapsed_rounds']
         row.last_world_tick = world_tick(session)
         if timing['interrupted'] or valid is not None and not await valid():

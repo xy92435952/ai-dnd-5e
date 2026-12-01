@@ -1,12 +1,14 @@
 import { formatConditionLabel } from '../../utils/conditionRules'
+import { formatRestElapsed } from '../../utils/restAvailability'
 
 export default function AdventureRestResult({ result, onClose }) {
   if (!result || result.status === 'awaiting_consent') return null
   const title = result.kind === 'hit_die' ? '生命骰结算' : result.status === 'cancelled' ? '休息提议已取消' : result.interrupted ? '休息被打断'
     : `${result.rest_type === 'short' ? '短休' : '长休'}完成`
+  const elapsed = formatRestElapsed(result)
   return <section className={`adventure-rest-result ${result.interrupted ? 'interrupted' : ''}`} role="status" aria-label="休息结果">
     <div><strong>{title}</strong>
-      {result.elapsed_minutes != null && <span> · 经过 {result.elapsed_minutes} 分钟</span>}
+      {elapsed && <span> · 经过 {elapsed}</span>}
       {result.interrupted && <p>{result.interruption_reason || '环境已改变，无法继续休息。'} 本次未获得恢复。</p>}
       {result.characters?.map(member => <p key={member.character_id || member.name}>{member.name}：HP {member.hp_current}/{member.hp_max}
         {member.hit_dice_spent > 0 ? ` · 消耗 ${member.hit_dice_spent} 颗生命骰` : ' · 未消耗生命骰'}
