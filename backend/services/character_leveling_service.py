@@ -772,8 +772,20 @@ def _advance_spell_learning(
     spell_levels = _available_spell_levels(available_class_spells)
     max_spell_level = _max_leveled_spell_rank(next_spell_slots_max)
     known_set = set(next_known_spells)
+    available_cantrips = set(available_class_cantrips or [])
+    cantrip_replacements = requested_replacements if cls_key == 'Artificer' else []
+    leveled_replacements = [] if cantrip_replacements else requested_replacements
 
-    if requested_replacements:
+    if cantrip_replacements:
+        if len(cantrip_replacements) != 1:
+            raise CharacterLevelingError(400, '奇械师每次升级最多替换一个职业戏法。')
+        replacement = cantrip_replacements[0]
+        old_cantrip, new_cantrip = replacement['old_spell'], replacement['new_spell']
+        if old_cantrip not in next_cantrips or new_cantrip in next_cantrips or new_cantrip not in available_cantrips:
+            raise CharacterLevelingError(400, '请选择一个已知职业戏法和一个尚未学过的奇械师戏法。')
+        next_cantrips[next_cantrips.index(old_cantrip)] = new_cantrip
+
+    if leveled_replacements:
         if preparation_type != "known":
             raise CharacterLevelingError(
                 400,
@@ -795,7 +807,7 @@ def _advance_spell_learning(
                 "Replacement spells cannot also be selected as learned spells.",
             )
 
-    for replacement in requested_replacements:
+    for replacement in leveled_replacements:
         old_spell = replacement["old_spell"]
         new_spell = replacement["new_spell"]
         if old_spell == new_spell:
@@ -832,7 +844,6 @@ def _advance_spell_learning(
         next_known_spells.append(spell_name)
         known_set.add(spell_name)
 
-    available_cantrips = set(available_class_cantrips or [])
     cantrip_set = set(next_cantrips)
     for cantrip_name in requested_cantrips:
         if cantrip_name in cantrip_set:

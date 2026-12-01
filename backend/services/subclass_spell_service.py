@@ -246,6 +246,8 @@ def available_spells_with_subclass_bonus(
     from services.third_caster_service import spell_list_class
     spells = list(spell_service.get_for_class(spell_list_class(char_class, subclass, level or 1)))
     from services.dnd_rules import _normalize_class
+    if _normalize_class(char_class) == "Artificer":
+        return spells
     key = subclass_bonus_spell_key(subclass)
     if key in RANGER_BONUS_KNOWN_SPELLS:
         return spells

@@ -63,7 +63,7 @@ def validate_starting_spell_choices(
     third_caster = is_third_caster(cls_key, subclass, level)
     if unrestricted_spells and not third_caster:
         raise CharacterStartingSpellError(400, '当前职业没有第三施法者的不限学派名额。')
-    if cls_key not in SPELLCASTER_CLASSES and cls_key != 'Ranger' and not third_caster:
+    if cls_key not in SPELLCASTER_CLASSES and cls_key not in {'Artificer', 'Ranger'} and not third_caster:
         if requested_cantrips or requested_spells:
             raise CharacterStartingSpellError(400, f"{cls_key} does not choose starting spells.")
         return {"cantrips": [], "known_spells": []}
@@ -90,7 +90,7 @@ def validate_starting_spell_choices(
             400,
             f"{cls_key} requires {expected_cantrips} starting cantrips; selected {len(requested_cantrips)}.",
         )
-    if len(requested_spells) != expected_spells:
+    if cls_key != 'Artificer' and len(requested_spells) != expected_spells:
         raise CharacterStartingSpellError(
             400,
             f"{cls_key} requires {expected_spells} starting spells; selected {len(requested_spells)}.",
@@ -104,6 +104,19 @@ def validate_starting_spell_choices(
     for cantrip in requested_cantrips:
         if cantrip not in available_cantrips:
             raise CharacterStartingSpellError(400, f"Cantrip '{cantrip}' is not a {cls_key} cantrip.")
+
+    if cls_key == 'Artificer':
+        from services.artificer_spell_list_service import preparable_artificer_spells
+        from services.character_spell_service import CharacterSpellError, build_prepared_spells_update
+
+        try:
+            preparation = build_prepared_spells_update(
+                known_spells=[], requested_spells=requested_spells, level=level, derived=derived,
+                char_class=cls_key, available_class_spells=preparable_artificer_spells(spell_service, level, spell_sources),
+            )
+        except CharacterSpellError as exc:
+            raise CharacterStartingSpellError(exc.status_code, exc.detail) from exc
+        return {'cantrips': requested_cantrips, 'known_spells': [], 'prepared_spells': preparation['prepared_spells']}
 
     max_spell_level = _max_leveled_spell_rank((derived or {}).get("spell_slots_max", {}))
     available_spell_levels = {

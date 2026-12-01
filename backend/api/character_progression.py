@@ -44,6 +44,13 @@ async def update_character_prepared_spells(
         await assert_character_write_access(char, user_id, db)
 
     cls_key = _normalize_class(char.char_class)
+    session = await db.get(Session, char.session_id) if char.session_id else None
+    if cls_key == 'Artificer':
+        from services.artificer_spell_list_service import preparable_artificer_spells
+        available = preparable_artificer_spells(spell_service, char.level, effective_spell_sources(session, char))
+    else:
+        available = [spell['name'] for spell in available_spells_with_subclass_bonus(
+            spell_service, cls_key, char.subclass, level=char.level) if spell.get('level', 0) > 0]
     try:
         result = build_prepared_spells_update(
             known_spells=char.known_spells,
@@ -53,20 +60,10 @@ async def update_character_prepared_spells(
             char_class=cls_key,
             subclass=char.subclass,
             identity_record=(char.class_resources or {}).get('spell_identity_record'),
-            available_class_spells=[
-                spell["name"]
-                for spell in available_spells_with_subclass_bonus(
-                    spell_service,
-                    cls_key,
-                    char.subclass,
-                    level=char.level,
-                )
-                if spell.get("level", 0) > 0
-            ],
+            available_class_spells=available,
         )
     except CharacterSpellError as exc:
         from services.exploration_activity_service import activity_for, interrupt_activity, activity_timing
-        session = await db.get(Session, char.session_id) if char.session_id else None
         activity = activity_for(session, char.id, req.request_id, 'preparation')
         if activity and activity.phase in {'running', 'waiting'}:
             interrupt_activity(session, reason='spell_selection_invalid')
@@ -77,7 +74,6 @@ async def update_character_prepared_spells(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     from services.character_preparation_service import apply_preparation
-    session = await db.get(Session, char.session_id) if char.session_id else None
     result = await apply_preparation(db, session, char, result, request_id=req.request_id)
     await commit_character_changes(db)
     return result

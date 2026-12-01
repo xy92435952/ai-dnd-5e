@@ -47,12 +47,13 @@ def build_character_options(spell_service) -> dict:
     from services.spell_component_service import component_definition
     from services.third_caster_service import third_caster_catalog
     from services.rule_support_service import class_support_catalog, spell_support
-    classes_with_spell_lists = [*SPELLCASTER_CLASSES, 'Ranger']
+    classes_with_cantrips = [*SPELLCASTER_CLASSES, 'Artificer']
+    classes_with_spell_lists = [*classes_with_cantrips, 'Ranger']
     spell_support_catalog = {s['name']: spell_support(s['name'], s)
                              for cls in classes_with_spell_lists for s in spell_service.get_for_class(cls)}
     class_cantrips = {
         cls: [spell["name"] for spell in spell_service.get_cantrips_for_class(cls)]
-        for cls in SPELLCASTER_CLASSES
+        for cls in classes_with_cantrips
     }
     class_spells = {
         cls: [spell["name"] for spell in spell_service.get_for_class(cls) if spell["level"] > 0]
@@ -74,7 +75,7 @@ def build_character_options(spell_service) -> dict:
     class_spell_details['Bard'] = [{'name':spell['name'], 'level':spell['level']} for spell in bard_spells if spell['level'] > 0]
     starting_cantrips_count = {
         cls: get_cantrips_count(cls, 1)
-        for cls in SPELLCASTER_CLASSES
+        for cls in classes_with_cantrips
     }
 
     return {

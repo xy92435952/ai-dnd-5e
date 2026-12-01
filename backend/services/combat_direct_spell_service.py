@@ -277,19 +277,16 @@ async def cast_direct_spell(
         raise CombatDirectSpellError(exc.status_code, exc.detail) from exc
 
     from services.spell_material_service import plan_session_spell_material, pay_spell_material
+    magic_initiate_resource = (None if skip_slot_consumption else magic_initiate_spell_resource(
+        caster, spell_name=spell_name, spell=spell, spell_level=spell_level))
+    uses_feat = bool(magic_initiate_resource and magic_initiate_resource.get("uses_remaining", 0) > 0)
     material_plan = None if ready_cast else await plan_session_spell_material(db, session, caster, spell, enemies=enemies,
-        target_ids=resolved_target_ids)
+        target_ids=resolved_target_ids, spell_resource='magic_initiate' if uses_feat else None)
     spell_resource = None
     if skip_slot_consumption:
         new_slots = dict(caster.spell_slots or {})
     else:
-        magic_initiate_resource = magic_initiate_spell_resource(
-            caster,
-            spell_name=spell_name,
-            spell=spell,
-            spell_level=spell_level,
-        )
-        if magic_initiate_resource and magic_initiate_resource.get("uses_remaining", 0) > 0:
+        if uses_feat:
             try:
                 consume_magic_initiate_spell_use(caster, flag_modified_func=flag_modified_func)
             except MagicInitiateSpellError as exc:

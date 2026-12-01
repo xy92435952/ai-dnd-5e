@@ -8,7 +8,7 @@ STANDARD_ARRAY = [15, 14, 13, 12, 10, 8]
 HIT_DICE = {
     "Barbarian": 12, "Fighter": 10, "Paladin": 10, "Ranger": 10,
     "Monk": 8, "Rogue": 8, "Bard": 8, "Cleric": 8, "Druid": 8, "Warlock": 8,
-    "Sorcerer": 6, "Wizard": 6,
+    "Sorcerer": 6, "Wizard": 6, "Artificer": 8,
 }
 
 BASE_AC = {
@@ -21,7 +21,7 @@ BASE_AC = {
 SPELLCASTING_ABILITY = {
     "Wizard": "int", "Sorcerer": "cha", "Warlock": "cha",
     "Cleric": "wis", "Druid": "wis", "Bard": "cha",
-    "Paladin": "cha", "Ranger": "wis",
+    "Paladin": "cha", "Ranger": "wis", "Artificer": "int",
 }
 
 # ── 法术位表（按施法者类型分三张表）────────────────────────
@@ -103,7 +103,7 @@ SPELL_SLOTS_WARLOCK = {
 CASTER_TYPE = {
     "Wizard": "full", "Cleric": "full", "Druid": "full",
     "Sorcerer": "full", "Bard": "full",
-    "Paladin": "half", "Ranger": "half",
+    "Paladin": "half", "Ranger": "half", "Artificer": "half",
     "Warlock": "pact",
     # 非施法者
     "Fighter": None, "Barbarian": None, "Monk": None,
@@ -118,6 +118,7 @@ CANTRIPS_KNOWN = {
     "Sorcerer": {1:4, 4:5, 10:6},
     "Bard":     {1:2, 4:3, 10:4},
     "Warlock":  {1:2, 4:3, 10:4},
+    "Artificer": {1:2, 10:3, 14:4},
 }
 
 # 各施法职业1级时的起始已知法术数（不含戏法）
@@ -181,6 +182,7 @@ CLASS_SAVE_PROFICIENCIES: dict[str, list[str]] = {
     "Wizard":    ["int","wis"],
     "Sorcerer":  ["con","cha"],
     "Warlock":   ["wis","cha"],
+    "Artificer": ["con","int"],
 }
 
 # ── 职业技能选择（可选项 + 选择数量）─────────────────────
@@ -205,6 +207,7 @@ CLASS_SKILL_CHOICES: dict[str, dict] = {
     "Wizard":    {"count":2, "options":["奥秘","历史","洞悉","调查","医疗","宗教"]},
     "Sorcerer":  {"count":2, "options":["奥秘","欺瞒","洞悉","恐吓","说服","宗教"]},
     "Warlock":   {"count":2, "options":["奥秘","历史","调查","自然","宗教"]},
+    "Artificer": {"count":2, "options":["奥秘","历史","调查","医疗","自然","感知","巧手"]},
 }
 
 RACES = [
@@ -445,6 +448,10 @@ STARTING_EQUIPMENT = {
         {"label": "轻弩邪术", "items": [{"slot":"armor","name":"Leather"},{"slot":"weapon","name":"Light Crossbow"},{"slot":"weapon2","name":"Dagger"},{"slot":"gear","name":"Scholar's Pack"},{"slot":"gear2","name":"Arcane Focus"}]},
         {"label": "近战邪术", "items": [{"slot":"armor","name":"Leather"},{"slot":"weapon","name":"Rapier"},{"slot":"weapon2","name":"Dagger"},{"slot":"gear","name":"Dungeoneer's Pack"},{"slot":"gear2","name":"Component Pouch"}]},
     ],
+    "Artificer": [
+        {"label": "镶钉皮甲", "items": [{"slot":"armor","name":"Studded Leather"},{"slot":"weapon","name":"Dagger"},{"slot":"weapon2","name":"Handaxe"},{"slot":"weapon2","name":"Light Crossbow"},{"slot":"gear","name":"Dungeoneer's Pack"},{"slot":"gear","name":"Thieves' Tools"}]},
+        {"label": "鳞甲", "items": [{"slot":"armor","name":"Scale Mail"},{"slot":"weapon","name":"Dagger"},{"slot":"weapon2","name":"Handaxe"},{"slot":"weapon2","name":"Light Crossbow"},{"slot":"gear","name":"Dungeoneer's Pack"},{"slot":"gear","name":"Thieves' Tools"}]},
+    ],
 }
 
 # ── 背景特性（技能/语言/工具/特性）──────────────────────────
@@ -540,6 +547,7 @@ SPELL_PREPARATION_TYPE = {
     "Cleric":   "prepared",    # 准备型：全职业表可选，准备=WIS_mod+level
     "Druid":    "prepared",    # 准备型：全职业表可选，准备=WIS_mod+level
     "Paladin":  "prepared",    # 准备型：全职业表可选，准备=CHA_mod+level/2
+    "Artificer": "prepared",
     "Sorcerer": "known",       # 已知型：有限已知，始终准备
     "Bard":     "known",       # 已知型：有限已知，始终准备
     "Warlock":  "known",       # 已知型：有限已知，始终准备
@@ -877,6 +885,7 @@ CLASS_ARMOR_PROFICIENCY = {
     "Wizard":    [],
     "Sorcerer":  [],
     "Warlock":   ["light"],
+    "Artificer": ["light", "medium", "shield"],
 }
 
 CLASS_WEAPON_PROFICIENCY = {
@@ -892,4 +901,5 @@ CLASS_WEAPON_PROFICIENCY = {
     "Wizard":    ["dagger", "dart", "sling", "quarterstaff", "light_crossbow"],
     "Sorcerer":  ["dagger", "dart", "sling", "quarterstaff", "light_crossbow"],
     "Warlock":   ["simple"],
+    "Artificer": ["simple"],
 }

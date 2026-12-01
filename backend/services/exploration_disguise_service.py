@@ -402,7 +402,7 @@ async def _prepare(db, session, caster, req):
         if error:
             raise HTTPException(400, error)
     material = await plan_session_spell_material(db, session, caster, spell,
-        omit_verbal_somatic=req.metamagic == 'subtle')
+        omit_verbal_somatic=req.metamagic == 'subtle', spell_resource=req.resource)
     return origin.model_dump(), slots, material, disguise_save_dc(caster, spell, req.resource)
 
 

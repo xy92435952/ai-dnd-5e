@@ -17,7 +17,7 @@ from services.improved_minor_illusion_learning_service import learned as learned
 
 LABELS = {'Wizard': '法师', 'Cleric': '牧师', 'Druid': '德鲁伊', 'Sorcerer': '术士',
           'Bard': '吟游诗人', 'Warlock': '邪术师', 'Fighter': '战士', 'Rogue': '游荡者',
-          'Paladin': '圣武士', 'Ranger': '游侠'}
+          'Paladin': '圣武士', 'Ranger': '游侠', 'Artificer': '奇械师'}
 CAST_KEY = 'cantrip_casting'
 
 
@@ -57,7 +57,7 @@ def source_options(caster, spell_name):
         result.append({key:secret[key] for key in ('id','spellcasting_class','ability')} | {'label':'魔法奥秘 · 吟游诗人（魅力）'})
     for entry in magic_initiate_learning(field(caster, 'feats', [])):
         origin = entry['spellcasting_class']
-        if origin in SPELLCASTING_ABILITY and knows(entry['cantrips']):
+        if origin in SPELLCASTING_ABILITY and origin != 'Artificer' and knows(entry['cantrips']):
             option = {'id': f'magic_initiate:{origin}', 'spellcasting_class': origin,
                 'ability': SPELLCASTING_ABILITY[origin], 'label': f'魔法学徒 · {LABELS.get(origin, origin)}'}
             if option not in result:

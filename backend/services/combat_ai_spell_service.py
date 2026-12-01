@@ -769,16 +769,17 @@ async def resolve_ai_spell_action(
         from services.monster_spellcasting_service import pay_monster_spell_grant
         grant_data = illusion_facts.get('_monster_spell_grant')
         grant = MonsterSpellGrant.model_validate(grant_data) if grant_data else None
+        disguise_resource = (illusion_facts.get('disguise_cast') or {}).get('resource')
         try:
             material_plan = None if ready_cast else plan_spell_material(caster, spell_data, others=[*all_characters, *enemies],
                 target_ids=core_targets or ([str(spell_target)] if spell_target else []),
                 omit_verbal_somatic=illusion_facts.get('metamagic') == 'subtle',
-                waived_components=grant.waived_components if grant else ())
+                waived_components=grant.waived_components if grant else (),
+                spell_resource='monster_grant' if grant else disguise_resource)
         except HTTPException:
             return None
         paid_slot = None
         from services.eldritch_invocation_service import MASK_OF_MANY_FACES
-        disguise_resource = (illusion_facts.get('disguise_cast') or {}).get('resource')
         if grant:
             pay_monster_spell_grant(session, caster, grant)
         elif disguise_resource == 'magic_initiate':

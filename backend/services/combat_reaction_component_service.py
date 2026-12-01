@@ -56,13 +56,14 @@ def subtle_reaction_option(option):
 def absorb_elements_component_options(session, character, options, *, others=()):
     if not options:
         return []
-    ordinary = [] if reaction_component_error(character, 'absorb_elements', others=others) else options
+    ordinary = [option for option in options if not reaction_component_error(
+        character, 'absorb_elements', others=others, spell_resource=option.get('absorb_elements_source'))]
     if not subtle_reaction_error(session, character, 'absorb_elements'):
         return [*ordinary, *(subtle_reaction_option(option) for option in options)]
     return ordinary
 
 
-def reaction_component_error(character, reaction_type, *, others=(), metamagic=None, session=None):
+def reaction_component_error(character, reaction_type, *, others=(), metamagic=None, session=None, spell_resource=None):
     if metamagic == 'subtle':
         return subtle_reaction_error(session, character, reaction_type)
     spell = REACTION_COMPONENT_SPELLS.get(reaction_type)
@@ -74,8 +75,12 @@ def reaction_component_error(character, reaction_type, *, others=(), metamagic=N
         return '该反应法术的成分定义暂不可用。'
     try:
         from services.spell_casting_state_service import validate_spell_casting_state
+        from services.artificer_casting_service import artificer_class
         validate_spell_casting_state(character)
-        if reaction_type == 'hellish_rebuke':
+        if reaction_type == 'absorb_elements' and artificer_class(character):
+            from services.spell_material_service import plan_spell_material
+            plan_spell_material(character, spell, others=others, spell_resource=spell_resource)
+        elif reaction_type == 'hellish_rebuke':
             # Outside the Wizard identity manifest. Audited separately at:
             # https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells#HellishRebuke
             validate_component_parts(character, HELLISH_REBUKE_COMPONENTS, others=others)
@@ -86,8 +91,9 @@ def reaction_component_error(character, reaction_type, *, others=(), metamagic=N
     return None
 
 
-def require_reaction_components(character, reaction_type, *, others=(), metamagic=None, session=None):
-    if error := reaction_component_error(character, reaction_type, others=others, metamagic=metamagic, session=session):
+def require_reaction_components(character, reaction_type, *, others=(), metamagic=None, session=None, spell_resource=None):
+    if error := reaction_component_error(character, reaction_type, others=others, metamagic=metamagic,
+            session=session, spell_resource=spell_resource):
         raise HTTPException(409, f'{error} 本次未消耗反应或法术位，可放弃或选择其他可用反应。')
 
 
@@ -124,7 +130,7 @@ def pay_absorb_elements(character, *, slot_level=None, absorb_elements_source=No
         status = 409 if slot_level is not None or absorb_elements_source is not None else 400
         raise HTTPException(status, '当前不能使用所选吸收元素资源。')
     require_reaction_components(character, 'absorb_elements', others=component_others,
-        metamagic=metamagic, session=session)
+        metamagic=metamagic, session=session, spell_resource=absorb_elements_source)
     level, slot = resource['spell_slot_level'], resource['slot_level']
     payment = {'slot_used': slot, 'slot_level': level}
     if absorb_elements_source is None:

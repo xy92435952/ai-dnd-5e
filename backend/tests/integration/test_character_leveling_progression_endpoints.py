@@ -107,6 +107,10 @@ def _stored_derived_from_response(derived: dict) -> dict:
     stored = dict(derived or {})
     assert isinstance(stored.pop("jump"), dict)
     assert isinstance(stored.pop("weapon_grip_options"), list)
+    for preview in ("cantrip_casting", "pact_tome", "magical_secrets"):
+        assert isinstance(stored.pop(preview), dict)
+    if "eldritch_invocations" in stored:
+        assert isinstance(stored.pop("eldritch_invocations"), dict)
     stored.pop("base_hp_max", None)
     return stored
 

@@ -85,6 +85,26 @@ describe('PrepareSpellsModal', () => {
     cleanup()
   })
 
+  it('offers only Artificer spell ranks and books available for daily preparation', async () => {
+    charactersOptionsMock.mockResolvedValue({
+      spell_preparation_type: { Artificer: 'prepared' },
+      class_spell_details: { Artificer: [
+        { name: '易容术', level: 1 }, { name: '隐形术', level: 2 }, { name: '塔莎酸液', level: 1 },
+      ] },
+      spell_source_catalog: { 塔莎酸液: { books: ['TCE'] } },
+    })
+    const { onSave } = renderModal({
+      id: 'artificer', char_class: '奇械师', level: 3, derived: { ...baseDerived, spell_ability: 'int' },
+      known_spells: [], prepared_spells: [], spell_source_policy: { allowed_books: ['PHB2014', 'XGE'] },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '易容术' }))
+    expect(screen.getByRole('status')).toHaveTextContent('1/4')
+    expect(screen.queryByRole('button', { name: '隐形术' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '塔莎酸液' })).toBeNull()
+    await act(async () => fireEvent.click(screen.getByLabelText('保存准备法术')))
+    expect(onSave).toHaveBeenCalledWith(['易容术'])
+  })
+
   it('shows domain spells outside the elective cap and submits only the daily choice', async () => {
     const disguise = { name: 'Disguise Self', level: 1, always_prepared: true, catalogued: true }
     const charm = { name: 'Charm Person', level: 1, always_prepared: true, catalogued: false }

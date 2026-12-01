@@ -425,6 +425,7 @@ export const CLASS_ZH_TO_EN = {
   '野蛮人':'Barbarian','吟游诗人':'Bard','牧师':'Cleric','德鲁伊':'Druid',
   '战士':'Fighter','武僧':'Monk','圣武士':'Paladin','游侠':'Ranger',
   '游荡者':'Rogue','术士':'Sorcerer','邪术师':'Warlock','法师':'Wizard',
+  '奇械师':'Artificer',
 }
 
 export const ABILITY_ZH = { str:'力量', dex:'敏捷', con:'体质', int:'智力', wis:'感知', cha:'魅力' }

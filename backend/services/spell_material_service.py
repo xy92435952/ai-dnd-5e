@@ -88,7 +88,7 @@ def _occupied_hands(caster, others):
 
 
 def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_somatic=False,
-        learning_source=None, waived_components=()) -> MaterialPlan | None:
+        learning_source=None, waived_components=(), spell_resource=None) -> MaterialPlan | None:
     from services.spell_casting_state_service import validate_spell_casting_state
     validate_spell_casting_state(caster)
     from services.cantrip_source_service import bound_source
@@ -110,7 +110,25 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_
         validate_mending_state(caster, learning_source=learning_source)
         if ignores_mending_components(caster, learning_source=learning_source):
             return None
-    if waived_components:
+    from services.artificer_casting_service import artificer_focus
+    focus = artificer_focus(caster, spell, learning_source=learning_source, spell_resource=spell_resource, others=others)
+    if focus:
+        from services.spell_component_service import validate_component_parts
+        if definition is None:
+            raise HTTPException(409, '此奇械师法术的施法成分尚未核实；未支付施法成本。')
+        requirement = material_requirement(spell)
+        waivers = (*waived_components, 'V', 'S') if omit_verbal_somatic else waived_components
+        parts = [part for part in definition['components'] if part not in waivers]
+        remaining = [*parts, 'M'] if 'M' not in parts else parts
+        validate_component_parts(caster, remaining, others=others)
+        if 'M' in parts and requirement is None:
+            raise HTTPException(409, '此奇械师法术的材料要求尚未核实；未支付施法成本。')
+        if not requirement or (not requirement['cost_gp'] and not requirement['consumed']
+                and not {'priced_groups', 'material_modes', 'recipes'}.intersection(requirement)):
+            equipment = deepcopy(field(caster, 'equipment', {}) or {})
+            tool_requirement = {'spell_id': definition['spell_id'], 'components': remaining, 'cost_gp': 0, 'consumed': False}
+            return MaterialPlan(tool_requirement, focus, equipment, deepcopy(equipment), 'held')
+    elif waived_components:
         from services.spell_component_service import spell_components_after_waiver, validate_component_parts
         waivers = (*waived_components, 'V', 'S') if omit_verbal_somatic else waived_components
         remaining = spell_components_after_waiver(spell, waivers)
@@ -259,12 +277,14 @@ def subtle_material_status(caster, *, others=()):
     return material_status(caster, others=others, omit_verbal_somatic=True)
 
 
-async def plan_session_spell_material(db, session, caster, spell, *, enemies=None, target_ids=(), omit_verbal_somatic=False, learning_source=None):
+async def plan_session_spell_material(db, session, caster, spell, *, enemies=None, target_ids=(), omit_verbal_somatic=False,
+        learning_source=None, spell_resource=None):
     from services.spell_casting_state_service import validate_spell_casting_state
     # Unknown components and component waivers cannot waive casting restrictions.
     validate_spell_casting_state(caster)
     from services.spell_component_service import component_definition
-    if material_requirement(spell) is None and component_definition(spell) is None:
+    from services.artificer_casting_service import artificer_class
+    if not artificer_class(caster) and material_requirement(spell) is None and component_definition(spell) is None:
         # New Tome grants still require verified components. The old unknown
         # spell fast path must not skip the source-specific admission check.
         if (omit_verbal_somatic or spell.get('level') == 0
@@ -275,7 +295,7 @@ async def plan_session_spell_material(db, session, caster, spell, *, enemies=Non
     from services.spell_component_service import session_component_others
     others = await session_component_others(db, session, enemies=enemies)
     return plan_spell_material(caster, spell, others=others, target_ids=target_ids, omit_verbal_somatic=omit_verbal_somatic,
-        learning_source=learning_source)
+        learning_source=learning_source, spell_resource=spell_resource)
 
 
 def pay_spell_material(caster, plan, *, session=None):

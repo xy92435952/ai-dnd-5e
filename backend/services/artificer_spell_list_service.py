@@ -60,3 +60,20 @@ def artificer_spell_entry(name: str, spell: dict) -> ArtificerSpell | None:
     if entry and type(spell.get('level')) is int and spell['level'] == entry.rank:
         return entry
     return None
+
+
+def artificer_spell_rank_limit(class_level):
+    from services.dnd_rules import get_spell_slots
+
+    # All ranks up to the highest unlocked Artificer slot have positive capacity.
+    return len(get_spell_slots('Artificer', class_level))
+
+
+def preparable_artificer_spells(spell_service, class_level, policy):
+    """Use the character's Artificer table, never spell slots from another class."""
+    from services.spell_source_policy_service import source_policy
+
+    rank = artificer_spell_rank_limit(class_level)
+    allowed_books = source_policy(policy).allowed_books
+    return [spell['name'] for spell in spell_service.get_for_class('Artificer', rank)
+            if spell['level'] > 0 and artificer_spell_entry(spell['name'], spell).book in allowed_books]

@@ -255,7 +255,7 @@ async def ready_action(
             single_snapshot = {'spell': deepcopy(spell), 'derived': deepcopy(original_derived),
                 'spell_context': build_spell_resolution_context(original_derived)}
         material_plan = await plan_session_spell_material(db, session, actor, spell, target_ids=[req.target_id],
-            omit_verbal_somatic=req.metamagic == 'subtle')
+            omit_verbal_somatic=req.metamagic == 'subtle', spell_resource=disguise_resource)
         if disguise_resource is not None and req.disguise_cast.appearance.item_changes:
             from services.disguise_belongings_service import validate_disguise_belongings
             appearance = validate_disguise_belongings(actor, req.disguise_cast.appearance, bind=True)

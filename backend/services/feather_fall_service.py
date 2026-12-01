@@ -94,7 +94,7 @@ def character_knows_feather_fall(character: Any) -> bool:
 
 def _has_feather_fall_class_access(character: Any) -> bool:
     cls = _normalize_class(getattr(character, "char_class", ""))
-    if cls in FEATHER_FALL_CLASSES:
+    if cls in FEATHER_FALL_CLASSES or cls == 'Artificer':
         return True
     from services.third_caster_service import is_third_caster
     from services.third_caster_learning_service import third_caster_spell_access_error

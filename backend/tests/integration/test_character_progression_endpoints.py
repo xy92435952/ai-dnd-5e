@@ -584,30 +584,31 @@ async def test_level_up_endpoint_persists_higher_level_known_caster_spell_and_ca
     sample_user,
 ):
     ability_scores = {"str": 10, "dex": 14, "con": 14, "int": 10, "wis": 12, "cha": 18}
+    # Sorcerer gains an ordinary spell here; Bard gains Magical Secrets.
     old_level = 9
     new_level = 10
-    old_derived = calc_derived("Bard", old_level, ability_scores, "Lore", race="Human")
-    new_derived = calc_derived("Bard", new_level, ability_scores, "Lore", race="Human")
-    old_known_count = _progression_count(SPELLS_KNOWN["Bard"], old_level)
-    new_known_count = _progression_count(SPELLS_KNOWN["Bard"], new_level)
-    old_cantrip_count = get_cantrips_count("Bard", old_level)
-    new_cantrip_count = get_cantrips_count("Bard", new_level)
+    old_derived = calc_derived("Sorcerer", old_level, ability_scores, "Draconic Bloodline", race="Human")
+    new_derived = calc_derived("Sorcerer", new_level, ability_scores, "Draconic Bloodline", race="Human")
+    old_known_count = _progression_count(SPELLS_KNOWN["Sorcerer"], old_level)
+    new_known_count = _progression_count(SPELLS_KNOWN["Sorcerer"], new_level)
+    old_cantrip_count = get_cantrips_count("Sorcerer", old_level)
+    new_cantrip_count = get_cantrips_count("Sorcerer", new_level)
     legal_spells = _legal_spell_names(
-        "Bard",
+        "Sorcerer",
         _max_spell_rank(new_derived.get("spell_slots_max", {})),
     )
-    cantrips = _class_cantrip_names("Bard")
+    cantrips = _class_cantrip_names("Sorcerer")
     known_spells = legal_spells[:old_known_count]
     learned_spells = legal_spells[old_known_count:new_known_count]
     known_cantrips = cantrips[:old_cantrip_count]
     learned_cantrips = cantrips[old_cantrip_count:new_cantrip_count]
-    bard = Character(
+    caster = Character(
         id=str(uuid.uuid4()),
         user_id=sample_user.id,
-        name="Higher Level Bard",
+        name="Higher Level Sorcerer",
         race="Human",
-        char_class="Bard",
-        subclass="Lore",
+        char_class="Sorcerer",
+        subclass="Draconic Bloodline",
         level=old_level,
         ability_scores=ability_scores,
         derived=old_derived,
@@ -620,14 +621,14 @@ async def test_level_up_endpoint_persists_higher_level_known_caster_spell_and_ca
         proficient_saves=["dex", "cha"],
         is_player=True,
     )
-    db_session.add(bard)
+    db_session.add(caster)
     await db_session.commit()
 
     headers = await _auth_headers(client, sample_user)
     response = await client.post(
-        f"/characters/{bard.id}/level-up",
+        f"/characters/{caster.id}/level-up",
         headers=headers,
-        json=level_up_intent(bard, {
+        json=level_up_intent(caster, {
             "use_average_hp": True,
             "learned_spells": learned_spells,
             "learned_cantrips": learned_cantrips,
@@ -647,10 +648,10 @@ async def test_level_up_endpoint_persists_higher_level_known_caster_spell_and_ca
     assert payload["level_up_details"]["learned_cantrips"] == learned_cantrips
     assert payload["level_up_details"]["preparation_type"] == "known"
 
-    await db_session.refresh(bard)
-    assert bard.known_spells == expected_spells
-    assert bard.prepared_spells == expected_spells
-    assert bard.cantrips == expected_cantrips
+    await db_session.refresh(caster)
+    assert caster.known_spells == expected_spells
+    assert caster.prepared_spells == expected_spells
+    assert caster.cantrips == expected_cantrips
 
 
 async def test_level_up_endpoint_persists_higher_level_wizard_spellbook_and_cantrip_learning(

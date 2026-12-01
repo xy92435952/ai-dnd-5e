@@ -15,8 +15,9 @@ import GrantedSubclassSpells from '../GrantedSubclassSpells'
 import Overlay from './Overlay'
 import { BookIcon } from '../Icons'
 import { spellReferencesForOptions } from '../../utils/spellReferences'
+import { spellSourceAllowed } from '../../utils/spellSources'
 
-const HALF_PREPARED_CLASSES = new Set(['Paladin'])
+const HALF_PREPARED_CLASSES = new Set(['Artificer', 'Paladin'])
 
 function getSpellName(spell) {
   return typeof spell === 'string' ? spell : spell?.name
@@ -52,6 +53,11 @@ function buildAvailableSpellNames(player = {}, options = {}, classKey = '', prep
 
   const level = Number(player.level) || 1
   const classSpells = options?.class_spell_details?.[classKey] || options?.class_spells?.[classKey] || []
+  if (classKey === 'Artificer') {
+    const maxRank = Math.min(5, Math.ceil(level / 4))
+    return uniqueSpellNames(classSpells.filter(spell => spell.level > 0 && spell.level <= maxRank
+      && spellSourceAllowed(spell.name, options?.spell_source_catalog, player.spell_source_policy)))
+  }
   const subclassSpells = subclassSpellDetailsForLevel(options, player.subclass, level)
   const spellNames = uniqueSpellNames(
     [...classSpells, ...subclassSpells.filter(spell => !spell.always_prepared && !spell.bonus_known)].filter(isLeveledSpell),

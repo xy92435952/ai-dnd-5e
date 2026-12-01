@@ -798,7 +798,9 @@ def get_spell_slots(char_class: str, level: int) -> dict:
         raw = SPELL_SLOTS_FULL.get(min(level, 20), {})
         return {k: v for k, v in raw.items() if v > 0}
     elif caster_type == "half":
-        raw = SPELL_SLOTS_HALF.get(min(level, 20), {})
+        # Artificer uses the same table from level 2 and starts with two slots at level 1.
+        slot_table_level = 2 if cls_key == "Artificer" and level == 1 else min(level, 20)
+        raw = SPELL_SLOTS_HALF.get(slot_table_level, {})
         return {k: v for k, v in raw.items() if v > 0}
     elif caster_type == "pact":
         pact = SPELL_SLOTS_WARLOCK.get(min(level, 20), {})
@@ -903,6 +905,6 @@ def _normalize_class(char_class: str) -> str:
         "游侠": "Ranger", "游荡者": "Rogue", "武僧": "Monk",
         "牧师": "Cleric", "德鲁伊": "Druid", "吟游诗人": "Bard",
         "法师": "Wizard", "术士": "Sorcerer", "邪术师": "Warlock",
-        "魔契师": "Warlock",
+        "魔契师": "Warlock", "奇械师": "Artificer",
     }
     return mapping.get(char_class, char_class)

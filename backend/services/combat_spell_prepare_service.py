@@ -339,7 +339,8 @@ async def prepare_spell_roll(
     if not paid_cast:
         from services.spell_material_service import plan_session_spell_material
         await plan_session_spell_material(db, session, caster, spell, enemies=enemies, target_ids=raw_ids,
-            omit_verbal_somatic=subtle)
+            omit_verbal_somatic=subtle, spell_resource=(disguise_cast.resource if disguise_cast else
+                'magic_initiate' if use_magic_initiate_resource else None))
 
     if planned_rays is not None:
         from services.combat_ray_spell_service import validate_ray_targets

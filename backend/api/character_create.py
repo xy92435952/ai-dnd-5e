@@ -92,7 +92,9 @@ async def create_player_character(
     )
     bg_features = BACKGROUND_FEATURES.get(req.background or "", {})
     bg_skills = bg_features.get("skills", [])
-    bg_tools = bg_features.get("tools", [])
+    tool_proficiencies = bg_features.get("tools", [])
+    if cls_key == "Artificer":
+        tool_proficiencies = list(dict.fromkeys([*tool_proficiencies, "Thieves' Tools", "Tinker's Tools"]))
     languages = build_character_languages(
         race=req.race,
         background_features=bg_features,
@@ -159,9 +161,9 @@ async def create_player_character(
     except CharacterStartingSpellError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
 
-    prepared = list(spell_choices["known_spells"])
+    prepared = list(spell_choices.get("prepared_spells", spell_choices["known_spells"]))
     subclass_key = subclass_bonus_spell_key(req.subclass)
-    if subclass_key not in CLERIC_DOMAIN_SPELLS and subclass_key not in RANGER_BONUS_KNOWN_SPELLS:
+    if cls_key != "Artificer" and subclass_key not in CLERIC_DOMAIN_SPELLS and subclass_key not in RANGER_BONUS_KNOWN_SPELLS:
         for spell in resolved_subclass_bonus_spell_details(spell_service, req.subclass, level=req.level):
             if spell["name"] not in prepared:
                 prepared.append(spell["name"])
@@ -211,8 +213,11 @@ async def create_player_character(
     if feature_choices:
         class_resources['feature_choices'] = feature_choices
     class_resources.update(feat_resource_defaults(feats))
-    from services.spell_reference_service import with_spell_identity_record
-    class_resources = with_spell_identity_record(class_resources, spell_choices['known_spells'], spell_choices['cantrips'], feats=feats,
+    from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED, with_spell_identity_record
+    if cls_key == 'Artificer':
+        class_resources[PREPARED_SPELLS_CONFIRMED] = True
+    class_resources = with_spell_identity_record(class_resources, spell_choices.get('prepared_spells', spell_choices['known_spells']),
+        spell_choices['cantrips'], feats=feats,
         unrestricted_origin='new_selection' if 'unrestricted_spells' in spell_choices else 'none')
 
     await validate_appearance(req, db, user_id)
@@ -244,7 +249,7 @@ async def create_player_character(
         fighting_style=fighting_style,
         equipment=equipment_data,
         languages=languages,
-        tool_proficiencies=bg_tools,
+        tool_proficiencies=tool_proficiencies,
         feats=feats,
         personality=req.personality,
         backstory=req.backstory,
