@@ -10,7 +10,9 @@ from services.combat_disguise_service import (
     disguise_save_dc, is_disguise_self, require_disguise_cast, validate_disguise_battle, validate_disguise_resource,
 )
 from services.combat_fear_service import can_see_fear_source
-from services.combat_minor_illusion_service import illusion_board_point, is_minor_illusion, require_illusion_placement
+from services.combat_minor_illusion_service import (
+    illusion_board_point, is_minor_illusion, require_illusion_form, require_illusion_placement,
+)
 from services.concentration_identity_service import INSTANCE_KEY
 
 
@@ -25,6 +27,7 @@ def capture_ready_illusion(session, combat, caster, spell, request, spell_level)
             str(row.get('character_id')) == str(request.target_id) for row in combat.turn_order or ()):
         raise HTTPException(400, '请选择另一名在场生物的移动作为触发。')
     if placement:
+        require_illusion_form(caster, placement.accompanying_sound)
         if bound_source(spell) is None:
             raise HTTPException(400, '当前角色缺少可施放次级幻象的戏法来源。')
         illusion_board_point(placement)

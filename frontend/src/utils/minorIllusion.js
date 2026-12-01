@@ -7,6 +7,9 @@ export const minorIllusionSoundVolumes = { whisper: '耳语', normal: '普通音
 export const minorIllusionDescriptionLimit = 200
 export const minorIllusionSoundOffsets = Array.from({ length: 10 }, (_, index) => index)
 export const initialMinorIllusionSoundDraft = [{ offset_rounds: 0, description: '' }]
+export const initialAccompanyingSoundDraft = {
+  kind: 'continuous', description: '', volume: 'normal', schedule: initialMinorIllusionSoundDraft,
+}
 
 export function validMinorIllusionDescription(value) {
   const text = typeof value === 'string' ? value.trim() : ''
@@ -23,6 +26,16 @@ export function parseMinorIllusionSoundSchedule(draft) {
     ...(sound_volume && sound_volume !== 'normal' && { sound_volume }),
   }))
     .sort((left, right) => left.offset_rounds - right.offset_rounds)
+}
+
+export function parseAccompanyingSound(draft) {
+  if (draft.kind === 'scheduled') {
+    const schedule = parseMinorIllusionSoundSchedule(draft.schedule)
+    return schedule ? { sound_schedule: schedule } : null
+  }
+  if (!validMinorIllusionDescription(draft.description)) return null
+  return { description: draft.description.trim(),
+    ...(draft.volume !== 'normal' && { sound_volume: draft.volume }) }
 }
 
 export function minorIllusionPointError(placement) {

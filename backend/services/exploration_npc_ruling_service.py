@@ -100,16 +100,25 @@ async def request_reactions(stimulus, menus):
 
 
 async def rule_observers(session, caster, state, effect, stimulus):
-    from services.exploration_illusion_service import SOUND_VOLUME_LABELS, illusion_sound_volume, scaled_hearing_range
+    from services.exploration_illusion_service import (
+        SOUND_VOLUME_LABELS, has_accompanying_sound, illusion_image_label,
+        illusion_sound_label, illusion_sound_volume, scaled_hearing_range,
+    )
 
     scene = state.world.physical_scene
     illusion = effect.spell == 'minor-illusion'
-    sound = illusion and effect.illusion_mode != 'image'
+    combined = illusion and has_accompanying_sound(effect)
     spell_save_dc = effect.spell_save_dc
     caster_conditions = normalize_conditions(caster.conditions or []) if caster is not None else []
     tick = world_tick(session)
-    volume = illusion_sound_volume(effect, tick) if sound else None
-    if volume is not None:
+    image = illusion_image_label(effect) if illusion else None
+    sound = illusion_sound_label(effect, tick) if illusion else None
+    volume = illusion_sound_volume(effect, tick) if sound is not None else None
+    if sound is not None and volume is not None:
+        sound = f'{sound}（{SOUND_VOLUME_LABELS[volume]}）'
+    if combined:
+        stimulus = '每位观察者能感知到的变化见其对应菜单。'
+    elif volume is not None:
         stimulus = f'{stimulus}（{SOUND_VOLUME_LABELS[volume]}）'
     occupied_actions = occupied_observer_actions(state, tick)
     candidates = {}
@@ -121,29 +130,34 @@ async def rule_observers(session, caster, state, effect, stimulus):
         conditions = set(normalize_conditions(actor.get('conditions') or []))
         can_examine = (spell_save_dc is not None and profile.investigation_modifier is not None
             and entity.id not in occupied_actions and not entity.state.get('busy'))
-        if sound:
-            if (not within_range(effect.point, target, scaled_hearing_range(profile.hearing_ft, volume))
-                    or conditions & {'deafened', 'silenced'} or entity.state.get('deafened') or entity.state.get('silenced')
-                    or sound_blocked(scene, effect.point, target)):
-                continue
-            options = ('listen',)
-            if can_examine:
-                options += ('examine_sound',)
-        else:
-            if (not within_range(effect.point, target, profile.sight_ft) or 'blinded' in conditions
-                    or entity.state.get('blinded')
-                    or sight_blocked(scene.grid_data, target.model_dump(), effect.point.model_dump())):
-                continue
-            options = ('watch_image',) if illusion else ('watch',)
-            if illusion and can_examine:
-                options += ('examine_image',)
-            elif (not illusion and profile.may_speak and not conditions & {'silenced', 'gagged'}
+        hears = (sound is not None
+            and within_range(effect.point, target, scaled_hearing_range(profile.hearing_ft, volume))
+            and not conditions & {'deafened', 'silenced'}
+            and not entity.state.get('deafened') and not entity.state.get('silenced')
+            and not sound_blocked(scene, effect.point, target))
+        sees = ((not illusion or image is not None)
+            and within_range(effect.point, target, profile.sight_ft)
+            and 'blinded' not in conditions and not entity.state.get('blinded')
+            and not sight_blocked(scene.grid_data, target.model_dump(), effect.point.model_dump()))
+        options = ()
+        if hears:
+            options += ('listen', 'examine_sound') if can_examine else ('listen',)
+        if sees and illusion:
+            options += ('watch_image', 'examine_image') if can_examine else ('watch_image',)
+        elif sees:
+            options += ('watch',)
+            if (profile.may_speak and not conditions & {'silenced', 'gagged'}
                     and not any(entity.state.get(flag) for flag in ('busy', 'silenced', 'gagged'))):
                 options += ('ask',)
+        if not options:
+            continue
         key = str(len(candidates) + 1)
         candidates[key] = (entity, actor, target, options)
         if len(options) > 1:
             menus[key] = {'disposition': profile.disposition, 'options': {option: REACTIONS[option][0] for option in options}}
+            if combined:
+                menus[key]['stimulus'] = {sense: label for sense, label in (
+                    ('image', image if sees else None), ('sound', sound if hears else None)) if label is not None}
 
     authorized = {key: options for key, (_, _, _, options) in candidates.items()}
 
@@ -176,7 +190,7 @@ async def observe_active_illusions(db, session, *, excluded_caster=None,
     from services.adjudication_service import assert_no_pending_adjudication
     from services.banishment_continuation_service import scope
     from services.banishment_world_service import present_in_scene
-    from services.exploration_illusion_service import illusion_label, live_illusions
+    from services.exploration_illusion_service import illusion_image_label, illusion_sound_label, live_illusions
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 
     if session.combat_active:
@@ -192,7 +206,7 @@ async def observe_active_illusions(db, session, *, excluded_caster=None,
     active = sorted(((effect, label) for effect in live_illusions(session, state)
         if effect.caster_id != excluded_caster
         and (effect.illusion_mode == 'image' or effect.sound_schedule is not None)
-        and (label := illusion_label(effect, tick)) is not None),
+        and (label := (illusion_image_label(effect) or illusion_sound_label(effect, tick))) is not None),
         key=lambda pair: (pair[0].expires_at_tick, pair[0].caster_id))
     if not active:
         return

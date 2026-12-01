@@ -39,6 +39,20 @@ class ActiveIllusionSound(BaseModel):
     cues: IllusionSoundCues
 
 
+class IllusionAccompanyingSound(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
+    sound_schedule: IllusionSoundCues | None = Field(default=None, exclude_if=lambda value: value is None)
+    sound_volume: IllusionSoundVolume | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode='after')
+    def validate_presentation(self):
+        if (self.description is None) == (self.sound_schedule is None) or (
+                self.sound_schedule is not None and self.sound_volume is not None):
+            raise ValueError('Choose one sound description with its volume or a timed sound schedule')
+        return self
+
+
 class CantripIntent(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     counter_engine: ClassVar[str] = 'exploration_narrative_cantrip'
@@ -59,8 +73,12 @@ class CantripIntent(BaseModel):
     sound_schedule: IllusionSoundCues | None = Field(default=None, exclude_if=lambda value: value is None)
     sound_volume: IllusionSoundVolume | None = Field(default=None, exclude_if=lambda value: value is None)
 
+    accompanying_sound: IllusionAccompanyingSound | None = Field(default=None, exclude_if=lambda value: value is None)
+
     @model_validator(mode='after')
     def validate_illusion_presentation(self):
+        if self.accompanying_sound is not None and (self.spell != 'minor-illusion' or self.illusion_mode != 'image'):
+            raise ValueError('Only a Minor Illusion image accepts an accompanying sound')
         if self.sound_volume is not None and (self.spell != 'minor-illusion' or self.illusion_mode == 'image'
                 or self.sound_schedule is not None):
             raise ValueError('Choose volume for a Minor Illusion sound or separately for each scheduled cue')
@@ -86,6 +104,7 @@ class StoredCantrip(ActiveCantrip):
     caster_id: str
     illusion_description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
     sound_schedule: ActiveIllusionSound | None = Field(default=None, exclude_if=lambda value: value is None)
+    accompanying_sound_description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
     sound_volume: IllusionSoundVolume | None = Field(default=None, exclude_if=lambda value: value is None)
     anchor: PhysicalSceneAnchor
     spell_save_dc: int | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -113,8 +132,12 @@ class IllusionPlacement(BaseModel):
     sound_schedule: IllusionSoundCues | None = Field(default=None, exclude_if=lambda value: value is None)
     sound_volume: IllusionSoundVolume | None = Field(default=None, exclude_if=lambda value: value is None)
 
+    accompanying_sound: IllusionAccompanyingSound | None = Field(default=None, exclude_if=lambda value: value is None)
+
     @model_validator(mode='after')
     def validate_option(self):
+        if self.accompanying_sound is not None and self.mode != 'image':
+            raise ValueError('Only a Minor Illusion image accepts an accompanying sound')
         if self.sound_volume is not None and (self.mode != 'sound' or self.sound_schedule is not None):
             raise ValueError('Choose volume for a continuous sound or separately for each scheduled cue')
         if self.option_id == 'scheduled' or self.sound_schedule is not None:
@@ -289,6 +312,7 @@ class CantripView(BaseModel):
     world_tick: int
     session_revision: int
     spells: list[NarrativeSpell] = Field(default_factory=list)
+    improved_minor_illusion: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
     board: CantripBoard | None = None
     cleanable_objects: list[CleanableObject] = Field(default_factory=list)
     active: list[ActiveCantrip] = Field(default_factory=list)

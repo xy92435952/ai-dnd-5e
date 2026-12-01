@@ -31,10 +31,15 @@ async def send(client, url, headers, body):
     return response
 
 
-@pytest.mark.parametrize('trusted, description', [(True, None), (False, None), (True, '镶着蓝瓷片的小木柜')])
+@pytest.mark.parametrize('trusted, description, combined', [
+    (True, None, False), (False, None, False), (True, '镶着蓝瓷片的小木柜', False), (True, None, True),
+])
 async def test_new_image_resolves_on_both_battle_maps_but_only_transfers_on_a_verified_board(
-        client, db_session, two_observers, monkeypatch, trusted, description):
+        client, db_session, two_observers, monkeypatch, trusted, description, combined):
     session, caster, visitor, owner, guest = two_observers
+    if combined:
+        caster.level, caster.subclass = 2, 'Illusion'
+        await db_session.commit()
     combat, _ = await enter_illusion_battle(client, db_session, two_observers, trusted=trusted, cast_before=False)
     combat.current_turn_index = 1
     before = deepcopy(caster.spell_slots)
@@ -46,11 +51,17 @@ async def test_new_image_resolves_on_both_battle_maps_but_only_transfers_on_a_ve
     declaration = spell_command(caster, combat, option='custom' if description else 'chest')
     if description:
         declaration['illusion_placement']['illusion_description'] = description
+    if combined:
+        declaration['illusion_placement']['accompanying_sound'] = {
+            'sound_schedule': [{'offset_rounds': 1, 'description': '木腿擦过地板'}]}
+        battle_view = await client.get(route, headers=owner)
+        assert battle_view.json()['entities'][caster.id]['improved_minor_illusion'] is True
     staged = await send(client, route+'/spell-roll', owner, declaration)
     assert 'illusion_placement' not in staged.text
     assert 'observed_images' not in await observe(client, session, visitor, guest)
     public = await client.get(route, headers=guest)
     assert public.status_code == 200 and 'illusion_placement' not in public.text
+    assert 'improved_minor_illusion' not in public.json()['entities'][caster.id]
     if description:
         assert description not in staged.text and description not in public.text
     confirmation = {'pending_spell_id':staged.json()['pending_spell_id']}
@@ -67,8 +78,10 @@ async def test_new_image_resolves_on_both_battle_maps_but_only_transfers_on_a_ve
     stored, = read_gameplay_state(session).adjudication.narrative_cantrips.values()
     assert stored.cast_id == confirmation['pending_spell_id'] and stored.combat_id == str(combat.id)
     assert stored.spell_save_dc == 15 and stored.expires_at_tick == 10
-    item, = (await observe(client, session, visitor, guest))['observed_images']
+    initial_view = await observe(client, session, visitor, guest)
+    item, = initial_view['observed_images']
     assert item['object_name'] == (description or '木箱') and not item['faint']
+    assert 'observed_sounds' not in initial_view
     assert not dice.call_count
 
     await send(client, route+'/end', owner, {'request_id':str(uuid4()), 'combat_id':str(combat.id)})
@@ -76,6 +89,9 @@ async def test_new_image_resolves_on_both_battle_maps_but_only_transfers_on_a_ve
     assert new_view['world_tick'] == 1
     if trusted:
         assert new_view['observed_images'][0]['id'] == item['id']
+        if combined:
+            sound, = new_view['observed_sounds']
+            assert sound['id'] == item['id'] and sound['description'] == '木腿擦过地板'
     else:
         assert 'observed_images' not in new_view and not new_view.get('active')
 
@@ -150,6 +166,9 @@ async def test_bad_illusion_declarations_never_consume_resources(client, db_sess
     invalid_volume = spell_command(caster, combat, 'image', 'chair')
     invalid_volume['illusion_placement']['sound_volume'] = 'whisper'
     cases.append((invalid_volume, 422))
+    forged_combined = spell_command(caster, combat, 'image', 'chair')
+    forged_combined['illusion_placement']['accompanying_sound'] = {'description': '敲击声'}
+    cases.append((forged_combined, 400))
     for payload, status in cases:
         result = await client.post(route, headers=owner, json=payload)
         assert result.status_code == status, result.text
@@ -246,16 +265,21 @@ async def test_slow_completion_keeps_the_original_illusion_placement_and_dc(
 
 
 @pytest.mark.parametrize('reply', ['decline', 'counterspell'])
+@pytest.mark.parametrize('combined', [False, True])
 async def test_counterspell_resumes_original_illusion_once_or_creates_none(
-        client, db_session, counter_battle, monkeypatch, reply):
+        client, db_session, counter_battle, monkeypatch, reply, combined):
     session, caster, combat, headers, _ = counter_battle
     caster.cantrips = ['Minor Illusion']
     caster.equipment = {'gear':['Component Pouch']}
+    if combined:
+        caster.char_class, caster.subclass = 'Wizard', 'Illusion'
     enter_combat_clock(session, combat)
     await db_session.commit()
     dice = dice_spy(monkeypatch)
     initial_slots = dict(caster.spell_slots)
     body = spell_command(caster, combat, 'image', 'chair', x=6, z=5)
+    if combined:
+        body['illusion_placement']['accompanying_sound'] = {'description': '木椅叩在石板上'}
     waiting, suffix, root = await start(client, (session, caster, combat, headers, body), direct=reply == 'decline')
     assert waiting['action'] == 'reaction_prompt' and waiting['pending_save']
     await db_session.refresh(session)
@@ -281,5 +305,6 @@ async def test_counterspell_resumes_original_illusion_once_or_creates_none(
     else:
         effect, = state.narrative_cantrips.values()
         assert effect.point.model_dump() == body['illusion_placement']['point'] and effect.option_id == 'chair'
-        assert effect.expires_at_tick == 10
+        assert effect.accompanying_sound_description == ('木椅叩在石板上' if combined else None)
+        assert '木椅叩在石板上' not in final.text and effect.expires_at_tick == 10
     assert not dice.call_count

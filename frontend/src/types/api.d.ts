@@ -3038,6 +3038,7 @@ export interface components {
         };
         /** CantripIntent */
         CantripIntent: {
+            accompanying_sound?: components["schemas"]["IllusionAccompanyingSound"] | null;
             /** Character Id */
             character_id: string;
             /** Expected Session Revision */
@@ -3119,6 +3120,8 @@ export interface components {
             dismissible_disguise_id?: string | null;
             /** Dismissible Illusion Id */
             dismissible_illusion_id?: string | null;
+            /** Improved Minor Illusion */
+            improved_minor_illusion?: true | null;
             /** Observed Images */
             observed_images?: components["schemas"]["ObservedImage"][];
             /** Observed Sounds */
@@ -5134,6 +5137,15 @@ export interface components {
              */
             ability_check_critical_outcomes: boolean;
         };
+        /** IllusionAccompanyingSound */
+        IllusionAccompanyingSound: {
+            /** Description */
+            description?: string | null;
+            /** Sound Schedule */
+            sound_schedule?: components["schemas"]["IllusionSoundCue"][] | null;
+            /** Sound Volume */
+            sound_volume?: ("whisper" | "normal" | "scream") | null;
+        };
         /** IllusionCombatOptions */
         IllusionCombatOptions: {
             /** Action Available */
@@ -5190,6 +5202,7 @@ export interface components {
         };
         /** IllusionPlacement */
         IllusionPlacement: {
+            accompanying_sound?: components["schemas"]["IllusionAccompanyingSound"] | null;
             /** Illusion Description */
             illusion_description?: string | null;
             /**

@@ -51,12 +51,16 @@ async def waiting_choice(client, route, owner, actor):
 @pytest.mark.parametrize('variant, resource, description', [
     ('image','slot',None), ('sound','slot',None), ('disguise','slot',None), ('disguise','magic_initiate',None),
     ('image','slot','一只捆着麻绳的陶罐'), ('sound','slot','金属钥匙轻轻碰撞声'),
-    ('scheduled_sound','slot',None),
+    ('scheduled_sound','slot',None), ('combined','slot',None),
 ])
 async def test_ignore_then_release_keeps_original_dc_payment_and_effect(
         client, db_session, two_observers, monkeypatch, variant, resource, description):
     session, caster, visitor, owner, guest = two_observers
     await enable(db_session,caster)
+    combined = variant == 'combined'
+    if combined:
+        caster.level, caster.subclass = 2, 'Illusion'
+        await db_session.commit()
     if resource == 'magic_initiate':
         caster.ability_scores = {**caster.ability_scores, 'cha':16}
         caster.feats = [{'name':'Magic Initiate','spellcasting_class':'Bard','spell':'Disguise Self',
@@ -66,13 +70,16 @@ async def test_ignore_then_release_keeps_original_dc_payment_and_effect(
     combat = await open_battle(client,db_session,two_observers)
     route = f'/game/combat/{session.id}'
     scheduled = variant == 'scheduled_sound'
-    variant = 'sound' if scheduled else variant
+    variant = 'sound' if scheduled else 'image' if combined else variant
     payload = declaration(caster,combat,visitor.id,variant,resource=resource)
     if scheduled:
         payload['illusion_placement'].update(option_id='scheduled', sound_schedule=[
             {'offset_rounds': 0, 'description': '木耳坠叩在桌面上', 'sound_volume':'scream'},
             {'offset_rounds': 2, 'description': '木耳坠第二声叩响', 'sound_volume':'whisper'},
         ])
+    if combined:
+        payload['illusion_placement']['accompanying_sound'] = {
+            'sound_schedule': [{'offset_rounds': 0, 'description': '扣锁声落下'}]}
     if description:
         payload['illusion_placement'].update(option_id='custom', illusion_description=description)
     dice = dice_spy(monkeypatch)
@@ -144,6 +151,10 @@ async def test_ignore_then_release_keeps_original_dc_payment_and_effect(
         assert effect.illusion_mode == variant and effect.expires_at_tick == 10
         key, label = ('observed_images','object_name') if variant == 'image' else ('observed_sounds','description')
         assert visible[key]
+        if combined:
+            assert visible['observed_sounds'][0]['id'] == visible[key][0]['id']
+            assert visible['observed_sounds'][0]['description'] == '扣锁声落下'
+            assert '扣锁声落下' not in staged.text and '扣锁声落下' not in released.text
         if description:
             assert effect.illusion_description == visible[key][0][label] == description
         if scheduled:
@@ -194,6 +205,10 @@ async def test_ready_image_checks_range_at_release_and_rejects_outside_the_board
     assert missing.status_code == 400 and '戏法来源' in missing.json()['detail']
     caster.cantrips = known
     await db_session.commit()
+    body['illusion_placement']['accompanying_sound'] = {'description': '敲击声'}
+    forged = await client.post(route+'/ready-action', headers=owner, json=body)
+    assert forged.status_code == 400 and '精通次级幻影' in forged.json()['detail']
+    del body['illusion_placement']['accompanying_sound']
     body['illusion_placement']['point']['x'] = 20
     assert (await client.post(route+'/ready-action',headers=owner,json=body)).status_code == 400
     await db_session.refresh(caster)

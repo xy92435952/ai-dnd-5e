@@ -74,15 +74,28 @@ def scaled_hearing_range(normal_range_ft, volume):
     return None if normal_range_ft is None else normal_range_ft * SOUND_RANGE_MULTIPLIERS[volume or 'normal']
 
 
-def illusion_label(effect, tick):
+def illusion_image_label(effect):
+    if effect.illusion_mode != 'image':
+        return None
+    if effect.option_id == 'custom':
+        return effect.illusion_description
+    return IMAGE_OBJECTS.get(effect.option_id, (None,))[0]
+
+
+def illusion_sound_label(effect, tick):
     if effect.sound_schedule is not None:
         cue = current_sound_cue(effect.sound_schedule, tick)
         return cue.description if cue is not None else None
+    if effect.illusion_mode == 'image':
+        return effect.accompanying_sound_description
     if effect.option_id == 'custom':
         return effect.illusion_description
-    if effect.illusion_mode == 'image':
-        return IMAGE_OBJECTS.get(effect.option_id, (None,))[0]
     return ILLUSION_SOUNDS.get(effect.option_id)
+
+
+def has_accompanying_sound(effect):
+    return effect.illusion_mode == 'image' and (
+        effect.sound_schedule is not None or effect.accompanying_sound_description is not None)
 
 
 def sees_image(actor, scene, origin, effect):
@@ -100,8 +113,7 @@ def reaches_image(scene, origin, effect):
 def hears_sound(actor, scene, origin, effect, volume):
     from services.exploration_npc_ruling_service import sound_blocked, within_range
 
-    return (effect.illusion_mode != 'image'
-        and not {'deafened', 'silenced', 'unconscious'}.intersection(normalize_conditions(actor.conditions or []))
+    return (not {'deafened', 'silenced', 'unconscious'}.intersection(normalize_conditions(actor.conditions or []))
         and within_range(effect.point, origin, scaled_hearing_range(PLAYER_NORMAL_SOUND_RANGE_FT, volume))
         and not sound_blocked(scene, effect.point, origin))
 
@@ -114,17 +126,17 @@ def observation_view(session, state, actor, scene, origin, *, combat=None):
         identity = illusion_identity(effect)
         if effect.caster_id == actor_id:
             own_id = identity
-        label = illusion_label(effect, tick)
-        if label is None:
-            continue
-        volume = illusion_sound_volume(effect, tick)
-        if sees_image(actor, scene, origin, effect):
-            images.append(ObservedImage(id=identity, object_name=label,
-                point=effect.point, faint=actor_id in effect.discerned_by,
-                can_touch=reaches_image(scene, origin, effect)))
-        elif hears_sound(actor, scene, origin, effect, volume):
-            sounds.append(ObservedSound(id=identity, description=label,
-                point=effect.point, faint=actor_id in effect.discerned_by, sound_volume=volume))
+        image = illusion_image_label(effect)
+        sound = illusion_sound_label(effect, tick)
+        faint = actor_id in effect.discerned_by
+        if image is not None and sees_image(actor, scene, origin, effect):
+            images.append(ObservedImage(id=identity, object_name=image, point=effect.point,
+                faint=faint, can_touch=reaches_image(scene, origin, effect)))
+        if sound is not None:
+            volume = illusion_sound_volume(effect, tick)
+            if hears_sound(actor, scene, origin, effect, volume):
+                sounds.append(ObservedSound(id=identity, description=sound, point=effect.point,
+                    faint=faint, sound_volume=volume))
     return images, sounds, own_id
 
 
@@ -248,10 +260,11 @@ def illusion_target(session, state, actor, command, scene, origin, *, combat=Non
         if effect.caster_id != actor_id:
             raise HTTPException(403, '只有原施法者可以解消这个效果。')
         return effect
-    sees = sees_image(actor, scene, origin, effect)
     tick = world_tick(session)
-    hears = command.operation == 'examine' and hears_sound(actor, scene, origin, effect, illusion_sound_volume(effect, tick))
-    if illusion_label(effect, tick) is None or not (sees or hears):
+    sees = illusion_image_label(effect) is not None and sees_image(actor, scene, origin, effect)
+    hears = (command.operation == 'examine' and illusion_sound_label(effect, tick) is not None
+        and hears_sound(actor, scene, origin, effect, illusion_sound_volume(effect, tick)))
+    if not (sees or hears):
         raise HTTPException(409, '当前没有可交互的对象，请刷新。')
     if actor_id in effect.discerned_by:
         raise HTTPException(409, '你已辨认出这个幻象。')
@@ -280,9 +293,12 @@ def apply_interaction(state, actor, effect, operation):
         return '你解消了次级幻象。', None
     if operation == 'touch':
         effect.discerned_by.append(actor_id)
-        return '手穿过了轮廓，你识破了这道图像。', None
+        return ('手穿过了轮廓，你识破了这道幻象。' if has_accompanying_sound(effect)
+            else '手穿过了轮廓，你识破了这道图像。'), None
     check = investigate(state, actor, effect)
-    if effect.illusion_mode == 'image':
+    if has_accompanying_sound(effect):
+        narration = '你识破了这道幻象。' if check['success'] else '你仔细辨析，一时没发现异常。'
+    elif effect.illusion_mode == 'image':
         narration = '你看穿了图像，它在你眼中变得微弱。' if check['success'] else '你仔细查看，一时没发现异常。'
     else:
         narration = '你辨认出声响是幻象，在你听来变得微弱。' if check['success'] else '你仔细辨听，一时没发现异常。'

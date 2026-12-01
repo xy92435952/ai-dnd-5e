@@ -15,6 +15,7 @@ from services.combat_fear_service import can_see_fear_source
 from services.combat_minor_illusion_service import (
     apply_minor_illusion, is_minor_illusion, require_illusion_placement, validate_illusion_aim, validate_illusion_placement,
 )
+from services.dnd_subclass_progression import has_improved_minor_illusion
 from services.exploration_disguise_service import OUTFITS, battle_disguise_owner, subject_disguise
 from services.exploration_illusion_service import battle_position, live_illusions
 from services.exploration_sleep_service import slot_access
@@ -128,21 +129,24 @@ def _grant_payment(grant):
     return {'_monster_spell_grant_id':grant.id, 'payment':'天生施法次数' if grant.uses_per_day is not None else '随意施放'}
 
 
-def illusion_options(spell, sources, origin, targets, positions, grid):
+def illusion_options(spell, sources, origin, targets, positions, grid, *, actor):
     if is_minor_illusion(spell):
         if not sources.get(MINOR_ILLUSION) or not origin:
             return []
         point = _minor_illusion_point(origin,targets,positions,grid)
         if point is None:
             return []
+        presentations = [('image', 'chair', '木椅图像', None), ('sound', 'footsteps', '脚步声', None)]
+        if has_improved_minor_illusion(actor):
+            presentations.append(('image', 'chair', '木椅图像与脚步声', {'description': '一串脚步声'}))
         return [
             {'spell_level':0, '_illusion_placement':IllusionPlacement(
-                mode=mode,option_id=option,point=point).model_dump(mode='json'),
+                mode=mode, option_id=option, point=point, accompanying_sound=sound).model_dump(mode='json'),
                 'presentation':label, '_score':-3,
                 'reason':f'在格点 ({point.x}, {point.y})、高度 {point.z:g} 尺制造{label}',
                 **(_grant_payment(grant) if grant else {})}
             for _, _, grant in sources[MINOR_ILLUSION]
-            for mode, option, label in (('image','chair','木椅图像'), ('sound','footsteps','脚步声'))
+            for mode, option, label, sound in presentations
         ]
     return [
         {'spell_level':level, '_disguise_cast':BattleDisguiseCast(

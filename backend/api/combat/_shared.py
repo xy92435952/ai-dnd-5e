@@ -181,12 +181,15 @@ async def _build_combat_snapshot(
         if character_id and str(character_id) not in seen_character_ids:
             await add_character(character_id=str(character_id))
 
+    from services.dnd_subclass_progression import has_improved_minor_illusion
     from services.spell_material_service import material_status, subtle_material_status
     component_others = [*material_actors, *enemies]
     for character in material_actors:
         entity = entities[str(character.id)]
         entity['spell_material_status'] = material_status(character, others=component_others)
         if not session.is_multiplayer or str(character.id) in viewer_ids:
+            if has_improved_minor_illusion(character):
+                entity['improved_minor_illusion'] = True
             subtle_status = subtle_material_status(character, others=component_others)
             if subtle_status is not None:
                 entity['spell_subtle_material_status'] = subtle_status

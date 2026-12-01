@@ -42,6 +42,25 @@ it('sends a sorted sound schedule without a continuous presentation', async () =
   })
 })
 
+it('sends image and sound in one cast when enabled by the actor view', async () => {
+  gameApi.narrativeCantripView.mockResolvedValue({ ...initial, improved_minor_illusion: true })
+  gameApi.castNarrativeCantrip.mockResolvedValue({ status: 'resolved', narration: '次级幻象生效。' })
+  render(<ExplorationNarrativeCantripPanel {...props} />)
+  fireEvent.click(await screen.findByText('探索戏法 · AI 主持'))
+  fireEvent.change(screen.getByLabelText('幻象形式'), { target: { value: 'combined' } })
+  const cast = screen.getByRole('button', { name: '施放戏法' })
+  expect(cast).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('伴随声响描述'), { target: { value: ' 门板颤响 ' } })
+  fireEvent.change(screen.getByLabelText('音量'), { target: { value: 'whisper' } })
+  fireEvent.click(cast)
+  expect(await screen.findByText('次级幻象生效。')).toBeVisible()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', {
+    spell: 'minor-illusion', illusion_mode: 'image', intent: '',
+    accompanying_sound: { description: '门板颤响', sound_volume: 'whisper' },
+    point: { x: 2, y: 3, z: 5 }, expected_session_revision: 7, expected_world_tick: 3,
+  })
+})
+
 it('sends a custom object description instead of AI intent', async () => {
   gameApi.castNarrativeCantrip.mockResolvedValue({ status: 'resolved', narration: '次级幻象生效。' })
   render(<ExplorationNarrativeCantripPanel {...props} />)

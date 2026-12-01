@@ -1187,6 +1187,16 @@
       "CantripIntent": {
         "additionalProperties": false,
         "properties": {
+          "accompanying_sound": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IllusionAccompanyingSound"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "character_id": {
             "maxLength": 100,
             "minLength": 1,
@@ -1509,6 +1519,18 @@
               }
             ],
             "title": "Dismissible Illusion Id"
+          },
+          "improved_minor_illusion": {
+            "anyOf": [
+              {
+                "const": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Improved Minor Illusion"
           },
           "observed_images": {
             "items": {
@@ -6597,6 +6619,59 @@
         "title": "HouseRules",
         "type": "object"
       },
+      "IllusionAccompanyingSound": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "sound_schedule": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/IllusionSoundCue"
+                },
+                "maxItems": 10,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound Schedule"
+          },
+          "sound_volume": {
+            "anyOf": [
+              {
+                "enum": [
+                  "whisper",
+                  "normal",
+                  "scream"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound Volume"
+          }
+        },
+        "title": "IllusionAccompanyingSound",
+        "type": "object"
+      },
       "IllusionCombatOptions": {
         "additionalProperties": false,
         "properties": {
@@ -6780,6 +6855,16 @@
       "IllusionPlacement": {
         "additionalProperties": false,
         "properties": {
+          "accompanying_sound": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IllusionAccompanyingSound"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "illusion_description": {
             "anyOf": [
               {

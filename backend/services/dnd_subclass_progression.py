@@ -68,3 +68,12 @@ def canonical_subclass_choice(cls_key: str, subclass: str | None) -> str | None:
         if option.lower() == requested.lower():
             return option
     return None
+
+
+def has_improved_minor_illusion(caster):
+    from services.dnd_rules import _normalize_class
+    from services.spell_component_service import field
+
+    cls = _normalize_class(field(caster, 'char_class', '') or '')
+    return (cls == 'Wizard' and subclass_unlocked(cls, field(caster, 'level', 0))
+        and canonical_subclass_choice(cls, field(caster, 'subclass')) == 'Illusion')

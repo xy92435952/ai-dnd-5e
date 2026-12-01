@@ -35,6 +35,7 @@ describe('SpellModal', () => {
         entity_positions: { p: { x: 5, y: 5, z: 0 } } }}
       selectedTarget="enemy" onCast={cast} onReady={ready} />)
     const mode = await screen.findByRole('combobox', { name: '幻象形式' })
+    expect(within(mode).queryByRole('option', { name: '物体图像与声响' })).not.toBeInTheDocument()
     fireEvent.change(mode, { target: { value: 'sound' } })
     const presentation = screen.getByRole('combobox', { name: '幻象表现' })
     expect(within(presentation).queryByRole('option', { name: '木箱' })).not.toBeInTheDocument()
@@ -70,6 +71,31 @@ describe('SpellModal', () => {
       illusion_placement: { mode:'sound', option_id:'scheduled', point:{x:12,y:5,z:5.5},
         sound_schedule:[{offset_rounds:9,description:'最后一次铃响',sound_volume:'scream'}] },
     })
+  })
+
+  it('holds one image of an Illusion wizard with its own sound schedule', async () => {
+    const spell = { name: '次级幻象', name_en: 'Minor Illusion', level: 0, range: 6, type: 'utility', casting_time: 'action' }
+    const cast = vi.fn(), ready = vi.fn()
+    render(<SpellModal spells={[spell]} quickPick={spell.name} playerId="p"
+      combat={{ entities: { p: { id: 'p', improved_minor_illusion: true }, foe: { id: 'foe' } },
+        entity_positions: { p: { x: 5, y: 5, z: 0 } } }}
+      selectedTarget="foe" onCast={cast} onReady={ready} />)
+    fireEvent.change(await screen.findByLabelText('幻象形式'), { target: { value: 'combined' } })
+    const readyButton = screen.getByRole('button', { name: '准备【次级幻象】' })
+    const castButton = screen.getByRole('button', { name: '施放【次级幻象】' })
+    expect(readyButton).toBeDisabled()
+    expect(castButton).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('伴随声响表现'), { target: { value: 'scheduled' } })
+    fireEvent.change(screen.getByLabelText('第 1 段时点'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('第 1 段声响描述'), { target: { value: '木腿擦地声' } })
+    const plan = { illusion_placement: {
+      mode: 'image', option_id: 'chest', point: { x: 5, y: 5, z: 0 },
+      accompanying_sound: { sound_schedule: [{ offset_rounds: 2, description: '木腿擦地声' }] },
+    } }
+    fireEvent.click(readyButton)
+    fireEvent.click(castButton)
+    expect(ready).toHaveBeenCalledExactlyOnceWith(spell, 0, 'foe', plan)
+    expect(cast).toHaveBeenCalledExactlyOnceWith(spell, 0, plan)
   })
 
   it.each([

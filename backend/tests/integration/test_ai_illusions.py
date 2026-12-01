@@ -78,12 +78,15 @@ def command(combat):
 
 
 @pytest.mark.parametrize('mode, presentation, feat',[
-    ('image','木椅图像',False),('sound','脚步声',False),
+    ('image','木椅图像',False),('sound','脚步声',False), ('combined','木椅图像与脚步声',False),
     ('disguise','一身旅行斗篷',False),('disguise','一套朴素的便装',True),
 ])
 async def test_model_chooses_only_authorized_appearance_and_payment(
         client,db_session,two_observers,monkeypatch,mode,presentation,feat):
     session,caster,visitor,owner,guest = two_observers
+    if mode == 'combined':
+        caster.level, caster.subclass = 2, 'Illusion'
+        await db_session.commit()
     combat = await setup(client,db_session,two_observers,feat=feat)
     route = f'/game/combat/{session.id}'
     request = command(combat)
@@ -96,7 +99,9 @@ async def test_model_chooses_only_authorized_appearance_and_payment(
     assert result['damage'] == 0 and result['dice_result']['dice']['illusion_applied']
     assert (await send(client,route+'/ai-turn',owner,request)).json() == result
     assert model.ainvoke.await_count == 1 and not dice.call_count
-    assert any(option.get('presentation')==presentation for option in seen[0])
+    assert any(option.get('presentation') == presentation for option in seen[0])
+    combined_offered = any(option.get('presentation') == '木椅图像与脚步声' for option in seen[0])
+    assert combined_offered is (mode == 'combined')
     assert not any('_illusion_placement' in row or '_disguise_cast' in row for row in seen[0])
     assert not any(key in outcome.text for key in ('"ai_illusion_effect_id":','"illusion_placement":','"disguise_cast":'))
     for obj in (caster,session,combat):
@@ -118,9 +123,13 @@ async def test_model_chooses_only_authorized_appearance_and_payment(
     else:
         assert result['target_id'] is None and caster.spell_slots == {'1st':2,'2nd':1}
         effect, = state.narrative_cantrips.values()
-        assert effect.illusion_mode == mode and effect.spell_save_dc == 15 and effect.expires_at_tick == 10
+        assert effect.illusion_mode == ('image' if mode == 'combined' else mode)
+        assert effect.spell_save_dc == 15 and effect.expires_at_tick == 10
         assert effect.point.model_dump() == {'x':10,'y':5,'z':0}
-        assert view['observed_images' if mode=='image' else 'observed_sounds']
+        if mode == 'combined':
+            assert view['observed_images'][0]['id'] == view['observed_sounds'][0]['id']
+        else:
+            assert view['observed_images' if mode == 'image' else 'observed_sounds']
 
 
 @pytest.mark.parametrize('answer',['counterspell','decline'])
@@ -169,12 +178,15 @@ async def test_counterspell_recovery_keeps_paid_disguise_and_original_dc(
 
 
 @pytest.mark.parametrize('mode,presentation,feat', [
-    ('image','木椅图像',False), ('sound','脚步声',False),
+    ('image','木椅图像',False), ('sound','脚步声',False), ('combined','木椅图像与脚步声',False),
     ('disguise','一身旅行斗篷',False), ('disguise','一套朴素的便装',True),
 ])
 async def test_delegated_ready_releases_on_movement_with_original_effect_and_cost(
         client,db_session,two_observers,monkeypatch,mode,presentation,feat):
     session,caster,visitor,owner,guest = two_observers
+    if mode == 'combined':
+        caster.level, caster.subclass = 2, 'Illusion'
+        await db_session.commit()
     combat = await setup(client,db_session,two_observers,feat=feat)
     route = f'/game/combat/{session.id}'
     request = command(combat)
@@ -216,7 +228,9 @@ async def test_delegated_ready_releases_on_movement_with_original_effect_and_cos
     else:
         effect, = state.narrative_cantrips.values()
         assert effect.cast_id == hold['ready_illusion_cast']['id']
-        assert effect.illusion_mode == mode and effect.expires_at_tick == 10
+        assert effect.illusion_mode == ('image' if mode == 'combined' else mode) and effect.expires_at_tick == 10
+        if mode == 'combined':
+            assert effect.accompanying_sound_description == '一串脚步声'
     assert effect.spell_save_dc == dc
     assert caster.concentration is None and caster.spell_slots == expected_slots
     if feat:

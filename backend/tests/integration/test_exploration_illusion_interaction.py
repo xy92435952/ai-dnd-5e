@@ -80,6 +80,63 @@ def interact(session, actor, image_id, operation):
         'expected_session_revision': int(session.session_revision or 0)}
 
 
+@pytest.mark.parametrize('level, subclass', [(1, 'Illusion'), (2, 'Evocation'), (2, 'Illusion')])
+async def test_combined_illusion_requires_the_school_and_keeps_both_senses_private(
+        client, db_session, two_observers, monkeypatch, level, subclass):
+    session, caster, visitor, owner, guest = two_observers
+    caster.level, caster.subclass = level, subclass
+    visitor.conditions = ['deafened']
+    state = read_gameplay_state(session)
+    add_observer(state, 'only-sees', {'x': 6, 'y': 5}, sight=30, deafened=True)
+    add_observer(state, 'only-hears', {'x': 7, 'y': 5}, sight=30, hearing=30, blinded=True)
+    write_gameplay_state(session, state)
+    await db_session.commit()
+    model = AsyncMock(return_value='{"choices":{"1":"watch_image","2":"listen"}}')
+    monkeypatch.setattr('services.exploration_npc_ruling_service.request_reactions', model)
+    path = endpoint(session)
+    command = {**make_request(session, caster, 'minor-illusion', ''), 'illusion_mode': 'image',
+        'point': {'x': 4, 'y': 5}, 'illusion_description': '釉面花盆',
+        'accompanying_sound': {'description': '瓷器发出短鸣', 'sound_volume': 'whisper'}}
+    eligible = level == 2 and subclass == 'Illusion'
+    assert bool((await observe(client, session, caster, owner)).get('improved_minor_illusion')) is eligible
+    cast = await client.post(path, headers=owner, json=command)
+    await db_session.refresh(session)
+    if not eligible:
+        assert cast.status_code == 400, cast.text
+        assert world_tick(session) == 0 and not model.called
+        return
+    assert cast.status_code == 200 and cast.json()['status'] == 'resolved', cast.text
+    assert '瓷器发出短鸣' not in cast.text and '釉面花盆' not in cast.text
+    assert (await client.post(path, headers=owner, json=command)).content == cast.content
+    altered = {**command, 'accompanying_sound': {'description': '沙沙声'}}
+    assert (await client.post(path, headers=owner, json=altered)).status_code == 409
+    stored, = read_gameplay_state(session).adjudication.narrative_cantrips.values()
+    assert stored.spell_save_dc == 15 and stored.expires_at_tick == 11
+    stimulus, menus = model.await_args.args
+    assert '釉面花盆' not in stimulus and '瓷器发出短鸣' not in stimulus
+    assert menus['1']['stimulus'] == {'image': '釉面花盆'}
+    assert set(menus['1']['options']) == {'watch_image', 'examine_image'}
+    assert menus['2']['stimulus'] == {'sound': '瓷器发出短鸣（耳语）'}
+    assert set(menus['2']['options']) == {'listen', 'examine_sound'}
+    owner_view = await observe(client, session, caster, owner)
+    image, = owner_view['observed_images']
+    sound, = owner_view['observed_sounds']
+    assert sound['id'] == image['id'] and sound['sound_volume'] == 'whisper'
+    visitor_view = await observe(client, session, visitor, guest)
+    assert 'observed_sounds' not in visitor_view
+    assert visitor_view['observed_images'][0]['id'] == image['id']
+    touching = interact(session, visitor, image['id'], 'touch')
+    touched = await client.post(path, headers=guest, json=touching)
+    assert touched.status_code == 200 and '你识破了这道幻象' in touched.json()['narration'], touched.text
+    assert (await client.post(path, headers=guest, json=touching)).content == touched.content
+    visitor.conditions = ['blinded']
+    await db_session.commit()
+    after = await observe(client, session, visitor, guest)
+    assert 'observed_images' not in after
+    assert after['observed_sounds'][0]['faint'] is True
+    assert (await observe(client, session, caster, owner))['observed_sounds'][0]['faint'] is False
+
+
 async def test_real_approach_traverses_image_and_only_mover_discerns(
         client, db_session, two_observers, monkeypatch, combat_server_dice):
     session, caster, observer, owner_auth, observer_auth = two_observers

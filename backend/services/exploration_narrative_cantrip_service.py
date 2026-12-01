@@ -16,7 +16,10 @@ from services.combat_action_rules_service import action_blocking_reasons
 from services.combat_boss_command_service import assert_no_pending_boss_window
 from services.combat_command_service import combat_receipt, remember_combat_response, replay_combat_response
 from services.combat_core_spell_service import sight_blocked
-from services.exploration_illusion_service import IMAGE_OBJECTS, ILLUSION_SOUNDS, battle_observations, illusion_label, observation_view
+from services.exploration_illusion_service import (
+    IMAGE_OBJECTS, ILLUSION_SOUNDS, battle_observations, illusion_sound_label, observation_view,
+)
+from services.dnd_subclass_progression import has_improved_minor_illusion
 from services.exploration_interval_service import advance_exploration_interval
 from services.exploration_npc_ruling_service import observe_active_illusions, rule_observers
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
@@ -87,6 +90,9 @@ def cleanable_point(scene, origin, entity):
 
 
 def target_for(session, caster, state, request):
+    from services.combat_minor_illusion_service import require_illusion_form
+
+    require_illusion_form(caster, request.accompanying_sound)
     scene, origin = positioned_scene(session, caster, state)
     if request.spell == 'prestidigitation':
         if request.point is not None or request.object_id is None:
@@ -114,6 +120,8 @@ def view_cantrips(session, caster, combat=None):
         view.spells = []
         battle_observations(session, read_gameplay_state(session), caster, combat, view)
         return view
+    if 'minor-illusion' in view.spells and has_improved_minor_illusion(caster):
+        view.improved_minor_illusion = True
     state = read_gameplay_state(session)
     try:
         scene, origin = positioned_scene(session, caster, state)
@@ -199,11 +207,12 @@ async def finish_cantrip(db, session, caster, request, saved, outcome):
                 image = request.illusion_mode == 'image'
                 custom = request.illusion_description
                 schedule = request.sound_schedule
+                attached = request.accompanying_sound
                 if custom is None and schedule is None:
                     choices = ILLUSION_IMAGES if image else spec.choices
                     option, source = await presentation(request.intent, choices)
                     stimulus = choices[option]
-                    narration = (f'{spec.label}生效，{stimulus}。' if request.sound_volume is None
+                    narration = (f'{spec.label}生效，{stimulus}。' if request.sound_volume is None and not attached
                         else f'{spec.label}生效。')
                 else:
                     option = 'scheduled' if schedule is not None else 'custom'
@@ -215,16 +224,19 @@ async def finish_cantrip(db, session, caster, request, saved, outcome):
                 if entity is None:
                     now = world_tick(session)
                     expiry = now + 10
-                    playback = ActiveIllusionSound(start_tick=now, cues=schedule) if schedule is not None else None
+                    cues = attached.sound_schedule if attached else schedule
+                    playback = ActiveIllusionSound(start_tick=now, cues=cues) if cues is not None else None
                     # Images occupy one five-foot cube in the effect ledger, not the physical map.
                     row = StoredCantrip(caster_id=str(caster.id), spell=request.spell, point=point,
                         option_id=option, anchor=saved['anchor'], expires_at_tick=expiry,
                         illusion_mode='image' if image else None, illusion_description=custom,
-                        sound_schedule=playback, sound_volume=request.sound_volume, spell_save_dc=saved.get('spell_save_dc'))
+                        sound_schedule=playback, sound_volume=attached.sound_volume if attached else request.sound_volume,
+                        accompanying_sound_description=attached.description if attached else None,
+                        spell_save_dc=saved.get('spell_save_dc'))
                     state.adjudication.narrative_cantrips[f'{caster.id}:{request.spell}'] = row
                     details['expires_at_tick'] = expiry
-                    if playback is not None:
-                        stimulus = illusion_label(row, now)
+                    if playback is not None and not image:
+                        stimulus = illusion_sound_label(row, now)
                     if stimulus is not None and request.spell in {'minor-illusion', 'mage-hand'} and (
                             request.spell != 'minor-illusion' or 'spell_save_dc' in saved):
                         observed = await rule_observers(session, caster, state, row, stimulus)

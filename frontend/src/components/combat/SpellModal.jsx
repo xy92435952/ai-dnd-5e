@@ -49,10 +49,10 @@ import {
 import { buildSpellCastPlan } from '../../utils/spellCastPlan'
 import { getBardicInspiration } from '../../utils/bardicInspiration'
 import {
-  initialMinorIllusionSoundDraft, minorIllusionDescriptionLimit, minorIllusionOptions,
-  minorIllusionPlacementError, parseMinorIllusionSoundSchedule,
+  initialAccompanyingSoundDraft, initialMinorIllusionSoundDraft, minorIllusionDescriptionLimit,
+  minorIllusionOptions, minorIllusionPlacementError, parseAccompanyingSound, parseMinorIllusionSoundSchedule,
 } from '../../utils/minorIllusion'
-import IllusionSoundScheduleFields, { IllusionSoundVolumeField } from '../IllusionSoundScheduleFields'
+import IllusionSoundScheduleFields, { IllusionAccompanyingSoundFields, IllusionSoundVolumeField } from '../IllusionSoundScheduleFields'
 import DisguiseAppearanceFields from '../DisguiseAppearanceFields'
 import { defaultDisguiseDraft, parseDisguiseAppearance } from '../../utils/disguise'
 
@@ -108,15 +108,23 @@ export default function SpellModal({
   const [illusionDescription, setIllusionDescription] = useState('')
   const [illusionSoundDraft, setIllusionSoundDraft] = useState(initialMinorIllusionSoundDraft)
   const [illusionVolume, setIllusionVolume] = useState('normal')
+  const [attachedSoundDraft, setAttachedSoundDraft] = useState(initialAccompanyingSoundDraft)
   const [illusionDraft, setIllusionDraft] = useState({})
   const [disguiseDraft, setDisguiseDraft] = useState(defaultDisguiseDraft)
   const [disguiseResource, setDisguiseResource] = useState('')
+  const caster = (playerId ? combat?.entities?.[playerId] : combat?.player) || null
   const illusion = spellNameMatches(selectedSpell, 'Minor Illusion')
+  const improvedIllusion = caster?.improved_minor_illusion === true
+  const combined = improvedIllusion && illusionMode === 'combined'
+  const baseIllusionMode = illusionMode === 'combined' ? 'image' : illusionMode
+  const attachedSound = combined ? parseAccompanyingSound(attachedSoundDraft) : null
   const disguise = spellNameMatches(selectedSpell, 'Disguise Self')
   const illusionOrigin = combat?.entity_positions?.[playerId]
   const illusionAxes = [['x', '横格', 19], ['y', '纵格', 11], ['z', '高度（尺）', 10000]]
   const illusionPoint = Object.fromEntries(illusionAxes.map(([axis]) => [axis, illusionDraft[axis] ?? illusionOrigin?.[axis] ?? 0]))
-  const illusionPlacement = illusion ? { mode: illusionMode, option_id: illusionOption,
+  const illusionPlacement = illusion && (!combined || attachedSound) ? {
+    mode: baseIllusionMode, option_id: illusionOption,
+    ...(attachedSound && { accompanying_sound: attachedSound }),
     ...(illusionOption === 'custom' && { illusion_description: illusionDescription.trim() }),
     ...(illusionOption === 'scheduled' && { sound_schedule: parseMinorIllusionSoundSchedule(illusionSoundDraft) }),
     ...(illusionMode === 'sound' && illusionOption !== 'scheduled' && illusionVolume !== 'normal' && { sound_volume: illusionVolume }),
@@ -189,7 +197,6 @@ export default function SpellModal({
   const fireball = spellNameMatches(selectedSpell, 'Fireball')
 
   const slotLabel = (lvl) => ['1st','2nd','3rd','4th','5th','6th','7th','8th','9th'][lvl-1] || `${lvl}th`
-  const caster = (playerId ? combat?.entities?.[playerId] : combat?.player) || null
   const slotAvailable = (lvl) => slots?.[slotLabel(lvl)] || 0
   const magicInitiateAvailable = (lvl) => spells.some(spell =>
     getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel: lvl }).canUse)
@@ -237,7 +244,9 @@ export default function SpellModal({
   const missileError = missileCount ? spellMissileDisabledReason(castOptions, missileTargets) : ''
   const slowError = slow ? slowTargetError({ spell: effectiveSpell, ids: slowIds, playerId, combat,
     aoeHover: lockedCenter ? slowAim : null }) : ''
-  const illusionError = illusion ? minorIllusionPlacementError(illusionPlacement, illusionOrigin) : ''
+  const illusionError = illusion
+    ? combined && !attachedSound ? '请填写有效的伴随声响' : minorIllusionPlacementError(illusionPlacement, illusionOrigin)
+    : ''
   const disguiseError = disguise && !disguiseAppearance ? '外观高度变化须为 ±12 英寸内的整数' : ''
   const effectiveCastDisabledReason = disguiseError || illusionError || orbError || slowError || (missileCount
     ? (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || missileError
@@ -351,24 +360,25 @@ export default function SpellModal({
         </div>}
         {illusion && <div className="spell-metamagic">
           <label>幻象形式
-            <select value={illusionMode} onChange={event => {
+            <select value={combined ? 'combined' : baseIllusionMode} onChange={event => {
               const mode = event.target.value
               setIllusionMode(mode)
-              setIllusionOption(Object.keys(minorIllusionOptions[mode])[0])
+              setIllusionOption(Object.keys(minorIllusionOptions[mode === 'combined' ? 'image' : mode])[0])
               setIllusionDescription('')
             }}>
               <option value="image">物体图像</option>
               <option value="sound">声响</option>
+              {improvedIllusion && <option value="combined">物体图像与声响</option>}
             </select>
           </label>
           <label>幻象表现
             <select value={illusionOption} onChange={event => setIllusionOption(event.target.value)}>
-              {Object.entries(minorIllusionOptions[illusionMode]).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              {Object.entries(minorIllusionOptions[baseIllusionMode]).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               <option value="custom">自定义表现</option>
               {illusionMode === 'sound' && <option value="scheduled">分段发声</option>}
             </select>
           </label>
-          {illusionOption === 'custom' && <label>{illusionMode === 'image' ? '五尺立方内的物体描述' : '声响描述'}
+          {illusionOption === 'custom' && <label>{baseIllusionMode === 'image' ? '五尺立方内的物体描述' : '声响描述'}
             <input value={illusionDescription} maxLength={minorIllusionDescriptionLimit}
               onChange={event => setIllusionDescription(event.target.value)} />
           </label>}
@@ -376,6 +386,7 @@ export default function SpellModal({
             value={illusionVolume} onChange={setIllusionVolume} />}
           {illusionOption === 'scheduled' && <IllusionSoundScheduleFields draft={illusionSoundDraft}
             onChange={setIllusionSoundDraft} />}
+          {combined && <IllusionAccompanyingSoundFields draft={attachedSoundDraft} onChange={setAttachedSoundDraft} />}
           {illusionAxes.map(([axis, label, max]) => <label key={axis}>{label}
             <input type="number" min={0} max={max} step={axis === 'z' ? 'any' : 1} value={illusionPoint[axis]}
               onChange={event => setIllusionDraft({ ...illusionDraft, [axis]: event.target.value })} />

@@ -196,7 +196,8 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                 continue
             sensory_spells.add(name)
             from services.combat_ai_illusion_service import illusion_options
-            for choice in illusion_options(spell,actor.get('_illusion_sources') or {},origin,targets,positions,grid_data):
+            for choice in illusion_options(spell, actor.get('_illusion_sources') or {}, origin,
+                    targets, positions, grid_data, actor=actor):
                 options.append({'action_type':'spell','action_name':name,'move_first':False,
                     'target_id':str(actor['id']) if is_disguise_self(spell) else None,**choice})
                 trigger = actor.get('_illusion_ready_trigger')

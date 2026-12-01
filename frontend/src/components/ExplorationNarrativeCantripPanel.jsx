@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { gameApi } from '../api/client'
 import DisguiseAppearanceFields from './DisguiseAppearanceFields'
-import IllusionSoundScheduleFields, { IllusionSoundVolumeField } from './IllusionSoundScheduleFields'
+import IllusionSoundScheduleFields, { IllusionAccompanyingSoundFields, IllusionSoundVolumeField } from './IllusionSoundScheduleFields'
 import { defaultDisguiseDraft, parseDisguiseAppearance } from '../utils/disguise'
 import {
-  initialMinorIllusionSoundDraft, minorIllusionDescriptionLimit, minorIllusionSoundVolumes, parseMinorIllusionSoundSchedule,
-  validMinorIllusionDescription,
+  initialAccompanyingSoundDraft, initialMinorIllusionSoundDraft, minorIllusionDescriptionLimit,
+  minorIllusionSoundVolumes, parseAccompanyingSound, parseMinorIllusionSoundSchedule, validMinorIllusionDescription,
 } from '../utils/minorIllusion'
 import './ExplorationApproachPanel.css'
 import './ExplorationSleepPanel.css'
@@ -27,6 +27,7 @@ export default function ExplorationNarrativeCantripPanel({
   const [illusionPresentation, setIllusionPresentation] = useState('model')
   const [illusionSoundDraft, setIllusionSoundDraft] = useState(initialMinorIllusionSoundDraft)
   const [illusionVolume, setIllusionVolume] = useState('normal')
+  const [attachedSoundDraft, setAttachedSoundDraft] = useState(initialAccompanyingSoundDraft)
   const [objectId, setObjectId] = useState('')
   const [intent, setIntent] = useState('')
   const [disguiseSlotKey, setDisguiseSlotKey] = useState('')
@@ -54,11 +55,15 @@ export default function ExplorationNarrativeCantripPanel({
   const spell = combatMode ? undefined : view?.spells?.includes(chosen) ? chosen : view?.spells?.[0]
   const cleaning = spell === 'prestidigitation'
   const minorIllusion = spell === 'minor-illusion'
-  const image = minorIllusion && illusionMode === 'image'
+  const combined = minorIllusion && view?.improved_minor_illusion && illusionMode === 'combined'
+  const mode = illusionMode === 'combined' ? (combined ? 'combined' : 'image') : illusionMode
+  const image = minorIllusion && mode !== 'sound'
+  const attachedSound = combined ? parseAccompanyingSound(attachedSoundDraft) : null
   const custom = minorIllusion && illusionPresentation === 'custom'
   const scheduled = minorIllusion && !image && illusionPresentation === 'scheduled'
   const soundSchedule = scheduled ? parseMinorIllusionSoundSchedule(illusionSoundDraft) : null
   const invalidDescription = (custom && !validMinorIllusionDescription(intent)) || (scheduled && !soundSchedule)
+    || (combined && !attachedSound)
   const currentObject = view?.cleanable_objects?.some(item => item.id === objectId) ? objectId : ''
   const point = Object.fromEntries(axes.map(([axis]) => [axis, pointDraft[axis] ?? view?.board?.origin?.[axis] ?? 0]))
   const battle = view?.battle
@@ -85,6 +90,7 @@ export default function ExplorationNarrativeCantripPanel({
         ...(scheduled ? { sound_schedule: soundSchedule }
           : custom ? { illusion_description: intent.trim() } : { intent: intent.trim() }),
         ...(image ? { illusion_mode: 'image' } : {}),
+        ...(attachedSound && { accompanying_sound: attachedSound }),
         ...(minorIllusion && !image && !scheduled && illusionVolume !== 'normal' && { sound_volume: illusionVolume }),
         ...(cleaning ? { object_id: currentObject } : {
           point: Object.fromEntries(axes.map(([axis]) => [axis, Number(point[axis])]))
@@ -214,13 +220,14 @@ export default function ExplorationNarrativeCantripPanel({
             </select>
           </label>
           {minorIllusion && <label>幻象形式
-            <select value={illusionMode} disabled={blocked} onChange={event => {
+            <select value={mode} disabled={blocked} onChange={event => {
               setIllusionMode(event.target.value)
-              if (event.target.value === 'image' && scheduled) setIllusionPresentation('model')
+              if (event.target.value !== 'sound' && scheduled) setIllusionPresentation('model')
               setIntent('')
             }}>
               <option value="sound">声响</option>
               <option value="image">物体图像</option>
+              {view.improved_minor_illusion && <option value="combined">物体图像与声响</option>}
             </select>
           </label>}
           {minorIllusion && <label>幻象表现
@@ -250,6 +257,8 @@ export default function ExplorationNarrativeCantripPanel({
               onChange={event => setPointDraft(previous => ({ ...previous, [axis]: event.target.value }))} />
           </label>)}
         </div>}
+        {combined && <IllusionAccompanyingSoundFields draft={attachedSoundDraft}
+          onChange={setAttachedSoundDraft} disabled={blocked} />}
         {scheduled && <IllusionSoundScheduleFields draft={illusionSoundDraft} onChange={setIllusionSoundDraft} disabled={blocked} />}
         <div className="sleep-aim-actions">
           {!scheduled && <label>{custom ? (image ? '五尺立方内的物体描述' : '声响描述') : '表现意图（可选）'}

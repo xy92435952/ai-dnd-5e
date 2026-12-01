@@ -8,6 +8,7 @@ from services.combat_area_target_service import SOLID_AREA_TERRAIN, shatter_path
 from services.combat_spell_application_service import SpellApplicationResult
 from services.combat_tactical_service import terrain_kind
 from services.exploration_illusion_service import battle_position
+from services.dnd_subclass_progression import has_improved_minor_illusion
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_clock_service import world_tick
 from services.state_revision_service import mark_session_revision_changed
@@ -25,7 +26,13 @@ def illusion_board_point(placement):
     return point
 
 
+def require_illusion_form(caster, accompanying_sound):
+    if accompanying_sound is not None and not has_improved_minor_illusion(caster):
+        raise HTTPException(400, '声画并用需要2014幻术学派法师2级的精通次级幻影。')
+
+
 def validate_illusion_placement(session, combat, caster, placement, *, target_ids=(), destination=None, aoe_center=None):
+    require_illusion_form(caster, placement.accompanying_sound)
     if target_ids or destination is not None or aoe_center is not None:
         raise HTTPException(400, '次级幻象只接受一个独立落点。')
     origin = battle_position(session, read_gameplay_state(session), caster, combat)
@@ -57,12 +64,15 @@ def require_illusion_placement(pending):
 def apply_minor_illusion(session, combat, caster_id, pending, placement, spell_save_dc):
     state = read_gameplay_state(session)
     now = world_tick(session)
-    playback = (ActiveIllusionSound(start_tick=now, cues=placement.sound_schedule)
-        if placement.sound_schedule is not None else None)
+    attached = placement.accompanying_sound
+    schedule = attached.sound_schedule if attached else placement.sound_schedule
+    playback = ActiveIllusionSound(start_tick=now, cues=schedule) if schedule is not None else None
     effect = StoredCantrip(spell='minor-illusion', caster_id=str(caster_id), anchor=scope(session),
         combat_id=str(combat.id), cast_id=pending['pending_spell_id'], point=placement.point,
         spell_save_dc=spell_save_dc, option_id=placement.option_id, illusion_mode=placement.mode,
-        illusion_description=placement.illusion_description, sound_schedule=playback, sound_volume=placement.sound_volume,
+        illusion_description=placement.illusion_description, sound_schedule=playback,
+        accompanying_sound_description=attached.description if attached else None,
+        sound_volume=attached.sound_volume if attached else placement.sound_volume,
         expires_at_tick=now + MINOR_ILLUSION_ROUNDS)
     state.adjudication.narrative_cantrips[f'{caster_id}:minor-illusion'] = effect
     write_gameplay_state(session, state)

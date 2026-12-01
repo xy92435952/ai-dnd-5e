@@ -11,6 +11,31 @@ export function IllusionSoundVolumeField({ value = 'normal', onChange, disabled,
   </label>
 }
 
+export function IllusionAccompanyingSoundFields({ draft, onChange, disabled }) {
+  function edit(change) {
+    onChange({ ...draft, ...change })
+  }
+
+  return <fieldset className="illusion-sound-schedule" disabled={disabled}>
+    <legend>伴随声响</legend>
+    <label>伴随声响表现
+      <select value={draft.kind} onChange={event => edit({ kind: event.target.value })}>
+        <option value="continuous">持续声响</option>
+        <option value="scheduled">分段发声</option>
+      </select>
+    </label>
+    {draft.kind === 'scheduled'
+      ? <IllusionSoundScheduleFields draft={draft.schedule} onChange={schedule => edit({ schedule })} />
+      : <>
+        <label>伴随声响描述
+          <input value={draft.description} maxLength={minorIllusionDescriptionLimit} required
+            onChange={event => edit({ description: event.target.value })} />
+        </label>
+        <IllusionSoundVolumeField value={draft.volume} onChange={volume => edit({ volume })} />
+      </>}
+  </fieldset>
+}
+
 export default function IllusionSoundScheduleFields({ draft, onChange, disabled = false }) {
   function edit(index, change) {
     onChange(draft.map((cue, i) => i === index ? { ...cue, ...change } : cue))
