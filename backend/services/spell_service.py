@@ -236,12 +236,18 @@ class SpellService:
 
     def get_for_class(self, class_name: str, max_slot_level: int = 9) -> list[dict]:
         """返回指定职业在当前等级可用的法术（含戏法）"""
-        result = []
-        for name, spell in SPELL_REGISTRY.items():
-            if class_name in spell.get("classes", []) and spell["level"] <= max_slot_level:
-                from services.rule_support_service import with_spell_support
-                result.append(with_spell_support(name, spell))
-        return sorted(result, key=lambda s: (s["level"], s["name"]))
+        from services.rule_support_service import with_spell_support
+        if class_name in {'Artificer', '奇械师'}:
+            from services.artificer_spell_list_service import artificer_spell_entry
+            # The book list describes eligibility. Runtime definitions and support
+            # remain owned by the existing spell registry.
+            eligible = [(name, spell) for name, spell in SPELL_REGISTRY.items() if artificer_spell_entry(name, spell)]
+        else:
+            eligible = [(name, spell) for name, spell in SPELL_REGISTRY.items() if class_name in spell.get("classes", [])]
+        return sorted(
+            (with_spell_support(name, spell) for name, spell in eligible if spell["level"] <= max_slot_level),
+            key=lambda spell: (spell["level"], spell["name"]),
+        )
 
     def get_cantrips_for_class(self, class_name: str) -> list[dict]:
         return [s for s in self.get_for_class(class_name, 0)]
