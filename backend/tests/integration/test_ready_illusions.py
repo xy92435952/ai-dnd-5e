@@ -50,6 +50,7 @@ async def waiting_choice(client, route, owner, actor):
 
 @pytest.mark.parametrize('variant, resource, description', [
     ('image','slot',None), ('sound','slot',None), ('disguise','slot',None), ('disguise','magic_initiate',None),
+    ('disguise','slot','佩黑银胸针，披黄褐色短斗篷'),
     ('image','slot','一只捆着麻绳的陶罐'), ('sound','slot','金属钥匙轻轻碰撞声'),
     ('scheduled_sound','slot',None), ('combined','slot',None),
 ])
@@ -80,7 +81,9 @@ async def test_ignore_then_release_keeps_original_dc_payment_and_effect(
     if combined:
         payload['illusion_placement']['accompanying_sound'] = {
             'sound_schedule': [{'offset_rounds': 0, 'description': '扣锁声落下'}]}
-    if description:
+    if description and variant == 'disguise':
+        payload['disguise_cast']['appearance'].update(outfit='custom', appearance_description=description)
+    elif description:
         payload['illusion_placement'].update(option_id='custom', illusion_description=description)
     dice = dice_spy(monkeypatch)
     staged = await send(client,route+'/ready-action',owner,payload)
@@ -143,7 +146,10 @@ async def test_ignore_then_release_keeps_original_dc_payment_and_effect(
         effect = after.disguises[caster.id]
         assert effect_row['target_id'] == caster.id
         assert effect.expires_at_tick == 600 and not after.narrative_cantrips
-        assert '旅行斗篷' in visible['visible_appearances'][0]['description']
+        assert effect.appearance.appearance_description == description
+        assert (description or '旅行斗篷') in visible['visible_appearances'][0]['description']
+        if description:
+            assert description not in released.text and description not in final_move.text
     else:
         effect, = after.narrative_cantrips.values()
         assert effect.cast_id == held['ready_illusion_cast']['id']

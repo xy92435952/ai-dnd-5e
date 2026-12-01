@@ -15,8 +15,14 @@ export default function DisguiseAppearanceFields({ draft, onChange, disabled, al
         onChange={event => onChange({ ...draft, outfit: event.target.value })}>
         <option value="ordinary">原装束</option><option value="traveler">旅行斗篷</option>
         <option value="formal">整洁礼服</option><option value="plain">朴素便装</option>
+        <option value="custom">自定义外观</option>
         {allowModel && <option value="ai">让 AI 选择装束</option>}
       </select>
     </label>
+    {draft.outfit === 'custom' && <label>外观描述
+      <input type="text" maxLength={200} required value={draft.appearance_description ?? ''} disabled={disabled}
+        placeholder="脸部、衣物、护甲或随身物品"
+        onChange={event => onChange({ ...draft, appearance_description: event.target.value })} />
+    </label>}
   </>
 }

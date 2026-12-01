@@ -2978,6 +2978,8 @@ export interface components {
         };
         /** BattleDisguiseAppearance */
         BattleDisguiseAppearance: {
+            /** Appearance Description */
+            appearance_description?: string | null;
             /**
              * Build
              * @enum {string}
@@ -2989,7 +2991,7 @@ export interface components {
              * Outfit
              * @enum {string}
              */
-            outfit: "ordinary" | "traveler" | "formal" | "plain";
+            outfit: "ordinary" | "traveler" | "formal" | "plain" | "custom";
         };
         /** BattleDisguiseCast */
         BattleDisguiseCast: {
@@ -4395,6 +4397,8 @@ export interface components {
         };
         /** DisguiseAppearance */
         DisguiseAppearance: {
+            /** Appearance Description */
+            appearance_description?: string | null;
             /**
              * Build
              * @enum {string}
@@ -4403,7 +4407,7 @@ export interface components {
             /** Height Inches */
             height_inches: number;
             /** Outfit */
-            outfit?: ("ordinary" | "traveler" | "formal" | "plain") | null;
+            outfit?: ("ordinary" | "traveler" | "formal" | "plain" | "custom") | null;
         };
         /** DisguiseSelfCast */
         DisguiseSelfCast: {

@@ -155,8 +155,11 @@ async def test_battle_counterspell_does_not_install_appearance_until_settled(
     enter_combat_clock(session,combat)
     await db_session.commit()
     body=command(caster,combat)
+    description = '银色眉饰，铜扣护肩'
+    body['disguise_cast']['appearance'].update(outfit='custom',appearance_description=description)
     waiting,suffix,original=await start(client,(session,caster,combat,headers,body),direct=answer=='decline')
     assert waiting['action']=='reaction_prompt' and waiting['pending_save']
+    assert description not in str(waiting)
     await db_session.refresh(session)
     await db_session.refresh(caster)
     assert caster.spell_slots['1st']==slot-1
@@ -192,6 +195,9 @@ async def test_battle_disguise_pays_only_requested_source(client,db_session,two_
     combat=await open_battle(client,db_session,two_observers)
     route=f'/game/combat/{session.id}/spell'
     body=command(caster,combat,resource=resource)
+    description = '银线刺绣的深绿上衣'
+    if resource == 'magic_initiate':
+        body['disguise_cast']['appearance'].update(outfit='custom',appearance_description=description)
     assert (await client.post(route,headers=owner,json={**body,'target_id':str(visitor.id)})).status_code==400
     response=await send(client,route,owner,body)
     assert (await send(client,route,owner,body)).content==response.content
@@ -199,8 +205,10 @@ async def test_battle_disguise_pays_only_requested_source(client,db_session,two_
     await db_session.refresh(session)
     assert caster.spell_slots['1st']==2-int(resource=='slot')
     assert caster.class_resources['magic_initiate_spell_uses_remaining']==int(resource=='slot')
-    assert read_gameplay_state(session).adjudication.disguises[caster.id].spell_save_dc==(
-        15 if resource=='slot' else 13)
+    effect = read_gameplay_state(session).adjudication.disguises[caster.id]
+    assert effect.spell_save_dc == (15 if resource == 'slot' else 13)
+    assert effect.appearance.appearance_description == (description if resource == 'magic_initiate' else None)
+    assert description not in response.text
 
 
 async def test_delayed_appearance_keeps_original_dc_and_expiry_starts_at_completion(
@@ -213,6 +221,8 @@ async def test_delayed_appearance_keeps_original_dc_and_expiry_starts_at_complet
     combat_server_dice(d20=[11])
     route=f'/game/combat/{session.id}'
     body=command(caster,combat)
+    description = '银灰面纱和有划痕的护腕'
+    body['disguise_cast']['appearance'].update(outfit='custom',appearance_description=description)
     initial=(await send(client,route+'/spell',owner,body)).json()
     assert initial['dice_detail']['slow_spell_delayed'] and initial['remaining_slots']['1st']==1
     await db_session.refresh(session)
@@ -230,3 +240,4 @@ async def test_delayed_appearance_keeps_original_dc_and_expiry_starts_at_complet
     await db_session.refresh(session)
     effect=read_gameplay_state(session).adjudication.disguises[caster.id]
     assert effect.spell_save_dc==15 and effect.expires_at_tick==601
+    assert effect.appearance.appearance_description == description

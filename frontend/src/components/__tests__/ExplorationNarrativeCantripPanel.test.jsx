@@ -99,6 +99,25 @@ it('uses an owned slot and sends a bounded appearance choice without a target ac
   })
 })
 
+it('submits the explicit custom disguise description and skips AI outfit selection', async () => {
+  gameApi.narrativeCantripView.mockResolvedValue({ ...initial, spells: [],
+    disguise_slots: [{ level: 1, resource: 'slot', remaining: 1 }] })
+  gameApi.castNarrativeCantrip.mockResolvedValue({ narration: '易容术生效。' })
+  render(<ExplorationNarrativeCantripPanel {...props} />)
+  fireEvent.click(await screen.findByText('探索施法与外观'))
+  fireEvent.change(screen.getByLabelText('装束'), { target: { value: 'custom' } })
+  const cast = screen.getByRole('button', { name: '施放易容术' })
+  expect(cast).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('外观描述'), { target: { value: '  铜扣短衣和黑漆刀鞘  ' } })
+  fireEvent.click(cast)
+  expect(await screen.findByText('易容术生效。')).toBeVisible()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user', {
+    spell: 'disguise-self', spell_level: 1, resource: 'slot', intent: '',
+    appearance: { height_inches: 0, build: 'same', outfit: 'custom', appearance_description: '铜扣短衣和黑漆刀鞘' },
+    expected_session_revision: 7, expected_world_tick: 3,
+  })
+})
+
 it('selects a visible character for examination without treating an unavailable touch as an action', async () => {
   gameApi.narrativeCantripView.mockResolvedValue({ ...initial, spells: [], visible_appearances: [
     { subject_id:'visitor', name:'来客', description:'一套朴素的便装', can_touch:false },

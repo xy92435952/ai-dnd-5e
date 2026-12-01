@@ -141,7 +141,7 @@ async def observe_active_disguises(db, session, *, activity_id=None, resolved_ch
             candidates[key] = (caster, point, effect, entity, actor, target)
             allowed[key] = options
             if len(options) > 1:
-                # Only engine-authored appearance cues and choices leave the server.
+                # The visual description is observed data. The engine grants the reaction choices.
                 menus[key] = {'disposition': profile.disposition,
                     'appearance': apparent_description(caster, effect, use_real=False),
                     'options': {option: REACTIONS[option] for option in options}}

@@ -173,7 +173,7 @@ class IllusionInteraction(BaseModel):
         return self
 
 
-DisguiseOutfit = Literal['ordinary', 'traveler', 'formal', 'plain']
+DisguiseOutfit = Literal['ordinary', 'traveler', 'formal', 'plain', 'custom']
 
 
 class DisguiseAppearance(BaseModel):
@@ -182,6 +182,13 @@ class DisguiseAppearance(BaseModel):
     height_inches: int = Field(ge=-12, le=12)
     build: Literal['same', 'slimmer', 'broader']
     outfit: DisguiseOutfit | None = None
+    appearance_description: IllusionDescription | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode='after')
+    def validate_appearance_description(self):
+        if (self.outfit == 'custom') != (self.appearance_description is not None):
+            raise ValueError('Choose a custom appearance with a visual description or an outfit preset')
+        return self
 
 
 class DisguiseSelfCast(BaseModel):
@@ -196,6 +203,12 @@ class DisguiseSelfCast(BaseModel):
     resource: Literal['slot', 'magic_initiate'] = 'slot'
     appearance: DisguiseAppearance
     intent: str = Field(default='', max_length=200)
+
+    @model_validator(mode='after')
+    def validate_custom_appearance(self):
+        if self.appearance.outfit == 'custom' and self.intent.strip():
+            raise ValueError('Choose a custom appearance description or an AI outfit, not both')
+        return self
 
 
 class BattleDisguiseAppearance(DisguiseAppearance):

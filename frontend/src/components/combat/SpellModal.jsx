@@ -54,7 +54,7 @@ import {
 } from '../../utils/minorIllusion'
 import IllusionSoundScheduleFields, { IllusionAccompanyingSoundFields, IllusionSoundVolumeField } from '../IllusionSoundScheduleFields'
 import DisguiseAppearanceFields from '../DisguiseAppearanceFields'
-import { defaultDisguiseDraft, parseDisguiseAppearance } from '../../utils/disguise'
+import { defaultDisguiseDraft, disguiseAppearanceError, parseDisguiseAppearance } from '../../utils/disguise'
 
 function isCantripSpell(spell, cantripNames) {
   return spell.level === 0 || (cantripNames || []).some(name => spellNameMatches(spell, name))
@@ -247,7 +247,7 @@ export default function SpellModal({
   const illusionError = illusion
     ? combined && !attachedSound ? '请填写有效的伴随声响' : minorIllusionPlacementError(illusionPlacement, illusionOrigin)
     : ''
-  const disguiseError = disguise && !disguiseAppearance ? '外观高度变化须为 ±12 英寸内的整数' : ''
+  const disguiseError = disguise ? disguiseAppearanceError(disguiseDraft) : ''
   const effectiveCastDisabledReason = disguiseError || illusionError || orbError || slowError || (missileCount
     ? (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || missileError
     : castDisabledReason)

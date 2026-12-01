@@ -69,8 +69,9 @@ async def add_witness(db, session, caster):
     return witness, {'Authorization': f'Bearer {create_token(account.id, account.username)}'}
 
 
+@pytest.mark.parametrize('custom', [False, True])
 async def test_cast_touch_and_original_dc_are_private_to_each_observer(
-        client, db_session, two_observers, combat_server_dice, monkeypatch):
+        client, db_session, two_observers, combat_server_dice, monkeypatch, custom):
     session, caster, visitor, owner, guest = two_observers
     await enable(db_session,caster)
     witness, witness_auth = await add_witness(db_session,session,caster)
@@ -79,7 +80,15 @@ async def test_cast_touch_and_original_dc_are_private_to_each_observer(
     before = await observe(client,session,caster,owner)
     assert before['disguise_slots'] == [{'level':1,'remaining':2,'resource':'slot'},{'level':2,'remaining':1,'resource':'slot'}]
     body = cast_command(before,caster,spell_level=2)
+    description = '左颊一道旧疤，着银扣短衣，腰间佩黑漆剑鞘'
+    if custom:
+        body['appearance'].update(outfit='custom', appearance_description=f'  {description}  ')
+    from services import exploration_narrative_cantrip_service as scenes
+    choose = AsyncMock()
+    monkeypatch.setattr(scenes, 'request_presentation', choose)
     result = await submit(client,session,owner,body)
+    choose.assert_not_called()
+    assert description not in result.text
     assert result.json()['elapsed_seconds'] == 6 and result.json()['expires_at_tick'] == 601
     assert (await submit(client,session,owner,body)).content == result.content
     await db_session.refresh(caster)
@@ -87,10 +96,13 @@ async def test_cast_touch_and_original_dc_are_private_to_each_observer(
     assert caster.appearance_description == '深蓝头巾，着灰袍' and caster.spell_slots == {'1st':2,'2nd':0}
     effect = read_gameplay_state(session).adjudication.disguises[str(caster.id)]
     assert effect.spell_save_dc == 15 and effect.spell_level == 2 and caster.concentration is None
+    assert effect.appearance.appearance_description == (description if custom else None)
+    assert effect.appearance.height_inches == 0 and effect.appearance.build == 'slimmer'
     caster.ability_scores = {**caster.ability_scores,'int':8}
     await db_session.commit()
     guest_view = await observe(client,session,visitor,guest)
-    assert apparent(guest_view,caster)['description'] == '一件整洁的礼服，体态纤细'
+    appearance = f'{description}，体态纤细' if custom else '一件整洁的礼服，体态纤细'
+    assert apparent(guest_view,caster)['description'] == appearance
     assert 'dismissible_disguise_id' not in guest_view
     touch = interaction(guest_view,visitor,caster,'touch')
     seen = await submit(client,session,guest,touch)
@@ -98,6 +110,7 @@ async def test_cast_touch_and_original_dc_are_private_to_each_observer(
     assert (await submit(client,session,guest,touch)).content == seen.content
     second_view = await observe(client,session,witness,witness_auth)
     assert 'discerned' not in apparent(second_view,caster) and not apparent(second_view,caster)['can_touch']
+    assert apparent(second_view,caster)['description'] == appearance
     combat_server_dice(d20=[15])
     dice = dice_spy(monkeypatch)
     check = interaction(second_view,witness,caster,'examine')
@@ -112,6 +125,7 @@ async def test_cast_touch_and_original_dc_are_private_to_each_observer(
     assert (await client.post(endpoint(session),headers=owner,json=check)).status_code == 403
     shared = await client.get(f'/game/sessions/{session.id}',headers=owner)
     assert 'disguises' not in shared.text and examined.json()['narration'] not in shared.text
+    assert description not in shared.text
 
 
 async def test_model_choice_is_bounded_and_pure_outfit_touch_is_inconclusive(
@@ -148,6 +162,13 @@ async def test_bad_form_and_components_fail_before_payment(client,db_session,two
     for change in (
         {'appearance':{'height_inches':13,'build':'same','outfit':'plain'}},
         {'appearance':{'height_inches':0,'build':'same','body_type':'quadruped'}},
+        {'appearance':{'height_inches':0,'build':'same','outfit':'custom'}},
+        {'appearance':{'height_inches':0,'build':'same','outfit':'plain','appearance_description':'金扣披肩'}},
+        {'appearance':{'height_inches':0,'build':'same','outfit':'custom','appearance_description':'甲\n衣'}},
+        {'appearance':{'height_inches':0,'build':'same','outfit':'custom','appearance_description':'甲'*201}},
+        {'appearance':{'height_inches':0,'build':'same','outfit':'custom','appearance_description':' '}},
+        {'appearance':{'height_inches':0,'build':'same','outfit':'custom','appearance_description':'金扣披肩'},
+         'intent':'请替我选一套衣服'},
         {'subject_id':str(visitor.id)},
     ):
         assert (await client.post(endpoint(session),headers=owner,json=cast_command(start,caster,**change))).status_code==422

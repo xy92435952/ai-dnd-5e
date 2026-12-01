@@ -37,8 +37,9 @@ def npc(state, identity, x, *, y=5, z=0, hidden=False, sight=25, truesight=None,
     return entity
 
 
+@pytest.mark.parametrize('custom', [False, True])
 async def test_real_cast_stores_separate_npc_knowledge_and_private_social_response(
-        client, db_session, two_observers, combat_server_dice, monkeypatch):
+        client, db_session, two_observers, combat_server_dice, monkeypatch, custom):
     session, caster, visitor, owner, guest = two_observers
     await enable(db_session, caster)
     state = read_gameplay_state(session)
@@ -53,6 +54,9 @@ async def test_real_cast_stores_separate_npc_knowledge_and_private_social_respon
     combat_server_dice(d20=[13, 12])
     dice = dice_spy(monkeypatch)
     command = cast_command(await observe(client, session, caster, owner), caster)
+    description = '眉心涂蓝，披青布罩衫，腰挂一串旧钥匙'
+    if custom:
+        command['appearance'].update(outfit='custom', appearance_description=description)
     result = await submit(client, session, owner, command)
     assert result.json()['world_tick'] == 1 and result.json()['elapsed_seconds'] == 6
     assert (await submit(client, session, owner, command)).content == result.content
@@ -69,12 +73,13 @@ async def test_real_cast_stores_separate_npc_knowledge_and_private_social_respon
     assert recorded['true-sight'].recognized and not recorded['true-sight'].check
     assert model.await_count == 1 and sum(item.args == (1,20) for item in dice.call_args_list) == 2
     prompt = json.dumps(model.await_args.args, ensure_ascii=False)
-    assert '一件整洁的礼服' in prompt
+    expected_appearance = description if custom else '一件整洁的礼服'
+    assert expected_appearance in prompt
     assert all(name not in prompt for name in (*recorded.keys(), '深蓝头巾', str(caster.id), 'spell_save_dc'))
     assert 'address_appearance' not in model.await_args.args[1]['3']['options']
 
     observed = apparent(await observe(client, session, visitor, guest), caster)
-    assert '礼服' in observed['description'] and 'discerned' not in observed
+    assert expected_appearance in observed['description'] and 'discerned' not in observed
     briefing = build_game_state_payload(session=session, characters=[caster, visitor], current_actor_id=caster.id)
     views = briefing['npc_appearance_perceptions']
     assert views['examiner'] == {'appearance':'深蓝头巾，着灰袍'}

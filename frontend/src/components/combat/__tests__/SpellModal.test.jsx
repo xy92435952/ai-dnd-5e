@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import SpellModal from '../SpellModal'
 
 describe('SpellModal', () => {
-  it('selects an explicit Disguise Self resource and only the caster as the spell subject', async () => {
+  it.each(['formal', 'custom'])('sends the %s Disguise Self appearance to Cast and Ready', async outfit => {
     const spell = { name:'易容术', name_en:'Disguise Self', level:1, type:'utility', target_type:'self' }
     const p = { id:'p', hp_current:12, feats:[{name:'Magic Initiate',spell:'Disguise Self'}],
       class_resources:{ magic_initiate_spell_uses_remaining:1 } }
@@ -14,16 +14,24 @@ describe('SpellModal', () => {
     fireEvent.change(await screen.findByLabelText('易容术资源'),{target:{value:'slot'}})
     fireEvent.change(screen.getByLabelText('高度变化（英寸）'),{target:{value:'12'}})
     fireEvent.change(screen.getByLabelText('体态'),{target:{value:'broader'}})
-    fireEvent.change(screen.getByLabelText('装束'),{target:{value:'formal'}})
+    fireEvent.change(screen.getByLabelText('装束'),{target:{value:outfit}})
     const button = screen.getByRole('button',{name:'施放【易容术】'})
+    const readyButton = screen.getByRole('button',{name:'准备【易容术】'})
+    const appearance = { height_inches:12, build:'broader', outfit }
+    if (outfit === 'custom') {
+      expect(button).toBeDisabled()
+      expect(readyButton).toBeDisabled()
+      appearance.appearance_description = '面上淡色雀斑，披蓝布护肩'
+      fireEvent.change(screen.getByLabelText('外观描述'), { target:{ value: ` ${appearance.appearance_description} ` } })
+    }
     expect(button).toBeEnabled()
     fireEvent.click(button)
     expect(cast).toHaveBeenCalledExactlyOnceWith(spell,1,{
-      disguise_cast:{ appearance:{ height_inches:12, build:'broader', outfit:'formal' }, resource:'slot' },
+      disguise_cast:{ appearance, resource:'slot' },
     })
-    fireEvent.click(screen.getByRole('button',{name:'准备【易容术】'}))
+    fireEvent.click(readyButton)
     expect(ready).toHaveBeenCalledExactlyOnceWith(spell,1,'foe',{
-      disguise_cast:{ appearance:{ height_inches:12, build:'broader', outfit:'formal' }, resource:'slot' },
+      disguise_cast:{ appearance, resource:'slot' },
     })
   })
 

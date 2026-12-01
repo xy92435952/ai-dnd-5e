@@ -109,7 +109,7 @@ def apparent_description(subject, effect, *, use_real=True):
     if effect is None:
         return real
     appearance = effect.appearance
-    parts = [OUTFITS.get(appearance.outfit, '常见装束')]
+    parts = [appearance.appearance_description or OUTFITS.get(appearance.outfit, '常见装束')]
     if appearance.height_inches:
         parts.append('身形高挑' if appearance.height_inches > 0 else '身形矮小')
     if appearance.build != 'same':

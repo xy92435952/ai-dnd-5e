@@ -964,6 +964,20 @@
       "BattleDisguiseAppearance": {
         "additionalProperties": false,
         "properties": {
+          "appearance_description": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appearance Description"
+          },
           "build": {
             "enum": [
               "same",
@@ -984,7 +998,8 @@
               "ordinary",
               "traveler",
               "formal",
-              "plain"
+              "plain",
+              "custom"
             ],
             "title": "Outfit",
             "type": "string"
@@ -4545,6 +4560,20 @@
       "DisguiseAppearance": {
         "additionalProperties": false,
         "properties": {
+          "appearance_description": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appearance Description"
+          },
           "build": {
             "enum": [
               "same",
@@ -4567,7 +4596,8 @@
                   "ordinary",
                   "traveler",
                   "formal",
-                  "plain"
+                  "plain",
+                  "custom"
                 ],
                 "type": "string"
               },
