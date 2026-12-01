@@ -31,7 +31,7 @@ MINOR_ILLUSION = '次级幻象'
 
 
 def planned_illusion_triggers(session, combat, caster, participants):
-    """Offer a small set of movement conditions for the first observable future mover."""
+    """Offer a bounded set of perceivable triggers for the first eligible future actor."""
     state = read_gameplay_state(session)
     origin = battle_position(session, state, caster, combat)
     if origin is None:
@@ -53,11 +53,14 @@ def planned_illusion_triggers(session, combat, caster, participants):
 def _illusion_movement_choices(combat, caster, mover, origin, point, participants):
     from services.combat_area_target_service import sphere_board_position
     from services.combat_movement_cost_service import movement_blocked_cells
-    from services.combat_ready_action_service import ready_grid_distance
+    from services.combat_action_rules_service import action_blocking_reasons
+    from services.combat_ready_action_service import READY_TRIGGER_TARGET_DODGES, ready_grid_distance
     from services.dnd_rules import has_speed_zero_condition
 
     target_id = str(field(mover, 'id'))
     choices = [{'id': 'any_movement', 'target_id': target_id, 'label': '指定生物发生可察觉移动'}]
+    if not action_blocking_reasons(mover):
+        choices.append({'id': READY_TRIGGER_TARGET_DODGES, 'target_id': target_id, 'label': '指定生物完成可察觉的闪避'})
     if has_speed_zero_condition(mover):
         return choices
     near = ready_grid_distance(origin, point, include_elevation=True) <= 1

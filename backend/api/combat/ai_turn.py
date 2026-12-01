@@ -419,7 +419,8 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
             special_action=result.get("special_action"),
             **({key: result.get(key) for key in ('action', 'ready_action', 'concentration_started',
                 'concentration_ended', 'concentration_spell_name', 'concentration_effect_updates')}
-                if result.get('action') == 'ready_action' else {}),
+                if result.get('action') == 'ready_action' else
+                {'action': 'dodge'} if result.get('action') == 'dodge' else {}),
             save=result.get("save"),
             target_results=result.get("target_results") or [],
             aoe_results=result.get("aoe_results") or [],
@@ -492,6 +493,12 @@ async def ai_combat_turn(
         if replay:
             return await _project_combat_event_for_user(db, session, user_id, replay)
         from services.combat_ai_long_casting_service import MARKER, replay_ai_long_casting, remember_ai_long_casting
+        from services.combat_dodge_ready_service import (
+            ai_dodge_event, remember_ai_dodge, replay_ai_dodge, save_ai_dodge_prefix,
+        )
+        replay = await replay_ai_dodge(db, session, combat, req, user_id)
+        if replay is not None:
+            return await _project_combat_event_for_user(db, session, user_id, replay)
         from services.ai_counterspell_service import (
             current_ai_area_fall_prompt, replay_turn, remember_result, require_ai_area_fall_wait,
         )
@@ -538,6 +545,7 @@ async def ai_combat_turn(
         original_token = turn_token(combat) if combat else None
         original_actor = (combat.turn_order[combat.current_turn_index or 0]['character_id'] if combat else None)
         weapon_reaction = bool(combat and _get_ts(combat, original_actor).get('_ai_weapon_reaction_turn') == original_token)
+        resumed_dodge = ai_dodge_event(combat, original_actor, original_token) if combat else None
         # Movement, its saved decision and the action commit together, including
         # ordinary encounters. Intermediate legs must never publish partial turns.
         try:
@@ -552,6 +560,8 @@ async def ai_combat_turn(
                         action_results = deepcopy(spell_prefix['results'])
                         from services.combat_turn_state_service import save_turn_state
                         save_turn_state(combat, original_actor, current_ai)
+                    if resumed_dodge:
+                        action_results = deepcopy(resumed_dodge.get('prefix', []))
                 while True:
                     step = await _ai_combat_turn_locked(session_id, req, db, session, user_id)
                     action_results.append(step)
@@ -598,8 +608,10 @@ async def ai_combat_turn(
                 from services.combat_turn_start_hazard_service import has_feather_expiration
                 expiry = has_feather_expiration(result)
                 expiry_wait = expiry and bool(result.get('reaction_prompt'))
+                dodge_wait = ai_dodge_event(combat, original_actor, original_token) if combat else None
+                dodge_applied = any(step.get('action') == 'dodge' and step.get('ready_action_results') for step in action_results)
                 if not (over or expiry_wait or defense_wait or hazard_wait or agathys_wait or area_fall_wait
-                        or move_fall_wait or return_fall_wait or weapon_defense_wait or riposte_wait) and automatic_objective(combat):
+                        or move_fall_wait or return_fall_wait or weapon_defense_wait or riposte_wait or dodge_wait) and automatic_objective(combat):
                     over, outcome = await check_and_cleanup_combat_outcome(
                         db, session=session, session_id=session_id,
                         enemies=list((session.game_state or {}).get('enemies', [])),
@@ -636,8 +648,9 @@ async def ai_combat_turn(
                     from services.spell_effect_identity_service import effect_spell_name
                     tracked_control_cast = any(effect_spell_name((step.get('spell_result') or {}).get('spell') or {})
                         in {'Color Spray', 'Hideous Laughter'} for step in action_results)
+                    dodge_boundary = bool((resumed_dodge or dodge_applied) and result.get('legendary_action_prompt'))
                     if (defense_wait or defense_effect or hazard_wait or hazard_effect or agathys_wait or agathys_effect
-                            or weapon_defense_wait or weapon_defense_effect or woke_sleeper or tracked_control_cast):
+                            or weapon_defense_wait or weapon_defense_effect or woke_sleeper or tracked_control_cast or dodge_boundary):
                         result['ai_counter_complete'] = not session.combat_active or turn_token(combat) != original_token
                     if agathys_wait or weapon_defense_wait:
                         result['ai_turn_continues'] = False
@@ -651,7 +664,7 @@ async def ai_combat_turn(
                         allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement or expiry or area_fall_wait
                             or defense_wait or defense_effect or hazard_wait or hazard_effect or agathys_wait or agathys_effect
                             or return_fall_wait or return_fall or weapon_reaction_finished or weapon_defense_wait
-                            or weapon_defense_effect or riposte_wait or woke_sleeper or tracked_control_cast))
+                            or weapon_defense_effect or riposte_wait or woke_sleeper or tracked_control_cast or dodge_boundary))
                     if agathys_wait:
                         from services.ai_agathys_absorb_parent_service import bind_paid_agathys_parent
 
@@ -669,6 +682,10 @@ async def ai_combat_turn(
                         waiting_move=move_fall_wait)
                     remember_ai_exit(session, combat, original_actor, original_token, result)
                     remember_maneuver_turn(session, combat, original_actor, original_token, result)
+                    if dodge_wait:
+                        save_ai_dodge_prefix(combat, original_actor, dodge_wait, action_results[:-1])
+                    if dodge_wait or resumed_dodge or dodge_applied:
+                        remember_ai_dodge(session, combat, original_actor, original_token, result, waiting=bool(dodge_wait))
             await commit_revisioned(db, session, session_changed=over, combat_changed=True)
         except BaseException:
             await db.rollback()
@@ -745,6 +762,12 @@ async def _ai_combat_turn_locked(
     enemies    = list(state.get("enemies", []))
     positions  = dict(combat.entity_positions or {})
     is_enemy   = actor_id in [e["id"] for e in enemies]
+    from services.combat_dodge_ready_service import ai_dodge_event
+    if event := ai_dodge_event(combat, actor_id, current_token):
+        enemy = next((row for row in enemies if str(row.get('id')) == actor_id), None)
+        return await handle_ai_simple_action(combat, session, db, turn_order, (turn_index + 1) % len(turn_order),
+            actor_id, actor_name, 'dodge', None, event['ai']['reason'], positions, is_enemy,
+            enemy=enemy, character=current_character, enemies=enemies, session_id=session_id, resume_dodge=event)
 
     from services.combat_ai_budget_service import initialize_ai_budget, begin_ai_action, decision_allowed
     ai_atk_max, ai_move_max = await _calc_entity_turn_limits(db, session, actor_id)

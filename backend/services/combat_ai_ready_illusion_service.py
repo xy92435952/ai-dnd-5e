@@ -13,7 +13,9 @@ from services.combat_core_spell_service import field, put
 from services.combat_death_save_service import turn_token
 from services.combat_disguise_service import is_disguise_self
 from services.combat_minor_illusion_service import is_minor_illusion
-from services.combat_ready_action_service import build_ready_spell_payload
+from services.combat_ready_action_service import (
+    READY_TRIGGER_TARGET_DODGES, READY_TRIGGER_TARGET_MOVES, build_ready_spell_payload,
+)
 from services.combat_ready_spell_concentration_service import set_ready_spell_concentration_hold
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.concentration_identity_service import INSTANCE_KEY
@@ -98,13 +100,14 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
         if slot_key:
             record_enemy_spell_slot(session, caster, slot_key)
     target_name = next(row.get('name') or trigger_id for row in combat.turn_order if str(row.get('character_id')) == trigger_id)
-    trigger_match = trigger['id']
+    trigger_kind = READY_TRIGGER_TARGET_DODGES if trigger['id'] == READY_TRIGGER_TARGET_DODGES else READY_TRIGGER_TARGET_MOVES
+    trigger_match = trigger['id'] if trigger_kind == READY_TRIGGER_TARGET_MOVES else None
     trigger_square = trigger.get('trigger_square')
     ready = build_ready_spell_payload(actor_id=actor_id, actor_name=field(caster, 'name') or actor_id, target_id=trigger_id,
         target_name=target_name, spell_name=spell_name, spell_level=level, concentration_spell_name=marker,
         slot_already_consumed=slots is not None, slot_key=None if enemy else slot_key,
         slots_remaining=slots.get(slot_key) if slots and not enemy else None,
-        trigger_match=trigger_match, trigger_square=trigger_square)
+        trigger=trigger_kind, trigger_match=trigger_match, trigger_square=trigger_square)
     ready.update(facts)
     if CAST_KEY in spell:
         ready[CAST_KEY] = spell[CAST_KEY]
@@ -113,7 +116,7 @@ async def declare_ai_ready_illusion(db, *, session, combat, caster, enemies, dec
     payload = {'request_id':cast_id, 'entity_id':actor_id, 'combat_id':str(combat.id),
         'expected_turn_token':turn_token(combat), 'action_type':'spell', 'trigger':ready['trigger'],
         'target_id':trigger_id, 'spell_name':spell_name, 'spell_level':level,
-        **({'trigger_match': trigger_match} if trigger_match != 'any_movement' else {}),
+        **({'trigger_match': trigger_match} if trigger_match not in {None, 'any_movement'} else {}),
         **({'trigger_square': trigger_square} if trigger_square is not None else {}),
         **{key: facts[key] for key in ('illusion_placement', 'disguise_cast', '_monster_spell_grant') if key in facts}}
     receipt_key = f'ready:{cast_id}'

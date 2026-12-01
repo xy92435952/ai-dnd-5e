@@ -1,8 +1,9 @@
 """
 api.combat.ai_turn_actions — AI simple action branch handlers.
 """
-from api.combat._shared import _get_ts, _save_ts, _ai_move_toward
+from api.combat._shared import _get_ts, _save_ts, _ai_move_toward, svc
 from api.combat.ai_turn_utils import advance_ai_turn, resolve_ai_end_of_turn
+from services.combat_ai_budget_service import action_allowed
 from services.combat_ai_role_decision_service import tactical_decision_metadata
 from services.combat_movement_rules_service import (
     MovementRuleError,
@@ -31,6 +32,7 @@ async def handle_ai_simple_action(
     decision: dict | None = None,
     user_id: str | None = None,
     resume_action: dict | None = None,
+    resume_dodge: dict | None = None,
 ):
     """Handle simple AI actions and return a response when handled."""
     tactical_decision = tactical_decision_metadata(decision)
@@ -46,14 +48,40 @@ async def handle_ai_simple_action(
             target_id=decided_target_id, enemies=enemies or [])
         if wake_log is None:
             decided_action, decided_reason = 'end_turn', '无法唤醒所选目标。'
+    ready_results = []
+    if decided_action == 'dodge':
+        from services.combat_death_save_service import turn_token
+        from services.combat_dodge_ready_service import (
+            after_dodge, ai_dodge_event, ai_dodge_prompt, finish_ai_dodge_event,
+        )
+        actor = enemy if is_enemy else character
+        if resume_dodge is not None:
+            finish_ai_dodge_event(combat, actor_id, resume_dodge)
+        elif actor and action_allowed(_get_ts(combat, actor_id), 'dodge', actor=actor):
+            state = _get_ts(combat, actor_id)
+            state.update(action_used=True, dodging=True)
+            _save_ts(combat, actor_id, state)
+            ready_results = await after_dodge(db, session, combat, actor, svc,
+                ai={'reason': decided_reason, 'decision': tactical_decision})
+            event = ai_dodge_event(combat, actor_id, turn_token(combat))
+            if event:
+                return {'action': 'dodge', 'actor_id': actor_id, 'actor_name': actor_name,
+                    'narration': f'🛡️ {actor_name} 采取闪避动作。{decided_reason}',
+                    'damage': 0, 'attack_result': {}, 'next_turn_index': combat.current_turn_index,
+                    'round_number': combat.round_number, 'entity_positions': dict(combat.entity_positions or {}),
+                    'player_can_react': True, 'reaction_prompt': ai_dodge_prompt(combat, event),
+                    'ready_action_results': ready_results, 'tactical_decision': tactical_decision}
+        else:
+            decided_action, decided_reason = 'end_turn', '没有可用于闪避的动作。'
     if decided_action in {"dodge", "end_turn", "wake"}:
-        ts_dodge = _get_ts(combat, actor_id)
-        if decided_action == 'end_turn' and ts_dodge.get('ai_action_in_progress'):
-            ts_dodge['ai_action_in_progress'] = {**ts_dodge['ai_action_in_progress'], 'kind': 'end_turn'}
-        if decided_action == "dodge":
-            ts_dodge["action_used"] = True
-            ts_dodge["dodging"] = True
-        _save_ts(combat, actor_id, ts_dodge)
+        state = _get_ts(combat, actor_id)
+        if decided_action == 'end_turn' and state.get('ai_action_in_progress'):
+            state['ai_action_in_progress'] = {**state['ai_action_in_progress'], 'kind': 'end_turn'}
+            _save_ts(combat, actor_id, state)
+        # An automatic reaction can update the enemy roster while Dodge is resolving.
+        if decided_action == 'dodge' and is_enemy:
+            enemies = list((session.game_state or {}).get('enemies') or [])
+            enemy = next((row for row in enemies if str(row.get('id')) == actor_id), None)
         tick_logs = await resolve_ai_end_of_turn(db,
             session_id=session_id,
             session=session,
@@ -76,13 +104,15 @@ async def handle_ai_simple_action(
             "actor_name": actor_name,
             "actor_id": actor_id,
             "narration": (wake_log.content if wake_log else
-                f"🛡️ {actor_name} 采取闪避动作。{decided_reason}" if decided_action == "dodge"
+                f"{actor_name} 完成闪避后的回合结算。" if resume_dodge is not None
+                else f"🛡️ {actor_name} 采取闪避动作。{decided_reason}" if decided_action == "dodge"
                 else f"{actor_name} 结束回合。{decided_reason}"),
             "attack_result": {},
             "damage": 0,
             "target_id": wake_target['target_id'] if wake_target else None,
             **({'action': 'wake', 'target_state': wake_target, 'log_id': wake_log.id, 'log_role': wake_log.role}
                 if wake_log else {}),
+            **({'action': 'dodge', 'ready_action_results': ready_results} if decided_action == 'dodge' else {}),
             "target_new_hp": None,
             "next_turn_index": next_index,
             "round_number": combat.round_number,
@@ -91,7 +121,7 @@ async def handle_ai_simple_action(
             "entity_positions": dict(combat.entity_positions or {}),
             "confusion_end_save": confusion_end_save,
             "condition_end_saves": condition_end_saves,
-            "tactical_decision": tactical_decision,
+            "tactical_decision": resume_dodge['ai']['decision'] if resume_dodge is not None else tactical_decision,
             **advance_result,
         }
 

@@ -688,7 +688,8 @@ async def _use_reaction(
                     actor_id=str(player.id), payload=reaction_payload, response=response)
             await commit_revisioned(db, session, session_changed=False, combat_changed=True)
             await _broadcast_combat(session, combat, CombatUpdate(actor_id=str(player.id),
-                actor_name=player.name, narration=response['narration'], action='reaction'), db=db)
+                actor_name=player.name, narration=response['narration'], action='reaction',
+                ready_action_results=response['ready_action_results'], ai_turn_resumable=response.get('ai_turn_resumable')), db=db)
             return await _project_combat_event_for_user(db, session, user_id, response)
         return await resolve_ready_trigger(db, session=session, combat=combat, character=player, req=req)
     if ts.get('pending_protection') or req.reaction_type == 'protection':

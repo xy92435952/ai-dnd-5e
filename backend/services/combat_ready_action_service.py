@@ -1338,6 +1338,14 @@ async def _resolve_ready_move(
         allow_incoming_reactions=allow_incoming_reactions)
 
 
+def _ready_spell_trigger_fields(ready):
+    trigger = ready.get('trigger') or READY_TRIGGER_TARGET_MOVES
+    fields = {'trigger': trigger}
+    if trigger == READY_TRIGGER_TARGET_MOVES:
+        fields['trigger_match'] = normalize_ready_trigger_match(ready.get('trigger_match'))
+    return fields
+
+
 async def _resolve_enemy_ready_spell(
     *,
     db,
@@ -1608,9 +1616,9 @@ def finish_enemy_ready_spell(*, db, session, combat, actor_id, moving_id, ready_
     updated_turn_state = dict(turn_state)
     updated_turn_state["reaction_used"] = True
     updated_turn_state.pop("ready_action", None)
+    trigger_fields = _ready_spell_trigger_fields(ready_action)
     updated_turn_state["ready_action_resolved"] = {
-        "trigger": READY_TRIGGER_TARGET_MOVES,
-        "trigger_match": normalize_ready_trigger_match(ready_action.get("trigger_match")),
+        **trigger_fields,
         "action_type": "spell",
         "condition_text": ready_action.get("condition_text"),
         "spell_name": spell_name,
@@ -1631,19 +1639,16 @@ def finish_enemy_ready_spell(*, db, session, combat, actor_id, moving_id, ready_
 
     damage_text = f", dealing {resolution.damage} damage" if resolution.damage else ""
     heal_text = f", healing {resolution.heal} HP" if resolution.heal else ""
-    narration = (
-        f"{actor_name}'s ready action triggers as "
-        f"{ready_action.get('target_name') or target_name} moves: "
-        f"{spell_name}{damage_text}{heal_text}."
-    )
+    circumstance = ('triggers' if trigger_fields['trigger'] == READY_TRIGGER_TARGET_DODGES
+        else f"triggers as {ready_action.get('target_name') or target_name} moves")
+    narration = f"{actor_name}'s ready action {circumstance}: {spell_name}{damage_text}{heal_text}."
     if (resolution.dice_detail or {}).get('mechanical_summary'):
         narration += resolution.dice_detail['mechanical_summary']
     dice_result = {
         "type": "ready_action",
         "action_type": "spell",
         "applied": True,
-        "trigger": READY_TRIGGER_TARGET_MOVES,
-        "trigger_match": normalize_ready_trigger_match(ready_action.get("trigger_match")),
+        **trigger_fields,
         "condition_text": ready_action.get("condition_text"),
         "actor_id": actor_id,
         "actor_name": actor_name,
@@ -1676,8 +1681,7 @@ def finish_enemy_ready_spell(*, db, session, combat, actor_id, moving_id, ready_
         "type": "ready_action",
         "action_type": "spell",
         "applied": True,
-        "trigger": READY_TRIGGER_TARGET_MOVES,
-        "trigger_match": normalize_ready_trigger_match(ready_action.get("trigger_match")),
+        **trigger_fields,
         "condition_text": ready_action.get("condition_text"),
         "actor_id": actor_id,
         "actor_name": actor_name,
@@ -2009,10 +2013,7 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
     updated_turn_state["reaction_used"] = True
     updated_turn_state.pop("ready_action", None)
     attack_roll = (getattr(result, "log_dice_result", None) or {}).get("attack")
-    trigger = ready_action.get("trigger") or READY_TRIGGER_TARGET_MOVES
-    trigger_fields = {"trigger": trigger}
-    if trigger == READY_TRIGGER_TARGET_MOVES:
-        trigger_fields["trigger_match"] = normalize_ready_trigger_match(ready_action.get("trigger_match"))
+    trigger_fields = _ready_spell_trigger_fields(ready_action)
     updated_turn_state["ready_action_resolved"] = {
         **trigger_fields,
         "action_type": "spell",
@@ -2038,7 +2039,7 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
     object_text = ''
     if ready_action.get('spell_target_id'):
         object_text = '，对场景植物施法' if ready_action.get('blight_spell_policy') == 1 else '，攻击物体' + target_name
-    circumstance = ('触发后' if trigger == READY_TRIGGER_TARGET_DODGES
+    circumstance = ('触发后' if trigger_fields['trigger'] == READY_TRIGGER_TARGET_DODGES
         else f"{ready_action.get('target_name') or moving_id} 移动时")
     narration = (
         f"{actor.name} 的准备动作触发："
@@ -2093,8 +2094,7 @@ def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving
         "type": "ready_action",
         "action_type": "spell",
         "applied": True,
-        "trigger": READY_TRIGGER_TARGET_MOVES,
-        "trigger_match": normalize_ready_trigger_match(ready_action.get("trigger_match")),
+        **trigger_fields,
         "condition_text": ready_action.get("condition_text"),
         "actor_id": actor_id,
         "actor_name": actor.name,

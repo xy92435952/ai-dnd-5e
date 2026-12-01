@@ -20,7 +20,7 @@ pytestmark = pytest.mark.integration
 
 @pytest.mark.parametrize('variant, response_kind', [
     ('image', 'ready_spell'), ('disguise', 'ready_spell'), ('image', 'decline'), ('image', 'unseen'),
-    ('image', 'delegated'),
+    ('image', 'delegated'), ('image', 'extra_action'),
 ])
 async def test_dodge_completes_before_appearance_ready_is_offered(
         client, db_session, two_observers, monkeypatch, variant, response_kind):
@@ -50,11 +50,17 @@ async def test_dodge_completes_before_appearance_ready_is_offered(
         await db_session.refresh(session)
         set_character_control(session, caster, user_id=None, policy='automatic')
         await db_session.commit()
+    if response_kind == 'extra_action':
+        from services.combat_turn_state_service import save_turn_state
+
+        save_turn_state(combat, visitor.id, {**get_turn_state(combat, visitor.id), 'additional_actions_remaining': 1})
+        await db_session.commit()
     command = {'entity_id': visitor.id, 'action_text': '闪避', 'combat_id': combat.id,
         'expected_turn_token': turn_token(combat), 'request_id': str(uuid4())}
     dice = dice_spy(monkeypatch)
     dodged = await send(client, route + '/action', guest, command)
-    assert dodged.json()['turn_state']['action_used'] and dodged.json()['turn_state']['dodging']
+    assert dodged.json()['turn_state']['action_used'] == (response_kind != 'extra_action')
+    assert dodged.json()['turn_state']['dodging']
     assert '_dodge_ready_event' not in dodged.text
     assert (await send(client, route + '/action', guest, command)).content == dodged.content
     await db_session.refresh(session)
@@ -82,7 +88,7 @@ async def test_dodge_completes_before_appearance_ready_is_offered(
     guest_view = await client.get(route, headers=guest)
     assert ready_prompt['pending_reaction_id'] not in guest_view.text
     assert '_dodge_ready_event' not in guest_view.text
-    answer = choice(caster, combat, ready_prompt, response_kind)
+    answer = choice(caster, combat, ready_prompt, 'ready_spell' if response_kind == 'extra_action' else response_kind)
     assert (await client.post(route + '/reaction', headers=guest, json=answer)).status_code == 403
     responded = await send(client, route + '/reaction', owner, answer)
     assert responded.json()['reaction_resolved']
@@ -98,7 +104,7 @@ async def test_dodge_completes_before_appearance_ready_is_offered(
     assert caster.spell_slots['1st'] == (1 if variant == 'disguise' else 2)
     assert combat.entity_positions[visitor.id]['x'] == 3
     effects = read_gameplay_state(session).adjudication
-    if response_kind == 'ready_spell':
+    if response_kind in {'ready_spell', 'extra_action'}:
         instance, = (effects.narrative_cantrips if variant == 'image' else effects.disguises).values()
         assert instance.spell_save_dc == 15
         assert state['reaction_used'] and caster.concentration is None
@@ -106,3 +112,133 @@ async def test_dodge_completes_before_appearance_ready_is_offered(
     else:
         assert not effects.narrative_cantrips and not effects.disguises
         assert not state['reaction_used'] and state['ready_action'] and caster.concentration
+
+
+@pytest.mark.parametrize('dodger_kind, response_kind, variant', [
+    ('companion', 'ready_spell', 'image'), ('enemy', 'decline', 'disguise'),
+    ('enemy', 'ready_spell', 'disguise'),
+])
+async def test_ai_dodge_pauses_then_resumes_without_replanning(
+        client, db_session, two_observers, monkeypatch, dodger_kind, response_kind, variant):
+    from unittest.mock import AsyncMock
+
+    from services.character_control_service import set_character_control
+    from tests.integration.test_ai_illusions import command
+
+    session, caster, visitor, owner, guest = two_observers
+    await enable(db_session, caster)
+    combat = await open_battle(client, db_session, two_observers)
+    enemy = session.game_state['enemies'][0]
+    dodger_id = visitor.id if dodger_kind == 'companion' else enemy['id']
+    if dodger_kind == 'enemy':
+        combat.turn_order = [combat.turn_order[0], combat.turn_order[2], combat.turn_order[1]]
+        combat.entity_positions = {**combat.entity_positions, dodger_id: {'x': 8, 'y': 5, 'z': 0}}
+    else:
+        set_character_control(session, visitor, user_id=None, policy='automatic')
+    await db_session.commit()
+    route = f'/game/combat/{session.id}'
+    await send(client, route + '/ready-action', owner,
+        {**declaration(caster, combat, dodger_id, variant), 'trigger': 'target_dodges'})
+    await db_session.refresh(combat)
+    await end_turn(client, route, owner, combat)
+    await db_session.refresh(combat)
+    position = combat.entity_positions[dodger_id]
+    plan = AsyncMock(return_value={'action_type': 'dodge', '_planned': True, 'reason': '守住阵地。'})
+    monkeypatch.setattr('services.ai_combat_agent.get_ai_decision', plan)
+    request = command(combat)
+    dice = dice_spy(monkeypatch)
+    waiting = await send(client, route + '/ai-turn', owner, request)
+    assert waiting.json()['action'] == 'dodge' and waiting.json()['next_turn_index'] == 1
+    incoming = await waiting_choice(client, route, owner, caster)
+    assert waiting.json()['reaction_prompt']['pending_reaction_id'] == incoming['pending_reaction_id']
+    assert (await send(client, route + '/ai-turn', owner, request)).content == waiting.content
+    assert plan.await_count == 1
+    guest_view = await client.get(route, headers=guest)
+    assert incoming['pending_reaction_id'] not in guest_view.text
+    assert '_dodge_ready_event' not in guest_view.text
+    assert (await client.post(route + '/ai-turn', headers=guest, json=request)).status_code == 403
+    await db_session.refresh(combat)
+    assert turn_token(combat) == request['expected_turn_token']
+    assert get_turn_state(combat, dodger_id)['dodging'] and get_turn_state(combat, dodger_id)['action_used']
+
+    answer = choice(caster, combat, incoming, response_kind)
+    assert (await client.post(route + '/reaction', headers=guest, json=answer)).status_code == 403
+    reaction = await send(client, route + '/reaction', owner, answer)
+    assert reaction.json()['ai_turn_resumable']
+    assert (await send(client, route + '/reaction', owner, answer)).content == reaction.content
+    await db_session.refresh(combat)
+    assert turn_token(combat) == request['expected_turn_token']
+    result = await send(client, route + '/ai-turn', owner, request)
+    assert result.json()['next_turn_index'] == 2 and result.json()['reaction_prompt'] is None
+    assert (await send(client, route + '/ai-turn', owner, request)).content == result.content
+    assert plan.await_count == 1
+    await db_session.refresh(combat)
+    await db_session.refresh(caster)
+    await db_session.refresh(session)
+    assert combat.entity_positions[dodger_id] == position
+    assert get_turn_state(combat, dodger_id)['dodging']
+    assert '_dodge_ready_event' not in get_turn_state(combat, dodger_id)
+    state = get_turn_state(combat, caster.id)
+    effects = read_gameplay_state(session).adjudication
+    if response_kind == 'ready_spell':
+        instance, = (effects.narrative_cantrips if variant == 'image' else effects.disguises).values()
+        assert instance.spell_save_dc == 15 and state['reaction_used']
+    else:
+        assert state['ready_action'] and caster.concentration and not state['reaction_used']
+        assert not effects.narrative_cantrips and not effects.disguises
+    assert caster.spell_slots['1st'] == (1 if variant == 'disguise' else 2)
+    dice.assert_not_called()
+
+
+@pytest.mark.parametrize('caster_kind, automatic_dodger', [
+    ('companion', False), ('enemy', False), ('companion', True),
+])
+async def test_ai_can_select_dodge_for_appearance_ready(
+        client, db_session, two_observers, monkeypatch, caster_kind, automatic_dodger):
+    from tests.integration.test_ai_illusions import command, enemy_turn, pick, setup
+
+    session, hero, visitor, owner, guest = two_observers
+    if caster_kind == 'companion':
+        combat = await setup(client, db_session, two_observers)
+        caster_id, dodger, headers = hero.id, visitor, guest
+    else:
+        combat, caster_id = await enemy_turn(client, db_session, two_observers, 'Minor Illusion')
+        dodger, headers = visitor, guest
+    route = f'/game/combat/{session.id}'
+    model, seen = pick(monkeypatch, '木椅图像', action='ready_spell', trigger='target_dodges')
+    staged = await send(client, route + '/ai-turn', owner, command(combat))
+    assert staged.json()['action'] == 'ready_action'
+    menu = next(option['ready_triggers'] for option in seen[0]
+        if option.get('presentation') == '木椅图像' and option['action_type'] == 'ready_spell')
+    assert [row['id'] for row in menu].count('target_dodges') == 1
+    await db_session.refresh(combat)
+    hold = get_turn_state(combat, caster_id)['ready_action']
+    assert hold['target_id'] == dodger.id and hold['trigger'] == 'target_dodges'
+    assert 'trigger_square' not in hold and 'trigger_match' not in hold
+    assert hold['ready_declaration_origin']['payload']['trigger'] == 'target_dodges'
+    if automatic_dodger:
+        from unittest.mock import AsyncMock
+        from services.character_control_service import set_character_control
+
+        await db_session.refresh(session)
+        set_character_control(session, dodger, user_id=None, policy='automatic')
+        await db_session.commit()
+        plan = AsyncMock(return_value={'action_type': 'dodge', '_planned': True})
+        monkeypatch.setattr('services.ai_combat_agent.get_ai_decision', plan)
+        command_body = command(combat)
+        dodged = await send(client, route + '/ai-turn', owner, command_body)
+        assert dodged.json()['next_turn_index'] == 2 and dodged.json()['reaction_prompt'] is None
+        assert (await send(client, route + '/ai-turn', owner, command_body)).content == dodged.content
+        assert plan.await_count == 1
+    else:
+        command_body = {'entity_id': dodger.id, 'action_text': '闪避', 'request_id': str(uuid4()), **command(combat)}
+        dodged = await send(client, route + '/action', headers, command_body)
+        assert dodged.json()['turn_state']['dodging']
+        assert (await send(client, route + '/action', headers, command_body)).content == dodged.content
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    assert get_turn_state(combat, caster_id)['reaction_used']
+    assert get_turn_state(combat, caster_id)['ready_action_resolved']['trigger'] == 'target_dodges'
+    appearance, = read_gameplay_state(session).adjudication.narrative_cantrips.values()
+    assert appearance.caster_id == caster_id and appearance.spell_save_dc == (17 if caster_kind == 'enemy' else 15)
+    assert model.ainvoke.await_count == 1

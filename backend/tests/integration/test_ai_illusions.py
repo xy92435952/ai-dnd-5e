@@ -270,7 +270,7 @@ async def test_delegated_chooses_only_legal_ready_conditions(client, db_session,
     menu = next(row['ready_triggers'] for row in seen[0]
         if row.get('presentation') == '木椅图像与脚步声' and row['action_type'] == 'ready_spell')
     expected_reach = 'enters_reach' if start_x == 3 else 'leaves_reach'
-    assert {row['id'] for row in menu} == {'any_movement', expected_reach, 'enters_square'}
+    assert {row['id'] for row in menu} == {'any_movement', expected_reach, 'enters_square', 'target_dodges'}
     assert all(set(row) == {'id', 'label'} for row in menu)
     await db_session.refresh(combat)
     await db_session.refresh(session)

@@ -662,6 +662,9 @@ def _project_combat_event_for_viewer(
                     projected[name] = {**arrival, 'pending_reaction_id': None}
 
     actor_id = projected.get("actor_id") or ready_actor_id
+    if (projected.get('actor_is_enemy') and projected.get('trigger') == 'target_dodges'
+            and projected.get('action_type') == 'spell'):
+        projected = _redact_ready_action_result_payload(projected)
     if projected.get("action") == "ready_action" and not _viewer_matches_character(viewer_character_id, actor_id):
         projected = dict(projected)
         actor_name = projected.get("actor_name") or "A combatant"
