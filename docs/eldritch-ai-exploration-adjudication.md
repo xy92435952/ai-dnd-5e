@@ -68,7 +68,11 @@
 ]
 ```
 
-具明确世界身份的 NPC 会保留原次数消耗，反制成功同样保留支付。天生施法的每日次数按规则需由该生物完成长休恢复，项目还缺 NPC 长休入口。成分全部免除时，当前实现沿用不可感知施法的反制处理，仍可感知时按原已付环级开反制。 [2014 怪物的限次能力](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/monsters#LimitedUsage) · [Sage Advice 对不可感知施法的裁定](https://www.dndbeyond.com/sources/dnd/sac/sage-advice-compendium)
+具明确世界身份的 NPC 会保留原次数消耗，反制成功同样保留支付。成分全部免除时，当前实现沿用不可感知施法的反制处理，仍可感知时按原已付环级开反制。 [2014 怪物的限次能力](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/monsters#LimitedUsage) · [Sage Advice 对不可感知施法的裁定](https://www.dndbeyond.com/sources/dnd/sac/sage-advice-compendium)
+
+作者可在 `gameplay_world.events` 为同一具名 NPC 声明一组长休事件。起点的 `npc_long_rest` 为 `{"npc_id":"guard","phase":"start"}`，终点使用 `"phase":"finish"` 并引用起点的 `start_event_id`。两者至少相隔 480 分钟，作者安排这段时间满足标准长休的睡眠与轻度活动要求。开始时需要可信场所及至少 1 HP。原地点或位面变化、离场、加入战斗及适用的休息中断会取消该计划。最近两次恢复至少相隔 24 小时。事件可声明 DM 可见性，天生用量和休息计划保存在引擎私有账本。 [2014 长休规则](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/adventuring#LongRest)
+
+世界时钟到达有效终点时恢复该 NPC 的天生施法次数，每个有效终点只结算一次。队伍休息与换日沿同一世界时钟推进。当前接入范围是作者安排的长休与天生次数账本。
 
 敌方也可以按同样的支付和反制规则准备这两道法术。准备时保存原来源、专注记录、表现和 DC，指定生物可感知地移动后消耗反应释放。如果敌方已经花费反应，触发时原法术消散。敌方的触发条件、待释放表现和剩余资源仅供服务端结算。
 

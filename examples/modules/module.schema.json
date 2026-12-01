@@ -988,6 +988,45 @@
       "title": "MilestoneRequirement",
       "type": "object"
     },
+    "NpcLongRestEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "npc_id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Npc Id",
+          "type": "string"
+        },
+        "phase": {
+          "enum": [
+            "start",
+            "finish"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "start_event_id": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Event Id"
+        }
+      },
+      "required": [
+        "npc_id",
+        "phase"
+      ],
+      "title": "NpcLongRestEvent",
+      "type": "object"
+    },
     "ObjectBattlePosition": {
       "additionalProperties": false,
       "properties": {
@@ -2237,6 +2276,17 @@
         },
         "effects": {
           "$ref": "#/$defs/WorldPatch"
+        },
+        "npc_long_rest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NpcLongRestEvent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "fired": {
           "default": false,

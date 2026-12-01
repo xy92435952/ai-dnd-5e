@@ -16,6 +16,31 @@
 
 失败会返回字段位置与错误原因，并且不保存文件或模组记录。不要把拼写错误的字段放入文本描述来绕过校验。当前 schema 对世界与成长结构严格校验，不保证冒险平衡或叙事质量。
 
+## 具名 NPC 的天生施法次数
+
+在 `gameplay_world.events` 中，为同一具名 NPC 配对一个长休起点和一个终点。该 NPC 须已在 `gameplay_world.entities` 中声明。安排至少 480 分钟，并按标准长休安排睡眠和轻度活动。
+
+```json
+{
+  "guard-rest-start": {
+    "id": "guard-rest-start",
+    "due_minute": 60,
+    "description": "守卫开始长休。",
+    "visibility": {"scope": "dm"},
+    "npc_long_rest": {"npc_id": "guard", "phase": "start"}
+  },
+  "guard-rest-finish": {
+    "id": "guard-rest-finish",
+    "due_minute": 540,
+    "description": "守卫结束长休。",
+    "visibility": {"scope": "dm"},
+    "npc_long_rest": {"npc_id": "guard", "phase": "finish", "start_event_id": "guard-rest-start"}
+  }
+}
+```
+
+起点须有可信位置和至少 1 HP，可在 NPC 的 `statistics.hp_current` 提供初始生命值。休息期间移动、离场、加入战斗或原地点的休息中断会取消这组计划。有效终点只恢复该 NPC 的天生施法次数，每 24 小时至多恢复一次。
+
 ## 战场落差
 
 正式作者包可在场景的 `battlefield.cells` 中定义落差，并在 `combat_start` 中明确参与者的起始高度。三种高度值都以尺计，落地点要低于出发高度。

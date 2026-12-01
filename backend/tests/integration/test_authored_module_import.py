@@ -64,6 +64,37 @@ async def test_authored_monster_spell_grants_are_checked_before_import(
         assert (cast['spell'],cast['level'],cast['uses_per_day']) == ('Disguise Self',1,1)
 
 
+@pytest.mark.parametrize('invalid', [None, 'early', 'other_npc', 'missing_finish', 'duplicate_finish'])
+async def test_authored_npc_rest_milestones_are_checked_at_upload(
+        client, db_session, sample_user, upload_env, invalid):
+    package = json.loads(PACKAGE.read_bytes())
+    world = package['content']['gameplay_world']
+    events = world['events']
+    events['rest-start'] = {'id':'rest-start','due_minute':0,'description':'洛伊开始长休',
+        'npc_long_rest':{'npc_id':'loy','phase':'start'}}
+    finish = {'id':'rest-finish','due_minute':480,'description':'洛伊结束长休',
+        'npc_long_rest':{'npc_id':'loy','phase':'finish','start_event_id':'rest-start'}}
+    events['rest-finish'] = finish
+    if invalid == 'early':
+        finish['due_minute'] = 479
+    elif invalid == 'other_npc':
+        finish['npc_long_rest']['npc_id'] = next(
+            identity for identity, row in world['entities'].items() if identity != 'loy' and row['kind'] == 'npc')
+    elif invalid == 'missing_finish':
+        del events['rest-finish']
+    elif invalid == 'duplicate_finish':
+        events['rest-duplicate'] = {**finish, 'id':'rest-duplicate'}
+    result = await upload(client, sample_user, json.dumps(package).encode())
+    upload_env[1].assert_not_called()
+    if invalid:
+        assert result.status_code == 422 and list(upload_env[0].iterdir()) == []
+    else:
+        assert result.status_code == 200, result.text
+        imported = await db_session.get(Module, result.json()['id'])
+        pair = imported.parsed_content['gameplay_world']['events']
+        assert pair['rest-finish']['npc_long_rest'] == finish['npc_long_rest']
+
+
 async def test_import_create_rest_and_earned_progression(client, db_session, sample_user, sample_character, upload_env, monkeypatch):
     package = json.loads(PACKAGE.read_text(encoding="utf-8"))
     package["content"]["scenes"][0]["visual"] = {"asset_id": "harbor-v1"}

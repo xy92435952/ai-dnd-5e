@@ -3,7 +3,7 @@ from typing import Any, Literal
 
 from pydantic import Field, model_serializer, model_validator
 
-from schemas.gameplay import DomainModel, MilestoneDefinition, WorldState
+from schemas.gameplay import LONG_REST_MINUTES, DomainModel, MilestoneDefinition, WorldState
 from schemas.scene_visual import SceneVisual
 from schemas.entity_visual import EntityVisual
 from schemas.encounter_objective import EncounterObjective
@@ -224,6 +224,27 @@ class AuthoredContent(DomainModel):
         locations = {entity.id for entity in entities if entity.kind == "location"}
         if any(entity.location_id and entity.location_id not in locations for entity in entities):
             raise ValueError("location_id must refer to an authored location")
+        rest_starts = set()
+        rest_finishes = set()
+        for event in world.events.values():
+            rest = event.npc_long_rest
+            if rest is None:
+                continue
+            npc = world.entities.get(rest.npc_id)
+            if npc is None or npc.kind != 'npc':
+                raise ValueError('NPC long rests require a named authored world NPC')
+            if rest.phase == 'start':
+                rest_starts.add(event.id)
+                continue
+            start = world.events.get(rest.start_event_id)
+            if (start is None or start.npc_long_rest is None or start.npc_long_rest.phase != 'start'
+                    or start.npc_long_rest.npc_id != rest.npc_id
+                    or event.due_minute - start.due_minute < LONG_REST_MINUTES
+                    or start.id in rest_finishes):
+                raise ValueError('Each NPC long rest needs one matching finish at least eight hours after its start')
+            rest_finishes.add(start.id)
+        if rest_starts != rest_finishes:
+            raise ValueError('Every NPC long rest start needs a matching finish')
         if any(location not in locations for event in world.events.values() for location in event.observation_location_ids):
             raise ValueError('observation_location_ids must refer to authored locations')
         ids = [milestone.id for milestone in self.gameplay_milestones]

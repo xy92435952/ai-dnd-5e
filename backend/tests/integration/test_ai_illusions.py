@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from schemas.gameplay import WorldEntity
+from schemas.gameplay import CreatureStatistics, FactVisibility, WorldEntity, WorldEvent
 from services.character_control_service import set_character_control
 from services.combat_death_save_service import turn_token
 from services.combat_turn_state_service import get_turn_state, save_turn_state
@@ -479,6 +479,85 @@ async def test_perceptible_innate_cast_consumes_named_npc_use_when_countered(
     session.game_state = {**session.game_state,'enemies':[replacement]}
     assert not available_monster_spell_grants(session,replacement,spell_service.get('次级幻象'))
     assert model.ainvoke.await_count == 1
+
+
+async def test_authored_npc_long_rest_restores_paid_cast_via_the_world_clock(
+        client, db_session, two_observers, sample_module, monkeypatch):
+    from models import CombatState
+    from sqlalchemy import select
+    from services.game_combat_setup_service import init_combat
+    from services.monster_spellcasting_service import SPENT_FIELD
+    from services.world_state_service import advance_world_time
+
+    session, caster, visitor, owner, guest = two_observers
+    npc_id = 'dreaming-guard'
+    grant = {'id':'one-disguise','source':'innate','spell':'Disguise Self','save_dc':19,
+        'uses_per_day':1,'waived_components':['V','S']}
+    stat_block = dict(source_monster_id=npc_id, known_spells=[], prepared_spells=[], spellcasting_grants=[grant])
+    site = 'npc-inn'
+    combat, _ = await enemy_turn(client, db_session, two_observers, 'Disguise Self', **stat_block)
+    core = read_gameplay_state(session)
+    core.world.entities[site] = WorldEntity(id=site, kind='location', name='长屋')
+    core.world.entities[npc_id] = WorldEntity(id=npc_id, kind='npc', name='梦行者',
+        location_id=site, statistics=CreatureStatistics(hp_current=13))
+    core.world.events['npc-rest-start'] = WorldEvent(id='npc-rest-start', due_minute=1, description='DM_REST_START',
+        visibility=FactVisibility(scope='dm'), npc_long_rest={'phase':'start','npc_id':npc_id})
+    core.world.events['npc-rest-finish'] = WorldEvent(id='npc-rest-finish', due_minute=481, description='DM_REST_FINISH',
+        visibility=FactVisibility(scope='dm'), npc_long_rest={'phase':'finish','npc_id':npc_id,'start_event_id':'npc-rest-start'})
+    write_gameplay_state(session, core)
+    await db_session.commit()
+
+    route = f'/game/combat/{session.id}'
+    model, _ = pick(monkeypatch, '一身旅行斗篷', tag='天生施法次数')
+    first = await send(client, route+'/ai-turn', owner, command(combat))
+    assert first.json()['dice_result']['dice']['illusion_applied']
+    await send(client, route+'/end', owner, {'request_id':str(uuid4()),'combat_id':str(combat.id)})
+    await db_session.refresh(session)
+    assert not session.combat_active
+    stale = session.game_state['enemies'][0]
+    spent = {'Disguise Self:one-disguise':1}
+    assert stale[SPENT_FIELD] == spent
+    advance_world_time(session, 1, source_action_id='crossing-to-the-inn')
+    await db_session.commit()
+
+    rest_route = f'/game/sessions/{session.id}/rest'
+    proposal = await send(client, rest_route, owner, {'request_id':'at-the-inn'})
+    assert proposal.json()['status'] == 'awaiting_consent'
+    await db_session.refresh(session)
+    assert read_gameplay_state(session).adjudication.npc_spell_grant_spent[npc_id] == spent
+    confirmation = {'proposal_id':'at-the-inn','request_id':'accept-the-rest'}
+    complete = await send(client, rest_route, guest, confirmation)
+    assert complete.json()['world_time_minutes'] == 481 and complete.json()['status'] == 'completed'
+    await db_session.refresh(session)
+    core = read_gameplay_state(session)
+    assert core.adjudication.npc_last_long_rest_finished == {npc_id:481}
+    assert not core.adjudication.npc_spell_grant_spent and not core.adjudication.npc_long_rests
+    assert SPENT_FIELD not in session.game_state['enemies'][0]
+    assert session.game_state['enemies'][0]['spell_slots'] == {'2nd':1}
+    snapshot = await client.get(f'/game/sessions/{session.id}', headers=guest)
+    assert snapshot.status_code == 200
+    assert all(key not in snapshot.text for key in ('DM_REST_', 'npc_long_rest', 'npc-rest-', SPENT_FIELD))
+
+    # A retained pre-rest roster must not shadow the verified ledger.
+    sample_module.file_type = 'json'
+    sample_module.parsed_content = {'authored_schema_version':1,'ruleset_id':'dnd5e-2014',
+        'monsters':[{'id':npc_id,'name':'梦行者','hp':13,'spellcasting_grants':[grant]}]}
+    await init_combat(session=session, initial_enemies=[{'monster_id':npc_id, 'name':'梦行者'}],
+        characters=[caster, visitor], module=sample_module, db=db_session)
+    combat = (await db_session.scalars(select(CombatState).where(CombatState.session_id == session.id))).one()
+    enemy, = session.game_state['enemies']
+    assert enemy['source_monster_id'] == npc_id and enemy['id'] != stale['id']
+    session.game_state = {**session.game_state,'enemies':[{**enemy,SPENT_FIELD:spent}]}
+    combat.turn_order = sorted(combat.turn_order, key=lambda row: row['character_id'] != enemy['id'])
+    await db_session.commit()
+    again = await send(client, route+'/ai-turn', owner, command(combat))
+    assert again.json()['dice_result']['dice']['illusion_applied'] and model.ainvoke.await_count == 2
+    await db_session.refresh(session)
+    before = read_gameplay_state(session).adjudication
+    assert before.npc_spell_grant_spent[npc_id] == spent
+    assert (await send(client, rest_route, guest, confirmation)).json() == complete.json()
+    await db_session.refresh(session)
+    assert read_gameplay_state(session).adjudication.npc_spell_grant_spent[npc_id] == spent
 
 
 async def test_observable_innate_ready_uses_the_authored_fixed_level(

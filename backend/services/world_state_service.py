@@ -22,6 +22,8 @@ def initialize_module_world(session, module_content: dict, *, authored_physical=
             entity.pop('plant', None)
             entity.pop('exploration_observer', None)
             entity.pop('cleanable_volume_cu_inches', None)
+        for event in (raw.get('events') or {}).values():
+            event.pop('npc_long_rest', None)
     state = read_gameplay_state(session)
     state.world = WorldState.model_validate(raw)
     write_gameplay_state(session, state)
@@ -138,7 +140,9 @@ def apply_world_patch(session, patch: WorldPatch, *, source_action_id: str):
     before = _occupant_scopes(state)
     _apply_patch(state, patch, source_action_id=source_action_id, minute=state.world.clock.elapsed_minutes)
     from services.banishment_world_service import reconcile_world_presence
+    from services.npc_long_rest_service import interrupt_npc_long_rests
     reconcile_world_presence(session, state)
+    interrupt_npc_long_rests(session, state)
     _invalidate_moved_occupants(session, before, state)
     write_gameplay_state(session, state)
 
@@ -147,6 +151,8 @@ def advance_world_time(session, minutes: int, *, source_action_id: str, resting:
     if isinstance(minutes, bool) or not isinstance(minutes, int) or not 0 <= minutes <= 1440:
         raise ValueError("World time must advance by 0–1440 whole minutes")
     from services.exploration_activity_service import assert_activity_available
+    from services.banishment_world_service import reconcile_world_presence
+    from services.npc_long_rest_service import interrupt_npc_long_rests, settle_npc_long_rest_events
     assert_activity_available(session, activity_id=activity_id)
     state = read_gameplay_state(session)
     if minutes and not coordinated and any(row.phase in {'casting', 'ready'} and row.schedule is not None
@@ -160,16 +166,24 @@ def advance_world_time(session, minutes: int, *, source_action_id: str, resting:
     due = sorted((event for event in state.world.events.values() if not event.fired and event.due_minute <= end), key=lambda event: (event.due_minute, event.id))
     interrupted = False
     fired = []
+    minute_events = []
+    event_minute = start
+    interrupt_npc_long_rests(session, state)
     for event in due:
         if event.due_minute > end:
             break
-        event.fired = True
         at = max(start, event.due_minute)
+        if at != event_minute:
+            settle_npc_long_rest_events(session, state, minute_events, event_minute)
+            minute_events.clear()
+            event_minute = at
+        event.fired = True
         before = _occupant_scopes(state)
         _apply_patch(state, event.effects, source_action_id=event.id, minute=at,
                      rest_location_ids=event.rest_location_ids)
-        from services.banishment_world_service import reconcile_world_presence
         reconcile_world_presence(session, state)
+        interrupt_npc_long_rests(session, state, event=event)
+        minute_events.append(event)
         _invalidate_moved_occupants(session, before, state)
         state.world.facts[f"event:{event.id}"] = WorldFact(
             id=f"event:{event.id}"[:100], subject_id=event.id, text=event.description,
@@ -190,6 +204,7 @@ def advance_world_time(session, minutes: int, *, source_action_id: str, resting:
             interrupted = True
             # Other events due at the same minute still happen. The boundary at
             # the top of the loop prevents later events from firing early.
+    settle_npc_long_rest_events(session, state, minute_events, event_minute)
     state.world.clock.elapsed_minutes = end
     if end > start:
         state.rests.hit_dice_window = None

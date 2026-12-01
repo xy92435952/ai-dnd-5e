@@ -132,6 +132,29 @@ class WorldPatch(DomainModel):
         return self
 
 
+LONG_REST_MINUTES = 480
+LONG_REST_BENEFIT_INTERVAL_MINUTES = 1440
+
+
+class NpcLongRestEvent(DomainModel):
+    npc_id: str = Field(min_length=1, max_length=100)
+    phase: Literal['start', 'finish']
+    start_event_id: str | None = Field(default=None, min_length=1, max_length=100)
+
+    @model_validator(mode='after')
+    def validate_start_reference(self):
+        if (self.start_event_id is not None) != (self.phase == 'finish'):
+            raise ValueError('Only a long rest finish must reference its start event')
+        return self
+
+
+class NpcLongRestPlan(DomainModel):
+    event_id: str
+    started_at_minute: int = Field(ge=0)
+    location_id: str
+    plane: str
+
+
 class WorldEvent(DomainModel):
     id: str = Field(min_length=1, max_length=100)
     due_minute: int = Field(ge=0)
@@ -146,6 +169,7 @@ class WorldEvent(DomainModel):
     rest_location_ids: list[str] = Field(default_factory=list, max_length=100)
     visibility: FactVisibility = Field(default_factory=FactVisibility)
     effects: WorldPatch = Field(default_factory=WorldPatch)
+    npc_long_rest: NpcLongRestEvent | None = Field(default=None, exclude_if=lambda value: value is None)
     fired: bool = False
 
 
@@ -253,6 +277,9 @@ class AdjudicationState(DomainModel):
     npc_spell_slots: dict[str, dict[str, Annotated[int, Field(ge=0, strict=True)]]] = Field(
         default_factory=dict, exclude_if=lambda value: not value)
     npc_spell_grant_spent: dict[str, dict[str, Annotated[int, Field(ge=0, strict=True)]]] = Field(
+        default_factory=dict, exclude_if=lambda value: not value)
+    npc_long_rests: dict[str, NpcLongRestPlan] = Field(default_factory=dict, exclude_if=lambda value: not value)
+    npc_last_long_rest_finished: dict[str, Annotated[int, Field(ge=0, strict=True)]] = Field(
         default_factory=dict, exclude_if=lambda value: not value)
     # Private generations prevent a handoff away and back restoring old consent.
     control_epochs: dict[str, str] = Field(default_factory=dict)

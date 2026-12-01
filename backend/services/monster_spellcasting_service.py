@@ -43,7 +43,22 @@ def _spent_count(session, caster, grant):
     identity = explicit_world_npc_id(state, caster, enemies)
     local = (caster.get(SPENT_FIELD) or {}).get(key, 0)
     saved = state.adjudication.npc_spell_grant_spent.get(identity, {}).get(key, 0) if identity else 0
-    return state, identity, key, max(local, saved)
+    # Retained encounter snapshots can predate a verified rest. After the
+    # first such rest the named NPC's persistent ledger is authoritative.
+    spent = saved if identity in state.adjudication.npc_last_long_rest_finished else max(local, saved)
+    return state, identity, key, spent
+
+
+def restore_npc_spell_grant_uses(session, state, npc_id):
+    state.adjudication.npc_spell_grant_spent.pop(npc_id, None)
+    game_state = session.game_state or {}
+    enemies = game_state.get('enemies') or []
+    for index, actor in enumerate(enemies):
+        if SPENT_FIELD in actor and explicit_world_npc_id(state, actor, enemies) == npc_id:
+            restored = dict(actor)
+            restored.pop(SPENT_FIELD)
+            session.game_state = {**game_state, 'enemies': [*enemies[:index], restored, *enemies[index + 1:]]}
+            break
 
 
 def available_monster_spell_grants(session, caster, spell):

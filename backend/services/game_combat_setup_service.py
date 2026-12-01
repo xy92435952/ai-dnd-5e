@@ -399,6 +399,8 @@ async def init_combat(
         expire_enemy_shield_at_turn_start(session, combat, first_id)
 
     await resume_world_banishments(db, session, combat, sites=return_sites)
+    from services.npc_long_rest_service import interrupt_npc_rests_on_combat_entry
+    interrupt_npc_rests_on_combat_entry(session)
 
     try:
         bind_feather_fall_combat(session, combat, feather_fall)

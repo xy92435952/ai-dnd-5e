@@ -5,15 +5,128 @@ import pytest
 
 from api.auth import create_token
 from models import Character, SessionMember, User
-from schemas.gameplay import FactVisibility, WorldEvent, WorldFact, WorldPatch
+from schemas.gameplay import CreatureStatistics, FactVisibility, RestConditions, WorldEntity, WorldEvent, WorldFact, WorldPatch
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
-from services.world_state_service import advance_world_time
+from services.world_state_service import advance_world_time, apply_world_patch, initialize_module_world
 
 pytestmark = pytest.mark.integration
 
 
 def auth(user):
     return {"Authorization": f"Bearer {create_token(user.id, user.username)}"}
+
+
+def npc_rest_world(session):
+    state = read_gameplay_state(session)
+    for place in ('inn', 'street'):
+        state.world.entities[place] = WorldEntity(id=place, kind='location', name=place)
+    for identity in ('guard', 'visitor'):
+        state.world.entities[identity] = WorldEntity(id=identity, kind='npc', name='守卫', location_id='inn',
+            statistics=CreatureStatistics(hp_current=7))
+        state.adjudication.npc_spell_grant_spent[identity] = {'Disguise Self:innate':1}
+    return state
+
+
+def plan_npc_rest(state, start_at, finish_at, *, start_id='start', finish_id='finish'):
+    state.world.events[start_id] = WorldEvent(id=start_id, due_minute=start_at, description='守卫开始休息',
+        npc_long_rest={'phase':'start','npc_id':'guard'})
+    state.world.events[finish_id] = WorldEvent(id=finish_id, due_minute=finish_at, description='守卫结束休息',
+        npc_long_rest={'phase':'finish','npc_id':'guard','start_event_id':start_id})
+
+
+@pytest.mark.parametrize('interruption', [None, 'elsewhere', 'at_start', 'at_finish', 'moved', 'zero_hp', 'no_sleep'])
+def test_npc_rest_requires_own_eight_hours_without_local_interruption(sample_session, interruption):
+    state = npc_rest_world(sample_session)
+    plan_npc_rest(state, 0, 480)
+    if interruption in {'elsewhere','at_start','at_finish'}:
+        state.world.events['z-alarm'] = WorldEvent(id='z-alarm',
+            due_minute=0 if interruption == 'at_start' else 480, description='警报响起',
+            interrupts_rest=True, rest_location_ids=['street' if interruption == 'elsewhere' else 'inn'])
+    elif interruption == 'zero_hp':
+        state.world.entities['guard'].state['hp_current'] = 0
+    elif interruption == 'no_sleep':
+        state.world.location_rest_conditions['inn'] = RestConditions(can_sleep=False)
+    write_gameplay_state(sample_session, state)
+
+    advance_world_time(sample_session, 479, source_action_id='wait-479')
+    assert read_gameplay_state(sample_session).adjudication.npc_spell_grant_spent['guard'] == {'Disguise Self:innate':1}
+    if interruption == 'moved':
+        for place in ('street', 'inn'):
+            apply_world_patch(sample_session, WorldPatch(entities=[
+                WorldEntity(id='guard', kind='npc', name='守卫', location_id=place)
+            ]), source_action_id='moved')
+    advance_world_time(sample_session, 1, source_action_id='wait-480')
+    state = read_gameplay_state(sample_session)
+    success = interruption in (None, 'elsewhere')
+    assert state.adjudication.npc_last_long_rest_finished == ({'guard':480} if success else {})
+    assert not state.adjudication.npc_long_rests
+    assert ('guard' not in state.adjudication.npc_spell_grant_spent) is success
+    assert state.adjudication.npc_spell_grant_spent['visitor'] == {'Disguise Self:innate':1}
+
+
+def test_npc_rest_requires_a_new_completed_plan_and_respects_the_day_limit(sample_session):
+    state = npc_rest_world(sample_session)
+    plan_npc_rest(state, 0, 480, start_id='start-first', finish_id='finish-first')
+    plan_npc_rest(state, 480, 960, start_id='a-start-early', finish_id='finish-early')
+    plan_npc_rest(state, 1440, 1920, start_id='start-next', finish_id='finish-next')
+    write_gameplay_state(sample_session, state)
+    advance_world_time(sample_session, 480, source_action_id='first-rest')
+    state = read_gameplay_state(sample_session)
+    assert state.adjudication.npc_last_long_rest_finished == {'guard':480}
+    assert state.adjudication.npc_long_rests['guard'].event_id == 'a-start-early'
+    state.adjudication.npc_spell_grant_spent['guard'] = {'Disguise Self:innate':1}
+    write_gameplay_state(sample_session, state)
+    advance_world_time(sample_session, 0, source_action_id='same-minute-retry')
+    advance_world_time(sample_session, 1439, source_action_id='midnight-and-more')
+    state = read_gameplay_state(sample_session)
+    assert state.adjudication.npc_last_long_rest_finished == {'guard':480}
+    assert state.adjudication.npc_spell_grant_spent['guard'] == {'Disguise Self:innate':1}
+    advance_world_time(sample_session, 1, source_action_id='second-eligible-rest')
+    state = read_gameplay_state(sample_session)
+    assert state.adjudication.npc_last_long_rest_finished == {'guard':1920}
+    assert state.adjudication.npc_spell_grant_spent == {'visitor':{'Disguise Self:innate':1}}
+
+
+def test_unsigned_module_and_narrative_patch_cannot_invent_npc_rest(sample_session):
+    from pydantic import ValidationError
+
+    state = npc_rest_world(sample_session)
+    plan_npc_rest(state, 0, 480)
+    write_gameplay_state(sample_session, state)
+    initialize_module_world(sample_session, {'gameplay_world':state.world.model_dump(mode='json')})
+    advance_world_time(sample_session, 480, source_action_id='untrusted-rest-and-clock')
+    state = read_gameplay_state(sample_session)
+    assert state.adjudication.npc_spell_grant_spent['guard'] == {'Disguise Self:innate':1}
+    assert not state.adjudication.npc_last_long_rest_finished
+    assert all(event.npc_long_rest is None for event in state.world.events.values())
+    with pytest.raises(ValidationError):
+        WorldPatch.model_validate({'npc_long_rest':{'npc_id':'guard','phase':'start'}})
+
+
+async def test_actual_encounter_cancels_a_rest_even_if_combat_ends_before_the_finish(
+        client, db_session, sample_session, sample_user, sample_character, sample_module):
+    from models import CombatState
+    from sqlalchemy import select
+    from services.game_combat_setup_service import init_combat
+
+    state = npc_rest_world(sample_session)
+    plan_npc_rest(state, 0, 480)
+    write_gameplay_state(sample_session, state)
+    advance_world_time(sample_session, 1, source_action_id='rest-begins')
+    assert 'guard' in read_gameplay_state(sample_session).adjudication.npc_long_rests
+    sample_module.parsed_content = {'monsters':[{'id':'guard','name':'守卫','hp':7,'ac':12}]}
+    await init_combat(session=sample_session, initial_enemies=[{'monster_id':'guard','name':'守卫'}],
+        characters=[sample_character], module=sample_module, db=db_session)
+    combat = (await db_session.scalars(select(CombatState).where(CombatState.session_id == sample_session.id))).one()
+    assert sample_session.game_state['enemies'][0]['source_monster_id'] == 'guard'
+    assert not read_gameplay_state(sample_session).adjudication.npc_long_rests
+    await db_session.commit()
+    response = await client.post(f'/game/combat/{sample_session.id}/end', headers=auth(sample_user),
+        json={'request_id':'resolve-battle','combat_id':str(combat.id)})
+    assert response.status_code == 200, response.text
+    await db_session.refresh(sample_session)
+    advance_world_time(sample_session, 479, source_action_id='missed-npc-finish')
+    assert read_gameplay_state(sample_session).adjudication.npc_spell_grant_spent['guard'] == {'Disguise Self:innate':1}
 
 
 async def test_long_rest_advances_time_once_and_enforces_daily_limit(client, db_session, sample_session, sample_user, sample_character):
