@@ -118,6 +118,22 @@ it('uses an owned slot and sends a bounded appearance choice without a target ac
   })
 })
 
+it('sends only the selected authorized disguise metamagic', async () => {
+  gameApi.narrativeCantripView.mockResolvedValue({ ...initial, spells: [],
+    disguise_slots: [{ level: 1, resource: 'slot', remaining: 1 }],
+    disguise_metamagic_options: ['extended'] })
+  gameApi.castNarrativeCantrip.mockResolvedValue({ narration: '易容术生效，持续两小时。' })
+  render(<ExplorationNarrativeCantripPanel {...props} />)
+  fireEvent.click(await screen.findByText('探索施法与外观'))
+  const metamagic = screen.getByRole('combobox', { name: '易容术超魔' })
+  expect(screen.queryByRole('option', { name: /精妙法术/ })).toBeNull()
+  fireEvent.change(metamagic, { target: { value: 'extended' } })
+  fireEvent.click(screen.getByRole('button', { name: '施放易容术' }))
+  expect(await screen.findByText('易容术生效，持续两小时。')).toBeVisible()
+  expect(gameApi.castNarrativeCantrip).toHaveBeenCalledExactlyOnceWith('save', 'hero', 'user',
+    expect.objectContaining({ spell: 'disguise-self', metamagic: 'extended', spell_level: 1 }))
+})
+
 it('submits the explicit custom disguise description and skips AI outfit selection', async () => {
   gameApi.narrativeCantripView.mockResolvedValue({ ...initial, spells: [],
     disguise_slots: [{ level: 1, resource: 'slot', remaining: 1 }] })

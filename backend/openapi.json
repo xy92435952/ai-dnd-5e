@@ -1556,6 +1556,17 @@
             "title": "Disguise Item Options",
             "type": "array"
           },
+          "disguise_metamagic_options": {
+            "items": {
+              "enum": [
+                "extended",
+                "subtle"
+              ],
+              "type": "string"
+            },
+            "title": "Disguise Metamagic Options",
+            "type": "array"
+          },
           "disguise_slots": {
             "items": {
               "$ref": "#/components/schemas/DisguiseSlot"
@@ -4777,6 +4788,21 @@
             "maxLength": 200,
             "title": "Intent",
             "type": "string"
+          },
+          "metamagic": {
+            "anyOf": [
+              {
+                "enum": [
+                  "extended",
+                  "subtle"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic"
           },
           "request_id": {
             "maxLength": 80,
@@ -10880,7 +10906,10 @@
           "metamagic": {
             "anyOf": [
               {
-                "const": "subtle",
+                "enum": [
+                  "subtle",
+                  "extended"
+                ],
                 "type": "string"
               },
               {

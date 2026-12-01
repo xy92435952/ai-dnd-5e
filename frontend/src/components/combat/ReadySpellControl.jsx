@@ -10,7 +10,7 @@ import { isFireBolt, fireBoltObject, fireBoltObjectError } from '../../utils/fir
 import { isBlight, blightPlant, blightPlantError } from '../../utils/blightPlants'
 import { burningHandsDirection, confusionPoint, fireballSpreadRule, slowCubeFaces, slowTurnError, spellNameMatches, thunderwaveAimIssue, thunderwaveDirection } from '../../utils/combat'
 import { hasIceStormCylinder, parseIceStormCenter } from '../../utils/iceStorm'
-import { subtleMetamagicReason } from '../../utils/metamagic'
+import { availableSorceryPoints, knownMetamagic, subtleMetamagicReason } from '../../utils/metamagic'
 import { MASK_OF_MANY_FACES } from '../../utils/disguise'
 import { minorIllusionPointError } from '../../utils/minorIllusion'
 
@@ -69,6 +69,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const plantId = isBlight(spell) ? spellTargetId : null
   const plant = blightPlant(combat, plantId)
   const subtle = metamagic === 'subtle'
+  const extended = disguise && metamagic === 'extended'
   const components = spell.component_definition?.components
   const needsVerbal = Array.isArray(components) ? components.includes('V') : !illusion
   const unobservable = subtle && Array.isArray(components) && !components.includes('M') && !spell.material_component
@@ -91,7 +92,9 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : iceStorm && !iceStormCenter ? '先选择冰风暴的固定圆心'
     : (burningHands || lightningBolt || colorSpray) && !direction ? '先选择不同于施法者所在格的方向点'
     : thunderwave && thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt) ? thunderwaveAimIssue(combat?.entity_positions?.[playerId], aoeCenter, areaFaceOffsetFt)
-    : metamagic && !subtle ? '准备法术仅支持精妙超魔，请选择普通施法或精妙法术'
+    : metamagic && !subtle && !extended ? '此准备法术仅支持精妙超魔，请选择普通施法或精妙法术'
+    : extended && !knownMetamagic(actor).includes('extended') ? '尚未学会延时法术'
+    : extended && availableSorceryPoints(actor) < 1 ? '术法点不足'
     : slowReason ? slowReason
     : turn.action_used ? '本回合动作已使用'
     : spell.level > 0 && turn.bonus_spell_cast ? '本回合施放附赠动作法术后只能再施放动作戏法'
@@ -113,7 +116,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
         ...(thunderwave ? { area_face_offset_ft: areaFaceOffsetFt } : {}) }
       : spellDamageType ? { spell_damage_type: spellDamageType }
       : rays && rayTargeting ? { ray_targeting: rayTargeting } : null
-    const options = { ...placement, ...(subtle && { metamagic }),
+    const options = { ...placement, ...(metamagic && { metamagic }),
       ...(usesDodge && { trigger: 'target_dodges' }),
       ...(!usesDodge && triggerMatch !== 'any_movement' && { trigger_match: triggerMatch }),
       ...(usesSquare && { trigger_square: point }),
@@ -158,8 +161,8 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       {thunderwave && direction && ` 保存方向 (${direction.replace('_', ', ')}) 和范围侧向偏移 ${areaFaceOffsetFt} 尺；释放时以你当时的位置为原点，结算立方内全部生物和完全在范围内的未固定物体。${areaIncludeOrigin ? '包含' : '不包含'}你所在格；你不被自己推离，移动生物只是触发者。`}
       {objectId && ` 释放时攻击物体【${object?.name || '原物体'}】；${target?.name || '当前生物'}仅作为移动触发者。`}
       {plantId && ` 释放时作用于植物【${plant?.name || '原植物'}】，届时检查视线与射程；${target?.name || '当前生物'}仅作为移动触发者。`}
-      {' '}现在消耗动作{freeDisguise ? '和一次魔法学徒施法' : spell.level > 0 ? '和一个所选环级法术位' : ''}{subtle ? '，另消耗 1 点术法点' : ''}，并开始专注；触发时消耗反应。
-      射程在释放时检查；未释放或失去专注不会退还{subtle ? '已支付的施法资源' : '法术位'}。
+      {' '}现在消耗动作{freeDisguise ? '和一次魔法学徒施法' : spell.level > 0 ? '和一个所选环级法术位' : ''}{metamagic ? '，另消耗 1 点术法点' : ''}，并开始专注；触发时消耗反应。
+      射程在释放时检查；未释放或失去专注不会退还{metamagic ? '已支付的施法资源' : '法术位'}。
       {unobservable ? '准备时的施法成分已免除，无法被察觉或反制。' : '准备时可能被反制；后续释放不会再次触发施法反制。'}
       {isBanishment(spell) && ' 当前准备放逐只作用于移动触发目标，升环不会自动追加目标。'}
       {actor?.concentration && ' 这会结束当前专注。'}

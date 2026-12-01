@@ -3165,6 +3165,8 @@ export interface components {
             disabled_reason?: string | null;
             /** Disguise Item Options */
             disguise_item_options?: components["schemas"]["DisguiseItemOption"][];
+            /** Disguise Metamagic Options */
+            disguise_metamagic_options?: ("extended" | "subtle")[];
             /** Disguise Slots */
             disguise_slots?: components["schemas"]["DisguiseSlot"][];
             /** Dismissible Disguise Id */
@@ -4479,6 +4481,8 @@ export interface components {
              * @default
              */
             intent: string;
+            /** Metamagic */
+            metamagic?: ("extended" | "subtle") | null;
             /** Request Id */
             request_id: string;
             /**
@@ -6511,7 +6515,7 @@ export interface components {
              */
             is_ranged: boolean;
             /** Metamagic */
-            metamagic?: "subtle" | null;
+            metamagic?: ("subtle" | "extended") | null;
             /** Move To X */
             move_to_x?: number | null;
             /** Move To Y */

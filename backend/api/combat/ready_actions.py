@@ -208,7 +208,7 @@ async def ready_action(
             actor, spell_name, spell, effective_spell_level)
         if error:
             raise HTTPException(400, error)
-        tune_spell(actor, spell, req.metamagic)
+        spell = tune_spell(actor, spell, req.metamagic)
         from services.combat_core_spell_service import core_spell_kind
         if core_spell_kind(spell_name, spell) == 'stoneskin':
             from services.stoneskin_service import validate_stoneskin_willingness
@@ -306,8 +306,8 @@ async def ready_action(
             trigger_square=trigger_square,
         )
         ready_payload.update(held_illusion)
-        if req.metamagic == 'subtle':
-            ready_payload.update(metamagic='subtle', sorcery_points_paid=1)
+        if req.metamagic:
+            ready_payload.update(metamagic=req.metamagic, sorcery_points_paid=1)
         if material_plan:
             ready_payload['material_cost'] = material_receipt(material_plan)
         if area_snapshot:

@@ -81,6 +81,8 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
             action_name=name, spell_level=None, move_first=False, reason=reason,
             _score=score, **extra))
     add('dodge', score=0, reason='保持警戒，等待可行的行动机会')
+    if origin and (cast_id := actor.get('_dismiss_disguise_id')):
+        add('dismiss_disguise', score=-10, reason='花一个动作解消自己的现有易容术', _dismiss_disguise_id=cast_id)
     from services.combat_sleep_wake_service import can_touch_sleeper, has_magical_sleep
     for friend in friends:
         if (friend.get('hp_current', 0) > 0 and friend.get('in_combat', True)

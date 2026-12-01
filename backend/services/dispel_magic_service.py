@@ -161,13 +161,12 @@ def end_spell_source(target, group, *, session=None):
         if kind == 'source':
             _end_source(target, record)
         elif kind == 'disguise' and session is not None:
+            from services.exploration_disguise_service import end_disguise
             from services.gameplay_domain import read_gameplay_state, write_gameplay_state
             from services.state_revision_service import mark_session_revision_changed
             owner, cast_id = record
             state = read_gameplay_state(session)
-            effect = state.adjudication.disguises.get(owner)
-            if effect and effect.cast_id == cast_id:
-                del state.adjudication.disguises[owner]
+            if end_disguise(state, owner, cast_id):
                 write_gameplay_state(session, state)
                 mark_session_revision_changed(session)
         elif kind == 'agathys':

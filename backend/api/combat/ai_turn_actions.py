@@ -33,6 +33,7 @@ async def handle_ai_simple_action(
     user_id: str | None = None,
     resume_action: dict | None = None,
     resume_dodge: dict | None = None,
+    receipt_token: str | None = None,
 ):
     """Handle simple AI actions and return a response when handled."""
     tactical_decision = tactical_decision_metadata(decision)
@@ -42,6 +43,11 @@ async def handle_ai_simple_action(
             decision=decision, reason=decided_reason, user_id=user_id, resume_action=resume_action,
             turn_order=turn_order, next_index=next_index, enemies=enemies, session_id=session_id)
     wake_log, wake_target = None, None
+    if decided_action == 'dismiss_disguise':
+        from services.combat_ai_illusion_service import dismiss_ai_disguise
+        tactical_decision = None
+        if not dismiss_ai_disguise(session, combat, enemy if is_enemy else character, decision):
+            decided_action, decided_reason = 'end_turn', ''
     if decided_action == 'wake':
         wake_log, wake_target = await _wake_ai_ally(db, session=session, combat=combat,
             actor=enemy if is_enemy else character, actor_name=actor_name, is_enemy=is_enemy,
@@ -73,7 +79,7 @@ async def handle_ai_simple_action(
                     'ready_action_results': ready_results, 'tactical_decision': tactical_decision}
         else:
             decided_action, decided_reason = 'end_turn', '没有可用于闪避的动作。'
-    if decided_action in {"dodge", "end_turn", "wake"}:
+    if decided_action in {"dodge", "end_turn", "wake", "dismiss_disguise"}:
         state = _get_ts(combat, actor_id)
         if decided_action == 'end_turn' and state.get('ai_action_in_progress'):
             state['ai_action_in_progress'] = {**state['ai_action_in_progress'], 'kind': 'end_turn'}
@@ -99,13 +105,13 @@ async def handle_ai_simple_action(
         advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index) or {}
         if wake_log:
             await db.flush()
-        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-        return {
+        result = {
             "actor_name": actor_name,
             "actor_id": actor_id,
             "narration": (wake_log.content if wake_log else
                 f"{actor_name} 完成闪避后的回合结算。" if resume_dodge is not None
                 else f"🛡️ {actor_name} 采取闪避动作。{decided_reason}" if decided_action == "dodge"
+                else f"{actor_name} 完成一个动作。" if decided_action == 'dismiss_disguise'
                 else f"{actor_name} 结束回合。{decided_reason}"),
             "attack_result": {},
             "damage": 0,
@@ -124,7 +130,12 @@ async def handle_ai_simple_action(
             "tactical_decision": resume_dodge['ai']['decision'] if resume_dodge is not None else tactical_decision,
             **advance_result,
         }
-
+        if decided_action == 'dismiss_disguise' and receipt_token:
+            from services.ai_counterspell_service import remember_result
+            remember_result(session, combat, actor_id, receipt_token, result,
+                allow_new_defense=True, complete=True)
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+        return result
 
     return None
 

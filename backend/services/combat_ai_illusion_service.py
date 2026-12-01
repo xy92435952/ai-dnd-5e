@@ -17,10 +17,12 @@ from services.combat_minor_illusion_service import (
 )
 from services.dnd_subclass_progression import has_improved_minor_illusion
 from services.eldritch_invocation_service import MASK_OF_MANY_FACES, has_mask_of_many_faces
-from services.exploration_disguise_service import OUTFITS, battle_disguise_owner, subject_disguise
+from services.exploration_disguise_service import (
+    OUTFITS, battle_disguise_owner, end_disguise, subject_disguise, subject_disguise_entry,
+)
 from services.exploration_illusion_service import battle_position, live_illusions
 from services.exploration_sleep_service import slot_access
-from services.gameplay_domain import read_gameplay_state
+from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.monster_spellcasting_service import available_monster_spell_grants
 from services.spell_component_service import field
 from services.spell_material_service import material_error
@@ -142,6 +144,30 @@ def illusion_sources(session, combat, caster, *, participants=()):
     except (HTTPException, ValueError):
         return sources  # Invalid spell access does not suppress other combat options.
     return sources
+
+
+def dismiss_ai_disguise(session, combat, actor, decision):
+    from services.combat_ai_budget_service import action_allowed
+    from services.combat_turn_state_service import get_turn_state, save_turn_state
+    from services.state_revision_service import mark_session_revision_changed
+
+    if actor is None or not decision or not decision.get('_planned'):
+        return False
+    actor_id = str(field(actor, 'id'))
+    state = read_gameplay_state(session)
+    owner, effect = subject_disguise_entry(session, state, actor, combat)
+    turn = get_turn_state(combat, actor_id)
+    if (effect is None or effect.cast_id != decision.get('_dismiss_disguise_id')
+            or not action_allowed(turn, 'dismiss_disguise', actor=actor)
+            or battle_position(session, state, actor, combat) is None):
+        return False
+    if not end_disguise(state, owner, effect.cast_id):
+        return False
+    turn['action_used'] = True
+    save_turn_state(combat, actor_id, turn)
+    write_gameplay_state(session, state)
+    mark_session_revision_changed(session)
+    return True
 
 
 def _minor_illusion_point(origin, targets, positions, grid):

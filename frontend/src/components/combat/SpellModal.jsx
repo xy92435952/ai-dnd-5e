@@ -427,7 +427,7 @@ export default function SpellModal({
           <select aria-label="超魔选择" value={metamagic} onChange={event => setMetaChoice({spell:selectedSpell.name,value:event.target.value})}>
             <option value="">普通施法</option>
             {learnedMetamagic.includes('quickened') && <option value="quickened" disabled={sorceryPoints < 2 || /bonus|reaction|附赠|反应/i.test(selectedSpell.casting_time || '')}>瞬发 · 2 点 · 附赠动作</option>}
-            {learnedMetamagic.includes('extended') && <option value="extended" disabled={sorceryPoints < 1 || !['Guidance','Resistance','Bless','Hold Person','Entangle','Web','Faerie Fire','Blindness/Deafness','Fear','Silence','Hex',"Hunter's Mark",'Divine Favor','Bane'].includes(selectedSpell.name_en)}>延时 · 1 点 · 持续时间翻倍</option>}
+            {learnedMetamagic.includes('extended') && <option value="extended" disabled={sorceryPoints < 1 || !['Guidance','Resistance','Bless','Hold Person','Entangle','Web','Faerie Fire','Blindness/Deafness','Fear','Silence','Hex',"Hunter's Mark",'Divine Favor','Bane','Disguise Self'].includes(selectedSpell.name_en)}>延时 · 1 点 · 持续时间翻倍</option>}
             {learnedMetamagic.includes('subtle') && <option value="subtle"
               disabled={sorceryPoints < metamagicCosts.subtle || !selectedSpell.component_definition?.spell_id}>精妙 · 1 点 · 免言语和姿势</option>}
           </select>

@@ -123,6 +123,11 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
         actor_full['turn_state'] = dict(_get_ts(combat, actor_id))
         if (caster := e if is_enemy else achar) is not None:
             from services.combat_ai_illusion_service import illusion_sources, planned_illusion_triggers
+            from services.exploration_disguise_service import subject_disguise
+            from services.gameplay_domain import read_gameplay_state
+            state = read_gameplay_state(session)
+            if disguise := subject_disguise(session, state, caster, combat):
+                actor_full['_dismiss_disguise_id'] = disguise.cast_id
             if sources := illusion_sources(session, combat, caster, participants=[*all_characters, *enemies]):
                 actor_full['_illusion_sources'] = sources
                 if triggers := planned_illusion_triggers(session, combat, caster, [*party, *enemies]):

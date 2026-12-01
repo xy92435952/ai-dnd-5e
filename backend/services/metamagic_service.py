@@ -4,7 +4,7 @@ from fastapi import HTTPException
 SUBTLE_ROLL_ORIGIN = 'subtle_roll_origin'
 
 EXTENDED_SPELLS = {'Guidance', 'Resistance', 'Bless', 'Hold Person', 'Entangle', 'Web',
-                   'Faerie Fire', 'Blindness/Deafness', 'Fear', 'Silence', 'Hex', "Hunter's Mark", 'Divine Favor', 'Bane'}
+                   'Faerie Fire', 'Blindness/Deafness', 'Fear', 'Silence', 'Hex', "Hunter's Mark", 'Divine Favor', 'Bane', 'Disguise Self'}
 
 
 def points(character):

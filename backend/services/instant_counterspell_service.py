@@ -1092,9 +1092,9 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
 
         await require_counter_receipts(db, session, combat, window, paying=req.reaction_type != 'decline')
     if window.engine == 'ready':
-        from services.ready_counterspell_service import require_subtle_ready_receipt
+        from services.ready_counterspell_service import require_ready_metamagic_receipt
 
-        require_subtle_ready_receipt(session, combat, window.caster_id, window.pending_snapshot, window=window)
+        require_ready_metamagic_receipt(session, combat, window.caster_id, window.pending_snapshot, window=window)
     if window.engine == 'player':
         pending = root_pending(combat, window) or {}
         if pending.get('area_roll_origin'):

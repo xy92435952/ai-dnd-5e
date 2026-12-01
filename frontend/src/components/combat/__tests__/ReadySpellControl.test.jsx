@@ -45,6 +45,26 @@ describe('Ready spell declaration', () => {
     expect(onReady).toHaveBeenCalledExactlyOnceWith(spell, 0, 'foe',
       { illusion_placement: placement, trigger: 'target_dodges' })
   })
+  it('readies an Extended Disguise Self with the original appearance choice', () => {
+    const onReady = vi.fn()
+    const spell = { name: '易容术', name_en: 'Disguise Self', level: 1, range: 'self', casting_time: 'action' }
+    const disguise = { appearance: { height_inches: 0, build: 'same', outfit: 'formal' }, resource: 'slot' }
+    const caster = { ...subtleCaster, conditions: [] }
+    const props = { ...base, spell, level: 1, slots: { '1st': 1 }, disguiseCast: disguise, onReady }
+    const makeCombat = actor => ({ entities: { ...base.combat.entities, hero: actor } })
+    const view = render(<ReadySpellControl {...props} metamagic="extended" combat={makeCombat(caster)} />)
+    const button = screen.getByRole('button', { name: '准备【易容术】' })
+    fireEvent.click(button)
+    expect(onReady).toHaveBeenCalledExactlyOnceWith(spell, 1, 'foe', {
+      disguise_cast: disguise, metamagic: 'extended',
+    })
+    view.rerender(<ReadySpellControl {...props} metamagic="extended" combat={makeCombat({
+      ...caster, class_resources: { ...caster.class_resources, sorcery_points: 0 },
+    })} />)
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('title', '术法点不足')
+  })
+
   it('declares a fixed Slow cube independently of the move trigger', () => {
     const ready = vi.fn()
     const spell = { name: '缓慢术', name_en: 'Slow', level: 3, type: 'control', aoe: true, casting_time: 'action' }

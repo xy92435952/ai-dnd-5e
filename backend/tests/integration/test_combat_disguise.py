@@ -145,16 +145,23 @@ async def test_battle_touch_and_owner_dismissal_each_use_an_action(client,db_ses
 
 
 @pytest.mark.parametrize('answer',['decline','counterspell'])
+@pytest.mark.parametrize('extended', [False, True])
 async def test_battle_counterspell_does_not_install_appearance_until_settled(
-        client,db_session,counter_battle,answer):
+        client,db_session,counter_battle,answer,extended):
     session,caster,combat,headers,_ = counter_battle
     caster.known_spells=[*caster.known_spells,'Disguise Self']
     caster.prepared_spells=[*caster.prepared_spells,'Disguise Self']
     slot=caster.spell_slots['1st']
+    if extended:
+        caster.char_class, caster.level = 'Sorcerer', 5
+        caster.class_resources = {**(caster.class_resources or {}), 'sorcery_points': 1,
+            'metamagic_known': ['extended', 'subtle']}
     frozen_dc=disguise_save_dc(caster,spell_service.get('易容术'),'slot')
     enter_combat_clock(session,combat)
     await db_session.commit()
     body=command(caster,combat)
+    if extended:
+        body['metamagic'] = 'extended'
     description = '银色眉饰，铜扣护肩'
     accessory = '一顶红丝绒钟形帽'
     body['disguise_cast']['appearance'].update(outfit='custom',appearance_description=description, illusory_accessories=[accessory])
@@ -176,10 +183,12 @@ async def test_battle_counterspell_does_not_install_appearance_until_settled(
     await db_session.refresh(caster)
     effects=read_gameplay_state(session).adjudication.disguises
     assert caster.spell_slots['1st']==slot-1 and world_tick(session)==0
+    if extended:
+        assert caster.class_resources['sorcery_points'] == 0
     if answer=='counterspell':
         effect=effects[caster.id]
         assert effect.appearance.model_dump()==body['disguise_cast']['appearance']
-        assert effect.spell_save_dc==frozen_dc and effect.expires_at_tick==600
+        assert effect.spell_save_dc==frozen_dc and effect.expires_at_tick==(1200 if extended else 600)
     else:
         assert replay.json()['dice_result']['counterspelled'] and not effects
 

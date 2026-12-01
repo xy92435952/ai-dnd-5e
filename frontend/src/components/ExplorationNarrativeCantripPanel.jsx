@@ -33,6 +33,7 @@ export default function ExplorationNarrativeCantripPanel({
   const [disguiseSlotKey, setDisguiseSlotKey] = useState('')
   const [disguiseDraft, setDisguiseDraft] = useState(defaultDisguiseDraft)
   const [disguiseIntent, setDisguiseIntent] = useState('')
+  const [disguiseMetamagic, setDisguiseMetamagic] = useState('')
   const [dispelSlotLevel, setDispelSlotLevel] = useState('')
   const [dispelTargetId, setDispelTargetId] = useState('')
   const [busy, setBusy] = useState(false)
@@ -78,6 +79,8 @@ export default function ExplorationNarrativeCantripPanel({
   const actionBlocked = blocked || (combatMode && !battle?.action_available)
   const touchCostsAction = combatMode && battle?.touch_cost === 'action'
   const disguiseSlots = view?.disguise_slots || []
+  const disguiseMetamagicOptions = view?.disguise_metamagic_options || []
+  const activeMetamagic = disguiseMetamagicOptions.includes(disguiseMetamagic) ? disguiseMetamagic : ''
   const slotKey = slot => `${slot.resource}:${slot.level}`
   const disguiseSlot = disguiseSlots.find(slot => slotKey(slot) === disguiseSlotKey) || disguiseSlots[0]
   const belongings = view?.disguise_item_options || []
@@ -223,7 +226,7 @@ export default function ExplorationNarrativeCantripPanel({
         event.preventDefault()
         if (!blocked && disguiseAppearance) settle(false, { spell: 'disguise-self', spell_level: disguiseSlot.level,
           resource: disguiseSlot.resource, intent: disguiseDraft.outfit === 'ai' ? disguiseIntent.trim() : '',
-          appearance: disguiseAppearance })
+          appearance: disguiseAppearance, ...(activeMetamagic && { metamagic: activeMetamagic }) })
       }}>
         <div className="sleep-aim-controls">
           <label>易容术资源
@@ -234,6 +237,13 @@ export default function ExplorationNarrativeCantripPanel({
               </option>)}
             </select>
           </label>
+          {disguiseMetamagicOptions.length > 0 && <label>易容术超魔
+            <select value={activeMetamagic} disabled={blocked} onChange={event => setDisguiseMetamagic(event.target.value)}>
+              <option value="">普通施法</option>
+              {disguiseMetamagicOptions.includes('extended') && <option value="extended">延时法术 · 1 点 · 持续两小时</option>}
+              {disguiseMetamagicOptions.includes('subtle') && <option value="subtle">精妙法术 · 1 点 · 免言语和姿势</option>}
+            </select>
+          </label>}
           <DisguiseAppearanceFields draft={disguiseDraft} onChange={setDisguiseDraft} disabled={blocked} items={belongings} allowModel />
         </div>
         <div className="sleep-aim-actions">

@@ -1080,6 +1080,7 @@ async def _ai_combat_turn_locked(
         session_id=session_id,
         decision=decision,
         user_id=user_id,
+        receipt_token=req.expected_turn_token,
     )
     if simple_response is not None:
         return await _broadcast_ai_turn_result(session, combat, db, simple_response, user_id, decision=decision)

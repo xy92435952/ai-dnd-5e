@@ -249,7 +249,7 @@ class ReadyActionRequest(BaseModel):
     area_face_offset_ft: Optional[float] = Field(default=None, strict=True, ge=-7.5, le=7.5, allow_inf_nan=False)
     spell_damage_type: Optional[Literal['acid', 'cold', 'fire', 'lightning', 'poison', 'thunder']] = None
     ray_targeting: Optional[Literal['planned', 'sequential']] = None
-    metamagic: Optional[Literal['subtle']] = None
+    metamagic: Optional[Literal['subtle', 'extended']] = None
     move_to_x: Optional[int] = None
     move_to_y: Optional[int] = None
     condition_text: Optional[str] = None
@@ -277,7 +277,9 @@ class ReadyActionRequest(BaseModel):
         if self.ray_targeting and self.action_type != 'spell':
             raise ValueError('逐束目标模式只适用于准备法术')
         if self.metamagic and (self.action_type != 'spell' or not self.request_id):
-            raise ValueError('精妙法术只适用于绑定请求 ID 的准备法术')
+            raise ValueError('超魔只适用于绑定请求 ID 的准备法术')
+        if self.metamagic == 'extended' and self.disguise_cast is None:
+            raise ValueError('准备法术的延时超魔需要易容术的外观选择')
         if self.attack_maneuver and self.action_type != 'attack':
             raise ValueError('精准攻击只适用于准备武器攻击')
         if (self.attack_maneuver or self.request_id) and not (self.combat_id and self.expected_turn_token):

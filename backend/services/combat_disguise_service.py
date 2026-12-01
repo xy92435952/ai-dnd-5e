@@ -6,7 +6,9 @@ from schemas.narrative_cantrip import BattleDisguiseAppearance, BattleDisguiseCa
 from services.banishment_world_service import present_in_scene
 from services.combat_spell_application_service import SpellApplicationResult
 from services.eldritch_invocation_service import MASK_OF_MANY_FACES, require_mask_of_many_faces
-from services.exploration_disguise_service import SPELL_NAME, disguise_save_dc, record_disguise
+from services.exploration_disguise_service import (
+    DISGUISE_DURATION_ROUNDS, SPELL_NAME, disguise_save_dc, record_disguise,
+)
 from services.exploration_sleep_service import slot_access
 from services.spell_component_service import field
 from services.state_revision_service import mark_session_revision_changed
@@ -57,8 +59,11 @@ def paid_disguise_dc(caster, spell, pending, choice):
 
 
 def apply_battle_disguise(session, caster_id, pending, choice):
-    held_appearance = (pending.get('ready_illusion_cast') or {}).get('appearance')
+    held = pending.get('ready_illusion_cast') or {}
+    held_appearance = held.get('appearance')
     appearance = BattleDisguiseAppearance.model_validate(held_appearance) if held_appearance else choice.appearance
-    record_disguise(session, caster_id, pending['spell_level'], pending['disguise_save_dc'], appearance)
+    duration = held.get('duration_rounds') or DISGUISE_DURATION_ROUNDS * (2 if pending.get('metamagic') == 'extended' else 1)
+    record_disguise(session, caster_id, pending['spell_level'], pending['disguise_save_dc'], appearance,
+        duration_rounds=duration)
     mark_session_revision_changed(session)
     return SpellApplicationResult()

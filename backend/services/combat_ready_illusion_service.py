@@ -37,10 +37,10 @@ def capture_ready_illusion(session, combat, caster, spell, request, spell_level)
         }
     validate_disguise_battle(session, combat, caster)
     validate_disguise_resource(caster, spell_level, disguise.resource)
-    return {
-        'disguise_cast': disguise.model_dump(mode='json'),
-        'ready_illusion_cast': {'id': str(uuid4()), 'dc': disguise_save_dc(caster, spell, disguise.resource)},
-    }
+    snapshot = {'id': str(uuid4()), 'dc': disguise_save_dc(caster, spell, disguise.resource)}
+    if request.metamagic == 'extended':
+        snapshot['duration_rounds'] = spell['_metamagic_duration']
+    return {'disguise_cast': disguise.model_dump(mode='json'), 'ready_illusion_cast': snapshot}
 
 
 def require_held_illusion(session, combat, actor_id, ready, spell):

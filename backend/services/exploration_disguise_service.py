@@ -27,6 +27,8 @@ from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.long_casting_action_service import stop_casting_for_activity
 from services.long_casting_clock_service import interrupt_casts_for_events, world_tick
 from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
+from services.metamagic_learning_service import known_options
+from services.metamagic_service import points, spend_metamagic, tune_spell
 from services.spell_component_service import field
 from services.spell_material_service import pay_spell_material, plan_session_spell_material
 from services.spell_service import spell_service
@@ -36,6 +38,7 @@ from services.world_state_service import advance_world_time
 
 
 SPELL_NAME = '易容术'
+DISGUISE_DURATION_ROUNDS = 600
 SLOT_KEYS = ('1st','2nd','3rd','4th','5th','6th','7th','8th','9th')
 OUTFITS = {'traveler':'一身旅行斗篷', 'formal':'一件整洁的礼服', 'plain':'一套朴素的便装'}
 
@@ -49,13 +52,21 @@ def active_disguise(session, state, actor_id):
     return effect if effect and effect.expires_at_tick > world_tick(session) else None
 
 
-def record_disguise(session, caster_id, spell_level, dc, appearance):
+def record_disguise(session, caster_id, spell_level, dc, appearance, *, duration_rounds=DISGUISE_DURATION_ROUNDS):
     state = read_gameplay_state(session)
     effect = StoredDisguise(cast_id=str(uuid4()), spell_level=spell_level, spell_save_dc=dc,
-        expires_at_tick=world_tick(session) + 600, appearance=appearance)
+        expires_at_tick=world_tick(session) + duration_rounds, appearance=appearance)
     state.adjudication.disguises[str(caster_id)] = effect
     write_gameplay_state(session, state)
     return effect
+
+
+def end_disguise(state, owner_key, cast_id):
+    effect = state.adjudication.disguises.get(owner_key)
+    if not effect or effect.cast_id != cast_id:
+        return False
+    del state.adjudication.disguises[owner_key]
+    return True
 
 
 def disguise_owner_key(subject, combat=None):
@@ -236,6 +247,9 @@ async def project_appearances(db, session, viewer, view, combat=None):
             if (remaining := (viewer.spell_slots or {}).get(key, 0)) > 0)
     if view.disguise_slots:
         view.disguise_item_options = disguise_item_options(viewer)
+        if points(viewer) > 0:
+            learned_metamagic = known_options(viewer.char_class, viewer.level, viewer.class_resources)
+            view.disguise_metamagic_options = [option for option in ('extended', 'subtle') if option in learned_metamagic]
     await _project_visible_people(db, session, state, viewer, view, scene, origin)
     if view.disguise_slots or view.dismissible_disguise_id or view.visible_appearances:
         try:
@@ -320,7 +334,8 @@ def apply_appearance_interaction(state, actor, interaction, command):
 
     effect, touch_evidence = interaction
     if command.operation == 'dismiss':
-        del state.adjudication.disguises[str(actor.id)]
+        if not end_disguise(state, str(actor.id), effect.cast_id):
+            raise HTTPException(409, '当前可解消的易容已变化。')
         return '你解消了易容术。', None
     if command.operation == 'touch':
         if command.item_key:
@@ -361,7 +376,7 @@ async def _prepare(db, session, caster, req):
 
     assert_ready(session, caster)
     _, origin = positioned_scene(session, caster, read_gameplay_state(session))
-    spell = spell_service.get(SPELL_NAME)
+    spell = tune_spell(caster, spell_service.get(SPELL_NAME), req.metamagic)
     validate_disguise_belongings(caster, req.appearance)
     learned, free = slot_access(caster, req.spell_level, SPELL_NAME)
     slots = None
@@ -376,7 +391,8 @@ async def _prepare(db, session, caster, req):
         slots, error = spell_service.consume_slot(dict(caster.spell_slots or {}), req.spell_level)
         if error:
             raise HTTPException(400, error)
-    material = await plan_session_spell_material(db, session, caster, spell)
+    material = await plan_session_spell_material(db, session, caster, spell,
+        omit_verbal_somatic=req.metamagic == 'subtle')
     return origin.model_dump(), slots, material, disguise_save_dc(caster, spell, req.resource)
 
 
@@ -405,9 +421,12 @@ async def finish_disguise_cast(db, session, caster, req, saved, outcome):
                 details['selection'] = source
             appearance = (DisguiseAppearance.model_validate(saved['disguise_appearance'])
                 if 'disguise_appearance' in saved else req.appearance)
+            extended = req.metamagic == 'extended'
             effect = record_disguise(session, caster.id, req.spell_level, saved['spell_save_dc'],
-                appearance.model_copy(update={'outfit':outfit}))
-            status, narration = 'resolved', '易容术生效，持续一小时。'
+                appearance.model_copy(update={'outfit':outfit}),
+                duration_rounds=DISGUISE_DURATION_ROUNDS * (2 if extended else 1))
+            status = 'resolved'
+            narration = '易容术生效，持续两小时。' if extended else '易容术生效，持续一小时。'
             details['expires_at_tick'] = effect.expires_at_tick
     db.add(GameLog(session_id=session.id, role='system', log_type='system', content=narration))
     if elapsed:
@@ -449,10 +468,12 @@ async def cast_disguise(db, session, caster, req, user_id):
         elif slots is not None:
             caster.spell_slots = slots
         pay_spell_material(caster, material, session=session)
+        spend_metamagic(caster, req.metamagic)
         saved = {'anchor':anchor, 'origin':origin, 'actual_center':origin, 'spell_save_dc':dc}
         if appearance.item_changes:
             saved['disguise_appearance'] = appearance.model_dump(mode='json')
-        window = await begin_area_counterspell(db, session, caster, req, user_id, saved)
+        # A Subtle Disguise Self has no remaining material, verbal, or somatic component to notice.
+        window = None if req.metamagic == 'subtle' else await begin_area_counterspell(db, session, caster, req, user_id, saved)
         if window and window.reactor_id:
             settled = result(session, req, 'pending_counterspell', '易容术等待反制选择。')
         else:

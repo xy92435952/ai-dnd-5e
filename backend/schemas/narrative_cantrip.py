@@ -222,6 +222,7 @@ class DisguiseSelfCast(BaseModel):
     spell_level: int = Field(ge=1, le=9)
     resource: DisguiseResource = 'slot'
     appearance: DisguiseAppearance
+    metamagic: Literal['extended', 'subtle'] | None = Field(default=None, exclude_if=lambda value: value is None)
     intent: str = Field(default='', max_length=200)
 
     @model_validator(mode='after')
@@ -385,6 +386,7 @@ class CantripView(BaseModel):
     observed_sounds: list[ObservedSound] = Field(default_factory=list, exclude_if=lambda value: not value)
     visible_appearances: list[VisibleAppearance] = Field(default_factory=list, exclude_if=lambda value: not value)
     disguise_slots: list[DisguiseSlot] = Field(default_factory=list, exclude_if=lambda value: not value)
+    disguise_metamagic_options: list[Literal['extended', 'subtle']] = Field(default_factory=list, exclude_if=lambda value: not value)
     disguise_item_options: list[DisguiseItemOption] = Field(default_factory=list, exclude_if=lambda value: not value)
     dispel_slots: list[ExplorationDispelSlot] = Field(default_factory=list, exclude_if=lambda value: not value)
     dispel_targets: list[ExplorationDispelTarget] = Field(default_factory=list, exclude_if=lambda value: not value)
