@@ -142,6 +142,10 @@ async def handle_ai_special_action(
 
 
 async def _recharge_waiting(db, session, combat, frame, prompt, *, concentration=False, falling=False):
+    from services.combat_hazard_control_save_service import is_hazard_control_prompt
+
+    control = is_hazard_control_prompt(prompt)
+    concentration = concentration and not control
     """Publish present HP; frozen target facts remain in the private source frame."""
     if falling:
         from services.combat_movement_actor_service import load_movement_actor
@@ -166,7 +170,9 @@ async def _recharge_waiting(db, session, combat, frame, prompt, *, concentration
     frame['waiting_prompt'] = deepcopy(prompt)
     save_recharge_frame(combat, frame)
     displacement_only = frame['damage_roll'] is None
-    if concentration:
+    if control:
+        narration = '坠落伤害已结算，等待受伤豁免选择。'
+    elif concentration:
         narration = '伤害已结算，等待专注豁免选择。'
     elif falling:
         narration = '原充能位移已触发坠落，等待反应。' if displacement_only else '原充能伤害已结算，等待坠落反应。'
@@ -181,8 +187,9 @@ async def _recharge_waiting(db, session, combat, frame, prompt, *, concentration
         'target_state': rows[0]['target_state'], 'target_new_hp': rows[0]['target_new_hp'],
         'special_action': {**_public_recharge_ability_payload(frame['ability'],
             displacement_only=displacement_only), 'available': False},
-        'pending_damage': not concentration, 'pending_defense': not concentration,
-        'pending_concentration': concentration, 'pending_save': concentration,
+        'pending_damage': not (concentration or control), 'pending_defense': not (concentration or control),
+        'pending_concentration': concentration, 'pending_save': concentration or control,
+        'pending_after_damage': control,
         'pending_counterspell': prompt.get('trigger') == 'spell_cast',
         'player_can_react': True, 'reaction_prompt': prompt, 'combat_over': False,
         'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,

@@ -12,9 +12,10 @@ from services.combat_fall_move_service import (
     PRIVATE, TRIGGER, authored_drop_at, capture_fall, is_falling_under_protection,
     land_fall, offer_fall_reaction, project_fall_prompt,
 )
+from services.combat_hazard_control_save_service import bind_fall_save
 from services.combat_movement_actor_service import movement_value
 from services.combat_tactical_service import terrain_kind
-from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.combat_turn_state_service import get_turn_state
 from services.mending_contact_events_service import forget_displaced_contacts
 
 
@@ -172,10 +173,7 @@ class ForcedFallContinuation:
         movement['to'] = deepcopy(combat.entity_positions[identity])
         await _release_grapples(db, session, combat, identity, movement, hazard)
         if prompt:
-            state = get_turn_state(combat, identity)
-            saved = state['pending_indomitable']
-            saved['continuation']['completed_hazard'] = deepcopy(hazard)
-            save_turn_state(combat, identity, state)
+            bind_fall_save(combat, identity, prompt, {}, result=hazard)
         else:
             _log_fall(db, session, hazard)
         return hazard, prompt
@@ -193,11 +191,16 @@ class ForcedFallContinuation:
     async def _waiting_prompt(self, db, session, combat, event, progress):
         wait_id = progress['wait_id']
         if progress['stage'] == 'concentration':
+            from services.combat_control_damage_choice_service import KEYS
             from services.combat_hazard_decision_service import public_hazard_choices
-            pending = get_turn_state(combat, event['target_id']).get('pending_indomitable') or {}
-            if pending.get('pending_reaction_id') != wait_id:
-                raise HTTPException(409, self.stale)
-            return public_hazard_choices(pending)
+            from services.combat_hazard_control_save_service import is_hazard_control_prompt
+
+            state = get_turn_state(combat, event['target_id'])
+            for key in KEYS.values():
+                pending = state.get(key) or {}
+                if pending.get('pending_reaction_id') == wait_id:
+                    return pending if is_hazard_control_prompt(pending) else public_hazard_choices(pending)
+            raise HTTPException(409, self.stale)
 
         from services.instant_counterspell_service import windows
         window = windows(session).get(wait_id)
@@ -339,19 +342,26 @@ class ForcedFallContinuation:
             raise HTTPException(409, self.stale)
         return fall, frame, event
 
-    def finish_concentration(self, db, session, combat, character, req, continuation, *, member_index=None):
+    async def finish_landing_save(self, db, session, combat, character, req, continuation, save, *, member_index=None):
+        from services.combat_hazard_concentration_service import apply_hazard_with_concentration
+
         _, frame, event = self.require_concentration(combat, character, req, continuation, member_index=member_index)
-        hazard = deepcopy(continuation['completed_hazard'])
-        self._store(combat, frame, event, event[self.progress], hazard=hazard)
-        _log_fall(db, session, hazard)
+        hazard, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat, character=character,
+            continuation=continuation, save=save, req=req)
+        bind_fall_save(combat, character.id, prompt, {}, result=hazard)
+        self._store(combat, frame, event, event[self.progress], prompt=prompt, hazard=hazard)
+        if not prompt:
+            _log_fall(db, session, hazard)
         return hazard
 
 
-def add_fall_concentration_result(result, hazard, save):
+def add_fall_save_result(result, hazard, save, *, control_damage=False):
     result.update(reaction_effect={'hazard': hazard,
         'concentration_check': deepcopy(hazard.get('concentration_check'))})
+    if control_damage:
+        result['reaction_effect'].update(type='condition_damage_save_choice', save=save)
     if save.get('indomitable'):
         reroll = save['indomitable']
         result['dice_roll'] = {'faces': 20, 'result': reroll['rolled_result'], 'rolls': reroll['rolls'],
-            'count': len(reroll['rolls']), 'label': '不屈：专注豁免'}
+            'count': len(reroll['rolls']), 'label': '不屈：受伤豁免' if control_damage else '不屈：专注豁免'}
     return result

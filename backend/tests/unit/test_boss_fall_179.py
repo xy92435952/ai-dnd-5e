@@ -46,7 +46,8 @@ async def test_boss_enters_first_trusted_drop_at_current_height(monkeypatch, kin
     async def keep_grapples(*args):
         return None
 
-    async def offer(db, session, combat, fall, target, *, parent):
+    async def offer(db, session, combat, fall, target, *, parent, declined, events):
+        assert not declined and events is None
         assert combat.entity_positions['target'] == {'x': 4, 'y': 2, 'z': 20}
         assert parent[MARKER] == {'id': frame['id'], 'index': 0, 'fall_id': fall['id']}
         return {'pending_reaction_id': 'choice'}

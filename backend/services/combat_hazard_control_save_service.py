@@ -19,7 +19,7 @@ def supports_hazard_control_save(continuation):
         return source in {'banishment_return', 'turn_start'} and fall == bool(continuation.get('return_fall'))
     if fall:
         return source in {'ordinary_move', 'pushing', 'reaction_move_fall', 'area_push_fall',
-            'shove_fall', 'linked_pushing_fall'}
+            'shove_fall', 'linked_pushing_fall', 'boss_fall_damage', 'ai_recharge_fall'}
     return source in {'ordinary_move', 'turn_start', 'reaction_move', 'pushing', 'area_push'}
 
 
@@ -125,5 +125,7 @@ async def resolve_hazard_control_save(db, *, session, combat, character, req, pr
         checkpoint.clear()
         await finish_hazard_concentration(db, session, character, result, None)
     response = await resume_hazard_save(db, session=session, combat=combat, character=character,
-        req=req, continuation=parent, save=save)
+        req=req, continuation=parent, save=save, user_id=user_id)
+    if parent['source'] in {'boss_fall_damage', 'ai_recharge_fall'}:
+        return response
     return await _project_ai_control_prompts_for_user(db, session, user_id, response)

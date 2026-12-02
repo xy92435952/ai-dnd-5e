@@ -79,9 +79,12 @@ def require_boss_receipt(session, frame, pending_id):
 async def _waiting(db, session, combat, frame, prompt, *, settled=None):
     from api.combat._shared import _build_combat_snapshot
 
+    from services.combat_hazard_control_save_service import is_hazard_control_prompt
+
+    control = is_hazard_control_prompt(prompt)
     countering = bool(prompt.get('instant_spell_id'))
     falling = prompt.get('trigger') == 'fall_damage' or bool(prompt.get('boss_feather_fall_counterspell'))
-    concentration = frame['phase'] == 'aftermath' and not falling
+    concentration = frame['phase'] == 'aftermath' and not (falling or control)
     kind = frame['kind']
     actor = frame['source']
     label = '传奇动作' if kind == 'legendary' else '巢穴动作'
@@ -97,6 +100,8 @@ async def _waiting(db, session, combat, frame, prompt, *, settled=None):
         summary.update(source_id=frame['source_id'], round_number=frame['spent']['round_number'])
     if falling:
         narration = f'{name}：原豁免和位移已结算，等待坠落反应。'
+    elif control:
+        narration = f'{name}：坠落伤害已结算，等待受伤豁免选择。'
     elif concentration:
         narration = f'{name}：伤害已结算，等待专注豁免选择。'
     else:
@@ -109,7 +114,8 @@ async def _waiting(db, session, combat, frame, prompt, *, settled=None):
         'combat': snapshot, 'combat_over': False, 'outcome': None, 'narration': narration,
         'resolution': 'save', 'damage_roll': summary['damage_roll'], 'special_action': summary,
         'dice_result': summary, f'{kind}_action': summary, 'damage_type': frame['damage_type'],
-        'pending_save': not falling, 'pending_defense': not concentration, 'pending_damage': not concentration,
+        'pending_save': not falling, 'pending_defense': not (concentration or control),
+        'pending_damage': not (concentration or control), 'pending_after_damage': control,
         'pending_concentration': concentration, 'pending_counterspell': countering,
         'awaiting_reaction': True, 'player_can_react': True, 'reaction_prompt': prompt}
     if settled:
@@ -214,12 +220,16 @@ async def remember_boss_choice(db, session, combat, frame, actor, req, response)
     return response
 
 
-async def resolve_reaction(db, session, combat, actor, req, incoming, user_id):
+async def resolve_reaction(db, session, combat, actor, req, incoming, user_id, *, control_prompt=None):
     frame = require_boss_frame(combat)
     require_boss_receipt(session, frame, req.pending_reaction_id)
     try:
         with atomic_combat_batch(db):
-            if incoming.get(BOSS_ABSORB):
+            if control_prompt:
+                from services.combat_hazard_control_save_service import resolve_hazard_control_save
+                response = await resolve_hazard_control_save(db, session=session, combat=combat, character=actor,
+                    req=req, prompt=control_prompt, user_id=user_id)
+            elif incoming.get(BOSS_ABSORB):
                 from services.combat_recharge_absorb_service import resolve
                 response = await resolve(db, session, combat, actor, req, incoming)
             elif incoming.get('boss_fall'):

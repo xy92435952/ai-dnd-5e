@@ -106,7 +106,7 @@ async def hazard_with_choice(db, *, session, combat, entity_id, position, contin
     return (None if prompt else result), prompt
 
 
-async def resume_hazard_save(db, *, session, combat, character, req, continuation, save):
+async def resume_hazard_save(db, *, session, combat, character, req, continuation, save, user_id=None):
     from services.combat_hazard_absence_service import hazard_position_matches
     if req.target_id not in {None, str(character.id)} or req.pending_spell_id:
         raise HTTPException(409, '环境豁免目标不匹配，请刷新。')
@@ -121,7 +121,7 @@ async def resume_hazard_save(db, *, session, combat, character, req, continuatio
     if continuation.get('source') == 'boss_fall_damage':
         from services.combat_boss_fall_service import resume_boss_fall_concentration
         return await resume_boss_fall_concentration(db, session=session, combat=combat, character=character,
-            req=req, continuation=continuation, save=save)
+            req=req, continuation=continuation, save=save, user_id=user_id)
     if continuation.get('source') == 'ai_recharge_fall':
         from services.combat_recharge_fall_service import resume_recharge_fall_concentration
         return await resume_recharge_fall_concentration(db, session=session, combat=combat, character=character,

@@ -5,7 +5,7 @@ from fastapi import HTTPException
 
 from services import combat_forced_fall_group_service as groups
 from services.combat_forced_fall_service import (
-    ForcedFallContinuation, add_fall_concentration_result, plan_forced_displacement,
+    ForcedFallContinuation, add_fall_save_result, plan_forced_displacement,
 )
 from services.combat_recharge_sequence_service import require_recharge_frame, save_recharge_frame
 from services.combat_tactical_service import TOTAL_COVER_TERRAIN, WALL_TERRAIN
@@ -115,6 +115,8 @@ async def resume_recharge_fall_concentration(db, *, session, combat, character, 
     from api.combat.ai_turn_special import resume
 
     member_index = groups.concentration_member_index(combat, continuation, _parent)
-    hazard = _parent.finish_concentration(db, session, combat, character, req, continuation, member_index=member_index)
+    hazard = await _parent.finish_landing_save(db, session, combat, character, req, continuation, save,
+        member_index=member_index)
     result = await resume(db, session, combat)
-    return add_fall_concentration_result(result, hazard, save)
+    return add_fall_save_result(result, hazard, save,
+        control_damage='hazard_control_checkpoint' in continuation)

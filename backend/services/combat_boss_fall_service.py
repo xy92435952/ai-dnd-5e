@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from services import combat_forced_fall_group_service as groups
 from services.combat_boss_save_damage_service import require_boss_frame, save_boss_frame
 from services.combat_forced_fall_service import (
-    ForcedFallContinuation, add_fall_concentration_result,
+    ForcedFallContinuation, add_fall_save_result,
 )
 
 
@@ -136,7 +136,9 @@ async def resume_boss_fall_concentration(db, *, session, combat, character, req,
     from services.combat_boss_save_damage_service import resume
 
     member_index = groups.concentration_member_index(combat, continuation, _parent)
-    hazard = _parent.finish_concentration(db, session, combat, character, req, continuation, member_index=member_index)
+    hazard = await _parent.finish_landing_save(db, session, combat, character, req, continuation, save,
+        member_index=member_index)
     # Extend the reaction response without modifying the persisted parent action receipt.
     result = dict(await resume(db, session, combat, user_id=user_id))
-    return add_fall_concentration_result(result, hazard, save)
+    return add_fall_save_result(result, hazard, save,
+        control_damage='hazard_control_checkpoint' in continuation)

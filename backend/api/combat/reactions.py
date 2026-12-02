@@ -435,7 +435,7 @@ async def use_reaction(
         user_id=user_id, resolve_reaction=resolve_with_damage)
 
 
-async def _resolve_recharge_reaction(db, session, combat, player, req, incoming, user_id):
+async def _resolve_recharge_reaction(db, session, combat, player, req, incoming, user_id, *, control_prompt=None):
     from api.combat.ai_turn import _broadcast_ai_turn_result
     from services.combat_move_continuation_service import public_move_state
     from services.combat_recharge_receipt_service import refresh_recharge_result, remember_recharge_choice
@@ -444,7 +444,11 @@ async def _resolve_recharge_reaction(db, session, combat, player, req, incoming,
     frame = get_recharge_frame(combat)
     try:
         with atomic_combat_batch(db):
-            if incoming.get('recharge_absorb'):
+            if control_prompt:
+                from services.combat_hazard_control_save_service import resolve_hazard_control_save
+                result = await resolve_hazard_control_save(db, session=session, combat=combat, character=player,
+                    req=req, prompt=control_prompt, user_id=user_id)
+            elif incoming.get('recharge_absorb'):
                 from services.combat_recharge_absorb_service import resolve
                 result = await resolve(db, session, combat, player, req, incoming)
             elif incoming.get('recharge_fall'):
@@ -540,6 +544,13 @@ async def _use_reaction(
             from services.combat_ray_concentration_service import resolve_ray_control_save
             resolve_control_save = resolve_ray_control_save
         elif choice.get('source') == 'hazard_damage':
+            source = (choice.get('hazard_parent') or {}).get('source')
+            if source == 'boss_fall_damage':
+                from services.combat_boss_save_damage_service import resolve_reaction
+                return await resolve_reaction(db, session, combat, player, req, {}, user_id, control_prompt=prompt)
+            if source == 'ai_recharge_fall':
+                return await _resolve_recharge_reaction(db, session, combat, player, req, {}, user_id,
+                    control_prompt=prompt)
             from services.combat_hazard_control_save_service import resolve_hazard_control_save
             resolve_control_save = resolve_hazard_control_save
         elif choice.get('source') == 'opportunity_damage':
