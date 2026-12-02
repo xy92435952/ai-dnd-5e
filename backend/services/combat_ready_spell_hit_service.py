@@ -231,6 +231,8 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
         damage = (latest_target or {}).get('damage', 0)
     progress = f"第{seq['index'] + 1}/{len(seq['targets'])}束射线，" if seq else ''
     aftermath = bool(after_prompt and after_prompt.get('ray_wait_kind') == 'after_damage')
+    from services.combat_control_damage_choice_service import KIND as CONTROL_DAMAGE_SAVE
+    control_save = bool(aftermath and (after_prompt.get('continuation') or {}).get('kind') == CONTROL_DAMAGE_SAVE)
     decision = ('吟游激励' if after_prompt.get('trigger') == 'spell_save' else '法术豁免不屈') if initial_save else '伤后反应' if aftermath else '专注不屈' if after_prompt else '伤害减免' if damage_checkpoint is not None else '护盾术'
     if choosing_target:
         decision = '下一束目标'
@@ -251,10 +253,10 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
         **({'actor_state': actor_state, 'concentration_ended': True} if actor_state else {}),
         'target_id': str(target_id), 'target_name': (latest_target or {}).get('target_name', target.name) if choosing_target else target.name, 'spell_name': spell_name,
         'spell_level': ready_action.get('spell_level', 0), 'attack_result': deepcopy(attack_roll),
-        'damage': damage, 'heal': 0, 'awaiting_damage': True, 'pending_defense': True,
+        'damage': damage, 'heal': 0, 'awaiting_damage': True, 'pending_defense': not control_save,
         'pending_concentration': (bool((after_prompt.get('continuation') or {}).get('hazard_concentration')) if area_push
             else bool(after_prompt) and not initial_save and not temporary_hp_choice and not aftermath and not choosing_target and not shared_choice), 'pending_after_damage': aftermath,
-        'pending_save': initial_save or temporary_hp_choice or area_push and prompt.get('trigger') in {'failed_saving_throw', 'spell_save', 'reaction_saving_throw'},
+        'pending_save': initial_save or control_save or temporary_hp_choice or area_push and prompt.get('trigger') in {'failed_saving_throw', 'spell_save', 'reaction_saving_throw'},
         **({'pending_movement': True} if area_push else {}),
         **({'dice_detail': {'rays': completed}, 'target_results': targets,
             'target_state': latest_target,

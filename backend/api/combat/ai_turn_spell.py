@@ -468,7 +468,8 @@ async def handle_ai_spell_action(
                 result.update(target_id=waiting.context['spell_target'],
                     attack_result=deepcopy(waiting.context['attack_roll']))
         result = remember_manual_ai_completion(db, session, combat, actor_id, cast_saved, result)
-        control_save_wait = missile and (waiting.prompt.get('continuation') or {}).get('kind') == 'control_damage_save'
+        from services.combat_control_damage_choice_service import KIND as CONTROL_DAMAGE_SAVE
+        control_save_wait = (waiting.prompt.get('continuation') or {}).get('kind') == CONTROL_DAMAGE_SAVE
         from services.combat_control_rules_service import uses_initial_bardic_choice
         initial_control_save = not defense and (waiting.context.get('_monster_spell_grant')
             or uses_initial_bardic_choice(waiting.context.get('spell_data')))

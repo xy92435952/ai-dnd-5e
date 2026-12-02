@@ -130,7 +130,7 @@ async def resolve_ai_single_spell(db, *, session, combat, caster, caster_id,
             resolve_damage=resolve_damage,
             resolve_heal=lambda _name, *args: spell_service_obj.resolve_heal(runtime_name, *args),
             damage_checkpoint=checkpoint, before_damage=before_damage, after_damage=after_damage,
-            defer_concentration=True, defer_enemy_concentration=True)
+            defer_concentration=True, defer_enemy_concentration=True, defer_control_damage_save=True)
     if cancelled or (attack or {}).get('hit') is False:
         await populate_single_miss_target(db, application=application,
             target_id=context['spell_target'], enemies=enemies)

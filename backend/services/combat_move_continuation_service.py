@@ -478,11 +478,14 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     protection_choice = False
     protection_trigger = None
     hazard_depth = None
+    from services.combat_control_damage_choice_service import KIND as CONTROL_DAMAGE_SAVE
     ready_spell_prompt = {}
+    control_save_choice = False
     for name in ('pending_temporary_hp_choice', 'pending_weapon_dice', 'pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_maneuver_move', 'pending_protection', 'pending_bardic_spell_save_reaction', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
         pending = state.get(name) or {}
         if pending.get('pending_reaction_id') == req.pending_reaction_id:
             owner_id = movement_owner_for_prompt(pending) or owner_id
+            control_save_choice = (pending.get('continuation') or {}).get('kind') == CONTROL_DAMAGE_SAVE
             if pending.get('trigger') == 'hazard_absorb' or any(pending.get(kind) for kind in (
                     'reaction_move_fall', 'area_push_fall', 'linked_pushing_fall')):
                 hazard_depth = pending.get('movement_depth')
@@ -686,6 +689,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             if next_spell_wait:
                 response.update(pending_defense=moved['pending_defense'], pending_concentration=moved['pending_concentration'],
                     pending_after_damage=moved['pending_after_damage'])
+        control_save_wait = (prompt.get('continuation') or {}).get('kind') == CONTROL_DAMAGE_SAVE
+        if control_save_wait:
+            save_flags = {'pending_save': True, 'pending_after_damage': True, 'pending_defense': False}
+            moved.update(save_flags)
+            response.update(save_flags)
         enemy_hazard_wait = bool(prompt.get('enemy_hazard_absorb_counterspell'))
         linked_fall_wait = bool(prompt.get('linked_pushing_feather_fall_counterspell'))
         fall_counter_wait = linked_fall_wait or bool(prompt.get('area_push_feather_fall_counterspell')
@@ -756,6 +764,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                         reaction_prompt=response['reaction_prompt'], entity_positions=response['entity_positions'],
                         combat_over=response['combat_over'], outcome=response['outcome'],
                         turn_state=public_move_state(get_turn_state(combat, origin['actor_id'])))
+                    if control_save_choice or control_save_wait:
+                        previous['pending_after_damage'] = bool(response.get('pending_after_damage'))
                     if next_spell_wait or previous_spell_wait:
                         for flag in ('pending_concentration', 'pending_after_damage'):
                             previous[flag] = bool(moved.get(flag))
@@ -816,7 +826,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     shield_fields = ({key: response[key] for key in ('pending_counterspell', 'pending_defense',
         'pending_damage', 'pending_movement', 'pending_save', 'pending_concentration', 'pending_after_damage')
         if key in response} if (enemy_ready_spell_wait or enemy_ready_spell_result or previous_spell_wait or next_spell_wait
-            or enemy_opportunity_wait or enemy_opportunity_result or enemy_hazard_wait or fall_counter_wait) else {})
+            or enemy_opportunity_wait or enemy_opportunity_result or enemy_hazard_wait or fall_counter_wait
+            or control_save_choice or control_save_wait) else {})
     await _broadcast_combat(session, None if response['combat_over'] else combat,
         CombatUpdate(actor_id=req.character_id, action='reaction', narration=response.get('narration'),
             reaction_prompt=response.get('reaction_prompt'), reaction_type=req.reaction_type,

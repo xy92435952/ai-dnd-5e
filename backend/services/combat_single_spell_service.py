@@ -258,7 +258,7 @@ async def apply_character_single(db, *, pending, cast_state, caster, **kwargs):
         await after_single_damage(db, session=session, combat=combat, caster=caster,
             pending=pending, spell=spell, cast_state=cast_state, checkpoint=saved, application=application)
     kwargs.update(damage_checkpoint=checkpoint, before_damage=defense, after_damage=aftermath,
-        defer_concentration=True, defer_enemy_concentration=True)
+        defer_concentration=True, defer_enemy_concentration=True, defer_control_damage_save=True)
     kwargs['resolve_damage'] = lambda *_args: resolve_single_damage(
         pending, spell, resolved_saves=kwargs.get('resolved_saves'))
     result = await apply_confirmed_spell_effects(db, **kwargs)
@@ -289,8 +289,6 @@ async def after_single_damage(db, *, session, combat, caster, pending, spell, ca
     from services.combat_spell_hit_reaction_service import stage_spell_hit
     sequence = pending['single_attack']
     target_id = single_target(pending)
-    await apply_single_rider(db, session=session, combat=combat, caster=caster, pending=pending, spell=spell,
-        cast_state=cast_state, checkpoint=checkpoint, application=application, family=family, stage_hook=stage_hook)
     target = await db.get(Character, target_id)
     from services.combat_core_spell_service import field
     caster_id, caster_name = str(field(caster, 'id')), field(caster, 'name')
@@ -299,6 +297,26 @@ async def after_single_damage(db, *, session, combat, caster, pending, spell, ca
         'target_id': target_id, 'hit_id': sequence['hit_id'], 'target_index': 0, 'target_total': 1}
     if ready:
         origin['movement_owner_id'] = str(ready.get('_movement_owner_id') or ready['target_id'])
+
+    async def suspend(prompt):
+        await refresh_single_results(db, session=session, pending=pending,
+            enemies=list((session.game_state or {}).get('enemies') or []))
+        if stage_hook:
+            return await stage_hook(prompt)
+        await stage_spell_hit(db, session=session, combat=combat, caster=caster,
+            pending=pending, spell=spell, cast_state=cast_state, after_prompt=prompt)
+
+    if target is not None:
+        from services.combat_control_damage_choice_service import advance_control_damage_choice
+        saved_target = checkpoint['application']['target_state']
+        control_prompt = await advance_control_damage_choice(db, session=session, combat=combat,
+            character=target, checkpoint=checkpoint, origin=origin, target_state=saved_target)
+        if control_prompt:
+            return await suspend(control_prompt)
+        application.target_state.update(saved_target)
+    await apply_single_rider(db, session=session, combat=combat, caster=caster, pending=pending, spell=spell,
+        cast_state=cast_state, checkpoint=checkpoint, application=application, family=family, stage_hook=stage_hook)
+
     if target is None:
         enemies = list((session.game_state or {}).get('enemies') or [])
         enemy = next((row for row in enemies if str(row.get('id')) == target_id), None)
@@ -356,33 +374,46 @@ async def after_single_damage(db, *, session, combat, caster, pending, spell, ca
                 await stage_ray_returns(db, session=session, combat=combat, caster=caster,
                     pending=pending, spell=spell, origin=cast_state['origin'])
     if prompt:
-        await refresh_single_results(db, session=session, pending=pending,
-            enemies=list((session.game_state or {}).get('enemies') or []))
-        if stage_hook:
-            return await stage_hook(prompt)
-        await stage_spell_hit(db, session=session, combat=combat, caster=caster,
-            pending=pending, spell=spell, cast_state=cast_state, after_prompt=prompt)
+        await suspend(prompt)
+
+
+def _require_single_damage_choice(combat, character, req, continuation):
+    from services.combat_ray_concentration_service import load_ray_frame
+    from services.combat_death_save_service import turn_token
+    frame, context, pending = load_ray_frame(combat, continuation)
+    ai = continuation['family'] == 'single_ai'
+    identity = pending if ai else frame
+    sequence = pending.get('single_attack') or {}
+    checkpoint = pending.get('single_damage') or {}
+    if (req.pending_spell_id or req.target_id not in {None, str(character.id)}
+            or req.combat_id != str(combat.id) or identity.get('combat_id') != str(combat.id)
+            or frame.get('turn_token') != turn_token(combat)
+            or identity.get('pending_reaction_id') != req.pending_reaction_id
+            or sequence.get('target_id') != str(character.id)
+            or sequence.get('hit_id') != continuation.get('hit_id')
+            or continuation['target_index'] != 0 or not checkpoint.get('application')):
+        raise HTTPException(409, '原单目标法术伤害事件已改变，请刷新。')
+    return frame, context, pending, checkpoint
 
 
 def require_single_concentration(combat, character, req, continuation):
-    from services.combat_turn_state_service import get_turn_state
-    from services.combat_death_save_service import turn_token
-    state = get_turn_state(combat, continuation['caster_id'])
-    family = continuation.get('family')
-    ready, ai = family in {'single_ready', 'single_ready_ai'}, family == 'single_ai'
-    frame = deepcopy(state.get('ai_spell_continuation' if ai else 'pending_ready_spell_hit' if ready else 'pending_spell_hit') or {})
-    context = (frame.get('hit_resolution') if ai else frame.get('context')) or {}
-    pending = deepcopy((context.get('pending') or context) if ready or ai else state.get('pending_spell')) or {}
-    identity = pending if ai else frame
-    checkpoint = pending.get('single_damage') or {}
-    if (req.pending_spell_id or req.target_id not in {None, str(character.id)}
-            or identity.get('combat_id') != str(combat.id) or frame.get('turn_token') != turn_token(combat)
-            or identity.get('pending_reaction_id') != req.pending_reaction_id
-            or single_target(pending) != str(character.id)
-            or continuation['target_index'] != 0
-            or not checkpoint.get('concentration_started') or not checkpoint.get('application')):
-        raise HTTPException(409, '单次法术攻击原伤害的专注选择已改变，请刷新。')
+    frame, _, pending, checkpoint = _require_single_damage_choice(combat, character, req, continuation)
+    if not checkpoint.get('concentration_started'):
+        raise HTTPException(409, '原单目标法术的专注选择已改变，请刷新。')
     return frame, pending, checkpoint
+
+
+async def resolve_single_control_save(db, *, session, combat, character, req, prompt, user_id):
+    from api.combat._shared import _project_combat_event_for_user
+    from services.combat_control_damage_choice_service import accept_control_damage_choice
+    from services.combat_ray_concentration_service import continue_ray_frame
+    origin = prompt['continuation']
+    frame, context, pending, checkpoint = _require_single_damage_choice(combat, character, req, origin)
+    save = accept_control_damage_choice(combat, character, req, checkpoint, prompt)
+    response = await continue_ray_frame(db, session=session, combat=combat, character=character,
+        req=req, origin=origin, frame=frame, context=context, pending=pending, save=save,
+        effect={'type': 'condition_damage_save_choice', 'save': deepcopy(save)}, user_id=user_id)
+    return await _project_combat_event_for_user(db, session, user_id, response)
 
 
 def require_single_rider(combat, character, req, continuation):

@@ -528,10 +528,18 @@ async def _use_reaction(
     for key in CONTROL_DAMAGE_CHOICES.values():
         prompt = ts.get(key) or {}
         choice = prompt.get('continuation') or {}
-        if choice.get('kind') == CONTROL_DAMAGE_SAVE and choice.get('source') == 'missile_spell_damage':
+        if choice.get('kind') != CONTROL_DAMAGE_SAVE:
+            continue
+        if choice.get('source') == 'missile_spell_damage':
             from services.combat_magic_missile_continuation_service import resolve_missile_control_save
-            return await resolve_missile_control_save(
-                db, session=session, combat=combat, character=player, req=req, prompt=prompt, user_id=user_id)
+            resolve_control_save = resolve_missile_control_save
+        elif choice.get('source') == 'single_spell_damage':
+            from services.combat_single_spell_service import resolve_single_control_save
+            resolve_control_save = resolve_single_control_save
+        else:
+            continue
+        return await resolve_control_save(
+            db, session=session, combat=combat, character=player, req=req, prompt=prompt, user_id=user_id)
     if req.feather_fall_target_ids is not None:
         fall_prompt = ts.get('pending_attack_reaction') or {}
         if (fall_prompt.get('trigger') != 'fall_damage' or not fall_prompt.get('_combat_fall_event')
