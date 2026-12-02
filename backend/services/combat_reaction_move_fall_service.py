@@ -42,18 +42,10 @@ async def _land(db, session, combat, target, event, *, owner_id, depth, particip
 
 
 def _bind_fall_save(combat, target_id, owner_id, depth, prompt):
-    if not prompt:
-        return
-    from services.combat_control_damage_choice_service import KEYS
-    from services.combat_hazard_control_save_service import is_hazard_control_prompt
+    from services.combat_hazard_control_save_service import bind_fall_save
 
-    # The movement wrapper uses the same saved fall family for both post-impact saves.
-    key = KEYS[(prompt.get('continuation') or {}).get('choice')] if is_hazard_control_prompt(prompt) else 'pending_indomitable'
-    parent = {'movement_owner_id': owner_id, 'movement_depth': depth, '_reaction_move_fall_concentration': True}
-    state = get_turn_state(combat, target_id)
-    state[key] = {**state[key], **parent}
-    save_turn_state(combat, target_id, state)
-    prompt.update(parent)
+    fields = {'movement_owner_id': owner_id, 'movement_depth': depth, '_reaction_move_fall_concentration': True}
+    bind_fall_save(combat, target_id, prompt, fields)
 
 
 async def start_reaction_move_fall(db, *, session, combat, entity_id, position, owner_id, depth, participant, movement=None):

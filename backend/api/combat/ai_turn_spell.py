@@ -421,6 +421,7 @@ async def handle_ai_spell_action(
         rider_save = bool(single and (waiting.prompt.get('continuation') or {}).get('kind') == 'spell_save')
         concentrating = waiting.prompt.get('trigger') == 'failed_saving_throw' and defense and not aftermath and not rider_save
         area_push = bool(waiting.prompt.get('area_push_pending'))
+        from services.combat_hazard_control_save_service import is_hazard_control_prompt
         if area_push:
             concentrating = bool((waiting.prompt.get('continuation') or {}).get('hazard_concentration'))
             defense = (waiting.prompt.get('trigger') == 'incoming_attack'
@@ -440,7 +441,8 @@ async def handle_ai_spell_action(
             decision_label = ('反制敌方吸收元素' if area_hazard or waiting.prompt.get(ABSORB_FLAG)
                 else '反制敌方护盾术')
         result = merge_spell_prefix(cast_saved, {'action': 'reaction_prompt',
-            'pending_save': not area_push or waiting.prompt.get('trigger') == 'failed_saving_throw',
+            'pending_save': (not area_push or waiting.prompt.get('trigger') == 'failed_saving_throw'
+                or is_hazard_control_prompt(waiting.prompt)),
             **({'pending_movement': True} if area_push else {}),
             'pending_defense': defense and not (single and (rider_save or concentrating or aftermath)),
             'pending_concentration': concentrating,

@@ -59,7 +59,7 @@ def fall_choice(battle, prompt, kind):
         'reaction_type': kind}
 
 
-async def ready_cast(client, db, battle, combat_turn_intent):
+async def ready_cast(client, db, battle, combat_turn_intent, *, movement_cost=1):
     declared = {'entity_id': battle.hero.id, 'combat_id': battle.combat.id, 'action_type': 'spell',
         'target_id': battle.victim.id, 'trigger': 'target_moves', 'trigger_match': 'any_movement',
         'spell_name': '雷鸣波', 'spell_level': 1, 'aoe_direction': '1_0', 'area_include_origin': False,
@@ -71,7 +71,7 @@ async def ready_cast(client, db, battle, combat_turn_intent):
     move = {'entity_id': battle.victim.id, 'combat_id': battle.combat.id, 'to_x': 6, 'to_y': 4,
         'expected_turn_token': turn_token(battle.combat), 'request_id': str(uuid4())}
     opened = await command(client, battle, '/move', battle.host, move)
-    assert opened['pending_movement'] and opened['movement_used'] == 1
+    assert opened['pending_movement'] and opened['movement_used'] == movement_cost
     assert opened['entity_positions'][battle.victim.id] == {'x': 4, 'y': 5, 'z': 20}
     prompt = opened['reaction_prompt']
     assert prompt['trigger'] == 'readied_spell'

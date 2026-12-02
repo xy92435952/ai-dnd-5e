@@ -15,13 +15,36 @@ def supports_hazard_control_save(continuation):
         return False
     source = continuation.get('source')
     if (continuation.get('hazard') or {}).get('trigger') == 'fall_damage':
-        return source in {'ordinary_move', 'pushing', 'reaction_move_fall'}
+        return source in {'ordinary_move', 'pushing', 'reaction_move_fall', 'area_push_fall'}
     return source in {'ordinary_move', 'turn_start', 'reaction_move', 'pushing', 'area_push'}
 
 
 def is_hazard_control_prompt(prompt):
     origin = (prompt or {}).get('continuation') or {}
     return origin.get('kind') == KIND and origin.get('source') == SOURCE
+
+
+def hazard_fall_save_key(prompt):
+    if is_hazard_control_prompt(prompt):
+        return KEYS[prompt['continuation']['choice']]
+    return 'pending_indomitable'
+
+
+def bind_fall_save(combat, target_id, prompt, fields, *, result=None):
+    if not prompt:
+        return
+    state = get_turn_state(combat, target_id)
+    key = hazard_fall_save_key(prompt)
+    saved = {**state[key], **fields}
+    if result is not None:
+        origin = deepcopy(saved['continuation'])
+        origin.get('hazard_parent', origin)['completed_hazard'] = deepcopy(result)
+        saved['continuation'] = origin
+    state[key] = saved
+    save_turn_state(combat, target_id, state)
+    prompt.update(fields)
+    if is_hazard_control_prompt(prompt):
+        prompt['continuation'] = saved['continuation']
 
 
 async def ground_turn_save_precedes_control_check(db, combat, prompt):

@@ -61,6 +61,7 @@ async def require_ai_area_fall_wait(db, session, combat, actor_id, token, prompt
     from services.combat_area_push_continuation_service import require_area_push_parent
     from services.combat_area_push_fall_service import require_area_push_fall, require_area_push_fall_hazard
     from services.combat_area_spell_service import require_area_plan
+    from services.combat_hazard_control_save_service import hazard_fall_save_key
     from services.combat_movement_frame_service import movement_frame
 
     def same_wait(candidate):
@@ -93,10 +94,11 @@ async def require_ai_area_fall_wait(db, session, combat, actor_id, token, prompt
         if not same_wait(state.get('pending_spell_reaction')):
             raise HTTPException(409, _AREA_FALL_MISMATCH)
     elif prompt.get('_area_push_fall_concentration'):
-        saved = state.get('pending_indomitable') or {}
+        saved = state.get(hazard_fall_save_key(prompt)) or {}
         if saved.get('pending_reaction_id') != prompt['pending_reaction_id'] or reactor != owner:
             raise HTTPException(409, _AREA_FALL_MISMATCH)
-        require_area_push_fall_hazard(combat, saved.get('continuation') or {}, wait_id=prompt['pending_reaction_id'])
+        origin = saved.get('continuation') or {}
+        require_area_push_fall_hazard(combat, origin.get('hazard_parent', origin), wait_id=prompt['pending_reaction_id'])
     else:
         saved = state.get('pending_attack_reaction')
         if not same_wait(saved):

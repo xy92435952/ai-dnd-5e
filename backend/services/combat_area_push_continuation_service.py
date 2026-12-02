@@ -460,6 +460,7 @@ async def _remember_ready_fall_wait(db, session, combat, owner, outer, req, resp
             strip_nested_ready_prompts(entry)
     moved = await finish_normal_root(db, session=session, combat=combat, owner_id=owner, frame=outer, movement=paused)
     fields = {'pending_movement': True, 'pending_save': moved['pending_save'], 'reaction_prompt': prompt,
+        'pending_after_damage': bool(moved.get('pending_after_damage')),
         'pending_damage': bool(feather_counter or response.get('pending_damage') or prompt.get('trigger') == 'fall_damage'),
         'pending_counterspell': feather_counter or bool(response.get('pending_counterspell')),
         'pending_defense': feather_counter or bool(response.get('pending_defense')),
@@ -487,7 +488,7 @@ async def _remember_ready_fall_wait(db, session, combat, owner, outer, req, resp
 def _finish_ready_fall_receipts(session, combat, outer):
     from services.combat_command_service import combat_receipt, remember_combat_response
 
-    flags = ('pending_damage', 'pending_defense', 'pending_counterspell')
+    flags = ('pending_damage', 'pending_defense', 'pending_counterspell', 'pending_after_damage')
     for saved in outer.get('child_receipts', []):
         receipt = combat_receipt(session, saved['key'])
         if receipt and receipt.response and any(receipt.response.get(flag) for flag in flags):
@@ -655,6 +656,7 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
     from services.combat_reaction_command_service import project_pending_reactions, reaction_command_payload
     from services.combat_ray_concentration_service import continue_ray_frame
     from services.combat_area_spell_continuation_service import area_ready_shield_binder
+    from services.combat_hazard_control_save_service import is_hazard_control_prompt
     from services.combat_ready_spell_hit_service import FRAME as READY_SPELL_HIT
     from services.combat_ready_trigger_service import area_ready_spell
     from services.ready_enemy_spell_shield_counterspell_service import FLAG as SPELL_SHIELD, require_ready_spell_origin
@@ -790,7 +792,8 @@ async def finish_area_push_child(db, *, session, combat, frame, owner_id, req, u
         await _broadcast_combat(session, None if response.get('combat_over') else combat, event, db=db)
     active = response.get('reaction_prompt') or {}
     nested_fall_wait = bool(source['family'] == 'area' and active.get('reaction_move_feather_fall_counterspell'))
-    if nested_fall_wait or (fall and active.get('area_push_feather_fall_counterspell')):
+    fall_save = bool(fall and (is_hazard_control_prompt(incoming) or child.get('pending_after_damage')))
+    if nested_fall_wait or (fall and active.get('area_push_feather_fall_counterspell')) or fall_save:
         from api.combat._shared import _broadcast_combat
         from schemas.ws_events import CombatUpdate
 

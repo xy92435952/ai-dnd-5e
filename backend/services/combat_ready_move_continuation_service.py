@@ -69,6 +69,8 @@ def paused_normal_move(session, combat, owner_id, frame, prompt):
     control_wait = is_hazard_control_prompt(prompt)
     if control_wait or 'pending_after_damage' in result:
         result['pending_after_damage'] = control_wait
+    if control_wait:
+        result['pending_save'] = True
     return _merge(result, frame['route'], req) if frame.get('route') else result
 
 
