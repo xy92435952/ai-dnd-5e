@@ -382,7 +382,8 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
     from schemas.ws_events import CombatUpdate
     state = save_paused_move(combat, req, **frame_args)
     from services.combat_opportunity_control_save_service import is_opportunity_control_prompt
-    after_damage = is_opportunity_control_prompt(pending_prompt)
+    from services.combat_hazard_control_save_service import is_hazard_control_prompt
+    after_damage = is_opportunity_control_prompt(pending_prompt) or is_hazard_control_prompt(pending_prompt)
     feather_counter = pending_prompt.get('move_feather_fall_counterspell')
     if pending_prompt.get('trigger') == 'fall_damage' or feather_counter:
         frame = movement_frame(combat, req.entity_id)

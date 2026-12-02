@@ -16,6 +16,8 @@ FEATHER_RESULTS = 'feather_fall_expiration_results'
 
 
 def turn_start_wait_fields(prompt):
+    from services.combat_hazard_control_save_service import is_hazard_control_prompt
+    control_wait = is_hazard_control_prompt(prompt)
     counter = bool(prompt and (prompt.get('hazard_absorb_counterspell') or prompt.get('enemy_hazard_absorb_counterspell')
         or prompt.get('return_feather_fall_counterspell') or prompt.get('confusion_shield_counterspell')
         or prompt.get('confusion_absorb_counterspell') or prompt.get('confusion_ready_defense_counterspell')
@@ -28,6 +30,7 @@ def turn_start_wait_fields(prompt):
         'awaiting_attack': (prompt or {}).get('resolution_stage') in {
             'before_attack', 'before_ready_action', 'before_attack_effect'},
         'reaction_prompt': prompt, 'player_can_react': bool(prompt), 'pending_movement': False,
+        **({'pending_after_damage': True} if control_wait else {}),
         **({'pending_counterspell': True} if counter else {})}
 
 
@@ -60,7 +63,8 @@ def _return_wait(combat, prompt):
 def _ordinary_wait(combat, entity_id, prompt, returned):
     wait = turn_start_wait_fields(prompt)
     result = {'trigger': 'turn_start', 'target_id': entity_id, 'pending_reaction_id': hazard_wait_identity(prompt),
-        **{key: wait[key] for key in ('pending_save', 'pending_damage', 'pending_defense', 'pending_counterspell') if key in wait}}
+        **{key: wait[key] for key in ('pending_save', 'pending_after_damage', 'pending_damage',
+            'pending_defense', 'pending_counterspell') if key in wait}}
     if returned:
         result['return_hazards'] = returned
     return _with_expirations(combat, result), prompt
@@ -365,6 +369,8 @@ def _refresh_origin_receipts(session, event_id, response, *, combat_id=None, ext
             record.response['entity_positions'] = deepcopy(response.get('entity_positions', previous['entity_positions']))
         if 'pending_counterspell' in previous or response.get('pending_counterspell'):
             record.response['pending_counterspell'] = bool(response.get('pending_counterspell'))
+        if 'pending_after_damage' in previous or response.get('pending_after_damage'):
+            record.response['pending_after_damage'] = bool(response.get('pending_after_damage'))
         if previous.get('return_boss'):
             from services.combat_banishment_return_boss_service import refresh_boss_return_prompt
 
@@ -529,7 +535,8 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
     over, outcome = boundary['combat_over'], boundary['outcome']
     turn_hazard, prompt = boundary['turn_start_hazard'], boundary['reaction_prompt']
     response = {**hazard_choice_response(character, req, result, save, narration, prompt=prompt,
-        concentration=bool(continuation.get('completed_hazard'))), **boundary,
+        concentration=bool(continuation.get('completed_hazard')),
+        control_damage='hazard_control_checkpoint' in continuation), **boundary,
         'turn_state': get_turn_state(combat, character.id), 'entity_positions': deepcopy(combat.entity_positions or {}),
         'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
         'confusion_turn': get_turn_state(combat, owner_id).get('confusion_turn'),
@@ -551,7 +558,8 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         actor_id=str(character.id), actor_name=character.name, target_id=str(character.id),
         target_state=response['target_state'], narration=narration, dice_result=response['dice_result'],
         turn_start_hazard=turn_hazard, turn_start_hazard_log=narration, round_number=combat.round_number,
-        reaction_prompt=prompt, pending_save=turn_start_wait_fields(prompt)['pending_save'], concentration_check=result.get('concentration_check'),
+        reaction_prompt=prompt, pending_save=turn_start_wait_fields(prompt)['pending_save'],
+        pending_after_damage=response.get('pending_after_damage'), concentration_check=result.get('concentration_check'),
         confusion_turn=response['confusion_turn'],
         next_turn_index=combat.current_turn_index, combat_over=over, outcome=outcome,
         confusion_end_save=response.get('confusion_end_save'), condition_end_saves=response.get('condition_end_saves') or [],

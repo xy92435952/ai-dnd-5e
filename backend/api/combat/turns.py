@@ -499,9 +499,11 @@ async def _end_player_turn_locked(
     if delayed_turn:
         turn_changed_payload["turn_order_delayed"] = bool(delayed_turn.get("moved"))
         turn_changed_payload["delayed_turn"] = delayed_turn
-    if has_expiration:
+    if has_expiration or response_payload.get('pending_after_damage'):
         turn_changed_payload.update(turn_start_hazard=turn_start_hazard,
             turn_start_hazard_log=turn_start_hazard_log, pending_save=response_payload['pending_save'])
+    if response_payload.get('pending_after_damage'):
+        turn_changed_payload['pending_after_damage'] = True
     if combat_over:
         await _broadcast_combat(
             session,

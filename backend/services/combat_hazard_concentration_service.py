@@ -32,10 +32,15 @@ async def finish_hazard_concentration(db, session, character, result, log):
 
 
 async def apply_hazard_with_concentration(db, *, session, combat, character, continuation, save, req=None):
-    from services.combat_hazard_decision_service import public_hazard_choices
     from services.combat_core_spell_service import wake_magical_sleep
-    from services.combat_reaction_command_service import reaction_command_payload
     from services.combat_hazard_absorb_service import supports_hazard_absorption, settle_hazard_absorption_choice
+    if 'hazard_control_checkpoint' in continuation:
+        # The environment save, defenses and HP change have already settled.
+        result = deepcopy(continuation['completed_hazard'])
+        checkpoint = deepcopy(continuation['hazard_control_checkpoint'])
+        if not checkpoint:
+            return result, None
+        return await _finish_paid_hazard(db, session, combat, character, continuation, result, checkpoint, req)
     if continuation.get('hazard_absorption_paid'):
         from services.hazard_absorb_counterspell_service import settle_paid
         settle_paid(db, session, combat, character, req, continuation, save)
@@ -67,7 +72,10 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
         result['absorb_elements'] = deepcopy(continuation['hazard_absorption_effect'])
     wake_magical_sleep(character, result['final_damage'])
     from services.combat_control_damage_save_service import settle_control_damage_save
-    damage_save = await settle_control_damage_save(db, session, character, result['final_damage'], combat=combat)
+    from services.combat_hazard_control_save_service import supports_hazard_control_save
+    checkpoint = {} if supports_hazard_control_save(continuation) else None
+    damage_save = await settle_control_damage_save(db, session, character, result['final_damage'], combat=combat,
+        choice_checkpoint=checkpoint)
     if damage_save:
         result['condition_damage_save'] = damage_save
     result['conditions'] = list(character.conditions or [])
@@ -77,11 +85,27 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
             'turn_start': 'turn_start', 'banishment_return': 'banishment_return'}[continuation['source']]
     if continuation.get('return_event_id') and not continuation.get('return_fall'):
         result['trigger'] = 'banishment_return'
+    return await _finish_paid_hazard(db, session, combat, character, continuation, result, checkpoint, req)
+
+
+async def _finish_paid_hazard(db, session, combat, character, continuation, result, checkpoint, req):
+    from services.combat_hazard_decision_service import public_hazard_choices
+    from services.combat_reaction_command_service import reaction_command_payload
     saved = {**deepcopy(continuation), 'hazard_concentration': True, 'completed_hazard': deepcopy(result)}
+    saved.pop('hazard_control_checkpoint', None)
     if req:
-        saved['hazard_receipts'] = [*saved.get('hazard_receipts', []),
-            {'key': f'reaction:{req.pending_reaction_id}', 'actor_id': str(character.id),
-                'payload': reaction_command_payload(req)}]
+        origin = {'key': f'reaction:{req.pending_reaction_id}', 'actor_id': str(character.id),
+            'payload': reaction_command_payload(req)}
+        prior = {receipt['key']: receipt for receipt in saved.get('hazard_receipts', [])}
+        saved['hazard_receipts'] = list({**prior, origin['key']: origin}.values())
+    if checkpoint and checkpoint.get('control_save_pending'):
+        from services.combat_hazard_control_save_service import pause_paid_hazard_control_save
+        prompt = await pause_paid_hazard_control_save(db, session, combat, character, saved, result, checkpoint)
+        result['conditions'] = list(character.conditions or [])
+        saved['completed_hazard'] = deepcopy(result)
+        if prompt:
+            await finish_hazard_concentration(db, session, character, result, None)
+            return result, prompt
     log = await do_concentration_check(character, result['final_damage'], str(session.id),
         session=session, combat=combat, continuation=saved, context=f"{result['label']}伤害后的专注豁免")
     await finish_hazard_concentration(db, session, character, result, log)
@@ -114,7 +138,7 @@ async def resume_hazard_concentration(db, *, session, combat, character, req, co
 def refresh_hazard_receipts(session, combat, continuation, response):
     """Standalone parents also refresh the earlier environmental-save receipt."""
     from services.combat_command_service import combat_receipt, remember_combat_response
-    fields = ('pending_save', 'pending_defense', 'pending_damage', 'pending_counterspell', 'narration',
+    fields = ('pending_save', 'pending_after_damage', 'pending_defense', 'pending_damage', 'pending_counterspell', 'narration',
         'reaction_prompt', 'actor_state', 'target_state', 'turn_state', 'class_resources',
         'combat_over', 'outcome', 'combat_revision', 'combat', 'concentration_check')
     for origin in continuation.get('hazard_receipts', []):

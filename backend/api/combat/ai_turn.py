@@ -584,9 +584,14 @@ async def ai_combat_turn(
                 from services.combat_turn_start_effect_service import waiting_confusion_hit
 
                 from services.combat_confusion_contact_service import waiting_confusion_contact
+                from services.combat_hazard_control_save_service import (
+                    ground_turn_save_precedes_control_check, is_hazard_control_prompt,
+                )
 
                 legacy_contact = result.pop('_legacy_confusion_contact', False)
-                hazard_wait = bool(legacy_contact or prompt.get('enemy_hazard_absorb_counterspell')
+                hazard_wait = bool(legacy_contact or is_hazard_control_prompt(prompt)
+                    or await ground_turn_save_precedes_control_check(db, combat, prompt)
+                    or prompt.get('enemy_hazard_absorb_counterspell')
                     or (combat and (waiting_confusion_hit(combat, prompt) or waiting_confusion_contact(combat, prompt))))
                 return_fall_wait = bool(prompt.get('return_feather_fall_counterspell') and prompt.get('hazard_target_id'))
                 from services.combat_ai_weapon_control_save_service import is_weapon_control_prompt

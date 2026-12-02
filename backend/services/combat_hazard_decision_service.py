@@ -179,7 +179,8 @@ async def resume_hazard_save(db, *, session, combat, character, req, continuatio
         db.add(GameLog(session_id=session.id, role='system', content=narration,
             log_type='combat', dice_result={'hazard': result}))
     response = hazard_choice_response(character, req, result, save, narration, prompt=prompt,
-        concentration=bool(continuation.get('completed_hazard')))
+        concentration=bool(continuation.get('completed_hazard')),
+        control_damage='hazard_control_checkpoint' in continuation)
     from services.combat_hazard_concentration_service import refresh_hazard_receipts
     refresh_hazard_receipts(session, combat, continuation, response)
     return response
@@ -194,15 +195,19 @@ def hazard_wait_identity(prompt):
         else prompt['pending_reaction_id'])
 
 
-def hazard_choice_response(character, req, result, save, narration, *, prompt=None, concentration=False):
+def hazard_choice_response(character, req, result, save, narration, *, prompt=None, concentration=False, control_damage=False):
     from services.combat_temporary_hp_service import build_character_target_state
     target = {**build_character_target_state(character), 'class_resources': dict(character.class_resources or {})}
     counter = bool(prompt and prompt.get('hazard_absorb_counterspell') is True)
     absorption = counter or bool(prompt and prompt.get('trigger') == 'hazard_absorb')
+    from services.combat_hazard_control_save_service import is_hazard_control_prompt
+    control_wait = is_hazard_control_prompt(prompt)
     if counter:
         narration += ' 本次伤害尚未结算，等待吸收元素的反制链完成。'
     elif absorption:
         narration += ' 本次伤害尚未结算，等待吸收元素或放弃。'
+    elif control_wait:
+        narration += ' 本次伤害已结算，等待持续效果的受伤豁免选择。'
     elif prompt:
         narration += ' 本次伤害已结算，等待专注豁免选择。'
     response = {'action': 'saving_throw', 'reaction_type': req.reaction_type,
@@ -212,6 +217,10 @@ def hazard_choice_response(character, req, result, save, narration, *, prompt=No
         'target_id': str(character.id), 'target_state': target, 'actor_state': target,
         'class_resources': dict(character.class_resources or {}),
         'reaction_effect': {'save': save, 'hazard': result}, 'dice_result': {'hazard': result}}
+    if control_wait or control_damage:
+        response['pending_after_damage'] = control_wait
+    if control_damage:
+        response['reaction_effect']['type'] = 'condition_damage_save_choice'
     if counter:
         response['pending_counterspell'] = True
     if result.get('cancelled') or result.get('concentration_choice_cancelled'):
@@ -223,5 +232,6 @@ def hazard_choice_response(character, req, result, save, narration, *, prompt=No
     if save and save.get('indomitable') and not response.get('cancelled'):
         reroll = save['indomitable']
         response['dice_roll'] = {'faces': 20, 'result': reroll['rolled_result'], 'rolls': reroll['rolls'],
-            'count': len(reroll['rolls']), 'label': '不屈：专注豁免' if concentration else '不屈：环境豁免'}
+            'count': len(reroll['rolls']), 'label': (
+                '不屈：受伤豁免' if control_damage else '不屈：专注豁免' if concentration else '不屈：环境豁免')}
     return response

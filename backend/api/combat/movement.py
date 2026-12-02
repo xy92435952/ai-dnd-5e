@@ -114,7 +114,8 @@ async def combat_move(session_id: str, req: MoveRequest,
     prompt = response.get('reaction_prompt') or {}
     waiting_fields = {}
     from services.combat_opportunity_control_save_service import is_opportunity_control_prompt
-    if is_opportunity_control_prompt(prompt):
+    from services.combat_hazard_control_save_service import is_hazard_control_prompt
+    if is_opportunity_control_prompt(prompt) or is_hazard_control_prompt(prompt):
         waiting_fields = {'reaction_prompt': prompt, 'player_can_react': True,
             'entity_positions': response.get('entity_positions'), 'pending_movement': True,
             'pending_after_damage': True, 'pending_save': True}
