@@ -144,7 +144,12 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         consume_enemy_absorb_rider(session, combat, attacker, effects['absorb_elements'])
     damage_result = apply_character_damage(character, damage, is_critical=bool(event.get("is_crit")))
     from services.combat_control_damage_save_service import settle_control_damage_save
-    damage_save = await settle_control_damage_save(db, session, character, damage, combat=combat, enemies=enemies)
+    checkpoint = {} if pending.get('ai_weapon_origin') else None
+    damage_save = await settle_control_damage_save(db, session, character, damage, combat=combat, enemies=enemies,
+        choice_checkpoint=checkpoint)
+    if checkpoint and checkpoint.get('control_save_pending'):
+        from services.combat_ai_weapon_control_save_service import capture_paid_weapon_save
+        capture_paid_weapon_save(combat, character, pending, checkpoint)
     maneuver_effect = None
     maneuver = (pending.get('deferred_hit_effects') or {}).get('movement_hit_maneuver')
     if maneuver and not hit_blocked:
@@ -230,6 +235,15 @@ async def finish_incoming_hit(db, session, combat, character, pending, settled, 
                               retaliation_prompt=None, continuation_origin=None):
     """Finish the already-paid hit after any fixed retaliation has resolved."""
     damage = settled['damage']
+    if pending.get('ai_weapon_origin'):
+        from services.combat_ai_weapon_control_save_service import advance_paid_weapon_save
+        prompt = await advance_paid_weapon_save(db, session, combat, character, pending, settled,
+            retaliation=retaliation, continuation_origin=continuation_origin)
+        if prompt:
+            target = {**build_character_target_state(character), 'target_name': character.name}
+            if retaliation:
+                target['retaliation'] = retaliation
+            return {**settled, 'target_state': target, 'reaction_prompt': prompt, 'concentration_check': None}
     concentration_log = await do_concentration_check(character, damage, session.id, session=session,
         combat=combat, continuation={'source': 'incoming_hit', 'pending_hit': deepcopy(pending),
             'damage': damage, 'receipt': deepcopy(continuation_origin)})

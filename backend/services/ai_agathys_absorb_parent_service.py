@@ -45,11 +45,15 @@ def agathys_wait_fields(prompt):
 
 
 def _root_wait(root, prompt):
+    from services.combat_ai_weapon_control_save_service import is_weapon_control_prompt
+    weapon_save = is_weapon_control_prompt(prompt)
     root.update(reaction_prompt=deepcopy(prompt), player_can_react=bool(prompt),
         pending_counterspell=bool((prompt or {}).get('instant_spell_id')),
         pending_defense=bool((prompt or {}).get(FLAG)),
         pending_damage=bool((prompt or {}).get(FLAG)),
-        pending_save=(prompt or {}).get('trigger') == 'failed_saving_throw')
+        pending_save=weapon_save or (prompt or {}).get('trigger') == 'failed_saving_throw')
+    if weapon_save or 'pending_after_damage' in root:
+        root['pending_after_damage'] = weapon_save
 
 
 def _parent_summary_response(combat, summary, *, prior=None):
@@ -234,7 +238,7 @@ def refresh_paid_agathys_after_hit(session, combat, pending, defender_id, respon
     """Move an Agathys turn receipt past a later concentration or damage choice."""
     attacker_id = pending.get('attacker_id')
     state, frame = _frame(combat, attacker_id)
-    aftermath = frame.get('agathys_after_damage') or {}
+    aftermath = frame.get('incoming_after_damage') or frame.get('agathys_after_damage') or {}
     if aftermath.get('defender_id') != str(defender_id):
         return
     summary = frame['incoming_summary']

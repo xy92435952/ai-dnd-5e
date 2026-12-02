@@ -589,6 +589,8 @@ async def ai_combat_turn(
                 hazard_wait = bool(legacy_contact or prompt.get('enemy_hazard_absorb_counterspell')
                     or (combat and (waiting_confusion_hit(combat, prompt) or waiting_confusion_contact(combat, prompt))))
                 return_fall_wait = bool(prompt.get('return_feather_fall_counterspell') and prompt.get('hazard_target_id'))
+                from services.combat_ai_weapon_control_save_service import is_weapon_control_prompt
+                weapon_save_wait = is_weapon_control_prompt(prompt)
                 agathys_wait = bool(prompt.get('enemy_agathys_absorb_counterspell'))
                 weapon_defense_wait = any(prompt.get(flag) for flag in ALLIED_WEAPON_FLAGS.values())
                 from services.enemy_riposte_weapon_absorb_service import MISS
@@ -611,7 +613,8 @@ async def ai_combat_turn(
                 dodge_wait = ai_dodge_event(combat, original_actor, original_token) if combat else None
                 dodge_applied = any(step.get('action') == 'dodge' and step.get('ready_action_results') for step in action_results)
                 if not (over or expiry_wait or defense_wait or hazard_wait or agathys_wait or area_fall_wait
-                        or move_fall_wait or return_fall_wait or weapon_defense_wait or riposte_wait or dodge_wait) and automatic_objective(combat):
+                        or move_fall_wait or return_fall_wait or weapon_defense_wait or riposte_wait or dodge_wait
+                        or weapon_save_wait) and automatic_objective(combat):
                     over, outcome = await check_and_cleanup_combat_outcome(
                         db, session=session, session_id=session_id,
                         enemies=list((session.game_state or {}).get('enemies', [])),
@@ -633,7 +636,7 @@ async def ai_combat_turn(
                     from services.combat_turn_state_service import save_turn_state
                     current_ai = _get_ts(combat, original_actor)
                     parent_ai = current_ai.get('ai_attack_continuation') or {}
-                    if any(parent_ai.get(key) for key in ('return_summary', 'ai_aftermath_id')) or (parent_ai
+                    if weapon_save_wait or any(parent_ai.get(key) for key in ('return_summary', 'ai_aftermath_id')) or (parent_ai
                             and result.get('pending_movement') and len(action_results) > 1):
                         parent_ai['return_prefix'] = deepcopy(action_results[:-1])
                         save_turn_state(combat, original_actor, current_ai)
@@ -664,7 +667,8 @@ async def ai_combat_turn(
                         allow_new_defense=bool(get_recharge_frame(combat) or recharge_displacement or expiry or area_fall_wait
                             or defense_wait or defense_effect or hazard_wait or hazard_effect or agathys_wait or agathys_effect
                             or return_fall_wait or return_fall or weapon_reaction_finished or weapon_defense_wait
-                            or weapon_defense_effect or riposte_wait or woke_sleeper or tracked_control_cast or dodge_boundary))
+                            or weapon_defense_effect or riposte_wait or woke_sleeper or tracked_control_cast or dodge_boundary
+                            or weapon_save_wait))
                     if agathys_wait:
                         from services.ai_agathys_absorb_parent_service import bind_paid_agathys_parent
 

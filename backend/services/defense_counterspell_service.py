@@ -302,6 +302,8 @@ async def resolve_cast(db, session, combat, window):
         'remaining_slots': dict(caster.spell_slots or {}) if owned else {},
         'combat_id': str(combat.id), 'combat_over': bool(not session.combat_active or context.get('closing_combat')), 'outcome': outcome,
         'lair_action_prompt': lair, 'legendary_action_prompt': None, 'dice_result': dice, 'special_action': dice}
+    from services.combat_ai_weapon_control_save_service import bind_weapon_save_wait
+    bind_weapon_save_wait(session, combat, settled, reaction, response)
     agathys_wait = bool((reaction or {}).get('enemy_agathys_absorb_counterspell'))
     if agathys_wait:
         from services.ai_agathys_absorb_parent_service import agathys_wait_fields

@@ -539,6 +539,9 @@ async def _use_reaction(
         elif choice.get('source') == 'ray_spell_damage':
             from services.combat_ray_concentration_service import resolve_ray_control_save
             resolve_control_save = resolve_ray_control_save
+        elif choice.get('source') == 'ai_weapon_damage':
+            from services.combat_ai_weapon_control_save_service import resolve_weapon_control_save
+            resolve_control_save = resolve_weapon_control_save
         elif choice.get('source') in {'area_spell_damage', 'acid_spell_damage'}:
             from services.combat_shared_spell_damage_service import resolve_shared_control_save
             resolve_control_save = resolve_shared_control_save
@@ -922,6 +925,8 @@ async def _use_reaction(
             agathys_wait_fields, bind_paid_agathys_parent, refresh_paid_agathys_after_hit,
         )
         from services.combat_banishment_return_ai_service import tag_ai_return_reaction
+        from services.combat_ai_weapon_control_save_service import bind_weapon_save_wait
+        weapon_save_wait = bind_weapon_save_wait(session, combat, settled_incoming, next_prompt, response)
         response.update(agathys_wait_fields(next_prompt))
         await tag_ai_return_reaction(db, session, combat, pending_reaction, response)
         remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=player_id,
@@ -949,7 +954,7 @@ async def _use_reaction(
                 outcome=outcome,
                 lair_action_prompt=lair_action_prompt,
                 legendary_action_prompt=legendary_action_prompt,
-                **agathys_wait_fields(next_prompt),
+                pending_after_damage=weapon_save_wait, **agathys_wait_fields(next_prompt),
             ),
             db=db,
         )
@@ -1390,6 +1395,8 @@ async def _use_reaction(
         agathys_wait_fields, bind_paid_agathys_parent, refresh_paid_agathys_after_hit,
     )
     from services.combat_banishment_return_ai_service import tag_ai_return_reaction
+    from services.combat_ai_weapon_control_save_service import bind_weapon_save_wait
+    weapon_save_wait = bind_weapon_save_wait(session, combat, settled_incoming, next_prompt, response)
     response.update(agathys_wait_fields(next_prompt))
     await tag_ai_return_reaction(db, session, combat, pending_reaction, response)
     remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=player_id,
@@ -1421,7 +1428,7 @@ async def _use_reaction(
             special_action=reaction_result,
             lair_action_prompt=lair_action_prompt,
             legendary_action_prompt=legendary_action_prompt,
-            **agathys_wait_fields(next_prompt),
+            pending_after_damage=weapon_save_wait, **agathys_wait_fields(next_prompt),
         ),
         db=db,
     )

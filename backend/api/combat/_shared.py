@@ -462,6 +462,7 @@ def _project_turn_states_for_viewer(
         state = public_move_state(state)
         state = {key: value for key, value in state.items() if key not in {'pending_rally_resolution', 'pending_temporary_hp_resolution'}}
         state = {key: value for key, value in state.items() if key not in {
+            'pending_ai_weapon_control_save',
             'ai_attack_continuation', 'ai_action_in_progress', 'ai_continue_turn', 'ai_start_token', 'pending_movement_continuation', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution', 'pending_attack_declaration', 'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_ready_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
         # A prepared move can contain a different character's child move.
         # Owning the outer turn state does not grant that child's decisions.

@@ -974,7 +974,7 @@ async def handle_ai_attack_action(
                                     tchar, result_obj, settled["reaction_prompt"], attacks_attempted,
                                     num_attacks, decision, decided_reason, total_damage + settled["damage"],
                                     all_narrations, ready_action_results, opportunity_attacks, concentration_checks, preserved_ready_states,
-                                    paid_hit=True, settled=settled)
+                                    paid_hit=True, settled=settled, first_attack=first_attack_roll.attack_roll)
                             # Concentration cleanup/retaliation may replace game_state.
                             state = session.game_state or {}
                             enemies = list(state.get("enemies", enemies))
@@ -1414,11 +1414,14 @@ async def _pause_ai_protection(db, session, combat, actor_id, actor_name, target
 
 async def _pause_ai_attack(db, session, combat, actor_id, actor_name, target, result,
                           prompt, completed, total, decision, reason, damage, narrations,
-                          ready_results, opportunities, concentration_checks, preserved_ready_states, *, paid_hit=False, settled=None):
+                          ready_results, opportunities, concentration_checks, preserved_ready_states, *,
+                          paid_hit=False, settled=None, first_attack=None):
+    from services.combat_ai_weapon_control_save_service import is_weapon_control_prompt
+    weapon_save_wait = is_weapon_control_prompt(prompt)
     agathys_wait = bool(prompt.get('enemy_agathys_absorb_counterspell'))
     settled_state = (settled or {}).get('target_state') or {}
     absorption = (settled_state.get('retaliation') or {}).get('enemy_absorption')
-    target_state = settled_state if agathys_wait or absorption else build_character_target_state(target)
+    target_state = settled_state if agathys_wait or absorption or weapon_save_wait else build_character_target_state(target)
     actor_state = _get_ts(combat, actor_id)
     from services.eldritch_knight_ai_service import record_ai_attack_budget
     record_ai_attack_budget(actor_state, decision, completed)
@@ -1427,7 +1430,8 @@ async def _pause_ai_attack(db, session, combat, actor_id, actor_name, target, re
             'incoming_summary': {'actor_id': actor_id, 'actor_name': actor_name,
                 'target_id': target.id, 'target_name': target.name, 'target_new_hp': target.hp_current,
                 'target_state': deepcopy(target_state), 'damage': damage, 'paid_hit': paid_hit,
-                'attack_result': deepcopy(result.attack_roll), 'narrations': list(narrations),
+                'attack_result': deepcopy(first_attack if weapon_save_wait and first_attack else result.attack_roll),
+                'narrations': list(narrations),
                 'maneuver_results': [], 'concentration_checks': deepcopy(concentration_checks),
                 'ready_action_results': deepcopy(ready_results),
                 'opportunities': [{key: value for key, value in item.items() if key != 'log'} for item in opportunities]},
@@ -1446,7 +1450,8 @@ async def _pause_ai_attack(db, session, combat, actor_id, actor_name, target, re
         dice_result={"attack": result.attack_roll, "damage": damage, "awaiting_reaction": True}))
     await commit_revisioned(db, session, session_changed=True, combat_changed=True)
     return {"actor_id": actor_id, "actor_name": actor_name, "narration": text,
-        "pending_save": prompt.get('trigger') == 'failed_saving_throw',
+        "pending_save": weapon_save_wait or prompt.get('trigger') == 'failed_saving_throw',
+        **({'pending_after_damage': True} if weapon_save_wait else {}),
         **({'pending_counterspell': True, 'pending_defense': True, 'pending_damage': True} if agathys_wait else {}),
         "attack_result": result.attack_roll, "damage": damage, "target_id": target.id,
         "target_new_hp": target.hp_current, "target_state": target_state,
