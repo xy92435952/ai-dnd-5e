@@ -40,8 +40,11 @@ async def resume_ready_spell_save(db, *, session, combat, character, req, contin
         context['cast_state'] = deepcopy(resolution)
     state.pop(FRAME, None)
     save_turn_state(combat, caster_id, state)
+    effect = {'initial_spell_save': True, 'save': deepcopy(save)}
+    if req.reaction_type == 'bardic_spell_save' and save.get('bardic_inspiration'):
+        effect['bardic_inspiration'] = deepcopy(save['bardic_inspiration'])
     response = await continue_ready_spell_choice(db, session=session, combat=combat, character=character,
-        req=req, effect={'initial_spell_save': True, 'save': deepcopy(save)}, frame=frame,
+        req=req, effect=effect, frame=frame,
         context=context, caster_id=caster_id)
     response['save'] = deepcopy(save)
     if save.get('indomitable'):

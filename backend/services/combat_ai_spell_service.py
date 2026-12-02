@@ -1000,7 +1000,13 @@ async def resolve_ai_spell_action(
         original_save_fields['toll_target_facts'] = deepcopy(toll_facts)
     saved_single_save = bool(blight_cast or toll_cast)
     blight_has_save = not blight_facts or blight_facts['branch'] != 'unaffected'
-    if combat is not None and blight_has_save and not ((area_plan or saved_single_save or is_acid_splash(spell_data)) and resolved_saves is not None) and not ((resume_hit or {}).get('ready_damage') or {}).get('rolled') and (not ready_cast or area_plan or core_kind == 'banishment' or spell_type == 'damage') and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
+    from services.combat_control_rules_service import uses_initial_bardic_choice
+    control_save_choice = uses_initial_bardic_choice(spell_data)
+    if (combat is not None and blight_has_save and spell_data.get('save')
+            and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}
+            and not ((area_plan or saved_single_save or is_acid_splash(spell_data)) and resolved_saves is not None)
+            and not ((resume_hit or {}).get('ready_damage') or {}).get('rolled')
+            and (not ready_cast or area_plan or core_kind == 'banishment' or spell_type == 'damage' or control_save_choice)):
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
@@ -1013,9 +1019,8 @@ async def resolve_ai_spell_action(
                 and (planned_area is None or str(item['id']) in planned_area)][:4]
         else:
             target_ids = [str(spell_target)] if spell_target else []
-        from services.combat_control_rules_service import uses_initial_bardic_choice
         if area_plan or saved_single_save or is_acid_splash(spell_data) or resume_save or await needs_human_spell_save_phase(
-                db, session, target_ids, include_bardic=bool(ready_cast) or uses_initial_bardic_choice(spell_data)):
+                db, session, target_ids, include_bardic=bool(ready_cast) or control_save_choice):
             grant_source = control_grant.model_dump(mode='json') if control_grant else (resumed or {}).get(GRANT)
             saved = deepcopy(resume_save) if resume_save else {
                 'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
