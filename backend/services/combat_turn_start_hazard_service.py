@@ -78,7 +78,8 @@ def _with_expirations(combat, result):
 def _expiration_wait(results, prompt):
     wait = turn_start_wait_fields(prompt)
     return {'trigger': FEATHER_EXPIRATION, FEATHER_RESULTS: results,
-        **{key: wait[key] for key in ('pending_save', 'pending_damage', 'pending_defense')},
+        **{key: wait[key] for key in ('pending_save', 'pending_damage', 'pending_defense', 'pending_after_damage')
+            if key in wait},
         'target_id': prompt['reactor_character_id'], 'pending_reaction_id': hazard_wait_identity(prompt)}, prompt
 
 
@@ -442,7 +443,7 @@ async def resume_turn_start_feather_expiration(db, *, session, combat, character
             windows = await _finish_windows(db, session, combat, after)
     wait = turn_start_wait_fields(prompt)
     response = {**hazard_choice_response(character, req, resolved, save, narration, prompt=prompt,
-        concentration=True), **windows, **wait,
+        concentration=True, control_damage='hazard_control_checkpoint' in continuation), **windows, **wait,
         'actor_id': str(character.id), 'turn_state': get_turn_state(combat, character.id),
         'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
         'confusion_turn': get_turn_state(combat, owner).get('confusion_turn'),
@@ -458,8 +459,8 @@ async def resume_turn_start_feather_expiration(db, *, session, combat, character
         actor_id=str(character.id), actor_name=character.name, target_id=str(character.id),
         target_state=response['target_state'], narration=narration, dice_result=response['dice_result'],
         turn_start_hazard=hazard, turn_start_hazard_log=ordinary_log, round_number=combat.round_number,
-        reaction_prompt=prompt, pending_save=wait['pending_save'], concentration_check=resolved.get('concentration_check'),
-        confusion_turn=response['confusion_turn'], next_turn_index=combat.current_turn_index,
+        reaction_prompt=prompt, pending_save=wait['pending_save'], pending_after_damage=wait.get('pending_after_damage'),
+        concentration_check=resolved.get('concentration_check'), confusion_turn=response['confusion_turn'], next_turn_index=combat.current_turn_index,
         combat_over=over, outcome=outcome, **windows), db=db)
     return await _project_combat_event_for_user(db, session, user_id, response)
 

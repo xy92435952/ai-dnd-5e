@@ -9,9 +9,13 @@ from services import feather_fall_motion_service as motion
 from services.combat_banishment_service import is_banished
 from services.combat_command_service import combat_command_fingerprint as fingerprint
 from services.combat_concentration_absence_service import finish_saved_damage_concentration
-from services.combat_concentration_service import do_concentration_check
+from services.combat_control_damage_choice_service import KEYS
+from services.combat_control_damage_save_service import settle_control_damage_save
 from services.combat_death_save_service import turn_token
-from services.combat_hazard_concentration_service import finish_hazard_concentration
+from services.combat_hazard_concentration_service import (
+    apply_hazard_with_concentration, finish_hazard_concentration, finish_paid_hazard,
+)
+from services.combat_hazard_control_save_service import bind_fall_save, hazard_fall_save_key, is_hazard_control_prompt
 from services.combat_hazard_decision_service import public_hazard_choices
 from services.combat_fall_move_service import land_fall
 from services.combat_hazard_service import hazard_result_to_log_text
@@ -141,12 +145,13 @@ async def _apply_trap_landing(db, session, combat, event, target, landing, conti
         'label': raw.get('name') or '羽落术到期坠落', 'target_type': 'character',
         'damage': actual_damage, 'applied': True, 'conditions': list(target.conditions or []),
         'saving_throw': {'ability': raw.get('save_ability'), 'dc': raw.get('save_dc'), **save}}
-    log = await do_concentration_check(target, actual_damage, str(session.id), session=session,
-        combat=combat, continuation=continuation, context=f'{result["label"]}伤害后的专注豁免')
-    if log:
-        log.dice_result = {**log.dice_result, 'damage_applied': actual_damage}
-    await finish_hazard_concentration(db, session, target, result, log)
-    return result
+    checkpoint = {}
+    damage_save = await settle_control_damage_save(db, session, target, actual_damage, combat=combat,
+        choice_checkpoint=checkpoint)
+    if damage_save:
+        result['condition_damage_save'] = damage_save
+        result['conditions'] = list(target.conditions or [])
+    return await finish_paid_hazard(db, session, combat, target, continuation, result, checkpoint)
 
 
 async def _apply_mapped_landing(db, session, combat, event, target, landing, continuation):
@@ -156,13 +161,29 @@ async def _apply_mapped_landing(db, session, combat, event, target, landing, con
     resolution = event['resolution']
     origin = resolution['mapped_fall_origin']
     fall = {**origin, 'position': event['position'], 'landing_z_ft': landing['z']}
-    result, _ = await land_fall(db, session, combat, target, fall, continuation=continuation,
+    result, prompt = await land_fall(db, session, combat, target, fall, continuation=continuation,
         damage_distance_ft=mapped_fall_damage_distance(event))
     result.update(trigger=SOURCE, position=landing)
     updates = {}
     await _release_grapples(db, session, combat, event['target_id'], updates, result)
     await release_separated_rescues(db, session, combat, {event['target_id']})
-    return {**result, **updates}
+    return {**result, **updates}, prompt
+
+
+def _store_landing_wait(db, session, combat, batch, event, result, prompt):
+    event['result'] = result
+    if not prompt:
+        _log_landing(db, session, result)
+        return None
+    control = is_hazard_control_prompt(prompt)
+    if control:
+        bind_fall_save(combat, event['target_id'], prompt, {}, result=result)
+    pending = get_turn_state(combat, event['target_id'])[hazard_fall_save_key(prompt)]
+    event.update(wait_id=pending['pending_reaction_id'], wait_kind='control' if control else 'concentration')
+    if not control:
+        event['check_stamp'] = fingerprint(pending['continuation']['check'])
+    _save_batch(session, batch)
+    return pending if control else public_hazard_choices(pending)
 
 
 async def _apply_landing(db, session, combat, batch, event, target, ledger, row):
@@ -172,17 +193,10 @@ async def _apply_landing(db, session, combat, batch, event, target, ledger, row)
     motion._save(session, ledger)
 
     continuation = {'source': SOURCE, 'hazard_concentration': True, SOURCE: _marker(batch, event),
-        'after': deepcopy(batch['after']), 'position': deepcopy(landing)}
+        'after': deepcopy(batch['after']), 'position': deepcopy(landing), 'hazard': {'trigger': SOURCE}}
     apply = _apply_mapped_landing if 'mapped_fall_origin' in event['resolution'] else _apply_trap_landing
-    result = event['result'] = await apply(db, session, combat, event, target, landing, continuation)
-    pending = get_turn_state(combat, event['target_id']).get(PENDING_INDOMITABLE) or {}
-    saved = pending.get('continuation') or {}
-    if saved.get(SOURCE) == _marker(batch, event):
-        event.update(wait_id=pending['pending_reaction_id'], check_stamp=fingerprint(saved['check']))
-        _save_batch(session, batch)
-        return public_hazard_choices(pending)
-    _log_landing(db, session, result)
-    return None
+    result, prompt = await apply(db, session, combat, event, target, landing, continuation)
+    return _store_landing_wait(db, session, combat, batch, event, result, prompt)
 
 
 async def _drain(db, session, combat, batch):
@@ -205,8 +219,9 @@ async def _drain(db, session, combat, batch):
             rule=event['resolution'].get('distance_rule') if mapped else None)
         if not current or current['stamp'] != event['stamp']:
             continue
-        if get_turn_state(combat, event['target_id']).get(PENDING_INDOMITABLE):
-            raise HTTPException(409, '请先处理当前已保存的专注选择。')
+        state = get_turn_state(combat, event['target_id'])
+        if any(state.get(key) for key in KEYS.values()):
+            raise HTTPException(409, '请先处理当前已保存的豁免选择。')
         prompt = await _apply_landing(db, session, combat, batch, event, target, ledger, row)
         if prompt:
             return _results(batch), prompt
@@ -220,11 +235,16 @@ async def begin_battle_feather_expirations(db, *, session, combat, entity_id, af
     if (session.game_state or {}).get(KEY):
         batch = _require_batch(session, combat)
         event = batch['events'][batch['index']]
-        pending = get_turn_state(combat, event['target_id']).get(PENDING_INDOMITABLE) or {}
-        if (batch['entity_id'] != str(entity_id) or batch['after'] != after
-                or not event.get('wait_id') or pending.get('pending_reaction_id') != event['wait_id']):
+        if batch['entity_id'] != str(entity_id) or batch['after'] != after or not event.get('wait_id'):
             raise HTTPException(409, STALE)
-        return _results(batch), public_hazard_choices(pending)
+        state = get_turn_state(combat, event['target_id'])
+        control = event.get('wait_kind') == 'control'
+        keys = KEYS.values() if control else (PENDING_INDOMITABLE,)
+        for key in keys:
+            prompt = state.get(key) or {}
+            if prompt.get('pending_reaction_id') == event['wait_id'] and is_hazard_control_prompt(prompt) == control:
+                return _results(batch), prompt if control else public_hazard_choices(prompt)
+        raise HTTPException(409, STALE)
 
     ledger = motion._ledger(session)
     binding = _binding(session, combat, ledger) if session.combat_active else None
@@ -263,11 +283,13 @@ def require_combat_feather_fall_expiration(session, combat, character, req, cont
     if binding and cast and row:
         trusted_origin = (_mapped_resolution(session, combat, ledger, event['cast_id'], cast, row,
             resolution.get('distance_rule')) == resolution if mapped else _original_valid(session, event['cast_id'], cast))
+    control = event.get('wait_kind') == 'control'
+    valid_check = ('hazard_control_checkpoint' in continuation if control else
+        continuation.get('kind') == 'concentration' and event.get('check_stamp') == fingerprint(continuation.get('check')))
     if (continuation.get('source') != SOURCE or continuation.get(SOURCE) != _marker(batch, event)
-            or continuation.get('kind') != 'concentration' or continuation.get('turn_token') != batch['turn_token']
+            or not valid_check or continuation.get('turn_token') != batch['turn_token']
             or continuation.get('after') != batch['after'] or continuation.get('position') != landing
             or not event.get('wait_id') or event['wait_id'] != req.pending_reaction_id
-            or event.get('check_stamp') != fingerprint(continuation.get('check'))
             or event['stamp'] != _event_stamp(event) or not event.get('result')
             or req.combat_id != str(combat.id) or req.pending_spell_id or req.target_id not in {None, identity}
             or event['target_id'] != identity or str(character.session_id) != str(session.id)
@@ -283,11 +305,16 @@ def require_combat_feather_fall_expiration(session, combat, character, req, cont
 async def resume_battle_feather_expirations(db, *, session, combat, character, req, continuation, save):
     """Finish this injury's saved check, then continue the original target order."""
     batch, event = require_combat_feather_fall_expiration(session, combat, character, req, continuation)
-    result = event['result']
-    _, log = finish_saved_damage_concentration(character, continuation, save, str(session.id))
-    log.dice_result = {**log.dice_result, 'damage_applied': result['damage']}
-    await finish_hazard_concentration(db, session, character, result, log)
-    _log_landing(db, session, result)
+    if 'hazard_control_checkpoint' in continuation:
+        result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
+            character=character, continuation=continuation, save=save, req=req)
+    else:
+        result, prompt = event['result'], None
+        _, log = finish_saved_damage_concentration(character, continuation, save, str(session.id))
+        log.dice_result = {**log.dice_result, 'damage_applied': result['damage']}
+        await finish_hazard_concentration(db, session, character, result, log)
+    if prompt := _store_landing_wait(db, session, combat, batch, event, result, prompt):
+        return _results(batch), prompt, deepcopy(result)
     batch['index'] += 1
     results, prompt = await _drain(db, session, combat, batch)
     return results, prompt, deepcopy(result)

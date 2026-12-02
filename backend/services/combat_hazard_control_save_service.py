@@ -14,7 +14,10 @@ def supports_hazard_control_save(continuation):
     if 'confusion_step' in continuation:
         return False
     source = continuation.get('source')
-    fall = (continuation.get('hazard') or {}).get('trigger') == 'fall_damage'
+    trigger = (continuation.get('hazard') or {}).get('trigger')
+    fall = trigger == 'fall_damage'
+    if source == 'feather_fall_expiration':
+        return bool(continuation.get(source)) and trigger in {'fall_damage', source}
     if continuation.get('return_event_id'):
         return source in {'banishment_return', 'turn_start'} and fall == bool(continuation.get('return_fall'))
     if fall:
@@ -108,6 +111,9 @@ async def resolve_hazard_control_save(db, *, session, combat, character, req, pr
             or result.get('target_id') != target_id or not result.get('final_damage')
             or not supports_hazard_control_save(parent) or not hazard_position_matches(combat, character, parent)):
         raise HTTPException(409, '原环境伤害的受伤豁免、目标或位置已改变，请刷新。')
+    if parent['source'] == 'feather_fall_expiration':
+        from services.combat_turn_start_hazard_service import require_turn_start_feather_expiration
+        require_turn_start_feather_expiration(session, combat, character, req, parent)
     if parent['source'] == 'ordinary_move':
         frame = movement_frame(combat, parent['movement_owner_id'], 0) or {}
         if (frame.get('phase') != 'hazard' or frame.get('turn_token') != origin['turn_token']

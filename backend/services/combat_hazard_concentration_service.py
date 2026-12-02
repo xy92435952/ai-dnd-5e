@@ -40,7 +40,7 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
         checkpoint = deepcopy(continuation['hazard_control_checkpoint'])
         if not checkpoint:
             return result, None
-        return await _finish_paid_hazard(db, session, combat, character, continuation, result, checkpoint, req)
+        return await finish_paid_hazard(db, session, combat, character, continuation, result, checkpoint, req)
     if continuation.get('hazard_absorption_paid'):
         from services.hazard_absorb_counterspell_service import settle_paid
         settle_paid(db, session, combat, character, req, continuation, save)
@@ -85,10 +85,11 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
             'turn_start': 'turn_start', 'banishment_return': 'banishment_return'}[continuation['source']]
     if continuation.get('return_event_id') and not continuation.get('return_fall'):
         result['trigger'] = 'banishment_return'
-    return await _finish_paid_hazard(db, session, combat, character, continuation, result, checkpoint, req)
+    return await finish_paid_hazard(db, session, combat, character, continuation, result, checkpoint, req)
 
 
-async def _finish_paid_hazard(db, session, combat, character, continuation, result, checkpoint, req):
+async def finish_paid_hazard(db, session, combat, character, continuation, result, checkpoint, req=None):
+    """Finalize after HP changes, pausing for optional control and concentration saves."""
     from services.combat_hazard_decision_service import public_hazard_choices
     from services.combat_reaction_command_service import reaction_command_payload
     saved = {**deepcopy(continuation), 'hazard_concentration': True, 'completed_hazard': deepcopy(result)}
@@ -108,6 +109,8 @@ async def _finish_paid_hazard(db, session, combat, character, continuation, resu
             return result, prompt
     log = await do_concentration_check(character, result['final_damage'], str(session.id),
         session=session, combat=combat, continuation=saved, context=f"{result['label']}伤害后的专注豁免")
+    if log and 'damage_application' in result:
+        log.dice_result = {**log.dice_result, 'damage_applied': result['damage']}
     await finish_hazard_concentration(db, session, character, result, log)
     pending = get_turn_state(combat, character.id).get('pending_indomitable') or {}
     if (pending.get('continuation') or {}).get('hazard_concentration'):
