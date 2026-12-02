@@ -392,10 +392,15 @@ async def confirm_spell_command(session_id, req, db, user_id, *, project_respons
     from services.rule_support_service import spell_admission_error
     unsupported = bool(spell_admission_error(spell_name, spell,
         has_illusion_placement='illusion_placement' in pending, has_disguise_cast='disguise_cast' in pending))
+    from services.combat_control_rules_service import uses_initial_bardic_choice
+    initial_bardic_choice = uses_initial_bardic_choice(spell)
+    if initial_bardic_choice and (req.use_bardic_inspiration or req.bardic_target_id):
+        raise HTTPException(400, '目标可在自己的豁免结果公布前选择是否使用吟游激励。')
     check_slow_delay = requires_slow_spell_roll(caster, pending, spell)
     pending["confirmation_payload"] = payload
     _save_ts(combat_obj, caster_entity_id, {**_get_ts(combat_obj, caster_entity_id), "pending_spell": pending})
-    if session.is_multiplayer and not req.use_bardic_inspiration and not unsupported and not toll_cast and not check_slow_delay:
+    if (session.is_multiplayer and not req.use_bardic_inspiration and not unsupported and not toll_cast
+            and not check_slow_delay and not initial_bardic_choice):
         prompt = await build_pending_bardic_spell_save_reaction(
             db,
             session=session,

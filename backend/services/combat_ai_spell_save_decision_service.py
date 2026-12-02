@@ -39,6 +39,8 @@ async def resume_ai_spell_save(db, *, session, combat, character, req, continuat
             or resolution.get('origin') != origin or resolution.get('phase') != continuation['phase']):
         raise HTTPException(409, 'AI法术的待处理豁免已经改变，请刷新。')
     resolution['phase'] = accept_spell_save_choice(continuation, save)
+    if continuation.get('choice') == 'bardic':
+        resolution['phase'].setdefault('bardic_choices', {})[str(character.id)] = True
     return await resume_paid_ai_cast(db, session=session, combat=combat, character=character,
         req=req, saved=saved, caster_id=caster_id, user_id=user_id, save=save)
 
@@ -121,6 +123,8 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
                 'reaction_prompt': prompt if prompt and prompt['reactor_character_id'] == str(character.id) else None,
                 'reaction_effect': {**(effect or {}), 'class_resources': dict(character.class_resources or {}),
                     **({'save': save} if save is not None else {})}}
+            if req.reaction_type == 'bardic_spell_save' and (bonus := (save or {}).get('bardic_inspiration')):
+                response['reaction_effect']['bardic_inspiration'] = bonus
             if (save or {}).get('indomitable'):
                 response['dice_roll'] = {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']), 'rolls': save['indomitable']['rolls'],
                     'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}
@@ -162,7 +166,8 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
             single_save_complete = not result.get('pending_save') and (
                 area_save.get('blight_spell_policy') == 1 and isinstance(area_save.get('blight_target_facts'), dict)
                 or area_save.get('toll_spell_policy') == 1 and isinstance(area_save.get('toll_target_facts'), dict))
-            if result.get('return_spell') or saved.get('damage_concentration') or acid or area_save_complete or single_save_complete or (saved.get('hit_resolution') or {}).get('area_sequence') or (saved.get('hit_resolution') or {}).get('missile_sequence') or (saved.get('hit_resolution') or {}).get('single_attack'):
+            initial_bardic_resolved = not result.get('pending_save') and (area_save.get('phase') or {}).get('bardic_choices')
+            if result.get('return_spell') or saved.get('damage_concentration') or acid or area_save_complete or single_save_complete or initial_bardic_resolved or (saved.get('hit_resolution') or {}).get('area_sequence') or (saved.get('hit_resolution') or {}).get('missile_sequence') or (saved.get('hit_resolution') or {}).get('single_attack'):
                 await sync_ai_spell_choices(db, session=session, combat=combat, saved=saved, result=result)
                 from services.combat_command_service import combat_receipt
                 response = combat_receipt(session, f'reaction:{req.pending_reaction_id}').response
@@ -197,6 +202,8 @@ async def sync_ai_spell_choices(db, *, session, combat, saved, result):
             'class_resources': dict(actor.class_resources or {}), 'remaining_slots': dict(actor.spell_slots or {}),
             'reaction_effect': {**effect, 'class_resources': dict(actor.class_resources or {})}}
         save = effect.get('save') or {}
+        if row['kind'] == 'bardic_spell_save' and (bonus := save.get('bardic_inspiration')):
+            answer['reaction_effect']['bardic_inspiration'] = bonus
         if save.get('indomitable'):
             answer['dice_roll'] = {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']),
                 'rolls': save['indomitable']['rolls'], 'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}

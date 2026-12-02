@@ -314,7 +314,8 @@ export default function SpellModal({
   const canCast = !effectiveCastDisabledReason
   const selectedTargetEntity = primaryTarget ? combat?.entities?.[primaryTarget] : null
   const selectedTargetBardic = getBardicInspiration(selectedTargetEntity)
-  const showBardicSpellSave = Boolean(selectedSpell?.save && selectedTargetBardic)
+  const showBardicSpellSave = Boolean(selectedSpell?.save && selectedTargetBardic
+    && !spellNameMatches(selectedSpell, 'Hideous Laughter'))
   const castPlan = useMemo(() => buildSpellCastPlan({
     spell: effectiveSpell,
     level,

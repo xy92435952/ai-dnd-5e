@@ -1013,7 +1013,9 @@ async def resolve_ai_spell_action(
                 and (planned_area is None or str(item['id']) in planned_area)][:4]
         else:
             target_ids = [str(spell_target)] if spell_target else []
-        if area_plan or saved_single_save or is_acid_splash(spell_data) or resume_save or await needs_human_spell_save_phase(db, session, target_ids, include_bardic=bool(ready_cast)):
+        from services.combat_control_rules_service import uses_initial_bardic_choice
+        if area_plan or saved_single_save or is_acid_splash(spell_data) or resume_save or await needs_human_spell_save_phase(
+                db, session, target_ids, include_bardic=bool(ready_cast) or uses_initial_bardic_choice(spell_data)):
             grant_source = control_grant.model_dump(mode='json') if control_grant else (resumed or {}).get(GRANT)
             saved = deepcopy(resume_save) if resume_save else {
                 'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),

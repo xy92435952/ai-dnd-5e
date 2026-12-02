@@ -5,6 +5,7 @@
     "immune_intelligence_at_most": 4,
     "add_condition": "prone",
     "prevents_standing": true,
+    "initial_bardic_choice": true,
     "damage_save": "advantage"
   },
   "Hold Person": {

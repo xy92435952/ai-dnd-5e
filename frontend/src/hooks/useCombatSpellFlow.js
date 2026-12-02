@@ -170,7 +170,8 @@ export function useCombatSpellFlow({
       const targetIds = disguise ? [playerId] : illusion ? [] : pairedTargets || blightTargets || fireBoltTargets || missiles || slowIds || acidIds || banishIds || rays || collectSpellCastTargetIds({ spell: areaSpell, selectedTarget, playerId, combat, aoeHover: center, level })
       const bardicTarget = targetIds.includes(selectedTarget) ? selectedTarget : (targetIds.length === 1 ? targetIds[0] : null)
       const bardicEntity = combat?.entities?.[bardicTarget] || (caster?.id === bardicTarget ? caster : null)
-      const useBardic = Boolean(useBardicSpellSave && (spell.save || spell.save_ability || spell.saving_throw)
+      const useBardic = Boolean(useBardicSpellSave && !spellNameMatches(spell, 'Hideous Laughter')
+        && (spell.save || spell.save_ability || spell.saving_throw)
         && bardicTarget && getBardicInspiration(bardicEntity))
       if (useBardicSpellSave && !useBardic) setUseBardicSpellSave?.(false)
       const rayTargeting = rays && placement.ray_targeting

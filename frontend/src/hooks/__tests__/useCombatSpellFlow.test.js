@@ -469,6 +469,15 @@ describe('authoritative spell flow', () => {
     expect(spellConfirm).toHaveBeenCalledWith('s', 'pending', { useBardicInspiration: true, bardicTargetId: 'p' })
     expect(rollDice3D).not.toHaveBeenCalled()
   })
+  it('leaves Laughter Bardic Inspiration to the authoritative defender prompt', async () => {
+    const p = props({ useBardicSpellSave: true, selectedTarget: 'p' })
+    p.combat.entities.p.class_resources = { bardic_inspiration: { die: 'd8', uses_remaining: 1 } }
+    const { result } = renderHook(() => useCombatSpellFlow(p))
+    await act(() => result.current.handleCastSpell({ ...spell, name: '塔莎狂笑术',
+      name_en: 'Hideous Laughter', save: 'wis' }, 0))
+    expect(spellConfirm).toHaveBeenCalledWith('s', 'pending', {})
+    expect(rollDice3D).not.toHaveBeenCalled()
+  })
   it('merges resurrection state from the authoritative result', async () => {
     spellConfirm.mockResolvedValue({ narration: 'restored', resurrection_results: [{ target_id: 'p',
       hp_current: 1, conditions: [], death_saves: { successes: 0, failures: 0 }, is_dead: false }] })

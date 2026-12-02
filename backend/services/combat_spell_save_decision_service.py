@@ -57,6 +57,10 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
     require_area_ready_confirmed_receipts(session, combat, str(caster_id), pending, origin)
     pending = deepcopy(pending)
     pending['save_resolution']['phase'] = accept_spell_save_choice(continuation, save)
+    if continuation.get('choice') == 'bardic':
+        pending['initial_bardic_receipt'] = {'pending_id': req.pending_reaction_id,
+            'kind': req.reaction_type, 'actor_id': str(character.id),
+            'payload': reaction_command_payload(req), 'save': deepcopy(save)}
     from services.combat_spell_reference_service import saved_spell_name
     from services.combat_blight_cast_service import saved_blight_cast
     from services.combat_toll_cast_service import saved_toll_cast
@@ -123,11 +127,24 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
         response.pop('remaining_slots', None)
         response['caster_turn_state'] = response.pop('turn_state', None)
         response['_caster_turn_state_owner_id'] = str(caster_id)
+    if req.reaction_type == 'bardic_spell_save' and (bonus := save.get('bardic_inspiration')):
+        response['reaction_effect']['bardic_inspiration'] = bonus
     if save.get('indomitable'):
         response['dice_roll'] = {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']), 'rolls': save['indomitable']['rolls'],
             'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
+    prior_bardic = pending.get('initial_bardic_receipt')
+    if prior_bardic and prior_bardic['pending_id'] != req.pending_reaction_id:
+        prior_save = prior_bardic['save']
+        answer = {**response, 'reaction_type': prior_bardic['kind'],
+            'pending_reaction_id': prior_bardic['pending_id'],
+            'reaction_effect': {**response['reaction_effect'], 'save': prior_save}}
+        answer.pop('dice_roll', None)
+        if prior_save.get('bardic_inspiration'):
+            answer['reaction_effect']['bardic_inspiration'] = prior_save['bardic_inspiration']
+        remember_combat_response(session, key=f"reaction:{prior_bardic['pending_id']}", combat_id=str(combat.id),
+            actor_id=prior_bardic['actor_id'], payload=prior_bardic['payload'], response=answer)
     sequence = pending.get('area_sequence') or pending.get('acid_sequence') or (pending.get('single_attack') if original_cast else None)
     if sequence:
         from services.combat_ray_spell_service import sync_ray_choice_receipts

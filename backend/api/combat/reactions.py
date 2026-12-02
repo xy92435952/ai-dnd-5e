@@ -743,10 +743,9 @@ async def _use_reaction(
             and not await allows_paid_pushing_rebuke(db, session, combat, ts, req)):
         assert_no_pending_attack(combat)
     bardic_continuation = (ts.get('pending_bardic_spell_save_reaction') or {}).get('continuation') or {}
-    if ((bardic_continuation.get('origin') or {}).get('source') == 'ready_spell'
-            or (bardic_continuation.get('origin') or {}).get('single_rider')):
-        from services.combat_ready_bardic_save_service import resolve_ready_bardic_save
-        return await resolve_ready_bardic_save(db, session=session, combat=combat, character=player, req=req, user_id=user_id)
+    if bardic_continuation.get('kind') == 'spell_save' and bardic_continuation.get('choice') == 'bardic':
+        from services.combat_ready_bardic_save_service import resolve_spell_bardic_save
+        return await resolve_spell_bardic_save(db, session=session, combat=combat, character=player, req=req, user_id=user_id)
     if ts.get('pending_indomitable') or req.reaction_type == 'indomitable':
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
         return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)

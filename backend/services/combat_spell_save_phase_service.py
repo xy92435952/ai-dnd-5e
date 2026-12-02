@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from models import Character
 from services.character_control_service import is_ai_controlled
 from services.combat_condition_immunity_service import is_condition_immune
+from services.combat_control_rules_service import control_immunity, spell_control_rule
 from services.combat_death_save_service import turn_token
 from services.combat_spell_effect_service import roll_spell_save, resolve_spell_condition, spell_applies_condition
 from services.combat_turn_state_service import get_turn_state, save_turn_state
@@ -70,6 +71,9 @@ async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name
             raise HTTPException(409, '待处理法术的豁免上下文已经改变，请刷新。')
     condition = resolve_spell_condition(spell_name, spell)[0] if spell_applies_condition(spell.get('type'), spell_name, spell) else None
     enemies = enemies if enemies is not None else (session.game_state or {}).get('enemies', [])
+    control_rule = spell_control_rule(spell)
+    offers_bardic = (origin.get('source') == 'ready_spell' or origin.get('single_rider')
+        or (control_rule and control_rule.initial_bardic_choice and not origin.get('bardic_receipt')))
     while phase.get('pending_target') or phase['remaining']:
         resuming_bardic = phase.pop('pending_target', None)
         target_id = resuming_bardic or phase['remaining'].pop(0)
@@ -79,8 +83,6 @@ async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name
             raise HTTPException(403, '法术目标不属于当前战役。')
         if character is None and enemy is None:
             raise HTTPException(409, '待处理法术目标已不存在，请刷新。')
-        from services.combat_control_rules_service import control_immunity, spell_control_rule
-        control_rule = spell_control_rule(spell)
         if not resuming_bardic and control_rule and (immunity := control_immunity(control_rule, enemy or character)):
             phase['results'][target_id] = {'success': True, 'unaffected': immunity}
             continue
@@ -101,9 +103,9 @@ async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name
             additional_disadvantage=(signature.get('save_disadvantage') or {}).get(target_id))
         phase['bardic_spent'] = bardic_state['spent']
         phase['results'][target_id] = saved
-        if (origin.get('source') == 'ready_spell' or origin.get('single_rider')) and character is not None and not immune:
-            from services.combat_ready_bardic_save_service import offer_ready_bardic_save
-            prompt = offer_ready_bardic_save(session, combat, character, spell_name, origin, phase, saved)
+        if offers_bardic and not resuming_bardic and character is not None and not immune:
+            from services.combat_ready_bardic_save_service import offer_spell_bardic_save
+            prompt = offer_spell_bardic_save(session, combat, character, spell_name, origin, phase, saved)
             if prompt:
                 return phase, prompt
         if (character is not None and not immune and not is_ai_controlled(session, character)

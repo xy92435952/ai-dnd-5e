@@ -30,6 +30,7 @@ class ControlRule(BaseModel):
     target_separation_ft: int | None = Field(default=None, gt=0)
     add_condition: Literal['prone'] | None = None
     prevents_standing: bool = False
+    initial_bardic_choice: bool = False
     damage_save: Literal['advantage'] | None = None
     ordinary_material: OrdinaryMaterial | None = None
     audit_gaps: list[str] = Field(default_factory=list)
@@ -49,6 +50,11 @@ def spell_control_rule(spell):
     if spell and spell.get('rules_version', '5e_2014') == '5e_2014':
         return CONTROL_RULES.get(spell.get('name_en'))
     return None
+
+
+def uses_initial_bardic_choice(spell):
+    rule = spell_control_rule(spell)
+    return bool(rule and rule.initial_bardic_choice)
 
 
 def effect_control_rule(metadata, condition=None):

@@ -546,8 +546,9 @@ async def confirm_pending_spell(
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
+        from services.combat_control_rules_service import uses_initial_bardic_choice
         if area_plan or blight_cast or toll_cast or is_acid_splash(spell) or resolution or await needs_human_spell_save_phase(db, session, target_ids,
-                include_bardic=save_origin.get('source') == 'ready_spell' or check_slow):
+                include_bardic=save_origin.get('source') == 'ready_spell' or check_slow or uses_initial_bardic_choice(spell)):
             if not resolution:
                 resolution = {'origin': deepcopy(save_origin), 'phase': None, 'spell_resource': spell_resource,
                     'spell_context': deepcopy(spell_context),
