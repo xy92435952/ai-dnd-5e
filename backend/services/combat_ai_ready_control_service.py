@@ -1,4 +1,4 @@
-"""Build and execute bounded enemy Ready options for reviewed control spells."""
+"""Build enemy control-spell options and execute their Ready declarations."""
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -15,12 +15,12 @@ from services.spell_reference_service import canonical_spell_name, character_rea
 from services.spell_service import spell_service
 
 SPELL = 'Hideous Laughter'
-MENU = '_control_ready_options'
+MENU = '_enemy_control_spell_options'
 GRANT = '_monster_spell_grant'
 GRANT_ID = '_monster_spell_grant_id'
 
 
-def _ready_payments(session, caster, name, spell, participants):
+def _spell_payments(session, caster, name, spell, participants):
     from services.combat_ai_role_decision_service import _available_spell_level
     from services.spell_material_service import material_error
 
@@ -38,8 +38,8 @@ def _ready_payments(session, caster, name, spell, participants):
     return payments
 
 
-def enemy_control_ready_options(session, combat, caster, party, enemies):
-    """Choose a legal adjacent trigger square for each visible upcoming opponent."""
+def enemy_control_spell_options(session, combat, caster, party, enemies):
+    """Offer a current target for authored casts and an adjacent square for Ready."""
     from services.banishment_world_service import present_in_scene
     from services.combat_area_target_service import sphere_board_position
     from services.combat_charmed_service import is_charmed_by_target
@@ -57,9 +57,11 @@ def enemy_control_ready_options(session, combat, caster, party, enemies):
     origin = positions.get(actor_id)
     if not spell_control_rule(spell) or not sphere_board_position(origin) or not present_in_scene(caster, session):
         return []
-    payments = _ready_payments(session, caster, name, spell, [*party, *enemies])
+    payments = _spell_payments(session, caster, name, spell, [*party, *enemies])
     if not payments:
         return []
+    grant_payments = [payment for payment in payments if GRANT_ID in payment]
+    turn_state = get_turn_state(combat, actor_id)
     order = combat.turn_order or []
     upcoming = [*order[combat.current_turn_index + 1:], *order[:combat.current_turn_index]]
     targets = {str(actor.id): actor for actor in party}
@@ -67,12 +69,20 @@ def enemy_control_ready_options(session, combat, caster, party, enemies):
     for entry in upcoming:
         target_id = str(entry.get('character_id'))
         target, point = targets.get(target_id), positions.get(target_id)
-        if (target is None or target.hp_current <= 0 or has_speed_zero_condition(target)
-                or not present_in_scene(target, session)
+        if (target is None or target.hp_current <= 0 or not present_in_scene(target, session)
                 or is_charmed_by_target(caster.get('conditions'), caster.get('condition_durations'), target_id)
                 or not sphere_board_position(point) or not can_see_fear_source(caster, target, origin, point, grid)):
             continue
 
+        if distance_with_elevation(chebyshev_distance(origin, point), origin, point) <= spell['range']:
+            for payment in grant_payments:
+                option = {**payment, 'action_type': 'spell', 'action_name': name, 'target_id': target_id,
+                    'move_first': False, 'reason': '用当前可用的怪物施法来源控制可见对手',
+                    '_score': 49 if not caster.get('concentration') else 30}
+                if decision_allowed(turn_state, option, actor=caster):
+                    options.append(option)
+        if has_speed_zero_condition(target):
+            continue
         squares = ({'x': point['x'] + dx, 'y': point['y'] + dy, 'z': point.get('z', 0)}
             for dx, dy in ((-1, 0), (0, -1), (0, 1), (1, 0), (-1, -1), (-1, 1), (1, -1), (1, 1)))
         square = next((square for square in squares if sphere_board_position(square)
@@ -88,7 +98,7 @@ def enemy_control_ready_options(session, combat, caster, party, enemies):
             option = {**payment, 'action_type': 'ready_spell', 'action_name': name,
                 'target_id': target_id, 'move_first': False, 'reason': '准备控制法术，等可见对手进入所选格子',
                 '_score': 36 if not caster.get('concentration') else 24, '_ready_spell_triggers': [trigger]}
-            if decision_allowed(get_turn_state(combat, actor_id), option, actor=caster):
+            if decision_allowed(turn_state, option, actor=caster):
                 options.append(option)
     return options
 
@@ -108,8 +118,8 @@ async def declare_enemy_control_ready(db, *, session, combat, caster, enemies, d
     party = await CharacterRoster(db, session).party()
     level, target_id = decision['spell_level'], decision.get('target_id')
     selected = decision.get('_ready_spell_trigger')
-    options = enemy_control_ready_options(session, combat, caster, party, enemies)
-    option = next((option for option in options if option['target_id'] == target_id
+    options = enemy_control_spell_options(session, combat, caster, party, enemies)
+    option = next((option for option in options if option['action_type'] == 'ready_spell' and option['target_id'] == target_id
         and option['spell_level'] == level and option.get(GRANT_ID) == decision.get(GRANT_ID)
         and any({key: value for key, value in trigger.items() if key != 'label'} == selected
             for trigger in option['_ready_spell_triggers'])), None)

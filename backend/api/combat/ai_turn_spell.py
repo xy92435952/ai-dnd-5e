@@ -33,7 +33,8 @@ def _build_ai_spell_dice_result(spell_resolution, tactical_decision: dict | None
     from services.combat_minor_illusion_service import is_minor_illusion
     if is_minor_illusion(spell_data) or is_disguise_self(spell_data):
         tactical_decision = None  # Appearance and location are actor-scoped observations.
-    elif (tactical_decision or {}).get(AI_ACTION_SOURCE) or distant_cure or twinned_cure:
+    elif ((tactical_decision or {}).get(AI_ACTION_SOURCE) or (tactical_decision or {}).get('_monster_spell_grant_id')
+            or distant_cure or twinned_cure):
         from services.combat_ai_role_decision_service import tactical_decision_metadata
         tactical_decision = tactical_decision_metadata(tactical_decision)
     damage_type = getattr(spell_resolution, "damage_type", None)
@@ -292,10 +293,12 @@ async def handle_ai_spell_action(
 
     if is_enemy and spell_data and not resume_spell and not resume_cast:
         from services.spell_material_service import material_error
-        sensory_grant = (decision.get('_monster_spell_grant_id') and decision.get('_planned')
-            and spell_data.get('name_en') in {'Minor Illusion', 'Disguise Self'})
+        from services.combat_ai_ready_control_service import SPELL as LAUGHTER
+        monster_grant = (decision.get('_monster_spell_grant_id') and decision.get('_planned')
+            and spell_data.get('name_en') in {'Minor Illusion', 'Disguise Self', LAUGHTER})
         subtle = decision.get('_planned') and decision.get('_disguise_metamagic') == 'subtle'
-        if not sensory_grant and material_error(enemy, spell_data, others=[*all_characters, *enemies],
+        # The executor validates the authored grant and its remaining components.
+        if not monster_grant and material_error(enemy, spell_data, others=[*all_characters, *enemies],
                 target_ids=[str(decided_target_id)] if decided_target_id else [], omit_verbal_somatic=subtle):
             return None
         from fastapi import HTTPException
@@ -466,7 +469,8 @@ async def handle_ai_spell_action(
                     attack_result=deepcopy(waiting.context['attack_roll']))
         result = remember_manual_ai_completion(db, session, combat, actor_id, cast_saved, result)
         control_save_wait = missile and (waiting.prompt.get('continuation') or {}).get('kind') == 'control_damage_save'
-        if enemy_cast_wait or control_save_wait:
+        monster_grant_save = not defense and bool(waiting.context.get('_monster_spell_grant'))
+        if enemy_cast_wait or control_save_wait or monster_grant_save:
             remember_result(session, combat, actor_id, saved['turn_token'], result, saved=saved,
                 allow_new_defense=True)
         if enemy_cast_wait and not (area_hazard or area_fall_counter) and resume_cast:

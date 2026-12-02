@@ -386,6 +386,7 @@ async def resolve_ai_spell_action(
     from services.cantrip_scaling_service import spell_damage_level
     from services.combat_ray_spell_service import is_ray_spell
     from services.combat_acid_splash_service import is_acid_splash, validate_first_cantrip_targets
+    from services.combat_ai_ready_control_service import GRANT, GRANT_ID, SPELL as LAUGHTER
     from services.artificer_initiate_service import AI_ACTION_SOURCE, SOURCE_ID as INITIATE_FREE, validate_action_selection
     from services.combat_ai_cure_wounds_service import AI_DISTANT_CURE, validate_twinned_ai_targets
     from services.metamagic_service import TWINNED_CURE_WOUNDS
@@ -399,6 +400,7 @@ async def resolve_ai_spell_action(
     slow_roll = (resumed or {}).get('_slow_spell_roll', 0)
     slow_completion = bool((resumed or {}).get('_slow_ai_completion'))
     illusion_facts = {}
+    control_grant = None
     starting_completion = slow_completion and resumed is resume_counter
     missile_plan = deepcopy((resumed or {}).get('magic_missile_plan'))
     orb_plan = deepcopy((resumed or {}).get('chromatic_orb_plan'))
@@ -506,6 +508,17 @@ async def resolve_ai_spell_action(
                 has_disguise_cast=bool(decision.get('_disguise_cast'))):
             return None
         spell_level = resolve_ai_spell_level(decision, spell_data)
+        if spell_data.get('name_en') == LAUGHTER and GRANT_ID in decision and not ready_cast:
+            from services.banishment_world_service import present_in_scene
+            from services.monster_spellcasting_service import available_monster_spell_grants
+            if (not is_enemy or not isinstance(caster, dict) or not decision.get('_planned')
+                    or combat is None or counter_origin is None or not present_in_scene(caster, session)
+                    or type(decision.get('spell_level')) is not int):
+                return None
+            control_grant = next((grant for grant in available_monster_spell_grants(session, caster, spell_data)
+                if grant.id == decision[GRANT_ID] and grant.level == decision['spell_level']), None)
+            if control_grant is None:
+                return None
         initiate_source = decision.get(AI_ACTION_SOURCE)
         distant_cure = decision.get(AI_DISTANT_CURE) is True
         twinned_cure = decision.get(TWINNED_CURE_WOUNDS) is True
@@ -564,7 +577,8 @@ async def resolve_ai_spell_action(
                 return None
 
         from services.third_caster_learning_service import third_caster_spell_access_error
-        if not ready_cast and not initiate_source and third_caster_spell_access_error(caster, spell_name, spell_data, spell_level):
+        if (not ready_cast and not initiate_source and control_grant is None
+                and third_caster_spell_access_error(caster, spell_name, spell_data, spell_level)):
             return None
 
         from services.cantrip_source_service import bind_spell, spell_derived, CAST_KEY
@@ -583,7 +597,7 @@ async def resolve_ai_spell_action(
                 spell_data = bind_fire_bolt_damage(spell_data, character_level)
         casting_derived = spell_derived(caster, spell_data, actor_derived)
         spell_mod = _spell_modifier(casting_derived)
-        spell_save_dc = casting_derived.get("spell_save_dc", 13)
+        spell_save_dc = control_grant.save_dc if control_grant else casting_derived.get("spell_save_dc", 13)
         if is_minor_illusion(spell_data) or is_disguise_self(spell_data):
             if ready_cast or counter_origin is None:
                 return None
@@ -701,6 +715,15 @@ async def resolve_ai_spell_action(
                     enemies=enemies)
             except HTTPException:
                 return None
+            from services.combat_charmed_service import charmed_harmful_spell_target_id
+            if charmed_harmful_spell_target_id(_entity_conditions(caster), _entity_field(caster, 'condition_durations'),
+                    spell_name=spell_name, spell=spell_data, target_ids=core_targets):
+                return None
+            if control_grant:
+                target = await db.get(Character, spell_target)
+                if (target is None or not present_in_scene(target, session)
+                        or not any(str(entry['character_id']) == str(spell_target) for entry in combat.turn_order)):
+                    return None
         if spell_data.get('name_en') in {'Acid Splash', 'Poison Spray', 'Ray of Frost', 'Chill Touch', 'Shocking Grasp'} and combat is not None:
             chosen = (decision.get('_acid_targets') if is_acid_splash(spell_data) else None)
             if chosen is None:
@@ -802,7 +825,7 @@ async def resolve_ai_spell_action(
         from schemas.monster_spellcasting import MonsterSpellGrant
         from services.monster_spellcasting_service import pay_monster_spell_grant
         grant_data = illusion_facts.get('_monster_spell_grant')
-        grant = MonsterSpellGrant.model_validate(grant_data) if grant_data else None
+        grant = control_grant or (MonsterSpellGrant.model_validate(grant_data) if grant_data else None)
         disguise_resource = (illusion_facts.get('disguise_cast') or {}).get('resource')
         try:
             material_plan = None
@@ -899,6 +922,7 @@ async def resolve_ai_spell_action(
             **({'_sleep_center': deepcopy(center)} if is_sleep(spell_data) else {}),
             **({'_slow_area_aim': deepcopy(center)} if slow_roll >= 11 and (area_plan or core_kind == 'sleep') else {}),
             **illusion_facts,
+            **({GRANT: control_grant.model_dump(mode='json')} if control_grant else {}),
             **({AI_DISTANT_CURE: True, 'metamagic': 'distant'} if distant_cure else {}),
             **({'metamagic': 'twinned'} if twinned_cure else {}),
             **original_save_fields,
@@ -990,8 +1014,10 @@ async def resolve_ai_spell_action(
         else:
             target_ids = [str(spell_target)] if spell_target else []
         if area_plan or saved_single_save or is_acid_splash(spell_data) or resume_save or await needs_human_spell_save_phase(db, session, target_ids, include_bardic=bool(ready_cast)):
+            grant_source = control_grant.model_dump(mode='json') if control_grant else (resumed or {}).get(GRANT)
             saved = deepcopy(resume_save) if resume_save else {
                 'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
+                **({GRANT: deepcopy(grant_source)} if grant_source else {}),
                 **execution_identity_fields(spell_name, spell_data),
                 'spell_level': spell_level, 'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc,
                 'character_level': character_level,
