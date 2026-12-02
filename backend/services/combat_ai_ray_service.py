@@ -161,13 +161,13 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
                 await stage_ai_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
                     caster_name=actor_name, context=context, damage_checkpoint=checkpoint)
         async def after_damage(checkpoint, application):
-            from services.combat_ray_concentration_service import advance_ray_concentration
+            from services.combat_ray_concentration_service import advance_ray_damage_saves
             ready = context.get('ready_cast') or {}
             origin = {'family': 'ready' if ready else 'ai', 'caster_id': caster_id,
                 'target_id': target_id, 'ray_index': seq['index'], 'ray_total': len(seq['targets'])}
             if ready:
                 origin['movement_owner_id'] = str(ready.get('_movement_owner_id') or target_id)
-            prompt = await advance_ray_concentration(db, session=session, combat=combat,
+            prompt = await advance_ray_damage_saves(db, session=session, combat=combat,
                 checkpoint=checkpoint, application=application, origin=origin)
             if not prompt:
                 from services.combat_banishment_return_ready_spell_service import stage_ai_ray_returns
@@ -200,7 +200,8 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
                 resolve_damage=lambda _name, *args: spell_service_obj.resolve_damage(
                     runtime_name, *args, character_level=context['character_level']),
                 resolve_heal=lambda _name, *args: spell_service_obj.resolve_heal(runtime_name, *args),
-                damage_checkpoint=context.setdefault('ray_damage', {}), before_damage=before_damage, after_damage=after_damage)
+                damage_checkpoint=context.setdefault('ray_damage', {}), before_damage=before_damage, after_damage=after_damage,
+                defer_control_damage_save=True)
         for log in application.concentration_logs:
             db.add(log)
         # Concentration cleanup can replace enemy objects. Keep the caller's list

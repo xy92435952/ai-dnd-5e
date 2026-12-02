@@ -44,10 +44,22 @@ async def finish_ray_concentration(db, session, combat, target, checkpoint, log,
     application['target_new_hp'] = target.hp_current
 
 
-async def advance_ray_concentration(db, *, session, combat, checkpoint, application, origin):
+async def advance_ray_damage_saves(db, *, session, combat, checkpoint, application, origin):
     target = await db.get(Character, origin['target_id'])
     if not target or str(target.session_id) != str(session.id):
         raise HTTPException(409, '原射线的受伤角色已不属于当前战役。')
+    if checkpoint.get('control_save_pending'):
+        from services.combat_control_damage_choice_service import KEYS, advance_control_damage_choice
+        prompt = await advance_control_damage_choice(db, session=session, combat=combat, character=target,
+            checkpoint=checkpoint, origin={**origin, 'source': 'ray_spell_damage'},
+            target_state=checkpoint['application']['target_state'])
+        if prompt:
+            prompt['ray_progress'] = {'current': origin['ray_index'] + 1, 'total': origin['ray_total']}
+            state = get_turn_state(combat, target.id)
+            state[KEYS[prompt['continuation']['choice']]] = prompt
+            save_turn_state(combat, target.id, state)
+            await finish_ray_concentration(db, session, combat, target, checkpoint, None, origin['caster_id'])
+            return prompt
     if not checkpoint.get('concentration_started'):
         checkpoint['concentration_started'] = True
         log = await do_concentration_check(target, application.target_state['damage'], str(session.id),
@@ -99,25 +111,46 @@ def load_ray_frame(combat, origin):
     return frame, context, pending
 
 
-def require_ray_concentration_frame(combat, character, req, continuation):
+def _require_ray_damage_frame(combat, character, req, continuation):
     from services.combat_death_save_service import turn_token
-    from services.combat_concentration_absence_service import cancelled_damage_concentration
     family = continuation['family']
     frame, context, pending = load_ray_frame(combat, continuation)
     sequence = pending.get('ray_sequence') or {}
     checkpoint = pending.get('ray_damage') or {}
     identity = context if family == 'ai' else frame
+    targets = sequence.get('targets') or []
+    index = sequence.get('index')
     if (req.pending_spell_id or req.target_id not in {None, str(character.id)}
-            or (character.concentration != continuation['check']['spell_name']
-                and not cancelled_damage_concentration(character, continuation))
-            or identity.get('combat_id') != str(combat.id)
+            or req.combat_id != str(combat.id) or identity.get('combat_id') != str(combat.id)
             or identity.get('pending_reaction_id') != req.pending_reaction_id
             or frame.get('turn_token') != turn_token(combat)
-            or sequence.get('index') != continuation['ray_index']
-            or (checkpoint.get('application') or {}).get('target_state', {}).get('target_id') != str(character.id)
-            or not checkpoint.get('concentration_started')):
+            or type(index) is not int or not 0 <= index < len(targets)
+            or index != continuation.get('ray_index') or targets[index] != str(character.id)
+            or (checkpoint.get('application') or {}).get('target_state', {}).get('target_id') != str(character.id)):
+        raise HTTPException(409, '原射线的伤害事件已变化，请刷新。')
+    return frame, context, pending, checkpoint
+
+
+def require_ray_concentration_frame(combat, character, req, continuation):
+    from services.combat_concentration_absence_service import cancelled_damage_concentration
+    frame, context, pending, checkpoint = _require_ray_damage_frame(combat, character, req, continuation)
+    if (not checkpoint.get('concentration_started')
+            or (character.concentration != continuation['check']['spell_name']
+                and not cancelled_damage_concentration(character, continuation))):
         raise HTTPException(409, '原射线的专注选择已变化，请刷新。')
     return frame, context, pending, checkpoint
+
+
+async def resolve_ray_control_save(db, *, session, combat, character, req, prompt, user_id):
+    from api.combat._shared import _project_combat_event_for_user
+    from services.combat_control_damage_choice_service import accept_control_damage_choice
+    origin = prompt['continuation']
+    frame, context, pending, checkpoint = _require_ray_damage_frame(combat, character, req, origin)
+    save = accept_control_damage_choice(combat, character, req, checkpoint, prompt)
+    response = await continue_ray_frame(db, session=session, combat=combat, character=character, req=req,
+        origin=origin, frame=frame, context=context, pending=pending, user_id=user_id, save=save,
+        effect={'type': 'condition_damage_save_choice', 'save': deepcopy(save)})
+    return await _project_combat_event_for_user(db, session, user_id, response)
 
 
 async def resume_ray_concentration(db, *, session, combat, character, req, continuation, save, user_id):
@@ -143,7 +176,7 @@ async def advance_character_ray_after_damage(db, *, session, combat, caster, pen
         'caster_id': str(caster.id), 'target_id': target_id, 'ray_index': seq['index'], 'ray_total': len(seq['targets'])}
     if ready:
         origin['movement_owner_id'] = str(ready.get('_movement_owner_id') or target_id)
-    prompt = await advance_ray_concentration(db, session=session, combat=combat,
+    prompt = await advance_ray_damage_saves(db, session=session, combat=combat,
         checkpoint=checkpoint, application=application, origin=origin)
     if not prompt:
         from services.combat_banishment_return_ray_service import stage_ray_returns

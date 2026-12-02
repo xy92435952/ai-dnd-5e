@@ -136,10 +136,10 @@ async def test_laughter_player_can_crawl_but_cannot_stand_or_jump(
         {**request,'to_x':5,'to_y':6,'request_id':str(uuid4())},status=400)
     await post(client, session, headers, 'move',
         {**request,'to_x':6,'to_y':6,'request_id':str(uuid4()),'jump_mode':'standing'},status=400)
-    moved = {**request,'to_x':6,'to_y':6,'request_id':str(uuid4())}
+    moved = {**request,'to_x':7,'to_y':6,'request_id':str(uuid4())}
     result = await post(client, session, headers, 'move', moved)
     assert not result['stood_up'] and result['stand_up_cost']==0
-    assert result['movement_used']==3
+    assert result['x']==7 and result['movement_used']==5
     assert await post(client, session, headers, 'move', moved)==result
     await db_session.refresh(actor)
     await db_session.refresh(combat)

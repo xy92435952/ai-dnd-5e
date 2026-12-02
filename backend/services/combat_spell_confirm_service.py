@@ -692,6 +692,7 @@ async def confirm_pending_spell(
         damage_checkpoint=damage_checkpoint,
         before_damage=before_damage,
         after_damage=after_damage,
+        defer_control_damage_save=bool(pending.get('ray_sequence')),
         temporary_hp_decision=pending.get('temporary_hp_decision'),
         defer_concentration=bool(not pending.get('ray_sequence') and save_origin
             and supports_ready_damage(combat_obj, save_origin.get('ready_action'), spell)),

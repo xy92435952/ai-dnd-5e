@@ -536,6 +536,9 @@ async def _use_reaction(
         elif choice.get('source') == 'single_spell_damage':
             from services.combat_single_spell_service import resolve_single_control_save
             resolve_control_save = resolve_single_control_save
+        elif choice.get('source') == 'ray_spell_damage':
+            from services.combat_ray_concentration_service import resolve_ray_control_save
+            resolve_control_save = resolve_ray_control_save
         else:
             continue
         return await resolve_control_save(

@@ -220,7 +220,8 @@ async def _execute_combat_move_segment(
         origin = positions.get(str(req.entity_id))
         moving = bool(origin and (origin['x'], origin['y']) != (req.to_x, req.to_y))
         stand_result = await _apply_stand_up_for_moving_entity(db, session, req.entity_id, ts,
-            allow_laughter_crawl=moving and not req.jump_mode)
+            allow_laughter_crawl=moving and not req.jump_mode,
+            continue_crawling=bool(moving and (route_context or {}).get('continue_crawling')))
     ts = stand_result.turn_state
     cur = positions.get(str(req.entity_id))
     if req.jump_mode and not cur and not continuation:
@@ -841,7 +842,8 @@ async def _execute_combat_move_segment(
     }
 
 
-async def _apply_stand_up_for_moving_entity(db, session, entity_id: str, turn_state: dict, *, allow_laughter_crawl=False):
+async def _apply_stand_up_for_moving_entity(db, session, entity_id: str, turn_state: dict, *,
+        allow_laughter_crawl=False, continue_crawling=False):
     state = session.game_state or {}
     for enemy in state.get("enemies", []) or []:
         if str(enemy.get("id")) != str(entity_id):
@@ -852,6 +854,7 @@ async def _apply_stand_up_for_moving_entity(db, session, entity_id: str, turn_st
                 enemy.get("conditions", []),
                 enemy.get("condition_durations") or {},
                 allow_laughter_crawl=allow_laughter_crawl,
+                continue_crawling=continue_crawling,
             )
         except MovementRuleError as exc:
             raise HTTPException(400, _movement_rule_error_detail(exc)) from exc
@@ -870,6 +873,7 @@ async def _apply_stand_up_for_moving_entity(db, session, entity_id: str, turn_st
             character.conditions or [],
             getattr(character, "condition_durations", None) or {},
             allow_laughter_crawl=allow_laughter_crawl,
+            continue_crawling=continue_crawling,
         )
     except MovementRuleError as exc:
         raise HTTPException(400, _movement_rule_error_detail(exc)) from exc

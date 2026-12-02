@@ -115,8 +115,9 @@ async def _plan(db, session, combat, req, actor):
     if drag and not drag.get('applied'):
         raise HTTPException(400, _grapple_drag_error_detail(drag))
     from services.dnd_rules import normalize_conditions
+    crawling = 'prone' in normalize_conditions(stand.conditions)
     plan = build_movement_cost_breakdown(grid, start, end, base_cost=drag.get('movement_cost') if drag else None,
-        crawling='prone' in normalize_conditions(stand.conditions),
+        crawling=crawling,
         ignore_difficult_terrain=bool(ts.get('mobile_ignores_difficult_terrain')))
     if req.jump_mode:
         plan = plan_long_jump(actor, req.jump_mode, start, end, grid, positions,
@@ -165,7 +166,8 @@ async def _plan(db, session, combat, req, actor):
             before = point
     if plan['movement_cost'] + occupied_extra > stand.turn_state['movement_max'] - stand.turn_state['movement_used']:
         raise HTTPException(400, '完整路线的消耗超出剩余移动力。')
-    return {'start': start, 'legs': legs, 'cursor': 0, 'completed': [], 'jump': jump, 'evasive': None}
+    return {'start': start, 'legs': legs, 'cursor': 0, 'completed': [], 'jump': jump, 'evasive': None,
+        'crawling': crawling}
 
 
 def _piece(response):
@@ -250,6 +252,7 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
     from api.combat._shared import _assert_expected_turn_token
     from services.combat_death_save_service import turn_token
     from services.combat_action_rules_service import incapacitating_reasons
+    from services.combat_control_rules_service import control_allows_movement
     from services.dnd_rules import normalize_conditions
 
     session = await get_session_or_404(session_id, db)
@@ -291,6 +294,7 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         if (continuation['request'] != req.model_dump() or continuation['turn_token'] != turn_token(combat)
                 or not movement_origin_matches(combat, req.entity_id, continuation)):
             raise HTTPException(409, '待恢复移动的请求、位置或回合已经改变，请刷新。')
+        route.setdefault('crawling', bool((continuation.get('movement_cost_breakdown') or {}).get('crawl_extra')))
         if continuation.get('terminal_move_response'):
             from services.combat_jump_hazard_service import resume_landing_response
             response = await resume_landing_response(db, session, combat, actor, continuation)
@@ -299,7 +303,6 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         if not session.combat_active:
             raise HTTPException(400, '当前不在战斗中')
         if not ai_controlled:
-            from services.combat_control_rules_service import control_allows_movement
             await assert_can_act(session, user_id, req.entity_id, db,
                 allow_incapacitated=control_allows_movement(actor))
         _assert_expected_turn_token(combat, req.expected_turn_token, detail_prefix='Move')
@@ -325,6 +328,7 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         and ((ai_controlled and opening_route) or (continuation or {}).get('ai_drag_move') is True)
         and is_pending_ai_move(combat, req.entity_id, req.request_id))
     drag_request = req.model_dump() if ai_drag else voluntary_request
+    crawling = route['crawling']
     response = None
     while route['cursor'] < len(route['legs']):
         leg = route['legs'][route['cursor']]
@@ -346,6 +350,7 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             response = await execute_segment(session_id, segment_req, db, user_id, continuation=saved,
                 route_context={**leg, 'evasive': route['evasive'], 'authorized_resume': authorized_resume,
                     'voluntary_drag_request': voluntary_request, 'drag_fall_request': drag_request,
+                    'continue_crawling': crawling,
                     'drag_fall_route': drag_route, 'ai_drag_move': ai_drag})
         actor = await load_movement_actor(db, session, req.entity_id)
         response['conditions'] = list(movement_value(actor, 'conditions', []) or [])
@@ -440,10 +445,12 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             response['movement'].update(to=deepcopy(at), position=deepcopy(at))
         from services.combat_banishment_service import is_banished
         hazards = response.get('hazard_results') or [response.get('hazard_result') or {}]
+        incapacitated = incapacitating_reasons(actor) and not (crawling and control_allows_movement(actor))
+        newly_prone = not crawling and 'prone' in normalize_conditions(movement_value(actor, 'conditions', []) or [])
         stop = ('fall' if any(hazard.get('trigger') == 'fall_damage' for hazard in hazards) else
             'banished' if is_banished(actor) else 'displaced' if not _reached_route_point(at, leg['to']) else
-            'incapacitated' if incapacitating_reasons(actor) or int(movement_value(actor, 'hp_current', 0) or 0) <= 0 else
-            'prone' if 'prone' in normalize_conditions(movement_value(actor, 'conditions', []) or []) else None)
+            'incapacitated' if incapacitated or int(movement_value(actor, 'hp_current', 0) or 0) <= 0 else
+            'prone' if newly_prone else None)
         if stop and (at is None or route['cursor'] < len(route['legs']) - 1):
             response['movement_stop'] = {'reason': stop, 'to': deepcopy(at)}
             response['movement']['movement_stop'] = response['movement_stop']
@@ -451,7 +458,7 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         if response.get('combat_over') or route['cursor'] == len(route['legs']) - 1:
             break
         next_leg = route['legs'][route['cursor'] + 1]
-        error = await _next_leg_error(db, session, combat, actor, next_leg)
+        error = await _next_leg_error(db, session, combat, actor, next_leg, crawling=crawling)
         if error:
             response['movement_stop'] = {'reason': error, 'to': deepcopy(at)}
             response['movement']['movement_stop'] = response['movement_stop']
@@ -505,7 +512,7 @@ async def _finish_route(db, session, combat, req, merged, *, record_log=True):
     return merged
 
 
-async def _next_leg_error(db, session, combat, actor, leg):
+async def _next_leg_error(db, session, combat, actor, leg, *, crawling):
     """A prior reaction may invalidate the remainder; retain completed effects."""
     from api.combat.movement import _get_grapple_drag_candidates
     from services.combat_grapple_drag_service import build_grapple_drag_result
@@ -550,7 +557,7 @@ async def _next_leg_error(db, session, combat, actor, leg):
     from services.combat_movement_rules_service import has_condition_alias
     detail = leg.get('jump_breakdown') or build_movement_cost_breakdown(combat.grid_data, old, point,
         base_cost=drag.get('movement_cost') if drag else None,
-        crawling=control_allows_movement(actor) and has_condition_alias(movement_value(actor, 'conditions', []), 'prone'),
+        crawling=(crawling or control_allows_movement(actor)) and has_condition_alias(movement_value(actor, 'conditions', []), 'prone'),
         ignore_difficult_terrain=bool(ts.get('mobile_ignores_difficult_terrain')))
     if detail.get('jump') and not (leg.get('air_step') or {}).get('index'):
         jump, profile = detail['jump'], jump_profile(actor)

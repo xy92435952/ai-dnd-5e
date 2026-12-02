@@ -84,6 +84,7 @@ def apply_stand_up_from_prone(
     condition_durations: dict[str, Any] | None = None,
     *,
     allow_laughter_crawl: bool = False,
+    continue_crawling: bool = False,
 ) -> StandUpResult:
     """Apply 5e standing-up cost if the creature is prone."""
     updated_turn_state = dict(turn_state or {})
@@ -95,6 +96,8 @@ def apply_stand_up_from_prone(
         )
     if movement_is_speed_zero(current_conditions, condition_durations):
         raise MovementRuleError("speed_zero_condition_blocks_standing")
+    if continue_crawling:
+        return StandUpResult(turn_state=updated_turn_state, conditions=current_conditions)
     from services.combat_control_rules_service import control_prevents_standing
     if control_prevents_standing(current_conditions, condition_durations):
         if allow_laughter_crawl:
