@@ -378,6 +378,7 @@ async def resolve_ai_spell_action(
     resume_counter=None,
     counter_origin=None,
     ready_cast=None,
+    ready_monster_grant_paid: bool = False,
     declared_cast=None,
     allow_hit_reactions=True,
 ) -> AiSpellResolution | None:
@@ -828,7 +829,7 @@ async def resolve_ai_spell_action(
             from services.magic_initiate_spell_service import consume_magic_initiate_spell_use
             consume_magic_initiate_spell_use(caster)
         elif (not is_cantrip and caster and disguise_resource != MASK_OF_MANY_FACES
-                and not (ready_cast or {}).get('slot_already_consumed')):
+                and not ((ready_cast or {}).get('slot_already_consumed') or ready_monster_grant_paid)):
             if not consume_ai_spell_slot(caster, spell_level):
                 return None
             paid_slot = ai_spell_slot_key(spell_level)

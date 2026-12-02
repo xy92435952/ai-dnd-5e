@@ -1515,8 +1515,16 @@ async def _resolve_enemy_ready_spell(
     from services.combat_disguise_service import is_disguise_self
     from services.combat_minor_illusion_service import is_minor_illusion
     sensory = is_minor_illusion(spell) or is_disguise_self(spell)
+    control_dc = None
+    if READY_CONTROL_CAST in ready_action:
+        from services.combat_ai_ready_control_service import require_enemy_control_dc
+        try:
+            control_dc = require_enemy_control_dc(session, combat, actor_id, ready_action)
+        except HTTPException as exc:
+            return fail_ready_spell(exc.detail)
+    grant_paid = bool(ready_action.get('_monster_spell_grant'))
     if effective_spell_level > 0 and not (ready_action.get('slot_already_consumed')
-            or sensory and ready_action.get('_monster_spell_grant')):
+            or grant_paid and (sensory or control_dc is not None)):
         return fail_ready_spell("enemy_ready_spell_slots_not_supported")
     if sensory:
         from services.combat_ai_illusion_service import apply_ai_illusion
@@ -1545,12 +1553,8 @@ async def _resolve_enemy_ready_spell(
 
     state = session.game_state or {}
     actor_derived = dict(enemy_actor.get("derived") or {})
-    if READY_CONTROL_CAST in ready_action:
-        from services.combat_ai_ready_control_service import require_enemy_control_dc
-        try:
-            actor_derived['spell_save_dc'] = require_enemy_control_dc(session, combat, actor_id, ready_action)
-        except HTTPException as exc:
-            return fail_ready_spell(exc.detail)
+    if control_dc is not None:
+        actor_derived['spell_save_dc'] = control_dc
     from services.character_roster import CharacterRoster
     party = await CharacterRoster(db, session).party()
     if target_character not in party:
@@ -1585,7 +1589,8 @@ async def _resolve_enemy_ready_spell(
             positions=dict(combat.entity_positions or {}),
             grid_data=dict(combat.grid_data or {}),
             turn_states=dict(combat.turn_states or {}),
-            combat=combat, ready_cast=ready_action, allow_hit_reactions=allow_incoming_reactions,
+            combat=combat, ready_cast=ready_action, ready_monster_grant_paid=grant_paid and control_dc is not None,
+            allow_hit_reactions=allow_incoming_reactions,
         )
     except ReadySpellHitPending as waiting:
         return waiting.result

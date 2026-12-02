@@ -22,7 +22,7 @@ pytestmark = pytest.mark.integration
 LAUGHTER = '塔莎狂笑术'
 
 
-def select_ready(monkeypatch, *, expected=True):
+def select_ready(monkeypatch, *, expected=True, payment=None):
     seen = []
 
     async def reply(messages):
@@ -30,12 +30,12 @@ def select_ready(monkeypatch, *, expected=True):
         choices = json.loads(raw)
         seen.extend(choices)
         options = [option for option in choices if option['action_type'] == 'ready_spell'
-            and option['action_name'] == LAUGHTER]
+            and option['action_name'] == LAUGHTER and (payment is None or option.get('payment') == payment)]
         assert len(options) == int(expected), choices
         selected = options[0] if expected else next(option for option in choices if option['action_type'] == 'dodge')
         return SimpleNamespace(content=json.dumps({'option_id': selected['option_id'],
             'trigger_id': 'enters_square', 'trigger_square': {'x': 19, 'y': 0, 'z': 99}, 'spell_level': 9,
-            'target_id': 'invented', 'spell_save_dc': 99}))
+            'target_id': 'invented', 'spell_save_dc': 99, '_monster_spell_grant_id': 'invented'}))
 
     model = SimpleNamespace(ainvoke=AsyncMock(side_effect=reply))
     monkeypatch.setattr('services.ai_combat_agent.get_llm', lambda **kwargs: model)

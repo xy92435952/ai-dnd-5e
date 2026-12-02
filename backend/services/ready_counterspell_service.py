@@ -142,7 +142,7 @@ async def continue_cast(db, session, combat, window):
                 from services.combat_ai_ready_illusion_service import persist_enemy_ready_costs
                 persist_enemy_ready_costs(session, caster)
         from services.artificer_initiate_service import READY_PAYMENT
-        resource_text = '施法资源' if READY_PAYMENT in ready else '法术位和材料'
+        resource_text = '施法资源' if READY_PAYMENT in ready or ready.get('_monster_spell_grant') else '法术位和材料'
         narration = (f"{window.cast_state['actor_name']} 准备法术：{ready['condition_text']}。"
             if window.outcome == 'resolved' else (f'准备法术被反制，未保留待释放法术；已付动作、{resource_text}保留。'
                 if window.outcome == 'countered' else '本次准备施法已失效，结束等待并保留已付资源。'))
