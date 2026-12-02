@@ -65,6 +65,10 @@ def paused_normal_move(session, combat, owner_id, frame, prompt):
         grapple_drag=deepcopy(frame['grapple_drag']) if entered else None,
         opportunity_attacks=[{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']}
             for entry in frame['opportunities']], ready_action_results=deepcopy(frame['ready_actions']))
+    from services.combat_hazard_control_save_service import is_hazard_control_prompt
+    control_wait = is_hazard_control_prompt(prompt)
+    if control_wait or 'pending_after_damage' in result:
+        result['pending_after_damage'] = control_wait
     return _merge(result, frame['route'], req) if frame.get('route') else result
 
 

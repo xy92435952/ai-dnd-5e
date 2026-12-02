@@ -176,14 +176,14 @@ async def publish_maneuver_movement(db, session, combat, character, result):
     from api.combat._shared import _broadcast_combat
     from schemas.ws_events import CombatUpdate
     waiting = result.get('reaction_prompt') or {}
-    shield_fields = {key: result[key] for key in ('pending_movement', 'pending_counterspell',
-        'pending_defense', 'pending_damage', 'pending_save') if key in result
+    waiting_fields = {key: result[key] for key in ('pending_movement', 'pending_counterspell',
+        'pending_defense', 'pending_damage', 'pending_save', 'pending_after_damage') if key in result
         } if (maneuver_shield_binder(waiting) or waiting.get('enemy_hazard_absorb_counterspell')
-            or waiting.get('reaction_move_feather_fall_counterspell')) else {}
+            or waiting.get('reaction_move_feather_fall_counterspell') or result.get('pending_after_damage')) else {}
     await _broadcast_combat(session, combat, CombatUpdate(action='reaction_movement', actor_id=str(character.id),
         actor_name=character.name, narration=result['narration'], dice_result=result['dice_result'],
         reaction_prompt=result.get('reaction_prompt'), combat_over=result['combat_over'], outcome=result['outcome'],
-        **shield_fields), db=db)
+        **waiting_fields), db=db)
 
 
 async def finish_maneuver_movement(db, *, session, combat, character, req, prompt, movement):
@@ -238,6 +238,12 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         'entity_positions': deepcopy(combat.entity_positions),
         'dice_result': {'type': 'maneuver_movement', 'declined': movement is None, 'movement': movement}}
     waiting = result['reaction_prompt'] or {}
+    from services.combat_hazard_control_save_service import is_hazard_control_prompt
+    control_wait = is_hazard_control_prompt(waiting)
+    if control_wait or 'pending_after_damage' in previous:
+        result['pending_after_damage'] = control_wait
+    if control_wait:
+        result['pending_save'] = True
     enemy_hazard = bool(waiting.get('enemy_hazard_absorb_counterspell'))
     previous_enemy_hazard = bool((previous.get('reaction_prompt') or {}).get('enemy_hazard_absorb_counterspell'))
     shield_waiting = bool(maneuver_shield_binder(waiting))
@@ -280,6 +286,8 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
             'turn_state': public_move_state(origin_state), 'combat_over': combat_over, 'outcome': outcome,
             'can_smite': bool(origin_state.get('pending_smite') and not combat_over and not pending),
             'combat_revision': result['combat_revision']}
+        if 'pending_after_damage' in result:
+            response['pending_after_damage'] = result['pending_after_damage']
         if 'pending_counterspell' in result or (original.response.get('reaction_prompt') or {}).get('reaction_move_feather_fall_counterspell'):
             response.update(pending_counterspell=bool(result.get('pending_counterspell')),
                 pending_damage=bool(result.get('pending_damage')), pending_defense=bool(result.get('pending_defense')))

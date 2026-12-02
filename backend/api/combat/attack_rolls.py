@@ -494,8 +494,18 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             'pending_attack_id': pending['pending_attack_id'], 'damage_source_id': str(player.id)},
         control_damage_checkpoint=control_checkpoint,
     )
+    defer_push = False
+    if (pending.get('maneuver') or {}).get('name') == 'pushing' and control_checkpoint.get('control_save_pending'):
+        from services.combat_active_after_damage_service import advance_weapon_control_save
+        from services.combat_active_aftermath_service import concentration_prompts
+        target = await db.get(Character, damage_resolution.target_id)
+        if target and not concentration_prompts(combat, player.id, pending['pending_attack_id']):
+            await advance_weapon_control_save(db, session=session, combat=combat, owner_id=player.id,
+                pending=pending, target=target, checkpoint=control_checkpoint, target_state=target_state)
+        defer_push = bool(control_checkpoint.get('control_save_pending'))
     from services.combat_maneuver_save_service import apply_maneuver_condition
-    maneuver_effect = await apply_maneuver_condition(db, session=session, combat=combat, pending=pending, enemies=enemies, target_state=target_state)
+    maneuver_effect = await apply_maneuver_condition(db, session=session, combat=combat, pending=pending,
+        enemies=enemies, target_state=target_state, defer_pushing=defer_push)
     if maneuver_effect:
         narration += f" {maneuver_effect['narration']}"
         if maneuver_effect['name'] == 'pushing' and target_state:

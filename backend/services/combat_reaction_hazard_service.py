@@ -50,7 +50,8 @@ async def resume_reaction_hazard(db, *, session, combat, character, req, continu
     # The existing movement parent persists the completed route and all receipts;
     # Ready's finisher writes its hazard logs once after the chain finishes.
     response = hazard_choice_response(character, req, result, save, hazard_result_to_log_text(result), prompt=prompt,
-        concentration=bool(continuation.get('completed_hazard')))
+        concentration=bool(continuation.get('completed_hazard')),
+        control_damage='hazard_control_checkpoint' in continuation)
     from services.combat_hazard_concentration_service import refresh_hazard_receipts
     refresh_hazard_receipts(session, combat, continuation, response)
     return response

@@ -44,7 +44,9 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     if prompt.get('trigger') == 'temporary_hp_choice':
         decision = '保留原临时生命或接受新生命池'
     if area_push:
-        decision = ('完成专注豁免' if concentrating else '完成受击防御选择' if defense
+        from services.combat_hazard_control_save_service import is_hazard_control_prompt
+        decision = ('完成受伤豁免' if is_hazard_control_prompt(prompt)
+            else '完成专注豁免' if concentrating else '完成受击防御选择' if defense
             else '完成环境豁免' if prompt.get('trigger') == 'failed_saving_throw'
             else '完成推离途中的反应选择')
         if prompt.get('trigger') == 'fall_damage':
@@ -81,7 +83,8 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     shield_fields = {'pending_movement': True, 'pending_save': True, 'pending_defense': True,
         'pending_damage': False, 'pending_counterspell': True} if ready_shield else {}
     response = {'combat_id': str(combat.id), 'combat_revision': int(session.combat_revision or 0) + 1,
-        'action': 'reaction_prompt', 'pending_save': not area_push or prompt.get('trigger') == 'failed_saving_throw', 'narration': narration,
+        'action': 'reaction_prompt', 'pending_save': not area_push or prompt.get('trigger') == 'failed_saving_throw'
+            or bool(pending.get('pending_after_damage')), 'narration': narration,
         **({'pending_movement': True} if area_push else {}),
         **({'pending_defense': True} if defense else {}),
         **({'pending_damage': True} if prompt.get('area_push_fall') and prompt.get('trigger') == 'fall_damage' else {}),

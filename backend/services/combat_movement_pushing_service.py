@@ -130,6 +130,7 @@ async def resume_reaction_push_hazard(db, *, session, combat, character, req, co
         db.add(GameLog(session_id=session.id, role='system', log_type='combat',
             content=hazard_result_to_log_text(hazard), dice_result={'hazard': hazard}))
     response = hazard_choice_response(character, req, hazard, save, hazard_result_to_log_text(hazard),
-        prompt=prompt, concentration=bool(continuation.get('completed_hazard')))
+        prompt=prompt, concentration=bool(continuation.get('completed_hazard')),
+        control_damage='hazard_control_checkpoint' in continuation)
     refresh_hazard_receipts(session, combat, continuation, response)
     return response

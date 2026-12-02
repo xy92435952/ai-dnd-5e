@@ -172,7 +172,7 @@ async def _hazard_damage(db, session, combat, enemies, target_id, point, *, haza
         'concentration_check': concentration.dice_result if concentration else None}
 
 
-async def apply_pushing(db, *, session, combat, pending, enemies, target_state):
+async def apply_pushing(db, *, session, combat, pending, enemies, target_state, defer_for_control_save=False):
     maneuver, identity = pending['maneuver'], str(pending['target_id'])
     save = maneuver['save_result']
     result = {'name': 'pushing', 'save': deepcopy(save), 'condition': None,
@@ -190,7 +190,7 @@ async def apply_pushing(db, *, session, combat, pending, enemies, target_state):
     # that saved Indomitable prompt with the destination's environmental save.
     from services.combat_active_aftermath_service import concentration_prompts
     from services.combat_banishment_return_push_service import active_push_return_due
-    if concentration_prompts(combat, maneuver['source_id'], pending['pending_attack_id']) or (
+    if defer_for_control_save or concentration_prompts(combat, maneuver['source_id'], pending['pending_attack_id']) or (
             (pending.get('attack_origin') or {}).get('kind') != 'movement_attack' and active_push_return_due(combat, pending)):
         result['pending_movement'] = True
         await _summarize_push(db, session, combat, enemies, identity, result, target_state)

@@ -49,12 +49,20 @@ async def aftermath_prompts(db, combat, owner_id, attack_id):
     from services.combat_active_after_damage_service import active_after_prompts
     from services.combat_pushing_move_continuation_service import pushing_prompts
     prompts = concentration_prompts(combat, owner_id, attack_id) + pushing_prompts(combat, owner_id, attack_id)
+    from services.combat_control_damage_choice_service import KEYS as CONTROL_SAVE_KEYS
+    from services.combat_hazard_control_save_service import is_hazard_control_prompt
     for state in (combat.turn_states or {}).values():
-        prompt = state.get('pending_indomitable') or {}
-        saved = prompt.get('continuation') or {}
-        if (saved.get('source') == 'pushing' and saved.get('owner_id') == str(owner_id)
-                and saved.get('pending_attack_id') == attack_id):
-            prompts.append(prompt)
+        for key in CONTROL_SAVE_KEYS.values():
+            prompt = state.get(key) or {}
+            saved = prompt.get('continuation') or {}
+            if is_hazard_control_prompt(prompt):
+                hazard = saved['hazard_parent']
+                if (hazard.get('source') == 'pushing' and hazard.get('movement_depth') is None
+                        and hazard.get('owner_id') == str(owner_id) and hazard.get('pending_attack_id') == attack_id):
+                    prompts.append({**prompt, 'pending_pushing': True})
+            elif (key == CONTROL_SAVE_KEYS['indomitable'] and saved.get('source') == 'pushing'
+                    and saved.get('owner_id') == str(owner_id) and saved.get('pending_attack_id') == attack_id):
+                prompts.append(prompt)
     counter_windows = None
     for actor_id, state in (await project_pending_reactions(db, combat)).items():
         for key in ('pending_attack_reaction', 'pending_spell_reaction'):
@@ -95,6 +103,7 @@ def is_sweep_counter(prompt):
 def waiting_flags(prompts):
     from services.combat_active_after_damage_service import after_context, OWNER
     from services.combat_control_damage_choice_service import KIND as CONTROL_DAMAGE_SAVE
+    from services.combat_hazard_control_save_service import is_hazard_control_prompt
     from services.combat_pushing_move_continuation_service import pushing_ready_shield_binder
     from services.combat_pushing_hazard_service import is_enemy_push_prompt
 
@@ -117,7 +126,7 @@ def waiting_flags(prompts):
         'pending_retaliation': any(item.get('active_aftermath_owner_id') and not (
             item.get('trigger') == 'fall_damage' or _pushing_fall_counter(item)
             or is_enemy_push_prompt(item)) for item in prompts),
-        'pending_after_damage': any(after_context(item).get(OWNER) for item in prompts)}
+        'pending_after_damage': any(after_context(item).get(OWNER) or is_hazard_control_prompt(item) for item in prompts)}
 
 
 async def stage_active_aftermath(db, combat, actor, pending, *, session, damage, retaliation, hp_before,
@@ -272,9 +281,13 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
     returns_first = has_unfinished_returns(combat) and (
         (pending.get('attack_origin') or {}).get('kind') != 'ai_attack' or (pending.get('maneuver') or {}).get('name') == 'pushing')
     if not prompts and frame.get('pushing') and not returns_first:
-        from services.combat_pushing_hazard_service import advance_saved_push
-        await advance_saved_push(db, session=session, combat=combat, frame=frame, root=root)
-        prompts = await aftermath_prompts(db, combat, owner_id, pending['pending_attack_id'])
+        offered = await advance_after_events(db, session, combat, source, frame, root, control_only=True)
+        if offered:
+            prompts = [offered]
+        else:
+            from services.combat_pushing_hazard_service import advance_saved_push
+            await advance_saved_push(db, session=session, combat=combat, frame=frame, root=root)
+            prompts = await aftermath_prompts(db, combat, owner_id, pending['pending_attack_id'])
     returns_first = has_unfinished_returns(combat) and (
         (pending.get('attack_origin') or {}).get('kind') != 'ai_attack' or (pending.get('maneuver') or {}).get('name') == 'pushing')
     if not prompts and not returns_first:

@@ -49,12 +49,21 @@ def after_events(owner_id, pending, damage, retaliation, hp_before, control_chec
     return events
 
 
-async def advance_after_events(db, session, combat, owner, frame, root=None):
-    """Called only after earlier damage, defense and save prompts have finished."""
+async def advance_weapon_control_save(db, *, session, combat, owner_id, pending, target, checkpoint, target_state):
     from services.combat_active_aftermath_service import live_target_state
+    prompt = await advance_control_damage_choice(db, session=session, combat=combat, character=target,
+        checkpoint=checkpoint, target_state=target_state, origin={OWNER: str(owner_id),
+            'pending_attack_id': pending['pending_attack_id'], 'target_id': str(target.id)})
+    if not prompt:
+        target_state.update(live_target_state(target))
+    return prompt
+
+
+async def advance_after_events(db, session, combat, owner, frame, root=None, *, control_only=False):
+    """Called only after earlier damage, defense and save prompts have finished."""
     from services.combat_incoming_attack_service import capture_incoming_hit, offer_after_incoming_damage
     for event in frame.get('after_damage_events', []):
-        if event.get('processed'):
+        if event.get('processed') or (control_only and not event.get('control_save_pending')):
             continue
         if event['damage'] is None:
             event['damage'] = ((root or {}).get('target_state') or {}).get('retaliation', {}).get('damage')
@@ -64,13 +73,12 @@ async def advance_after_events(db, session, combat, owner, frame, root=None):
         if not target or not source or any(str(actor.session_id) != str(session.id) for actor in (target, source)):
             raise HTTPException(409, '原伤害参与角色已不属于当前战役。')
         if event.get('control_save_pending'):
-            target_state = root['target_state']
-            prompt = await advance_control_damage_choice(db, session=session, combat=combat, character=target,
-                checkpoint=event, target_state=target_state, origin={OWNER: str(owner.id),
-                    'pending_attack_id': frame['pending']['pending_attack_id'], 'target_id': str(target.id)})
+            prompt = await advance_weapon_control_save(db, session=session, combat=combat, owner_id=owner.id,
+                pending=frame['pending'], target=target, checkpoint=event, target_state=root['target_state'])
             if prompt:
                 return prompt
-            target_state.update(live_target_state(target))
+        if control_only:
+            continue
         event['processed'] = True
         if event['damage'] <= 0:
             continue
@@ -83,6 +91,8 @@ async def advance_after_events(db, session, combat, owner, frame, root=None):
         prompt = await offer_after_incoming_damage(db, session, combat, target, incoming, event['damage'])
         if prompt:
             return (await project_pending_reactions(db, combat))[str(target.id)]['pending_attack_reaction']
+    if control_only:
+        return None
     from services.combat_active_sweeping_service import advance_active_sweep
     return await advance_active_sweep(db, session, combat, owner, frame)
 

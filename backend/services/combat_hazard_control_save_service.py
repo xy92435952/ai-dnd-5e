@@ -11,7 +11,7 @@ SOURCE = 'hazard_damage'
 
 
 def supports_hazard_control_save(continuation):
-    return (continuation.get('source') in {'ordinary_move', 'turn_start'}
+    return (continuation.get('source') in {'ordinary_move', 'turn_start', 'reaction_move', 'pushing', 'area_push'}
         and (continuation.get('hazard') or {}).get('trigger') != 'fall_damage'
         and not continuation.get('return_event_id') and 'confusion_step' not in continuation)
 

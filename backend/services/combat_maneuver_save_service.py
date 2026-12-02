@@ -281,7 +281,7 @@ async def _finish_choice(db, session, combat, character, req, continuation, pend
     return result
 
 
-async def apply_maneuver_condition(db, *, session, combat, pending, enemies, target_state):
+async def apply_maneuver_condition(db, *, session, combat, pending, enemies, target_state, defer_pushing=False):
     maneuver = pending.get('maneuver') or {}
     if maneuver.get('name') == 'distracting':
         from services.combat_distracting_service import apply_distracting_hit
@@ -305,7 +305,8 @@ async def apply_maneuver_condition(db, *, session, combat, pending, enemies, tar
             # Movement owns this displacement after damage and its defenses.
             return None
         from services.combat_pushing_service import apply_pushing
-        return await apply_pushing(db, session=session, combat=combat, pending=pending, enemies=enemies, target_state=target_state)
+        return await apply_pushing(db, session=session, combat=combat, pending=pending, enemies=enemies,
+            target_state=target_state, defer_for_control_save=defer_pushing)
     if maneuver['name'] in {'goading', 'menacing'}:
         applied = not save['success']
         condition = 'goaded' if maneuver['name'] == 'goading' else 'frightened'

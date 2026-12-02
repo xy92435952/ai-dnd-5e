@@ -237,6 +237,10 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             awaiting_attack=(root['reaction_prompt'] or {}).get('resolution_stage') in {'before_attack', 'before_ready_action', 'before_attack_effect'},
             combat_over=root['combat_over'], outcome=root['outcome'])
         active = root['reaction_prompt'] or {}
+        from services.combat_hazard_control_save_service import is_hazard_control_prompt
+        control_wait = is_hazard_control_prompt(active)
+        if control_wait or 'pending_after_damage' in response:
+            response['pending_after_damage'] = control_wait
         landed = next((hazard for hazard in movement.get('hazards', [])
             if fall and hazard.get('trigger') == 'fall_damage' and hazard.get('target_id') == fall['target_id']), None)
         if landed:
@@ -319,6 +323,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 previous.update({field: deepcopy(response[field]) for field in (
                     'combat_revision', 'entity_positions', result_field, 'pending_movement',
                     'pending_save', 'awaiting_attack', 'reaction_prompt', 'combat_over', 'outcome')})
+                if 'pending_after_damage' in previous or 'pending_after_damage' in response:
+                    previous['pending_after_damage'] = bool(response.get('pending_after_damage'))
                 if return_command:
                     previous['pending_return_placement'] = response['pending_return_placement']
                     previous['player_can_react'] = response['player_can_react']
@@ -379,6 +385,7 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             **({field: response[field] for field in ('pending_counterspell', 'pending_defense',
                 'pending_damage', 'pending_save', 'pending_movement') if field in response}
                 if shield_waiting or shield_resolved or enemy_hazard_wait or enemy_hazard_resolved or awaiting_fall else {}),
+            **({'pending_after_damage': response['pending_after_damage']} if 'pending_after_damage' in response else {}),
             **({'banishment_return': response['banishment_return'], 'pending_save': response['pending_save'],
                 **({name: response.get(name) for name in ('return_boss', 'awaiting_attack', 'awaiting_reaction',
                     'legendary_action', 'lair_action')} if response.get('return_boss') else {}),

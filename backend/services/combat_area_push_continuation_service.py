@@ -436,7 +436,8 @@ async def resume_area_push_hazard(db, *, session, combat, character, req, contin
         frame['prompt'] = None
     save_movement_frame(combat, owner, frame)
     return hazard_choice_response(character, req, result, save, hazard_result_to_log_text(result),
-        prompt=prompt, concentration=bool(continuation.get('completed_hazard')))
+        prompt=prompt, concentration=bool(continuation.get('completed_hazard')),
+        control_damage='hazard_control_checkpoint' in continuation)
 
 
 async def _remember_ready_fall_wait(db, session, combat, owner, outer, req, response):

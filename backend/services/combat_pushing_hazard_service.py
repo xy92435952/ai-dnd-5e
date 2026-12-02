@@ -85,7 +85,8 @@ async def resume_pushing_hazard(db, *, session, combat, character, req, continua
             progress['phase'] = 'ready'
         narration = hazard_result_to_log_text(hazard)
         response = {**hazard_choice_response(character, req, hazard, save, narration, prompt=prompt,
-            concentration=bool(continuation.get('completed_hazard'))),
+            concentration=bool(continuation.get('completed_hazard')),
+            control_damage='hazard_control_checkpoint' in continuation),
             'actor_id': str(character.id), 'attack_roll_resumed': True, 'combat_id': str(combat.id)}
         response = await refresh_aftermath(db, session=session, combat=combat, character=character,
             req=req, source=source, target=character, frame=frame, root=root, response=response)
@@ -102,7 +103,7 @@ async def resume_pushing_hazard(db, *, session, combat, character, req, continua
             narration=response['narration'], dice_result=response['dice_result'], maneuver_effect=root['maneuver_effect'],
             target_results=root.get('target_results', []), reaction_prompt=response.get('reaction_prompt'),
             pending_save=response['pending_save'], pending_pushing=response['pending_pushing'],
-            pending_movement=response['pending_movement'], combat_over=root.get('combat_over', False),
+            pending_after_damage=response['pending_after_damage'], pending_movement=response['pending_movement'], combat_over=root.get('combat_over', False),
             outcome=root.get('outcome')), db=db)
     return response
 
