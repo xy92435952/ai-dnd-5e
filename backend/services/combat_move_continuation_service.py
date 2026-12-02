@@ -91,14 +91,14 @@ def save_paused_move(combat, req, *, turn_state, stand_result, evasive, opp_resu
     return save_movement_frame(combat, req.entity_id, frame)
 
 
-def record_settled_movement_hit(combat, actor_id, settled):
+def record_settled_movement_hit(combat, actor_id, settled, *, refresh=False):
     state = get_turn_state(combat, actor_id)
     frame = deepcopy(state.get(PENDING_MOVE))
     if not frame or not settled:
         return
     ready = frame.get('phase') == 'ready'
     result = frame['ready_actions'][-1] if ready else frame['opportunities'][-1]['result']
-    if not result.get('awaiting_damage'):
+    if not result.get('awaiting_damage') and not refresh:
         return
     result.update(awaiting_damage=False, damage=settled['damage'], incoming_attack=deepcopy(settled))
     if settled.get('maneuver_effect'):
@@ -166,7 +166,8 @@ def public_move_state(state):
         state = {**state, 'pending_spell': pending}
     return {key: value for key, value in state.items() if key not in {
         PENDING_MOVE, 'pending_temporary_hp_resolution', 'pending_ready_cast', 'pending_defense_cast', 'ai_attack_continuation', 'ai_spell_continuation', 'ai_spell_return_prefix', '_ai_incoming_return', '_movement_return_after', 'ai_action_in_progress', 'ai_continue_turn', 'ai_start_token', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution',
-        'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_ready_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
+        'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_ready_spell_hit', 'pending_active_damage', 'pending_active_aftermath',
+        'pending_opportunity_control_save'}}
 
 
 def movement_owner_for_prompt(pending):
@@ -380,6 +381,8 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
     from services.state_revision_service import commit_revisioned
     from schemas.ws_events import CombatUpdate
     state = save_paused_move(combat, req, **frame_args)
+    from services.combat_opportunity_control_save_service import is_opportunity_control_prompt
+    after_damage = is_opportunity_control_prompt(pending_prompt)
     feather_counter = pending_prompt.get('move_feather_fall_counterspell')
     if pending_prompt.get('trigger') == 'fall_damage' or feather_counter:
         frame = movement_frame(combat, req.entity_id)
@@ -388,7 +391,8 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
     stop_evasive(req.entity_id)
     await commit_revisioned(db, session, session_changed=enemy_inventory_snapshot(session) != enemy_inventory_before, combat_changed=True)
     snapshot = await _build_combat_snapshot(db, session, combat, viewer_character_id=str(req.entity_id))
-    await _broadcast_combat(session, combat, CombatUpdate(actor_id=req.entity_id, action='move', reaction_prompt=pending_prompt), db=db)
+    await _broadcast_combat(session, combat, CombatUpdate(actor_id=req.entity_id, action='move', reaction_prompt=pending_prompt,
+        **({'pending_movement': True, 'pending_after_damage': True, 'pending_save': True} if after_damage else {})), db=db)
     positions = dict(combat.entity_positions or {})
     current = positions[req.entity_id]
     evasive = frame_args.get('evasive')
@@ -406,7 +410,9 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
         'pending_movement': True, 'reaction_prompt': pending_prompt,
         **({'pending_counterspell': True, 'pending_damage': True, 'pending_defense': True}
             if enemy_hazard or feather_counter else {'pending_damage': True} if pending_prompt.get('trigger') == 'fall_damage' else {}),
-        'pending_save': bool(state.get('pending_indomitable')) or pending_prompt.get('trigger') in {'failed_saving_throw', 'spell_save'},
+        **({'pending_after_damage': True} if after_damage else {}),
+        'pending_save': after_damage or bool(state.get('pending_indomitable'))
+            or pending_prompt.get('trigger') in {'failed_saving_throw', 'spell_save'},
         'turn_state': public_move_state(state), 'movement_used': state['movement_used'], 'movement_max': state['movement_max'],
         'narration': (f'{entity_name} 的移动暂停，等待反击选择。' if pending_prompt.get('trigger') == 'melee_attack_missed'
             else f"{entity_name} {hazard_wait if frame_args.get('phase') == 'hazard' else '已进入当前格，等待准备动作结算' if moved else '的移动等待反应结算，尚未离开当前格'}。"),

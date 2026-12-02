@@ -46,6 +46,7 @@ async def resolve_opportunity_attacks(
     movement_depth: int = 0,
     opportunity_actor_id: str | None = None,
     include_elevation: bool = False,
+    offer_opportunity_control_save: bool = False,
 ) -> list[dict[str, Any]]:
     """
     检查并解析因移动触发的借机攻击（Opportunity Attack，5e PHB p.195）。
@@ -183,6 +184,7 @@ async def resolve_opportunity_attacks(
                     entry = await resolve_movement_hit(db, session, combat, moving_char,
                         attacker=enemy, result=result, damage_components=components,
                         deferred_hit_effects={'absorb_elements': absorb} if absorb else None,
+                        pending_metadata={'opportunity_control_save': True} if offer_opportunity_control_save else None,
                         movement_stop=_sentinel_movement_stop(attacker=enemy, target_name=moving_char.name,
                             old_pos=old_pos, new_pos=new_pos, attack_hit=result.attack_roll['hit']))
                     if absorb:
@@ -190,7 +192,10 @@ async def resolve_opportunity_attacks(
                         entry['log'].dice_result['damage_components'] = list(components)
                     results.append(entry)
                     from services.combat_action_rules_service import incapacitating_reasons
-                    if entry.get('reaction_prompt') or entry['result'].get('movement_stop') or incapacitating_reasons(moving_char):
+                    from services.combat_control_rules_service import control_allows_movement
+                    cannot_move = incapacitating_reasons(moving_char) and not (
+                        offer_opportunity_control_save and control_allows_movement(moving_char))
+                    if entry.get('reaction_prompt') or entry['result'].get('movement_stop') or cannot_move:
                         break
                     continue
 

@@ -112,16 +112,21 @@ async def combat_move(session_id: str, req: MoveRequest,
     from schemas.ws_events import CombatUpdate
     from services.ready_enemy_spell_shield_counterspell_service import FLAG as ENEMY_READY_SPELL_SHIELD
     prompt = response.get('reaction_prompt') or {}
-    shield_wait = {}
-    if prompt.get(ENEMY_READY_SPELL_SHIELD) and prompt.get('voluntary_drag_pending'):
-        shield_wait = {'reaction_prompt': prompt, 'player_can_react': True,
+    waiting_fields = {}
+    from services.combat_opportunity_control_save_service import is_opportunity_control_prompt
+    if is_opportunity_control_prompt(prompt):
+        waiting_fields = {'reaction_prompt': prompt, 'player_can_react': True,
+            'entity_positions': response.get('entity_positions'), 'pending_movement': True,
+            'pending_after_damage': True, 'pending_save': True}
+    elif prompt.get(ENEMY_READY_SPELL_SHIELD) and prompt.get('voluntary_drag_pending'):
+        waiting_fields = {'reaction_prompt': prompt, 'player_can_react': True,
             'entity_positions': response.get('entity_positions'),
             **{key: response[key] for key in ('pending_movement', 'pending_counterspell',
                 'pending_defense', 'pending_save', 'pending_damage') if key in response}}
     await _broadcast_combat(session,None if response.get('combat_over') else combat,CombatUpdate(
         actor_id=req.entity_id,action='move',narration=response.get('narration'),
         combat_over=response.get('combat_over',False),outcome=response.get('outcome'),
-        dice_result=response.get('movement'), **shield_wait),db=db)
+        dice_result=response.get('movement'), **waiting_fields),db=db)
     return await _project_ai_control_prompts_for_user(db,session,user_id,response)
 
 
@@ -332,7 +337,7 @@ async def _execute_combat_move_segment(
                     grapple_drag,
                 ) if grapple_drag else positions,
                 excluded_actor_ids=ready_reaction_actor_ids,
-                allow_incoming_reactions=True,
+                allow_incoming_reactions=True, offer_opportunity_control_save=True,
             )
         else:
             new_opportunities = []
