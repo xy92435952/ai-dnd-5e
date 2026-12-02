@@ -191,10 +191,6 @@ async def _apply_mapped_landing(db, session, target, event):
         await finish_enemy_injury_result(db, session, enemies, result)
     else:
         wake_magical_sleep(target, result['final_damage'])
-        from services.combat_control_damage_save_service import settle_control_damage_save
-        damage_save = await settle_control_damage_save(db, session, target, result['final_damage'])
-        if damage_save:
-            result['condition_damage_save'] = damage_save
     result.update(trigger='feather_fall_expiration', conditions=list(field(target, 'conditions') or []))
     return result
 
@@ -202,6 +198,7 @@ async def _apply_mapped_landing(db, session, target, event):
 async def _drain(db, session, ledger, batch):
     from services import feather_fall_motion_service as motion
     from services.banishment_world_service import present_in_scene
+    from services.combat_control_damage_save_service import settle_control_damage_save
     from services.exploration_concentration_service import check_exploration_damage
     from services.combat_temporary_hp_service import build_character_target_state
     from services.character_control_service import character_operator
@@ -245,6 +242,9 @@ async def _drain(db, session, ledger, batch):
         result = (await _apply_mapped_landing(db, session, target, event) if mapped
             else apply_saved_trap_landing(target, event['resolution']))
         result['position'] = landing
+        damage = result['final_damage'] if mapped else result['damage_application']['damage']
+        if character and (saved := await settle_control_damage_save(db, session, target, damage)):
+            result.update(condition_damage_save=saved, conditions=list(target.conditions or []))
         row.update(current_z=landing['z'], landed=True, protected=False, status='landed',
             current_position=landing, expiry_event_id=event['id'])
         if mapped:
@@ -255,7 +255,6 @@ async def _drain(db, session, ledger, batch):
         prompt = None
         if character:
             actor_user_id = batch.get('actor_user_id') or await character_operator(db, session, target)
-            damage = result['final_damage'] if mapped else result['damage_application']['damage']
             prompt, log = await check_exploration_damage(db, session, target, damage, actor_user_id=actor_user_id)
             if log:
                 db.add(log)
