@@ -15,6 +15,7 @@ from services.combat_death_save_service import turn_token
 from services.combat_fall_move_service import (
     PRIVATE, TRIGGER, authored_drop_at, capture_fall, is_falling_under_protection, land_fall, offer_fall_reaction,
 )
+from services.combat_hazard_control_save_service import is_hazard_control_prompt
 from services.combat_movement_actor_service import load_movement_actor, movement_value, refresh_movement_actor
 from services.combat_reaction_command_service import reaction_command_payload
 from services.combat_turn_state_service import get_turn_state, save_turn_state
@@ -123,21 +124,25 @@ def require_shove_hazard(session, combat, character, req, continuation):
     frame = _require_frame(combat, continuation.get('owner_id'), phase='concentration', wait_id=req.pending_reaction_id)
     event = frame['event']
     landing = {**event['position'], 'z': event['landing_z_ft']}
+    types = {'indomitable', 'decline'}
+    if 'hazard_control_checkpoint' in continuation:
+        types.add('bardic_spell_save')
     if (continuation.get('source') != SOURCE or continuation.get('event_id') != event['id']
             or not continuation.get('hazard_concentration') or not continuation.get('completed_hazard')
             or continuation.get('turn_token') != frame['turn_token'] or continuation.get('position') != landing
             or not hazard_position_matches(combat, character, continuation) or str(character.id) != frame['target_id']
             or req.character_id != frame['target_id'] or req.combat_id != str(combat.id) or req.pending_spell_id
-            or req.target_id not in {None, frame['target_id']} or req.reaction_type not in {'indomitable', 'decline'}):
-        raise HTTPException(409, '原推撞坠落的专注选择已变化，请刷新。')
+            or req.target_id not in {None, frame['target_id']} or req.reaction_type not in types):
+        raise HTTPException(409, '原推撞坠落的豁免选择已变化，请刷新。')
     return frame, shove_fall_receipt(session, combat, frame)
 
 
 def _wait_fields(prompt, *, concentration=False):
     counter = bool(prompt and prompt.get('shove_feather_fall_counterspell'))
-    damage = bool(prompt) and not concentration
-    return {'reaction_prompt': prompt, 'pending_movement': bool(prompt), 'pending_damage': damage,
-        'pending_save': concentration, 'pending_concentration': concentration,
+    control = is_hazard_control_prompt(prompt)
+    save = bool(prompt and (concentration or control))
+    return {'reaction_prompt': prompt, 'pending_movement': bool(prompt), 'pending_damage': bool(prompt) and not save,
+        'pending_save': save, 'pending_concentration': save and not control, 'pending_after_damage': control,
         'pending_counterspell': counter, 'pending_defense': counter}
 
 
@@ -443,17 +448,21 @@ async def resolve_shove_fall(db, session, combat, caster, req, pending):
 
 async def resume_shove_fall_hazard(db, *, session, combat, character, req, continuation, save):
     from services.combat_hazard_absence_service import clear_absent_hazard_position
+    from services.combat_hazard_concentration_service import apply_hazard_with_concentration
     from services.combat_hazard_decision_service import hazard_choice_response
     from services.combat_hazard_service import hazard_result_to_log_text
 
     frame, record = require_shove_hazard(session, combat, character, req, continuation)
     root = deepcopy(record.response)
     clear_absent_hazard_position(combat, character, session=session)
-    hazard = deepcopy(continuation['completed_hazard'])
+    hazard, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
+        character=character, continuation=continuation, save=save, req=req)
     narration = hazard_result_to_log_text(hazard)
-    _log_hazard(db, session, hazard, narration)
-    response = hazard_choice_response(character, req, hazard, save, narration, concentration=True)
+    if not prompt:
+        _log_hazard(db, session, hazard, narration)
+    response = hazard_choice_response(character, req, hazard, save, narration, prompt=prompt,
+        concentration=True, control_damage='hazard_control_checkpoint' in continuation)
     response.update(actor_id=str(character.id), actor_name=character.name)
     _, response = await _remember_results(db, session, combat, frame, root, target=character,
-        character=character, req=req, response=response, prompt=None)
+        character=character, req=req, response=response, prompt=prompt)
     return await _publish(db, session, combat, response)

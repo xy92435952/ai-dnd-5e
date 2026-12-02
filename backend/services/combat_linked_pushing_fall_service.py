@@ -9,6 +9,7 @@ from services.combat_death_save_service import turn_token
 from services.combat_fall_move_service import (
     PRIVATE, TRIGGER, authored_drop_at, capture_fall, is_falling_under_protection, land_fall, offer_fall_reaction,
 )
+from services.combat_hazard_control_save_service import bind_fall_save, is_hazard_control_prompt
 from services.combat_hazard_service import hazard_result_to_log_text
 from services.combat_movement_actor_service import load_movement_actor, movement_value, refresh_movement_actor
 from services.combat_movement_frame_service import movement_frame, save_movement_frame
@@ -55,13 +56,8 @@ async def _land(db, session, combat, pending, progress, target, event):
                     hazard['target_state']['conditions'] = deepcopy(entry['conditions'])
                 break
     if prompt:
-        parent = {**parent, '_linked_pushing_fall_concentration': True}
-        state = get_turn_state(combat, identity)
-        saved = state['pending_indomitable']
-        state['pending_indomitable'] = {**saved, **parent,
-            'continuation': {**saved['continuation'], 'completed_hazard': deepcopy(hazard)}}
-        save_turn_state(combat, identity, state)
-        prompt.update(parent)
+        parent['_linked_pushing_fall_concentration'] = True
+        bind_fall_save(combat, identity, prompt, parent, result=hazard)
     else:
         _log_fall(db, session, hazard)
     return hazard, prompt
@@ -228,7 +224,9 @@ async def _finish_choice(db, session, combat, caster, req, pending, event, frame
         else:
             hazard, prompt = await _land(db, session, combat, frame['pending'], frame['progress'], target, event)
             narration = hazard_result_to_log_text(hazard)
-            if prompt:
+            if is_hazard_control_prompt(prompt):
+                narration += ' 坠落伤害已结算，等待持续效果的受伤豁免选择。'
+            elif prompt:
                 narration += ' 坠落伤害已结算，等待专注豁免选择。'
         if effect is not None:
             reason = '已失效' if effect.get('outcome') == 'cancelled' else '被反制'
@@ -240,6 +238,7 @@ async def _finish_choice(db, session, combat, caster, req, pending, event, frame
         'reaction_prompt': prompt, 'pending_movement': bool(prompt), 'pending_counterspell': False,
         'pending_damage': waiting_fall, 'pending_defense': waiting_fall,
         'pending_save': bool(prompt) and not waiting_fall, 'remaining_slots': dict(caster.spell_slots or {}),
+        **({'pending_after_damage': True} if is_hazard_control_prompt(prompt) else {}),
         'narration': narration, 'reaction_effect': effect if protected else {**(effect or {}), 'hazard': hazard},
         **({'dice_result': {'hazard': hazard}} if hazard else {})}
 
@@ -374,12 +373,18 @@ async def complete_paid_linked_pushing_fall(db, *, session, combat, caster, req,
 
 async def resume_linked_pushing_concentration(db, *, session, combat, character, req, continuation, save):
     from services.combat_hazard_absence_service import hazard_position_matches
+    from services.combat_hazard_concentration_service import apply_hazard_with_concentration
     from services.combat_hazard_decision_service import hazard_choice_response
 
     event, frame = require_linked_pushing_concentration(combat, continuation, wait_id=req.pending_reaction_id)
     if str(character.id) != event['target_id'] or not hazard_position_matches(combat, character, continuation):
         raise HTTPException(409, STALE)
-    hazard = deepcopy(continuation['completed_hazard'])
-    _save_outcome(combat, frame, event, hazard, None)
-    _log_fall(db, session, hazard)
-    return hazard_choice_response(character, req, hazard, save, hazard_result_to_log_text(hazard), concentration=True)
+    hazard, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
+        character=character, continuation=continuation, save=save, req=req)
+    fields = {**_prompt_parent(frame['pending']), '_linked_pushing_fall_concentration': True}
+    bind_fall_save(combat, str(character.id), prompt, fields, result=hazard)
+    _save_outcome(combat, frame, event, hazard, prompt)
+    if not prompt:
+        _log_fall(db, session, hazard)
+    return hazard_choice_response(character, req, hazard, save, hazard_result_to_log_text(hazard),
+        prompt=prompt, concentration=True, control_damage='hazard_control_checkpoint' in continuation)

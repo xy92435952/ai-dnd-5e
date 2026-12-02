@@ -246,7 +246,7 @@ async def exact(client, b, db, label, endpoint, command, headers=None):
     return first
 
 
-async def start_ready(client, db, b, turn_intent):
+async def start_ready(client, db, b, turn_intent, *, movement_cost=1, attack_dice=(17,)):
     ready = {'entity_id': b.fighter.id, 'combat_id': b.combat.id, 'action_type': 'attack',
         'target_id': b.target_id, 'trigger': 'target_moves', 'trigger_match': 'any_movement', 'is_ranged': True,
         'expected_turn_token': turn_token(b.combat), 'request_id': str(uuid4())}
@@ -257,8 +257,8 @@ async def start_ready(client, db, b, turn_intent):
     move = {'entity_id': b.target_id, 'combat_id': b.combat.id, 'to_x': 5, 'to_y': 10,
         'expected_turn_token': turn_token(b.combat), 'request_id': str(uuid4())}
     initial = await post(client, b, 'original-move', '/move', move)
-    assert initial['pending_movement'] and initial['movement_used'] == 1
-    b.queues[20].append(17)
+    assert initial['pending_movement'] and initial['movement_used'] == movement_cost
+    b.queues[20].extend(attack_dice)
     b.queues[8].append(3)
     release = choice(b, b.fighter, initial['reaction_prompt'], 'ready_attack')
     launched = await post(client, b, 'release-ready-attack', '/reaction', release)

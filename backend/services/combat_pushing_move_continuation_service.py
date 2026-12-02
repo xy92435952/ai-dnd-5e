@@ -237,5 +237,6 @@ async def finish_pushing_move_child(db, *, session, combat, frame, owner_id, req
             target_results=root.get('target_results', []), entity_positions=deepcopy(combat.entity_positions),
             pending_pushing=response['pending_pushing'], pending_movement=response['pending_movement'],
             pending_save=response['pending_save'], combat_over=response['combat_over'], outcome=response['outcome'],
-            **{key: response[key] for key in ('pending_counterspell', 'pending_defense') if key in response}), db=db)
+            **{key: response[key] for key in ('pending_counterspell', 'pending_defense', 'pending_after_damage')
+                if key in response}), db=db)
     return await _project_combat_event_for_user(db, session, user_id, response)

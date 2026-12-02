@@ -15,7 +15,8 @@ def supports_hazard_control_save(continuation):
         return False
     source = continuation.get('source')
     if (continuation.get('hazard') or {}).get('trigger') == 'fall_damage':
-        return source in {'ordinary_move', 'pushing', 'reaction_move_fall', 'area_push_fall'}
+        return source in {'ordinary_move', 'pushing', 'reaction_move_fall', 'area_push_fall',
+            'shove_fall', 'linked_pushing_fall'}
     return source in {'ordinary_move', 'turn_start', 'reaction_move', 'pushing', 'area_push'}
 
 
