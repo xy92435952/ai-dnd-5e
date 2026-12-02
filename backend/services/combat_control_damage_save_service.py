@@ -91,12 +91,18 @@ async def finish_control_damage_save(db, session, actor, rolled, *, enemies=None
     return event
 
 
-async def settle_control_damage_save(db, session, actor, damage, *, combat=None, enemies=None, choice_checkpoint=None):
+async def settle_control_damage_save(db, session, actor, damage, *, combat=None, enemies=None,
+        choice_checkpoint=None, defer_automatic=False):
     """Resolve an injury now or bind it to the caller's saved sequence."""
     if choice_checkpoint is not None:
-        from services.combat_control_damage_choice_service import capture_control_damage_choice
-        if captured := capture_control_damage_choice(session, actor, damage):
+        if defer_automatic:
+            captured = capture_control_damage_save(actor, damage)
+        else:
+            from services.combat_control_damage_choice_service import capture_control_damage_choice
+            captured = capture_control_damage_choice(session, actor, damage)
+        if captured:
             choice_checkpoint['control_save_pending'] = captured
+        if captured or defer_automatic:
             return None
     rolled = await roll_control_damage_save(db, session, actor, damage, combat=combat, enemies=enemies)
     if rolled:

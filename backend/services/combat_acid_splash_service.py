@@ -135,7 +135,7 @@ async def apply_acid_targets(db, *, pending, cast_state, caster,
                 'resolve_damage': lambda *_: (sequence['shared_damage']['raw'], deepcopy(sequence['shared_damage']['dice'])),
                 'before_damage': None, 'after_damage': None,
                 'defer_concentration': True, 'defer_enemy_concentration': True,
-                'use_bardic_inspiration': False})
+                'defer_automatic_control_damage_saves': True, 'use_bardic_inspiration': False})
             checkpoint['application'] = {key: deepcopy(getattr(application, key)) for key in (
                 'result_damage', 'dice_detail', 'target_state', 'target_new_hp', 'enemies_changed')}
         sequence.update(phase='aftermath', index=0)
@@ -221,78 +221,12 @@ async def refresh_acid_checkpoint(db, sequence, checkpoint, target_id, arguments
 
 async def after_acid_damage(db, *, session, combat, caster, pending, spell, cast_state, checkpoint, application,
         family=None, stage_hook=None, returns_hook=None):
-    from models import Character
-    from services.combat_concentration_service import do_concentration_check
-    from services.combat_ray_concentration_service import finish_ray_concentration
-    from services.combat_turn_state_service import get_turn_state, save_turn_state
-    from services.combat_spell_hit_reaction_service import stage_spell_hit
-    sequence = pending['acid_sequence']
-    target_id = acid_target(pending)
-    target = await db.get(Character, target_id)
-    from services.combat_core_spell_service import field
-    caster_id, caster_name = str(field(caster, 'id')), field(caster, 'name')
-    ready = cast_state['origin'].get('ready_action')
-    origin = {'family': family or ('acid_ready' if ready else 'acid'), 'source': 'acid_spell_damage', 'caster_id': caster_id,
-        'target_id': target_id, 'target_index': sequence['index'], 'target_total': len(sequence['targets'])}
-    if ready:
-        origin['movement_owner_id'] = str(ready.get('_movement_owner_id') or ready['target_id'])
-    if target is None:
-        enemies = list((session.game_state or {}).get('enemies') or [])
-        enemy = next((row for row in enemies if str(row.get('id')) == target_id), None)
-        if enemy is None:
-            raise HTTPException(409, '酸液飞溅原伤害目标已丢失，请刷新。')
-        if not checkpoint.get('concentration_started'):
-            from services.combat_enemy_damage_service import apply_enemy_injury
-            checkpoint['concentration_started'] = True
-            settled = await apply_enemy_injury(db, session=session, combat=combat,
-                enemy=enemy, enemies=enemies, damage=application.target_state['damage'],
-                injury=application.target_state['damage_result'])
-            checkpoint['application']['target_state'].update(deepcopy(settled['target_state']))
-            if settled['concentration_check']:
-                checkpoint['application']['dice_detail']['concentration_check'] = deepcopy(settled['concentration_check'])
-        if returns_hook:
-            await returns_hook()
-        else:
-            from services.combat_banishment_return_ray_service import stage_ray_returns
-            await stage_ray_returns(db, session=session, combat=combat, caster=caster,
-                pending=pending, spell=spell, origin=cast_state['origin'])
-        return
-    if not checkpoint.get('concentration_started'):
-        checkpoint['concentration_started'] = True
-        log = await do_concentration_check(target, application.target_state['damage'], str(session.id),
-            session=session, combat=combat, continuation=origin, context='酸液飞溅伤害后的专注豁免')
-        await finish_ray_concentration(db, session, combat, target, checkpoint, log, caster_id)
-    prompt = get_turn_state(combat, target_id).get('pending_indomitable') or {}
-    saved = prompt.get('continuation') or {}
-    if all(saved.get(key) == value for key, value in origin.items()):
-        prompt.update(damage_applied=True, applied_damage=application.target_state['damage'])
-        state = get_turn_state(combat, target_id)
-        state['pending_indomitable'] = prompt
-        save_turn_state(combat, target_id, state)
-    else:
-        prompt = None
-    if not prompt:
-        from services.combat_banishment_return_ray_service import stage_ray_returns
-        if returns_hook:
-            await returns_hook()
-        else:
-            await stage_ray_returns(db, session=session, combat=combat, caster=caster,
-                pending=pending, spell=spell, origin=cast_state['origin'])
-        from services.combat_ray_aftermath_service import advance_ray_aftermath
-        prompt = await advance_ray_aftermath(db, session=session, combat=combat,
-            checkpoint=checkpoint, application=application, origin=origin,
-            caster_name=caster_name, spell_name=pending['spell_name'], spell=spell)
-        if not prompt:
-            if returns_hook:
-                await returns_hook()
-            else:
-                await stage_ray_returns(db, session=session, combat=combat, caster=caster,
-                    pending=pending, spell=spell, origin=cast_state['origin'])
-    if prompt:
-        if stage_hook:
-            return await stage_hook(prompt)
-        await stage_spell_hit(db, session=session, combat=combat, caster=caster,
-            pending=pending, spell=spell, cast_state=cast_state, after_prompt=prompt)
+    from services.combat_shared_spell_damage_service import after_shared_spell_damage
+
+    return await after_shared_spell_damage(db, session=session, combat=combat, caster=caster, pending=pending,
+        spell=spell, cast_state=cast_state, checkpoint=checkpoint, application=application,
+        kind='acid', family=family, concentration_context='酸液飞溅伤害后的专注豁免',
+        stage_hook=stage_hook, returns_hook=returns_hook)
 
 
 def require_acid_concentration(combat, character, req, continuation):
@@ -395,6 +329,10 @@ async def resume_acid_reaction(db, *, session, combat, caster, character, pendin
         actor_id=str(caster.id), payload=origin['payload'], response=response)
     answers = await sync_ray_choice_receipts(db, session=session, combat=combat, caster=caster,
         sequence=sequence, response=response, prompt=event.reaction_prompt)
+    if origin.get('bardic_receipt'):
+        from services.combat_spell_save_decision_service import remember_bardic_spell_response
+        await remember_bardic_spell_response(db, session=session, combat=combat, origin=origin,
+            caster_response=response, prompt=event.reaction_prompt)
     await commit_revisioned(db, session, session_changed=bool(response.get('combat_over')), combat_changed=True)
     await _broadcast_combat(session, combat, event, db=db)
     return answers[f'reaction:{req.pending_reaction_id}']

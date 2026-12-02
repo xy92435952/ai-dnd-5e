@@ -539,6 +539,9 @@ async def _use_reaction(
         elif choice.get('source') == 'ray_spell_damage':
             from services.combat_ray_concentration_service import resolve_ray_control_save
             resolve_control_save = resolve_ray_control_save
+        elif choice.get('source') in {'area_spell_damage', 'acid_spell_damage'}:
+            from services.combat_shared_spell_damage_service import resolve_shared_control_save
+            resolve_control_save = resolve_shared_control_save
         else:
             continue
         return await resolve_control_save(

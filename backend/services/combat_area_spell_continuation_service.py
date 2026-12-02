@@ -181,7 +181,7 @@ async def resume_area_reaction(db, *, session, combat, caster, character, pendin
         sequence=sequence, response=response, prompt=event.reaction_prompt,
         retain_viewer_prompt=area_ready_prompt_at_top(event.reaction_prompt))
     bardic_origin = origin.get('bardic_receipt')
-    if bardic_origin and (prior_shield or next_shield):
+    if bardic_origin:
         from services.combat_spell_save_decision_service import remember_bardic_spell_response
         await remember_bardic_spell_response(db, session=session, combat=combat, origin=origin,
             caster_response=response, prompt=event.reaction_prompt)

@@ -204,6 +204,7 @@ async def apply_confirmed_spell_effects(
     defer_concentration=False,
     defer_enemy_concentration=False,
     defer_control_damage_save=False,
+    defer_automatic_control_damage_saves=False,
 ) -> SpellApplicationResult:
     result = SpellApplicationResult()
     if damage_checkpoint is not None and damage_checkpoint.get('application'):
@@ -526,7 +527,9 @@ async def apply_confirmed_spell_effects(
             damage_resolution=damage_resolution,
             defer_concentration=defer_concentration or after_damage is not None,
             defer_enemy_concentration=defer_enemy_concentration,
-            control_damage_checkpoint=damage_checkpoint if defer_control_damage_save else None,
+            control_damage_checkpoint=(damage_checkpoint
+                if defer_control_damage_save or defer_automatic_control_damage_saves else None),
+            defer_automatic_control_damage_saves=defer_automatic_control_damage_saves,
         )
         if applied:
             if attack_hit is True and combat is not None and session is not None:

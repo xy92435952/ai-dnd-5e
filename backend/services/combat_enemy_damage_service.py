@@ -37,13 +37,15 @@ def apply_enemy_hit_points(enemy, damage):
 
 
 async def apply_enemy_injury(db, *, enemy, damage, session=None, session_id=None, enemies=None,
-        combat=None, injury=None, defer_concentration=False, roll_damage_save_for_injury=False):
+        combat=None, injury=None, defer_concentration=False, roll_damage_save_for_injury=False,
+        control_damage_checkpoint=None):
     """Settle an injury once inside the caller's transaction; never commit here.
 
     Sync environmental/retaliation calculators can pass their HP receipt in
     injury so this phase checks concentration without applying damage twice.
     Fresh HP deductions also settle their repeat save. Only synchronous HP
     receipts that bypassed this service need that save when they are finished.
+    Shared damage captures the repeat save for its later aftermath phase.
     The supplied enemies list is the caller's authoritative working snapshot.
     """
     from services.combat_condition_service import check_concentration
@@ -95,7 +97,8 @@ async def apply_enemy_injury(db, *, enemy, damage, session=None, session_id=None
     damage_save = None
     if resolve_damage_save:
         from services.combat_control_damage_save_service import settle_control_damage_save
-        damage_save = await settle_control_damage_save(db, session, enemy, damage, combat=combat, enemies=enemies)
+        damage_save = await settle_control_damage_save(db, session, enemy, damage, combat=combat, enemies=enemies,
+            choice_checkpoint=control_damage_checkpoint, defer_automatic=control_damage_checkpoint is not None)
     if session is not None:
         current = list((session.game_state or {}).get('enemies') or []) if enemies is None else enemies
         if enemies is None:

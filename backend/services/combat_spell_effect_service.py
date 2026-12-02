@@ -525,6 +525,7 @@ async def apply_spell_damage_to_target(
     defer_concentration=False,
     defer_enemy_concentration=False,
     control_damage_checkpoint=None,
+    defer_automatic_control_damage_saves=False,
 ):
     """Apply spell damage to an enemy dict or Character and return response result plus conc log."""
     damage_type = resolve_spell_damage_type(spell_name, spell)
@@ -561,7 +562,8 @@ async def apply_spell_damage_to_target(
         from services.combat_enemy_damage_service import apply_enemy_injury
         injury = await apply_enemy_injury(db, session=session, session_id=session_id,
             enemy=target_enemy, enemies=enemies, damage=applied_damage, combat=combat,
-            defer_concentration=defer_enemy_concentration)
+            defer_concentration=defer_enemy_concentration,
+            control_damage_checkpoint=control_damage_checkpoint if defer_automatic_control_damage_saves else None)
         if _is_guiding_bolt(spell_name):
             _apply_condition_to_enemy(target_enemy, "guiding_bolt", 1)
         result = {
@@ -628,7 +630,8 @@ async def apply_spell_damage_to_target(
         _apply_condition_to_character(target_character, "guiding_bolt", 1)
     from services.combat_control_damage_save_service import settle_control_damage_save
     damage_save = await settle_control_damage_save(db, session, target_character, applied_damage,
-        combat=combat, enemies=enemies, choice_checkpoint=control_damage_checkpoint)
+        combat=combat, enemies=enemies, choice_checkpoint=control_damage_checkpoint,
+        defer_automatic=defer_automatic_control_damage_saves)
     result = {
         "target_id": target_id,
         "target_name": target_character.name,
