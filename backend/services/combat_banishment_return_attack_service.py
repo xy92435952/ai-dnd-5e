@@ -27,10 +27,12 @@ def return_attack_fields(root):
         return reaction_return_fields(root)
     if root.get('return_movement'):
         return {**{field: deepcopy(root.get(field)) for field in RETURN_FIELDS if field not in {'return_attack', 'can_smite'}},
-            'return_movement': True, 'movement_result': deepcopy({key: value for key, value in root.items() if key != 'movement_result'})}
+            'return_movement': True, 'pending_after_damage': bool(root.get('pending_after_damage')),
+            'movement_result': deepcopy({key: value for key, value in root.items() if key != 'movement_result'})}
     if root.get('return_attack'):
         from services.combat_banishment_return_push_service import pushing_return_fields
-        return {**{field: deepcopy(root.get(field)) for field in RETURN_FIELDS}, **pushing_return_fields(root)}
+        return {**{field: deepcopy(root.get(field)) for field in RETURN_FIELDS},
+            'pending_after_damage': bool(root.get('pending_after_damage')), **pushing_return_fields(root)}
     if root.get('ai_return'):
         from services.combat_banishment_return_ai_service import ai_return_fields
         return {**{field: deepcopy(root.get(field)) for field in RETURN_FIELDS if field != 'return_attack'},

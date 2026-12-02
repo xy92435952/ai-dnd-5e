@@ -69,7 +69,7 @@ async def defer_reaction_move_return(db, session, combat, character, pending, da
 def reaction_return_fields(root):
     from services.combat_banishment_return_attack_service import RETURN_FIELDS
     return {**{key: deepcopy(root.get(key)) for key in RETURN_FIELDS if key != 'return_attack'},
-        'return_reaction_movement': True,
+        'return_reaction_movement': True, 'pending_after_damage': bool(root.get('pending_after_damage')),
         'reaction_movement_result': deepcopy(root.get('reaction_movement_result') or root.get('reaction_effect')),
         **({'ai_turn_resumable': root['ai_turn_resumable']} if 'ai_turn_resumable' in root else {})}
 

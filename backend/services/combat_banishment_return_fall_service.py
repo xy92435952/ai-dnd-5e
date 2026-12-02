@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from models import GameLog
 from services.combat_banishment_return_event_service import landing_position
 from services.combat_banishment_return_hazard_service import (
-    _current_turn, _events, event_for, event_turn, save_return_hazard, validate_return_choice,
+    _current_turn, _events, event_for, event_turn, save_return_hazard,
 )
 from services.combat_banishment_return_ready_service import save_return_ready
 from services.combat_banishment_service import is_banished
@@ -14,10 +14,8 @@ from services.combat_fall_move_service import (
     PRIVATE, TRIGGER, authored_drop_at, is_falling_under_protection, land_fall,
     offer_fall_reaction, project_fall_prompt,
 )
-from services.combat_hazard_decision_service import public_hazard_choices
 from services.combat_hazard_service import hazard_result_to_log_text
 from services.combat_movement_actor_service import load_movement_actor, movement_value
-from services.combat_turn_state_service import get_turn_state
 
 
 def _actual_fall(combat, fall):
@@ -60,15 +58,13 @@ async def return_fall_target(db, session, target_id):
 
 async def _waiting_prompt(db, session, combat, event):
     identity = event['fall_wait']
-    target_state = get_turn_state(combat, event['target_id'])
-    choice = target_state.get('pending_indomitable') or {}
-    if choice.get('pending_reaction_id') == identity:
-        target = await load_movement_actor(db, session, event['target_id'])
-        if target is None:
-            raise HTTPException(409, '原返场坠落目标已缺失，请恢复原目标。')
-        validate_return_choice(combat, target, SimpleNamespace(pending_reaction_id=identity),
-            choice.get('continuation') or {})
-        return public_hazard_choices(choice)
+    from services.combat_banishment_return_hazard_service import waiting_return_save
+
+    target = await load_movement_actor(db, session, event['target_id'])
+    if target is None:
+        raise HTTPException(409, '原返场坠落目标已缺失，请恢复原目标。')
+    if not isinstance(target, dict) and (prompt := waiting_return_save(combat, target, identity)):
+        return prompt
 
     from services.instant_counterspell_service import windows
     window = windows(session).get(identity)
@@ -154,6 +150,8 @@ async def settle_return_fall(db, *, session, combat, caster, pending, fall, even
     result = {**result, 'trigger': TRIGGER, 'position': landing_position(fall)}
     if enemy_cast:
         result['feather_fall'] = effect
+    from services.combat_hazard_control_save_service import bind_fall_save
+    bind_fall_save(combat, target_id, prompt, {}, result=result)
     save_return_hazard(db, session, combat, event['id'], result=result, prompt=prompt, return_fall=True)
     narration = hazard_result_to_log_text(result)
     if effect is not None:

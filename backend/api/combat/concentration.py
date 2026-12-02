@@ -157,6 +157,7 @@ async def end_concentration(
                 special_action=response_payload['special_action'],
                 reaction_prompt=response_payload.get('reaction_prompt'),
                 pending_save=response_payload.get('pending_save', False),
+                pending_after_damage=response_payload.get('pending_after_damage', False),
                 banishment_return=response_payload.get('banishment_return'),
             ),
             db=db,

@@ -402,6 +402,8 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
         old_wait = turn_start_wait_fields(old_prompt)
         was_counter = old_wait.get('pending_counterspell') or previous.get('pending_counterspell') is True
         previous.update({key: deepcopy(response.get(key)) for key in fields})
+        if 'pending_after_damage' in previous or old_wait.get('pending_after_damage') or response.get('pending_after_damage'):
+            previous['pending_after_damage'] = bool(response.get('pending_after_damage'))
         if previous.get('return_boss'):
             from services.combat_banishment_return_boss_service import boss_return_fields, refresh_boss_return_state
             previous.update(boss_return_fields(response))
@@ -485,7 +487,8 @@ async def resume_return_command_hazard(db, *, session, combat, character, req, c
     root = await finish_return_command(db, session=session, combat=combat, after=continuation['after'], waiting=prompt)
     narration = hazard_result_to_log_text(result)
     response = {**hazard_choice_response(character, req, result, save, narration,
-        prompt=root['reaction_prompt'], concentration=bool(continuation.get('completed_hazard'))),
+        prompt=root['reaction_prompt'], concentration=bool(continuation.get('completed_hazard')),
+        control_damage='hazard_control_checkpoint' in continuation),
         **{key: deepcopy(root[key]) for key in ('banishment_return', 'pending_return_placement',
             'combat', 'combat_revision', 'combat_over', 'outcome', 'entity_positions')},
         **turn_start_wait_fields(root['reaction_prompt'])}
@@ -509,6 +512,7 @@ async def resume_return_command_hazard(db, *, session, combat, character, req, c
         CombatUpdate(action='saving_throw', actor_id=str(character.id), narration=narration,
             target_state=response['target_state'], dice_result=response['dice_result'],
             reaction_prompt=root['reaction_prompt'], pending_save=response['pending_save'],
+            pending_after_damage=response.get('pending_after_damage'),
             banishment_return=root['banishment_return'], combat_over=root['combat_over'], outcome=root['outcome'],
             **({name: root.get(name) for name in ('return_boss', 'awaiting_attack', 'awaiting_reaction',
                 'legendary_action', 'lair_action')} if root.get('return_boss') else {})), db=db)

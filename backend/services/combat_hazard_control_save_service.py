@@ -11,10 +11,13 @@ SOURCE = 'hazard_damage'
 
 
 def supports_hazard_control_save(continuation):
-    if continuation.get('return_event_id') or 'confusion_step' in continuation:
+    if 'confusion_step' in continuation:
         return False
     source = continuation.get('source')
-    if (continuation.get('hazard') or {}).get('trigger') == 'fall_damage':
+    fall = (continuation.get('hazard') or {}).get('trigger') == 'fall_damage'
+    if continuation.get('return_event_id'):
+        return source in {'banishment_return', 'turn_start'} and fall == bool(continuation.get('return_fall'))
+    if fall:
         return source in {'ordinary_move', 'pushing', 'reaction_move_fall', 'area_push_fall',
             'shove_fall', 'linked_pushing_fall'}
     return source in {'ordinary_move', 'turn_start', 'reaction_move', 'pushing', 'area_push'}

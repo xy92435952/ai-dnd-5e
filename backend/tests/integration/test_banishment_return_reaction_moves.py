@@ -19,7 +19,8 @@ from tests.integration.test_indomitable_hazards import choice
 pytestmark = pytest.mark.integration
 
 
-async def setup(client, db, battle, *, mode='opportunity', concentration=False, position=None, defer_hit=False):
+async def setup(client, db, battle, *, mode='opportunity', concentration=False, position=None, defer_hit=False,
+        before_banishment=None):
     session, combat, hero, ally, headers, _, _ = battle
     ally.level, ally.subclass = 13, 'Champion'
     ally.ability_scores = {key: 10 for key in ('str', 'dex', 'con', 'int', 'wis', 'cha')}
@@ -50,6 +51,8 @@ async def setup(client, db, battle, *, mode='opportunity', concentration=False, 
     if mode == 'hazard':
         combat.grid_data = {**combat.grid_data, '4_6': {'type': 'hazard', 'damage_dice': '1d6', 'damage_type': 'fire'}}
     await db.flush()
+    if before_banishment:
+        await before_banishment(passenger)
     await begin_banishment(db, session=session, combat=combat, caster_id=ally.id,
         target_ids=[passenger.id], spell_level=4, cast_id='reaction-move-return')
     await db.commit()
@@ -186,6 +189,9 @@ async def test_terminal_reaction_route_drains_returns_before_cleanup(client, db_
     session, combat, hero, ally, headers, _, _ = maneuver_battle
     url, damage, move, initial, passenger = await setup(client, db_session, maneuver_battle)
     combat.turn_states = {**combat.turn_states, 'guard': {'reaction_used': True}}
+    # End Banishment at the terminal step. A live cast survives combat exit.
+    combat.grid_data = {**combat.grid_data, '3_6': {'type': 'hazard', 'label': 'Exit fire',
+        'damage_dice': '1d6', 'damage_type': 'fire'}}
     if objective:
         combat.grid_data = {**combat.grid_data, '_authored_objective': {'scene_id': 'reaction-return',
             'participant_ids': [ally.id], 'reward_content': {'key_rewards': ['20 gp']},
@@ -194,10 +200,12 @@ async def test_terminal_reaction_route_drains_returns_before_cleanup(client, db_
     else:
         session.game_state = {**session.game_state, 'enemies': [{**e, 'hp_current': 0} for e in session.game_state['enemies']]}
     await db_session.commit()
-    combat_server_dice(d20=[1], damage=[5])
+    combat_server_dice(d20=[1, 1], damage=[5, 5])
     first = await client.post(url+'/reaction', headers=headers, json=move)
     assert first.status_code == 200 and first.json()['pending_movement'], first.text
     await db_session.refresh(session)
+    await db_session.refresh(ally)
+    assert ally.concentration is None and ally.hp_current == 25
     assert session.combat_active and not session.game_state.get('last_encounter_result')
     hazard = choice(passenger, combat, first.json()['reaction_prompt'], 'decline')
     done = await client.post(url+'/reaction', headers=headers, json=hazard)
@@ -337,7 +345,11 @@ async def test_ai_attack_maneuver_waits_for_reaction_return_before_resuming(clie
     assert waiting.status_code == 200 and waiting.json()['pending_movement'], waiting.text
     assert not waiting.json().get('ai_turn_resumable')
     damage_wait = await client.post(url+'/ai-turn', headers=headers, json=body)
-    assert damage_wait.status_code == 409 and 'return_checkpoint' not in damage_wait.text, damage_wait.text
+    assert damage_wait.status_code == 200 and 'return_checkpoint' not in damage_wait.text, damage_wait.text
+    receipt = damage_wait.json()
+    assert receipt['pending_movement'] and not receipt.get('ai_turn_resumable')
+    assert receipt['damage'] == attack.json()['damage'] and receipt['attack_result'] == attack.json()['attack_result']
+    assert decision.await_count == 1
     hazard = choice(passenger, combat, waiting.json()['reaction_prompt'], 'decline')
     result = await client.post(url+'/reaction', headers=headers, json=hazard)
     assert result.status_code == 200 and result.json()['ai_turn_resumable'], result.text

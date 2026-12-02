@@ -24,8 +24,8 @@ def turn_start_wait_fields(prompt):
         or prompt.get('reaction_move_feather_fall_counterspell')))
     waiting_damage = counter or bool(prompt and (prompt.get('trigger') in {'hazard_absorb', 'fall_damage'}
         or prompt.get('resolution_stage') in {'before_hit_confirmation', 'before_damage'}))
-    return {'pending_save': bool(prompt) and prompt.get('trigger') in {
-        'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw'},
+    return {'pending_save': control_wait or (bool(prompt) and prompt.get('trigger') in {
+        'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw'}),
         'pending_damage': waiting_damage, 'pending_defense': waiting_damage,
         'awaiting_attack': (prompt or {}).get('resolution_stage') in {
             'before_attack', 'before_ready_action', 'before_attack_effect'},
@@ -54,7 +54,7 @@ def _return_wait(combat, prompt):
     result = {'trigger': 'banishment_returns', 'return_hazards': return_hazard_results(combat),
         'ready_action_results': return_ready_results(combat),
         **{key: value for key, value in turn_start_wait_fields(prompt).items()
-            if key in {'pending_save', 'pending_damage', 'pending_defense', 'pending_counterspell'}},
+            if key in {'pending_save', 'pending_damage', 'pending_defense', 'pending_counterspell', 'pending_after_damage'}},
         'target_id': prompt.get('hazard_target_id') or prompt['reactor_character_id'],
         'pending_reaction_id': hazard_wait_identity(prompt)}
     return _with_expirations(combat, result), prompt

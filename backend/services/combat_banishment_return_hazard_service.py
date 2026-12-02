@@ -72,6 +72,8 @@ def public_return_hazard(result):
         value['concentration_check'] = {key: deepcopy(item)
             for key, item in result['concentration_check'].items()
             if key in {'dc', 'damage', 'total', 'automatic', 'roll_result', 'broke', 'cancelled', 'reason'}}
+    if control := result.get('condition_damage_save'):
+        value['condition_damage_save'] = deepcopy(control)
     return value
 
 
@@ -126,6 +128,23 @@ def validate_return_choice(combat, character, req, continuation):
     if position != continuation.get('position'):
         raise HTTPException(409, '返场危险的原事件或等待阶段已经改变，请刷新。')
     return event
+
+
+def waiting_return_save(combat, character, identity):
+    from services.combat_control_damage_choice_service import KEYS
+    from services.combat_hazard_control_save_service import is_hazard_control_prompt
+
+    state = get_turn_state(combat, character.id)
+    for key in (KEYS['bardic'], KEYS['indomitable']):
+        prompt = state.get(key) or {}
+        if prompt.get('pending_reaction_id') != identity:
+            continue
+        control = is_hazard_control_prompt(prompt)
+        origin = prompt.get('continuation') or {}
+        validate_return_choice(combat, character, SimpleNamespace(pending_reaction_id=identity),
+            origin['hazard_parent'] if control else origin)
+        return prompt if control else public_hazard_choices(prompt)
+    return None
 
 
 def enemy_hazard_return_matches(combat, window):
@@ -189,9 +208,8 @@ async def begin_return_hazards(db, *, session, combat, owner_id, after):
             raise HTTPException(409, '返场危险的目标已缺失，请恢复原目标。')
         if event.get('hazard_wait'):
             state = get_turn_state(combat, target_id)
-            prompt = state.get('pending_indomitable') or {}
-            if prompt.get('pending_reaction_id') == event['hazard_wait']:
-                return public_hazard_choices(prompt)
+            if not isinstance(actor, dict) and (prompt := waiting_return_save(combat, actor, event['hazard_wait'])):
+                return prompt
             if window is not None:
                 from services.combat_death_save_service import turn_token
                 continuation = (window.pending_snapshot.get('hazard_absorb') or {}).get('continuation') or {}
