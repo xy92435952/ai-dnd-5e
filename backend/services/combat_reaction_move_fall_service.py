@@ -37,13 +37,23 @@ async def _land(db, session, combat, target, event, *, owner_id, depth, particip
         'source': SOURCE, 'movement_owner_id': owner_id, 'movement_depth': depth,
         'participant_index': participant, 'event_id': event['id'],
     })
-    if prompt:
-        state = get_turn_state(combat, event['target_id'])
-        parent = {'movement_owner_id': owner_id, 'movement_depth': depth, '_reaction_move_fall_concentration': True}
-        state['pending_indomitable'] = {**state['pending_indomitable'], **parent}
-        save_turn_state(combat, event['target_id'], state)
-        prompt.update(parent)
+    _bind_fall_save(combat, event['target_id'], owner_id, depth, prompt)
     return hazard, prompt
+
+
+def _bind_fall_save(combat, target_id, owner_id, depth, prompt):
+    if not prompt:
+        return
+    from services.combat_control_damage_choice_service import KEYS
+    from services.combat_hazard_control_save_service import is_hazard_control_prompt
+
+    # The movement wrapper uses the same saved fall family for both post-impact saves.
+    key = KEYS[(prompt.get('continuation') or {}).get('choice')] if is_hazard_control_prompt(prompt) else 'pending_indomitable'
+    parent = {'movement_owner_id': owner_id, 'movement_depth': depth, '_reaction_move_fall_concentration': True}
+    state = get_turn_state(combat, target_id)
+    state[key] = {**state[key], **parent}
+    save_turn_state(combat, target_id, state)
+    prompt.update(parent)
 
 
 async def start_reaction_move_fall(db, *, session, combat, entity_id, position, owner_id, depth, participant, movement=None):
@@ -472,12 +482,16 @@ async def resolve_reaction_move_fall(db, *, session, combat, req, pending, caste
 
 async def resume_reaction_move_fall_hazard(db, *, session, combat, character, req, continuation, save):
     from services.combat_hazard_absence_service import hazard_position_matches
+    from services.combat_hazard_concentration_service import apply_hazard_with_concentration
     from services.combat_hazard_decision_service import hazard_choice_response
 
     frame = require_reaction_move_fall_hazard(combat, continuation, wait_id=req.pending_reaction_id)
-    hazard = deepcopy(continuation['completed_hazard'])
-    target_id = str(character.id)
-    if target_id != hazard['target_id'] or not hazard_position_matches(combat, character, continuation):
+    target_id, owner_id = str(character.id), continuation['movement_owner_id']
+    if target_id != continuation['completed_hazard']['target_id'] or not hazard_position_matches(combat, character, continuation):
         raise HTTPException(409, STALE_FALL)
-    _save_outcome(combat, frame, owner_id=continuation['movement_owner_id'], target_id=target_id, hazard=hazard, prompt=None)
-    return hazard_choice_response(character, req, hazard, save, hazard_result_to_log_text(hazard), concentration=True)
+    hazard, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
+        character=character, continuation=continuation, save=save, req=req)
+    _bind_fall_save(combat, target_id, owner_id, continuation['movement_depth'], prompt)
+    _save_outcome(combat, frame, owner_id=owner_id, target_id=target_id, hazard=hazard, prompt=prompt)
+    return hazard_choice_response(character, req, hazard, save, hazard_result_to_log_text(hazard),
+        prompt=prompt, concentration=True, control_damage='hazard_control_checkpoint' in continuation)

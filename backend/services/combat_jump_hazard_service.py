@@ -18,6 +18,7 @@ def sync_authored_jump_position(combat, identity, response):
 async def pause_landing_response(db, session, combat, req, route, response, merged, prompt):
     from api.combat._shared import _build_combat_snapshot
     from services.combat_fall_move_service import TRIGGER as FALL_TRIGGER
+    from services.combat_hazard_control_save_service import is_hazard_control_prompt
     from services.combat_move_continuation_service import public_move_state
     # This terminal frame owns no further route legs. The movement wrapper still
     # owns the transaction and refreshes the root and every earlier child receipt.
@@ -38,6 +39,7 @@ async def pause_landing_response(db, session, combat, req, route, response, merg
     merged.update(pending_movement=True, pending_save=not (waiting_for_fall or waiting_for_damage),
         reaction_prompt=prompt, narration=merged['narration'] + narration,
         **({'pending_damage': True} if waiting_for_fall else {}),
+        **({'pending_after_damage': True} if is_hazard_control_prompt(prompt) else {}),
         turn_state=public_move_state(get_turn_state(combat, req.entity_id)),
         combat=await _build_combat_snapshot(db, session, combat, viewer_character_id=req.entity_id))
     return merged

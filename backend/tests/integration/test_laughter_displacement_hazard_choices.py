@@ -44,7 +44,7 @@ async def assign_defender(db, session, hero, defender):
     return {'Authorization': f'Bearer {create_token(guest.id, guest.username)}'}
 
 
-async def cast_laughter(client, db, session, combat, hero, defender, host, dice, *, caster=None):
+async def cast_laughter(client, db, session, combat, hero, defender, host, dice, *, caster=None, position=None):
     turn_index = combat.current_turn_index
     if caster is None:
         caster = await companion(db, session, hero)
@@ -55,7 +55,7 @@ async def cast_laughter(client, db, session, combat, hero, defender, host, dice,
         caster.spell_slots, caster.equipment = {'1st': 1}, {'gear': ['Component Pouch']}
         combat.turn_order = [*combat.turn_order, {'character_id': caster.id, 'name': caster.name}]
         combat.current_turn_index = len(combat.turn_order) - 1
-        combat.entity_positions = {**combat.entity_positions, caster.id: {'x': 2, 'y': 8}}
+        combat.entity_positions = {**combat.entity_positions, caster.id: position or {'x': 2, 'y': 8}}
         session.game_state = {**session.game_state,
             'companion_ids': [*session.game_state.get('companion_ids', []), caster.id]}
         set_character_control(session, caster, user_id=hero.user_id)

@@ -1,4 +1,4 @@
-"""Optional control-effect saves after a paid ground hazard."""
+"""Optional control-effect saves after paid environmental damage."""
 from copy import deepcopy
 
 from fastapi import HTTPException
@@ -11,9 +11,12 @@ SOURCE = 'hazard_damage'
 
 
 def supports_hazard_control_save(continuation):
-    return (continuation.get('source') in {'ordinary_move', 'turn_start', 'reaction_move', 'pushing', 'area_push'}
-        and (continuation.get('hazard') or {}).get('trigger') != 'fall_damage'
-        and not continuation.get('return_event_id') and 'confusion_step' not in continuation)
+    if continuation.get('return_event_id') or 'confusion_step' in continuation:
+        return False
+    source = continuation.get('source')
+    if (continuation.get('hazard') or {}).get('trigger') == 'fall_damage':
+        return source in {'ordinary_move', 'pushing', 'reaction_move_fall'}
+    return source in {'ordinary_move', 'turn_start', 'reaction_move', 'pushing', 'area_push'}
 
 
 def is_hazard_control_prompt(prompt):
@@ -50,8 +53,9 @@ async def pause_paid_hazard_control_save(db, session, combat, character, saved, 
         # This is stored on the server-owned prompt, whose continuation is
         # removed from both viewer snapshots and replies.
         parent = deepcopy(saved)
-        for key in ('hazard_concentration', 'hazard_absorption_paid', 'hazard_absorption_choice'):
+        for key in ('hazard_absorption_paid', 'hazard_absorption_choice'):
             parent.pop(key, None)
+        parent['turn_token'] = prompt['continuation']['turn_token']
         parent['hazard_control_checkpoint'] = deepcopy(checkpoint)
         prompt['continuation']['hazard_parent'] = parent
         state = get_turn_state(combat, character.id)
