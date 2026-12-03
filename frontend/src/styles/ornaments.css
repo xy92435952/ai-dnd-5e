@@ -41,10 +41,10 @@
 /* ── 通用面板/卡片 ───────────────────────────────────── */
 .panel {
   position: relative;
-  background: linear-gradient(180deg, rgba(58,36,22,.55) 0%, rgba(26,18,10,.85) 100%);
-  border: 1px solid var(--bark-light);
+  background: linear-gradient(180deg, rgba(24, 29, 41, .86) 0%, rgba(13, 16, 24, .94) 100%);
+  border: 1px solid rgba(214, 182, 111, .22);
   border-radius: var(--radius-lg);
-  backdrop-filter: blur(2px);
+  backdrop-filter: blur(12px);
 }
 .panel::before {
   content: '';
@@ -52,7 +52,7 @@
   border-radius: inherit;
   padding: 1px;
   background: linear-gradient(180deg, var(--amber) 0%, transparent 30%, transparent 70%, var(--amber) 100%);
-  opacity: .35;
+  opacity: .24;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
           mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
@@ -60,18 +60,19 @@
   pointer-events: none;
 }
 
-/* 内发光 + 古铜边 */
+/* 内发光 + 古金边 */
 .panel-ornate {
   position: relative;
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(212,168,71,.10), transparent 60%),
-    linear-gradient(180deg, rgba(58,36,22,.7), rgba(18,10,6,.9));
-  border: 1px solid var(--bark-light);
+    radial-gradient(ellipse 85% 45% at 50% 0%, rgba(214, 182, 111, .09), transparent 62%),
+    linear-gradient(180deg, rgba(24, 29, 41, .90), rgba(12, 15, 22, .96));
+  border: 1px solid rgba(214, 182, 111, .24);
   border-radius: var(--radius-lg);
+  backdrop-filter: blur(14px);
   box-shadow:
-    inset 0 1px 0 rgba(212,168,71,.14),
-    inset 0 0 30px rgba(0,0,0,.45),
-    0 8px 30px -8px rgba(0,0,0,.7);
+    inset 0 1px 0 rgba(248, 232, 190, .14),
+    inset 0 -1px 0 rgba(0, 0, 0, .55),
+    0 24px 60px -18px rgba(0, 0, 0, .85);
 }
 
 /* ── 四角烫金花饰 (SVG via mask) ────────────────────── */
@@ -127,72 +128,68 @@
 }
 
 .eyebrow {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: .3em;
+  font-family: var(--font-ui, var(--font-mono));
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .24em;
   text-transform: uppercase;
   color: var(--amber);
-  opacity: .7;
+  opacity: .85;
 }
 
 /* ── 按钮族 ──────────────────────────────────────────── */
 .btn-gold {
   position: relative;
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  padding: 10px 22px;
-  background: var(--gold-gradient);
-  background-size: 200% 100%;
-  color: var(--void);
-  font-family: var(--font-heading);
+  padding: 11px 24px;
+  background:
+    linear-gradient(180deg, rgba(255, 248, 224, .22) 0%, transparent 48%),
+    linear-gradient(180deg, #e2c278 0%, #c69d50 56%, #a88038 100%);
+  color: #14100a;
+  font-family: var(--font-ui, var(--font-heading));
   font-weight: 700;
   font-size: 13px;
   letter-spacing: .08em;
-  text-transform: uppercase;
-  border: 1px solid rgba(0,0,0,.25);
+  border: 1px solid rgba(245, 224, 166, .52);
   border-radius: var(--radius);
   cursor: pointer;
   box-shadow:
-    0 1px 0 rgba(255,230,180,.4) inset,
-    0 -1px 0 rgba(0,0,0,.2) inset,
-    0 6px 18px -6px rgba(212,168,71,.45);
+    inset 0 1px 0 rgba(255, 250, 232, .52),
+    inset 0 -1px 2px rgba(70, 44, 10, .25),
+    0 8px 22px -8px rgba(214, 182, 111, .45);
   transition: var(--transition);
 }
-.btn-gold::before {
-  content: '';
-  position: absolute; inset: 2px;
-  border: 1px solid rgba(0,0,0,.18);
-  border-radius: 4px;
-  pointer-events: none;
-}
-.btn-gold:hover {
-  background-position: 100% 0;
+.btn-gold::before { display: none; }
+.btn-gold:hover:not(:disabled) {
+  background:
+    linear-gradient(180deg, rgba(255, 250, 232, .30) 0%, transparent 50%),
+    linear-gradient(180deg, #edd08c 0%, #d3ab5e 56%, #b68c42 100%);
   transform: translateY(-1px);
   box-shadow:
-    0 1px 0 rgba(255,230,180,.6) inset,
-    0 0 24px rgba(240,184,64,.4),
-    0 10px 24px -8px rgba(212,168,71,.6);
+    inset 0 1px 0 rgba(255, 252, 240, .65),
+    0 12px 28px -8px rgba(232, 198, 120, .55);
 }
 .btn-gold:disabled { opacity: .4; cursor: not-allowed; transform: none; }
 
 .btn-ghost {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 8px 18px;
-  background: linear-gradient(180deg, rgba(58,36,22,.7), rgba(26,18,10,.9));
+  padding: 9px 18px;
+  background: rgba(24, 29, 41, .72);
   color: var(--parchment);
-  font-family: var(--font-heading);
-  font-weight: 600;
-  font-size: 12px;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  border: 1px solid var(--bark-light);
+  font-family: var(--font-ui, var(--font-heading));
+  font-weight: 500;
+  font-size: 13px;
+  letter-spacing: .06em;
+  border: 1px solid rgba(214, 182, 111, .22);
   border-radius: var(--radius);
   cursor: pointer;
   transition: var(--transition);
 }
-.btn-ghost:hover {
-  border-color: var(--amber);
-  color: var(--amber);
-  box-shadow: 0 0 14px -4px rgba(212,168,71,.4), inset 0 0 14px -6px rgba(212,168,71,.2);
+.btn-ghost:hover:not(:disabled) {
+  background: rgba(34, 41, 58, .86);
+  border-color: rgba(214, 182, 111, .55);
+  color: var(--flame);
+  box-shadow: 0 6px 18px -8px rgba(214, 182, 111, .35);
   transform: translateY(-1px);
 }
 
@@ -237,21 +234,21 @@
 /* ── 输入 ────────────────────────────────────────────── */
 .input-fantasy {
   width: 100%;
-  padding: 11px 16px;
-  background: linear-gradient(180deg, rgba(12,8,4,.7), rgba(12,8,4,.4));
-  border: 1px solid var(--bark-light);
+  padding: 12px 16px;
+  background: rgba(10, 13, 19, .82);
+  border: 1px solid rgba(212, 178, 106, .22);
   border-radius: var(--radius);
-  color: var(--parchment);
-  font-family: var(--font-body);
-  font-size: 16px;
+  color: var(--ivory);
+  font-family: var(--font-ui, var(--font-body));
+  font-size: 15px;
   outline: none;
   transition: var(--transition);
-  box-shadow: inset 0 2px 6px -2px rgba(0,0,0,.6);
+  box-shadow: inset 0 2px 6px -2px rgba(0, 0, 0, .55);
 }
-.input-fantasy::placeholder { color: var(--parchment-dark); opacity: .5; font-style: italic; }
+.input-fantasy::placeholder { color: var(--parchment-dark); opacity: .62; font-style: normal; }
 .input-fantasy:focus {
   border-color: var(--amber);
-  box-shadow: 0 0 0 1px rgba(212,168,71,.2), inset 0 2px 6px -2px rgba(0,0,0,.6), 0 0 18px -4px rgba(212,168,71,.35);
+  box-shadow: 0 0 0 3px rgba(212, 178, 106, .14), inset 0 2px 6px -2px rgba(0, 0, 0, .55);
 }
 
 /* ── <select> 深色主题：收起态 + 展开下拉面板 ───────── */
@@ -277,23 +274,23 @@ select.input-fantasy::-ms-expand { display: none; } /* IE / 老 Edge */
 /* 展开后的 <option> —— 大多数桌面浏览器会读取这里的 background-color / color */
 .input-fantasy option,
 select option {
-  background-color: #1a120b; /* --void 近似，深色 */
+  background-color: #121620;
   color: var(--parchment);
-  font-family: var(--font-body);
+  font-family: var(--font-ui, var(--font-body));
 }
 .input-fantasy option:checked,
 select option:checked {
-  background: linear-gradient(0deg, rgba(212,168,71,.25), rgba(212,168,71,.25)) #1a120b;
-  color: var(--amber);
+  background: linear-gradient(0deg, rgba(212,178,106,.24), rgba(212,178,106,.24)) #121620;
+  color: var(--flame);
 }
 .input-fantasy option:disabled,
 select option:disabled { color: var(--parchment-dark); opacity: .5; }
 
 .input-fantasy optgroup,
 select optgroup {
-  background-color: #1a120b;
+  background-color: #121620;
   color: var(--amber);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* ── 余烬粒子 ───────────────────────────────────────── */

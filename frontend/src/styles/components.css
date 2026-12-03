@@ -106,13 +106,13 @@
   color: #e4f5e4;
   background:
     linear-gradient(135deg, rgba(90,168,120,.18) 0%, transparent 60%),
-    linear-gradient(180deg, #1e3a24 0%, #162918 100%);
+    linear-gradient(180deg, #162b22 0%, #101f19 100%);
   border: 1px solid var(--emerald-light);
   box-shadow:
     0 1px 0 rgba(150,230,170,.15) inset,
     0 0 18px -6px rgba(95,168,120,.35),
     0 8px 20px -8px rgba(0,0,0,.5);
-  font-style: italic;
+  font-style: normal;
 }
 
 .bubble-system {
@@ -658,7 +658,7 @@
   max-height: 96px;
   line-height: 1.5;
 }
-.scroll-input textarea::placeholder { color: var(--parchment-dark); opacity: .5; font-style: italic; }
+.scroll-input textarea::placeholder { color: var(--parchment-dark); opacity: .6; font-style: normal; }
 .scroll-input .send {
   width: 44px; height: 44px;
   border-radius: 50%;

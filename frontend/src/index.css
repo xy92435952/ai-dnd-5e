@@ -5,25 +5,25 @@
    ═══════════════════════════════════════════════════════════ */
 
 :root {
-  /* Core palette */
-  --void: #0a0806;
-  --obsidian: #12100c;
-  --mahogany: #1e150d;
-  --bark: #2e1f0e;
-  --bark-light: #4a3520;
-  --amber: #c9a84c;
-  --flame: #e8a020;
-  --parchment: #e8d5a8;
-  --parchment-dark: #c4a66a;
-  --blood: #8b2020;
-  --blood-light: #c44040;
-  --emerald: #2a7a3a;
-  --emerald-light: #4a9a5a;
-  --sapphire: #2a5a8a;
-  --sapphire-light: #3a7aaa;
-  --amethyst: #7c3aed;
-  --amethyst-light: #9d6af0;
-  --ivory: #f5eedd;
+  /* Core palette — Obsidian & Antique Gold */
+  --void: #080a0f;
+  --obsidian: #10131b;
+  --mahogany: #151923;
+  --bark: #1d2230;
+  --bark-light: #343c50;
+  --amber: #d6b66f;
+  --flame: #f0d797;
+  --parchment: #e9e0ce;
+  --parchment-dark: #a89f8e;
+  --blood: #8c262c;
+  --blood-light: #e06166;
+  --emerald: #2c7a5c;
+  --emerald-light: #63c79b;
+  --sapphire: #336296;
+  --sapphire-light: #68a4de;
+  --amethyst: #7d5cd6;
+  --amethyst-light: #b89ff8;
+  --ivory: #f8f2e6;
 
   /* Legacy aliases */
   --bg: var(--void);
@@ -32,7 +32,7 @@
   --wood-light: var(--bark-light);
   --gold: var(--amber);
   --gold-bright: var(--flame);
-  --gold-dim: #8a6a30;
+  --gold-dim: #9f844c;
   --red: var(--blood);
   --red-light: var(--blood-light);
   --green: var(--emerald);
@@ -40,17 +40,19 @@
   --blue: var(--sapphire);
   --blue-light: var(--sapphire-light);
   --text: var(--parchment);
-  --text-dim: #8a7a60;
-  --text-bright: #fff8e0;
+  --text-dim: #9d9483;
+  --text-bright: var(--ivory);
 
   /* Typography */
-  --font-display: 'Cinzel Decorative', serif;
-  --font-body: 'Noto Serif SC', Georgia, serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-display: 'Cinzel', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  --font-heading: 'Cinzel', 'Noto Serif SC', 'PingFang SC', 'Microsoft YaHei', serif;
+  --font-ui: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-body: 'Noto Serif SC', 'Cormorant Garamond', Georgia, serif;
+  --font-mono: 'JetBrains Mono', 'Noto Sans SC', ui-monospace, monospace;
 
   /* Gradients */
-  --gold-gradient: linear-gradient(135deg, #c9a84c, #e8a020, #c9a84c);
-  --wood-gradient: linear-gradient(180deg, #2e1f0e, #1e150d);
+  --gold-gradient: linear-gradient(135deg, #c29a4f 0%, #e4c57a 46%, #f3dea2 56%, #b68d43 100%);
+  --wood-gradient: linear-gradient(180deg, #1c212e, #121620);
 
   /* Radius */
   --radius: 8px;

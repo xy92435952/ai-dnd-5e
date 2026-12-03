@@ -126,10 +126,11 @@
 }
 
 :root {
-  --radius: 6px;
-  --radius-lg: 12px;
-  --radius-xl: 18px;
-  --transition: 0.28s cubic-bezier(.4,0,.2,1);
+  --radius: 8px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --font-ui: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --transition: 0.24s cubic-bezier(.22, 1, .36, 1);
 }
 
 /* reset */
@@ -140,20 +141,21 @@ body {
   color: var(--parchment);
   font-family: var(--font-body);
   min-height: 100vh;
-  font-size: 16px;
-  line-height: 1.55;
+  font-size: 15px;
+  line-height: 1.65;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
 /* scrollbar */
-::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar { width: 7px; height: 7px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: linear-gradient(180deg, var(--bark-light), var(--bark)); border-radius: 4px; border: 1px solid var(--bark); }
-::-webkit-scrollbar-thumb:hover { background: var(--amber); }
+::-webkit-scrollbar-thumb { background: rgba(140, 148, 170, .28); border-radius: 999px; border: 1px solid rgba(255, 255, 255, .06); }
+::-webkit-scrollbar-thumb:hover { background: rgba(212, 178, 106, .6); }
 
 /* selection */
-::selection { background: var(--amber); color: var(--void); }
+::selection { background: rgba(212, 178, 106, .35); color: var(--ivory); }
 
 /* keyframes */
 @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }

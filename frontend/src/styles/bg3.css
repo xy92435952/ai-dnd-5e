@@ -1,635 +1,624 @@
 /* ═══════════════════════════════════════════════════════════
-   BG3 Theme — 博德之门3 风格叠加层
-   深石板 + 烫金浮雕边框 + 青绿魔法辉光 + 宝石按钮
+   BG3 Theme — 博德之门3 现代黑曜石与古金风格叠加层
+   黑曜石石板 + 细腻香槟古金细边 + 奥术青辉光 + 清晰中文排版
    ═══════════════════════════════════════════════════════════ */
 
 [data-theme="bg3"] {
-  --void: #0a0806;
-  --obsidian: #14100a;
-  --mahogany: #1c1610;
-  --bark: #2a211a;
-  --bark-light: #4a3a28;
-  --bark-soft: #6a5238;
+  --void: #080a0f;
+  --obsidian: #10131b;
+  --mahogany: #151923;
+  --bark: #1d2230;
+  --bark-light: #343c50;
+  --bark-soft: #4c566e;
 
-  /* 博德之门3 标志性色系：暖金 + 青绿魔法 */
-  --amber: #d4a84a;
-  --flame: #f0c040;
-  --ember: #b86818;
+  /* 黑曜石 + 哑光香槟古金 + 奥术青 */
+  --amber: #d6b66f;
+  --flame: #f0d797;
+  --ember: #9f7837;
 
-  --parchment: #e8d4a0;
-  --parchment-dark: #b89a68;
-  --ivory: #f5e8c0;
+  --parchment: #e9e0ce;
+  --parchment-dark: #a89f8e;
+  --ivory: #f8f2e6;
 
-  --blood: #7a1818;
-  --blood-light: #c42828;
-  --blood-deep: #3a0808;
+  --blood: #8c262c;
+  --blood-light: #e06166;
+  --blood-deep: #3d0f14;
 
-  --emerald: #2a6a5a;
-  --emerald-light: #5aa898;
+  --emerald: #2c7a5c;
+  --emerald-light: #63c79b;
 
-  /* BG3 的 "arcane teal"——选项栏、选中高亮、法术触发用 */
-  --arcane: #2ea8b8;
-  --arcane-light: #5fd8e8;
-  --arcane-glow: #7fe8f8;
+  /* Arcane teal —— 焦点、当前回合、法术高亮 */
+  --arcane: #32a8b8;
+  --arcane-light: #6be0ee;
+  --arcane-glow: #a6f2fb;
 
-  --sapphire: #345f8c;
-  --sapphire-light: #4e86b8;
+  --sapphire: #336296;
+  --sapphire-light: #68a4de;
 
-  --amethyst: #7a4fc4;
-  --amethyst-light: #a890e8;
+  --amethyst: #7d5cd6;
+  --amethyst-light: #b89ff8;
 
-  --font-display: 'Cinzel Decorative', serif;
-  --font-heading: 'Cinzel', serif;
-  --font-body: 'Cormorant Garamond', 'Noto Serif SC', Georgia, serif;
-  --font-script: 'IM Fell English', serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  /* 清晰中英文混排字体栈（避免中文回退宋体） */
+  --font-display: 'Cinzel', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  --font-heading: 'Cinzel', 'Noto Serif SC', 'PingFang SC', 'Microsoft YaHei', serif;
+  --font-ui: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-body: 'Noto Serif SC', 'Cormorant Garamond', Georgia, serif;
+  --font-script: 'Noto Serif SC', 'Cormorant Garamond', Georgia, serif;
+  --font-mono: 'JetBrains Mono', 'Noto Sans SC', ui-monospace, monospace;
 
-  --gold-gradient: linear-gradient(135deg, #8a5a18 0%, #d4a84a 35%, #f0d060 50%, #d4a84a 65%, #8a5a18 100%);
-  --ember-gradient: linear-gradient(135deg, #6a2010, #c85a28, #f0a040);
-  --wood-gradient: linear-gradient(180deg, #2a211a 0%, #14100a 100%);
-  --parchment-gradient: linear-gradient(180deg, #e8d3a0 0%, #c8a970 100%);
+  --gold-gradient: linear-gradient(135deg, #c29a4f 0%, #e4c57a 46%, #f3dea2 56%, #b68d43 100%);
+  --ember-gradient: linear-gradient(135deg, #7c2d1c, #c46232, #e8a454);
+  --wood-gradient: linear-gradient(180deg, #1c212e 0%, #121620 100%);
+  --parchment-gradient: linear-gradient(180deg, #ece0c4 0%, #d4be90 100%);
 
   --stone-gradient:
-    linear-gradient(180deg, rgba(48,40,32,.95) 0%, rgba(26,20,14,.98) 50%, rgba(14,10,6,1) 100%);
+    linear-gradient(180deg, rgba(25, 30, 42, .90) 0%, rgba(16, 19, 28, .94) 55%, rgba(11, 14, 20, .97) 100%);
 
   --accent: var(--amber);
   --accent-bright: var(--arcane-light);
   --accent-soft: var(--arcane);
 }
 
-/* ── BG3 石板面板：深石底 + 双层金属边 + 顶/底浮雕 ─── */
+/* ── 黑曜石浮雕面板：磨砂深石板 + 细腻古金细边 + 顶部柔光 ─── */
 [data-theme="bg3"] .panel,
 [data-theme="bg3"] .panel-ornate {
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(212,168,74,.10) 0%, transparent 55%),
+    radial-gradient(ellipse 85% 45% at 50% 0%, rgba(214, 182, 111, .09) 0%, transparent 62%),
     var(--stone-gradient);
-  border: 1px solid #1a1208;
+  border: 1px solid rgba(214, 182, 111, .24);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   box-shadow:
-    /* 外发光 */
-    0 0 0 1px rgba(138,90,24,.4),
-    0 0 0 2px rgba(10,6,4,1),
-    0 0 0 3px rgba(138,90,24,.35),
-    /* 内发光 顶部金 */
-    inset 0 1px 0 rgba(240,208,96,.3),
-    inset 0 2px 8px -2px rgba(240,208,96,.12),
-    /* 内阴影底部 */
-    inset 0 -2px 12px -2px rgba(0,0,0,.8),
-    /* 投影 */
-    0 10px 32px -8px rgba(0,0,0,.9);
-  border-radius: 4px;
+    inset 0 1px 0 rgba(248, 232, 190, .16),
+    inset 0 -1px 0 rgba(0, 0, 0, .55),
+    0 24px 60px -18px rgba(0, 0, 0, .85),
+    0 2px 12px -4px rgba(0, 0, 0, .6);
+  border-radius: 12px;
   position: relative;
 }
 [data-theme="bg3"] .panel::before,
 [data-theme="bg3"] .panel-ornate::before {
   display: none;
 }
-/* 顶部金色浮雕细条 */
+/* 顶部香槟古金细高光线 */
 [data-theme="bg3"] .panel::after,
 [data-theme="bg3"] .panel-ornate::after {
   content: '';
   position: absolute;
-  top: 0; left: 8%; right: 8%;
+  top: 0; left: 12%; right: 12%;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(240,208,96,.6), transparent);
+  background: linear-gradient(90deg, transparent, rgba(240, 215, 151, .55), transparent);
   pointer-events: none;
 }
 
-/* ── 宝石按钮 · BG3风格 ────────────────────────────── */
+/* ── 主按钮 · 哑光香槟古金触感 ────────────────────────── */
 [data-theme="bg3"] .btn-gold {
-  padding: 10px 26px;
+  padding: 11px 24px;
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(255,230,150,.5) 0%, transparent 40%),
-    linear-gradient(180deg, #d4a84a 0%, #8a5a18 50%, #5a3a10 100%);
-  border: 1px solid #2a1808;
-  border-radius: 3px;
-  color: #1a0e04;
-  font-family: var(--font-heading);
-  text-transform: uppercase;
-  letter-spacing: .12em;
+    linear-gradient(180deg, rgba(255, 248, 224, .22) 0%, transparent 48%),
+    linear-gradient(180deg, #e2c278 0%, #c69d50 56%, #a88038 100%);
+  border: 1px solid rgba(245, 224, 166, .52);
+  border-radius: 8px;
+  color: #14100a;
+  font-family: var(--font-ui);
+  letter-spacing: .1em;
   font-weight: 700;
-  font-size: 12px;
-  text-shadow: 0 1px 0 rgba(255,230,150,.4);
+  font-size: 13px;
+  text-shadow: 0 1px 0 rgba(255, 246, 216, .35);
   box-shadow:
-    0 0 0 1px rgba(240,208,96,.5),
-    inset 0 1px 0 rgba(255,240,180,.55),
-    inset 0 -1px 2px rgba(0,0,0,.4),
-    0 2px 0 #2a1808,
-    0 4px 12px -2px rgba(0,0,0,.6),
-    0 0 18px -4px rgba(240,208,96,.3);
+    inset 0 1px 0 rgba(255, 250, 232, .52),
+    inset 0 -1px 2px rgba(70, 44, 10, .28),
+    0 8px 22px -8px rgba(214, 182, 111, .45),
+    0 2px 6px rgba(0, 0, 0, .45);
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1), box-shadow .2s ease, filter .2s ease;
 }
 [data-theme="bg3"] .btn-gold::before { display: none; }
-[data-theme="bg3"] .btn-gold:hover {
+[data-theme="bg3"] .btn-gold:hover:not(:disabled) {
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(255,240,180,.7) 0%, transparent 45%),
-    linear-gradient(180deg, #f0c864 0%, #a07a28 50%, #5a3a10 100%);
+    linear-gradient(180deg, rgba(255, 250, 232, .30) 0%, transparent 50%),
+    linear-gradient(180deg, #edd08c 0%, #d3ab5e 56%, #b68c42 100%);
   transform: translateY(-1px);
   box-shadow:
-    0 0 0 1px rgba(240,208,96,.8),
-    inset 0 1px 0 rgba(255,240,180,.7),
-    inset 0 -1px 2px rgba(0,0,0,.4),
-    0 3px 0 #2a1808,
-    0 0 30px -4px rgba(240,208,96,.6),
-    0 0 60px -8px rgba(47,168,184,.3);
+    inset 0 1px 0 rgba(255, 252, 240, .65),
+    0 12px 28px -8px rgba(232, 198, 120, .55),
+    0 0 0 1px rgba(245, 224, 166, .45);
+}
+[data-theme="bg3"] .btn-gold:active:not(:disabled) {
+  transform: translateY(0);
+  filter: brightness(.96);
 }
 
-/* ── 青绿arcane按钮（施法/检定等） ────────────── */
+/* ── 次按钮 · 黑曜石磨砂细边 ──────────────────────────── */
+[data-theme="bg3"] .btn-ghost,
+[data-theme="bg3"] .btn-fantasy {
+  background: rgba(24, 29, 41, .72);
+  border: 1px solid rgba(214, 182, 111, .22);
+  border-radius: 8px;
+  color: var(--parchment);
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: 13px;
+  letter-spacing: .06em;
+  text-transform: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1), border-color .2s ease, background .2s ease, color .2s ease, box-shadow .2s ease;
+}
+[data-theme="bg3"] .btn-ghost:hover:not(:disabled),
+[data-theme="bg3"] .btn-fantasy:hover:not(:disabled) {
+  background: rgba(34, 41, 58, .86);
+  border-color: rgba(214, 182, 111, .55);
+  color: var(--flame);
+  box-shadow:
+    inset 0 1px 0 rgba(248, 232, 190, .12),
+    0 6px 18px -8px rgba(214, 182, 111, .35);
+  transform: translateY(-1px);
+}
+
+/* ── 青绿奥术按钮（施法 / 检定） ──────────────────────── */
 [data-theme="bg3"] .btn-arcane {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   padding: 10px 22px;
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(127,232,248,.4) 0%, transparent 40%),
-    linear-gradient(180deg, #3ec8d8 0%, #2a7a88 50%, #14444e 100%);
-  border: 1px solid #0a2028;
-  border-radius: 3px;
-  color: #04181c;
-  font-family: var(--font-heading);
+    linear-gradient(180deg, rgba(190, 248, 255, .24) 0%, transparent 48%),
+    linear-gradient(180deg, #42bfd0 0%, #248494 56%, #185c69 100%);
+  border: 1px solid rgba(132, 234, 246, .48);
+  border-radius: 8px;
+  color: #06181c;
+  font-family: var(--font-ui);
   font-weight: 700;
-  font-size: 12px;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  text-shadow: 0 1px 0 rgba(200,255,255,.4);
+  font-size: 13px;
+  letter-spacing: .08em;
+  text-shadow: 0 1px 0 rgba(205, 252, 255, .35);
   cursor: pointer;
   box-shadow:
-    0 0 0 1px rgba(127,232,248,.5),
-    inset 0 1px 0 rgba(200,255,255,.5),
-    inset 0 -1px 2px rgba(0,0,0,.4),
-    0 2px 0 #0a2028,
-    0 0 24px -4px rgba(47,168,184,.5);
+    inset 0 1px 0 rgba(214, 252, 255, .48),
+    0 8px 22px -8px rgba(50, 168, 184, .5);
   transition: var(--transition);
 }
-[data-theme="bg3"] .btn-arcane:hover {
+[data-theme="bg3"] .btn-arcane:hover:not(:disabled) {
   transform: translateY(-1px);
   box-shadow:
-    0 0 0 1px rgba(127,232,248,.8),
-    inset 0 1px 0 rgba(200,255,255,.7),
-    0 3px 0 #0a2028,
-    0 0 40px -2px rgba(47,168,184,.9);
+    inset 0 1px 0 rgba(220, 254, 255, .65),
+    0 12px 28px -6px rgba(107, 224, 238, .55);
 }
 
-/* ── 六边形/环形肖像框（BG3最标志性） ──────────── */
+/* ── 精雕肖像框（双层细金边，去除臃肿五重框） ─────────── */
 [data-theme="bg3"] .portrait {
   border-radius: 50%;
   background:
-    radial-gradient(circle at 40% 30%, rgba(255,240,180,.2) 0%, transparent 45%),
-    radial-gradient(circle at 35% 30%, var(--c-light,#4a8aaa) 0%, var(--c-dark,#1a3a5a) 75%);
+    radial-gradient(circle at 38% 28%, rgba(255, 248, 224, .18) 0%, transparent 48%),
+    radial-gradient(circle at 35% 30%, var(--c-light, #4a8aaa) 0%, var(--c-dark, #16263a) 78%);
   box-shadow:
-    /* 最外：金色浮雕环 */
-    0 0 0 2px #1a0e04,
-    0 0 0 4px var(--c-border, #d4a84a),
-    0 0 0 5px rgba(240,208,96,.8),
-    0 0 0 6px #1a0e04,
-    0 0 0 7px rgba(90,58,16,.9),
-    /* 发光 */
-    0 0 18px -2px var(--c-border, #d4a84a),
-    0 0 40px -8px rgba(47,168,184,.3),
-    /* 内光 */
-    inset 0 -8px 14px -4px rgba(0,0,0,.7),
-    inset 0 4px 10px -2px rgba(255,255,255,.2);
+    0 0 0 2px #0d1018,
+    0 0 0 3.5px var(--c-border, var(--amber)),
+    0 8px 20px -6px rgba(0, 0, 0, .75),
+    inset 0 -6px 12px -4px rgba(0, 0, 0, .65),
+    inset 0 3px 8px -2px rgba(255, 255, 255, .18);
 }
 [data-theme="bg3"] .portrait.is-active {
   box-shadow:
-    0 0 0 2px #1a0e04,
+    0 0 0 2px #0d1018,
     0 0 0 4px var(--arcane-light),
-    0 0 0 5px #1a0e04,
-    0 0 0 6px rgba(240,208,96,.7),
-    0 0 24px 2px var(--arcane-light),
-    0 0 60px -4px rgba(47,168,184,.8),
-    inset 0 -8px 14px -4px rgba(0,0,0,.7);
-  animation: bg3ActivePulse 2s ease-in-out infinite;
+    0 0 24px -2px rgba(107, 224, 238, .65),
+    inset 0 -6px 12px -4px rgba(0, 0, 0, .65);
+  animation: bg3ActivePulse 2.4s ease-in-out infinite;
 }
 @keyframes bg3ActivePulse {
   0%, 100% { filter: brightness(1); }
-  50%      { filter: brightness(1.15) saturate(1.1); }
+  50%      { filter: brightness(1.12); }
 }
 
-/* ── 对话气泡·BG3 ─── */
+/* ── 对话气泡 · 现代黑曜石高对比卡片 ──────────────────── */
 [data-theme="bg3"] .bubble-dm {
   font-family: var(--font-body);
-  color: var(--parchment);
+  color: var(--ivory);
   background:
-    radial-gradient(ellipse at 30% 0%, rgba(240,208,96,.1) 0%, transparent 55%),
-    linear-gradient(180deg, #2a2014 0%, #16110a 100%);
-  border: 1px solid #4a3820;
+    radial-gradient(ellipse at 25% 0%, rgba(214, 182, 111, .08) 0%, transparent 58%),
+    linear-gradient(180deg, rgba(28, 32, 44, .94) 0%, rgba(18, 21, 30, .96) 100%);
+  border: 1px solid rgba(214, 182, 111, .28);
   box-shadow:
-    0 0 0 1px rgba(10,6,4,1),
-    0 0 0 2px rgba(138,90,24,.35),
-    inset 0 1px 0 rgba(240,208,96,.2),
-    inset 0 -1px 6px rgba(0,0,0,.5),
-    0 8px 24px -6px rgba(0,0,0,.7);
-  border-radius: 4px;
+    inset 0 1px 0 rgba(248, 232, 190, .14),
+    0 12px 28px -10px rgba(0, 0, 0, .7);
+  border-radius: 10px;
   text-shadow: none;
   position: relative;
 }
 [data-theme="bg3"] .bubble-dm::before {
   content: '';
   position: absolute;
-  inset: 4px;
-  border: 1px solid rgba(138,90,24,.3);
-  border-radius: 2px;
+  inset: 0;
+  border-left: 3px solid var(--amber);
+  border-radius: 10px 0 0 10px;
   pointer-events: none;
 }
 [data-theme="bg3"] .bubble-dm::after { display: none; }
 
 [data-theme="bg3"] .bubble-player {
   background:
-    radial-gradient(ellipse at 0% 0%, rgba(47,168,184,.2) 0%, transparent 60%),
-    linear-gradient(180deg, #0c2a32 0%, #081820 100%);
-  border: 1px solid #2a7a88;
-  border-radius: 4px;
-  color: #c8eff4;
+    radial-gradient(ellipse at 0% 0%, rgba(50, 168, 184, .18) 0%, transparent 62%),
+    linear-gradient(180deg, #122936 0%, #0d1d28 100%);
+  border: 1px solid rgba(107, 224, 238, .34);
+  border-radius: 10px;
+  color: #def5f9;
   box-shadow:
-    0 0 0 1px rgba(10,6,4,1),
-    0 0 0 2px rgba(47,168,184,.3),
-    inset 0 1px 0 rgba(127,232,248,.2),
-    0 0 24px -8px rgba(47,168,184,.5),
-    0 8px 22px -8px rgba(0,0,0,.7);
+    inset 0 1px 0 rgba(166, 242, 251, .16),
+    0 10px 24px -10px rgba(0, 0, 0, .65);
 }
 [data-theme="bg3"] .bubble-player::before {
-  background: #081820;
-  border-right-color: #2a7a88;
-  border-top-color: #2a7a88;
+  background: #0f2330;
+  border-right-color: rgba(107, 224, 238, .34);
+  border-top-color: rgba(107, 224, 238, .34);
 }
 
 [data-theme="bg3"] .bubble-ally {
   background:
-    radial-gradient(ellipse at 0% 0%, rgba(95,168,120,.15) 0%, transparent 60%),
-    linear-gradient(180deg, #1a2a1c 0%, #0e1a10 100%);
-  border: 1px solid #3a6a48;
-  border-radius: 4px;
-  color: #cfe8cf;
+    radial-gradient(ellipse at 0% 0%, rgba(99, 199, 155, .14) 0%, transparent 62%),
+    linear-gradient(180deg, #142821 0%, #0e1d18 100%);
+  border: 1px solid rgba(99, 199, 155, .32);
+  border-radius: 10px;
+  color: #daf2e6;
+  font-style: normal;
   box-shadow:
-    0 0 0 1px rgba(10,6,4,1),
-    0 0 0 2px rgba(90,168,120,.3),
-    0 0 24px -8px rgba(90,168,120,.4);
+    inset 0 1px 0 rgba(168, 240, 204, .14),
+    0 10px 24px -10px rgba(0, 0, 0, .65);
 }
 
-/* ── 输入卷轴·BG3 ── */
+/* ── 输入卷轴 · 沉稳黑曜石槽 ──────────────────────────── */
 [data-theme="bg3"] .scroll-input {
-  background: linear-gradient(180deg, #1a1208 0%, #0a0604 100%);
-  border: 1px solid #4a3820;
-  border-radius: 3px;
+  background: rgba(12, 15, 22, .9);
+  border: 1px solid rgba(214, 182, 111, .26);
+  border-radius: 12px;
   box-shadow:
-    0 0 0 1px rgba(10,6,4,1),
-    0 0 0 2px rgba(138,90,24,.35),
-    inset 0 2px 8px -2px rgba(0,0,0,.8);
+    inset 0 2px 8px -2px rgba(0, 0, 0, .65),
+    0 8px 24px -12px rgba(0, 0, 0, .7);
 }
 [data-theme="bg3"] .scroll-input .send {
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(127,232,248,.5) 0%, transparent 40%),
-    linear-gradient(180deg, #3ec8d8 0%, #14444e 100%);
-  border: 1px solid #0a2028;
+    linear-gradient(180deg, rgba(214, 252, 255, .28) 0%, transparent 45%),
+    linear-gradient(180deg, #42bfd0 0%, #1d6d7c 100%);
+  border: 1px solid rgba(132, 234, 246, .5);
   box-shadow:
-    0 0 0 1px rgba(127,232,248,.6),
-    inset 0 1px 0 rgba(200,255,255,.5),
-    0 0 20px -2px rgba(47,168,184,.6);
-  color: #04181c;
-  border-radius: 3px;
+    inset 0 1px 0 rgba(214, 252, 255, .5),
+    0 6px 16px -4px rgba(50, 168, 184, .5);
+  color: #06181c;
+  border-radius: 8px;
 }
 
-/* ── 标签·BG3 ── */
+/* ── 标签胶囊（可读字号 11px） ────────────────────────── */
 [data-theme="bg3"] .tag {
-  border-radius: 2px;
-  text-transform: uppercase;
-  font-size: 9px;
+  border-radius: 6px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .04em;
   padding: 3px 10px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 1px 0 rgba(0,0,0,.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
 }
 [data-theme="bg3"] .tag-magic {
-  background: linear-gradient(180deg, rgba(47,168,184,.3), rgba(20,68,78,.5));
-  border-color: var(--arcane);
+  background: rgba(50, 168, 184, .16);
+  border-color: rgba(107, 224, 238, .38);
   color: var(--arcane-light);
 }
 [data-theme="bg3"] .tag-gold {
-  background: linear-gradient(180deg, rgba(212,168,74,.25), rgba(90,58,16,.4));
-  border-color: var(--amber);
+  background: rgba(214, 182, 111, .16);
+  border-color: rgba(214, 182, 111, .42);
   color: var(--flame);
 }
 
-/* ── 战斗地图·BG3 ── */
+/* ── 战斗地图 · 黑曜石战术棋盘 ────────────────────────── */
 [data-theme="bg3"] .battle-grid {
   background:
-    radial-gradient(ellipse at center, rgba(47,168,184,.04) 0%, transparent 70%),
-    repeating-linear-gradient(0deg, transparent, transparent 48px, rgba(138,90,24,.1) 48px, rgba(138,90,24,.1) 49px),
-    repeating-linear-gradient(90deg, transparent, transparent 48px, rgba(138,90,24,.1) 48px, rgba(138,90,24,.1) 49px),
-    linear-gradient(135deg, #1a1410, #0a0604);
-  border: 1px solid #1a0e04;
+    radial-gradient(ellipse at center, rgba(50, 168, 184, .06) 0%, transparent 72%),
+    repeating-linear-gradient(0deg, transparent, transparent 48px, rgba(214, 182, 111, .08) 48px, rgba(214, 182, 111, .08) 49px),
+    repeating-linear-gradient(90deg, transparent, transparent 48px, rgba(214, 182, 111, .08) 48px, rgba(214, 182, 111, .08) 49px),
+    linear-gradient(135deg, #141821, #0a0c12);
+  border: 1px solid rgba(214, 182, 111, .32);
   box-shadow:
-    0 0 0 1px rgba(138,90,24,.5),
-    0 0 0 2px #0a0604,
-    0 0 0 3px rgba(138,90,24,.35),
-    inset 0 0 80px rgba(0,0,0,.7),
-    0 10px 40px -8px rgba(0,0,0,.9);
-  border-radius: 2px;
+    inset 0 0 70px rgba(0, 0, 0, .65),
+    0 16px 40px -12px rgba(0, 0, 0, .85);
+  border-radius: 10px;
 }
-[data-theme="bg3"] .battle-cell { border-radius: 0; border: 1px solid rgba(138,90,24,.12); background: transparent; }
+[data-theme="bg3"] .battle-cell { border-radius: 2px; border: 1px solid rgba(214, 182, 111, .10); background: transparent; }
 [data-theme="bg3"] .battle-cell:hover {
-  background: rgba(47,168,184,.12);
-  border-color: var(--arcane);
-  box-shadow: inset 0 0 12px rgba(47,168,184,.3);
+  background: rgba(50, 168, 184, .14);
+  border-color: var(--arcane-light);
+  box-shadow: inset 0 0 12px rgba(50, 168, 184, .28);
 }
 [data-theme="bg3"] .battle-cell.player {
-  background: radial-gradient(circle, rgba(47,168,184,.35), transparent 70%);
+  background: radial-gradient(circle, rgba(50, 168, 184, .34), transparent 72%);
   border-color: var(--arcane-light);
-  box-shadow: inset 0 0 14px rgba(47,168,184,.3);
+  box-shadow: inset 0 0 14px rgba(50, 168, 184, .3);
 }
 [data-theme="bg3"] .battle-cell.reach {
-  background: rgba(47,168,184,.12);
-  border: 1px dashed rgba(127,232,248,.5);
+  background: rgba(50, 168, 184, .12);
+  border: 1px dashed rgba(107, 224, 238, .48);
 }
 [data-theme="bg3"] .battle-cell.target {
-  background: radial-gradient(circle, rgba(240,208,96,.35), transparent 70%);
+  background: radial-gradient(circle, rgba(240, 215, 151, .32), transparent 72%);
   border: 1px solid var(--flame);
-  box-shadow: inset 0 0 16px rgba(240,208,96,.4);
+  box-shadow: inset 0 0 16px rgba(240, 215, 151, .35);
 }
 [data-theme="bg3"] .battle-cell.enemy {
-  background: radial-gradient(circle, rgba(196,40,40,.4), transparent 70%);
+  background: radial-gradient(circle, rgba(224, 97, 102, .34), transparent 72%);
   border-color: var(--blood-light);
-  box-shadow: inset 0 0 14px rgba(196,40,40,.4);
+  box-shadow: inset 0 0 14px rgba(224, 97, 102, .35);
 }
 
 [data-theme="bg3"] .unit-token {
-  border: 2px solid rgba(10,6,4,1);
+  border: 2px solid #0c0f16;
   box-shadow:
-    0 0 0 1px var(--amber),
-    0 0 12px rgba(240,208,96,.4),
-    inset 0 -4px 6px rgba(0,0,0,.5);
+    0 0 0 1.5px var(--amber),
+    0 4px 12px rgba(0, 0, 0, .65),
+    inset 0 -3px 6px rgba(0, 0, 0, .45);
 }
 
-/* ── 行动按钮·BG3 宝石触感 ── */
+/* ── 行动按钮 · 战术黑曜石触感 ────────────────────────── */
 [data-theme="bg3"] .action-btn {
-  background: linear-gradient(180deg, #2a211a 0%, #14100a 100%);
-  border: 1px solid #0a0604;
-  border-left: 3px solid var(--bark-light);
-  border-radius: 3px;
+  background: linear-gradient(180deg, #1d2230 0%, #131722 100%);
+  border: 1px solid rgba(214, 182, 111, .22);
+  border-left: 3px solid var(--bark-soft);
+  border-radius: 7px;
   box-shadow:
-    inset 0 1px 0 rgba(240,208,96,.12),
-    inset 0 -2px 6px rgba(0,0,0,.4),
-    0 0 0 1px rgba(138,90,24,.3);
-  color: var(--parchment);
-  text-transform: uppercase;
-  letter-spacing: .08em;
-  font-size: 12px;
+    inset 0 1px 0 rgba(255, 255, 255, .06),
+    0 4px 12px -6px rgba(0, 0, 0, .6);
+  color: var(--ivory);
+  font-family: var(--font-ui);
+  letter-spacing: .05em;
+  font-size: 13px;
 }
-[data-theme="bg3"] .action-btn:hover {
-  background: linear-gradient(180deg, #3a2c22 0%, #1a1410 100%);
+[data-theme="bg3"] .action-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #252c3e 0%, #171c29 100%);
+  border-color: rgba(107, 224, 238, .42);
   border-left-color: var(--arcane-light);
   color: var(--arcane-light);
   box-shadow:
-    inset 0 1px 0 rgba(127,232,248,.2),
-    0 0 0 1px rgba(47,168,184,.5),
-    0 0 16px -4px rgba(47,168,184,.5);
+    inset 0 1px 0 rgba(166, 242, 251, .14),
+    0 6px 18px -6px rgba(50, 168, 184, .35);
   transform: none;
 }
-[data-theme="bg3"] .action-btn.attack:hover  { border-left-color: var(--blood-light); color: #f4a0a0; box-shadow: 0 0 0 1px rgba(196,40,40,.5), 0 0 16px -4px rgba(196,40,40,.5); }
-[data-theme="bg3"] .action-btn.spell:hover   { border-left-color: var(--amethyst-light); color: #d4c4ff; box-shadow: 0 0 0 1px rgba(122,79,196,.5), 0 0 16px -4px rgba(122,79,196,.5); }
+[data-theme="bg3"] .action-btn.attack:hover:not(:disabled)  { border-color: rgba(224, 97, 102, .45); border-left-color: var(--blood-light); color: #f8b4b6; box-shadow: 0 6px 18px -6px rgba(224, 97, 102, .35); }
+[data-theme="bg3"] .action-btn.spell:hover:not(:disabled)   { border-color: rgba(184, 159, 248, .45); border-left-color: var(--amethyst-light); color: #dcd0ff; box-shadow: 0 6px 18px -6px rgba(125, 92, 214, .4); }
 [data-theme="bg3"] .action-btn.end {
-  background: linear-gradient(180deg, #d4a84a 0%, #8a5a18 100%);
-  color: #1a0e04;
-  border-left: 3px solid #f0c864;
+  background: linear-gradient(180deg, #e2c278 0%, #b58c40 100%);
+  color: #14100a;
+  border-color: rgba(245, 224, 166, .55);
+  border-left: 3px solid #f7e4b2;
   box-shadow:
-    inset 0 1px 0 rgba(255,240,180,.5),
-    0 0 0 1px rgba(240,208,96,.6),
-    0 0 20px -4px rgba(240,208,96,.5);
+    inset 0 1px 0 rgba(255, 250, 232, .5),
+    0 8px 20px -6px rgba(214, 182, 111, .45);
   font-weight: 700;
 }
 
-/* ── HP条·BG3 ── */
+/* ── HP条 · 利落金属槽 ────────────────────────────────── */
 [data-theme="bg3"] .hp-bar {
-  background: linear-gradient(180deg, #0a0604, #1a1208);
-  border: 1px solid #0a0604;
-  border-radius: 2px;
-  height: 10px;
-  box-shadow:
-    inset 0 1px 3px rgba(0,0,0,.8),
-    0 0 0 1px rgba(138,90,24,.4),
-    inset 0 -1px 0 rgba(240,208,96,.1);
+  background: #0b0e14;
+  border: 1px solid rgba(214, 182, 111, .24);
+  border-radius: 999px;
+  height: 9px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .75);
 }
 [data-theme="bg3"] .hp-bar > .hp-bar-fill {
-  border-radius: 1px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.25), inset 0 -1px 2px rgba(0,0,0,.4);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28);
 }
-[data-theme="bg3"] .hp-bar.high > .hp-bar-fill { background: linear-gradient(180deg, #6ac484, #2a6a3a); }
-[data-theme="bg3"] .hp-bar.mid > .hp-bar-fill  { background: linear-gradient(180deg, #f0c864, #8a5a10); }
-[data-theme="bg3"] .hp-bar.low > .hp-bar-fill  { background: linear-gradient(180deg, #f04838, #7a1010); }
+[data-theme="bg3"] .hp-bar.high > .hp-bar-fill { background: linear-gradient(90deg, #2d8a62, #63c79b); }
+[data-theme="bg3"] .hp-bar.mid > .hp-bar-fill  { background: linear-gradient(90deg, #b88232, #e8c068); }
+[data-theme="bg3"] .hp-bar.low > .hp-bar-fill  { background: linear-gradient(90deg, #98262c, #e65a5f); }
 
-/* ── 法术位宝石·BG3 ── */
+/* ── 法术位菱形宝石 ───────────────────────────────────── */
 [data-theme="bg3"] .slot-gem {
-  width: 12px; height: 12px;
+  width: 11px; height: 11px;
   border-radius: 2px;
   transform: rotate(45deg);
-  background:
-    linear-gradient(135deg, #7fe8f8 0%, #2a7a88 50%, #14444e 100%);
+  background: linear-gradient(135deg, #9ef0fa 0%, #32a8b8 55%, #165563 100%);
   box-shadow:
-    0 0 0 1px #0a0604,
-    0 0 0 2px rgba(127,232,248,.5),
-    inset 0 1px 0 rgba(200,255,255,.6),
-    inset 0 -1px 2px rgba(0,0,0,.4),
-    0 0 8px rgba(47,168,184,.6);
+    0 0 0 1px #0b0e14,
+    0 0 8px rgba(107, 224, 238, .55);
 }
 [data-theme="bg3"] .slot-gem.used {
-  background: linear-gradient(135deg, #3a4548, #1a2024);
-  box-shadow: 0 0 0 1px #0a0604, 0 0 0 2px rgba(60,80,90,.4);
+  background: linear-gradient(135deg, #323a4a, #191e28);
+  box-shadow: 0 0 0 1px #0b0e14;
   opacity: .5;
 }
 
-/* ── 骰子徽章·BG3 ── */
+/* ── 骰子徽章 ─────────────────────────────────────────── */
 [data-theme="bg3"] .dice-badge {
-  background: linear-gradient(180deg, #2a211a, #14100a);
-  border: 1px solid var(--amber);
-  border-radius: 3px;
+  background: linear-gradient(180deg, #1d2230, #121620);
+  border: 1px solid rgba(214, 182, 111, .45);
+  border-radius: 8px;
   box-shadow:
-    0 0 0 1px #0a0604,
-    inset 0 1px 0 rgba(240,208,96,.2),
-    0 0 14px -4px rgba(240,208,96,.5);
+    inset 0 1px 0 rgba(248, 232, 190, .14),
+    0 6px 16px -6px rgba(0, 0, 0, .65);
   padding: 5px 14px;
 }
 [data-theme="bg3"] .dice-badge.crit {
   border-color: var(--arcane-light);
-  box-shadow: 0 0 0 1px #0a0604, 0 0 22px -4px var(--arcane-light);
+  box-shadow: 0 0 18px -4px rgba(107, 224, 238, .55);
   color: var(--arcane-light);
 }
 
-/* ── 先攻条目·BG3 ── */
+/* ── 先攻条目 ─────────────────────────────────────────── */
 [data-theme="bg3"] .init-row.active {
-  background: linear-gradient(90deg, rgba(47,168,184,.25), transparent);
-  border: 1px solid rgba(47,168,184,.6);
-  box-shadow:
-    inset 3px 0 0 var(--arcane-light),
-    0 0 20px -4px rgba(47,168,184,.6);
+  background: linear-gradient(90deg, rgba(50, 168, 184, .22), transparent);
+  border: 1px solid rgba(107, 224, 238, .48);
+  box-shadow: inset 3px 0 0 var(--arcane-light);
 }
 [data-theme="bg3"] .init-row.active::before {
   background: var(--arcane-light);
-  box-shadow: 0 0 12px var(--arcane-light);
+  box-shadow: 0 0 10px var(--arcane-light);
 }
 [data-theme="bg3"] .init-num {
-  background: linear-gradient(180deg, #3a2c20, #14100a);
-  border: 1px solid #0a0604;
-  box-shadow: 0 0 0 1px rgba(138,90,24,.4), inset 0 1px 0 rgba(240,208,96,.2);
+  background: linear-gradient(180deg, #252b3b, #141822);
+  border: 1px solid rgba(214, 182, 111, .35);
+  box-shadow: inset 0 1px 0 rgba(248, 232, 190, .14);
 }
 
-/* ── 技能快捷芯片·BG3 ── */
+/* ── 技能快捷芯片 ─────────────────────────────────────── */
 [data-theme="bg3"] .skill-chip {
-  background: linear-gradient(180deg, rgba(47,168,184,.08), rgba(20,68,78,.15));
-  border: 1px solid rgba(47,168,184,.4);
-  border-radius: 2px;
+  background: rgba(50, 168, 184, .10);
+  border: 1px solid rgba(107, 224, 238, .32);
+  border-radius: 6px;
   color: var(--arcane-light);
-  text-transform: uppercase;
-  font-size: 11px;
-  letter-spacing: .1em;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  letter-spacing: .06em;
   padding: 6px 14px;
-  box-shadow: inset 0 1px 0 rgba(127,232,248,.1);
+  box-shadow: inset 0 1px 0 rgba(166, 242, 251, .08);
 }
 [data-theme="bg3"] .skill-chip:hover {
-  background: linear-gradient(180deg, rgba(47,168,184,.25), rgba(20,68,78,.3));
+  background: rgba(50, 168, 184, .22);
   border-color: var(--arcane-light);
   color: var(--arcane-glow);
-  box-shadow: inset 0 1px 0 rgba(127,232,248,.3), 0 0 18px -4px rgba(47,168,184,.6);
+  box-shadow: 0 6px 18px -6px rgba(50, 168, 184, .45);
 }
 
-/* ── 输入·BG3 ── */
+/* ── 输入框 · 深邃黑曜石 ──────────────────────────────── */
 [data-theme="bg3"] .input-fantasy {
-  background: linear-gradient(180deg, #0a0604, #14100a);
-  border: 1px solid #4a3820;
-  border-radius: 3px;
-  box-shadow: inset 0 2px 6px rgba(0,0,0,.8), 0 0 0 1px rgba(138,90,24,.35);
-  color: var(--parchment);
-  font-family: var(--font-body);
+  background: rgba(9, 12, 18, .86);
+  border: 1px solid rgba(214, 182, 111, .22);
+  border-radius: 8px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .55);
+  color: var(--ivory);
+  font-family: var(--font-ui);
+  font-size: 15px;
+}
+[data-theme="bg3"] .input-fantasy::placeholder {
+  color: rgba(176, 168, 152, .56);
+  font-style: normal;
+}
+[data-theme="bg3"] .input-fantasy:hover:not(:focus) {
+  border-color: rgba(214, 182, 111, .38);
 }
 [data-theme="bg3"] .input-fantasy:focus {
-  border-color: var(--arcane-light);
-  box-shadow: inset 0 2px 6px rgba(0,0,0,.8), 0 0 0 1px rgba(47,168,184,.8), 0 0 22px -4px rgba(47,168,184,.7);
+  background: rgba(12, 16, 24, .95);
+  border-color: rgba(107, 224, 238, .68);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, .55),
+    0 0 0 3px rgba(50, 168, 184, .18);
 }
 
-/* ── 能力值格·BG3 ── */
+/* ── 能力值格 ─────────────────────────────────────────── */
 [data-theme="bg3"] .ability-card {
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(240,208,96,.15), transparent 55%),
-    linear-gradient(180deg, #2a211a 0%, #0e0a06 100%);
-  border: 1px solid #0a0604;
-  border-radius: 3px;
+    radial-gradient(ellipse at 50% 0%, rgba(214, 182, 111, .12), transparent 58%),
+    linear-gradient(180deg, #1b202d 0%, #11151f 100%);
+  border: 1px solid rgba(214, 182, 111, .26);
+  border-radius: 8px;
   box-shadow:
-    0 0 0 1px rgba(138,90,24,.5),
-    inset 0 1px 0 rgba(240,208,96,.25),
-    inset 0 -2px 8px rgba(0,0,0,.5);
+    inset 0 1px 0 rgba(248, 232, 190, .14),
+    0 8px 20px -10px rgba(0, 0, 0, .65);
 }
 [data-theme="bg3"] .ability-card .label { color: var(--amber); }
 
-/* ── BG3 标志"分支式引导线" · 可选装饰 ── */
+/* ── 分隔引导线 ───────────────────────────────────────── */
 [data-theme="bg3"] .divider::before,
 [data-theme="bg3"] .divider::after {
-  background: linear-gradient(90deg, transparent, rgba(240,208,96,.7) 20%, rgba(240,208,96,.7) 80%, transparent);
+  background: linear-gradient(90deg, transparent, rgba(214, 182, 111, .48) 25%, rgba(214, 182, 111, .48) 75%, transparent);
   height: 1px;
-  box-shadow: 0 1px 0 rgba(10,6,4,.8);
+  box-shadow: none;
 }
 
-/* ── 场景背景 · BG3 石室感 ── */
+/* ── 场景背景 · 午夜圣殿石室大气 ──────────────────────── */
 [data-theme="bg3"] body,
 body[data-theme="bg3"] {
   background-color: var(--void);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -8%, rgba(214, 182, 111, .14) 0%, rgba(214, 182, 111, .03) 40%, transparent 65%),
+    radial-gradient(ellipse 75% 45% at 50% 108%, rgba(50, 168, 184, .12) 0%, rgba(50, 168, 184, .03) 42%, transparent 68%),
+    linear-gradient(180deg, #0d1018 0%, #080a0f 55%, #0a0d14 100%);
+  background-attachment: fixed;
 }
 body[data-theme="bg3"].bg-parchment {
-  background-color: #06040a;
+  background-color: #080a0f;
   background-image:
-    /* 顶部金色教堂穹顶光源 */
-    radial-gradient(ellipse 90% 60% at 50% -10%, rgba(240,208,96,.25) 0%, rgba(240,208,96,.06) 35%, transparent 60%),
-    /* 底部青绿魔法池 */
-    radial-gradient(ellipse 80% 50% at 50% 110%, rgba(47,168,184,.18) 0%, rgba(47,168,184,.04) 40%, transparent 70%),
-    /* 侧面紫罗兰暗涌 */
-    radial-gradient(ellipse at 10% 50%, rgba(122,79,196,.10) 0%, transparent 45%),
-    radial-gradient(ellipse at 90% 50%, rgba(196,40,40,.06) 0%, transparent 45%),
-    /* 深蓝灰石底 */
-    linear-gradient(180deg, #0e0a10 0%, #06040a 50%, #0a0808 100%);
+    radial-gradient(ellipse 80% 50% at 50% -8%, rgba(214, 182, 111, .14) 0%, rgba(214, 182, 111, .03) 40%, transparent 65%),
+    radial-gradient(ellipse 75% 45% at 50% 108%, rgba(50, 168, 184, .12) 0%, rgba(50, 168, 184, .03) 42%, transparent 68%),
+    linear-gradient(180deg, #0d1018 0%, #080a0f 55%, #0a0d14 100%);
 }
 
 /* 让所有内容落在大气层之上 */
 [data-theme="bg3"] .showcase-shell,
 [data-theme="bg3"] .tweaks-panel { position: relative; z-index: 2; }
 
-/* ── 面板四角金色浮雕小三角 ── */
+/* ── 面板四角装饰锚点 ─────────────────────────────────── */
 [data-theme="bg3"] .panel-ornate {
   position: relative;
 }
 [data-theme="bg3"] .corner-stud {
   position: absolute;
-  width: 10px; height: 10px;
-  background: radial-gradient(circle at 35% 35%, #f0d060, #8a5a18 70%);
-  border: 1px solid #1a0e04;
+  width: 8px; height: 8px;
+  background: radial-gradient(circle at 35% 35%, #f0d797, #9f7837 72%);
+  border: 1px solid #0d1018;
   border-radius: 50%;
-  box-shadow: inset 0 -1px 2px rgba(0,0,0,.5), 0 0 6px rgba(240,208,96,.4);
+  box-shadow: 0 0 6px rgba(214, 182, 111, .35);
   pointer-events: none;
 }
 
-/* ── 滚动条·BG3 ── */
+/* ── 滚动条 ───────────────────────────────────────────── */
 [data-theme="bg3"] ::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #4a3820, #1a0e04);
-  border: 1px solid rgba(240,208,96,.3);
+  background: rgba(124, 134, 158, .3);
+  border: 1px solid rgba(255, 255, 255, .05);
 }
 [data-theme="bg3"] ::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, var(--amber), #5a3a10);
-  box-shadow: 0 0 8px rgba(240,208,96,.5);
+  background: rgba(214, 182, 111, .6);
+  box-shadow: 0 0 8px rgba(214, 182, 111, .35);
 }
 
-/* ── 显示标题·BG3 特殊字重/阴影 ── */
+/* ── 显示标题 · 柔和拉丝香槟金 ────────────────────────── */
 [data-theme="bg3"] .display-title {
-  background: linear-gradient(180deg, #f0d060 0%, #d4a84a 50%, #8a5a18 100%);
+  background: linear-gradient(180deg, #faf1d6 0%, #e5c67a 52%, #b68d43 100%);
   -webkit-background-clip: text;
           background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 1px 0 #0a0604) drop-shadow(0 2px 6px rgba(240,208,96,.25));
+  filter: drop-shadow(0 2px 10px rgba(214, 182, 111, .22));
   animation: none;
 }
 
 /* 展示标题下浮雕分隔 */
 [data-theme="bg3"] .showcase-header .title {
-  text-shadow: 0 2px 0 #0a0604, 0 4px 30px rgba(240,208,96,.35);
-  filter: drop-shadow(0 2px 2px rgba(0,0,0,.8));
+  text-shadow: 0 2px 16px rgba(214, 182, 111, .28);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .75));
 }
 
-/* ── frame 边框·BG3 ── */
+/* ── frame 边框 ───────────────────────────────────────── */
 [data-theme="bg3"] .frame {
-  border: 1px solid #0a0604;
+  border: 1px solid rgba(214, 182, 111, .28);
   box-shadow:
-    0 0 0 1px rgba(138,90,24,.5),
-    0 0 0 2px #0a0604,
-    0 0 0 3px rgba(138,90,24,.3),
-    0 20px 60px -16px rgba(0,0,0,.95);
-  border-radius: 4px;
+    inset 0 1px 0 rgba(248, 232, 190, .14),
+    0 20px 56px -18px rgba(0, 0, 0, .88);
+  border-radius: 10px;
 }
 [data-theme="bg3"] .frame-label {
-  background: linear-gradient(180deg, rgba(240,208,96,.12), rgba(10,6,4,.5));
-  border-bottom: 1px solid rgba(138,90,24,.5);
+  background: linear-gradient(180deg, rgba(214, 182, 111, .10), rgba(14, 18, 26, .6));
+  border-bottom: 1px solid rgba(214, 182, 111, .24);
 }
 
-/* ── 场景标签·BG3 ── */
+/* ── 场景标签 ─────────────────────────────────────────── */
 [data-theme="bg3"] .scene-btn {
-  background: linear-gradient(180deg, #2a211a, #0e0a06);
-  border: 1px solid #0a0604;
-  border-radius: 2px;
-  box-shadow: 0 0 0 1px rgba(138,90,24,.4), inset 0 1px 0 rgba(240,208,96,.12);
-  text-transform: uppercase;
-  letter-spacing: .12em;
-  font-size: 11px;
+  background: rgba(24, 29, 41, .76);
+  border: 1px solid rgba(214, 182, 111, .22);
+  border-radius: 6px;
+  font-family: var(--font-ui);
+  letter-spacing: .08em;
+  font-size: 12px;
 }
 [data-theme="bg3"] .scene-btn:hover {
   color: var(--arcane-light);
-  box-shadow: 0 0 0 1px rgba(47,168,184,.7), 0 0 18px -4px rgba(47,168,184,.5), inset 0 1px 0 rgba(127,232,248,.15);
+  border-color: rgba(107, 224, 238, .55);
+  box-shadow: 0 6px 18px -6px rgba(50, 168, 184, .4);
 }
 [data-theme="bg3"] .scene-btn.active {
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(255,230,150,.4) 0%, transparent 45%),
-    linear-gradient(180deg, #d4a84a 0%, #8a5a18 100%);
-  color: #1a0e04;
-  border-color: #2a1808;
+  background: linear-gradient(180deg, #e2c278 0%, #b58c40 100%);
+  color: #14100a;
+  border-color: rgba(245, 224, 166, .55);
   box-shadow:
-    0 0 0 1px rgba(240,208,96,.7),
-    inset 0 1px 0 rgba(255,240,180,.55),
-    0 0 20px -4px rgba(240,208,96,.6);
+    inset 0 1px 0 rgba(255, 250, 232, .5),
+    0 8px 20px -6px rgba(214, 182, 111, .45);
 }
 
 
 /* ═══════════════════════════════════════════════════════════
-   BG3 大气背景层 — god-rays / rune-circles / dust / vignette
-   （从 design v0.10 prototype index.html 抽取）
+   BG3 大气背景层 — 柔和圣殿光束 / 星盘符文阵 / 尘埃 / 暗角
    ═══════════════════════════════════════════════════════════ */
 
 .bg-atmosphere {
@@ -643,10 +632,10 @@ body[data-theme="bg3"].bg-parchment {
   transition: opacity .6s ease;
 }
 .scenic-backdrop[data-core-route="true"] {
-  opacity: .45;
+  opacity: .32;
 }
 
-/* 神圣光束 */
+/* 神圣光束（克制亮度，不抢前景文字） */
 .god-rays {
   position: absolute; inset: -5% 0 0 0;
   overflow: hidden;
@@ -656,78 +645,78 @@ body[data-theme="bg3"].bg-parchment {
   position: absolute;
   top: -30%;
   left: var(--l);
-  width: 140px;
-  height: 160vh;
+  width: 150px;
+  height: 155vh;
   background: linear-gradient(180deg,
-    rgba(240,208,96,0) 0%,
-    rgba(240,208,96,.22) 18%,
-    rgba(240,208,96,.08) 55%,
-    transparent 90%);
+    rgba(235, 206, 134, 0) 0%,
+    rgba(235, 206, 134, .14) 20%,
+    rgba(235, 206, 134, .04) 55%,
+    transparent 88%);
   transform: rotate(var(--r));
   transform-origin: 50% 0%;
   opacity: var(--d);
-  filter: blur(14px);
-  animation: rayFlicker 7s ease-in-out infinite;
+  filter: blur(18px);
+  animation: rayFlicker 9s ease-in-out infinite;
 }
 .god-ray-1 {
   --r: -14deg;
   --l: 18%;
-  --d: .28;
+  --d: .22;
 }
 .god-ray-2 {
   --r: -6deg;
   --l: 32%;
-  --d: .2;
-  animation-duration: 9s;
+  --d: .16;
+  animation-duration: 11s;
   animation-delay: -2s;
 }
 .god-ray-3 {
   --r: 4deg;
   --l: 52%;
-  --d: .34;
-  animation-duration: 11s; animation-delay: -4s;
+  --d: .24;
+  animation-duration: 13s; animation-delay: -4s;
   background: linear-gradient(180deg,
-    rgba(127,232,248,0) 0%,
-    rgba(127,232,248,.14) 22%,
+    rgba(107, 224, 238, 0) 0%,
+    rgba(107, 224, 238, .10) 22%,
     transparent 85%);
 }
 .god-ray-4 {
   --r: 12deg;
   --l: 70%;
-  --d: .22;
-  animation-duration: 8s;
+  --d: .18;
+  animation-duration: 10s;
   animation-delay: -1s;
 }
 .god-ray-5 {
   --r: 20deg;
   --l: 84%;
-  --d: .18;
-  animation-duration: 13s;
+  --d: .14;
+  animation-duration: 14s;
   animation-delay: -5s;
 }
 @keyframes rayFlicker {
   0%,100% { opacity: var(--d); transform: rotate(var(--r)) translateX(0); }
-  50%     { opacity: calc(var(--d) * 1.4); transform: rotate(calc(var(--r) + .4deg)) translateX(4px); }
+  50%     { opacity: calc(var(--d) * 1.3); transform: rotate(calc(var(--r) + .35deg)) translateX(3px); }
 }
 
-/* 旋转符文阵 */
+/* 旋转符文星盘（柔和层次感） */
 .rune-circle {
   position: absolute;
   left: 50%; top: 50%;
   transform: translate(-50%,-50%);
-  opacity: .38;
+  opacity: .22;
   pointer-events: none;
 }
 .rune-outer {
-  width: min(120vmin, 1300px);
-  height: min(120vmin, 1300px);
-  animation: runeSpin 180s linear infinite;
+  width: min(116vmin, 1260px);
+  height: min(116vmin, 1260px);
+  animation: runeSpin 200s linear infinite;
 }
 .rune-inner {
-  width: min(80vmin, 900px);
-  height: min(80vmin, 900px);
-  animation: runeSpinReverse 240s linear infinite;
-  opacity: .28;
+  width: min(76vmin, 860px);
+  height: min(76vmin, 860px);
+  animation: runeSpinReverse 260s linear infinite;
+  opacity: .16;
 }
 @keyframes runeSpin {
   from { transform: translate(-50%,-50%) rotate(0); }
@@ -744,22 +733,22 @@ body[data-theme="bg3"].bg-parchment {
   position: absolute;
   width: 2px; height: 2px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255,240,200,.9), rgba(255,240,200,0) 70%);
+  background: radial-gradient(circle, rgba(250, 238, 206, .85), rgba(250, 238, 206, 0) 70%);
   animation: dustFloat linear infinite;
   filter: blur(.3px);
 }
 @keyframes dustFloat {
   0%   { transform: translate(0,0); opacity: 0; }
-  10%  { opacity: 1; }
-  50%  { transform: translate(40px, -80px); }
-  90%  { opacity: 1; }
+  10%  { opacity: .85; }
+  50%  { transform: translate(36px, -80px); }
+  90%  { opacity: .85; }
   100% { transform: translate(0, -180px); opacity: 0; }
 }
 
-/* 暗角 */
+/* 深邃暗角 */
 .vignette {
   position: absolute; inset: 0;
   background:
-    radial-gradient(ellipse at 50% 40%, transparent 30%, rgba(0,0,0,.55) 85%, rgba(0,0,0,.85) 100%),
-    linear-gradient(180deg, rgba(0,0,0,.35) 0%, transparent 20%, transparent 80%, rgba(0,0,0,.55) 100%);
+    radial-gradient(ellipse at 50% 42%, transparent 32%, rgba(4, 6, 10, .52) 82%, rgba(4, 6, 10, .86) 100%),
+    linear-gradient(180deg, rgba(4, 6, 10, .32) 0%, transparent 22%, transparent 78%, rgba(4, 6, 10, .55) 100%);
 }
