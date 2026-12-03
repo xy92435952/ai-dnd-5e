@@ -411,28 +411,12 @@ async def use_reaction(
     db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id),
 ):
     """Resolve a saved combat reaction or saving throw and continue its interrupted action."""
-    from services.combat_active_protection_service import finish_active_protection
-    from services.combat_active_miss_service import finish_active_miss
-    from services.combat_active_after_damage_service import finish_active_after_damage
-    from services.combat_riposte_protection_service import finish_riposte_protection
-    from services.combat_ray_aftermath_service import finish_ray_aftermath
-    async def resolve_with_ray(session_id, req, db, user_id):
-        return await finish_ray_aftermath(db, session_id=session_id, req=req, user_id=user_id,
-            resolve_reaction=_use_reaction, resolve_other=_use_reaction)
-    async def resolve_with_riposte(session_id, req, db, user_id):
-        return await finish_riposte_protection(session_id, req, db, user_id, resolve_reaction=resolve_with_ray)
-    async def resolve_with_protection(session_id, req, db, user_id):
-        return await finish_active_protection(db, session_id=session_id, req=req,
-            user_id=user_id, resolve_reaction=resolve_with_riposte)
-    async def resolve_with_miss(session_id, req, db, user_id):
-        return await finish_active_miss(db, session_id=session_id, req=req,
-            user_id=user_id, resolve_reaction=resolve_with_protection)
-    async def resolve_with_damage(session_id, req, db, user_id):
-        return await finish_active_after_damage(db, session_id=session_id, req=req,
-            user_id=user_id, resolve_reaction=_use_reaction, resolve_other=resolve_with_miss)
-    from services.combat_banishment_return_boss_service import finish_boss_return_reaction
-    return await finish_boss_return_reaction(db, session_id=session_id, req=req,
-        user_id=user_id, resolve_reaction=resolve_with_damage)
+    from services.combat_pipeline.reaction_registry import REACTION_MIDDLEWARE_CHAIN
+    from services.combat_pipeline.reaction_routes import ensure_reaction_routes_registered
+
+    ensure_reaction_routes_registered()
+    handler = REACTION_MIDDLEWARE_CHAIN.build(_use_reaction)
+    return await handler(session_id, req, db, user_id)
 
 
 async def _resolve_recharge_reaction(db, session, combat, player, req, incoming, user_id, *, control_prompt=None):
@@ -529,40 +513,21 @@ async def _use_reaction(
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
     from services.combat_control_damage_choice_service import KIND as CONTROL_DAMAGE_SAVE, KEYS as CONTROL_DAMAGE_CHOICES
+    from services.combat_pipeline.reaction_registry import (
+        CONTROL_DAMAGE_SAVE_REGISTRY,
+        FALL_DAMAGE_REACTION_REGISTRY,
+        PENDING_ATTACK_OWNER_REGISTRY,
+    )
+    from services.combat_pipeline.reaction_routes import ensure_reaction_routes_registered
+
+    ensure_reaction_routes_registered()
     for key in CONTROL_DAMAGE_CHOICES.values():
         prompt = ts.get(key) or {}
         choice = prompt.get('continuation') or {}
         if choice.get('kind') != CONTROL_DAMAGE_SAVE:
             continue
-        if choice.get('source') == 'missile_spell_damage':
-            from services.combat_magic_missile_continuation_service import resolve_missile_control_save
-            resolve_control_save = resolve_missile_control_save
-        elif choice.get('source') == 'single_spell_damage':
-            from services.combat_single_spell_service import resolve_single_control_save
-            resolve_control_save = resolve_single_control_save
-        elif choice.get('source') == 'ray_spell_damage':
-            from services.combat_ray_concentration_service import resolve_ray_control_save
-            resolve_control_save = resolve_ray_control_save
-        elif choice.get('source') == 'hazard_damage':
-            source = (choice.get('hazard_parent') or {}).get('source')
-            if source == 'boss_fall_damage':
-                from services.combat_boss_save_damage_service import resolve_reaction
-                return await resolve_reaction(db, session, combat, player, req, {}, user_id, control_prompt=prompt)
-            if source == 'ai_recharge_fall':
-                return await _resolve_recharge_reaction(db, session, combat, player, req, {}, user_id,
-                    control_prompt=prompt)
-            from services.combat_hazard_control_save_service import resolve_hazard_control_save
-            resolve_control_save = resolve_hazard_control_save
-        elif choice.get('source') == 'opportunity_damage':
-            from services.combat_opportunity_control_save_service import resolve_opportunity_control_save
-            resolve_control_save = resolve_opportunity_control_save
-        elif choice.get('source') == 'ai_weapon_damage':
-            from services.combat_ai_weapon_control_save_service import resolve_weapon_control_save
-            resolve_control_save = resolve_weapon_control_save
-        elif choice.get('source') in {'area_spell_damage', 'acid_spell_damage'}:
-            from services.combat_shared_spell_damage_service import resolve_shared_control_save
-            resolve_control_save = resolve_shared_control_save
-        else:
+        resolve_control_save = CONTROL_DAMAGE_SAVE_REGISTRY.resolve_handler(choice)
+        if resolve_control_save is None:
             continue
         return await resolve_control_save(
             db, session=session, combat=combat, character=player, req=req, prompt=prompt, user_id=user_id)
@@ -612,41 +577,14 @@ async def _use_reaction(
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     incoming = ts.get('pending_attack_reaction') or {}
     if incoming.get('trigger') == 'fall_damage' and incoming.get('_combat_fall_event'):
-        if incoming.get('boss_fall'):
-            from services.combat_boss_save_damage_service import resolve_reaction
-            return await resolve_reaction(db, session, combat, player, req, incoming, user_id)
-        if incoming.get('recharge_fall'):
-            return await _resolve_recharge_reaction(db, session, combat, player, req, incoming, user_id)
-        if incoming.get('arcane_charge_fall_owner_id'):
-            from services.arcane_charge_feather_fall_counterspell_service import resolve_charge_fall
-            response = await resolve_charge_fall(db, session, combat, player, req, incoming)
-            return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-        if incoming.get('return_fall_event_id'):
-            from services.combat_banishment_return_fall_reaction_service import resolve_return_fall
-            response = await resolve_return_fall(db, session, combat, player, req, incoming)
-            return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-        if incoming.get('linked_pushing_fall'):
-            from services.combat_linked_pushing_fall_service import resolve_linked_pushing_fall
-            return await resolve_linked_pushing_fall(db, session=session, combat=combat, caster=player,
-                req=req, pending=incoming)
-        if incoming.get('area_push_fall'):
-            from services.combat_area_push_fall_service import resolve_area_push_fall
-            return await resolve_area_push_fall(db, session=session, combat=combat, caster=player,
-                req=req, pending=incoming)
-        if incoming.get('reaction_move_fall'):
-            from services.combat_reaction_move_fall_service import resolve_reaction_move_fall
-            return await resolve_reaction_move_fall(db, session=session, combat=combat,
-                caster=player, req=req, pending=incoming)
-        if incoming.get('shove_fall_owner_id'):
-            from services.combat_shove_fall_service import resolve_shove_fall
-            response = await resolve_shove_fall(db, session, combat, player, req, incoming)
-            return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-        if incoming.get('active_aftermath_owner_id'):
-            from services.combat_pushing_fall_service import resolve_pushing_fall
-            response = await resolve_pushing_fall(db, session, combat, player, req, incoming)
-            return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-        from services.combat_fall_move_service import resolve_move_fall
-        return await resolve_move_fall(db, session, combat, player, req, incoming)
+        fall_route = FALL_DAMAGE_REACTION_REGISTRY.match(incoming)
+        if fall_route is not None:
+            response = await fall_route.handler(
+                db, session=session, combat=combat, player=player, req=req, incoming=incoming, user_id=user_id
+            )
+            if fall_route.project_ai_prompts:
+                return await _project_ai_control_prompts_for_user(db, session, user_id, response)
+            return response
     recharge_save = ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('source')
     if incoming.get('boss_save_absorb') or recharge_save in {'boss_save_damage', 'boss_fall_damage'}:
         from services.combat_boss_save_damage_service import resolve_reaction
@@ -677,25 +615,12 @@ async def _use_reaction(
     if ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('source') in {'active_attack', 'pushing'}:
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
         return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)
-    if (ts.get('pending_attack_reaction') or {}).get('active_damage_owner_id'):
-        from services.combat_active_damage_service import resolve_active_damage
-        response = await resolve_active_damage(db, session=session, combat=combat, character=player, req=req)
-        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-    if (ts.get('pending_attack_reaction') or {}).get('active_aftermath_owner_id'):
-        from services.combat_active_retaliation_service import resolve_active_retaliation
-        response = await resolve_active_retaliation(db, session=session, combat=combat, character=player, req=req)
-        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-    if (ts.get('pending_attack_reaction') or {}).get('ready_spell_hit_owner_id'):
-        from services.combat_ready_spell_hit_service import resolve_ready_spell_hit
-        response = await resolve_ready_spell_hit(db, session=session, combat=combat, character=player, req=req)
-        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-    if (ts.get('pending_attack_reaction') or {}).get('ai_spell_hit_owner_id'):
-        from services.combat_ai_spell_hit_service import resolve_ai_spell_hit
-        response = await resolve_ai_spell_hit(db, session=session, combat=combat, character=player, req=req, user_id=user_id)
-        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-    if (ts.get('pending_attack_reaction') or {}).get('spell_hit_owner_id'):
-        from services.combat_spell_hit_reaction_service import resolve_spell_hit
-        response = await resolve_spell_hit(db, session=session, combat=combat, character=player, req=req)
+    owner_route = PENDING_ATTACK_OWNER_REGISTRY.match(ts.get('pending_attack_reaction') or {})
+    if owner_route is not None:
+        kwargs = {'user_id': user_id} if owner_route.pass_user_id else {}
+        response = await owner_route.handler(
+            db, session=session, combat=combat, character=player, req=req, **kwargs
+        )
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     from services.combat_turn_start_effect_service import waiting_confusion_hit
 

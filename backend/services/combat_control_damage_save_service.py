@@ -3,11 +3,12 @@ from copy import deepcopy
 
 from services.combat_control_rules_service import active_control_effects, end_control_concentration_after_saves
 from services.combat_core_spell_service import field
+from services.combat_pipeline.post_damage_hooks import POST_DAMAGE_HOOK_REGISTRY, PostDamageHook
 from services.spell_effect_identity_service import effect_spell_name
 
 
-def capture_control_damage_save(actor, damage):
-    """Bind this damage to the condition that actually existed when it landed."""
+def _capture_active_control_damage_save(actor, damage):
+    """Built-in post-damage hook for control effects with damage-triggered saves."""
     from services.condition_save_source_service import REFERENCE_KEY, bind_condition_save
     from services.dnd_character_rules import is_dead
 
@@ -31,6 +32,16 @@ def capture_control_damage_save(actor, damage):
     return {'condition': rule.condition, 'spell_name': metadata['spell_name'], 'label': rule.label,
         'target_state': {}, REFERENCE_KEY: reference, 'damage': damage, 'metadata': deepcopy(metadata),
         'advantage': rule.damage_save == 'advantage'}
+
+
+POST_DAMAGE_HOOK_REGISTRY.register(
+    PostDamageHook(name='control_effect_damage_save', priority=100, capture=_capture_active_control_damage_save)
+)
+
+
+def capture_control_damage_save(actor, damage):
+    """Bind this damage to the highest-priority post-damage save hook active when it landed."""
+    return POST_DAMAGE_HOOK_REGISTRY.capture_first(actor, damage)
 
 
 async def roll_control_damage_save(db, session, actor, damage, *, combat=None, enemies=None, captured=None):

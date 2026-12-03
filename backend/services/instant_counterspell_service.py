@@ -18,6 +18,10 @@ from services.banishment_world_service import present_in_scene
 from services.combat_core_spell_service import field
 from services.combat_command_service import combat_command_fingerprint, combat_receipt
 from services.exploration_counter_context import context_token as turn_token, save_counter_turn as save_turn_state
+from services.combat_pipeline.counterspell_adapters import FALL_COUNTER_PARENTS
+from services.combat_pipeline.counterspell_registry import (
+    COUNTERSPELL_PARENT_REGISTRY, MOVEMENT_FAMILY_BINDER_REGISTRY,
+)
 from services.combat_reaction_service import choose_counterspell_slot, resolve_counterspell_result
 from services.combat_turn_state_service import get_turn_state
 from services.dnd_rules import roll_dice
@@ -44,10 +48,6 @@ EXPLORATION_COUNTERSPELL_MARKERS = {
 EXPLORATION_SPELL_ENGINES = frozenset(EXPLORATION_COUNTERSPELL_MARKERS)
 
 
-FALL_COUNTER_PARENTS = {'move_feather_fall', 'pushing_feather_fall', 'shove_feather_fall',
-    'reaction_move_feather_fall', 'area_push_feather_fall', 'linked_pushing_feather_fall', 'return_feather_fall', 'arcane_charge_feather_fall', 'recharge_feather_fall', 'boss_feather_fall'}
-
-
 def windows(session):
     return read_gameplay_state(session).adjudication.instant_counter_windows
 
@@ -59,6 +59,10 @@ def save(session, window, *, remove=False):
     else:
         state.adjudication.instant_counter_windows[window.pending_spell_id] = window
     write_gameplay_state(session, state)
+
+
+def _parent_adapter(window):
+    return COUNTERSPELL_PARENT_REGISTRY.get(window.cast_state.get('parent_kind'))
 
 
 def root_pending(combat, window):
@@ -80,138 +84,16 @@ def root_pending(combat, window):
     if window.engine == 'world_absorb':
         from services.world_banishment_absorb_counterspell import root_pending as world_root
         return world_root(combat.session, window)
-    if window.engine == 'player' and window.cast_state.get('parent_kind') == 'wild_magic_fireball':
-        from services.combat_wild_magic_continuation_service import counter_root
-        return counter_root(combat, window)
+    if window.engine == 'player':
+        adapter = _parent_adapter(window)
+        if adapter and adapter.player_root is not None:
+            return adapter.player_root(combat, window)
     if window.engine == 'spell_defense':
         from services.spell_defense_counterspell_service import root_pending as defense_root
         return defense_root(combat, window)
     if window.engine == 'defense':
-        from services.combat_active_damage_service import ABSORB_PARENT, active_absorb_parent_matches
-        if window.cast_state.get('parent_kind') == ABSORB_PARENT and not active_absorb_parent_matches(combat, window):
+        if not COUNTERSPELL_PARENT_REGISTRY.parent_matches(combat, window):
             return None
-        if window.cast_state.get('parent_kind') in {'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield'}:
-            from services.enemy_allied_ai_weapon_absorb_service import parent_matches as allied_weapon_absorb_matches
-            if not allied_weapon_absorb_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'enemy_active_weapon_absorb':
-            from services.enemy_active_weapon_absorb_service import parent_matches as weapon_absorb_matches
-            if not weapon_absorb_matches(combat, window):
-                return None
-        from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD, parent_matches as enemy_shield_matches
-        if window.cast_state.get('parent_kind') == ENEMY_SHIELD and not enemy_shield_matches(combat, window):
-            return None
-        from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, parent_matches as spell_shield_matches
-        if window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS and not spell_shield_matches(combat, window):
-            return None
-        from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS, parent_matches as ready_enemy_matches
-        if window.cast_state.get('parent_kind') in WEAPON_DEFENSE_KINDS and not ready_enemy_matches(combat, window):
-            return None
-        from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD, parent_matches as ready_spell_matches
-        if window.cast_state.get('parent_kind') == READY_SPELL_SHIELD and not ready_spell_matches(combat, window):
-            return None
-        from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS, parent_matches as ai_shield_matches
-        if window.cast_state.get('parent_kind') in AI_SHIELDS and not ai_shield_matches(combat, window):
-            return None
-        from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS, parent_matches
-        if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS:
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'incoming_rebuke_absorb':
-            from services.incoming_rebuke_absorb_service import parent_matches as rebuke_absorb_matches
-            if not rebuke_absorb_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'hazard_absorb':
-            from services.hazard_absorb_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'enemy_hazard_absorb':
-            from services.enemy_hazard_absorb_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'incoming_agathys_absorb':
-            from services.incoming_agathys_absorb_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'boss_feather_fall':
-            from services.combat_boss_feather_fall_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'recharge_feather_fall':
-            from services.combat_recharge_feather_fall_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'arcane_charge_feather_fall':
-            from services.arcane_charge_feather_fall_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'return_feather_fall':
-            from services.combat_banishment_return_fall_reaction_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'move_feather_fall':
-            from services.move_feather_fall_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'pushing_feather_fall':
-            from services.pushing_feather_fall_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'linked_pushing_feather_fall':
-            from services.linked_pushing_feather_fall_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'area_push_feather_fall':
-            from services.area_push_feather_fall_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'reaction_move_feather_fall':
-            from services.reaction_move_feather_fall_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'shove_feather_fall':
-            from services.shove_feather_fall_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') in {'active_rebuke', 'incoming_rebuke', 'movement_rebuke', 'ray_rebuke', 'legendary_rebuke', 'riposte_rebuke', 'commanders_rebuke', 'ai_return_rebuke'}:
-            from services.rebuke_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'active_retaliation':
-            from services.retaliation_defense_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'riposte_hit':
-            from services.riposte_defense_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') in {'enemy_active_sweep_absorb', 'enemy_active_sweep_shield'}:
-            from services.enemy_active_sweep_absorb_service import parent_matches as sweep_defense_matches
-            if not sweep_defense_matches(combat, window):
-                return None
-        from services.enemy_riposte_weapon_absorb_service import KINDS as RIPOSTE_DEFENSES, parent_matches as riposte_matches
-        if window.cast_state.get('parent_kind') in RIPOSTE_DEFENSES and not riposte_matches(combat, window):
-            return None
-        from services.enemy_commanders_weapon_absorb_service import KINDS as COMMANDERS_DEFENSES, parent_matches as commanded_matches
-        if window.cast_state.get('parent_kind') in COMMANDERS_DEFENSES:
-            if not commanded_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'commanders_hit':
-            from services.commanders_defense_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'enemy_boss_weapon_shield':
-            from services.combat_enemy_boss_shield_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'legendary_hit':
-            from services.legendary_defense_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
-        if window.cast_state.get('parent_kind') == 'movement_hit':
-            from services.movement_defense_counterspell_service import parent_matches
-            if not parent_matches(combat, window):
-                return None
         state = get_turn_state(combat, window.caster_id)
         pending = state.get('pending_defense_cast') or {}
         return pending if (pending.get('counterspell_id') == window.pending_spell_id
@@ -230,26 +112,8 @@ def matches(session, combat, window):
     if window.engine in EXPLORATION_SPELL_ENGINES:
         from services.exploration_counter_context import context_matches
         return context_matches(session, combat, window) and root_pending(combat, window) is not None
-    if window.cast_state.get('parent_kind') == 'ai_return_rebuke':
-        from services.ai_return_rebuke_counterspell_service import receipt_matches
-        if not receipt_matches(session, window):
-            return False
-    if window.cast_state.get('parent_kind') in {'riposte_rebuke','commanders_rebuke'}:
-        from services.maneuver_rebuke_counterspell_service import receipt_matches
-        if not receipt_matches(session, window):
-            return False
-    if window.cast_state.get('parent_kind') == 'ray_rebuke':
-        from services.ray_rebuke_counterspell_service import receipt_context_matches
-        if not receipt_context_matches(session, window.cast_state):
-            return False
-    if window.cast_state.get('parent_kind') == 'legendary_rebuke':
-        from services.legendary_rebuke_counterspell_service import receipt_matches
-        if not receipt_matches(session, window):
-            return False
-    if window.cast_state.get('parent_kind') == 'incoming_rebuke_absorb':
-        from services.incoming_rebuke_absorb_service import receipt_matches
-        if not receipt_matches(session, window):
-            return False
+    if not COUNTERSPELL_PARENT_REGISTRY.receipt_matches(session, window):
+        return False
     return (session.combat_active and window.combat_id == str(combat.id)
         and window.turn_token == turn_token(combat) and root_pending(combat, window) is not None)
 
@@ -501,104 +365,14 @@ async def resolve_instant_cutting_words_check(db, session, combat, window, actor
 
 
 def prompt(window, actor, *, visible_caster_name=None, modes=None):
-    from services.ready_enemy_weapon_shield_service import (
-        ABSORB_KINDS as MOVEMENT_WEAPON_ABSORB, ABSORB_FLAG, SWEEP_SHIELD_FLAG,
-        SWEEP_SHIELD_KIND as MOVEMENT_SWEEP_SHIELD, WEAPON_DEFENSE_KINDS,
-    )
-    from services.enemy_allied_ai_weapon_absorb_service import PROMPT_FLAGS as ALLIED_WEAPON_FLAGS, SHIELD_KIND as ALLIED_WEAPON_SHIELD
-    from services.ai_spell_enemy_shield_service import ABSORB_FLAG as AI_ABSORB_FLAG, ABSORB_KIND as AI_ABSORB_KIND
-    from services.ai_spell_enemy_shield_service import FLAG as AI_RAY_FLAG, KIND as AI_RAY_KIND, SPELL_FLAG as AI_SPELL_FLAG, SPELL_KIND as AI_SPELL_KIND
-    from services.enemy_spell_shield_counterspell_service import ABSORB_KIND
     frame = window.stack[-1]
     name = '反制法术' if frame.spell_name == 'Counterspell' else frame.spell_name
-    parent_kind = window.cast_state.get('parent_kind')
-    from services.enemy_riposte_weapon_absorb_service import PROMPT_FLAGS as RIPOSTE_DEFENSE_FLAGS, SHIELD_KIND as RIPOSTE_SHIELD
-    from services.enemy_active_sweep_absorb_service import PROMPT_FLAGS as SWEEP_DEFENSE_FLAGS, SHIELD_KIND as SWEEP_SHIELD
-    named_shield = parent_kind in {AI_SPELL_KIND, ALLIED_WEAPON_SHIELD, 'enemy_commanders_weapon_shield', RIPOSTE_SHIELD, SWEEP_SHIELD, MOVEMENT_SWEEP_SHIELD} or (parent_kind == 'ready_enemy_weapon_shield'
-        and (window.cast_state.get('parent_frame') or {}).get('source') == 'opportunity')
-    movement_family = window.cast_state.get('movement_family') if parent_kind == 'ready_enemy_spell_shield' else None
-    named_absorb = (parent_kind in {ABSORB_KIND, AI_ABSORB_KIND, 'incoming_rebuke_absorb',
-            'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_active_weapon_absorb', 'enemy_allied_ai_weapon_absorb',
-            'enemy_commanders_weapon_absorb', 'enemy_riposte_weapon_absorb', 'enemy_active_sweep_absorb', *MOVEMENT_WEAPON_ABSORB}
-        or parent_kind == 'ready_enemy_spell_shield' and window.cast_state.get('defense') == 'absorb_elements')
-    named_defense = (named_shield or named_absorb or window.cast_state.get('automatic_enemy')
-        or movement_family in {'area', 'pushing', 'maneuver_drag', 'voluntary_drag', 'shove', 'linked_pushing'})
+    adapter = _parent_adapter(window)
+    named_defense = (adapter and adapter.is_named_defense(window)) or window.cast_state.get('automatic_enemy')
     caster_name = visible_caster_name or ((window.cast_state.get('actor_name') or '')
         if named_defense and frame.caster_id == window.caster_id else '')
-    hazard_prompt = {}
-    if parent_kind in {'hazard_absorb', 'enemy_hazard_absorb'}:
-        hazard_prompt['hazard_absorb_counterspell'] = True
-        if parent_kind == 'enemy_hazard_absorb':
-            hazard_prompt.update(enemy_hazard_absorb_counterspell=True, hazard_target_id=window.caster_id)
-            continuation = window.cast_state['continuation']
-            if continuation['source'] == 'area_push':
-                hazard_prompt['area_push_pending'] = True
-            elif continuation['source'] == 'pushing' and continuation.get('movement_depth') is None:
-                hazard_prompt.update(pending_pushing=True, active_aftermath_owner_id=continuation['owner_id'],
-                    pending_attack_id=continuation['pending_attack_id'])
-        if owner := window.pending_snapshot.get('movement_owner_id'):
-            hazard_prompt['movement_owner_id'] = owner
     result = {'trigger':'spell_cast', 'instant_spell_id':window.pending_spell_id,
-        **hazard_prompt,
-        **({ALLIED_WEAPON_FLAGS[parent_kind]: True} if parent_kind in ALLIED_WEAPON_FLAGS else {}),
-        **({'enemy_commanders_weapon_shield_counterspell': True} if parent_kind == 'enemy_commanders_weapon_shield' else {}),
-        **({RIPOSTE_DEFENSE_FLAGS[parent_kind]: True} if parent_kind in RIPOSTE_DEFENSE_FLAGS else {}),
-        **({SWEEP_DEFENSE_FLAGS[parent_kind]: True, 'active_after_damage_owner_id': window.cast_state['attacker_id'],
-            'pending_attack_id': window.cast_state['attack_id']} if parent_kind in SWEEP_DEFENSE_FLAGS else {}),
-        **({'enemy_agathys_absorb_counterspell': True, 'retaliation_target_id': window.caster_id}
-            if parent_kind == 'incoming_agathys_absorb' else {}),
-        **({'boss_feather_fall_counterspell': True}
-            if window.cast_state.get('parent_kind') == 'boss_feather_fall' else {}),
-        **({'recharge_feather_fall_counterspell': True}
-            if window.cast_state.get('parent_kind') == 'recharge_feather_fall' else {}),
-        **({'arcane_charge_feather_fall_counterspell': True}
-            if window.cast_state.get('parent_kind') == 'arcane_charge_feather_fall' else {}),
-        **({'return_feather_fall_counterspell': True,
-            **({'hazard_target_id': window.pending_snapshot['target_id']} if window.cast_state.get('automatic_enemy') else {})}
-            if parent_kind == 'return_feather_fall' else {}),
-        **({'move_feather_fall_counterspell': True, 'movement_owner_id': window.pending_snapshot['movement_owner_id']}
-            if window.cast_state.get('parent_kind') == 'move_feather_fall' else {}),
-        **({'pushing_feather_fall_counterspell': True, 'pending_pushing': True,
-            'active_aftermath_owner_id': window.cast_state['owner_id'], 'pending_attack_id': window.cast_state['attack_id']}
-            if window.cast_state.get('parent_kind') == 'pushing_feather_fall' else {}),
-        **({'linked_pushing_feather_fall_counterspell': True, 'movement_owner_id': window.cast_state['movement_owner_id']}
-            if window.cast_state.get('parent_kind') == 'linked_pushing_feather_fall' else {}),
-        **({'area_push_feather_fall_counterspell': True, 'area_push_pending': True,
-            'movement_owner_id': window.cast_state['movement_owner_id']}
-            if window.cast_state.get('parent_kind') == 'area_push_feather_fall' else {}),
-        **({'reaction_move_feather_fall_counterspell': True, 'movement_owner_id': window.cast_state['movement_owner_id']}
-            if window.cast_state.get('parent_kind') == 'reaction_move_feather_fall' else {}),
-        **({'shove_feather_fall_counterspell': True, 'shove_fall_owner_id': window.cast_state['owner_id']}
-            if window.cast_state.get('parent_kind') == 'shove_feather_fall' else {}),
-        **({'active_after_damage_owner_id': window.cast_state['parent_id'],
-            'pending_attack_id': window.pending_snapshot['pending_attack_id']}
-            if window.cast_state.get('parent_kind') == 'active_rebuke' else {}),
-        **({'active_aftermath_owner_id': window.cast_state['parent_id'],
-            'pending_attack_id': window.pending_snapshot['pending_attack_id']}
-            if window.cast_state.get('parent_kind') == 'active_retaliation' else {}),
-        **({'ready_weapon_shield_counterspell': True, 'movement_owner_id': window.cast_state['movement_owner_id']}
-            if window.cast_state.get('parent_kind') == 'ready_weapon_hit' else {}),
-        **({'ready_enemy_weapon_shield_counterspell': True, 'movement_owner_id': window.cast_state['movement_owner_id']}
-            if parent_kind in WEAPON_DEFENSE_KINDS else {}),
-        **({ABSORB_FLAG: True} if parent_kind in MOVEMENT_WEAPON_ABSORB else {}),
-        **({SWEEP_SHIELD_FLAG: True} if parent_kind == MOVEMENT_SWEEP_SHIELD else {}),
-        **({'ready_enemy_spell_shield_counterspell': True, 'movement_owner_id': window.cast_state['movement_owner_id']}
-            if window.cast_state.get('parent_kind') == 'ready_enemy_spell_shield' else {}),
-        **({'area_push_pending': True} if movement_family == 'area' else {}),
-        **({'pending_pushing': True} if movement_family == 'pushing' else {}),
-        **({'maneuver_drag_pending': True} if movement_family == 'maneuver_drag' else {}),
-        **({'voluntary_drag_pending': True} if movement_family == 'voluntary_drag' else {}),
-        **({'shove_ready_pending': True} if movement_family == 'shove' else {}),
-        **({'linked_pushing_ready_pending': True} if movement_family == 'linked_pushing' else {}),
-        **({AI_RAY_FLAG: True} if parent_kind == AI_RAY_KIND else {}),
-        **({'ray_progress': {'current': window.cast_state['ray_index'],
-            'total': len(window.pending_snapshot['ray_sequence']['targets'])}}
-            if parent_kind in {AI_RAY_KIND, AI_ABSORB_KIND} and window.cast_state.get('ray_index') else {}),
-        **({AI_SPELL_FLAG: True} if parent_kind == AI_SPELL_KIND else {}),
-        **({AI_ABSORB_FLAG: True} if parent_kind == AI_ABSORB_KIND else {}),
-        **({'movement_owner_id': window.cast_state['movement_owner_id']}
-            if window.cast_state.get('parent_kind') in {'ready_hit', 'movement_hit', 'movement_rebuke'}
-            or window.cast_state.get('parent_kind') == 'ray_rebuke' and window.cast_state.get('movement_owner_id') else {}),
+        **(adapter.build_prompt_flags(window) if adapter else {}),
         'pending_reaction_id':window.reaction_id, 'combat_id':window.combat_id,
         'caster_id':frame.caster_id, 'reactor_character_id':str(actor.id), 'reactor_name':actor.name,
         'spell_name':name, 'spell_level':frame.spell_level, 'can_react':True,
@@ -629,41 +403,14 @@ async def project(db, session, combat, actor, pending):
             or window.reactor_id != str(actor.id) or window.reaction_id != pending.get('pending_reaction_id')):
         return _unavailable_prompt(
             {**pending, 'can_react': True}, '原施法已变化，请结束旧反应；不会新增扣费。')
-    from services.combat_active_damage_service import ABSORB_PARENT, active_absorb_participants_available
-    if (window.cast_state.get('parent_kind') == ABSORB_PARENT
-            and not await active_absorb_participants_available(db, session, window)):
-        return _unavailable_prompt(pending, '原武器伤害参与者已离场，可结束本次反制。')
-    actors = await _actors(db,session)
-    from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD, participants as enemy_shield_participants
-    if (window.cast_state.get('parent_kind') in {
-            ENEMY_SHIELD, 'enemy_active_weapon_absorb', 'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield',
-            'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield',
-            'enemy_riposte_weapon_absorb', 'enemy_riposte_weapon_shield', 'enemy_active_sweep_absorb', 'enemy_active_sweep_shield'}
-            and not (await enemy_shield_participants(db, session, window))[2]):
-        return _unavailable_prompt(pending, '原攻击或敌方施法者已离场，可结束本次反制。')
-    if window.cast_state.get('parent_kind') == 'enemy_boss_weapon_shield':
-        from services.combat_enemy_boss_shield_service import participants_present
-        if not participants_present(session, combat, window):
-            return _unavailable_prompt(pending, '原传奇或巢穴攻击参与者已离场，可结束本次反制。')
-    from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, participants as spell_shield_participants
-    if window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS and not (await spell_shield_participants(db, session, window))[2]:
-        return _unavailable_prompt(pending, '原法术参与者已离场，可结束本次反制。')
-    from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS, participants as ready_enemy_participants
-    if window.cast_state.get('parent_kind') in WEAPON_DEFENSE_KINDS and not (await ready_enemy_participants(db, session, window))[2]:
-        return _unavailable_prompt(pending, '原准备攻击参与者已离场，可结束本次反制。')
-    from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD, participants as ready_spell_participants
-    if window.cast_state.get('parent_kind') == READY_SPELL_SHIELD and not (await ready_spell_participants(db, session, window))[2]:
-        return _unavailable_prompt(pending, '原准备法术参与者已离场，可结束本次反制。')
-    from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS, participants as ai_shield_participants
-    if window.cast_state.get('parent_kind') in AI_SHIELDS and not (await ai_shield_participants(db, session, window))[2]:
-        return _unavailable_prompt(pending, '原法术参与者已离场，可结束本次反制。')
-    from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS, participants
-    if window.cast_state.get('parent_kind') in WEAPON_SHIELD_PARENTS and not (await participants(db, session, window))[1]:
-        return _unavailable_prompt(pending, '原武器攻击参与者已离场，可结束本次反制。')
-    if window.cast_state.get('parent_kind') in {'hazard_absorb', 'enemy_hazard_absorb', 'incoming_agathys_absorb'}:
-        caster = actors.get(window.caster_id)
-        if caster is None or not present_in_scene(caster, session):
-            return _unavailable_prompt(pending, '原施法者已离场，可结束本次反制。')
+    adapter = _parent_adapter(window)
+    actors = None if adapter and adapter.participants_before_roster else await _actors(db, session)
+    available, reason = await COUNTERSPELL_PARENT_REGISTRY.check_participants(
+        db, session, combat, window, actors if actors is not None else {})
+    if not available:
+        return _unavailable_prompt(pending, reason)
+    if actors is None:
+        actors = await _actors(db, session)
     if window.engine == 'ready':
         from services.ready_counterspell_service import hold_matches
         if not hold_matches(actors.get(window.caster_id), window):
@@ -790,47 +537,15 @@ async def advance(db, session, combat, window):
     actors = await _actors(db,session)
     root = actors.get(window.caster_id)
     from services.ready_counterspell_service import hold_matches
-    # This parent has already completed its arrivals. If its injured actor can
-    # no longer retaliate against the original enemy, close the paid spell now
-    # instead of offering another counter against an impossible retaliation.
-    ai_rebuke_target = actors.get(window.cast_state.get('target_id'))
-    absent_ai_rebuke = window.cast_state.get('parent_kind') == 'ai_return_rebuke' and (
-        ai_rebuke_target is None or not present_in_scene(ai_rebuke_target, session)
-        or int(field(ai_rebuke_target, 'hp_current', 0) or 0) <= 0)
-    from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS, participants
-    weapon_hit_absent = (window.cast_state.get('parent_kind') in WEAPON_SHIELD_PARENTS
-        and not (await participants(db, session, window))[1])
-    from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD, participants as enemy_shield_participants
-    enemy_weapon_absent = (window.cast_state.get('parent_kind') in {
-        ENEMY_SHIELD, 'enemy_active_weapon_absorb', 'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield',
-        'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield',
-        'enemy_riposte_weapon_absorb', 'enemy_riposte_weapon_shield', 'enemy_active_sweep_absorb', 'enemy_active_sweep_shield'}
-        and not (await enemy_shield_participants(db, session, window))[2])
-    from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, participants as spell_shield_participants
-    spell_shield_absent = (window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS
-        and not (await spell_shield_participants(db, session, window))[2])
-    from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS, participants as ready_enemy_participants
-    ready_enemy_absent = (window.cast_state.get('parent_kind') in WEAPON_DEFENSE_KINDS
-        and not (await ready_enemy_participants(db, session, window))[2])
-    from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD, participants as ready_spell_participants
-    ready_spell_absent = (window.cast_state.get('parent_kind') == READY_SPELL_SHIELD
-        and not (await ready_spell_participants(db, session, window))[2])
-    from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS, participants as ai_shield_participants
-    ai_shield_absent = (window.cast_state.get('parent_kind') in AI_SHIELDS
-        and not (await ai_shield_participants(db, session, window))[2])
-    from services.combat_active_damage_service import ABSORB_PARENT, active_absorb_participants_available
-    active_absorb_absent = (window.cast_state.get('parent_kind') == ABSORB_PARENT
-        and not await active_absorb_participants_available(db, session, window))
-    from services.combat_enemy_boss_shield_service import KIND as ENEMY_BOSS_SHIELD, participants_present
-    boss_shield_absent = (window.cast_state.get('parent_kind') == ENEMY_BOSS_SHIELD
-        and not participants_present(session, combat, window))
+    adapter = _parent_adapter(window)
+    extra_available = adapter is None or await adapter.check_advance_only(db, session, combat, window, actors)
+    available, _ = await COUNTERSPELL_PARENT_REGISTRY.check_participants(db, session, combat, window, actors)
     from services.combat_action_rules_service import action_blocking_reasons
     root_blocked = (bool(action_blocking_reasons(root)) if window.engine in {'player', 'ai', 'ready', 'exploration_sleep', 'exploration_color_spray',
                         'exploration_narrative_cantrip'}
         else not can_take_reaction(root))
     if (not matches(session,combat,window) or root is None or not present_in_scene(root, session)
-            or boss_shield_absent or active_absorb_absent or absent_ai_rebuke or weapon_hit_absent or enemy_weapon_absent or spell_shield_absent
-            or ready_enemy_absent or ready_spell_absent or ai_shield_absent or root_blocked
+            or not extra_available or not available or root_blocked
             or window.engine == 'ready' and not hold_matches(root, window)):
         clear_prompt(combat,window)
         window.outcome='cancelled'
@@ -889,10 +604,11 @@ async def advance(db, session, combat, window):
 
 
 async def cancelled_result(db,session,combat,caster,pending,window):
-    if window.engine == 'player' and window.cast_state.get('parent_kind') == 'wild_magic_fireball':
-        from services.combat_wild_magic_continuation_service import finish_countered_child
-        return await finish_countered_child(db, session=session, combat=combat,
-            caster=caster, pending=pending, window=window)
+    if window.engine == 'player':
+        adapter = _parent_adapter(window)
+        if adapter and adapter.player_cancel is not None:
+            return await adapter.player_cancel(db, session=session, combat=combat,
+                caster=caster, pending=pending, window=window)
     from services.combat_spell_hit_reaction_service import _cancel_spell
     from services.concentration_identity_service import INSTANCE_KEY
     from services.combat_concentration_effect_service import set_concentration_with_cleanup
@@ -1062,20 +778,7 @@ async def stage_choice(db, session, combat, actor, req):
             or check_type != (incoming.get('type') if incoming.get('type') in COUNTERSPELL_CHECKS else None)
             or check_type and req.spell_slot_level is not None):
         raise HTTPException(409, '该选择不属于当前反制阶段，请刷新。')
-    from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS
-    from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS
-    from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD
-    from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS
-    from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS
-    from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD
-    from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS
-    from services.combat_active_damage_service import ABSORB_PARENT
-    saved_parent = window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS | WEAPON_DEFENSE_KINDS | {
-        ENEMY_SHIELD, READY_SPELL_SHIELD, ABSORB_PARENT, 'confusion_hit', 'enemy_boss_weapon_shield',
-        'incoming_rebuke_absorb', 'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_active_weapon_absorb',
-        'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield',
-        'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield',
-        'enemy_riposte_weapon_absorb', 'enemy_riposte_weapon_shield', 'enemy_active_sweep_absorb', 'enemy_active_sweep_shield'}
+    saved_parent = COUNTERSPELL_PARENT_REGISTRY.uses_atomic_batch(window.cast_state.get('parent_kind'))
     from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
     batch = atomic_combat_batch(db) if saved_parent and not db.sync_session.info.get(COMBAT_BATCH_KEY) else nullcontext()
     with batch:
@@ -1087,10 +790,9 @@ async def stage_choice(db, session, combat, actor, req):
 async def _apply_saved_choice(db, session, combat, actor, req, incoming, window):
     from services.combat_reaction_command_service import reaction_command_payload
 
-    if window.cast_state.get('parent_kind') == 'confusion_hit':
-        from services.combat_confusion_shield_service import require_counter_receipts
-
-        await require_counter_receipts(db, session, combat, window, paying=req.reaction_type != 'decline')
+    adapter = _parent_adapter(window)
+    if adapter and adapter.receipt_before_engine_checks:
+        await adapter.verify_origin_receipt(db, session, combat, window, req)
     if window.engine == 'ready':
         from services.ready_counterspell_service import require_ready_metamagic_receipt
 
@@ -1108,97 +810,8 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
         if pending.get('area_roll_origin'):
             from services.ready_weapon_shield_counterspell_service import require_area_weapon_roll_receipt
             require_area_weapon_roll_receipt(session, combat, window.caster_id, pending)
-    from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD, require_origin_receipt as require_enemy_shield
-    if window.cast_state.get('parent_kind') == ENEMY_SHIELD:
-        require_enemy_shield(session, window)
-    from services.combat_active_damage_service import (
-        ABSORB_PARENT, active_absorb_participants_available, require_active_absorb_receipts,
-    )
-    if window.cast_state.get('parent_kind') == ABSORB_PARENT:
-        require_active_absorb_receipts(session, combat, window)
-        if req.reaction_type != 'decline' and not await active_absorb_participants_available(db, session, window):
-            raise HTTPException(409, '原武器伤害参与者已离场，可结束本次反制。')
-    if window.cast_state.get('parent_kind') == 'enemy_active_weapon_absorb':
-        from services.enemy_active_weapon_absorb_service import require_origin_receipt as require_weapon_absorb
-        require_weapon_absorb(session, combat, window)
-    if window.cast_state.get('parent_kind') in {'enemy_active_sweep_absorb', 'enemy_active_sweep_shield'}:
-        from services.enemy_active_sweep_absorb_service import require_origin_receipt as require_sweep_defense
-        require_sweep_defense(session, combat, window)
-    from services.enemy_riposte_weapon_absorb_service import KINDS as RIPOSTE_DEFENSES, require_origin_receipt as require_riposte_defense
-    if window.cast_state.get('parent_kind') in RIPOSTE_DEFENSES:
-        require_riposte_defense(session, combat, window)
-    from services.enemy_commanders_weapon_absorb_service import KINDS as COMMANDERS_DEFENSES, require_origin_receipt as require_commanded_defense
-    if window.cast_state.get('parent_kind') in COMMANDERS_DEFENSES:
-        require_commanded_defense(session, combat, window)
-    if window.cast_state.get('parent_kind') in {'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield'}:
-        from services.enemy_allied_ai_weapon_absorb_service import require_origin_receipt as require_allied_weapon_absorb
-        require_allied_weapon_absorb(session, combat, window)
-    from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, require_origin_receipt as require_spell_shield
-    if window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS:
-        require_spell_shield(session, window)
-    from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS, require_origin_receipt as require_ready_enemy
-    if window.cast_state.get('parent_kind') in WEAPON_DEFENSE_KINDS:
-        await require_ready_enemy(db, session, combat, window)
-    from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD, require_origin_receipt as require_ready_spell
-    if window.cast_state.get('parent_kind') == READY_SPELL_SHIELD:
-        await require_ready_spell(db, session, combat, window)
-    from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS, require_ai_shield_origin
-    if window.cast_state.get('parent_kind') in AI_SHIELDS:
-        require_ai_shield_origin(session, combat, window)
-    from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS, require_origin_receipt as require_weapon_shield
-    if window.cast_state.get('parent_kind') in WEAPON_SHIELD_PARENTS:
-        require_weapon_shield(session, combat, window)
-
-    from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS, require_origin_receipt
-    if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS:
-        require_origin_receipt(session, window, combat=combat)
-    if window.cast_state.get('parent_kind') == 'enemy_boss_weapon_shield':
-        from services.combat_enemy_boss_shield_service import participants_present, require_origin_receipt as require_boss_shield
-        require_boss_shield(session, window, combat=combat)
-        if req.reaction_type != 'decline' and not participants_present(session, combat, window):
-            raise HTTPException(409, '原传奇或巢穴攻击参与者已离场，可结束本次反制。')
-    if window.cast_state.get('parent_kind') == 'incoming_rebuke_absorb':
-        from services.incoming_rebuke_absorb_service import require_origin_receipt as require_rebuke_absorb
-        require_rebuke_absorb(session, combat, window)
-    if window.cast_state.get('parent_kind') == 'hazard_absorb':
-        from services.hazard_absorb_counterspell_service import require_origin_receipt
-        require_origin_receipt(session, window)
-    if window.cast_state.get('parent_kind') == 'enemy_hazard_absorb':
-        from services.enemy_hazard_absorb_service import require_origin_receipt
-        await require_origin_receipt(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'incoming_agathys_absorb':
-        from services.incoming_agathys_absorb_service import require_origin_receipt
-        require_origin_receipt(session, combat, window)
-    if window.cast_state.get('parent_kind') == 'boss_feather_fall':
-        from services.combat_boss_feather_fall_counterspell_service import require_origin_receipt
-        require_origin_receipt(session, window, combat=combat)
-    if window.cast_state.get('parent_kind') == 'recharge_feather_fall':
-        from services.combat_recharge_feather_fall_counterspell_service import require_origin_receipt
-        require_origin_receipt(session, window, combat=combat)
-    if window.cast_state.get('parent_kind') == 'arcane_charge_feather_fall':
-        from services.arcane_charge_feather_fall_counterspell_service import require_origin_receipt
-        require_origin_receipt(session, window, combat=combat)
-    if window.cast_state.get('parent_kind') == 'return_feather_fall':
-        from services.combat_banishment_return_fall_reaction_service import require_origin_receipt
-        require_origin_receipt(session, window, combat=combat)
-    if window.cast_state.get('parent_kind') == 'move_feather_fall':
-        from services.move_feather_fall_counterspell_service import require_origin_receipt
-        require_origin_receipt(session, window, combat=combat)
-    if window.cast_state.get('parent_kind') == 'pushing_feather_fall':
-        from services.pushing_feather_fall_counterspell_service import require_origin_receipt
-        require_origin_receipt(session, window, combat=combat)
-    if window.cast_state.get('parent_kind') == 'linked_pushing_feather_fall':
-        from services.linked_pushing_feather_fall_counterspell_service import require_origin_receipt
-        await require_origin_receipt(db, session, window, combat=combat)
-    if window.cast_state.get('parent_kind') == 'area_push_feather_fall':
-        from services.area_push_feather_fall_counterspell_service import require_origin_receipt
-        await require_origin_receipt(db, session, window, combat=combat)
-    if window.cast_state.get('parent_kind') == 'reaction_move_feather_fall':
-        from services.reaction_move_feather_fall_counterspell_service import require_origin_receipt
-        await require_origin_receipt(db, session, window, combat=combat)
-    if window.cast_state.get('parent_kind') == 'shove_feather_fall':
-        from services.shove_feather_fall_counterspell_service import require_origin_receipt
-        require_origin_receipt(session, window, combat=combat)
+    if adapter and not adapter.receipt_before_engine_checks:
+        await adapter.verify_origin_receipt(db, session, combat, window, req)
     if window.cutting_words_check:
         await resolve_instant_cutting_words_check(db, session, combat, window, actor,
             choice=req.reaction_type, target_id=req.target_id or incoming.get('target_id'))
@@ -1221,28 +834,10 @@ async def _apply_saved_choice(db, session, combat, actor, req, incoming, window)
     await advance(db, session, combat, window)
     response, event = await continue_cast(db, session, combat, window)
     answers = await remember_choices(db, session, combat, window, response)
-    if window.engine == 'player' or window.cast_state.get('movement_family') == 'area':
-        from services.combat_area_spell_continuation_service import bind_area_shield_after_choices
-        # The finished stack can reveal a different enemy's Shield. Bind its
-        # parent after saving the actual choices from this stack.
-        bind_area_shield_after_choices(session, combat, event.reaction_prompt, [
-            {'key': f"reaction:{choice['event_id']}", 'actor_id': choice['actor_id'], 'payload': choice['payload']}
-            for choice in window.choices])
-    elif window.cast_state.get('movement_family') == 'pushing':
-        from services.combat_pushing_move_continuation_service import bind_pushing_shield_after_choices
-        bind_pushing_shield_after_choices(session, combat, event.reaction_prompt, window.choices)
-    elif window.cast_state.get('movement_family') == 'maneuver_drag':
-        from services.combat_reaction_move_continuation_service import bind_maneuver_shield_after_choices
-        bind_maneuver_shield_after_choices(session, combat, event.reaction_prompt, window.choices)
-    elif window.cast_state.get('movement_family') == 'voluntary_drag':
-        from services.combat_move_continuation_service import bind_voluntary_drag_shield_after_choices
-        bind_voluntary_drag_shield_after_choices(session, combat, event.reaction_prompt, window.choices)
-    elif window.cast_state.get('movement_family') == 'shove':
-        from services.combat_shove_ready_continuation_service import bind_shove_shield_after_choices
-        bind_shove_shield_after_choices(session, combat, event.reaction_prompt, window.choices)
-    elif window.cast_state.get('movement_family') == 'linked_pushing':
-        from services.combat_reaction_move_continuation_service import bind_linked_pushing_shield_after_choices
-        bind_linked_pushing_shield_after_choices(session, combat, event.reaction_prompt, window.choices)
+    movement_family = 'area' if window.engine == 'player' else window.cast_state.get('movement_family')
+    if isinstance(movement_family, str) and movement_family in MOVEMENT_FAMILY_BINDER_REGISTRY.families():
+        MOVEMENT_FAMILY_BINDER_REGISTRY.bind_after_choices(
+            movement_family, session, combat, event.reaction_prompt, window.choices)
     return answers[req.pending_reaction_id], event
 
 
@@ -1250,22 +845,15 @@ async def remember_choices(db, session, combat, window, response):
     from services.combat_command_service import combat_receipt, remember_combat_response
     from services.concentration_identity_service import public_class_resources
     from services.combat_move_continuation_service import public_move_state
-    from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS
-    from services.weapon_shield_counterspell_service import WEAPON_SHIELD_PARENTS
-    from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD
-    from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS
-    from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS
-    from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD
-    from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS
-    parent_kind = window.cast_state.get('parent_kind')
-    ready_enemy = parent_kind in WEAPON_DEFENSE_KINDS or parent_kind == READY_SPELL_SHIELD
+    adapter = _parent_adapter(window)
+    follow_policy = adapter.follow_policy if adapter else 'origin'
     movement_receipt = (window.cast_state.get('area_spell_receipt') or window.cast_state.get('pushing_damage_receipt')
         or window.cast_state.get('maneuver_move_receipt') or window.cast_state.get('voluntary_move_receipt')
         or window.cast_state.get('shove_move_receipt') or window.cast_state.get('linked_pushing_move_receipt'))
     # These engines return the original window caster's turn state. Special
     # defense parents may instead return the interrupted attacker or mover.
     window_turn_state_owner = window.caster_id if (window.engine in {'player', 'ready', 'ai', 'spell_defense'}
-        or (window.engine == 'defense' and parent_kind is None)) else None
+        or (window.engine == 'defense' and window.cast_state.get('parent_kind') is None)) else None
     caster_turn_state_owner = response.get('_turn_state_owner_id', window_turn_state_owner)
     answers = {}
     for choice in window.choices:
@@ -1278,22 +866,16 @@ async def remember_choices(db, session, combat, window, response):
             '_turn_state_owner_id': choice['actor_id'],
             'turn_state': public_move_state(get_turn_state(combat, choice['actor_id']))}
         key = f"reaction:{choice['event_id']}"
-        if window.cast_state.get('automatic_enemy') or parent_kind in {
-                'enemy_hazard_absorb', 'incoming_agathys_absorb', 'enemy_allied_ai_weapon_absorb', 'enemy_allied_ai_weapon_shield',
-                'confusion_hit',
-                'enemy_commanders_weapon_absorb', 'enemy_commanders_weapon_shield',
-                'enemy_riposte_weapon_absorb', 'enemy_riposte_weapon_shield', 'enemy_active_sweep_absorb', 'enemy_active_sweep_shield'}:
+        if window.cast_state.get('automatic_enemy') or follow_policy == 'none':
             follow = None  # Each stack choice is refreshed from the paid parent on every decision.
         elif window.cast_state.get('ai_ready_turn'):
             from services.ai_counterspell_service import identity
             follow = identity(window.combat_id, window.turn_token)
         else:
-            follow = movement_receipt if ready_enemy else window.cast_state['origin']['receipt_key']
+            follow = movement_receipt if follow_policy == 'movement_receipt' else window.cast_state['origin']['receipt_key']
         remember_combat_response(session, key=key, combat_id=window.combat_id,
             actor_id=choice['actor_id'], payload=choice['payload'], response=answer, follow_spell_receipt=follow)
-        if follow and (window.cast_state.get('ai_ready_turn') or movement_receipt or parent_kind in SAVED_ABSORB_KINDS | FALL_COUNTER_PARENTS
-                | WEAPON_SHIELD_PARENTS | AI_SHIELDS | ENEMY_SPELL_DEFENSE_KINDS
-                | {ENEMY_SHIELD, 'incoming_rebuke_absorb', 'enemy_active_weapon_absorb'}):
+        if follow and (window.cast_state.get('ai_ready_turn') or movement_receipt or (adapter and adapter.follow_replay)):
             answer = await replay_following_spell(db, session, combat_receipt(session, key), answer)
         answers[choice['event_id']] = answer
     return answers

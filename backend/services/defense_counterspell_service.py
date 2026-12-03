@@ -16,6 +16,7 @@ from services.combat_command_service import remember_combat_response
 from services.combat_death_save_service import turn_token
 from services.combat_incoming_attack_service import settle_incoming_hit
 from services.combat_move_continuation_service import public_move_state
+from services.combat_pipeline.counterspell_registry import COUNTERSPELL_PARENT_REGISTRY
 from services.combat_reaction_service import (
     apply_paid_shield, apply_absorb_elements_state, calculate_shield_prevention,
     require_absorb_elements_damage, pay_shield_spell,
@@ -120,108 +121,9 @@ async def stage(db, session, combat, caster, req, incoming, payload):
 
 
 async def continue_cast(db, session, combat, window):
-    from services.combat_active_damage_service import ABSORB_PARENT, continue_active_absorb
-    if window.cast_state.get('parent_kind') == ABSORB_PARENT:
-        return await continue_active_absorb(db, session, combat, window)
-    from services.enemy_allied_ai_weapon_absorb_service import KINDS as ALLIED_WEAPON_DEFENSES
-    if window.cast_state.get('parent_kind') in ALLIED_WEAPON_DEFENSES:
-        from services.enemy_allied_ai_weapon_absorb_service import continue_cast as continue_allied_weapon_defense
-        return await continue_allied_weapon_defense(db, session, combat, window)
-    if window.cast_state.get('parent_kind') in {'enemy_active_sweep_absorb', 'enemy_active_sweep_shield'}:
-        from services.enemy_active_sweep_absorb_service import continue_cast as continue_sweep_defense
-        return await continue_sweep_defense(db, session, combat, window)
-    from services.enemy_riposte_weapon_absorb_service import KINDS as RIPOSTE_WEAPON_DEFENSES
-    if window.cast_state.get('parent_kind') in RIPOSTE_WEAPON_DEFENSES:
-        from services.enemy_riposte_weapon_absorb_service import continue_cast as continue_riposte_defense
-        return await continue_riposte_defense(db, session, combat, window)
-    from services.enemy_commanders_weapon_absorb_service import KINDS as COMMANDERS_WEAPON_DEFENSES
-    if window.cast_state.get('parent_kind') in COMMANDERS_WEAPON_DEFENSES:
-        from services.enemy_commanders_weapon_absorb_service import continue_cast as continue_commanded_defense
-        return await continue_commanded_defense(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'enemy_active_weapon_absorb':
-        from services.enemy_active_weapon_absorb_service import continue_cast as continue_weapon_absorb
-        return await continue_weapon_absorb(db, session, combat, window)
-    from services.enemy_shield_counterspell_service import KIND as ENEMY_SHIELD, continue_cast as continue_enemy
-    if window.cast_state.get('parent_kind') == ENEMY_SHIELD:
-        return await continue_enemy(db, session, combat, window)
-    from services.enemy_spell_shield_counterspell_service import ENEMY_SPELL_DEFENSE_KINDS, continue_cast as continue_enemy_spell_defense
-    if window.cast_state.get('parent_kind') in ENEMY_SPELL_DEFENSE_KINDS:
-        return await continue_enemy_spell_defense(db, session, combat, window)
-    from services.ready_enemy_weapon_shield_service import WEAPON_DEFENSE_KINDS, continue_cast as continue_ready_enemy
-    if window.cast_state.get('parent_kind') in WEAPON_DEFENSE_KINDS:
-        return await continue_ready_enemy(db, session, combat, window)
-    from services.ready_enemy_spell_shield_counterspell_service import KIND as READY_SPELL_SHIELD, continue_cast as continue_ready_spell
-    if window.cast_state.get('parent_kind') == READY_SPELL_SHIELD:
-        return await continue_ready_spell(db, session, combat, window)
-    from services.ai_spell_enemy_shield_service import KINDS as AI_SHIELDS, continue_cast as continue_ai_shield
-    if window.cast_state.get('parent_kind') in AI_SHIELDS:
-        return await continue_ai_shield(db, session, combat, window)
-    from services.combat_recharge_absorb_service import SAVED_ABSORB_KINDS, continue_cast as continue_saved_absorb
-    if window.cast_state.get('parent_kind') in SAVED_ABSORB_KINDS:
-        return await continue_saved_absorb(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'incoming_rebuke_absorb':
-        from services.incoming_rebuke_absorb_service import resume_cast as continue_rebuke_absorb
-        return await continue_rebuke_absorb(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'hazard_absorb':
-        from services.hazard_absorb_counterspell_service import continue_cast as continue_hazard
-        return await continue_hazard(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'enemy_hazard_absorb':
-        from services.enemy_hazard_absorb_service import continue_cast as continue_enemy_hazard
-        return await continue_enemy_hazard(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'incoming_agathys_absorb':
-        from services.incoming_agathys_absorb_service import continue_cast as continue_agathys
-        return await continue_agathys(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'enemy_boss_weapon_shield':
-        from services.combat_enemy_boss_shield_service import continue_cast as continue_boss_shield
-        return await continue_boss_shield(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'boss_feather_fall':
-        from services.combat_boss_feather_fall_counterspell_service import continue_cast as continue_boss_fall
-        return await continue_boss_fall(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'recharge_feather_fall':
-        from services.combat_recharge_feather_fall_counterspell_service import continue_cast as continue_recharge_fall
-        return await continue_recharge_fall(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'arcane_charge_feather_fall':
-        from services.arcane_charge_feather_fall_counterspell_service import continue_cast as continue_charge_fall
-        return await continue_charge_fall(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'return_feather_fall':
-        from services.combat_banishment_return_fall_reaction_service import continue_cast as continue_return_fall
-        return await continue_return_fall(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'move_feather_fall':
-        from services.move_feather_fall_counterspell_service import continue_cast as continue_fall
-        return await continue_fall(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'pushing_feather_fall':
-        from services.pushing_feather_fall_counterspell_service import continue_cast as continue_push_fall
-        return await continue_push_fall(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'linked_pushing_feather_fall':
-        from services.linked_pushing_feather_fall_counterspell_service import continue_cast as continue_linked_fall
-        return await continue_linked_fall(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'area_push_feather_fall':
-        from services.area_push_feather_fall_counterspell_service import continue_cast as continue_area_fall
-        return await continue_area_fall(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'reaction_move_feather_fall':
-        from services.reaction_move_feather_fall_counterspell_service import continue_cast as continue_reaction_fall
-        return await continue_reaction_fall(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'shove_feather_fall':
-        from services.shove_feather_fall_counterspell_service import continue_cast as continue_shove_fall
-        return await continue_shove_fall(db, session, combat, window)
-    if window.cast_state.get('parent_kind') in {'active_rebuke', 'incoming_rebuke', 'movement_rebuke', 'ray_rebuke', 'legendary_rebuke', 'riposte_rebuke', 'commanders_rebuke', 'ai_return_rebuke'}:
-        from services.rebuke_counterspell_service import continue_cast as continue_rebuke
-        return await continue_rebuke(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'active_retaliation':
-        from services.retaliation_defense_counterspell_service import continue_cast as continue_retaliation
-        return await continue_retaliation(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'riposte_hit':
-        from services.riposte_defense_counterspell_service import continue_cast as continue_riposte
-        return await continue_riposte(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'commanders_hit':
-        from services.commanders_defense_counterspell_service import continue_cast as continue_commanders
-        return await continue_commanders(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'legendary_hit':
-        from services.legendary_defense_counterspell_service import continue_cast as continue_legendary
-        return await continue_legendary(db, session, combat, window)
-    if window.cast_state.get('parent_kind') == 'movement_hit':
-        from services.movement_defense_counterspell_service import continue_cast as continue_movement
-        return await continue_movement(db, session, combat, window)
+    handled, result = await COUNTERSPELL_PARENT_REGISTRY.continue_cast(db, session, combat, window)
+    if handled:
+        return result
     return await resolve_cast(db, session, combat, window)
 
 

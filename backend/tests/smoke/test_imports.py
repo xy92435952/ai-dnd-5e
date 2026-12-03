@@ -292,11 +292,34 @@ def test_import_split_multiplayer_dm_agent_modules():
 
 
 def test_combat_routes_registered():
-    """combat 子包对外应暴露 34 个路由（拆分不能漏路由）。"""
+    """combat 子包对外应暴露 35 个路由（拆分不能漏路由）。"""
     from api.combat import router
 
     routes = list(iter_effective_routes(router))
-    assert len(routes) == 34, f"期望 34 个 combat 路由，实际 {len(routes)}"
+    assert len(routes) == 35, f"期望 35 个 combat 路由，实际 {len(routes)}"
+
+
+def test_import_combat_pipeline_modules():
+    """统一战斗事件与反应管线模块可无循环依赖导入。"""
+    from services.combat_pipeline import (
+        CONTROL_DAMAGE_SAVE_REGISTRY,
+        COUNTERSPELL_PARENT_REGISTRY,
+        FALL_DAMAGE_REACTION_REGISTRY,
+        MOVEMENT_FAMILY_BINDER_REGISTRY,
+        PENDING_ATTACK_OWNER_REGISTRY,
+        POST_DAMAGE_HOOK_REGISTRY,
+        REACTION_MIDDLEWARE_CHAIN,
+    )
+    from services.combat_pipeline.reaction_routes import ensure_reaction_routes_registered
+
+    ensure_reaction_routes_registered()
+    assert len(REACTION_MIDDLEWARE_CHAIN.names()) == 6
+    assert "hazard_damage" in CONTROL_DAMAGE_SAVE_REGISTRY.sources()
+    assert len(FALL_DAMAGE_REACTION_REGISTRY.routes()) == 10
+    assert len(PENDING_ATTACK_OWNER_REGISTRY.owner_keys()) == 5
+    assert COUNTERSPELL_PARENT_REGISTRY is not None
+    assert MOVEMENT_FAMILY_BINDER_REGISTRY is not None
+    assert POST_DAMAGE_HOOK_REGISTRY is not None
 
 
 def test_all_app_routes_have_path():
@@ -344,6 +367,7 @@ def test_combat_route_paths_unchanged():
         "/game/combat/{session_id}/smite",
         "/game/combat/{session_id}/spell",
         "/game/combat/{session_id}/spell-confirm",
+        "/game/combat/{session_id}/spell-consent",
         "/game/combat/{session_id}/spell-roll",
         "/game/spells",
         "/game/spells/class/{class_name}",
@@ -361,17 +385,36 @@ def test_game_route_paths_match_current_contract():
         "/game/sessions",
         "/game/sessions/{session_id}",
         "/game/sessions/{session_id}/ai-takeover",
+        "/game/sessions/{session_id}/approach",
+        "/game/sessions/{session_id}/approach/{character_id}",
+        "/game/sessions/{session_id}/banishment-return-site",
+        "/game/sessions/{session_id}/banishment-return-site/{return_id}",
+        "/game/sessions/{session_id}/banishment-returns",
+        "/game/sessions/{session_id}/banishment-returns/{character_id}",
+        "/game/sessions/{session_id}/casting/cancel",
+        "/game/sessions/{session_id}/casting/continue",
+        "/game/sessions/{session_id}/casting/reaction",
+        "/game/sessions/{session_id}/casting/search",
+        "/game/sessions/{session_id}/casting/start",
+        "/game/sessions/{session_id}/casting/touch",
+        "/game/sessions/{session_id}/casting/{character_id}",
         "/game/sessions/{session_id}/checkpoint",
         "/game/sessions/{session_id}/characters/{character_id}/controller",
+        "/game/sessions/{session_id}/color-spray",
+        "/game/sessions/{session_id}/color-spray/{character_id}",
         "/game/sessions/{session_id}/encounter-template/select",
         "/game/sessions/{session_id}/exploration-reaction",
         "/game/sessions/{session_id}/journal",
         "/game/sessions/{session_id}/action-receipt",
         "/game/sessions/{session_id}/loot",
         "/game/sessions/{session_id}/loot/claim",
+        "/game/sessions/{session_id}/narrative-cantrip",
+        "/game/sessions/{session_id}/narrative-cantrip/{character_id}",
         "/game/sessions/{session_id}/rest",
         "/game/sessions/{session_id}/rest/{rest_id}/hit-die",
         "/game/sessions/{session_id}/progression/import",
+        "/game/sessions/{session_id}/sleep",
+        "/game/sessions/{session_id}/sleep/{character_id}",
         "/game/skill-check",
     }
     actual = {r.path for r in iter_effective_routes(router)}
