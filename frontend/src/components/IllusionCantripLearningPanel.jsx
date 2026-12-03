@@ -10,7 +10,7 @@ export default function IllusionCantripLearningPanel({ character, options, block
   if (!character.derived?.illusion_cantrip || !plan.active) return null
   const disabled = busy || blocked || character.command_context?.combat_active
 
-  async function confirm() {
+  async function confirmChoice() {
     setBusy(true)
     try {
       const result = await charactersApi.learnIllusionCantrip(character.id, {
@@ -28,7 +28,7 @@ export default function IllusionCantripLearningPanel({ character, options, block
       ? <p>已学 {plan.learned.name} · 智力施法 · 不占普通职业戏法名额</p>
       : <>
         <IllusionCantripChoice plan={plan} disabled={disabled} onChange={setSelection} />
-        <button type="button" className="btn-gold" disabled={disabled || !plan.valid} onClick={confirm}>
+        <button type="button" className="btn-gold" disabled={disabled || !plan.valid} onClick={confirmChoice}>
           确认额外戏法
         </button>
       </>}

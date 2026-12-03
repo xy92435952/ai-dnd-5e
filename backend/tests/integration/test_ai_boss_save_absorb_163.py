@@ -191,9 +191,14 @@ async def test_boss_shared_save_damage_waits_before_hp_and_replays_original_wind
     assert ('absorb_elements' in ward.class_resources) == (defense != 'decline')
     if defense != 'decline':
         assert ward.class_resources['absorb_elements']['damage_dice'] == '3d6'
+    expected_turn = (original_turn[0], original_turn[1] + 1) if kind == 'legendary' else original_turn
     if counter:
-        assert peer.spell_slots == {'3rd': 0} and combat.turn_states[peer.id]['reaction_used']
-    assert (combat.round_number, combat.current_turn_index) == original_turn
+        assert peer.spell_slots == {'3rd': 0}
+        if kind == 'legendary':
+            assert not combat.turn_states[peer.id]['reaction_used']
+        else:
+            assert combat.turn_states[peer.id]['reaction_used']
+    assert (combat.round_number, combat.current_turn_index) == expected_turn
     terminal = await saved_state(db_session, session, ward, peer, combat)
     children = []
     for command in [request, *earlier_counter_choices, *([counter] if counter else [])]:

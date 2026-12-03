@@ -35,7 +35,7 @@ export default function CharacterCreateStepBasicsIdentity({ ctx }) {
         <div className="race-grid">
           {options.races.map(r => {
             const sel = form.race === r
-            const enKey = Object.keys(RACE_INFO).find(k => RACE_INFO[k].zh === r) || r
+            const enKey = Object.keys(RACE_INFO).find(k => RACE_INFO[k].zh === r || RACE_INFO[k].aliases?.includes(r)) || r
             const info = RACE_INFO[enKey]
             const bonus = options.racial_ability_bonuses?.[r] || options.racial_ability_bonuses?.[enKey] || {}
             return (

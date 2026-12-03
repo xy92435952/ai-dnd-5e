@@ -30,7 +30,7 @@ export function createAiTurnCommands(storage = () => sessionStorage) {
     running.add(id)
     try { return await task(id) } finally { running.delete(id) }
   }
-  const confirm = async (id, body, send, refresh, recovering) => {
+  const confirmAiTurn = async (id, body, send, refresh, recovering) => {
     let result, rejection
     try { result = await send(body) }
     catch (error) {
@@ -53,7 +53,7 @@ export function createAiTurnCommands(storage = () => sessionStorage) {
       if (read(id)) throw new Error('上次AI行动尚未确认，请先取回原结果。')
       if (!body.combat_id || !body.expected_turn_token) throw new Error('战斗尚未同步，请刷新后继续。')
       save(id, body)
-      return confirm(id, body, send, refresh, false)
+      return confirmAiTurn(id, body, send, refresh, false)
     }),
     recover: (session, user, send, refresh) => exclusive(session, user, async id => {
       const raw = read(id)
@@ -70,7 +70,7 @@ export function createAiTurnCommands(storage = () => sessionStorage) {
         save(id, null)
         return { snapshot, notice: '本地请求无法读取，已同步最新进度；没有重新发送AI行动。' }
       }
-      return confirm(id, body, send, refresh, true)
+      return confirmAiTurn(id, body, send, refresh, true)
     }),
   }
 }

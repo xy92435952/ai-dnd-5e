@@ -28,7 +28,7 @@ async def prepare(client, db, battle, dice):
     set_character_control(s, peer, user_id=s.user_id)
     enemies = deepcopy(s.game_state['enemies'])
     enemies[0].update(char_class='Wizard', level=7, known_spells=['Counterspell'],
-        spell_slots={'3rd':2}, equipment={}, class_resources={})
+        prepared_spells=['Counterspell'], spell_slots={'3rd':2}, equipment={}, class_resources={})
     s.game_state = {**s.game_state, 'enemies':enemies, 'companion_ids':[passenger.id,peer.id]}
     combat.entity_positions = {**combat.entity_positions,peer.id:{'x':5,'y':7}}
     combat.turn_order = [*combat.turn_order,{'character_id':peer.id,'name':peer.name,'is_player':False}]

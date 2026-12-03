@@ -25,7 +25,8 @@ async def frost_counter_battle(db_session, ai_defense_battle):
     # is learned or prepared between the original cast and its defensive child.
     peer.known_spells = peer.prepared_spells = ['Counterspell']
     enemy = deepcopy(session.game_state['enemies'][0])
-    enemy.update(cantrips=['霜能射线'], known_spells=['霜能射线', 'Counterspell'])
+    enemy.update(cantrips=['霜能射线'], known_spells=['霜能射线', 'Counterspell'],
+        prepared_spells=['Counterspell'])
     session.game_state = {**session.game_state, 'enemies': [enemy]}
     decision.return_value.update(action_name='霜能射线', spell_level=0)
     await db_session.commit()
@@ -143,7 +144,7 @@ async def test_ai_frost_prehit_shield_or_miss_never_rolls_damage_or_slows(
     session, combat, headers, ward, decision, peer = frost_counter_battle
     ward.known_spells = ward.prepared_spells = ['Shield', 'Absorb Elements']
     peer.known_spells = peer.prepared_spells = []
-    enemy = {**session.game_state['enemies'][0], 'known_spells': ['霜能射线']}
+    enemy = {**session.game_state['enemies'][0], 'known_spells': ['霜能射线'], 'prepared_spells': []}
     session.game_state = {**session.game_state, 'enemies': [enemy]}
     await db_session.commit()
     d20 = 10 if mode == 'shield' else 1

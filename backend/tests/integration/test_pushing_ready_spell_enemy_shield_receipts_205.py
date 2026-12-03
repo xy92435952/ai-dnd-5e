@@ -430,6 +430,12 @@ async def test_active_pushing_preserves_original_ready_spell_shield(
             assert not first.get('pending_counterspell')
             if name == 'maneuver':
                 assert first['maneuver']['save_result'] == original_save
+            elif multiplayer and auth is counter_headers:
+                from api.combat._shared import _project_combat_event_for_user
+                expected_effect = (await _project_combat_event_for_user(
+                    db_session, session, observer.user_id, {'maneuver_effect': deepcopy(effect)}
+                ))['maneuver_effect']
+                assert first['maneuver_effect'] == expected_effect
             else:
                 assert first['maneuver_effect'] == effect
         assert await raw(f'terminal-{name}-again', endpoint, body, auth=auth) == first

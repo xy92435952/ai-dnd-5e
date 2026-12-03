@@ -5582,10 +5582,17 @@ async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_c
     host_char = room_data["host_char"]
     guest_char = room_data["guest_char"]
 
+    from services.spell_reference_service import PREPARED_SPELLS_CONFIRMED
+
     guest_char.char_class = "Wizard"
     guest_char.level = 5
     guest_char.known_spells = ["Counterspell"]
     guest_char.prepared_spells = ["Counterspell"] if prepared else []
+    if not prepared:
+        guest_char.class_resources = {
+            **(guest_char.class_resources or {}),
+            PREPARED_SPELLS_CONFIRMED: True,
+        }
     guest_char.spell_slots = {"3rd": 1}
     guest_char.derived = {
         **(guest_char.derived or {}),
